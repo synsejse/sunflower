@@ -2,7 +2,7 @@
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
 
-// FrameUniforms writes this, 592 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
+// FrameUniforms writes this, 608 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
 // `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal this frame's.
 public struct Frame
 {
@@ -108,6 +108,15 @@ public struct Frame
     public uint lightshaftSmoke;
     // Only set with emissiveLights.
     public uint coloredLightFog;
+    // --- Milestone #8 ---
+    // The time of day that stars, nebulae and aurora drift with. Unlike driftSeconds, different each day for 100 days.
+    public float nightSkySeconds;
+    // How strong rainbows are. Atmosphere works it out from the weather of the last minutes, the biome and the sun.
+    public float rainbow;
+    public uint stars;
+    public uint nightNebulae;
+    public uint aurora;
+    // --- End of milestone #8 ---
 };
 
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.

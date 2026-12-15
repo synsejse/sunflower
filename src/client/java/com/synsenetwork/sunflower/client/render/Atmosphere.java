@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -61,6 +62,16 @@ final class Atmosphere {
     /** After which everything that drifts with the time of day is back where it was. */
     private static final int DRIFT_PERIOD_TICKS = 40_000;
     private static final float MAX_LIGHT_LEVEL = 15;
+    // --- Milestone #8 ---
+    private static final int DAY_TICKS = 24_000;
+    /** After which the stars and nebulae of a night come back. */
+    private static final int NIGHT_SKY_PERIOD_DAYS = 100;
+    /** Complementary starts here rather than at 0, where the nebulae hardly move. */
+    private static final int NIGHT_SKY_FIRST_DAY = 5;
+    /** The ground needs to be at least this wet for a rainbow, where 1 is after a long rain. */
+    private static final float RAINBOW_MIN_WETNESS = 1 / 3.0F;
+    private static final float RAINBOW_MAX = 0.85F;
+    // --- End of milestone #8 ---
     /**
      * World positions repeat after this many blocks, which keeps them exact in floats. Storm, smoke and waves have the
      * same period, so that no seam shows. Centered on 0, where the End's beams don't notice it.
@@ -80,6 +91,11 @@ final class Atmosphere {
     /** How much of the Nether's color is that of a biome with its own. */
     private final Smoothed netherColorShare = new Smoothed(1.5F, 1.5F);
     private final Smoothed endFlash = new Smoothed(0.1F, 1);
+    // --- Milestone #8 ---
+    private final Smoothed rainy = new Smoothed(2, 1);
+    /** Takes as long to dry as Iris' {@code wetness}. */
+    private final Smoothed wetness = new Smoothed(30, 30);
+    // --- End of milestone #8 ---
     private final LightshaftSense lightshafts = new LightshaftSense();
     /** {@code null} if the values above belong to another world. */
     private @Nullable Vec3 lastCamera;
@@ -91,10 +107,11 @@ final class Atmosphere {
     }
 
     /**
-     * Writes the 64 bytes of {@code Frame} from {@code sunDirection} on and the 132 bytes from
-     * {@code cameraWorldPosition} on.
+     * Writes the 64 bytes of {@code Frame} from {@code sunDirection} on, the 132 bytes from
+     * {@code cameraWorldPosition} on and the 8 bytes from {@code nightSkySeconds} on.
      */
-    void write(ByteBuffer out, int skyOffset, int fogOffset, LevelRenderState state, CameraView view) {
+    void write(ByteBuffer out, int skyOffset, int fogOffset, int nightSkyOffset, LevelRenderState state,
+               CameraView view) {
         var minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
@@ -105,6 +122,9 @@ final class Atmosphere {
         boolean continues = this.lastCamera != null
                 && this.lastCamera.distanceToSqr(view.camera()) < TELEPORT_BLOCKS * TELEPORT_BLOCKS;
         float seconds = continues ? (now - this.lastUpdateNs) * 1e-9F : Float.POSITIVE_INFINITY;
+        // It stays as wet as it is for someone who teleports within the world.
+        float worldSeconds = this.lastCamera != null
+                ? (now - this.lastUpdateNs) * 1e-9F : Float.POSITIVE_INFINITY;
         this.lastCamera = view.camera();
         this.lastUpdateNs = now;
 
@@ -134,7 +154,8 @@ final class Atmosphere {
         });
         this.followNether(level, state, seconds).get(skyOffset + 32, out);
         float rain = level.getRainLevel(partialTicks);
-        out.putFloat(skyOffset + 44, this.rain.follow(rain, seconds))
+        float rainFactor = this.rain.follow(rain, seconds);
+        out.putFloat(skyOffset + 44, rainFactor)
                 .putFloat(skyOffset + 48, rain)
                 .putInt(skyOffset + 52, state.skyRenderState.moonPhase.index())
                 .putFloat(skyOffset + 56,
@@ -168,7 +189,34 @@ final class Atmosphere {
         var fog = state.cameraRenderState.fogData;
         out.putFloat(fogOffset + 124, fog.environmentalStart)
                 .putFloat(fogOffset + 128, 1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
+
+        // --- Milestone #8 ---
+        float wetness = this.wetness.follow(rain, worldSeconds);
+        float rainy = this.rainy.follow(this.precipitation(level, state) == Precipitation.RAIN ? 1 : 0, seconds);
+        boolean rainbows = SunflowerConfig.HANDLER.instance().rainbows && skybox == Skybox.OVERWORLD;
+        long nightSkyTicks = level.getOverworldClockTime() % (NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
+                + NIGHT_SKY_FIRST_DAY * DAY_TICKS;
+        out.putFloat(nightSkyOffset, nightSkyTicks / TICKS_PER_SECOND)
+                .putFloat(nightSkyOffset + 4,
+                        rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - rainFactor) * rainy : 0);
+        // --- End of milestone #8 ---
     }
+
+    // --- Milestone #8 ---
+    /** How strong a rainbow would be without clouds. There is none at noon, when it would lie below the horizon. */
+    private float rainbow(float sunHeight, float noon, float wetness) {
+        float strength = Math.clamp((sunHeight - 0.1F) / 0.15F, 0, 1);
+        strength = Math.clamp(strength - Mth.square(Mth.square(noon)) * 8, 0, RAINBOW_MAX);
+
+        float dryness = 1 - Math.max(wetness - RAINBOW_MIN_WETNESS, 0) * 1.5F;
+        return strength * (1 - Mth.square(Mth.square(dryness)));
+    }
+
+    private Precipitation precipitation(ClientLevel level, LevelRenderState state) {
+        var position = state.cameraRenderState.blockPos;
+        return level.getBiome(position).value().getPrecipitationAt(position, level.getSeaLevel());
+    }
+    // --- End of milestone #8 ---
 
     /** @param turns how far along its daily path, starting at noon */
     private Vector3f onOrbit(float turns) {
@@ -250,7 +298,7 @@ final class Atmosphere {
     private void writeBiome(ByteBuffer out, int offset, ClientLevel level, LevelRenderState state, float seconds) {
         var position = state.cameraRenderState.blockPos;
         var biome = level.getBiome(position);
-        Precipitation precipitation = biome.value().getPrecipitationAt(position, level.getSeaLevel());
+        Precipitation precipitation = this.precipitation(level, state);
 
         out.putFloat(offset, this.dry.follow(precipitation == Precipitation.NONE ? 1 : 0, seconds))
                 .putFloat(offset + 4, this.snowy.follow(precipitation == Precipitation.SNOW ? 1 : 0, seconds))

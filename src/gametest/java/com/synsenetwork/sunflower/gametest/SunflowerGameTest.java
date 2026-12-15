@@ -32,11 +32,11 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NIGHT_SKY, NETHER, END, YARD, MOTION, LIGHTS
     }
 
     private static final Set<Scene> FOREST_SCENES =
-            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
+            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NIGHT_SKY, Scene.NETHER, Scene.END);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
@@ -109,6 +109,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.VOLUMES)) {
                 this.overworldVolumes(context, world);
+            }
+            if (SCENES.contains(Scene.NIGHT_SKY)) {
+                this.nightSky(context, world);
             }
             if (SCENES.contains(Scene.NETHER) || SCENES.contains(Scene.END)) {
                 this.otherDimensions(context, world);
@@ -644,6 +647,97 @@ public class SunflowerGameTest implements FabricClientGameTest {
         server.runCommand("gamemode spectator @a");
         context.runOnClient(client -> client.gui.hud.toggle());
     }
+
+    // --- Milestone #8 ---
+    /**
+     * Stars, nebulae, aurora, snow, a sandstorm, rain and a rainbow, above a platform in the sky. It has a pool, a roof,
+     * leaves and a window to look at them from, and its biome changes. The End's flash is in {@link #end}.
+     */
+    private void nightSky(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode spectator @a");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        String overPool = "202 152 190 0 4";
+        String toZenith = "202 152 190 180 -50";
+        String inTheOpen = "202 152 192 0 0";
+        String underRoof = "194 152 206 -90 0";
+        this.goTo(context, world, NIGHT, overPool, 200);
+        server.runCommand("fill 184 149 184 220 150 220 grass_block");
+        server.runCommand("fill 198 150 196 208 150 204 water");
+        server.runCommand("fill 188 155 200 196 155 212 oak_planks");
+        server.runCommand("fill 210 155 200 218 155 212 oak_leaves[persistent=true]");
+        server.runCommand("fill 197 151 208 197 154 212 red_stained_glass");
+        server.runCommand("setblock 206 151 208 lantern");
+
+        // Each night has its own nebulae. None of these has a full moon, which would bring an aurora to snowy biomes.
+        server.runCommand("fillbiome 184 148 184 220 164 220 plains");
+        for (int day = 1; day <= 3; day++) {
+            this.goTo(context, world, NIGHT + day * DAY_TICKS, toZenith, 60);
+            this.screenshot(context, "night_sky_nebulae_" + day);
+        }
+        this.configure(context, config -> config.nightNebulae = false);
+        this.screenshot(context, "night_sky_no_nebulae");
+        this.configure(context, config -> config.stars = false);
+        this.screenshot(context, "night_sky_nothing");
+        this.configure(context, config -> {
+            config.stars = true;
+            config.nightNebulae = true;
+        });
+        this.goTo(context, world, NIGHT + DAY_TICKS, overPool, 40);
+        this.screenshot(context, "night_sky_pool");
+        float roughness = SunflowerConfig.HANDLER.instance().defaultRoughness;
+        this.configure(context, config -> config.defaultRoughness = 0.15F);
+        this.screenshot(context, "night_sky_glossy");
+        this.configure(context, config -> config.defaultRoughness = roughness);
+
+        server.runCommand("fillbiome 184 148 184 220 164 220 snowy_plains");
+        this.goTo(context, world, NIGHT, "202 152 190 180 -35", 100);
+        this.screenshot(context, "night_sky_aurora");
+        this.goTo(context, world, NIGHT, overPool, 20);
+        this.screenshot(context, "night_sky_aurora_pool");
+        this.configure(context, config -> config.aurora = false);
+        this.screenshot(context, "night_sky_no_aurora");
+        this.configure(context, config -> config.aurora = true);
+
+        // Weather takes 100 ticks to come and go.
+        server.runCommand("weather rain 1000000");
+        this.goTo(context, world, NOON, inTheOpen, 140);
+        this.screenshot(context, "weather_snow");
+        this.goTo(context, world, NIGHT, inTheOpen, 20);
+        this.screenshot(context, "weather_snow_night");
+        server.runCommand("fillbiome 184 148 184 220 164 220 desert");
+        this.goTo(context, world, NOON, inTheOpen, 100);
+        this.screenshot(context, "weather_sandstorm");
+
+        server.runCommand("fillbiome 184 148 184 220 164 220 plains");
+        this.goTo(context, world, NOON, inTheOpen, 100);
+        this.screenshot(context, "weather_rain");
+        this.configure(context, config -> config.weatherEffects = false);
+        this.screenshot(context, "weather_rain_off");
+        this.configure(context, config -> config.weatherEffects = true);
+        this.goTo(context, world, NOON, "202 152 192 0 -60", 10);
+        this.screenshot(context, "weather_rain_upwards");
+        this.goTo(context, world, NOON, underRoof, 20);
+        this.screenshot(context, "weather_rain_from_under_roof");
+        this.goTo(context, world, NOON, "214 152 206 90 0", 20);
+        this.screenshot(context, "weather_rain_from_under_leaves");
+        this.goTo(context, world, NOON, "192 152 210 -90 0", 20);
+        this.screenshot(context, "weather_rain_through_glass");
+        this.goTo(context, world, NIGHT, inTheOpen, 20);
+        this.screenshot(context, "weather_rain_night");
+
+        // The ground dries with a half-life of 600 ticks, so the rainbow outlasts the rain.
+        context.waitTicks(900);
+        server.runCommand("weather clear 1000000");
+        this.goTo(context, world, GOLDEN_HOUR - 1250, "202 152 206 -90 -10", 160);
+        this.screenshot(context, "night_sky_rainbow");
+        this.configure(context, config -> config.rainbows = false);
+        this.screenshot(context, "night_sky_no_rainbow");
+        this.configure(context, config -> config.rainbows = true);
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+    // --- End of milestone #8 ---
 
     /** The Nether's biomes and the End, with their fog, storm and beams, then the Overworld, whose scene must be whole. */
     private void otherDimensions(ClientGameTestContext context, TestSingleplayerContext world) {

@@ -48,6 +48,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final NoiseTexture noise = new NoiseTexture(this.ctx);
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
     private final FrameTargets targets = new FrameTargets(this.ctx);
+    private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
     private final SceneBindings sceneBindings = new SceneBindings(
             this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise);
     private final Matrix4f projection = new Matrix4f();
@@ -207,6 +208,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
                 state.cameraRenderState.pos, this.frame);
         FrameView view = this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
+        this.weather.write(this.frame, state);
 
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame);
@@ -220,7 +222,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
             this.sceneBindings.write(this.frame);
             this.recordLight(cb, view);
-            this.passes.composite().record(cb, this.frame, this.targets);
+            this.passes.composite().record(cb, this.frame, this.targets, this.weather);
             this.ctx.memoryBarrier(cb);
 
             DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
@@ -284,6 +286,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.sceneBindings.close();
         this.lights.close();
         this.targets.close();
+        this.weather.close();
         this.uniforms.close();
         this.textures.close();
         this.noise.close();

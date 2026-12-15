@@ -38,7 +38,8 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_HELD_RADIANCE = 416;
     private static final int OFFSET_FOG = 432;
     private static final int OFFSET_VOLUMETRICS = 564;
-    private static final int SIZE_BYTES = 592;
+    private static final int OFFSET_NIGHT_SKY = 584;
+    private static final int SIZE_BYTES = 608;
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -101,7 +102,7 @@ final class FrameUniforms implements AutoCloseable {
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         out.putInt(OFFSET_PREV_FORWARD + 12, debugView.ordinal());
 
-        this.atmosphere.write(out, OFFSET_ATMOSPHERE, OFFSET_FOG, state, view);
+        this.atmosphere.write(out, OFFSET_ATMOSPHERE, OFFSET_FOG, OFFSET_NIGHT_SKY, state, view);
 
         out.putFloat(OFFSET_LIGHTING, config.sunIntensity)
                 .putFloat(OFFSET_LIGHTING + 4, config.ambientIntensity)
@@ -136,6 +137,12 @@ final class FrameUniforms implements AutoCloseable {
                 .putInt(OFFSET_VOLUMETRICS + 8, volumetricLight ? 1 : 0)
                 .putInt(OFFSET_VOLUMETRICS + 12, config.lightshaftSmoke ? 1 : 0)
                 .putInt(OFFSET_VOLUMETRICS + 16, coloredLightFog ? 1 : 0);
+
+        // --- Milestone #8 ---
+        out.putInt(OFFSET_NIGHT_SKY + 8, config.stars ? 1 : 0)
+                .putInt(OFFSET_NIGHT_SKY + 12, config.nightNebulae ? 1 : 0)
+                .putInt(OFFSET_NIGHT_SKY + 16, config.aurora ? 1 : 0);
+        // --- End of milestone #8 ---
 
         boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
         return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog);

@@ -4,6 +4,7 @@ import atmosphere;
 import celestial;
 import color;
 import frame;
+import night_sky;
 import noise;
 
 // Brighter discs than this would leave sparks in reflections that nothing smooths out.
@@ -82,28 +83,32 @@ public float3 skyGamma(float3 direction, bool ground)
     return max(lerp(sky, caveFogColor(), caveFactor() * lowness), 0);
 }
 
-// As it looks, gamma-encoded.
-public float3 skyWithDisc(float3 direction)
+// As it looks, gamma-encoded. `noise` is for what nightGlow has to sample.
+public float3 skyWithDisc(float3 direction, float noise = 0.5)
 {
     float3 sky = skyGamma(direction, false);
     if (frame.dimension == DIM_END)
-        return sky + endStars(direction);
+        return sky + endStars(direction) + endFlash(direction);
     if (frame.dimension == DIM_NETHER)
         return sky;
 
+    // --- Milestone #8 --- Stars behind the moon, aurora and nebulae before it, as in Complementary.
     Disc disc = celestialDisc(direction);
-    return lerp(sky, disc.color, disc.opacity);
+    return lerp(sky + nightStars(direction), disc.color, disc.opacity) + nightGlow(direction, noise, AURORA_STEPS);
 }
 
-// What a reflection shows of it, linear. `discShare` is how much of the discs and stars it should show.
-public float3 reflectedSky(float3 direction, float discShare)
+// What a reflection shows of it, linear. `discShare` is how much of the discs, the stars and all else that stands out it
+// should show. `noise` as in skyWithDisc.
+public float3 reflectedSky(float3 direction, float discShare, float noise = 0.5)
 {
     float3 sky = skyGamma(direction, true);
     if (discShare <= 0 || frame.dimension == DIM_NETHER)
         return gammaToLinear(sky);
     if (frame.dimension == DIM_END)
-        return gammaToLinear(sky + endStars(direction) * discShare);
+        return gammaToLinear(sky + (endStars(direction) + endFlash(direction)) * discShare);
 
+    // --- Milestone #8 ---
+    sky += (nightStars(direction) + nightGlow(direction, noise, AURORA_STEPS_REFLECTED)) * discShare;
     Disc disc = celestialDisc(direction);
     return lerp(gammaToLinear(sky), min(gammaToLinear(disc.color), MAX_REFLECTED_DISC), disc.opacity * discShare);
 }

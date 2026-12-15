@@ -1,4 +1,5 @@
-// What stands out from the sky: the discs of sun and moon in the Overworld, and the End's stars. Gamma-encoded.
+// What stands out from the sky: the discs of sun and moon in the Overworld, and the End's stars and flashes.
+// Gamma-encoded. The Overworld's stars are in night_sky.slang.
 module celestial;
 import atmosphere;
 import frame;
@@ -12,7 +13,7 @@ static const uint FULL_MOON = 0;
 static const uint NEW_MOON = 4;
 // Where the moon's surface lies in the noise image.
 static const float MOON_NOISE_OFFSET = 0.617;
-static const float STARS_PER_UNIT = 1024;
+public static const float STARS_PER_UNIT = 1024;
 
 // Covers the sky behind it.
 public struct Disc
@@ -64,7 +65,7 @@ public Disc celestialDisc(float3 direction)
     return { SUN_COLOR, squared(middleness) * horizonFade(frame.sunDirection.y) * (1 - 0.65 * caveFactor()) };
 }
 
-float starNoise(float2 position)
+public float starNoise(float2 position)
 {
     return frac(sin(dot(position, float2(12.9898, 4.1414))) * 43758.54953);
 }
@@ -85,3 +86,23 @@ public float3 endStars(float3 direction)
     float beams = max(200 - abs(68 - frame.cameraWorldPosition.y), 0) / 200;
     return color * pow(smoothstep(0, 0.25, height), min(beams + 0.001, 1));
 }
+
+// --- Milestone #8 ---
+// Vanilla's flash sprite is this wide from its middle to its edge at distance 1, and fades like a bell curve.
+static const float FLASH_RADIUS = 0.6;
+static const float FLASH_FALLOFF = 5.5;
+// As bright as vanilla's, but in the colors that the flash gives to the beams and the island.
+static const float3 FLASH_COLOR = (END_ORANGE + END_LIGHT) * 0.3;
+
+// To add to the End's sky. Complementary hides the flash itself and only shows its light.
+public float3 endFlash(float3 direction)
+{
+    float towards = dot(direction, frame.endFlashDirection);
+    if (frame.endFlashIntensity <= 0 || towards <= 0)
+        return 0;
+
+    float tangentSquared = 1 / squared(towards) - 1;
+    float brightness = exp(-FLASH_FALLOFF * tangentSquared / squared(FLASH_RADIUS));
+    return FLASH_COLOR * frame.endFlashIntensity * brightness;
+}
+// --- End of milestone #8 ---
