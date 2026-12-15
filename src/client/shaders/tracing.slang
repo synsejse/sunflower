@@ -1,12 +1,12 @@
-// The scene as rays see it, for the passes that trace. Their images start at binding 4.
+// The scene as rays see it, for the passes that trace.
 module tracing;
 import terrain;
 
 // SceneBindings binds these.
-[[vk::binding(1)]] public RaytracingAccelerationStructure scene;
-[[vk::binding(2)]] public StructuredBuffer<GeometryRecord> geometryRecords;
+[[vk::binding(1, 0)]] public RaytracingAccelerationStructure scene;
+[[vk::binding(2, 0)]] public StructuredBuffer<GeometryRecord> geometryRecords;
 // TextureTable fills the slots that geometryRecords refer to.
-[[vk::binding(3)]] public Sampler2D<float4> textures[];
+[[vk::binding(3, 0)]] public Sampler2D<float4> textures[];
 
 public static const float MAX_DISTANCE = 4096;
 // Vanilla's alpha thresholds.
@@ -43,6 +43,21 @@ public float4 sampleSurface(SceneHit hit, Surface surface, float footprint)
     return textures[slot].SampleLevel(surface.uv, log2(max(texels, 1))) * surface.tint;
 }
 
+SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
+{
+    SceneHit candidate;
+    candidate.distance = query.CandidateTriangleRayT();
+    candidate.record = query.CandidateInstanceID() + query.CandidateGeometryIndex();
+    candidate.triangle = query.CandidatePrimitiveIndex();
+    candidate.barycentrics = query.CandidateTriangleBarycentrics();
+    return candidate;
+}
+
+float cutoutAlpha(GeometryRecord record)
+{
+    return (record.flags & FLAG_DYNAMIC) != 0 ? DYNAMIC_CUTOUT_ALPHA : CUTOUT_ALPHA;
+}
+
 // A shader passes the same RayQuery variable for all of its rays, because on RADV each further one slows the whole
 // shader. `translucent` receives the nearest translucent surface on the way, if the mask includes them; it doesn't stop
 // the ray.
@@ -57,22 +72,15 @@ public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dir
     query.TraceRayInline(scene, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, ray);
     while (query.Proceed())
     {
-        SceneHit candidate;
-        candidate.distance = query.CandidateTriangleRayT();
-        candidate.record = query.CandidateInstanceID() + query.CandidateGeometryIndex();
-        candidate.triangle = query.CandidatePrimitiveIndex();
-        candidate.barycentrics = query.CandidateTriangleBarycentrics();
-
+        SceneHit candidate = candidateHit(query);
         GeometryRecord record = geometryRecords[candidate.record];
         float alpha = sampleSurface(candidate, candidate.surface(direction), candidate.distance * spread).a;
-        float cutoutAlpha = (record.flags & FLAG_DYNAMIC) != 0 ? DYNAMIC_CUTOUT_ALPHA : CUTOUT_ALPHA;
-
         if (record.layer == LAYER_TRANSLUCENT)
         {
             if (alpha >= TRANSLUCENT_ALPHA && candidate.distance < translucent.distance)
                 translucent = candidate;
         }
-        else if (alpha >= cutoutAlpha)
+        else if (alpha >= cutoutAlpha(record))
         {
             query.CommitNonOpaqueTriangleHit();
         }
@@ -85,4 +93,24 @@ public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dir
         hit.triangle = query.CommittedPrimitiveIndex();
         hit.barycentrics = query.CommittedTriangleBarycentrics();
     }
+}
+
+// Whether anything opaque is closer than `distance`. Ends at whatever the ray meets first, which makes it cheaper than
+// trace.
+public bool isOccluded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance, uint mask)
+{
+    if (distance <= 0)
+        return false;
+
+    RayDesc ray = { origin, 0, direction, distance };
+    query.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
+        mask, ray);
+    while (query.Proceed())
+    {
+        SceneHit candidate = candidateHit(query);
+        float alpha = sampleSurface(candidate, candidate.surface(direction), 0).a;
+        if (alpha >= cutoutAlpha(geometryRecords[candidate.record]))
+            query.CommitNonOpaqueTriangleHit();
+    }
+    return query.CommittedStatus() != COMMITTED_NOTHING;
 }

@@ -9,12 +9,21 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.function.Consumer;
 
-/** Renders temporary worlds and saves screenshots to look at. Run it with -Psunflower.validation. */
+/**
+ * Renders temporary worlds and saves screenshots to look at. Run it with -Psunflower.validation, or without that and
+ * with -Psunflower.benchmark to only measure GPU times in the log.
+ */
 public class SunflowerGameTest implements FabricClientGameTest {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     private static final Path SCREENSHOTS = Path.of(System.getProperty("sunflower.screenshotDir"));
+    private static final boolean BENCHMARK = Boolean.getBoolean("sunflower.benchmark");
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
 
@@ -37,6 +46,10 @@ public class SunflowerGameTest implements FabricClientGameTest {
             world.getServer().runCommand("weather clear 1000000");
             world.getServer().runCommand("gamemode creative @a");
             world.getServer().runCommand("item replace entity @a weapon.mainhand with minecraft:oak_sapling");
+            if (BENCHMARK) {
+                this.benchmark(context, world);
+                return;
+            }
             this.landscape(context, world);
         }
 
@@ -47,6 +60,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
             this.yard(context, world);
             this.dynamicYard(context, world);
             this.motion(context, world);
+            this.coloredLights(context, world);
+            this.lightMotion(context, world);
         }
     }
 
@@ -156,6 +171,169 @@ public class SunflowerGameTest implements FabricClientGameTest {
         context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
     }
 
+    /** A windowless hall with one of each kind of light, pillars and mobs that shade them, and every setting for it. */
+    private void coloredLights(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode creative @a");
+        server.runCommand("tp @a 200.5 -60 -6.5");
+        context.waitTicks(20);
+        server.runCommand("fill 189 -61 -9 212 -54 16 stone_bricks hollow");
+        server.runCommand("fill 190 -61 -8 211 -61 15 smooth_stone");
+        server.runCommand("fill 189 -60 -8 189 -55 15 red_concrete");
+        server.runCommand("fill 212 -60 -8 212 -55 15 lime_concrete");
+        server.runCommand("fill 197 -60 3 197 -55 3 quartz_pillar");
+        server.runCommand("fill 204 -60 3 204 -55 3 quartz_pillar");
+        server.runCommand("setblock 194 -60 5 torch");
+        server.runCommand("setblock 190 -58 9 wall_torch[facing=east]");
+        server.runCommand("setblock 199 -60 9 soul_lantern");
+        server.runCommand("setblock 207 -55 2 lantern[hanging=true]");
+        server.runCommand("setblock 208 -60 8 sea_lantern");
+        server.runCommand("setblock 202 -60 1 redstone_torch");
+        server.runCommand("fill 201 -61 11 206 -61 13 lava");
+        server.runCommand("setblock 193 -60 12 glowstone");
+        server.runCommand("setblock 197 -60 13 respawn_anchor[charges=4]");
+        server.runCommand("setblock 210 -60 12 copper_torch");
+        server.runCommand("setblock 201 -60 5 oak_fence");
+        server.runCommand("setblock 195 -60 2 red_stained_glass");
+        server.runCommand("setblock 206 -60 5 oak_leaves[persistent=true]");
+        server.runCommand("summon cow 199.5 -60 6.5 {NoAI:1b,Rotation:[140f,0f]}");
+        server.runCommand("summon villager 203.5 -60 8.5 {NoAI:1b,Rotation:[180f,0f]}");
+        context.runOnClient(client -> client.gui.hud.toggle());
+        this.goTo(context, world, NOON, "200.5 -59 -6.5 0 12", 80);
+        this.screenshot(context, "lights");
+
+        this.configure(context, config -> config.emissiveLights = false);
+        this.screenshot(context, "lights_vanilla_levels");
+        this.configure(context, config -> config.emissiveLights = true);
+        this.configure(context, config -> config.diffuseGi = false);
+        this.screenshot(context, "lights_direct_only");
+        this.configure(context, config -> config.specularReflections = false);
+        this.screenshot(context, "lights_direct_diffuse_only");
+        this.configure(context, config -> config.emissiveLights = false);
+        this.screenshot(context, "lights_nothing_traced");
+        this.configure(context, config -> {
+            config.emissiveLights = true;
+            config.diffuseGi = true;
+            config.specularReflections = true;
+        });
+        context.getInput().pressKey(InputConstants.KEY_F10);
+        context.waitTicks(20);
+        this.screenshot(context, "lights_reloaded");
+
+        for (DebugView view : new DebugView[]{DebugView.RESTIR_DI, DebugView.DIFFUSE_GI, DebugView.SPECULAR_GI}) {
+            this.configure(context, config -> config.debugView = view);
+            this.screenshot(context, "lights_debug_" + view.name().toLowerCase(Locale.ROOT));
+        }
+        this.configure(context, config -> config.debugView = DebugView.NONE);
+
+        this.configure(context, config -> config.defaultRoughness = 0.15f);
+        this.screenshot(context, "lights_glossy");
+        this.configure(context, config -> config.debugView = DebugView.SPECULAR_GI);
+        this.screenshot(context, "lights_glossy_specular");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.defaultRoughness = new SunflowerConfig().defaultRoughness;
+        });
+
+        this.goTo(context, world, NOON, "194.5 -59 1.5 0 30", 30);
+        this.screenshot(context, "lights_torch_closeup");
+        this.goTo(context, world, NOON, "203.5 -59 6.5 0 25", 30);
+        this.screenshot(context, "lights_lava_closeup");
+
+        context.runOnClient(client -> client.gui.hud.toggle());
+        context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
+        this.goTo(context, world, NOON, "200.5 -59 -6.5 0 12", 30);
+        this.screenshot(context, "lights_f3");
+        context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
+    }
+
+    /** The same hall with everything moving, then broken lights, a light in the hand, and the open night. */
+    private void lightMotion(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("tag @e[type=cow,x=199,y=-60,z=6,distance=..3] add hall_walker");
+        this.goTo(context, world, NOON, "198.5 -59 -5.5 0 12", 30);
+        context.getInput().holdKey(options -> options.keyLeft);
+        for (int tick = 0; tick < 12; tick++) {
+            server.runCommand("execute as @e[tag=hall_walker] at @s run tp @s ~0.15 ~ ~");
+            context.waitTick();
+        }
+        context.runOnClient(client -> client.player.turn(20, 4));
+        this.screenshot(context, "lights_moving");
+        context.getInput().releaseKey(options -> options.keyLeft);
+
+        // Their sections change to the same mesh or none at all.
+        server.runCommand("setblock 194 -60 5 air");
+        server.runCommand("setblock 199 -60 9 air");
+        server.runCommand("setblock 207 -55 2 air");
+        server.runCommand("setblock 208 -60 8 air");
+        server.runCommand("setblock 202 -60 1 air");
+        server.runCommand("setblock 190 -58 9 air");
+        server.runCommand("setblock 193 -60 12 air");
+        server.runCommand("setblock 197 -60 13 air");
+        server.runCommand("setblock 210 -60 12 air");
+        server.runCommand("fill 201 -61 11 206 -61 13 smooth_stone");
+        this.goTo(context, world, NOON, "200.5 -59 -2.5 0 12", 40);
+        this.screenshot(context, "lights_broken");
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:torch");
+        context.waitTicks(20);
+        this.screenshot(context, "lights_held_torch");
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:soul_lantern");
+        context.waitTicks(20);
+        this.screenshot(context, "lights_held_soul_lantern");
+        server.runCommand("item replace entity @a weapon.mainhand with air");
+
+        server.runCommand("tp @a 240.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("fill 236 -60 8 245 -57 8 oak_planks");
+        server.runCommand("fill 236 -56 4 245 -56 8 oak_slab");
+        server.runCommand("setblock 240 -60 5 campfire");
+        server.runCommand("setblock 237 -57 7 lantern[hanging=true]");
+        server.runCommand("setblock 244 -57 7 soul_lantern[hanging=true]");
+        server.runCommand("place feature minecraft:oak 248 -60 4");
+        server.runCommand("summon villager 242.5 -60 4.5 {NoAI:1b,Rotation:[150f,0f]}");
+        this.goTo(context, world, NIGHT, "240.5 -59 -2.5 0 8", 60);
+        this.screenshot(context, "lights_night_camp");
+        this.goTo(context, world, MORNING, "240.5 -59 -2.5 0 8", 60);
+        this.screenshot(context, "lights_morning_camp");
+        this.configure(context, config -> config.defaultRoughness = 0.15f);
+        this.screenshot(context, "lights_morning_camp_glossy");
+        this.configure(context, config -> config.defaultRoughness = new SunflowerConfig().defaultRoughness);
+    }
+
+    /** Looks over the forest with everything on, then without each part. The log has the times, see GpuProfiler. */
+    private void benchmark(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamemode spectator @a");
+        context.runOnClient(client -> {
+            client.options.framerateLimit().set(260);
+            client.options.enableVsync().set(false);
+            client.gui.hud.toggle();
+        });
+        this.goTo(context, world, MORNING, "14.823 87 58.499 -72.3 23", 400);
+
+        this.measure(context, "everything", config -> {
+        });
+        this.measure(context, "no reflections", config -> config.specularReflections = false);
+        this.measure(context, "no diffuse GI", config -> config.diffuseGi = false);
+        this.measure(context, "sun only", config -> config.emissiveLights = false);
+        SunflowerConfig defaults = new SunflowerConfig();
+        this.configure(context, config -> {
+            config.specularReflections = defaults.specularReflections;
+            config.diffuseGi = defaults.diffuseGi;
+            config.emissiveLights = defaults.emissiveLights;
+        });
+        this.goTo(context, world, NIGHT, "14.823 87 58.499 -72.3 23", 40);
+        this.measure(context, "everything at night", config -> {
+        });
+    }
+
+    private void measure(ClientGameTestContext context, String name, Consumer<SunflowerConfig> change) {
+        // The game clears keyboard activity on its own after a while, and then draws fewer frames.
+        context.getInput().pressKey(InputConstants.KEY_LSHIFT);
+        this.configure(context, change);
+        LOGGER.info("Benchmark: {}. The first report still has frames from before in it.", name);
+        context.waitTicks(160);
+    }
+
     /** The debug views, most of them while the camera and a cow walk, the view turns and a diamond spins. */
     private void motion(ClientGameTestContext context, TestSingleplayerContext world) {
         var server = world.getServer();
@@ -245,6 +423,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
         context.takeScreenshot(TestScreenshotOptions.of("forest_resized").withDestinationDir(SCREENSHOTS)
                 .withSize(1600, 900));
         context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
+    /** Changes settings as the settings screen does, live, and waits for the picture to settle. */
+    private void configure(ClientGameTestContext context, Consumer<SunflowerConfig> change) {
+        context.runOnClient(client -> change.accept(SunflowerConfig.HANDLER.instance()));
+        context.waitTicks(10);
     }
 
     private void goTo(ClientGameTestContext context, TestSingleplayerContext world, int time, String pose, int ticks) {

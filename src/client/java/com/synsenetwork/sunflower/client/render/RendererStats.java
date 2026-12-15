@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.synsenetwork.sunflower.client.scene.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.vk.VramStats;
@@ -15,7 +16,9 @@ public record RendererStats(
         SectionBlasManager.Stats blas,
         DynamicScene.Stats dynamic,
         TlasBuilder.Stats tlas,
+        LightGrid.Stats lights,
         long targetBytes,
+        long reservoirBytes,
         long uniformBytes) {
 
     private static final double BYTES_PER_MB = 1024.0 * 1024.0;
@@ -31,7 +34,9 @@ public record RendererStats(
                 + this.tlas.instanceBufferBytes()
                 + this.tlas.recordBufferBytes()
                 + this.tlas.scratchBytes()
+                + this.lights.bufferBytes()
                 + this.targetBytes
+                + this.reservoirBytes
                 + this.uniformBytes;
     }
 
@@ -75,12 +80,22 @@ public record RendererStats(
                 this.tlas.instanceCount());
 
         String buffersLine = String.format(Locale.ROOT,
-                "Scratch: %.1f | Idx: %.1f | RT: %.1f MB",
+                "Scratch: %.1f | Idx: %.1f MB",
                 scratchTotalBytes / BYTES_PER_MB,
-                this.blas.indexBytes() / BYTES_PER_MB,
+                this.blas.indexBytes() / BYTES_PER_MB);
+
+        String lightsLine = String.format(Locale.ROOT,
+                "Lights: %d | %.1f | Rsv: %.1f MB",
+                this.lights.emitterCount(),
+                this.lights.bufferBytes() / BYTES_PER_MB,
+                this.reservoirBytes / BYTES_PER_MB);
+
+        String imagesLine = String.format(Locale.ROOT,
+                "RT: %.1f MB",
                 (this.targetBytes + this.uniformBytes) / BYTES_PER_MB);
 
-        return List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine);
+        return List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine, lightsLine,
+                imagesLine);
     }
 
     private String formatVramLine() {

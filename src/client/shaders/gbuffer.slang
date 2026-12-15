@@ -2,20 +2,19 @@
 import color;
 import frame;
 import lighting;
+import lights;
 import terrain;
 import tracing;
 
-[[vk::binding(4)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> albedoOutput;
-[[vk::binding(5)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> normalRoughnessOutput;
-[[vk::binding(6)]] [[vk::image_format("r32f")]] RWTexture2D<float> viewZOutput;
-[[vk::binding(7)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> motionVectorOutput;
-[[vk::binding(8)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> surfaceMetaOutput;
-[[vk::binding(9)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
-[[vk::binding(10)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> translucentMulOutput;
-[[vk::binding(11)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
+[[vk::binding(0, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> albedoOutput;
+[[vk::binding(1, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> normalRoughnessOutput;
+[[vk::binding(2, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> viewZOutput;
+[[vk::binding(3, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> motionVectorOutput;
+[[vk::binding(4, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> surfaceMetaOutput;
+[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
+[[vk::binding(6, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> translucentMulOutput;
+[[vk::binding(7, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
 
-// No material says otherwise yet.
-static const float DEFAULT_ROUGHNESS = 1;
 // A previous UV outside of the image, for what was behind the camera: projecting it would mirror it into view.
 static const float2 OFFSCREEN_UV = -1;
 
@@ -29,8 +28,11 @@ void writeSurface(uint2 pixel, SceneHit hit, float3 direction)
 {
     Surface surface = hit.surface(direction);
     float3 albedo = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).rgb;
-    albedoOutput[pixel] = float4(albedo, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
-    normalRoughnessOutput[pixel] = float4(surface.normal, DEFAULT_ROUGHNESS);
+    float glow = hit.hasFlag(FLAG_DYNAMIC)
+        ? 0
+        : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+    albedoOutput[pixel] = float4(albedo, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : litKind(glow));
+    normalRoughnessOutput[pixel] = float4(surface.normal, frame.defaultRoughness);
     surfaceMetaOutput[pixel] = float4(packNormal(surface.geometricNormal), surface.skyLight, surface.blockLight);
 
     float viewZ = viewDepth(surface.position);

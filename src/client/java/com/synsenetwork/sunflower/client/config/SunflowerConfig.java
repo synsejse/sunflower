@@ -23,6 +23,19 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace ray-traced sun shadow rays.")
     public boolean sunShadows = true;
 
+    @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
+    public boolean diffuseGi = true;
+
+    @SerialEntry(comment = "Trace reflections.")
+    public boolean specularReflections = true;
+
+    @SerialEntry(comment = "Let every light-emitting block light its surroundings and cast shadows. Without it, "
+            + "vanilla's block light does.")
+    public boolean emissiveLights = true;
+
+    @SerialEntry(comment = "Roughness of all surfaces (0.05 for polished, to 1.0 for matte).")
+    public float defaultRoughness = 0.85f;
+
     @SerialEntry(comment = "Direct sunlight brightness multiplier (0.2 to 2.5).")
     public float sunIntensity = 1.0f;
 
@@ -42,6 +55,7 @@ public final class SunflowerConfig {
     public int blasBuildsPerFrame = 64;
 
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
-            + "NORMALS, VIEW_Z, MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW).")
+            + "NORMALS, VIEW_Z, MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW, RESTIR_DI, "
+            + "DIFFUSE_GI, SPECULAR_GI).")
     public DebugView debugView = DebugView.NONE;
 }

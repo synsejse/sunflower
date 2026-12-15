@@ -1,0 +1,196 @@
+// Traces one ray for the light that a surface reflects evenly and one for its highlight, lights what they hit, and adds
+// the light of emissive blocks from the ReSTIR passes.
+import brdf;
+import color;
+import direct_light;
+import frame;
+import lighting;
+import lights;
+import noise;
+import reservoir;
+import sky;
+import surface;
+import terrain;
+import tracing;
+
+// Empty without frame.emissiveLights.
+[[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
+[[vk::binding(6, 1)]] Texture2D<float4> emissiveSpecularImage;
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
+[[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specularOutput;
+
+static const uint RANDOM_STREAM = 2;
+// Set the rays apart from each other and from the sun's, which use the same noise.
+static const uint2 DIFFUSE_NOISE_OFFSET = uint2(19, 47);
+static const uint2 SPECULAR_NOISE_OFFSET = uint2(41, 11);
+static const uint HIT_LIGHT_CANDIDATES = 4;
+static const float HIT_BIAS = 1e-3;
+// Width of what a diffuse ray stands for at distance 1. Less than it really is, as blurry textures close the gaps
+// between leaves.
+static const float DIFFUSE_SPREAD = 0.1;
+// Brighter samples than this are too rare for the denoiser to average out.
+static const float MAX_RADIANCE = 12;
+
+struct Bounce
+{
+    float3 radiance;
+    float distance;
+};
+
+// Direct light on a point that a ray hit, from the sun or one emitter. A single shadow ray has to do, so the brighter
+// one gets it more often.
+float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
+{
+    float3 position = surface.position + surface.geometricNormal * HIT_BIAS;
+    float3 sun = sunRadiance() * max(dot(surface.normal, frame.sunDirection), 0);
+
+    Selection selection = Selection();
+    if (frame.emissiveLights != 0)
+    {
+        LightCell cell = LightCell(position);
+        for (uint i = 0; i < HIT_LIGHT_CANDIDATES && !cell.isEmpty(); i++)
+        {
+            uint key;
+            float probability;
+            Emitter emitter = cell.draw(random, key, probability);
+            float2 offset = random.next2();
+            float3 point = emitter.samplePoint(offset);
+            float value = luminance(emitter.radianceAt(position, point))
+                * max(dot(surface.normal, normalize(point - position)), 0);
+            selection.add(random, key, offset, value, value / (probability * HIT_LIGHT_CANDIDATES));
+        }
+    }
+
+    float sunImportance = luminance(sun);
+    float emitterImportance = selection.weight() * selection.importance;
+    float total = sunImportance + emitterImportance;
+    if (total <= 0)
+        return 0;
+
+    if (random.next() * total < sunImportance)
+    {
+        bool shaded = frame.sunShadows != 0
+            && isOccluded(query, position, frame.sunDirection, MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY);
+        return shaded ? 0 : sun * total / sunImportance;
+    }
+
+    Emitter emitter;
+    if (!emitterOf(selection.key, emitter))
+        return 0;
+
+    float3 point = emitter.samplePoint(selection.point);
+    if (isShaded(query, position, selection.key, emitter, point))
+        return 0;
+
+    float3 light = emitter.radianceAt(position, point) * max(dot(surface.normal, normalize(point - position)), 0);
+    return light * selection.weight() * total / emitterImportance * lightGridCoverage(position);
+}
+
+// Light that arrives from a direction by way of the surface there. `emission` is how much of its own glow to count.
+float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread, float emission,
+                 inout Random random)
+{
+    Surface surface = hit.surface(direction);
+    float3 albedo = sampleSurface(hit, surface, hit.distance * spread).rgb;
+    if (hit.hasFlag(FLAG_UNLIT))
+        return srgbToLinear(albedo);
+
+    // Vanilla's light levels stand in for all further bounces.
+    float3 light = directLightAt(query, surface, random) + ambientIllumination(surface.normal, surface.skyLight)
+        + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position)) + MIN_LIGHT;
+    float3 radiance = srgbToLinear(albedo) * light;
+    if (emission > 0 && !hit.hasFlag(FLAG_DYNAMIC))
+    {
+        float glow = blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+        radiance += emittedLight(albedo, glow) * emission;
+    }
+    return radiance;
+}
+
+// Rays that get below the surface through its vertex normals come out again on top.
+float3 aboveSurface(float3 direction, VisibleSurface surface)
+{
+    float3 up = surface.geometricNormal * (dot(surface.geometricNormal, surface.normal) >= 0 ? 1 : -1);
+    return direction - 2 * min(dot(direction, up), 0) * up;
+}
+
+float3 clampRadiance(float3 radiance)
+{
+    return radiance * min(1, MAX_RADIANCE / max(luminance(radiance), 1e-4));
+}
+
+Bounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSurface surface, inout Random random)
+{
+    float2 noise = spatiotemporalNoise(pixel + DIFFUSE_NOISE_OFFSET, frame.frameIndex);
+    float3 direction = aboveSurface(sampleCosine(surface.normal, noise), surface);
+
+    SceneHit hit, unused;
+    trace(query, surface.rayOrigin(direction), direction, RAY_FLAG_NONE, MASK_OPAQUE | MASK_SHADOW_ONLY,
+        DIFFUSE_SPREAD, hit, unused);
+    if (hit.distance < MAX_DISTANCE)
+    {
+        // Emissive blocks light the surface directly already.
+        float3 radiance = lightFrom(query, hit, direction, DIFFUSE_SPREAD, 0, random);
+        return { clampRadiance(radiance), hit.distance };
+    }
+
+    // Deep underground, a ray that hits nothing has only found a chunk that isn't loaded.
+    bool open = frame.hasSky == 0 || surface.skyLight > 0;
+    return { open ? ambientRadiance(direction) : 0, MAX_DISTANCE };
+}
+
+Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSurface surface, inout Random random)
+{
+    float2 noise = spatiotemporalNoise(pixel + SPECULAR_NOISE_OFFSET, frame.frameIndex);
+    float3x3 basis = basisAround(surface.normal);
+    float3 localView = mul(surface.view, basis);
+    localView.z = max(localView.z, 1e-3);
+    float3 facet = mul(basis, sampleMicrofacet(normalize(localView), surface.roughness, noise));
+    float3 direction = aboveSurface(normalize(reflect(-surface.view, facet)), surface);
+
+    float spread = frame.pixelSpread + surface.roughness * surface.roughness * 0.5;
+    SceneHit hit, unused;
+    trace(query, surface.rayOrigin(direction), direction, RAY_FLAG_NONE, MASK_OPAQUE | MASK_SHADOW_ONLY,
+        spread, hit, unused);
+    if (hit.distance < MAX_DISTANCE)
+    {
+        float3 radiance = lightFrom(query, hit, direction, spread, 1 - directSpecularShare(surface.roughness), random);
+        return { clampRadiance(radiance), hit.distance };
+    }
+
+    // The sun itself is left to the composite pass, as rays would rarely find it.
+    if (frame.hasSky == 0)
+        return { srgbToLinear(frame.fogColor), MAX_DISTANCE };
+    return { surface.skyLight > 0 ? skyColor(direction, frame.sunDirection) : 0, MAX_DISTANCE };
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void main(uint2 pixel : SV_DispatchThreadID)
+{
+    if (any(pixel >= frame.size))
+        return;
+
+    if (!isLit(albedoImage[pixel].a))
+    {
+        diffuseOutput[pixel] = 0;
+        specularOutput[pixel] = 0;
+        return;
+    }
+
+    VisibleSurface surface = loadVisibleSurface(pixel);
+    Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
+    RayQuery<RAY_FLAG_NONE> query;
+    Bounce diffuse = { 0, MAX_DISTANCE };
+    Bounce specular = { 0, MAX_DISTANCE };
+    if (frame.diffuseGi != 0)
+        diffuse = traceDiffuse(query, pixel, surface, random);
+    if (frame.specularReflections != 0)
+        specular = traceSpecular(query, pixel, surface, random);
+
+    float4 emissiveDiffuse = frame.emissiveLights != 0 ? emissiveDiffuseImage[pixel] : 0;
+    float4 emissiveSpecular = frame.emissiveLights != 0 ? emissiveSpecularImage[pixel] : 0;
+    emissiveSpecular.rgb = clampRadiance(emissiveSpecular.rgb);
+    diffuseOutput[pixel] = float4(diffuse.radiance + emissiveDiffuse.rgb, diffuse.distance);
+    specularOutput[pixel] = float4(specular.radiance + emissiveSpecular.rgb, specular.distance);
+}

@@ -13,7 +13,10 @@ public enum DebugView implements NameableEnum {
     VIEW_Z,
     MOTION_VECTORS,
     MOTION_REPROJECTION,
-    SUN_SHADOW;
+    SUN_SHADOW,
+    RESTIR_DI,
+    DIFFUSE_GI,
+    SPECULAR_GI;
 
     private final String translationKey = "sunflower.config.debug_view." + this.name().toLowerCase(Locale.ROOT);
 

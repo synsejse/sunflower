@@ -1,5 +1,10 @@
 module color;
 
+public float luminance(float3 color)
+{
+    return dot(color, float3(0.2126, 0.7152, 0.0722));
+}
+
 public float3 srgbToLinear(float3 color)
 {
     return select(color <= 0.04045, color / 12.92, pow((color + 0.055) / 1.055, 2.4));

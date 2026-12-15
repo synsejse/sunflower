@@ -25,8 +25,10 @@ public abstract class RenderSectionMixin {
             return;
         }
 
-        renderer.sections().meshSet(this.this$0,
-                (SectionRenderDispatcher.RenderSection) (Object) this, mesh, cir.getReturnValue());
+        var section = (SectionRenderDispatcher.RenderSection) (Object) this;
+        renderer.sections().meshSet(this.this$0, section, mesh, cir.getReturnValue());
+        // Also for empty meshes: the last torch of a section may just have been broken.
+        renderer.lights().sectionChanged(section.getSectionNode());
     }
 
     @Inject(method = "releaseSectionMesh", at = @At("HEAD"))

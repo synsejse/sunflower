@@ -15,6 +15,7 @@ import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkBufferDeviceAddressInfo;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
+import org.lwjgl.vulkan.VkMemoryBarrier;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructurePropertiesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceMemoryProperties;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
@@ -45,6 +46,7 @@ public final class VkContext {
     private final boolean[] deviceLocalHeaps;
     private final long totalDeviceLocalBytes;
     private final boolean hasMemoryBudget;
+    public final GpuProfiler profiler;
 
     public VkContext() {
         this.device = (VulkanDevice) ((FrontendGpuDeviceAccessor) RenderSystem.getDevice()).sunflower$backend();
@@ -77,6 +79,7 @@ public final class VkContext {
                     limits.maxPerStageDescriptorSampledImages(), limits.maxDescriptorSetSampledImages(),
                     limits.maxPerStageDescriptorSamplers(), limits.maxDescriptorSetSamplers());
 
+            this.profiler = new GpuProfiler(this, limits.timestampPeriod());
             this.scratchAlignment = accelerationStructures.minAccelerationStructureScratchOffsetAlignment();
             Sunflower.LOGGER.info("Ray tracing on {}: up to {} instances and {} primitives, scratch alignment {}",
                     properties.properties().deviceNameString(),
@@ -120,14 +123,18 @@ public final class VkContext {
 
     /** Creates a shader module for {@code src/client/shaders/<name>.slang}; the caller destroys it. */
     public long createShaderModule(String name) {
-        byte[] spirv = this.readShaderBytes(name + ".spv");
+        return this.createShaderModule(name, this.readShaderBytes(name + ".spv"));
+    }
+
+    /** Creates a shader module from SPIR-V, named {@code label} in errors; the caller destroys it. */
+    public long createShaderModule(String label, byte[] spirv) {
         ByteBuffer code = MemoryUtil.memAlloc(spirv.length).put(spirv).flip();
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pModule = stack.mallocLong(1);
             this.check(VK12.vkCreateShaderModule(this.vkDevice(),
                     VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(code), null, pModule),
-                    "Failed to create shader module " + name);
+                    "Failed to create shader module " + label);
             return pModule.get(0);
         } finally {
             MemoryUtil.memFree(code);
@@ -150,6 +157,20 @@ public final class VkContext {
     public void memoryBarrier(VkCommandBuffer cb) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VulkanCommandEncoder.memoryBarrier(cb, stack);
+        }
+    }
+
+    /**
+     * Orders what compute shaders wrote before what later ones read and write. Unlike {@link #memoryBarrier} it neither
+     * waits for nor flushes anything else, so only use it between dispatches.
+     */
+    public void computeBarrier(VkCommandBuffer cb) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var barrier = VkMemoryBarrier.calloc(1, stack).sType$Default()
+                    .srcAccessMask(VK12.VK_ACCESS_SHADER_WRITE_BIT)
+                    .dstAccessMask(VK12.VK_ACCESS_SHADER_READ_BIT | VK12.VK_ACCESS_SHADER_WRITE_BIT);
+            VK12.vkCmdPipelineBarrier(cb, VK12.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    VK12.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, barrier, null, null);
         }
     }
 

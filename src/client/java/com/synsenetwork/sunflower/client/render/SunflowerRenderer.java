@@ -10,7 +10,9 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.scene.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
@@ -29,7 +31,7 @@ import org.lwjgl.vulkan.VkImageCopy;
 /**
  * Traces the world into vanilla's main colour and depth targets before vanilla draws overlays, hand, and HUD.
  * Lives from client start to client stop; render thread only, except for {@link #isEnabled} and the queue in
- * {@link #sections}.
+ * {@link #sections} and {@link #lights}.
  */
 public final class SunflowerRenderer implements AutoCloseable {
     private static final long STATS_REFRESH_INTERVAL_NS = 250_000_000L;
@@ -41,9 +43,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final TextureTable textures = new TextureTable(this.ctx);
     private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
-    private final FrameUniforms uniforms = new FrameUniforms(this.ctx);
+    private final LightGrid lights = new LightGrid(this.ctx);
+    private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
     private final FrameTargets targets = new FrameTargets(this.ctx);
-    private final SceneBindings sceneBindings = new SceneBindings(this.uniforms, this.tlas, this.textures);
+    private final SceneBindings sceneBindings = new SceneBindings(
+            this.ctx, this.uniforms, this.tlas, this.textures, this.lights);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
@@ -90,6 +94,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.sections;
     }
 
+    public LightGrid lights() {
+        return this.lights;
+    }
+
     /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */
     public RendererStats stats() {
         long now = System.nanoTime();
@@ -103,7 +111,9 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.sections.stats(),
                 this.dynamic.stats(),
                 this.tlas.stats(),
-                this.targets.sizeBytes(),
+                this.lights.stats(),
+                this.targets.imageBytes(),
+                this.targets.reservoirBytes(),
                 this.uniforms.sizeBytes());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
@@ -130,6 +140,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     public void releaseScene() {
         this.sections.clear();
+        this.lights.clear();
         this.resetHistory();
     }
 
@@ -190,20 +201,23 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.frame = (this.frame + 1) % VkContext.FRAMES_IN_FLIGHT;
         boolean imagesAreNew = this.targets.resize(target.width, target.height);
-        this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
+        var minecraft = Minecraft.getInstance();
+        this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
+                state.cameraRenderState.pos, this.frame);
+        FrameView view = this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
 
         this.ctx.runTransient(cb -> {
+            this.ctx.profiler.begin(cb, this.frame);
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
             this.dynamic.build(cb, this.frame);
             this.ctx.memoryBarrier(cb);
             this.tlas.build(cb, this.frame, this.sections, this.dynamic, camera);
             this.ctx.memoryBarrier(cb);
+            this.ctx.profiler.mark(cb, "acceleration structures");
 
-            this.passes.gbuffer().record(cb, this.frame, this.targets);
-            this.ctx.memoryBarrier(cb);
-            this.passes.sunShadow().record(cb, this.frame, this.targets);
-            this.ctx.memoryBarrier(cb);
+            this.sceneBindings.write(this.frame);
+            this.recordLight(cb, view);
             this.passes.composite().record(cb, this.frame, this.targets);
             this.ctx.memoryBarrier(cb);
 
@@ -215,6 +229,27 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.passes.depthWriter().write(cb, this.frame, this.targets.image(Target.DEPTH),
                     ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView());
         });
+    }
+
+    /** Finds the surfaces on screen and all light on them, which is still noisy then. */
+    private void recordLight(VkCommandBuffer cb, FrameView view) {
+        var screen = this.passes.screen();
+        screen.get(Shader.GBUFFER).record(cb, this.frame, this.targets);
+        this.ctx.computeBarrier(cb);
+
+        // The two don't depend on each other, so the GPU may overlap them.
+        screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
+        if (view.emissiveLights()) {
+            screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
+            this.ctx.computeBarrier(cb);
+            screen.get(Shader.RESTIR_DI_SPATIAL).record(cb, this.frame, this.targets);
+        }
+        this.ctx.computeBarrier(cb);
+
+        if (view.traceIndirect()) {
+            screen.get(Shader.GI_TRACE).record(cb, this.frame, this.targets);
+            this.ctx.computeBarrier(cb);
+        }
     }
 
     private void copyColor(VkCommandBuffer cb, VkImageAlloc source, long targetImage) {
@@ -240,8 +275,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.close();
         this.tlas.close();
         this.passes.close();
+        this.sceneBindings.close();
+        this.lights.close();
         this.targets.close();
         this.uniforms.close();
         this.textures.close();
+        this.ctx.profiler.close();
     }
 }

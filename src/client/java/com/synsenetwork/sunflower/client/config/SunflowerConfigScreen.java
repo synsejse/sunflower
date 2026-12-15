@@ -75,6 +75,45 @@ public final class SunflowerConfigScreen {
                                 value -> this.config.sunShadows = value))
                         .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                         .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.diffuse_gi"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.diffuse_gi.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.diffuseGi, () -> this.config.diffuseGi,
+                                value -> this.config.diffuseGi = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.specular_reflections"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.specular_reflections.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.specularReflections, () -> this.config.specularReflections,
+                                value -> this.config.specularReflections = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.emissive_lights"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.emissive_lights.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.emissiveLights, () -> this.config.emissiveLights,
+                                value -> this.config.emissiveLights = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.default_roughness"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.default_roughness.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.defaultRoughness, () -> this.config.defaultRoughness,
+                                value -> this.config.defaultRoughness = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.05f, 1.0f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(String.format(Locale.ROOT, "%.2f", value))))
+                        .build())
                 .option(Option.<Float>createBuilder()
                         .name(Component.translatable("sunflower.config.sun_intensity"))
                         .description(OptionDescription.of(Component.translatable("sunflower.config.sun_intensity.desc")))

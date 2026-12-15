@@ -1,22 +1,25 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
 import org.lwjgl.vulkan.VK12;
 
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * The screen-sized images between the passes of a frame, all in {@code VK_IMAGE_LAYOUT_GENERAL}. Encodings that shaders
- * share are in {@code frame.slang}; normals, view depth and motion vectors are laid out as NVIDIA NRD expects them.
+ * The screen-sized images between the passes of a frame, all in {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs.
+ * Encodings that shaders share are in {@code frame.slang}; normals, view depth and motion vectors are laid out in
+ * standard denoiser-ready conventions for later denoising and upscaling.
  */
 final class FrameTargets implements AutoCloseable {
     /** Every image that only lives for one frame. */
     enum Target {
-        /** sRGB texture times tint; alpha is the kind of surface, {@code KIND_*}. */
+        /** sRGB texture times tint; alpha is the kind of surface and how much it glows, {@code KIND_*}. */
         ALBEDO("albedo", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** World-space shading normal and linear roughness, 0 in the sky. */
         NORMAL_ROUGHNESS("normal roughness", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
@@ -32,6 +35,14 @@ final class FrameTargets implements AutoCloseable {
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** 1 in the sun, 0 in shadow. */
         SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R8_UNORM),
+        /** Light straight from emissive blocks, before it meets the surface's color, and the distance it came from. */
+        EMISSIVE_DIFFUSE("emissive diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /** The same for the highlight. What its reflectance takes away is still missing. */
+        EMISSIVE_SPECULAR("emissive specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /** All diffuse light except direct sun, linear RGB, before surface albedo. */
+        DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /** All reflected radiance except direct sun, linear RGB, before specular reflectance. */
+        SPECULAR("specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Reverse-Z depth for {@code DepthWriter}, 0 in the sky. */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */
@@ -46,6 +57,12 @@ final class FrameTargets implements AutoCloseable {
         }
     }
 
+    /** What passes after the G-buffer read of it, the first bindings of their own set, see {@code surface.slang}. */
+    static final List<Target> SURFACE = List.of(
+            Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.SURFACE_META, Target.MOTION_VECTORS);
+
+    /** {@code Reservoir} in {@code reservoir.slang} */
+    private static final int RESERVOIR_BYTES = 20;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
     private static final int SHOWN_USAGE = USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
@@ -53,6 +70,8 @@ final class FrameTargets implements AutoCloseable {
     private final Map<Target, VkImageAlloc> images = new EnumMap<>(Target.class);
     /** The finished frame without debug views. Frames take turns, so the previous one is still there to compare to. */
     private final VkImageAlloc[] colors = new VkImageAlloc[VkContext.FRAMES_IN_FLIGHT];
+    /** Which emissive block lights each pixel, also in turns. */
+    private final VkBufferAlloc[] reservoirs = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
     private boolean closed;
@@ -78,6 +97,8 @@ final class FrameTargets implements AutoCloseable {
         for (int i = 0; i < this.colors.length; i++) {
             this.colors[i] = new VkImageAlloc(this.ctx, "traced colour " + i, VK12.VK_FORMAT_R8G8B8A8_UNORM,
                     newWidth, newHeight, SHOWN_USAGE);
+            this.reservoirs[i] = VkBufferAlloc.deviceLocal(this.ctx, "reservoirs " + i,
+                    (long) newWidth * newHeight * RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }
         return true;
     }
@@ -94,6 +115,14 @@ final class FrameTargets implements AutoCloseable {
         return this.colors[(frame + this.colors.length - 1) % this.colors.length];
     }
 
+    VkBufferAlloc reservoirs(int frame) {
+        return this.reservoirs[frame];
+    }
+
+    VkBufferAlloc previousReservoirs(int frame) {
+        return this.reservoirs[(frame + this.reservoirs.length - 1) % this.reservoirs.length];
+    }
+
     int width() {
         return this.width;
     }
@@ -102,8 +131,12 @@ final class FrameTargets implements AutoCloseable {
         return this.height;
     }
 
-    long sizeBytes() {
+    long imageBytes() {
         return this.allocated().mapToLong(image -> image.sizeBytes).sum();
+    }
+
+    long reservoirBytes() {
+        return (long) this.width * this.height * RESERVOIR_BYTES * this.reservoirs.length;
     }
 
     private Stream<VkImageAlloc> allocated() {
@@ -113,8 +146,15 @@ final class FrameTargets implements AutoCloseable {
     }
 
     private void closeImages() {
+        if (this.images.isEmpty()) {
+            return;
+        }
+
         this.allocated().forEach(VkImageAlloc::close);
         this.images.clear();
+        for (VkBufferAlloc buffer : this.reservoirs) {
+            buffer.close();
+        }
         this.width = 0;
         this.height = 0;
     }

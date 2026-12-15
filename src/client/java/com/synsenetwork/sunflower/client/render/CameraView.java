@@ -1,0 +1,26 @@
+package com.synsenetwork.sunflower.client.render;
+
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+
+/**
+ * Where a frame was seen from. Everything but {@code camera} is relative to it.
+ *
+ * @param worldToClip with vanilla's view bobbing, hurt tilt and nausea
+ * @param eye         where camera rays start, which view bobbing moves off the camera position
+ * @param forward     the axis that depth is linear along
+ */
+record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld, Vector3f eye, Vector3f forward) {
+    static CameraView of(Matrix4fc projection, CameraRenderState state) {
+        Matrix4f worldToClip = projection.mul(state.viewRotationMatrix, new Matrix4f());
+        Matrix4f clipToWorld = worldToClip.invert(new Matrix4f());
+
+        // All rays meet in one point, and w grows along the view axis, whatever effects the projection contains.
+        Vector3f eye = new Vector3f(clipToWorld.m20(), clipToWorld.m21(), clipToWorld.m22()).div(clipToWorld.m23());
+        Vector3f forward = new Vector3f(worldToClip.m03(), worldToClip.m13(), worldToClip.m23()).normalize();
+        return new CameraView(state.pos, worldToClip, clipToWorld, eye, forward);
+    }
+}

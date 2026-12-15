@@ -37,7 +37,7 @@ public final class DescriptorSets implements AutoCloseable {
     final long layout;
     private boolean closed;
 
-    DescriptorSets(VkContext ctx, int stages, Binding... bindings) {
+    public DescriptorSets(VkContext ctx, int stages, Binding... bindings) {
         this.ctx = ctx;
         this.bindings = bindings;
 

@@ -1,0 +1,96 @@
+package com.synsenetwork.sunflower.client.render;
+
+import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.vk.ComputePipeline;
+import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vk.VkContext;
+import org.lwjgl.vulkan.VK12;
+import org.lwjgl.vulkan.VkCommandBuffer;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** A shader that traces rays for every pixel and only differs from the others in the images it reads and writes. */
+final class ScreenPass implements AutoCloseable {
+    /** The shaders, in the order they run. */
+    enum Shader {
+        /** Traces the camera rays. */
+        GBUFFER("gbuffer", List.of(), List.of(
+                Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
+                Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.DEPTH), false),
+        /** Traces a shadow ray from each surface to the sun. */
+        SUN_SHADOW("sun_shadow", FrameTargets.SURFACE, List.of(Target.SUN_SHADOW), false),
+        /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
+        RESTIR_DI_TEMPORAL("restir_di_temporal", FrameTargets.SURFACE, List.of(), true),
+        /** Picks again among the neighbours' picks, and lights the surface with the result. */
+        RESTIR_DI_SPATIAL("restir_di_spatial", FrameTargets.SURFACE,
+                List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR), true),
+        /** Traces light that comes by way of another surface or from the sky, and adds that of emissive blocks. */
+        GI_TRACE("gi_trace", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR)),
+                List.of(Target.DIFFUSE, Target.SPECULAR), false);
+
+        private final String file;
+        /** In the order of the shader's bindings in set 1. */
+        private final List<Target> inputs;
+        /** Follow the inputs. */
+        private final List<Target> outputs;
+        /** Whether last frame's and this frame's reservoirs follow the outputs. */
+        private final boolean usesReservoirs;
+
+        Shader(String file, List<Target> inputs, List<Target> outputs, boolean usesReservoirs) {
+            this.file = file;
+            this.inputs = inputs;
+            this.outputs = outputs;
+            this.usesReservoirs = usesReservoirs;
+        }
+
+        private static List<Target> concat(List<Target> first, List<Target> second) {
+            List<Target> all = new ArrayList<>(first);
+            all.addAll(second);
+            return all;
+        }
+    }
+
+    private final VkContext ctx;
+    private final Shader shader;
+    private final ComputePipeline pipeline;
+
+    ScreenPass(VkContext ctx, SceneBindings scene, Shader shader) {
+        this.ctx = ctx;
+        this.shader = shader;
+
+        List<Binding> bindings = new ArrayList<>();
+        bindings.addAll(Collections.nCopies(
+                shader.inputs.size(), Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)));
+        bindings.addAll(Collections.nCopies(
+                shader.outputs.size(), Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)));
+        if (shader.usesReservoirs) {
+            bindings.addAll(Collections.nCopies(2, Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)));
+        }
+        this.pipeline = new ComputePipeline(ctx, shader.file, scene.descriptors, bindings.toArray(Binding[]::new));
+    }
+
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
+        var descriptors = this.pipeline.descriptors;
+        int binding = 0;
+        for (Target input : this.shader.inputs) {
+            descriptors.image(frame, binding++, targets.image(input).view, 0);
+        }
+        for (Target output : this.shader.outputs) {
+            descriptors.image(frame, binding++, targets.image(output).view, 0);
+        }
+        if (this.shader.usesReservoirs) {
+            descriptors.buffer(frame, binding++, targets.previousReservoirs(frame));
+            descriptors.buffer(frame, binding, targets.reservoirs(frame));
+        }
+
+        this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
+        this.ctx.profiler.mark(cb, this.shader.file);
+    }
+
+    @Override
+    public void close() {
+        this.pipeline.close();
+    }
+}

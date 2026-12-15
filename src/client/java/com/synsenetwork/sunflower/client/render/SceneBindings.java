@@ -1,32 +1,49 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.vk.DescriptorSets;
 import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
+import com.synsenetwork.sunflower.client.vk.VkContext;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 
-import java.util.List;
+/**
+ * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code tracing.slang} and {@code lights.slang}. It
+ * outlives the pipelines, which reloading the shaders replaces.
+ */
+final class SceneBindings implements AutoCloseable {
+    private final FrameUniforms uniforms;
+    private final TlasBuilder tlas;
+    private final TextureTable textures;
+    private final LightGrid lights;
+    final DescriptorSets descriptors;
 
-/** The first bindings of every pass that traces rays, declared in {@code frame.slang} and {@code tracing.slang}. */
-record SceneBindings(FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures) {
-    /** Where a pass's own bindings start. */
-    static final int COUNT = 4;
-
-    List<Binding> layout() {
-        return List.of(
+    SceneBindings(VkContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures, LightGrid lights) {
+        this.uniforms = uniforms;
+        this.tlas = tlas;
+        this.textures = textures;
+        this.lights = lights;
+        this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
                 Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
-                Binding.array(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, this.textures.capacity()));
+                Binding.array(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, textures.capacity()),
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
     }
 
-    /** Needed every frame because the TLAS, its records and all textures may have been recreated. */
-    void write(DescriptorSets descriptors, int frame) {
-        descriptors.buffer(frame, 0, this.uniforms.buffer(frame));
-        descriptors.accelerationStructure(frame, 1, this.tlas.structure(frame));
-        descriptors.buffer(frame, 2, this.tlas.records(frame));
-        this.textures.write(descriptors, frame, 3);
+    /** Needed every frame because all of it but the uniforms may have been recreated. */
+    void write(int frame) {
+        this.descriptors.buffer(frame, 0, this.uniforms.buffer(frame));
+        this.descriptors.accelerationStructure(frame, 1, this.tlas.structure(frame));
+        this.descriptors.buffer(frame, 2, this.tlas.records(frame));
+        this.textures.write(this.descriptors, frame, 3);
+        this.descriptors.buffer(frame, 4, this.lights.buffer(frame));
+    }
+
+    @Override
+    public void close() {
+        this.descriptors.close();
     }
 }
