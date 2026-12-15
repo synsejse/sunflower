@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.LightGridBuilder;
+import com.synsenetwork.sunflower.client.scene.Wind;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -42,8 +43,12 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_CLOUDS = 584; // Milestone #6 (24 bytes: 584..607)
     private static final int OFFSET_NIGHT_SKY = 608; // Milestone #8 (20 bytes: 608..627)
     private static final int OFFSET_MATERIALS = 628; // Milestone #4 (4 bytes: 628..631)
-    private static final int OFFSET_WATER_GLASS = 632; // Milestone #3 (16 bytes: 632..647)
-    private static final int SIZE_BYTES = 656;
+    private static final int OFFSET_WATER_GLASS = 632; // Milestone #3 (16 bytes: 632..647, 8B pad to 656)
+    // --- Milestone #7 ---
+    private static final int OFFSET_PREV_WIND = 656; // 16-byte aligned (32 bytes: 656..687)
+    private static final int OFFSET_FOLIAGE = OFFSET_PREV_WIND + Wind.SIZE_BYTES; // 688..691
+    // --- Milestone #7 end ---
+    private static final int SIZE_BYTES = 704;
 
     // --- Milestone #4 ---
     // Frame.materials, mirrored in frame.slang.
@@ -57,7 +62,9 @@ final class FrameUniforms implements AutoCloseable {
     private final Atmosphere atmosphere = new Atmosphere();
     private final VkBufferAlloc[] buffers = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     /** {@code null} until a frame has been written since the last reset. */
-    private CameraView previousView;
+    private @Nullable CameraView previousView;
+    /** {@code null} together with the view. */
+    private @Nullable Wind previousWind;
     private int frameIndex;
     /** Whether the previous frame left reservoirs behind. */
     private boolean hadEmissiveLights;
@@ -78,6 +85,7 @@ final class FrameUniforms implements AutoCloseable {
     /** Makes the next frame its own predecessor, as after a change of world. */
     void resetHistory() {
         this.previousView = null;
+        this.previousWind = null;
         this.atmosphere.reset();
     }
 
@@ -181,8 +189,15 @@ final class FrameUniforms implements AutoCloseable {
                 .putInt(OFFSET_WATER_GLASS + 12, config.fancyGlass ? 1 : 0);
         // --- End of milestone #3 ---
 
+        // --- Milestone #7 ---
+        Wind wind = this.atmosphere.wind(state, config);
+        (this.previousWind != null ? this.previousWind : wind).write(out, OFFSET_PREV_WIND);
+        this.previousWind = wind;
+        out.putInt(OFFSET_FOLIAGE, config.foliageSubsurface ? 1 : 0);
+        // --- Milestone #7 end ---
+
         boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
-        return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog);
+        return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog, wind);
     }
 
     /** A range of 0 stands for no light. */

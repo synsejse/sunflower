@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
+import com.synsenetwork.sunflower.client.scene.WavingFoliage;
 import com.synsenetwork.sunflower.client.vk.VramStats;
 
 import java.util.List;
@@ -14,6 +15,7 @@ public record RendererStats(
         VramStats vram,
         boolean enabled,
         SectionBlasManager.Stats blas,
+        WavingFoliage.Stats foliage,
         DynamicScene.Stats dynamic,
         TlasBuilder.Stats tlas,
         LightGrid.Stats lights,
@@ -30,6 +32,7 @@ public record RendererStats(
                 + this.blas.scratchBytes()
                 + this.blas.indexBytes()
                 + this.blas.materialBytes()
+                + this.foliage.bytes()
                 + this.dynamic.totalBytes()
                 + this.tlas.structureBytes()
                 + this.tlas.instanceBufferBytes()

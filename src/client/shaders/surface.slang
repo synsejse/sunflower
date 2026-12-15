@@ -1,5 +1,6 @@
 // The surface that the camera sees through a pixel, for all passes after the G-buffer.
 module surface;
+import foliage;
 import frame;
 
 // FrameTargets.SURFACE, the first bindings of these passes.
@@ -26,6 +27,10 @@ public struct VisibleSurface
     public float viewZ;
     public float skyLight;
     public float blockLight;
+    // --- Milestone #7 ---
+    // One of FOLIAGE_*, FOLIAGE_NONE with that setting off.
+    public uint foliage;
+    // --- Milestone #7 end ---
 
     // Where rays in this direction start without hitting the surface itself. Vertex normals and fixed ones may face a
     // light when the triangle doesn't, so this can be either side.
@@ -57,5 +62,8 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
     surface.roughness = normalRoughness.w;
     surface.skyLight = meta.b;
     surface.blockLight = meta.a;
+    // --- Milestone #7 ---
+    surface.foliage = decodeFoliage(motionVectorImage[pixel].w);
+    // --- Milestone #7 end ---
     return surface;
 }

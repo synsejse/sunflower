@@ -26,7 +26,10 @@ final class FrameTargets implements AutoCloseable {
         NORMAL_ROUGHNESS("normal roughness", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Linear depth, negative in front of the camera, {@code SKY_VIEW_Z} in the sky. */
         VIEW_Z("view depth", VK12.VK_FORMAT_R32_SFLOAT),
-        /** Previous minus current UV, previous minus current view depth, and 1 on dynamic geometry. */
+        /**
+         * Previous minus current UV, previous minus current view depth, and 1 on dynamic geometry or the kind of
+         * foliage, see {@code encodeFoliage} in {@code foliage.slang}.
+         */
         MOTION_VECTORS("motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Octahedral geometric normal, sky light, block light. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),

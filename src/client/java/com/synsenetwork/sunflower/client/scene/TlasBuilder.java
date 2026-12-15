@@ -109,7 +109,8 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** Both scenes must have recorded this frame's BLAS builds. */
-    public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, DynamicScene dynamic, Vec3 camera) {
+    public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, WavingFoliage foliage,
+                      DynamicScene dynamic, Vec3 camera) {
         List<DynamicBlas> dynamicBlases = dynamic.blases();
         int instanceCount = dynamicBlases.size();
         int recordCount = dynamicBlases.stream().mapToInt(blas -> blas.geometries().size()).sum();
@@ -136,11 +137,11 @@ public final class TlasBuilder implements AutoCloseable {
 
             if (slot.structure == null || slot.instanceCapacity < instanceCount || slot.recordCapacity < recordCount) {
                 int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
-                // A section has two instances with three layers between them, dynamic BLASes any number of geometries.
+                // A section has three instances with five layers between them, dynamic BLASes any number of geometries.
                 this.grow(slot, info.get(0), instanceCapacity,
                         Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2));
             }
-            this.write(slot, sections, dynamicBlases, camera);
+            this.write(slot, sections, foliage, dynamicBlases, camera);
 
             geometry.geometry().instances().data().deviceAddress(slot.instances.address);
             info.dstAccelerationStructure(slot.structure.handle);
@@ -183,7 +184,8 @@ public final class TlasBuilder implements AutoCloseable {
         }
     }
 
-    private void write(Slot slot, SectionBlasManager sections, List<DynamicBlas> dynamicBlases, Vec3 camera) {
+    private void write(Slot slot, SectionBlasManager sections, WavingFoliage foliage, List<DynamicBlas> dynamicBlases,
+                       Vec3 camera) {
         ByteBuffer instances = slot.instances.mapped();
         ByteBuffer records = slot.records.mapped();
         int recordIndex = 0;
@@ -193,6 +195,21 @@ public final class TlasBuilder implements AutoCloseable {
                 float x = (float) (blas.origin().getX() - camera.x);
                 float y = (float) (blas.origin().getY() - camera.y);
                 float z = (float) (blas.origin().getZ() - camera.z);
+
+                // --- Milestone #7 ---
+                WavingFoliage.Moving moving = foliage.moving(blas);
+                if (moving != null) {
+                    this.putInstance(instances, x, y, z, recordIndex, MASK_OPAQUE, 0, moving.structure());
+                    for (int i = 0; i < blas.layers().size(); i++) {
+                        SectionGeometry.Layer layer = moving.layers().get(i);
+                        this.putRecord(records, layer.bufferAddress(), blas.layers().get(i).vertexAddress(), x, y, z,
+                                layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
+                                WavingFoliage.FLAG_WAVING, MaterialClassifier.UNKNOWN, blas.materialAddress(i));
+                        recordIndex++;
+                    }
+                    continue;
+                }
+                // --- Milestone #7 end ---
 
                 // No flags: vanilla's winding already matches Vulkan front-facing.
                 this.putInstance(instances, x, y, z, recordIndex,

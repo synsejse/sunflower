@@ -1,6 +1,7 @@
 // Traces one sharp shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light. Water and
-// glass on its way tint the light, and clouds may dim it.
+// glass on its way tint the light, foliage ignores very near self-hits, and clouds may dim it.
 import clouds;
+import foliage;
 import frame;
 import lighting;
 import surface;
@@ -16,8 +17,12 @@ float3 lightVisibility(uint2 pixel)
     if (!isLit(albedoImage[pixel].a) || frame.lightStrength <= 0)
         return 0;
 
-    if (directCosine(normalRoughnessImage[pixel].xyz) <= 0)
+    // --- Milestone #7 ---
+    // Foliage takes light from behind too.
+    uint foliage = decodeFoliage(motionVectorImage[pixel].w);
+    if (foliage == FOLIAGE_NONE && directCosine(normalRoughnessImage[pixel].xyz) <= 0)
         return 0;
+    // --- Milestone #7 end ---
 
     VisibleSurface surface = loadVisibleSurface(pixel);
     // Milestone #6
@@ -26,6 +31,14 @@ float3 lightVisibility(uint2 pixel)
         return light;
 
     RayQuery<RAY_FLAG_NONE> query;
+    // --- Milestone #7 ---
+    if (foliage != FOLIAGE_NONE)
+    {
+        return isFoliageShaded(query, surface.rayOrigin(frame.lightDirection), foliage, surface.geometricNormal,
+            surface.skyLight) ? 0 : light;
+    }
+    // --- Milestone #7 end ---
+
     return sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight) * light;
 }
 

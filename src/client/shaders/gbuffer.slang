@@ -2,6 +2,7 @@
 import anisotropic;
 import color;
 import distant_light_bokeh;
+import foliage;
 import frame;
 import hit_material;
 import ipbr;
@@ -49,11 +50,13 @@ float2 screenMotion(float4 prevClip, float4 clip, uint2 pixel, float waterDistan
 void writeSurface(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit, float3 direction,
                   RayFootprint footprint, float waterDistance)
 {
-    Surface surface = hit.surface(direction);
-    // --- Milestone #4 + #9 + #10 ---
+    // --- Milestone #7 ---
+    Surface surface = foliageSurface(hit.surface(direction));
+    // --- Milestone #4 + #7 + #9 + #10 ---
     float spreadFootprint = hit.distance * frame.pixelSpread;
     IpbrMaterial material = materialOf(hit, surface, direction, footprint);
     material.evaluate();
+    material.color *= foliageTint(surface);
     material.color = withEntityEffects(surface, material.color);
     float glow = hit.hasFlag(FLAG_DYNAMIC)
         ? selfLitGlow(surface) // --- Milestone #9 ---
@@ -86,9 +89,11 @@ void writeSurface(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit
     depthOutput[pixel] = clip.z / clip.w;
 
     float3 prevPosition = loadPrevPosition(
-        geometryRecords[hit.record], hit.triangle, hit.barycentrics, surface.position, frame.cameraDelta);
+        geometryRecords[hit.record], hit.triangle, hit.barycentrics, surface.position, frame.cameraDelta,
+        frame.prevWind);
     float2 motion = screenMotion(mul(frame.prevWorldToClip, float4(prevPosition, 1)), clip, pixel, waterDistance);
-    motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ, hit.hasFlag(FLAG_DYNAMIC) ? 1 : 0);
+    motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ,
+        hit.hasFlag(FLAG_DYNAMIC) ? 1 : encodeFoliage(surface.foliage));
 
     refractionOutput[pixel] = waterDistance > 0
         ? float4(surface.position - reconstructPosition(cameraRay(pixel), viewZ), waterDistance)

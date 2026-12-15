@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.mixin.BufferBuilderAccessor;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -48,6 +49,28 @@ public final class SectionMaterials {
             Arrays.fill(layer.ids, layer.quadCount, quadCount, (char) material);
             layer.quadCount = quadCount;
         }
+    }
+
+    /** Keeps quad material IDs aligned when {@link FoliageMesher} moves waving quads to the end of a layer. */
+    void moveToEnd(ChunkSectionLayer layerKey, BitSet waving, int quadCount) {
+        Layer layer = this.layers.get(layerKey);
+        int wavingCount = waving.cardinality();
+        if (layer == null || wavingCount == 0 || wavingCount == quadCount) {
+            return;
+        }
+
+        int limit = Math.min(quadCount, layer.quadCount);
+        char[] moved = new char[wavingCount];
+        int nextMoved = 0;
+        int nextStill = waving.nextSetBit(0);
+        for (int quad = nextStill; quad < limit; quad++) {
+            if (waving.get(quad)) {
+                moved[nextMoved++] = layer.ids[quad];
+            } else {
+                layer.ids[nextStill++] = layer.ids[quad];
+            }
+        }
+        System.arraycopy(moved, 0, layer.ids, nextStill, nextMoved);
     }
 
     int id(ChunkSectionLayer layer, int quad) {

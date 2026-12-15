@@ -5,6 +5,7 @@ import brdf;
 import clouds;
 import color;
 import fog;
+import foliage;
 import frame;
 import lighting;
 import lights;
@@ -76,40 +77,59 @@ float3 glossyColor(uint2 pixel, VisibleSurface surface, float3 lit)
 float3 litColor(uint2 pixel, float4 albedo)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
-    float3 sun = directRadiance() * sunShadowImage[pixel].rgb;
-    bool hasHighlights = (frame.specularReflections | frame.emissiveLights) != 0;
+    float3 sunVisibility = sunShadowImage[pixel].rgb;
+    float3 sun = directRadiance() * sunVisibility;
+    // --- Milestone #7 ---
+    float distance = length(surface.position);
+    bool isFoliage = surface.foliage != FOLIAGE_NONE;
+    // Plants are matte.
+    bool isMatte = isPlant(surface.foliage);
+    // --- Milestone #7 end ---
+    bool hasHighlights = !isMatte && (frame.specularReflections | frame.emissiveLights) != 0;
 
-    float3 diffuse = sun * directCosine(surface.normal) + minLight(surface.skyLight)
+    // --- Milestone #7 ---
+    float3 direct = isFoliage
+        ? foliageSunlight(surface.foliage, surface.normal, distance) * sunVisibility
+        : sun * directCosine(surface.normal);
+    // --- Milestone #7 end ---
+    float3 diffuse = direct + minLight(surface.skyLight)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (frame.diffuseGi == 0)
         diffuse += ambientIllumination(surface.normal, surface.skyLight);
     if ((frame.diffuseGi | frame.emissiveLights) != 0)
         diffuse += diffuseImage[pixel].rgb;
 
+    float3 color;
     // --- Milestone #4 ---
-    if (frame.hasMaterials(MATERIALS_INTEGRATED_PBR))
-        return glossyColor(pixel, surface, srgbToLinear(albedo.rgb) * diffuse + emissionImage[pixel].rgb);
-    // ---
-
-    float reflectance = 0;
-    float3 specular = 0;
-    if (hasHighlights)
+    if (frame.hasMaterials(MATERIALS_INTEGRATED_PBR) && !isMatte)
     {
-        reflectance = specularReflectance(saturate(dot(surface.normal, surface.view)), surface.roughness);
-        specular = specularImage[pixel].rgb * reflectance;
+        color = glossyColor(pixel, surface, srgbToLinear(albedo.rgb) * diffuse + emissionImage[pixel].rgb);
     }
-    if (frame.specularReflections != 0)
+    else
     {
-        // The End's light has no disc that reflection rays could show.
-        float share = frame.dimension == DIM_OVERWORLD ? 1 - mirrorShare(surface.roughness) : 1;
-        // As wide as the sun's disc at least.
-        float roughness = sqrt(surface.roughness * surface.roughness + SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ);
-        specular += sun * share * highlightStrength()
-            * min(specularResponse(surface.normal, surface.view, frame.lightDirection, roughness), MAX_SUN_HIGHLIGHT);
+        float reflectance = 0;
+        float3 specular = 0;
+        if (hasHighlights)
+        {
+            reflectance = specularReflectance(saturate(dot(surface.normal, surface.view)), surface.roughness);
+            specular = specularImage[pixel].rgb * reflectance;
+        }
+        if (frame.specularReflections != 0 && !isMatte)
+        {
+            // The End's light has no disc that reflection rays could show.
+            float share = frame.dimension == DIM_OVERWORLD ? 1 - mirrorShare(surface.roughness) : 1;
+            // As wide as the sun's disc at least.
+            float roughness = sqrt(surface.roughness * surface.roughness + SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ);
+            specular += sun * share * highlightStrength()
+                * min(specularResponse(surface.normal, surface.view, frame.lightDirection, roughness), MAX_SUN_HIGHLIGHT);
+        }
+        color = srgbToLinear(albedo.rgb) * diffuse * (1 - reflectance) + specular + emissionImage[pixel].rgb;
     }
-
-    return srgbToLinear(albedo.rgb) * diffuse * (1 - reflectance) + specular
-        + emissionImage[pixel].rgb;
+    // --- Milestone #7 ---
+    return isFoliage
+        ? addTransmittedLight(color, surface.foliage, surface.view, distance, sunVisibility)
+        : color;
+    // --- Milestone #7 end ---
 }
 
 float3 opaqueColor(uint2 pixel)

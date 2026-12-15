@@ -209,8 +209,7 @@ public float3 ambientColorFrom(float3 direction)
 // the ambient light before they decode both, so on its own it is what it brings to the sum.
 public float3 celestialLight()
 {
-    float3 ambient = ambientColor();
-    return (gammaToLinear(lightColor() + ambient) - gammaToLinear(ambient)) * frame.lightStrength;
+    return celestialLight(1);
 }
 
 // --- Milestone #3 ---
@@ -232,6 +231,15 @@ public float3 highlightColor()
     return normalize(pow(max(lightColor(), 1e-4), 0.37)) * (0.3 + 1.5 * squared(frame.sunVisibility))
         * (1 - 0.85 * frame.rainFactor) * frame.lightStrength;
 }
+
+// --- Milestone #7 ---
+// The same with more of it, as the formulas give to some foliage.
+public float3 celestialLight(float boost)
+{
+    float3 ambient = ambientColor();
+    return (gammaToLinear(lightColor() * boost + ambient) - gammaToLinear(ambient)) * frame.lightStrength;
+}
+// --- Milestone #7 end ---
 
 // How bright highlights are, which is all that the phase of the moon changes.
 public float highlightStrength()

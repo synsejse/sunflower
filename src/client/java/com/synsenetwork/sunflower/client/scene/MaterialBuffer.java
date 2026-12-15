@@ -24,7 +24,7 @@ final class MaterialBuffer implements AutoCloseable {
             this.layerAddresses[i] = this.buffer.address + out.position();
             int end = out.position() + this.paddedBytes(layer);
             for (int quad = 0; quad < layer.quadCount(); quad++) {
-                out.putChar((char) materials.id(layer.layer(), quad));
+                out.putChar((char) materials.id(layer.layer(), layer.firstQuad() + quad));
             }
             out.position(end);
         }

@@ -1,8 +1,9 @@
 // What all passes of a frame share: its uniforms, camera rays, and how the G-buffer encodes a surface.
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
+import waving;
 
-// FrameUniforms writes this, 608 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
+// FrameUniforms writes this, 704 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
 // `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal this frame's.
 public struct Frame
 {
@@ -140,12 +141,19 @@ public struct Frame
     public uint waterCaustics;
     public uint waterFoam;
     public uint fancyGlass;
+    // Pads prevWind to byte 656 (16-byte aligned).
+    uint2 waterGlassPadding;
+    // --- Milestone #7 ---
+    // What moved foliage last frame. This frame's wind is in the vertices already.
+    public Wind prevWind;
+    // Whether light shines through foliage, see foliage.slang.
+    public uint foliageSubsurface;
+    // --- Milestone #7 end ---
 
     public bool hasMaterials(uint feature)
     {
         return (materials & feature) != 0;
     }
-    // ---
 };
 
 // --- Milestone #4 ---

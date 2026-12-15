@@ -1,5 +1,6 @@
 // Finds the surface behind a ray hit: terrain in vanilla's own vertex buffers, everything else in DynamicMesh's.
 module terrain;
+import waving;
 
 // The order of ChunkSectionLayer.
 public static const uint LAYER_SOLID = 0;
@@ -11,11 +12,15 @@ public static const uint MASK_OPAQUE = 1;
 public static const uint MASK_TRANSLUCENT = 2;
 public static const uint MASK_SHADOW_ONLY = 4;
 
-// GeometryRecord.flags, mirrored in DynamicMaterial. Terrain has none.
+// GeometryRecord.flags, mirrored in DynamicMaterial. Terrain has none but FLAG_WAVING.
 public static const uint FLAG_DYNAMIC = 1;
 public static const uint FLAG_TWO_SIDED = 2;
 public static const uint FLAG_UNLIT = 4;
 public static const uint FLAG_ADDITIVE = 8;
+// --- Milestone #7 ---
+// Mirrored in WavingFoliage: foliage that wind moves, with the resting vertices as prevPositionBuffer.
+public static const uint FLAG_WAVING = 16;
+// --- Milestone #7 end ---
 // --- Milestone #9 ---
 public static const uint FLAG_END_PORTAL = 1 << 16;
 // Invisible itself, but hides translucent surfaces behind it: the water inside of a boat.
@@ -23,7 +28,7 @@ public static const uint FLAG_WATER_MASK = 1 << 17;
 // --- End of Milestone #9 ---
 
 // DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, 2x int16 block and sky light. The upper bytes of
-// those two are free, and TranslucentMaterials writes what water and glass are made of there.
+// those two are free: FoliageMesher marks solid/cutout foliage there, TranslucentMaterials marks translucent blocks.
 public static const uint TERRAIN_VERTEX_WORDS = 7;
 // The same plus a snorm8x4 normal, written by DynamicVertexConsumer. All zero means the triangle's own normal; a
 // nonzero w means it is already right for any viewer.
@@ -40,7 +45,8 @@ static const uint LIGHT_LEVEL_MASK = 0xFF;
 public struct GeometryRecord
 {
     public uint2 vertexBuffer;
-    // float3 per vertex, relative to last frame's camera. 0 for terrain, which doesn't move.
+    // float3 per vertex, relative to last frame's camera. 0 for terrain that doesn't move, terrain vertices for
+    // FLAG_WAVING.
     public uint2 prevPositionBuffer;
     // Relative to the camera: the section's corner, 0 for dynamic geometry.
     public float3 origin;
@@ -95,6 +101,12 @@ public struct Surface
     public float3 sectionPosition;
     // The middle of the part of the texture that the quad shows.
     public float2 spriteMiddle;
+    // --- Milestone #7 ---
+    // One of FOLIAGE_* in foliage.slang.
+    public uint foliage;
+    // Which side of a foliage quad this is, from -1 at the left edge of its texture to 1 at the right.
+    public float foliageSide;
+    // --- Milestone #7 end ---
 };
 
 // --- Milestone #3 ---
@@ -110,6 +122,7 @@ public struct Vertex
     float4 tint;
     public float2 uv;
     float2 light;
+    uint foliage;
 };
 
 public Vertex loadVertex(uint* words)
@@ -118,9 +131,10 @@ public Vertex loadVertex(uint* words)
     vertex.position = asfloat(uint3(words[0], words[1], words[2]));
     vertex.tint = unpackUnorm4x8ToFloat(words[3]);
     vertex.uv = asfloat(uint2(words[4], words[5]));
-    // Levels times 16, so 240 is full light.
-    // --- Milestone #9 --- The other bits are Surface.effects (dynamic) or translucent tags (terrain).
+    // Levels times 16, so 240 is full light. Upper bytes carry dynamic effects, foliage tags (solid/cutout) or
+    // translucent tags (translucent layer).
     vertex.light = float2(words[LIGHT_WORD] & LIGHT_LEVEL_MASK, words[LIGHT_WORD] >> 16 & LIGHT_LEVEL_MASK) / 240;
+    vertex.foliage = words[LIGHT_WORD] >> 24 & 7;
     return vertex;
 }
 
@@ -185,12 +199,24 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.bitangent = normalize((ac * uvAb.x - ab * uvAc.x) * winding);
     // ---
     // --- Milestone #3 ---
-    uint tags = isDynamic ? 0 : words[offsets.x + LIGHT_WORD];
+    // Translucent tags live in the translucent layer; foliage tags live in solid/cutout.
+    bool isTranslucentTerrain = !isDynamic && record.layer == LAYER_TRANSLUCENT;
+    uint tags = isTranslucentTerrain ? words[offsets.x + LIGHT_WORD] : 0;
     surface.material = tags >> TAG_MATERIAL_SHIFT & TAG_MATERIAL_MASK;
     surface.connections = tags >> TAG_CONNECTIONS_SHIFT;
     surface.isCovered = (tags >> TAG_COVERED_SHIFT & 1) != 0;
     surface.sectionPosition = surface.position - record.origin;
     surface.spriteMiddle = surface.uvMiddle;
+    // --- Milestone #7 ---
+    surface.foliage = (!isDynamic && !isTranslucentTerrain) ? a.foliage : 0;
+    surface.foliageSide = 0;
+    if (surface.foliage != 0)
+    {
+        // Opposite corners of the quad in either of its triangles.
+        float middle = (a.uv.x + c.uv.x) * 0.5;
+        surface.foliageSide = dot(sign(float3(a.uv.x, b.uv.x, c.uv.x) - middle), weights);
+    }
+    // --- Milestone #7 end ---
     if (!isDynamic)
         return surface;
 
@@ -222,13 +248,34 @@ public uint loadMaterial(GeometryRecord record, uint triangle)
 }
 // ---
 
+// --- Milestone #7 ---
+float3 loadWavingPosition(uint* words, float3 origin, Wind wind)
+{
+    float3 position = origin + asfloat(uint3(words[0], words[1], words[2]));
+    return position + windOffset(wind, position, words[LIGHT_WORD]);
+}
+// --- Milestone #7 end ---
+
 // Where the surface point at `position` was last frame, relative to last frame's camera. `cameraDelta` is how far the
-// camera has moved since.
+// camera has moved since, `prevWind` what moved foliage then.
 public float3 loadPrevPosition(GeometryRecord record, uint triangle, float2 barycentrics, float3 position,
-                               float3 cameraDelta)
+                               float3 cameraDelta, Wind prevWind)
 {
     if (all(record.prevPositionBuffer == 0))
         return position + cameraDelta;
+
+    // --- Milestone #7 ---
+    if ((record.flags & FLAG_WAVING) != 0)
+    {
+        uint3 restOffsets = (vertexIndices(record, triangle) - record.firstVertex) * TERRAIN_VERTEX_WORDS;
+        uint* words = bit_cast<uint*>(record.prevPositionBuffer);
+        float3 prevOrigin = record.origin + cameraDelta;
+        float3 waving0 = loadWavingPosition(words + restOffsets.x, prevOrigin, prevWind);
+        float3 waving1 = loadWavingPosition(words + restOffsets.y, prevOrigin, prevWind);
+        float3 waving2 = loadWavingPosition(words + restOffsets.z, prevOrigin, prevWind);
+        return waving0 + (waving1 - waving0) * barycentrics.x + (waving2 - waving0) * barycentrics.y;
+    }
+    // --- Milestone #7 end ---
 
     uint3 offsets = vertexIndices(record, triangle) * 3;
     float* positions = bit_cast<float*>(record.prevPositionBuffer);

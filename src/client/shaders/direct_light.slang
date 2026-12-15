@@ -2,6 +2,7 @@
 module direct_light;
 import brdf;
 import color;
+import foliage;
 import frame;
 import lights;
 import surface;
@@ -24,14 +25,14 @@ public float directSpecularShare(float roughness)
 public DirectLight directLight(VisibleSurface surface, Emitter emitter, float3 point)
 {
     float3 direction = normalize(point - surface.position);
-    float cosLight = dot(surface.normal, direction);
+    float cosLight = emitterCosine(surface.foliage, surface.normal, direction);
     if (cosLight <= 0)
         return { 0, 0 };
 
     float3 radiance = emitter.radianceAt(surface.position, point);
     float share = directSpecularShare(surface.roughness);
     float highlight = 0;
-    if (share > 0)
+    if (share > 0 && !isPlant(surface.foliage))
     {
         float cosView = saturate(dot(surface.normal, surface.view));
         highlight = share * specularResponse(surface.normal, surface.view, direction, surface.roughness)

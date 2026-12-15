@@ -14,10 +14,12 @@ import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.EntityLights;
+import com.synsenetwork.sunflower.client.scene.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
+import com.synsenetwork.sunflower.client.scene.WavingFoliage;
 import com.synsenetwork.sunflower.client.vk.NoiseTexture;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkContext;
@@ -34,8 +36,8 @@ import org.lwjgl.vulkan.VkImageCopy;
 
 /**
  * Traces the world into vanilla's main colour and depth targets before vanilla draws overlays, hand, and HUD.
- * Lives from client start to client stop; render thread only, except for {@link #isEnabled}, the queue in
- * {@link #sections} and {@link #lights}, and {@link #materials}.
+ * Lives from client start to client stop; render thread only, except for {@link #isEnabled},
+ * {@link #foliageClassifier}, {@link #materials}, and the queue in {@link #sections} and {@link #lights}.
  */
 public final class SunflowerRenderer implements AutoCloseable {
     private static final long STATS_REFRESH_INTERVAL_NS = 250_000_000L;
@@ -44,6 +46,10 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private final VkContext ctx = new VkContext();
     private final SectionBlasManager sections = new SectionBlasManager(this.ctx);
+    // --- Milestone #7 ---
+    private final FoliageClassifier foliageClassifier = new FoliageClassifier();
+    private final WavingFoliage foliage = new WavingFoliage(this.ctx);
+    // --- Milestone #7 end ---
     private final TextureTable textures = new TextureTable(this.ctx);
     private final MaterialClassifier materials = new MaterialClassifier();
     private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures, this.materials);
@@ -106,6 +112,13 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.sections;
     }
 
+    // --- Milestone #7 ---
+    /** Which blocks are foliage. Safe to call from any thread. */
+    public FoliageClassifier foliageClassifier() {
+        return this.foliageClassifier;
+    }
+    // --- Milestone #7 end ---
+
     public LightGrid lights() {
         return this.lights;
     }
@@ -133,6 +146,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.ctx.queryVramStats(),
                 this.enabled,
                 this.sections.stats(),
+                this.foliage.stats(),
                 this.dynamic.stats(),
                 this.tlas.stats(),
                 this.lights.stats(),
@@ -185,6 +199,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     public void releaseScene() {
         this.sections.clear();
+        this.foliage.clear();
         this.lights.clear();
         // --- Milestone #9 ---
         this.entityLights.clear();
@@ -265,9 +280,12 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.begin(cb, this.frame);
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
+            // --- Milestone #7 ---
+            this.foliage.update(cb, this.passes.wavingUpdate(), this.sections, view.wind(), camera);
+            // --- Milestone #7 end ---
             this.dynamic.build(cb, this.frame);
             this.ctx.memoryBarrier(cb);
-            this.tlas.build(cb, this.frame, this.sections, this.dynamic, camera);
+            this.tlas.build(cb, this.frame, this.sections, this.foliage, this.dynamic, camera);
             this.ctx.memoryBarrier(cb);
             this.ctx.profiler.mark(cb, "acceleration structures");
 
@@ -342,6 +360,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.closed = true;
         this.sections.close();
+        this.foliage.close();
         this.dynamic.close();
         this.tlas.close();
         this.passes.close();
