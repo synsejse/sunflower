@@ -1,4 +1,5 @@
 // Traces one sharp shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light.
+import clouds;
 import frame;
 import lighting;
 import surface;
@@ -7,7 +8,8 @@ import tracing;
 
 [[vk::binding(5, 1)]] [[vk::image_format("r8")]] RWTexture2D<float> sunShadowOutput;
 
-// 1 in the light, 0 in shadow. Whatever the camera doesn't see of the world still casts one.
+// 1 in the light, 0 in shadow, and in between under clouds. Whatever the camera doesn't see of the world still casts a
+// shadow.
 float lightVisibility(uint2 pixel)
 {
     if (!isLit(albedoImage[pixel].a) || frame.lightStrength <= 0)
@@ -16,13 +18,15 @@ float lightVisibility(uint2 pixel)
     if (directCosine(normalRoughnessImage[pixel].xyz) <= 0)
         return 0;
 
-    if (frame.sunShadows == 0)
-        return 1;
-
     VisibleSurface surface = loadVisibleSurface(pixel);
+    // Milestone #6
+    float light = cloudShadow(surface.position);
+    if (frame.sunShadows == 0)
+        return light;
+
     RayQuery<RAY_FLAG_NONE> query;
     return isOccluded(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection,
-        MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY) ? 0 : 1;
+        MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY) ? 0 : light;
 }
 
 [shader("compute")]

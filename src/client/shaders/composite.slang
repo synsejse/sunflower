@@ -2,6 +2,7 @@
 // Traces nothing.
 import atmosphere;
 import brdf;
+import clouds;
 import color;
 import fog;
 import frame;
@@ -162,6 +163,28 @@ float lightFogStrength()
     return strength;
 }
 
+// --- Milestone #6 ---
+// The clouds in front of a pixel's surface or sky. None show through what fogs up the whole view.
+Clouds cloudsBefore(uint2 pixel, float3 direction, float distance, bool hasTranslucent)
+{
+    bool seesOut = frame.cameraMedium == MEDIUM_AIR || frame.cameraMedium == MEDIUM_WATER && hasTranslucent;
+    if (frame.clouds == 0 || !seesOut)
+        return { 0, 1, 0 };
+
+    bool sky = isSky(albedoImage[pixel].a);
+    float border = frame.fog != 0 ? borderOpacity(direction * distance) : 0;
+    float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
+    Clouds clouds = evaluateClouds(direction, distance, sky ? 1 : border, noise);
+
+    // Storms blow below them.
+    Fog storm = { 0, 1 };
+    if (frame.fog != 0)
+        addStormHaze(storm, direction, distance, sky);
+    clouds.light = clouds.light * storm.transmittance + storm.light * (1 - clouds.transmittance);
+    return clouds;
+}
+// --- End of milestone #6 ---
+
 // Everything between the camera and the surface, from back to front. `background` and the result are linear, but all of
 // this is mixed gamma-encoded, as Complementary Shaders does. Its fog would be far too bright otherwise.
 float3 throughAir(uint2 pixel, float3 background, Volumetrics volumetrics)
@@ -175,6 +198,12 @@ float3 throughAir(uint2 pixel, float3 background, Volumetrics volumetrics)
         ? fogBeforeSky(direction, distance, hasTranslucent)
         : fogAlong(direction, distance);
     float3 color = linearToGamma(background) * all.transmittance + all.light;
+
+    // Milestone #6
+    Clouds clouds = cloudsBefore(pixel, direction, distance, hasTranslucent);
+    bool cloudsInFront = hasTranslucent && clouds.distance < translucent.a;
+    if (!cloudsInFront)
+        color = color * clouds.transmittance + clouds.light;
     if (hasTranslucent)
     {
         // The fog in front of the translucent surface is a part of the whole.
@@ -183,6 +212,8 @@ float3 throughAir(uint2 pixel, float3 background, Volumetrics volumetrics)
         float3 layer = gammaToLinear(behind) * translucentMulImage[pixel].rgb + translucent.rgb;
         color = linearToGamma(layer) * front.transmittance + front.light;
     }
+    if (cloudsInFront)
+        color = color * clouds.transmittance + clouds.light;
 
     bool isStorm = frame.dimension == DIM_NETHER;
     if (isStorm)

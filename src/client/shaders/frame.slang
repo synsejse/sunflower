@@ -2,7 +2,7 @@
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
 
-// FrameUniforms writes this, 592 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
+// FrameUniforms writes this, 608 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
 // `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal this frame's.
 public struct Frame
 {
@@ -108,6 +108,17 @@ public struct Frame
     public uint lightshaftSmoke;
     // Only set with emissiveLights.
     public uint coloredLightFog;
+    // --- Milestone #6 ---
+    // Both only set in the Overworld.
+    public uint clouds;
+    // Of the middle of the cloud layer.
+    public float cloudAltitude;
+    public uint cloudShadows;
+    // The time that clouds drift by, see Atmosphere.CLOUD_PERIOD_TICKS.
+    public float cloudSeconds;
+    // The camera's x and z as the clouds' noise sees them, see Atmosphere.CLOUD_PERIOD.
+    public float2 cloudOrigin;
+    // --- End of milestone #6 ---
 };
 
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.

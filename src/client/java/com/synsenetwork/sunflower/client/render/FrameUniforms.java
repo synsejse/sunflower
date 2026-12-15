@@ -8,6 +8,7 @@ import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +39,8 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_HELD_RADIANCE = 416;
     private static final int OFFSET_FOG = 432;
     private static final int OFFSET_VOLUMETRICS = 564;
-    private static final int SIZE_BYTES = 592;
+    private static final int OFFSET_CLOUDS = 584; // Milestone #6
+    private static final int SIZE_BYTES = 608;
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -136,6 +138,14 @@ final class FrameUniforms implements AutoCloseable {
                 .putInt(OFFSET_VOLUMETRICS + 8, volumetricLight ? 1 : 0)
                 .putInt(OFFSET_VOLUMETRICS + 12, config.lightshaftSmoke ? 1 : 0)
                 .putInt(OFFSET_VOLUMETRICS + 16, coloredLightFog ? 1 : 0);
+
+        // --- Milestone #6 ---
+        boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
+        out.putInt(OFFSET_CLOUDS, clouds ? 1 : 0)
+                .putFloat(OFFSET_CLOUDS + 4, config.cloudAltitude)
+                .putInt(OFFSET_CLOUDS + 8, clouds && config.cloudShadows ? 1 : 0);
+        this.atmosphere.writeCloudDrift(out, OFFSET_CLOUDS + 12, camera.pos);
+        // --- End of milestone #6 ---
 
         boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
         return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog);
