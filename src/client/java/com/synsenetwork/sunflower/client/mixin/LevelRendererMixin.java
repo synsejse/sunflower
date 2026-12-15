@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.DynamicCaptureCollector;
+import com.synsenetwork.sunflower.client.vk.SelectionOutlineWriter;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -134,6 +135,24 @@ public abstract class LevelRendererMixin {
     private CloudStatus sunflower$noClouds(CloudStatus original) {
         return this.sunflower$isTracing() ? CloudStatus.OFF : original;
     }
+
+    // --- Milestone #10 ---
+    @Inject(method = "submitBlockOutline", at = @At("HEAD"), cancellable = true)
+    private void sunflower$styleBlockOutline(PoseStack poseStack, SubmitNodeCollector collector,
+                                             LevelRenderState state, CallbackInfo ci) {
+        if (this.sunflower$isTracing() && SunflowerRenderer.instance().takeSelectionOutline(state)) {
+            ci.cancel();
+        }
+    }
+
+    @ModifyExpressionValue(method = "submitBlockOutline", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/state/WindowRenderState;appropriateLineWidth:F"))
+    private float sunflower$thinBlockOutline(float original, @Local(argsOnly = true) LevelRenderState state) {
+        return this.sunflower$isTracing() && !state.blockOutlineRenderState.highContrast()
+                ? SelectionOutlineWriter.LINE_WIDTH_PIXELS
+                : original;
+    }
+    // --- Milestone #10 ---
 
     /** Nothing draws translucent terrain in order, so sorting it would be wasted. */
     @Inject(method = "scheduleResort", at = @At("HEAD"), cancellable = true)

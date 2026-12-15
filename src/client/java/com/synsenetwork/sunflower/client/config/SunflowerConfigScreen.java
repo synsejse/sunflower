@@ -8,6 +8,8 @@ import dev.isxander.yacl3.api.OptionGroup;
 import dev.isxander.yacl3.api.StateManager;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
+import dev.isxander.yacl3.api.controller.ColorControllerBuilder;
+import dev.isxander.yacl3.api.controller.CyclingListControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.FloatSliderControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
@@ -15,6 +17,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.awt.Color;
 import java.util.Locale;
 
 /** Builds Sunflower's YetAnotherConfigLib settings screen. */
@@ -43,6 +46,7 @@ public final class SunflowerConfigScreen {
                             .group(screen.atmosphereGroup())
                             .group(screen.cloudGroup())
                             .group(screen.skyAndWeatherGroup())
+                            .group(screen.detailGroup()) // Milestone #10
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -299,6 +303,59 @@ public final class SunflowerConfigScreen {
                 .build();
     }
     // --- End of milestone #8 ---
+
+    // --- Milestone #10 ---
+    private OptionGroup detailGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.detail"))
+                .option(Option.<Integer>createBuilder()
+                        .name(Component.translatable("sunflower.config.anisotropic_filter"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.anisotropic_filter.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.anisotropicFilter, () -> this.config.anisotropicFilter,
+                                value -> this.config.anisotropicFilter = value))
+                        .controller(opt -> CyclingListControllerBuilder.create(opt)
+                                .values(1, 2, 4, 8, SunflowerConfig.MAX_ANISOTROPY)
+                                .formatValue(value -> value == 1
+                                        ? Component.translatable("options.off")
+                                        : Component.literal(value + "x")))
+                        .build())
+                .option(Option.<SelectionOutlineStyle>createBuilder()
+                        .name(Component.translatable("sunflower.config.selection_outline"))
+                        .description(style -> OptionDescription.of(
+                                Component.translatable("sunflower.config.selection_outline.desc"),
+                                style.description()))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.selectionOutline, () -> this.config.selectionOutline,
+                                value -> this.config.selectionOutline = value))
+                        .controller(opt -> EnumControllerBuilder.create(opt).enumClass(SelectionOutlineStyle.class))
+                        .build())
+                .option(Option.<Color>createBuilder()
+                        .name(Component.translatable("sunflower.config.selection_outline_color"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.selection_outline_color.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.selectionOutlineColor, () -> this.config.selectionOutlineColor,
+                                value -> this.config.selectionOutlineColor = value))
+                        .controller(ColorControllerBuilder::create)
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.selection_outline_brightness"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.selection_outline_brightness.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.selectionOutlineBrightness,
+                                () -> this.config.selectionOutlineBrightness,
+                                value -> this.config.selectionOutlineBrightness = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.0f, 5.0f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
+                        .build())
+                .build();
+    }
+    // --- Milestone #10 ---
 
     private OptionGroup sceneGroup() {
         return OptionGroup.createBuilder()

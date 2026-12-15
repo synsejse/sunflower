@@ -1,5 +1,6 @@
 // The scene as rays see it, for the passes that trace.
 module tracing;
+import anisotropic;
 import terrain;
 
 // SceneBindings binds these.
@@ -7,6 +8,9 @@ import terrain;
 [[vk::binding(2, 0)]] public StructuredBuffer<GeometryRecord> geometryRecords;
 // TextureTable fills the slots that geometryRecords refer to.
 [[vk::binding(3, 0)]] public Sampler2D<float4> textures[];
+
+// The slot that all terrain samples, TextureTable.BLOCK_ATLAS.
+static const uint BLOCK_ATLAS = 0;
 
 public static const float MAX_DISTANCE = 4096;
 // Vanilla's alpha thresholds.
@@ -43,6 +47,19 @@ public float4 sampleSurface(SceneHit hit, Surface surface, float footprint)
     return textures[slot].SampleLevel(surface.uv, log2(max(texels, 1))) * surface.tint;
 }
 
+// --- Milestone #10 ---
+// The same for a ray that knows its exact footprint. Like Complementary Shaders, only opaque terrain makes use of it.
+public float4 sampleSurface(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
+{
+    GeometryRecord record = geometryRecords[hit.record];
+    if (footprint.maxAnisotropy <= 1 || (record.flags & FLAG_DYNAMIC) != 0 || record.layer == LAYER_TRANSLUCENT)
+        return sampleSurface(hit, surface, hit.distance * footprint.spread);
+
+    return surface.tint * sampleAnisotropic(textures[BLOCK_ATLAS], record, hit.triangle, surface.uv, direction,
+        hit.distance, footprint);
+}
+// --- Milestone #10 ---
+
 SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
 {
     SceneHit candidate;
@@ -62,7 +79,7 @@ float cutoutAlpha(GeometryRecord record)
 // shader. `translucent` receives the nearest translucent surface on the way, if the mask includes them; it doesn't stop
 // the ray.
 public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask,
-                  float spread, out SceneHit hit, out SceneHit translucent)
+                  RayFootprint footprint, out SceneHit hit, out SceneHit translucent)
 {
     hit = {};
     hit.distance = MAX_DISTANCE;
@@ -74,7 +91,7 @@ public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dir
     {
         SceneHit candidate = candidateHit(query);
         GeometryRecord record = geometryRecords[candidate.record];
-        float alpha = sampleSurface(candidate, candidate.surface(direction), candidate.distance * spread).a;
+        float alpha = sampleSurface(candidate, candidate.surface(direction), direction, footprint).a;
         if (record.layer == LAYER_TRANSLUCENT)
         {
             if (alpha >= TRANSLUCENT_ALPHA && candidate.distance < translucent.distance)
@@ -94,6 +111,15 @@ public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dir
         hit.barycentrics = query.CommittedTriangleBarycentrics();
     }
 }
+
+// --- Milestone #10 ---
+// For rays that don't belong to a pixel. `spread` is how much wider they get with distance.
+public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask,
+                  float spread, out SceneHit hit, out SceneHit translucent)
+{
+    trace(query, origin, direction, flags, mask, RayFootprint.cone(spread), hit, translucent);
+}
+// --- Milestone #10 ---
 
 // Whether anything opaque is closer than `distance`. Ends at whatever the ray meets first, which makes it cheaper than
 // trace.
