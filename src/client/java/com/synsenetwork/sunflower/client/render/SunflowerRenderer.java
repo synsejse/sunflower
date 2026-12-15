@@ -231,7 +231,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         });
     }
 
-    /** Finds the surfaces on screen and all light on them, which is still noisy then. */
+    /** Finds the surfaces on screen and all light on them and in the air before them, which is still noisy then. */
     private void recordLight(VkCommandBuffer cb, FrameView view) {
         var screen = this.passes.screen();
         screen.get(Shader.GBUFFER).record(cb, this.frame, this.targets);
@@ -246,10 +246,14 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.ctx.computeBarrier(cb);
 
+        // These two don't depend on each other either.
         if (view.traceIndirect()) {
             screen.get(Shader.GI_TRACE).record(cb, this.frame, this.targets);
-            this.ctx.computeBarrier(cb);
         }
+        if (view.volumetrics()) {
+            screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
+        }
+        this.ctx.computeBarrier(cb);
     }
 
     private void copyColor(VkCommandBuffer cb, VkImageAlloc source, long targetImage) {

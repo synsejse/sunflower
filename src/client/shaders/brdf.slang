@@ -25,6 +25,13 @@ public float specularReflectance(float cosView, float roughness)
     return saturate(REFLECTANCE * scale + bias);
 }
 
+// How much of a highlight of the sun or the moon is left to reflection rays that show its disc. The disc only looks as
+// bright as the sky shows it, which is enough where the highlight is no wider than the disc.
+public float mirrorShare(float roughness)
+{
+    return 1 - smoothstep(0.08, 0.2, roughness);
+}
+
 // What the highlight makes of light over pi from one direction, including the cosine to that direction.
 public float specularResponse(float3 normal, float3 view, float3 light, float roughness)
 {

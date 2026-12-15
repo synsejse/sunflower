@@ -1,4 +1,4 @@
-// Traces one sharp shadow ray from each lit surface of the G-buffer to the sun.
+// Traces one sharp shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light.
 import frame;
 import surface;
 import terrain;
@@ -6,13 +6,13 @@ import tracing;
 
 [[vk::binding(5, 1)]] [[vk::image_format("r8")]] RWTexture2D<float> sunShadowOutput;
 
-// 1 in the sun, 0 in shadow. Whatever the camera doesn't see of the world still casts one.
-float sunVisibility(uint2 pixel)
+// 1 in the light, 0 in shadow. Whatever the camera doesn't see of the world still casts one.
+float lightVisibility(uint2 pixel)
 {
-    if (!isLit(albedoImage[pixel].a) || frame.sunStrength <= 0)
+    if (!isLit(albedoImage[pixel].a) || frame.lightStrength <= 0)
         return 0;
 
-    if (dot(normalRoughnessImage[pixel].xyz, frame.sunDirection) <= 0)
+    if (dot(normalRoughnessImage[pixel].xyz, frame.lightDirection) <= 0)
         return 0;
 
     if (frame.sunShadows == 0)
@@ -20,7 +20,7 @@ float sunVisibility(uint2 pixel)
 
     VisibleSurface surface = loadVisibleSurface(pixel);
     RayQuery<RAY_FLAG_NONE> query;
-    return isOccluded(query, surface.rayOrigin(frame.sunDirection), frame.sunDirection,
+    return isOccluded(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection,
         MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY) ? 0 : 1;
 }
 
@@ -31,5 +31,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= frame.size))
         return;
 
-    sunShadowOutput[pixel] = sunVisibility(pixel);
+    sunShadowOutput[pixel] = lightVisibility(pixel);
 }

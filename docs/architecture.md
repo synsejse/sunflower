@@ -20,23 +20,25 @@ flowchart TD
     L --> G
     F --> G["gbuffer.slang (camera rays, motion vectors, glow)"]
     P["FrameUniforms (this and the previous view)"] --> G
-    G --> S["sun_shadow.slang (one sharp shadow ray per lit surface)"]
+    G --> S["sun_shadow.slang (one sharp shadow ray per lit surface, to the sun, the moon or the End's light)"]
     G --> T["restir_di_temporal.slang (a light from 8 candidates or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
     T -- "reservoirs" --> U["restir_di_spatial.slang (a light from 4 neighbours, 1 ray)"]
     U -- "EMISSIVE_DIFFUSE / SPECULAR" --> V["gi_trace.slang (1 diffuse and 1 reflected ray, each with a shadow ray)"]
-    S -- "SUN_SHADOW" --> K["CompositePass: composite.slang (lighting, translucency, tonemap, debug views)"]
+    G --> M["volumetric.slang (half resolution: lightshafts, glow around lights, Nether storm, End beams)"]
+    M -- "VOLUMETRICS" --> K
+    S -- "SUN_SHADOW" --> K["CompositePass: composite.slang (lighting, fog, translucency, volumetrics, tonemap, debug views)"]
     V -- "DIFFUSE / SPECULAR" --> K
     Q["Previous frame's color"] -. "reprojection debug view" .-> K
     K --> H["vkCmdCopyImage (color or debug view) + DepthWriter (reverse-Z depth)"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. A full memory barrier separates acceleration structure builds, transfers, and graphics from everything else. Between compute passes, `VkContext.computeBarrier` only orders compute shader writes before later compute shader accesses. The sun shadow and first ReSTIR passes have no barrier between them, as neither needs the other.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. A full memory barrier separates acceleration structure builds, transfers, and graphics from everything else. Between compute passes, `VkContext.computeBarrier` only orders compute shader writes before later compute shader accesses. The sun shadow and first ReSTIR passes have no barrier between them, as neither needs the other, and nor do the indirect light and volumetric passes.
 
 ### G-Buffer
 
-`FrameTargets` owns every screen-sized image and the reservoirs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 89 bytes per pixel, and the reservoirs another 40.
+`FrameTargets` owns every image between the passes and the reservoirs. They are as large as the screen, except for `VOLUMETRICS` with half its width and height, rounded up (`Target.divisor`). A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 91 bytes per pixel, and the reservoirs another 40.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -45,11 +47,12 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `VIEW_Z` | `R32_SFLOAT` | linear view depth, negative in front of the camera, `-1e6` in the sky |
 | `MOTION_VECTORS` | `R16G16B16A16_SFLOAT` | previous − current UV, previous − current view depth, `1` on dynamic geometry |
 | `SURFACE_META` | `R8G8B8A8_UNORM` | octahedral geometric normal, sky light, block light |
-| `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of the nearest translucent surface × alpha, alpha |
+| `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of the nearest translucent surface × alpha, distance to it along the camera ray (`0` without one) |
 | `TRANSLUCENT_MUL` | `R8G8B8A8_UNORM` | what that surface lets through of the light behind it |
-| `SUN_SHADOW` | `R8_UNORM` | `1` in the sun, `0` in shadow |
+| `SUN_SHADOW` | `R8_UNORM` | `1` in the light of `Frame.lightDirection`, `0` in shadow |
 | `EMISSIVE_DIFFUSE`, `EMISSIVE_SPECULAR` | `R16G16B16A16_SFLOAT` | light straight from emissive blocks before the surface's color or reflectance, distance to the block |
-| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | raw linear RGB radiance for all light except direct sun, plus bounce hit distance |
+| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | raw linear RGB radiance for all light except that of sun and moon, plus bounce hit distance |
+| `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | light that the air scatters or gives off, and what it lets through of the light behind it; each texel belongs to the pixel at its corner |
 | `DEPTH` | `R32_SFLOAT` | reverse-Z depth for `DepthWriter` |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the color |
 | reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emissive block, its weight and confidence, and the surface they are for (`reservoir.slang`); last frame's and this one's |
@@ -77,11 +80,49 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 
 ### Indirect Light
 
-`gi_trace.slang` traces a diffuse ray (cosine distribution) and a reflected ray (visible GGX normals), and adds ReSTIR's result to both. At each hit it picks the sun or one of 4 drawn emitters by brightness for a single shadow ray. Light is divided by π throughout, so that `color × light` is what leaves a surface.
+`gi_trace.slang` traces a diffuse ray (cosine distribution) and a reflected ray (visible GGX normals), and adds ReSTIR's result to both. At each hit it picks the sun (or moon) or one of 4 drawn emitters by brightness for a single shadow ray. Light is divided by π throughout, so that `color × light` is what leaves a surface.
 
 - Diffuse rays ignore the glow of emissive blocks, because ReSTIR already has their light. Reflected rays see it on smooth surfaces, while ReSTIR provides the highlights on rough ones (`directSpecularShare` fades between roughness 0.2 and 0.4).
 - Both images hold linear RGB light without the surface's color or reflectance, keeping albedo demodulated for later denoising. `composite.slang` multiplies them by `color × (1 − F)` and `F` (`specularReflectance`).
 - Rays that leave the world count as sky only on surfaces that have some sky light. Underground they have only found a chunk that isn't loaded.
+
+### Sky
+
+`sky.slang` serves everything that sees the sky. All its light is over π, like the rest.
+
+| Function | Used for |
+| --- | --- |
+| `skyWithDisc` | camera rays |
+| `skyColor`, plus `celestialDetail` on smooth surfaces | reflected rays |
+| `skyLightFrom` | diffuse rays; without the discs, which would give fireflies |
+| `skyAmbient` | a whole hemisphere at once, at ray hits and without indirect light |
+| `celestialLight` | direct light from `Frame.lightDirection` |
+
+- **Overworld**: the air is a flat layer, for which single scattering has a closed form; a second term stands in for light that scatters more often. It is evaluated for the sun and the moon, so that dusk needs no special case. Optical depths are tuned for looks, not measured.
+- **Handover**: `Atmosphere` switches `lightDirection` from sun to moon at a sun height of −0.02, where `lightStrength` is 0 for both. It is back at 1 a height of 0.1 away.
+- **Tilted path**: sun and moon circle around an axis 40° off the north–south one (`Atmosphere.ORBIT_TILT`, `ORBIT_AXIS` in `celestial.slang`).
+- **Highlights**: `mirrorShare` hands the sun's highlight from the composite pass over to reflected rays below a roughness of 0.2, where these see the disc itself.
+- **Nether**: without a sky, its haze lights surfaces along the diffuse rays (`throughHaze`), more the farther they get. This leaves corners darker.
+
+### Fog and Volumetrics
+
+Whatever has a closed form is worked out per pixel in `fog.slang`; only what needs to be marched goes through the half-resolution `volumetric.slang`.
+
+| Part | Where | How |
+| --- | --- | --- |
+| Distance haze | `fog.slang` | exponential, with the exact average of a height profile that falls off between Y = 63 and 123; colored by `skyColor` at or above the horizon |
+| Cave fog | `fog.slang` | `Frame.caveFactor`, except on surfaces that have sky light |
+| Border fog | `fog.slang` | into `skyColor` of the same direction, so that it meets the sky without a seam |
+| Water, lava, powder snow, blindness | `fog.slang` | exponential, instead of the above or on top |
+| Lightshafts | `volumetric.slang` | 16 steps that grow with the distance, each with a shadow ray to `Frame.lightDirection`; smoke is three octaves of noise |
+| Colored light fog | `volumetric.slang` | walks the cells of the light grid up to 96 blocks; each has 4 drawn emitters and 2 shadow rays |
+| Nether storm, End beams | `dimension_volumes.slang` | 16 and 28 steps through noise, no rays |
+
+- **An emitter's glow** along a piece of a camera ray is integrated exactly (inverse square law), and the point for the shadow ray is drawn in proportion to it. Only visibility and the choice among emitters are left to chance, and that choice follows the same low-discrepancy sequence as the march's jitter.
+- **Upsampling**: `composite.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
+- **Order, back to front**: surface, fog behind the translucent layer, that layer, fog in front of it, volumetrics. The fog behind is the difference between that of the surface and that of the layer, for which `TRANSLUCENT_ADD` holds the layer's distance. Volumetrics count as in front of it by its share of the distance.
+- **World-anchored noise** uses `Frame.cameraWorldPosition`, which wraps every 65,536 blocks to stay exact in floats.
+- **Nether haze** is shown at 45 % of the brightness it lights surfaces with (`NETHER_HAZE_SHOWN`), as fog would otherwise drown the caves.
 
 ## Package Layout
 
@@ -123,7 +164,7 @@ src/
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — YACL settings screen grouped into Renderer, Shadows & Lighting (instant live preview), Scene budgets, and Debug.
+- `SunflowerConfigScreen` — YACL settings screen grouped into Renderer, Shadows & Lighting and Atmosphere & Fog (instant live preview), Scene budgets, and Debug.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DEBUG_*` in `frame.slang`.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
 
@@ -154,11 +195,12 @@ src/
 ### `render/` — Frame & Passes
 
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
-- `FrameTargets` — the screen-sized images described under [G-Buffer](#g-buffer).
-- `FrameUniforms` — the `Frame` uniform buffer (400 bytes) and the previous frame's view. Returns a `FrameView` with what the CPU side of later passes needs.
+- `FrameTargets` — the images described under [G-Buffer](#g-buffer).
+- `Atmosphere` — the part of `Frame` about the sky: dimension, sun and light direction, weather, moon phase, and the biome's color, which follows the camera's biome with a half-second time constant. Also the part about the air: the medium around the camera, the biome's water color and haze, cave factor and cave fog color (with the same time constant), End flashes, and blindness. `resetHistory` makes all of it jump.
+- `FrameUniforms` — the `Frame` uniform buffer (528 bytes) and the previous frame's view. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders.
 - `SceneBindings` — descriptor set 0 (uniforms, TLAS, geometry records, textures, light grid), written once per frame for all passes.
-- `ScreenPass` — a shader that traces rays for every pixel. `ScreenPass.Shader` lists all five with the images they read and write, in the order of their bindings.
+- `ScreenPass` — a shader that traces rays for every pixel. `ScreenPass.Shader` lists all six with the images they read and write, in the order of their bindings.
 - `CompositePass` — the last compute pass, which also needs the previous frame's color.
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
 - `RendererStats` — the F3 lines.
@@ -172,8 +214,9 @@ Passes (compute, `8×8` workgroups):
 - `gbuffer.slang` — traces the camera ray and writes the G-buffer, including motion vectors and the pre-lit translucent layer.
 - `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emissive block for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `gi_trace.slang` — see [Indirect Light](#indirect-light).
-- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray to the sun.
-- `composite.slang` — lights the G-buffer, blends the translucent layer, tonemaps, and draws the debug views. Traces nothing.
+- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`.
+- `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
+- `composite.slang` — lights the G-buffer, blends fog, the translucent layer, and the volumetrics, tonemaps, and draws the debug views. Traces nothing.
 
 Shared modules:
 
@@ -184,10 +227,14 @@ Shared modules:
 - `direct_light.slang` — what a `VisibleSurface` makes of an emitter's light.
 - `reservoir.slang` — ReSTIR's reservoirs and weighted random selection.
 - `brdf.slang` — GGX: response to one light, reflectance for light from all around, and microfacet sampling.
-- `lighting.slang` — sun, sky, and block light on a surface from vanilla's light levels.
-- `noise.slang` — spatiotemporal low-discrepancy noise (R2 sequence along a Hilbert curve), independent random numbers, and sampling of discs, spheres, and hemispheres.
+- `lighting.slang` — sky and block light on a surface from vanilla's light levels, direct light, and the Nether's haze.
+- `noise.slang` — spatiotemporal low-discrepancy noise (R2 sequence along a Hilbert curve), independent random numbers, smooth value noise, and sampling of discs, spheres, and hemispheres.
 - `terrain.slang` — decodes `DefaultVertexFormat.BLOCK` and `DynamicMesh` vertices and previous positions through 64-bit buffer device addresses (`uint*`), interpolates attributes, computes geometric and shading normals (turned towards the viewer on two-sided surfaces), and estimates `uvDensity` for mip selection.
-- `sky.slang` — procedural sky gradient, sun disc, sun irradiance, and sky ambient.
+- `sky.slang` — picks the sky of the dimension, see [Sky](#sky), with the Nether's and the End's own.
+- `atmosphere.slang` — what the Overworld's air scatters and lets through, overcast clouds, sunlight, and moonlight.
+- `fog.slang` — all fog between the camera and a surface that needs no marching.
+- `dimension_volumes.slang` — the Nether's storm, the End's beams, and how marches are divided into steps.
+- `celestial.slang` — the discs of sun and moon, and the End's stars.
 - `color.slang` — sRGB/linear conversions and filmic tonemapping.
 - `depth_writer.slang` — fullscreen triangle vertex + fragment shader writing reverse-Z `SV_Depth`.
 

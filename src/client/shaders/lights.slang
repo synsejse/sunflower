@@ -13,7 +13,7 @@ import tracing;
 [[vk::binding(4, 0)]] ByteAddressBuffer lightGrid;
 
 // All mirrored in LightGridBuilder.
-static const float CELL_BLOCKS = 8;
+public static const float CELL_BLOCKS = 8;
 static const int3 CELL_COUNT = int3(32, 16, 32);
 static const uint CELLS = 8;
 static const uint CELL_WORDS = 2;
@@ -168,8 +168,15 @@ public struct LightCell
     // Draws one of them at random, rather a near or bright one. `probability` is that of exactly this emitter.
     public Emitter draw(inout Random random, out uint key, out float probability)
     {
+        float entryNoise = random.next();
+        return draw(entryNoise, random, key, probability);
+    }
+
+    // The same with a number from 0 to 1 that mostly decides which one it is, for noise that is spread evenly.
+    public Emitter draw(float entryNoise, inout Random random, out uint key, out float probability)
+    {
         uint entries = word(0);
-        uint index = min(uint(random.next() * entryCount), entryCount - 1);
+        uint index = min(uint(entryNoise * entryCount), entryCount - 1);
         uint3 entry = lightGrid.Load3((entries + (firstEntry + index) * ENTRY_WORDS) * 4);
         if (random.next() >= asfloat(entry.y))
             entry = lightGrid.Load3((entries + (firstEntry + (entry.x >> ENTRY_CLUSTER_BITS)) * ENTRY_WORDS) * 4);

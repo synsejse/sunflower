@@ -8,11 +8,8 @@ import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
-import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
-import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
@@ -32,17 +29,19 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_FORWARD = 224;
     private static final int OFFSET_PREV_EYE = 240;
     private static final int OFFSET_PREV_FORWARD = 256;
-    private static final int OFFSET_SUN = 272;
-    private static final int OFFSET_FOG = 288;
-    private static final int OFFSET_LIGHTING = 304;
-    private static final int OFFSET_SIZE = 320;
-    private static final int OFFSET_LIGHT_GRID = 336;
-    private static final int OFFSET_FEATURES = 352;
-    private static final int OFFSET_HELD_LIGHT = 368;
-    private static final int OFFSET_HELD_RADIANCE = 384;
-    private static final int SIZE_BYTES = 400;
+    private static final int OFFSET_ATMOSPHERE = 272;
+    private static final int OFFSET_LIGHTING = 336;
+    private static final int OFFSET_SIZE = 352;
+    private static final int OFFSET_LIGHT_GRID = 368;
+    private static final int OFFSET_FEATURES = 384;
+    private static final int OFFSET_HELD_LIGHT = 400;
+    private static final int OFFSET_HELD_RADIANCE = 416;
+    private static final int OFFSET_FOG = 432;
+    private static final int OFFSET_VOLUMETRICS = 508;
+    private static final int SIZE_BYTES = 528;
 
     private final LightGrid lights;
+    private final Atmosphere atmosphere = new Atmosphere();
     private final VkBufferAlloc[] buffers = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     /** {@code null} until a frame has been written since the last reset. */
     private CameraView previousView;
@@ -66,6 +65,7 @@ final class FrameUniforms implements AutoCloseable {
     /** Makes the next frame its own predecessor, as after a change of world. */
     void resetHistory() {
         this.previousView = null;
+        this.atmosphere.reset();
     }
 
     /**
@@ -101,18 +101,8 @@ final class FrameUniforms implements AutoCloseable {
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         out.putInt(OFFSET_PREV_FORWARD + 12, debugView.ordinal());
 
-        var sky = state.skyRenderState;
-        boolean hasSun = sky.skybox == Skybox.OVERWORLD;
-        Vector3f sun = new Vector3f(-Mth.sin(sky.sunAngle), Mth.cos(sky.sunAngle), 0);
-        sun.get(OFFSET_SUN, out);
-        float sunStrength = hasSun ? sky.rainBrightness : 0;
-        out.putFloat(OFFSET_SUN + 12, sunStrength);
-
-        var fog = camera.fogData.color;
-        out.putFloat(OFFSET_FOG, fog.x)
-                .putFloat(OFFSET_FOG + 4, fog.y)
-                .putFloat(OFFSET_FOG + 8, fog.z)
-                .putInt(OFFSET_FOG + 12, hasSun ? 1 : 0);
+        this.atmosphere.writeSky(out, OFFSET_ATMOSPHERE, state);
+        this.atmosphere.writeFog(out, OFFSET_FOG, state);
 
         out.putFloat(OFFSET_LIGHTING, config.sunIntensity)
                 .putFloat(OFFSET_LIGHTING + 4, config.ambientIntensity)
@@ -140,8 +130,16 @@ final class FrameUniforms implements AutoCloseable {
         out.putInt(OFFSET_HELD_RADIANCE + 12, hasHistory && emissiveLights && this.hadEmissiveLights ? 1 : 0);
         this.hadEmissiveLights = emissiveLights;
 
+        boolean volumetricLight = config.volumetricLight && config.volumetricIntensity > 0;
+        boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
+        out.putFloat(OFFSET_VOLUMETRICS, config.volumetricIntensity)
+                .putInt(OFFSET_VOLUMETRICS + 4, config.fog ? 1 : 0)
+                .putInt(OFFSET_VOLUMETRICS + 8, volumetricLight ? 1 : 0)
+                .putInt(OFFSET_VOLUMETRICS + 12, config.lightshaftSmoke ? 1 : 0)
+                .putInt(OFFSET_VOLUMETRICS + 16, coloredLightFog ? 1 : 0);
+
         boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
-        return new FrameView(emissiveLights, traceIndirect);
+        return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog);
     }
 
     /** A range of 0 stands for no light. */

@@ -27,9 +27,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
 
+    private static final int DAY_TICKS = 24000;
+    private static final int SUNRISE = 23600;
     private static final int MORNING = 1950;
     private static final int NOON = 6000;
+    private static final int GOLDEN_HOUR = 12450;
     private static final int SUNSET = 12700;
+    private static final int DUSK = 13300;
     private static final int NIGHT = 18000;
 
     @Override
@@ -51,6 +55,10 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 return;
             }
             this.landscape(context, world);
+            this.overworldSkies(context, world);
+            this.overworldVolumes(context, world);
+            this.otherDimensions(context, world);
+            this.otherVolumes(context, world);
         }
 
         // A second world right after: the first one's scene must be gone.
@@ -312,11 +320,17 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
         this.measure(context, "everything", config -> {
         });
+        this.measure(context, "no volumetrics", config -> {
+            config.volumetricLight = false;
+            config.coloredLightFog = false;
+        });
         this.measure(context, "no reflections", config -> config.specularReflections = false);
         this.measure(context, "no diffuse GI", config -> config.diffuseGi = false);
         this.measure(context, "sun only", config -> config.emissiveLights = false);
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(context, config -> {
+            config.volumetricLight = defaults.volumetricLight;
+            config.coloredLightFog = defaults.coloredLightFog;
             config.specularReflections = defaults.specularReflections;
             config.diffuseGi = defaults.diffuseGi;
             config.emissiveLights = defaults.emissiveLights;
@@ -425,6 +439,231 @@ public class SunflowerGameTest implements FabricClientGameTest {
         context.runOnClient(client -> client.gui.hud.toggle());
     }
 
+    /** The sky through a day, the moon's phases and bad weather, above the landscape and in its light. */
+    private void overworldSkies(ClientGameTestContext context, TestSingleplayerContext world) {
+        String overForest = "14.823 87 58.499 -72.3 10";
+        context.runOnClient(client -> client.gui.hud.toggle());
+        this.goTo(context, world, SUNRISE, "14.823 110 58.499 -90 0", 100);
+        this.screenshot(context, "sky_sunrise");
+        this.goTo(context, world, NOON, "14.823 100 58.499 0 -35", 40);
+        this.screenshot(context, "sky_noon_sun");
+        this.goTo(context, world, NOON, overForest, 40);
+        this.screenshot(context, "sky_noon_forest");
+        this.goTo(context, world, GOLDEN_HOUR, overForest, 20);
+        this.screenshot(context, "sky_golden_hour_forest");
+        this.goTo(context, world, GOLDEN_HOUR, "14.823 135 58.499 90 0", 40);
+        this.screenshot(context, "sky_golden_hour_sun");
+        this.goTo(context, world, SUNSET, "14.823 135 58.499 90 0", 10);
+        this.screenshot(context, "sky_sunset");
+        this.goTo(context, world, DUSK, "14.823 135 58.499 90 0", 10);
+        this.screenshot(context, "sky_dusk");
+        this.goTo(context, world, NIGHT, overForest, 20);
+        this.screenshot(context, "sky_midnight_forest");
+        this.goTo(context, world, NIGHT, "14.823 100 58.499 0 -32", 20);
+        this.screenshot(context, "sky_midnight_moon");
+
+        int fov = context.computeOnClient(client -> client.options.fov().get());
+        context.runOnClient(client -> client.options.fov().set(30));
+        for (int phase = 0; phase < 8; phase++) {
+            this.goTo(context, world, NIGHT + phase * DAY_TICKS, "14.823 100 58.499 0 -50", 10);
+            this.screenshot(context, "sky_moon_phase_" + phase);
+        }
+        context.runOnClient(client -> client.options.fov().set(fov));
+
+        // Weather takes 100 ticks to come and go.
+        world.getServer().runCommand("weather rain 1000000");
+        this.goTo(context, world, NOON, overForest, 120);
+        this.screenshot(context, "sky_rain_forest");
+        this.goTo(context, world, GOLDEN_HOUR, "14.823 135 58.499 90 0", 40);
+        this.screenshot(context, "sky_rain_sun");
+        world.getServer().runCommand("weather thunder 1000000");
+        this.goTo(context, world, NOON, overForest, 120);
+        this.screenshot(context, "sky_thunder_forest");
+        world.getServer().runCommand("weather clear 1000000");
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
+    /** Lightshafts, smoke, haze and the glow around lights at all times of day, in rain, under water and in a cave. */
+    private void overworldVolumes(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode spectator @a");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        String underTrees = "62 78 40 -97 -4";
+        this.goTo(context, world, SUNRISE + 300, underTrees, 400);
+        this.screenshot(context, "fog_sunrise_shafts");
+        this.configure(context, config -> config.lightshaftSmoke = false);
+        this.screenshot(context, "fog_sunrise_no_smoke");
+        this.configure(context, config -> config.volumetricLight = false);
+        this.screenshot(context, "fog_sunrise_no_volumetrics");
+        this.configure(context, config -> config.fog = false);
+        this.screenshot(context, "fog_sunrise_nothing");
+        this.configure(context, config -> {
+            config.fog = true;
+            config.volumetricLight = true;
+            config.lightshaftSmoke = true;
+            config.debugView = DebugView.VOLUMETRICS;
+        });
+        this.screenshot(context, "fog_sunrise_debug");
+        this.configure(context, config -> config.debugView = DebugView.NONE);
+
+        this.goTo(context, world, GOLDEN_HOUR - 250, "120 95 40 83 4", 100);
+        this.screenshot(context, "fog_golden_hour_forest");
+        this.goTo(context, world, NOON, "14.823 87 58.499 -72.3 10", 60);
+        this.screenshot(context, "fog_noon");
+        this.goTo(context, world, NOON, underTrees, 40);
+        this.screenshot(context, "fog_noon_shafts");
+        this.goTo(context, world, NIGHT - 3000, underTrees, 40);
+        this.screenshot(context, "fog_night_shafts");
+        this.goTo(context, world, NOON, "24 60 61 0 -25", 40);
+        this.screenshot(context, "fog_under_water");
+
+        server.runCommand("weather rain 1000000");
+        this.goTo(context, world, MORNING, "14.823 87 58.499 -72.3 10", 120);
+        this.screenshot(context, "fog_rain");
+        this.goTo(context, world, MORNING, underTrees, 40);
+        this.screenshot(context, "fog_rain_shafts");
+        server.runCommand("weather clear 1000000");
+
+        // Only the camera's own biome counts.
+        server.runCommand("fillbiome 54 70 32 70 86 48 minecraft:pale_garden");
+        this.goTo(context, world, NIGHT - 3000, underTrees, 60);
+        this.screenshot(context, "fog_pale_garden_night");
+
+        // The river is shallow, so this makes it deep.
+        server.runCommand("fill 10 36 50 50 62 78 water");
+        this.goTo(context, world, NOON, "30 42 54 10 -12", 140);
+        this.screenshot(context, "fog_deep_water");
+        this.configure(context, config -> config.volumetricLight = false);
+        this.screenshot(context, "fog_deep_water_no_beams");
+        this.configure(context, config -> config.volumetricLight = true);
+
+        // A cave 110 blocks long, lit in front only.
+        server.runCommand("tp @a 60 20 60");
+        context.waitTicks(40);
+        server.runCommand("fill 10 12 54 119 23 70 deepslate hollow");
+        server.runCommand("fill 11 13 55 118 22 69 cave_air");
+        server.runCommand("setblock 22 13 58 torch");
+        server.runCommand("setblock 30 21 64 chain");
+        server.runCommand("setblock 30 20 64 soul_lantern[hanging=true]");
+        server.runCommand("fill 36 12 57 41 12 61 lava");
+        server.runCommand("setblock 46 18 69 glowstone");
+        server.runCommand("setblock 54 13 60 sea_lantern");
+        server.runCommand("fill 26 13 60 26 22 60 deepslate_bricks");
+        server.runCommand("fill 70 13 62 72 22 64 deepslate_bricks");
+        this.goTo(context, world, NOON, "13 17 62 -90 4", 100);
+        this.screenshot(context, "fog_cave");
+        this.configure(context, config -> config.debugView = DebugView.VOLUMETRICS);
+        this.screenshot(context, "fog_cave_debug");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.coloredLightFog = false;
+        });
+        this.screenshot(context, "fog_cave_no_glow");
+        this.configure(context, config -> config.fog = false);
+        this.screenshot(context, "fog_cave_nothing");
+        this.configure(context, config -> {
+            config.coloredLightFog = true;
+            config.fog = true;
+        });
+        context.getInput().pressKey(InputConstants.KEY_F10);
+        context.waitTicks(20);
+        this.screenshot(context, "fog_cave_reloaded");
+
+        server.runCommand("gamemode creative @a");
+        server.runCommand("effect give @a darkness 20 0 true");
+        this.goTo(context, world, NOON, "13 13 62 -90 4", 60);
+        this.screenshot(context, "fog_darkness");
+        server.runCommand("effect clear @a");
+        server.runCommand("fill 12 13 60 16 16 64 powder_snow");
+        context.waitTicks(10);
+        this.screenshot(context, "fog_powder_snow");
+        server.runCommand("fill 12 13 60 16 16 64 cave_air");
+        server.runCommand("gamemode spectator @a");
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
+    /** The Nether's storm and the End's beams, with and without them. */
+    private void otherVolumes(ClientGameTestContext context, TestSingleplayerContext world) {
+        context.runOnClient(client -> client.gui.hud.toggle());
+        this.goToDimension(context, world, "the_nether", "-96 94 -96 315 4", 300);
+        this.screenshot(context, "fog_nether_wastes");
+        this.configure(context, config -> config.debugView = DebugView.VOLUMETRICS);
+        this.screenshot(context, "fog_nether_wastes_debug");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.volumetricLight = false;
+        });
+        this.screenshot(context, "fog_nether_no_storm");
+        this.configure(context, config -> {
+            config.fog = false;
+            config.coloredLightFog = false;
+        });
+        this.screenshot(context, "fog_nether_nothing");
+        this.configure(context, config -> {
+            config.volumetricLight = true;
+            config.fog = true;
+            config.coloredLightFog = true;
+        });
+        this.goToDimension(context, world, "the_nether", "-232 48 -320 135 8", 200);
+        this.screenshot(context, "fog_nether_warped_forest");
+        this.goToDimension(context, world, "the_nether", "-8 60 40 225 4", 200);
+        this.screenshot(context, "fog_nether_soul_sand_valley");
+
+        this.goToDimension(context, world, "the_end", "58 88 -58 45 12", 200);
+        this.screenshot(context, "fog_end_island");
+        this.goToDimension(context, world, "the_end", "90 75 0 -60 -2", 60);
+        this.screenshot(context, "fog_end_void");
+        this.configure(context, config -> config.debugView = DebugView.VOLUMETRICS);
+        this.screenshot(context, "fog_end_void_debug");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.volumetricLight = false;
+        });
+        this.screenshot(context, "fog_end_no_beams");
+        this.configure(context, config -> config.volumetricLight = true);
+
+        // Flashes come every 600 ticks and are at their brightest about now.
+        world.getServer().runCommand("time set " + (NOON + 250));
+        context.waitTicks(10);
+        String towardsFlash = context.computeOnClient(client -> {
+            var flash = client.level.endFlashState();
+            return flash.getYAngle() + " " + flash.getXAngle();
+        });
+        this.goToDimension(context, world, "the_end", "90 75 0 " + towardsFlash, 40);
+        this.screenshot(context, "fog_end_flash");
+
+        this.goToDimension(context, world, "overworld", "14.823 87 58.499 -72.3 10", 100);
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
+    /** The End, a viewpoint in each of the Nether's biomes, and the Overworld again, whose scene must be whole. */
+    private void otherDimensions(ClientGameTestContext context, TestSingleplayerContext world) {
+        context.runOnClient(client -> client.gui.hud.toggle());
+        this.goToDimension(context, world, "the_end", "70 80 0 90 5", 200);
+        this.screenshot(context, "end_shadows");
+        this.goToDimension(context, world, "the_end", "58 88 -58 45 18", 40);
+        this.screenshot(context, "end_island");
+        this.goToDimension(context, world, "the_end", "0 75 60 180 -30", 40);
+        this.screenshot(context, "end_stars");
+
+        this.goToDimension(context, world, "the_nether", "-96 94 -96 315 4", 200);
+        this.screenshot(context, "nether_wastes");
+        this.goToDimension(context, world, "the_nether", "240 38 -184 135 4", 200);
+        this.screenshot(context, "nether_crimson_forest");
+        this.goToDimension(context, world, "the_nether", "-232 48 -320 135 8", 200);
+        this.screenshot(context, "nether_warped_forest");
+        this.goToDimension(context, world, "the_nether", "-128 84 -56 0 8", 200);
+        this.screenshot(context, "nether_basalt_deltas");
+        this.goToDimension(context, world, "the_nether", "-8 37 40 225 4", 200);
+        this.screenshot(context, "nether_soul_sand_valley");
+
+        world.getServer().runCommand("time set " + NOON);
+        this.goToDimension(context, world, "overworld", "14.823 87 58.499 -72.3 10", 200);
+        this.screenshot(context, "overworld_again");
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
     /** Changes settings as the settings screen does, live, and waits for the picture to settle. */
     private void configure(ClientGameTestContext context, Consumer<SunflowerConfig> change) {
         context.runOnClient(client -> change.accept(SunflowerConfig.HANDLER.instance()));
@@ -434,6 +673,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private void goTo(ClientGameTestContext context, TestSingleplayerContext world, int time, String pose, int ticks) {
         world.getServer().runCommand("time set " + time);
         world.getServer().runCommand("tp @a " + pose);
+        context.waitTicks(ticks);
+    }
+
+    private void goToDimension(ClientGameTestContext context, TestSingleplayerContext world, String dimension,
+                               String pose, int ticks) {
+        world.getServer().runCommand("execute in minecraft:" + dimension + " run tp @a " + pose);
         context.waitTicks(ticks);
     }
 

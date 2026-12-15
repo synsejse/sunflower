@@ -16,7 +16,8 @@ public enum DebugView implements NameableEnum {
     SUN_SHADOW,
     RESTIR_DI,
     DIFFUSE_GI,
-    SPECULAR_GI;
+    SPECULAR_GI,
+    VOLUMETRICS;
 
     private final String translationKey = "sunflower.config.debug_view." + this.name().toLowerCase(Locale.ROOT);
 

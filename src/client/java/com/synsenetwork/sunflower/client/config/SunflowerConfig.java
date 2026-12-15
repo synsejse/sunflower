@@ -20,7 +20,7 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Enable Sunflower hardware ray tracing. Also toggled in-game with F7.")
     public boolean enabled = true;
 
-    @SerialEntry(comment = "Trace ray-traced sun shadow rays.")
+    @SerialEntry(comment = "Trace shadow rays toward the sun, the moon, or the End's light.")
     public boolean sunShadows = true;
 
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
@@ -36,7 +36,7 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Roughness of all surfaces (0.05 for polished, to 1.0 for matte).")
     public float defaultRoughness = 0.85f;
 
-    @SerialEntry(comment = "Direct sunlight brightness multiplier (0.2 to 2.5).")
+    @SerialEntry(comment = "Direct sunlight and moonlight brightness multiplier (0.2 to 2.5).")
     public float sunIntensity = 1.0f;
 
     @SerialEntry(comment = "Sky and ambient fill brightness multiplier (0.0 to 2.5).")
@@ -48,6 +48,21 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Filmic tonemapping exposure multiplier (0.25 to 2.5).")
     public float exposure = 1.0f;
 
+    @SerialEntry(comment = "Let distant terrain fade into haze, caves into darkness, and the world's edge into the sky.")
+    public boolean fog = true;
+
+    @SerialEntry(comment = "Show the rays of sun and moon in the air, the Nether's storm, and the End's beams.")
+    public boolean volumetricLight = true;
+
+    @SerialEntry(comment = "Let smoke drift through the rays of sun and moon.")
+    public boolean lightshaftSmoke = true;
+
+    @SerialEntry(comment = "Let light-emitting blocks glow in the air around them. Needs emissiveLights.")
+    public boolean coloredLightFog = true;
+
+    @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
+    public float volumetricIntensity = 1.0f;
+
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;
 
@@ -56,6 +71,6 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
             + "NORMALS, VIEW_Z, MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW, RESTIR_DI, "
-            + "DIFFUSE_GI, SPECULAR_GI).")
+            + "DIFFUSE_GI, SPECULAR_GI, VOLUMETRICS).")
     public DebugView debugView = DebugView.NONE;
 }

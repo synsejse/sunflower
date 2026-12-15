@@ -1,53 +1,91 @@
-// The sky and the light it gives, as functions of the sun's height.
+// The sky of each dimension, and the light of whatever stands in it. All light is over pi.
 module sky;
+import atmosphere;
+import celestial;
+import color;
+import frame;
+import noise;
 
-// Cosine of the sun disc's angular radius, larger than the real one like vanilla's.
-static const float SUN_COS_RADIUS = 0.9992;
+static const float3 EMBER = float3(1.00, 0.30, 0.06);
+// Light that has bounced around in the Nether's haze until it lost the haze's color.
+static const float NETHER_FLOOR = 0.010;
+// Fog shows the haze nearly everywhere, where it would drown the caves in its full brightness.
+static const float NETHER_HAZE_SHOWN = 0.45;
 
-static const float3 DAY_ZENITH = float3(0.10, 0.25, 0.70);
-static const float3 DAY_HORIZON = float3(0.50, 0.68, 0.95);
-static const float3 NIGHT_ZENITH = float3(0.004, 0.007, 0.018);
-static const float3 NIGHT_HORIZON = float3(0.012, 0.018, 0.036);
-static const float3 DAY_AMBIENT = float3(0.46, 0.55, 0.72);
-// Stands in for the moon, which casts no light of its own.
-static const float3 NIGHT_AMBIENT = float3(0.05, 0.07, 0.13);
-static const float3 TWILIGHT = float3(1.00, 0.38, 0.12);
+static const float3 END_VOID = float3(0.014, 0.007, 0.036);
+static const float3 END_HORIZON = float3(0.150, 0.045, 0.215);
+static const float3 END_LIGHT = float3(0.40, 0.30, 0.76);
 
-float daylight(float3 sun)
+// How much more the sky lights surfaces than it shows, in the order of DIM_*. It stands in for the many bounces that
+// nothing traces, above all in the Nether's closed caves.
+static const float DIFFUSE_GAIN[3] = { 1.8, 4.0 / NETHER_HAZE_SHOWN, 1.7 };
+// Those bounces mix colors too. Without this, red netherrack would be black in a teal haze.
+static const float DIFFUSE_GRAY[3] = { 0.25, 0.45, 0.25 };
+
+// Smoky towards the ceiling, lit by lava from below.
+float3 netherSky(float3 direction)
 {
-    return smoothstep(-0.2, 0.25, sun.y);
+    float ceiling = smoothstep(0, 0.8, direction.y);
+    float underglow = smoothstep(0.25, -0.5, direction.y);
+    return NETHER_HAZE_SHOWN * (frame.dimensionColor * (lerp(1, 0.35, ceiling) + 0.4 * underglow)
+        + EMBER * 0.028 * underglow + NETHER_FLOOR);
 }
 
-// Radiance of the sun's light on a surface that faces it. Reddens and fades as the sun sets.
-public float3 sunLight(float3 sun)
+float3 endSky(float3 direction)
 {
-    float3 color = lerp(float3(1.0, 0.45, 0.15), float3(1.0, 0.93, 0.82), smoothstep(0, 0.4, sun.y));
-    return color * 2.6 * smoothstep(-0.02, 0.12, sun.y);
+    return END_VOID + END_HORIZON * exp(-4.5 * abs(direction.y));
 }
 
-public float3 skyColor(float3 direction, float3 sun)
+float3 diffuseLight(float3 skyLight)
 {
-    float day = daylight(sun);
-    float3 zenith = lerp(NIGHT_ZENITH, DAY_ZENITH, day);
-    float3 horizon = lerp(NIGHT_HORIZON, DAY_HORIZON, day);
-    float3 color = lerp(horizon, zenith, pow(saturate(direction.y), 0.5));
-
-    // A warm band at the horizon on the sun's side while the sun is low.
-    float low = saturate(1 - abs(sun.y + 0.02) / 0.3);
-    float band = exp(-abs(direction.y) * 6) * pow(saturate(dot(direction, sun) * 0.5 + 0.5), 3);
-    return lerp(color, TWILIGHT * lerp(0.25, 1, day), low * band * 0.85);
+    return lerp(skyLight, luminance(skyLight), DIFFUSE_GRAY[frame.dimension]) * DIFFUSE_GAIN[frame.dimension];
 }
 
-public float3 sunDisc(float3 direction, float3 sun)
+float3 sky(float3 direction, float glare)
 {
-    return dot(direction, sun) > SUN_COS_RADIUS ? 12 * float3(1.0, 0.85, 0.6) : 0;
+    switch (frame.dimension)
+    {
+    case DIM_NETHER:
+        return netherSky(direction);
+    case DIM_END:
+        return endSky(direction);
+    default:
+        return overworldSky(direction, glare);
+    }
 }
 
-// Light from the half of the sky a surface faces, without tracing what hides it.
-public float3 skyAmbient(float3 normal, float3 sun)
+// Without the sun, the moon and the stars, which are too small for random rays to find them reliably.
+public float3 skyColor(float3 direction)
 {
-    float day = daylight(sun);
-    float3 above = lerp(NIGHT_AMBIENT, DAY_AMBIENT, day);
-    float3 below = above * float3(0.45, 0.42, 0.38);
-    return lerp(below, above, normal.y * 0.5 + 0.5);
+    return sky(direction, 1);
+}
+
+// As it looks.
+public float3 skyWithDisc(float3 direction)
+{
+    return skyColor(direction) + celestialDetail(direction);
+}
+
+// Light from one direction of the sky that a diffuse ray found.
+public float3 skyLightFrom(float3 direction)
+{
+    return diffuseLight(skyColor(direction));
+}
+
+// Light from the half of the sky that a surface faces, without tracing what hides it. Two directions 45 degrees to
+// either side of its normal stand for all of them.
+public float3 skyAmbient(float3 normal)
+{
+    float3 tangent = mul(basisAround(normal), float3(1, 0, 0));
+    return diffuseLight(0.5 * (sky(normalize(normal + tangent), 0) + sky(normalize(normal - tangent), 0)));
+}
+
+// Radiance of the light from frame.lightDirection on a surface that faces it.
+public float3 celestialLight()
+{
+    if (frame.dimension == DIM_END)
+        return END_LIGHT * frame.lightStrength;
+
+    bool isSun = dot(frame.lightDirection, frame.sunDirection) > 0;
+    return (isSun ? sunlight() : moonlight()) * frame.lightStrength;
 }

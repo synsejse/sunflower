@@ -5,6 +5,7 @@ package com.synsenetwork.sunflower.client.render;
  *
  * @param emissiveLights whether emissive blocks light surfaces directly
  * @param traceIndirect  whether any light but the sun's is traced
+ * @param volumetrics    whether anything in the air gives or scatters light
  */
-record FrameView(boolean emissiveLights, boolean traceIndirect) {
+record FrameView(boolean emissiveLights, boolean traceIndirect, boolean volumetrics) {
 }

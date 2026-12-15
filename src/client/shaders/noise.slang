@@ -74,6 +74,31 @@ public struct Random
     }
 };
 
+// Three numbers in 0..1 that always belong to this cell of a grid.
+public float3 cellNoise(int3 cell)
+{
+    uint x = Random.hash(uint(cell.x) + Random.hash(uint(cell.y) + Random.hash(uint(cell.z))));
+    uint y = Random.hash(x);
+    return float3(uint3(x, y, Random.hash(y)) >> 8) * exp2(-24.0);
+}
+
+// Smooth noise in 0..1 whose features are about one unit apart.
+public float valueNoise(float3 position)
+{
+    int3 cell = int3(floor(position));
+    float3 weights = smoothstep(0, 1, position - cell);
+    float4 near, far;
+    for (int corner = 0; corner < 4; corner++)
+    {
+        int3 offset = int3(corner & 1, corner >> 1, 0);
+        near[corner] = cellNoise(cell + offset).x;
+        far[corner] = cellNoise(cell + offset + int3(0, 0, 1)).x;
+    }
+    float4 layers = lerp(near, far, weights.z);
+    float2 rows = lerp(layers.xz, layers.yw, weights.x);
+    return lerp(rows.x, rows.y, weights.y);
+}
+
 // Maps the unit square to the unit disc with little distortion, so that evenly spread noise stays evenly spread.
 public float2 concentricDisc(float2 noise)
 {

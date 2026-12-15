@@ -73,7 +73,7 @@ void writeTranslucent(uint2 pixel, SceneHit hit, float3 direction)
     float3 hue = albedo / max(max3(albedo.r, albedo.g, albedo.b), 1e-4);
     float3 transmission = hit.hasFlag(FLAG_ADDITIVE) ? 1 : lerp(1, hue, texel.a) * (1 - texel.a);
 
-    translucentAddOutput[pixel] = float4(lit * texel.a, texel.a);
+    translucentAddOutput[pixel] = float4(lit * texel.a, hit.distance);
     translucentMulOutput[pixel] = float4(transmission, 1);
 }
 

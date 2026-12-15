@@ -2,7 +2,7 @@
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
 
-// FrameUniforms writes this, 400 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
+// FrameUniforms writes this, 528 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
 // `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal this frame's.
 public struct Frame
 {
@@ -25,12 +25,23 @@ public struct Frame
     public float3 prevCameraForward;
     // One of DEBUG_*.
     public uint debugView;
+    // Atmosphere writes these up to `seconds`. The moon is always opposite the sun.
     public float3 sunDirection;
-    // 0 without a sun, less than 1 in rain.
-    public float sunStrength;
-    // sRGB
-    public float3 fogColor;
-    public uint hasSky;
+    // One of DIM_*.
+    public uint dimension;
+    // To whichever of sun and moon lights the world, or the End's own light.
+    public float3 lightDirection;
+    // Less than 1 in rain and while sun and moon take turns at the horizon, 0 where there is no such light.
+    public float lightStrength;
+    // What the biome adds, linear: a tint for the Overworld's sky, the color of the Nether's haze.
+    public float3 dimensionColor;
+    public float rainLevel;
+    public float thunderLevel;
+    // 0 is full, 4 is new.
+    public uint moonPhase;
+    // For animations. Starts over every hour.
+    public float seconds;
+    uint atmospherePadding;
     public float sunIntensity;
     public float ambientIntensity;
     public float blockLightIntensity;
@@ -52,10 +63,46 @@ public struct Frame
     public float heldLightRange;
     public float3 heldLightRadiance;
     public uint hasReservoirHistory;
+    // Atmosphere writes these up to `blindnessRange`. Add it to a position for noise that stays where it is in the world.
+    // Only y is the real one, see Atmosphere.WORLD_PERIOD.
+    public float3 cameraWorldPosition;
+    public float renderDistanceBlocks;
+    // Linear color of the biome's water.
+    public float3 underwaterColor;
+    // One of MEDIUM_*.
+    public uint cameraMedium;
+    public float3 caveFogColor;
+    // 1 deep underground, 0 under the sky.
+    public float caveFactor;
+    // Where in the End's sky it flashes.
+    public float3 endFlashDirection;
+    public float endFlashIntensity;
+    // How thick the biome's air is, usually 1.
+    public float biomeHaze;
+    // How much the player suffers from blindness or darkness, from 0 to 1, and how far it lets them see.
+    public float blindness;
+    public float blindnessRange;
+    public float volumetricIntensity;
+    public uint fog;
+    public uint volumetricLight;
+    public uint lightshaftSmoke;
+    // Only set with emissiveLights.
+    public uint coloredLightFog;
 };
 
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
+
+// Frame.dimension, mirrored in Atmosphere. Any dimension without a sky counts as the Nether.
+public static const uint DIM_OVERWORLD = 0;
+public static const uint DIM_NETHER = 1;
+public static const uint DIM_END = 2;
+
+// Frame.cameraMedium, mirrored in Atmosphere.
+public static const uint MEDIUM_AIR = 0;
+public static const uint MEDIUM_WATER = 1;
+public static const uint MEDIUM_LAVA = 2;
+public static const uint MEDIUM_POWDER_SNOW = 3;
 
 // Frame.debugView, in the order of the DebugView enum.
 public static const uint DEBUG_NONE = 0;
@@ -68,6 +115,7 @@ public static const uint DEBUG_SUN_SHADOW = 6;
 public static const uint DEBUG_RESTIR_DI = 7;
 public static const uint DEBUG_DIFFUSE_GI = 8;
 public static const uint DEBUG_SPECULAR_GI = 9;
+public static const uint DEBUG_VOLUMETRICS = 10;
 
 // What the camera ray hit, in the albedo image's alpha (see FrameTargets). Compare with isSky and isLit. Lit surfaces
 // lie between the two values according to how much they glow themselves, see litKind.
@@ -78,6 +126,10 @@ public static const float KIND_UNLIT = 1;
 
 // viewZ where there is no surface: far beyond any geometry.
 public static const float SKY_VIEW_Z = -1e6;
+
+// How many pixels wide and high a texel of the volumetrics image is, Target.VOLUMETRICS. It belongs to the pixel at its
+// corner, whose ray and depth it has.
+public static const uint VOLUMETRIC_DIVISOR = 2;
 
 public bool isSky(float kind)
 {
@@ -124,10 +176,15 @@ public float prevViewDepth(float3 prevPosition)
     return -dot(prevPosition - frame.prevEye, frame.prevCameraForward);
 }
 
-// The surface that cameraRay `direction` hit at this viewDepth.
+// How far away the surface is that cameraRay `direction` hit at this viewDepth.
+public float rayDistance(float3 direction, float viewZ)
+{
+    return -viewZ / dot(direction, frame.cameraForward);
+}
+
 public float3 reconstructPosition(float3 direction, float viewZ)
 {
-    return frame.eye + direction * (-viewZ / dot(direction, frame.cameraForward));
+    return frame.eye + direction * rayDistance(direction, viewZ);
 }
 
 float2 signNotZero(float2 value)

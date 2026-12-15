@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** A shader that traces rays for every pixel and only differs from the others in the images it reads and writes. */
+/** A shader that traces rays for every pixel of its outputs and only differs from the others in the images it reads and writes. */
 final class ScreenPass implements AutoCloseable {
     /** The shaders, in the order they run. */
     enum Shader {
@@ -28,12 +28,14 @@ final class ScreenPass implements AutoCloseable {
                 List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR), true),
         /** Traces light that comes by way of another surface or from the sky, and adds that of emissive blocks. */
         GI_TRACE("gi_trace", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR)),
-                List.of(Target.DIFFUSE, Target.SPECULAR), false);
+                List.of(Target.DIFFUSE, Target.SPECULAR), false),
+        /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
+        VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD), List.of(Target.VOLUMETRICS), false);
 
         private final String file;
         /** In the order of the shader's bindings in set 1. */
         private final List<Target> inputs;
-        /** Follow the inputs. */
+        /** Follow the inputs. All of the same size, that of the screen if there are none. */
         private final List<Target> outputs;
         /** Whether last frame's and this frame's reservoirs follow the outputs. */
         private final boolean usesReservoirs;
@@ -85,7 +87,10 @@ final class ScreenPass implements AutoCloseable {
             descriptors.buffer(frame, binding, targets.reservoirs(frame));
         }
 
-        this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
+        var outputs = this.shader.outputs;
+        int width = outputs.isEmpty() ? targets.width() : targets.image(outputs.getFirst()).width;
+        int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
+        this.pipeline.dispatch(cb, frame, width, height);
         this.ctx.profiler.mark(cb, this.shader.file);
     }
 

@@ -39,6 +39,7 @@ public final class SunflowerConfigScreen {
                             .name(Component.translatable("sunflower.config.category.general"))
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
+                            .group(screen.atmosphereGroup())
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -159,6 +160,56 @@ public final class SunflowerConfigScreen {
                                 .range(0.25f, 2.5f)
                                 .step(SLIDER_STEP)
                                 .formatValue(value -> Component.literal(String.format(Locale.ROOT, "%.2f", value))))
+                        .build())
+                .build();
+    }
+
+    private OptionGroup atmosphereGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.atmosphere"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.fog"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.fog.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.fog, () -> this.config.fog,
+                                value -> this.config.fog = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.volumetric_light"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.volumetric_light.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.volumetricLight, () -> this.config.volumetricLight,
+                                value -> this.config.volumetricLight = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.lightshaft_smoke"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.lightshaft_smoke.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.lightshaftSmoke, () -> this.config.lightshaftSmoke,
+                                value -> this.config.lightshaftSmoke = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.colored_light_fog"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.colored_light_fog.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.coloredLightFog, () -> this.config.coloredLightFog,
+                                value -> this.config.coloredLightFog = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.volumetric_intensity"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.volumetric_intensity.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.volumetricIntensity, () -> this.config.volumetricIntensity,
+                                value -> this.config.volumetricIntensity = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.0f, 2.0f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
                         .build())
                 .build();
     }

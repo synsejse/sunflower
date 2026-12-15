@@ -1,6 +1,7 @@
 // Traces one ray for the light that a surface reflects evenly and one for its highlight, lights what they hit, and adds
 // the light of emissive blocks from the ReSTIR passes.
 import brdf;
+import celestial;
 import color;
 import direct_light;
 import frame;
@@ -37,12 +38,12 @@ struct Bounce
     float distance;
 };
 
-// Direct light on a point that a ray hit, from the sun or one emitter. A single shadow ray has to do, so the brighter
-// one gets it more often.
+// Direct light on a point that a ray hit, from the sun (or what takes its place) or one emitter. A single shadow ray
+// has to do, so the brighter one gets it more often.
 float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
 {
     float3 position = surface.position + surface.geometricNormal * HIT_BIAS;
-    float3 sun = sunRadiance() * max(dot(surface.normal, frame.sunDirection), 0);
+    float3 sun = directRadiance() * max(dot(surface.normal, frame.lightDirection), 0);
 
     Selection selection = Selection();
     if (frame.emissiveLights != 0)
@@ -70,7 +71,7 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
     if (random.next() * total < sunImportance)
     {
         bool shaded = frame.sunShadows != 0
-            && isOccluded(query, position, frame.sunDirection, MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY);
+            && isOccluded(query, position, frame.lightDirection, MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY);
         return shaded ? 0 : sun * total / sunImportance;
     }
 
@@ -131,12 +132,10 @@ Bounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSur
     {
         // Emissive blocks light the surface directly already.
         float3 radiance = lightFrom(query, hit, direction, DIFFUSE_SPREAD, 0, random);
-        return { clampRadiance(radiance), hit.distance };
+        return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance };
     }
 
-    // Deep underground, a ray that hits nothing has only found a chunk that isn't loaded.
-    bool open = frame.hasSky == 0 || surface.skyLight > 0;
-    return { open ? ambientRadiance(direction) : 0, MAX_DISTANCE };
+    return { seesSky(surface.skyLight) ? skyLightFrom(direction) * frame.ambientIntensity : 0, MAX_DISTANCE };
 }
 
 Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSurface surface, inout Random random)
@@ -158,10 +157,12 @@ Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSu
         return { clampRadiance(radiance), hit.distance };
     }
 
-    // The sun itself is left to the composite pass, as rays would rarely find it.
-    if (frame.hasSky == 0)
-        return { srgbToLinear(frame.fogColor), MAX_DISTANCE };
-    return { surface.skyLight > 0 ? skyColor(direction, frame.sunDirection) : 0, MAX_DISTANCE };
+    if (!seesSky(surface.skyLight))
+        return { 0, MAX_DISTANCE };
+
+    // Rays from rough surfaces would rarely find the sun, so the composite pass adds its highlight there.
+    float mirror = mirrorShare(surface.roughness);
+    return { skyColor(direction) + (mirror > 0 ? celestialDetail(direction) * mirror : 0), MAX_DISTANCE };
 }
 
 [shader("compute")]

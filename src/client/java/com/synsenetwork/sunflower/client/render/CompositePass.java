@@ -14,12 +14,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Lights the G-buffer and writes the finished colour and the debug view, see {@code composite.slang}. */
+/** Lights the G-buffer, lays fog over it and writes the finished colour and the debug view, see {@code composite.slang}. */
 final class CompositePass implements AutoCloseable {
     /** In the order of the shader's bindings, after {@link FrameTargets#SURFACE}. */
     private static final List<Target> INPUTS = List.of(
             Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.SUN_SHADOW, Target.EMISSIVE_DIFFUSE,
-            Target.DIFFUSE, Target.SPECULAR);
+            Target.DIFFUSE, Target.SPECULAR, Target.VOLUMETRICS);
     private static final int FIRST_INPUT_BINDING = FrameTargets.SURFACE.size();
     private static final int PREVIOUS_COLOR_BINDING = FIRST_INPUT_BINDING + INPUTS.size();
     private static final int COLOR_BINDING = PREVIOUS_COLOR_BINDING + 1;

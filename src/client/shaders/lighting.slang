@@ -1,31 +1,41 @@
 // Light on a surface from each source, over pi, as it is before it meets the surface's color. Sky and block light come
 // from vanilla's light levels here, for wherever the ray-traced ones don't reach.
 module lighting;
-import color;
 import frame;
 import sky;
 
 // What the darkest places still get, so that they aren't pitch black.
 public static const float MIN_LIGHT = 0.004;
+// Blocks until the Nether's haze has swallowed most of what is behind it.
+static const float HAZE_DISTANCE = 40;
 
-// A surface that faces the sun, whose direction is its light's only one.
-public float3 sunRadiance()
+// Light of the sun, the moon or the End on a surface that faces frame.lightDirection.
+public float3 directRadiance()
 {
-    return sunLight(frame.sunDirection) * frame.sunStrength * frame.sunIntensity;
+    return celestialLight() * frame.sunIntensity;
 }
 
-// From a direction in which there is no surface. Without a sky there is only fog.
-public float3 ambientRadiance(float3 direction)
+// Whether a ray that hits nothing has found the sky. Underground it has only found a chunk that isn't loaded.
+public bool seesSky(float skyLight)
 {
-    float3 ambient = frame.hasSky != 0
-        ? skyAmbient(direction, frame.sunDirection)
-        : srgbToLinear(frame.fogColor) * 0.5 + 0.03;
-    return ambient * frame.ambientIntensity;
+    return frame.dimension == DIM_NETHER || skyLight > 0;
 }
 
+// Light from the sky on a surface, without any rays. The Nether's haze is everywhere.
 public float3 ambientIllumination(float3 normal, float skyLight)
 {
-    return ambientRadiance(normal) * (frame.hasSky != 0 ? skyLight * skyLight : 1);
+    float openness = frame.dimension == DIM_NETHER ? 1 : skyLight * skyLight;
+    return openness > 0 ? skyAmbient(normal) * openness * frame.ambientIntensity : 0;
+}
+
+// The Nether's haze glows in front of whatever a ray reaches, so nearby surfaces shade each other softly.
+public float3 throughHaze(float3 radiance, float3 direction, float distance)
+{
+    if (frame.dimension != DIM_NETHER)
+        return radiance;
+
+    float visibility = exp(-distance / HAZE_DISTANCE);
+    return lerp(skyLightFrom(direction) * frame.ambientIntensity, radiance, visibility);
 }
 
 public float3 blockIllumination(float blockLight)
@@ -34,8 +44,8 @@ public float3 blockIllumination(float blockLight)
 }
 
 // All of them at once, for surfaces without any rays of their own.
-public float3 illumination(float3 normal, float skyLight, float blockLight, float sunVisibility)
+public float3 illumination(float3 normal, float skyLight, float blockLight, float lightVisibility)
 {
-    return sunRadiance() * max(dot(normal, frame.sunDirection), 0) * sunVisibility
+    return directRadiance() * max(dot(normal, frame.lightDirection), 0) * lightVisibility
         + ambientIllumination(normal, skyLight) + blockIllumination(blockLight) + MIN_LIGHT;
 }

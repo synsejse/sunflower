@@ -12,7 +12,8 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * The screen-sized images between the passes of a frame, all in {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs.
+ * The images between the passes of a frame, as large as the screen or half as wide and high, all in
+ * {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs.
  * Encodings that shaders share are in {@code frame.slang}; normals, view depth and motion vectors are laid out in
  * standard denoiser-ready conventions for later denoising and upscaling.
  */
@@ -29,7 +30,7 @@ final class FrameTargets implements AutoCloseable {
         MOTION_VECTORS("motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Octahedral geometric normal, sky light, block light. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        /** Light of the nearest translucent surface times its alpha, and that alpha. */
+        /** Light of the nearest translucent surface times its alpha, and how far away it is, 0 without one. */
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** How much of what lies behind the translucent surface comes through it. */
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
@@ -43,6 +44,8 @@ final class FrameTargets implements AutoCloseable {
         DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** All reflected radiance except direct sun, linear RGB, before specular reflectance. */
         SPECULAR("specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /** Light that the air scatters or gives off, linear RGB, and how much it lets through of what is behind. */
+        VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /** Reverse-Z depth for {@code DepthWriter}, 0 in the sky. */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */
@@ -50,10 +53,17 @@ final class FrameTargets implements AutoCloseable {
 
         private final String label;
         private final int format;
+        /** Screen pixels that one texel covers in each direction. */
+        private final int divisor;
 
         Target(String label, int format) {
+            this(label, format, 1);
+        }
+
+        Target(String label, int format, int divisor) {
             this.label = label;
             this.format = format;
+            this.divisor = divisor;
         }
     }
 
@@ -91,7 +101,8 @@ final class FrameTargets implements AutoCloseable {
         this.height = newHeight;
 
         for (Target target : Target.values()) {
-            this.images.put(target, new VkImageAlloc(this.ctx, target.label, target.format, newWidth, newHeight,
+            this.images.put(target, new VkImageAlloc(this.ctx, target.label, target.format,
+                    Math.ceilDiv(newWidth, target.divisor), Math.ceilDiv(newHeight, target.divisor),
                     target == Target.DEBUG ? SHOWN_USAGE : USAGE));
         }
         for (int i = 0; i < this.colors.length; i++) {
