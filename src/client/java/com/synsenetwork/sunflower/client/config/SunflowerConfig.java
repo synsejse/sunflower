@@ -63,6 +63,17 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
     public float volumetricIntensity = 1.0f;
 
+    // --- Milestone #6 ---
+    @SerialEntry(comment = "Show volumetric clouds in the Overworld's sky and in reflections of it.")
+    public boolean clouds = true;
+
+    @SerialEntry(comment = "Height of the middle of the clouds in blocks (-96 to 800).")
+    public int cloudAltitude = 192;
+
+    @SerialEntry(comment = "Dim the light of sun and moon on the ground with drifting cloud shadows. Needs clouds.")
+    public boolean cloudShadows = false;
+    // --- End of milestone #6 ---
+
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;
 

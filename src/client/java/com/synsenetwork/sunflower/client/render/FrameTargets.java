@@ -34,7 +34,7 @@ final class FrameTargets implements AutoCloseable {
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** How much of what lies behind the translucent surface comes through it. */
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        /** 1 in the sun, 0 in shadow. */
+        /** 1 in the sun, 0 in shadow, and in between under clouds. */
         SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R8_UNORM),
         /** Light straight from emissive blocks, before it meets the surface's color, and the distance it came from. */
         EMISSIVE_DIFFUSE("emissive diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),

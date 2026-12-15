@@ -32,11 +32,11 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS, CLOUDS
     }
 
     private static final Set<Scene> FOREST_SCENES =
-            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
+            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END, Scene.CLOUDS);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
@@ -109,6 +109,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.VOLUMES)) {
                 this.overworldVolumes(context, world);
+            }
+            if (SCENES.contains(Scene.CLOUDS)) {
+                this.clouds(context, world);
             }
             if (SCENES.contains(Scene.NETHER) || SCENES.contains(Scene.END)) {
                 this.otherDimensions(context, world);
@@ -382,6 +385,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
         this.measure(context, "everything", config -> {
         });
+        this.measure(context, "no clouds", config -> config.clouds = false);
         this.measure(context, "no volumetrics", config -> {
             config.volumetricLight = false;
             config.coloredLightFog = false;
@@ -391,6 +395,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.measure(context, "sun only", config -> config.emissiveLights = false);
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(context, config -> {
+            config.clouds = defaults.clouds;
             config.volumetricLight = defaults.volumetricLight;
             config.coloredLightFog = defaults.coloredLightFog;
             config.specularReflections = defaults.specularReflections;
@@ -644,6 +649,85 @@ public class SunflowerGameTest implements FabricClientGameTest {
         server.runCommand("gamemode spectator @a");
         context.runOnClient(client -> client.gui.hud.toggle());
     }
+
+    // --- Milestone #6 ---
+    /** Clouds through a day and in bad weather, from below, above and among them, in reflections, and their shadows. */
+    private void clouds(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode spectator @a");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        String overForest = "14.823 87 58.499 -72.3 -12";
+        String towardsSunset = "14.823 135 58.499 90 -8";
+        this.goTo(context, world, NOON, overForest, 400);
+        this.screenshot(context, "clouds_noon");
+        this.configure(context, config -> config.clouds = false);
+        this.screenshot(context, "clouds_noon_off");
+        this.configure(context, config -> config.clouds = true);
+        this.goTo(context, world, NOON, "14.823 100 58.499 0 -40", 20);
+        this.screenshot(context, "clouds_noon_sun");
+        this.goTo(context, world, MORNING, "14.823 100 58.499 -90 -20", 20);
+        this.screenshot(context, "clouds_morning");
+        this.goTo(context, world, SUNRISE, "14.823 135 58.499 -90 -8", 20);
+        this.screenshot(context, "clouds_sunrise");
+        this.goTo(context, world, GOLDEN_HOUR, towardsSunset, 20);
+        this.screenshot(context, "clouds_golden_hour");
+        this.goTo(context, world, SUNSET, towardsSunset, 10);
+        this.screenshot(context, "clouds_sunset");
+        this.goTo(context, world, NIGHT, "14.823 100 58.499 0 -25", 20);
+        this.screenshot(context, "clouds_night_moon");
+
+        // A tower stands in for a mountain: it hides what is behind it and vanishes in what is before it.
+        server.runCommand("fill 60 100 80 67 240 87 stone");
+        this.goTo(context, world, NOON, "14.823 110 58.499 -62 -40", 40);
+        this.screenshot(context, "clouds_behind_tower");
+        this.goTo(context, world, NOON, "14.823 192 58.499 -62 0", 20);
+        this.screenshot(context, "clouds_inside");
+        this.goTo(context, world, NOON, "14.823 290 58.499 -62 25", 20);
+        this.screenshot(context, "clouds_above");
+        this.goTo(context, world, GOLDEN_HOUR, "14.823 230 58.499 90 5", 20);
+        this.screenshot(context, "clouds_above_golden_hour");
+        server.runCommand("fill 60 100 80 67 240 87 air");
+
+        this.configure(context, config -> config.defaultRoughness = 0.05f);
+        this.goTo(context, world, NOON, "14.823 87 58.499 -72.3 23", 40);
+        this.screenshot(context, "clouds_reflected");
+        this.configure(context, config -> config.debugView = DebugView.SPECULAR_GI);
+        this.screenshot(context, "clouds_reflected_debug");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.defaultRoughness = new SunflowerConfig().defaultRoughness;
+            config.cloudShadows = true;
+        });
+        this.goTo(context, world, NOON, "14.823 150 58.499 -72.3 35", 20);
+        this.screenshot(context, "clouds_shadows");
+        this.configure(context, config -> config.debugView = DebugView.SUN_SHADOW);
+        this.screenshot(context, "clouds_shadows_debug");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.cloudShadows = false;
+            config.cloudAltitude = 128;
+        });
+        this.goTo(context, world, NOON, overForest, 20);
+        this.screenshot(context, "clouds_low_altitude");
+        this.configure(context, config -> config.cloudAltitude = new SunflowerConfig().cloudAltitude);
+
+        // Weather takes 100 ticks to come and go.
+        server.runCommand("weather rain 1000000");
+        this.goTo(context, world, NOON, overForest, 120);
+        this.screenshot(context, "clouds_rain");
+        this.goTo(context, world, GOLDEN_HOUR, towardsSunset, 20);
+        this.screenshot(context, "clouds_rain_golden_hour");
+        this.goTo(context, world, NOON, "14.823 290 58.499 -62 25", 20);
+        this.screenshot(context, "clouds_rain_above");
+        server.runCommand("weather thunder 1000000");
+        this.goTo(context, world, NOON, overForest, 120);
+        this.screenshot(context, "clouds_thunder");
+        server.runCommand("weather clear 1000000");
+        context.waitTicks(120);
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+    // --- End of milestone #6 ---
 
     /** The Nether's biomes and the End, with their fog, storm and beams, then the Overworld, whose scene must be whole. */
     private void otherDimensions(ClientGameTestContext context, TestSingleplayerContext world) {

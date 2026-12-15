@@ -74,7 +74,7 @@ float hazeOpacity(float haze, float distance)
 }
 
 // How much of the world's edge has vanished at this offset from the camera, most of it just before the last chunks end.
-float borderOpacity(float3 offset)
+public float borderOpacity(float3 offset)
 {
     float distance = max(length(offset.xz), abs(offset.y));
     float share = distance / frame.renderDistanceBlocks;
@@ -106,7 +106,7 @@ void addWorldFog(inout Fog fog, float3 direction, float distance)
 }
 
 // Snow and sand in the air hide the sky too.
-void addStormHaze(inout Fog fog, float3 direction, float distance, bool isSky)
+public void addStormHaze(inout Fog fog, float3 direction, float distance, bool isSky)
 {
     float storm = 0.5 * frame.rainFactor * max(frame.inSnowy, frame.inDry);
     if (frame.dimension != DIM_OVERWORLD || frame.cameraMedium == MEDIUM_WATER || storm <= 0)

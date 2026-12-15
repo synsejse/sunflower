@@ -21,6 +21,7 @@ import java.util.Locale;
 public final class SunflowerConfigScreen {
     private static final float SLIDER_STEP = 0.05f;
     private static final int BLAS_BUILD_STEP = 8;
+    private static final int CLOUD_ALTITUDE_STEP = 4;
 
     private final SunflowerConfig defaults;
     private final SunflowerConfig config;
@@ -40,6 +41,7 @@ public final class SunflowerConfigScreen {
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
                             .group(screen.atmosphereGroup())
+                            .group(screen.cloudGroup())
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -213,6 +215,41 @@ public final class SunflowerConfigScreen {
                         .build())
                 .build();
     }
+
+    // --- Milestone #6 ---
+    private OptionGroup cloudGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.clouds"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.clouds"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.clouds.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.clouds, () -> this.config.clouds,
+                                value -> this.config.clouds = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Integer>createBuilder()
+                        .name(Component.translatable("sunflower.config.cloud_altitude"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.cloud_altitude.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.cloudAltitude, () -> this.config.cloudAltitude,
+                                value -> this.config.cloudAltitude = value))
+                        .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                .range(-96, 800)
+                                .step(CLOUD_ALTITUDE_STEP))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.cloud_shadows"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.cloud_shadows.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.cloudShadows, () -> this.config.cloudShadows,
+                                value -> this.config.cloudShadows = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .build();
+    }
+    // --- End of milestone #6 ---
 
     private OptionGroup sceneGroup() {
         return OptionGroup.createBuilder()

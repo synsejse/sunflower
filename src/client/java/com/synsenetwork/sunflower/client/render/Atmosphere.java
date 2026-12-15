@@ -66,6 +66,14 @@ final class Atmosphere {
      * same period, so that no seam shows. Centered on 0, where the End's beams don't notice it.
      */
     private static final double WORLD_PERIOD = 64_000;
+    // --- Milestone #6 ---
+    /** After this many blocks the noise of clouds and their shadows repeats, so that they show no seam. */
+    private static final double CLOUD_PERIOD = 25_000;
+    /** After which clouds and their shadows have drifted back to where they were. */
+    private static final int CLOUD_PERIOD_TICKS = 800_000;
+    /** Complementary Shaders' clouds are five days ahead of the world. */
+    private static final int CLOUD_START_TICKS = 120_000;
+    // --- End of milestone #6 ---
     /** A camera that moves further than this in a frame has been teleported. */
     private static final double TELEPORT_BLOCKS = 32;
 
@@ -169,6 +177,16 @@ final class Atmosphere {
         out.putFloat(fogOffset + 124, fog.environmentalStart)
                 .putFloat(fogOffset + 128, 1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
     }
+
+    // --- Milestone #6 ---
+    /** Writes the 12 bytes of {@code Frame} from {@code cloudSeconds} on. */
+    void writeCloudDrift(ByteBuffer out, int offset, Vec3 camera) {
+        long ticks = Minecraft.getInstance().level.getOverworldClockTime() + CLOUD_START_TICKS;
+        out.putFloat(offset, Math.floorMod(ticks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND)
+                .putFloat(offset + 4, (float) Math.IEEEremainder(camera.x, CLOUD_PERIOD))
+                .putFloat(offset + 8, (float) Math.IEEEremainder(camera.z, CLOUD_PERIOD));
+    }
+    // --- End of milestone #6 ---
 
     /** @param turns how far along its daily path, starting at noon */
     private Vector3f onOrbit(float turns) {

@@ -1,6 +1,7 @@
 // Traces one ray for the light that a surface reflects evenly and one for its highlight, lights what they hit, and adds
 // the light of emissive blocks from the ReSTIR passes.
 import brdf;
+import clouds;
 import color;
 import direct_light;
 import frame;
@@ -42,7 +43,7 @@ struct Bounce
 float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
 {
     float3 position = surface.position + surface.geometricNormal * HIT_BIAS;
-    float3 sun = directRadiance() * directCosine(surface.normal);
+    float3 sun = directRadiance() * directCosine(surface.normal) * cloudShadow(position); // Milestone #6
 
     Selection selection = Selection();
     if (frame.emissiveLights != 0)
@@ -160,7 +161,11 @@ Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSu
         return { 0, MAX_DISTANCE };
 
     // Rays from rough surfaces would rarely find the sun, so the composite pass adds its highlight there.
-    return { reflectedSky(direction, mirrorShare(surface.roughness)), MAX_DISTANCE };
+    float3 sky = reflectedSky(direction, mirrorShare(surface.roughness));
+    // Milestone #6
+    if (frame.clouds != 0)
+        sky = clampRadiance(evaluateCloudsForReflection(sky, surface.position, direction, random.next()));
+    return { sky, MAX_DISTANCE };
 }
 
 [shader("compute")]

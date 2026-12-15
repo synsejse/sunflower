@@ -1,4 +1,5 @@
 // Traces the camera ray and writes what it hits into the G-buffer. FrameTargets describes each image.
+import clouds;
 import color;
 import frame;
 import lighting;
@@ -66,9 +67,10 @@ void writeTranslucent(uint2 pixel, SceneHit hit, float3 direction)
     float4 texel = sampleSurface(hit, surface, hit.distance * frame.pixelSpread);
     float3 albedo = srgbToLinear(texel.rgb);
     // No shadow ray of its own: in the sun wherever the sky reaches.
+    float lightVisibility = surface.skyLight * cloudShadow(surface.position); // Milestone #6
     float3 lit = hit.hasFlag(FLAG_UNLIT)
         ? albedo
-        : albedo * illumination(surface.normal, surface.skyLight, surface.blockLight, surface.skyLight);
+        : albedo * illumination(surface.normal, surface.skyLight, surface.blockLight, lightVisibility);
     // What shines through takes on the surface's hue, not its darkness.
     float3 hue = albedo / max(max3(albedo.r, albedo.g, albedo.b), 1e-4);
     float3 transmission = hit.hasFlag(FLAG_ADDITIVE) ? 1 : lerp(1, hue, texel.a) * (1 - texel.a);

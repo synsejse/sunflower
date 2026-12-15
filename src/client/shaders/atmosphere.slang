@@ -145,6 +145,19 @@ float3 lightColor()
     return celestialColor(ground);
 }
 
+// --- Milestone #6 ---
+// The same light on the Overworld's clouds, which differs from that on the ground at night only.
+public float3 cloudSunColor()
+{
+    LightColors clouds;
+    clouds.noon = float3(0.65, 0.55, 0.375) * 2.05;
+    clouds.sunset = pow(float3(0.64, 0.45, 0.3), 2.5 - frame.noonFactor) * 5;
+    clouds.night = 0.9 * float3(0.11, 0.14, 0.20);
+    clouds.noonShare = frame.noonFactor;
+    return celestialColor(clouds);
+}
+// --- End of milestone #6 ---
+
 // The same light as the Overworld's air scatters it.
 public float3 lightshaftColor()
 {
