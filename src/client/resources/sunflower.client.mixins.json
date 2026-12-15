@@ -12,6 +12,7 @@
 		"RenderSectionRegionMixin",
 		"SectionCompilerMixin",
 		"SectionRenderDispatcherMixin",
+		"VideoSettingsScreenMixin",
 		"VulkanBackendMixin",
 		"VulkanConstMixin",
 		"VulkanFeatureSetsMixin"

@@ -1,0 +1,142 @@
+package com.synsenetwork.sunflower.client.config;
+
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import dev.isxander.yacl3.api.ConfigCategory;
+import dev.isxander.yacl3.api.Option;
+import dev.isxander.yacl3.api.OptionDescription;
+import dev.isxander.yacl3.api.OptionGroup;
+import dev.isxander.yacl3.api.StateManager;
+import dev.isxander.yacl3.api.YetAnotherConfigLib;
+import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
+import dev.isxander.yacl3.api.controller.FloatSliderControllerBuilder;
+import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.Locale;
+
+/** Builds Sunflower's YetAnotherConfigLib settings screen. */
+public final class SunflowerConfigScreen {
+    private static final float SLIDER_STEP = 0.05f;
+    private static final int BLAS_BUILD_STEP = 8;
+
+    private SunflowerConfigScreen() {
+    }
+
+    public static Screen create(Screen parent) {
+        return YetAnotherConfigLib.create(SunflowerConfig.HANDLER, (defaults, config, builder) -> builder
+                .title(Component.translatable("sunflower.config.title"))
+                .category(ConfigCategory.createBuilder()
+                        .name(Component.translatable("sunflower.config.category.general"))
+                        .group(rendererGroup(defaults, config))
+                        .group(lightingGroup(defaults, config))
+                        .group(sceneGroup(defaults, config))
+                        .build())
+                .save(() -> {
+                    SunflowerConfig.save();
+                    SunflowerRenderer.applyConfig(Minecraft.getInstance());
+                }))
+                .generateScreen(parent);
+    }
+
+    private static OptionGroup rendererGroup(SunflowerConfig defaults, SunflowerConfig config) {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.renderer"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.enabled"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.enabled.desc")))
+                        .binding(defaults.enabled, () -> config.enabled, value -> config.enabled = value)
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .build();
+    }
+
+    private static OptionGroup lightingGroup(SunflowerConfig defaults, SunflowerConfig config) {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.lighting"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.sun_shadows"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.sun_shadows.desc")))
+                        .stateManager(StateManager.createInstant(
+                                defaults.sunShadows, () -> config.sunShadows, value -> config.sunShadows = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.sun_intensity"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.sun_intensity.desc")))
+                        .stateManager(StateManager.createInstant(
+                                defaults.sunIntensity, () -> config.sunIntensity, value -> config.sunIntensity = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.2f, 2.5f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.ambient_intensity"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.ambient_intensity.desc")))
+                        .stateManager(StateManager.createInstant(
+                                defaults.ambientIntensity, () -> config.ambientIntensity,
+                                value -> config.ambientIntensity = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.0f, 2.5f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.block_light_intensity"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.block_light_intensity.desc")))
+                        .stateManager(StateManager.createInstant(
+                                defaults.blockLightIntensity, () -> config.blockLightIntensity,
+                                value -> config.blockLightIntensity = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.0f, 2.5f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.exposure"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.exposure.desc")))
+                        .stateManager(StateManager.createInstant(
+                                defaults.exposure, () -> config.exposure, value -> config.exposure = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.25f, 2.5f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(String.format(Locale.ROOT, "%.2f", value))))
+                        .build())
+                .build();
+    }
+
+    private static OptionGroup sceneGroup(SunflowerConfig defaults, SunflowerConfig config) {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.scene"))
+                .option(Option.<Integer>createBuilder()
+                        .name(Component.translatable("sunflower.config.offscreen_chunk_radius"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.offscreen_chunk_radius.desc")))
+                        .stateManager(StateManager.createInstant(
+                                defaults.offscreenChunkRadius, () -> config.offscreenChunkRadius,
+                                value -> config.offscreenChunkRadius = value))
+                        .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                .range(0, 32)
+                                .step(1)
+                                .formatValue(value -> value == 0
+                                        ? Component.translatable("options.off")
+                                        : Component.translatable("sunflower.config.chunks", value)))
+                        .build())
+                .option(Option.<Integer>createBuilder()
+                        .name(Component.translatable("sunflower.config.blas_builds_per_frame"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.blas_builds_per_frame.desc")))
+                        .stateManager(StateManager.createInstant(
+                                defaults.blasBuildsPerFrame, () -> config.blasBuildsPerFrame,
+                                value -> config.blasBuildsPerFrame = value))
+                        .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                .range(8, 256)
+                                .step(BLAS_BUILD_STEP))
+                        .build())
+                .build();
+    }
+}

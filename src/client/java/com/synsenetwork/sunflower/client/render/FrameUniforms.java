@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
@@ -11,7 +12,7 @@ import java.nio.ByteBuffer;
 
 /** What primary_sun.slang knows about the frame; its {@code Frame} struct has the same order. */
 final class FrameUniforms {
-    static final int SIZE = 2 * 64 + 3 * 16;
+    static final int SIZE = 2 * 64 + 4 * 16;
 
     private FrameUniforms() {
     }
@@ -31,10 +32,17 @@ final class FrameUniforms {
 
         var fog = camera.fogData.color;
         out.putFloat(144, fog.x).putFloat(148, fog.y).putFloat(152, fog.z);
-        out.putFloat(156, hasSun ? 1 : 0);
+        out.putInt(156, hasSun ? 1 : 0);
 
+        SunflowerConfig config = SunflowerConfig.get();
         out.putInt(160, width).putInt(164, height);
         // Width of a pixel at distance 1.
         out.putFloat(168, 2 / (projection.m11() * height));
+        out.putInt(172, config.sunShadows ? 1 : 0);
+
+        out.putFloat(176, config.sunIntensity)
+                .putFloat(180, config.ambientIntensity)
+                .putFloat(184, config.blockLightIntensity)
+                .putFloat(188, config.exposure);
     }
 }

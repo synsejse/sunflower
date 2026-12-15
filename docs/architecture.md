@@ -26,6 +26,7 @@ src/
 │   └── Sunflower.java                    # Mod ID & logger
 ├── client/java/com/synsenetwork/sunflower/client/
 │   ├── SunflowerClient.java              # Lifecycle hooks, F7/F10 keys, BEFORE_RENDER_PASS hook
+│   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
 │   ├── mixin/                            # Vanilla RenderPearl & LevelRenderer hooks
 │   ├── vk/                               # Thin Vulkan 1.2 + VMA wrappers on vanilla's device
 │   ├── scene/                            # Zero-copy terrain BLAS, TLAS, and off-screen scheduler
@@ -46,9 +47,16 @@ src/
   - `RenderSectionMixin` / `SectionRenderDispatcherMixin` — notify `SectionBlasManager` when section meshes are uploaded, replaced, or released.
   - `LevelExtractorMixin` — invokes `SectionCompileScheduler` after vanilla schedules visible sections so off-screen sections compile too.
   - `SectionCompilerMixin` / `RenderSectionRegionMixin` — disable vanilla AO and set cardinal lighting to `1.0` while ray tracing is enabled.
-- **Render bypass & camera**:
+- **Render bypass, UI & camera**:
   - `LevelRendererMixin` — skips vanilla sky, terrain, entities, block entities, particles, clouds, and weather draws while `SunflowerRenderer.isActive()`.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction.
+  - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
+
+### `config/` — Settings & Persistence
+
+- `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
+- `SunflowerConfigScreen` — YACL settings screen grouped into Renderer, Shadows & Lighting (instant live preview), and Scene budgets.
+- `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
 
 ### `vk/` — Vulkan 1.2 Layer
 

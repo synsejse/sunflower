@@ -28,9 +28,10 @@ This document tracks what Sunflower currently renders and supports on `main`.
 - **Vanilla light-level fill & procedural sky**: Combines traced sun light with vanilla sky-light ambient, warm block-light falloff, a procedural sky gradient + sun disc (or dimension fog color where there is no sky), and filmic tonemapping.
 - **Vanilla overlay integration**: Copies traced RGBA8 color and writes reverse-Z depth (`DepthWriter`) into vanilla's main render target so block outlines, block-breaking overlays, debug gizmos, first-person hand/items, and HUD render and occlude cleanly on top.
 
-## Controls & Developer Tooling
+## Controls & Configuration
 
-- **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (remeshes sections to switch vertex shading).
+- **Settings UI (YetAnotherConfigLib)**: Accessible from the top of vanilla's **Video Settings** screen and via **Mod Menu** (optional). Persists settings to `config/sunflower.json5` with instant live updates for lighting, exposure, sun shadow toggle, off-screen shadow radius, and per-frame BLAS build budget.
+- **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (persisted in `sunflower.json5`, remeshes sections to switch vertex shading).
 - **`F10`**: Hot-reloads compiled SPIR-V shaders from `build/generated/shaders` after running `./gradlew compileShaders`, keeping the previous pipelines if reloading fails.
 - **Validation & muted runs**: Gradle switches `-Psunflower.validation` (core + sync validation layers), `-Psunflower.mute` (`ALSOFT_DRIVERS=null`), and `-Psunflower.world=<save>`.
-- **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, day-to-night lighting, `F7` toggle, `F10` reload, alternate resolution, and world switching, saving screenshots to `build/sunflower-m1/`.
+- **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, day-to-night lighting, `F7` toggle, `F10` reload, settings screens, live shadow toggle, alternate resolution, and world switching, saving screenshots to `build/sunflower-m1/`.

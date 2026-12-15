@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
@@ -19,7 +20,6 @@ import java.util.stream.IntStream;
  * through the columns around the camera nearest first, a few each frame.
  */
 public final class SectionCompileScheduler {
-    private static final int MAX_RADIUS = 16;
     private static final int COLUMNS_PER_FRAME = 128;
     private static final int SECTIONS_PER_FRAME = 32;
     /** Beyond this, more work would only delay the visible sections in vanilla's queue. */
@@ -33,7 +33,12 @@ public final class SectionCompileScheduler {
     /** Runs after vanilla picked the visible sections, which are no longer dirty then. */
     public void schedule(ClientLevel level, SectionUpdateTracker tracker, SectionPos camera, int renderDistance,
                          int queued, LevelRenderState output) {
-        this.setRadius(Math.min(renderDistance, MAX_RADIUS));
+        int maxRadius = SunflowerConfig.get().offscreenChunkRadius;
+        if (maxRadius <= 0) {
+            return;
+        }
+
+        this.setRadius(Math.min(renderDistance, maxRadius));
         if (!camera.equals(this.center)) {
             this.center = camera;
             this.next = 0;

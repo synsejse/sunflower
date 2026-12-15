@@ -17,6 +17,11 @@ struct Frame
     uint2 size;
     // Width of a pixel at distance 1.
     float pixelSpread;
+    uint sunShadows;
+    float sunIntensity;
+    float ambientIntensity;
+    float blockLightIntensity;
+    float exposure;
 };
 
 [[vk::binding(0)]] ConstantBuffer<Frame> frame;
@@ -97,12 +102,12 @@ void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
 // Light on a surface. Sky and block light come from vanilla's light levels, only the sun is traced.
 float3 illumination(Surface surface, float sunVisibility)
 {
-    float3 sun = sunLight(frame.sunDirection) * frame.sunStrength
+    float3 sun = sunLight(frame.sunDirection) * frame.sunStrength * frame.sunIntensity
         * max(dot(surface.normal, frame.sunDirection), 0) * sunVisibility;
-    float3 ambient = frame.hasSky != 0
+    float3 ambient = (frame.hasSky != 0
         ? skyAmbient(surface.normal, frame.sunDirection) * surface.skyLight * surface.skyLight
-        : srgbToLinear(frame.fogColor) * 0.5 + 0.03;
-    float3 block = float3(1.0, 0.62, 0.32) * 0.8 * pow(surface.blockLight, 3);
+        : srgbToLinear(frame.fogColor) * 0.5 + 0.03) * frame.ambientIntensity;
+    float3 block = float3(1.0, 0.62, 0.32) * 0.8 * frame.blockLightIntensity * pow(surface.blockLight, 3);
     return sun + ambient + block + 0.004;
 }
 
@@ -135,10 +140,17 @@ void main(uint2 pixel : SV_DispatchThreadID)
         float sunVisibility = 0;
         if (dot(surface.normal, frame.sunDirection) > 0 && frame.sunStrength > 0)
         {
-            TerrainHit blocker, unused;
-            trace(query, surface.position + surface.normal * 1e-3, frame.sunDirection,
-                RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, MASK_OPAQUE, 0, blocker, unused);
-            sunVisibility = blocker.distance < MAX_DISTANCE ? 0 : 1;
+            if (frame.sunShadows != 0)
+            {
+                TerrainHit blocker, unused;
+                trace(query, surface.position + surface.normal * 1e-3, frame.sunDirection,
+                    RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, MASK_OPAQUE, 0, blocker, unused);
+                sunVisibility = blocker.distance < MAX_DISTANCE ? 0 : 1;
+            }
+            else
+            {
+                sunVisibility = 1;
+            }
         }
         float3 albedo = srgbToLinear(sampleTerrain(surface, hit.distance * frame.pixelSpread).rgb);
         color = albedo * illumination(surface, sunVisibility);
@@ -164,6 +176,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
         color = lerp(color * lerp(1, hue, texel.a), lit, texel.a);
     }
 
-    colorOutput[pixel] = float4(linearToSrgb(filmic(color)), 1);
+    colorOutput[pixel] = float4(linearToSrgb(filmic(color * frame.exposure)), 1);
     depthOutput[pixel] = depth;
 }

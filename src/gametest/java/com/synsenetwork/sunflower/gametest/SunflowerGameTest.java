@@ -1,10 +1,13 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 
 import java.nio.file.Path;
 
@@ -60,6 +63,24 @@ public class SunflowerGameTest implements FabricClientGameTest {
         server.runCommand("setblock 0 -59 8 lantern");
         this.goTo(context, world, MORNING, "1.5 -60 0.5 0 12", 40);
         this.screenshot(context, "yard_morning");
+
+        context.runOnClient(client -> SunflowerConfig.get().sunShadows = false);
+        context.waitTicks(5);
+        this.screenshot(context, "yard_no_shadows");
+        context.runOnClient(client -> SunflowerConfig.get().sunShadows = true);
+        context.waitTicks(5);
+
+        context.runOnClient(client -> client.gui.setScreen(new VideoSettingsScreen(null, client, client.options)));
+        context.waitTicks(5);
+        this.screenshot(context, "video_settings");
+
+        context.runOnClient(client -> client.gui.setScreen(SunflowerConfigScreen.create(null)));
+        context.waitTicks(5);
+        this.screenshot(context, "sunflower_settings");
+
+        context.runOnClient(client -> client.gui.setScreen(null));
+        context.waitTicks(5);
+
         this.goTo(context, world, NOON + 1500, "5.5 -60 4.5 10 45", 40);
         this.screenshot(context, "leaf_shadows");
         this.goTo(context, world, NIGHT, "1.5 -60 0.5 0 12", 40);

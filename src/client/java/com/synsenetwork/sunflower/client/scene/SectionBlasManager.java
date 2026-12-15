@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.vk.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vk.ScratchBuffer;
 import com.synsenetwork.sunflower.client.vk.VkContext;
@@ -32,9 +33,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 /** Keeps a BLAS for every section mesh vanilla has on the GPU, built straight from vanilla's vertex buffers. */
 public final class SectionBlasManager implements AutoCloseable {
-    /** New sections may arrive by the hundred; building them over some frames avoids a hitch. */
-    private static final int NEW_SECTIONS_PER_FRAME = 64;
-
     /** A mesh vanilla started to use, or with no geometry, one it released. */
     private record Event(SectionMesh mesh, SectionGeometry geometry) {
     }
@@ -95,10 +93,11 @@ public final class SectionBlasManager implements AutoCloseable {
         order.sort(Comparator.comparing((Map.Entry<SectionMesh, SectionGeometry> e) -> !e.getValue().replacement())
                 .thenComparingDouble(e -> e.getValue().origin().distToCenterSqr(camera)));
         List<Build> builds = new ArrayList<>();
+        int maxNewSections = Math.max(1, SunflowerConfig.get().blasBuildsPerFrame);
         int newSections = 0;
         for (var entry : order) {
             SectionGeometry geometry = entry.getValue();
-            if (!geometry.replacement() && ++newSections > NEW_SECTIONS_PER_FRAME) {
+            if (!geometry.replacement() && ++newSections > maxNewSections) {
                 break;
             }
             List<SectionBlas> section = new ArrayList<>(2);

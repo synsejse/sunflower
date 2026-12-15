@@ -7,6 +7,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.vk.ComputePipeline;
@@ -55,7 +56,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     public static void start() {
         instance = new SunflowerRenderer();
-        enabled = true;
+        enabled = SunflowerConfig.get().enabled;
     }
 
     /** Keeps the instance, because mesh workers may still be about to add to its queue. */
@@ -94,11 +95,25 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
     }
 
-    /** Switches between ray tracing and vanilla. They need different vertex colours, so everything is remeshed. */
+    /** Switches between ray tracing and vanilla, persisting the choice and remeshing terrain. */
     public static void toggle(Minecraft minecraft) {
+        SunflowerConfig.get().enabled = !enabled;
+        SunflowerConfig.save();
+        applyConfig(minecraft);
+    }
+
+    /** Applies config changes that affect meshing or scene state. */
+    public static void applyConfig(Minecraft minecraft) {
+        boolean desired = SunflowerConfig.get().enabled;
+        if (desired == enabled) {
+            return;
+        }
+
         releaseScene();
-        enabled = !enabled;
-        minecraft.levelExtractor.allChanged();
+        enabled = desired;
+        if (minecraft.levelExtractor != null) {
+            minecraft.levelExtractor.allChanged();
+        }
     }
 
     /** Picks up recompiled shaders. Keeps the current ones if the new ones don't load. */
