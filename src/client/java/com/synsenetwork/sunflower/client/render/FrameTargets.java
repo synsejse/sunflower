@@ -44,8 +44,13 @@ final class FrameTargets implements AutoCloseable {
         DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** All reflected radiance except direct sun, linear RGB, before specular reflectance. */
         SPECULAR("specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
-        /** Light that the air scatters or gives off, linear RGB, and how much it lets through of what is behind. */
+        /**
+         * Lightshafts or the End's beams, linear RGB, and 1. In the Nether the storm's gamma-encoded color instead,
+         * and how much it lets through of what is behind.
+         */
         VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        /** How much light from emissive blocks there is in the air, to the fourth power of how bright it looks. */
+        LIGHT_FOG("colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /** Reverse-Z depth for {@code DepthWriter}, 0 in the sky. */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */

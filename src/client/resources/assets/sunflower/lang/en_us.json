@@ -32,7 +32,7 @@
 	"sunflower.config.block_light_intensity": "Block Light",
 	"sunflower.config.block_light_intensity.desc": "Brightness multiplier for torches, lanterns, and other block light sources.",
 	"sunflower.config.exposure": "Exposure",
-	"sunflower.config.exposure.desc": "Exposure multiplier applied before filmic tonemapping.",
+	"sunflower.config.exposure.desc": "Exposure multiplier applied before tonemapping.",
 	"sunflower.config.fog": "Fog",
 	"sunflower.config.fog.desc": "Let distant terrain fade into haze, caves into darkness, and the edge of the world into the sky. Also clouds the view under water.",
 	"sunflower.config.volumetric_light": "Volumetric Light",

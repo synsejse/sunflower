@@ -26,12 +26,13 @@ final class BlockEmitters {
      * so that a lamp doesn't stand in its own light.
      *
      * @param radiance linear RGB that a surface facing the light receives at a distance of one block, over pi
+     * @param haze     linear RGB of the glow in the air right at the block
      * @param range    where the light has faded out completely, in blocks
      * @param offset   the cube's center from the corner of the block
      * @param radius   half the cube's side, at most half a block
      * @param buriable whether the block fills its whole cube, so that it only gives light if a neighbour lets it out
      */
-    record Emitter(Vector3fc radiance, float range, Vec3 offset, float radius, boolean buriable) {
+    record Emitter(Vector3fc radiance, Vector3fc haze, float range, Vec3 offset, float radius, boolean buriable) {
     }
 
     /** {@code EMITTER_MAX_RANGE} in {@code lights.slang}. */
@@ -52,34 +53,65 @@ final class BlockEmitters {
     private static final Vector3fc VIOLET = new Vector3f(0.58f, 0.26f, 1.00f);
     private static final Vector3fc SCULK = new Vector3f(0.10f, 0.65f, 0.75f);
 
+    // What Complementary's blocklightColors.glsl gives each of them, gamma-encoded.
+    private static final Vector3fc FIRE_HAZE = new Vector3f(8.325f, 3.071f, 0.999f);
+    private static final Vector3fc SOUL_HAZE = new Vector3f(0.3f, 2.0f, 2.2f);
+    private static final Vector3fc COPPER_HAZE = new Vector3f(2.73f, 5.265f, 3.12f);
+    private static final Vector3fc LAVA_HAZE = new Vector3f(12.675f, 3.51f, 0.78f);
+    private static final Vector3fc LAMP_HAZE = new Vector3f(6.8f, 3.6f, 1.6f);
+    private static final Vector3fc REDSTONE_HAZE = new Vector3f(4.0f, 0.1f, 0.1f);
+    private static final Vector3fc PORTAL_HAZE = new Vector3f(1.44f, 0.32f, 1.76f);
+    private static final Vector3fc AMETHYST_HAZE = new Vector3f(0.65f, 0.3f, 0.85f);
+    private static final Vector3fc SCULK_HAZE = new Vector3f(0.05f, 0.15f, 0.2f);
+    /** For blocks that it doesn't know, like most that other mods add. */
+    private static final Vector3fc USUAL_HAZE = new Vector3f(3.55f, 2.08f, 1.54f);
+
     private static final Vec3 BLOCK_CENTER = new Vec3(0.5, 0.5, 0.5);
 
-    private final Map<Block, Vector3fc> colors = new IdentityHashMap<>();
+    /** @param haze gamma-encoded, unlike {@code color} */
+    private record Glow(Vector3fc color, Vector3fc haze) {
+    }
+
+    private final Map<Block, Glow> glows = new IdentityHashMap<>();
     private final Map<BlockState, Emitter> emitters = new IdentityHashMap<>();
 
     BlockEmitters() {
-        this.color(FLAME, Blocks.TORCH, Blocks.WALL_TORCH, Blocks.LANTERN, Blocks.CAMPFIRE, Blocks.FIRE,
-                Blocks.JACK_O_LANTERN, Blocks.CANDLE, Blocks.CANDLE_CAKE, Blocks.FURNACE, Blocks.SMOKER,
-                Blocks.BLAST_FURNACE, Blocks.CAVE_VINES, Blocks.CAVE_VINES_PLANT);
-        Blocks.DYED_CANDLE.forEach(candle -> this.color(FLAME, candle));
-        Blocks.DYED_CANDLE_CAKE.forEach(cake -> this.color(FLAME, cake));
-        this.color(SOUL_FLAME, Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH, Blocks.SOUL_LANTERN, Blocks.SOUL_CAMPFIRE,
-                Blocks.SOUL_FIRE);
-        this.color(COPPER_FLAME, Blocks.COPPER_TORCH, Blocks.COPPER_WALL_TORCH);
-        Blocks.COPPER_LANTERN.forEach(lantern -> this.color(COPPER_FLAME, lantern));
-        this.color(MOLTEN, Blocks.LAVA, Blocks.LAVA_CAULDRON, Blocks.MAGMA_BLOCK);
-        this.color(WARM_LAMP, Blocks.GLOWSTONE, Blocks.SHROOMLIGHT, Blocks.REDSTONE_LAMP, Blocks.OCHRE_FROGLIGHT,
-                Blocks.TRIAL_SPAWNER, Blocks.VAULT);
-        Blocks.COPPER_BULB.forEach(bulb -> this.color(WARM_LAMP, bulb));
-        this.color(REDSTONE, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH, Blocks.REDSTONE_ORE,
-                Blocks.DEEPSLATE_REDSTONE_ORE);
-        this.color(SEA, Blocks.SEA_LANTERN, Blocks.CONDUIT, Blocks.BEACON);
-        this.color(WHITE, Blocks.END_ROD, Blocks.LIGHT);
-        this.color(VIOLET, Blocks.CRYING_OBSIDIAN, Blocks.NETHER_PORTAL, Blocks.RESPAWN_ANCHOR,
-                Blocks.AMETHYST_CLUSTER, Blocks.LARGE_AMETHYST_BUD, Blocks.MEDIUM_AMETHYST_BUD,
-                Blocks.SMALL_AMETHYST_BUD, Blocks.ENCHANTING_TABLE);
-        this.color(SCULK, Blocks.SCULK_SENSOR, Blocks.CALIBRATED_SCULK_SENSOR, Blocks.SCULK_CATALYST,
-                Blocks.GLOW_LICHEN, Blocks.ENDER_CHEST, Blocks.END_PORTAL);
+        this.glow(FLAME, FIRE_HAZE, 0.9f, Blocks.TORCH, Blocks.WALL_TORCH);
+        this.glow(FLAME, FIRE_HAZE, 1, Blocks.LANTERN, Blocks.CAMPFIRE, Blocks.FIRE, Blocks.JACK_O_LANTERN);
+        this.glow(FLAME, FIRE_HAZE, 0.7f, Blocks.FURNACE, Blocks.SMOKER, Blocks.BLAST_FURNACE);
+        this.glow(FLAME, new Vector3f(7.82f, 3.06f, 0.68f), 1, Blocks.CAVE_VINES, Blocks.CAVE_VINES_PLANT);
+        this.glow(FLAME, FIRE_HAZE, 0.5f, Blocks.CANDLE, Blocks.CANDLE_CAKE);
+        Blocks.DYED_CANDLE.forEach(candle -> this.glow(FLAME, FIRE_HAZE, 0.5f, candle));
+        Blocks.DYED_CANDLE_CAKE.forEach(cake -> this.glow(FLAME, FIRE_HAZE, 0.5f, cake));
+        this.glow(SOUL_FLAME, SOUL_HAZE, 1, Blocks.SOUL_TORCH, Blocks.SOUL_WALL_TORCH, Blocks.SOUL_LANTERN,
+                Blocks.SOUL_CAMPFIRE, Blocks.SOUL_FIRE);
+        this.glow(COPPER_FLAME, COPPER_HAZE, 1, Blocks.COPPER_TORCH, Blocks.COPPER_WALL_TORCH);
+        Blocks.COPPER_LANTERN.forEach(lantern -> this.glow(COPPER_FLAME, COPPER_HAZE, 1, lantern));
+        this.glow(MOLTEN, LAVA_HAZE, 1, Blocks.LAVA, Blocks.LAVA_CAULDRON);
+        this.glow(MOLTEN, LAVA_HAZE, 0.1f, Blocks.MAGMA_BLOCK);
+
+        this.glow(WARM_LAMP, LAMP_HAZE, 1, Blocks.GLOWSTONE, Blocks.REDSTONE_LAMP);
+        this.glow(WARM_LAMP, new Vector3f(9.0f, 2.7f, 0.6f), 1, Blocks.SHROOMLIGHT);
+        this.glow(WARM_LAMP, new Vector3f(5.5f, 4.25f, 1.75f), 1, Blocks.OCHRE_FROGLIGHT);
+        this.glow(WARM_LAMP, new Vector3f(3.1f, 1.1f, 0.3f), 1, Blocks.TRIAL_SPAWNER, Blocks.VAULT);
+        Blocks.COPPER_BULB.forEach(bulb -> this.glow(WARM_LAMP, LAMP_HAZE, 1, bulb));
+        this.glow(REDSTONE, REDSTONE_HAZE, 0.4f, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH);
+        this.glow(REDSTONE, REDSTONE_HAZE, 0.5f, Blocks.REDSTONE_ORE, Blocks.DEEPSLATE_REDSTONE_ORE);
+        this.glow(SEA, new Vector3f(3.4f, 4.25f, 5.1f), 1, Blocks.SEA_LANTERN, Blocks.CONDUIT);
+        this.glow(SEA, new Vector3f(2.1f, 4.5f, 6.0f), 1, Blocks.BEACON);
+        this.glow(WHITE, new Vector3f(4), 1, Blocks.END_ROD);
+        this.glow(WHITE, USUAL_HAZE, 1, Blocks.LIGHT);
+
+        this.glow(VIOLET, PORTAL_HAZE, 1, Blocks.CRYING_OBSIDIAN);
+        this.glow(VIOLET, PORTAL_HAZE, 2, Blocks.NETHER_PORTAL);
+        this.glow(VIOLET, LAMP_HAZE, 0.5f, Blocks.RESPAWN_ANCHOR);
+        this.glow(VIOLET, AMETHYST_HAZE, 1, Blocks.AMETHYST_CLUSTER, Blocks.LARGE_AMETHYST_BUD,
+                Blocks.MEDIUM_AMETHYST_BUD, Blocks.SMALL_AMETHYST_BUD);
+        this.glow(VIOLET, new Vector3f(1.4f, 1.1f, 0.5f), 1, Blocks.ENCHANTING_TABLE);
+        this.glow(SCULK, AMETHYST_HAZE, 1, Blocks.CALIBRATED_SCULK_SENSOR);
+        this.glow(SCULK, SCULK_HAZE, 1, Blocks.SCULK_SENSOR, Blocks.SCULK_CATALYST);
+        this.glow(SCULK, new Vector3f(0.8f, 1.1f, 1.1f), 1, Blocks.GLOW_LICHEN);
+        this.glow(SCULK, USUAL_HAZE, 1, Blocks.ENDER_CHEST, Blocks.END_PORTAL);
     }
 
     /** Only for states whose light emission isn't 0. */
@@ -87,51 +119,54 @@ final class BlockEmitters {
         return this.emitters.computeIfAbsent(state, this::describe);
     }
 
-    private void color(Vector3fc color, Block... blocks) {
+    private void glow(Vector3fc color, Vector3fc haze, float hazeScale, Block... blocks) {
+        Glow glow = new Glow(color, haze.mul(hazeScale, new Vector3f()));
         for (Block block : blocks) {
-            this.colors.put(block, color);
+            this.glows.put(block, glow);
         }
     }
 
     private Emitter describe(BlockState state) {
-        Vector3fc color = this.colors.get(state.getBlock());
-        if (color == null) {
-            color = this.mapColor(state);
+        Glow glow = this.glows.get(state.getBlock());
+        if (glow == null) {
+            glow = new Glow(this.mapColor(state), USUAL_HAZE);
         }
 
         int level = state.getLightEmission();
         boolean lava = state.is(Blocks.LAVA);
         float strength = RADIANCE_OF_A_TORCH * (level * level) / (LEVEL_OF_A_TORCH * LEVEL_OF_A_TORCH)
                 * (lava ? LAVA_SCALE : 1);
-        Vector3fc radiance = color.mul(strength, new Vector3f());
+        Vector3fc radiance = glow.color.mul(strength, new Vector3f());
+        Vector3fc haze = glow.haze.mul(glow.haze, new Vector3f());
         float range = level * RANGE_PER_LEVEL;
 
         return switch (state.getBlock()) {
             case BaseTorchBlock ignored when state.hasProperty(BlockStateProperties.HORIZONTAL_FACING) -> {
                 Direction awayFromWall = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
-                yield new Emitter(radiance, range, new Vec3(0.5 - awayFromWall.getStepX() * 0.26, 0.83,
+                yield new Emitter(radiance, haze, range, new Vec3(0.5 - awayFromWall.getStepX() * 0.26, 0.83,
                         0.5 - awayFromWall.getStepZ() * 0.26), 0.12f, false);
             }
-            case BaseTorchBlock ignored -> new Emitter(radiance, range, new Vec3(0.5, 0.68, 0.5), 0.12f, false);
-            case LanternBlock ignored -> new Emitter(radiance, range,
+            case BaseTorchBlock ignored -> new Emitter(radiance, haze, range, new Vec3(0.5, 0.68, 0.5), 0.12f, false);
+            case LanternBlock ignored -> new Emitter(radiance, haze, range,
                     new Vec3(0.5, state.getValue(LanternBlock.HANGING) ? 0.35 : 0.28, 0.5), 0.28f, false);
-            case CandleBlock ignored -> new Emitter(radiance, range, new Vec3(0.5, 0.45, 0.5), 0.2f, false);
-            case CandleCakeBlock ignored -> new Emitter(radiance, range, new Vec3(0.5, 0.85, 0.5), 0.14f, false);
-            default -> this.fromShape(state, radiance, range, lava || state.isSolidRender());
+            case CandleBlock ignored -> new Emitter(radiance, haze, range, new Vec3(0.5, 0.45, 0.5), 0.2f, false);
+            case CandleCakeBlock ignored -> new Emitter(radiance, haze, range, new Vec3(0.5, 0.85, 0.5), 0.14f, false);
+            default -> this.fromShape(state, radiance, haze, range, lava || state.isSolidRender());
         };
     }
 
     /** Small blocks glow where they are, all others from the whole cube. */
-    private Emitter fromShape(BlockState state, Vector3fc radiance, float range, boolean buriable) {
+    private Emitter fromShape(BlockState state, Vector3fc radiance, Vector3fc haze, float range,
+                              boolean buriable) {
         var shape = state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
         if (!buriable && !shape.isEmpty()) {
             var bounds = shape.bounds();
             double radius = Math.max(bounds.getXsize(), Math.max(bounds.getYsize(), bounds.getZsize())) * 0.5;
             if (radius < 0.3) {
-                return new Emitter(radiance, range, bounds.getCenter(), (float) radius, false);
+                return new Emitter(radiance, haze, range, bounds.getCenter(), (float) radius, false);
             }
         }
-        return new Emitter(radiance, range, BLOCK_CENTER, 0.5f, buriable);
+        return new Emitter(radiance, haze, range, BLOCK_CENTER, 0.5f, buriable);
     }
 
     /** The block's color on maps, as bright as it goes and half washed out to a warm white. */

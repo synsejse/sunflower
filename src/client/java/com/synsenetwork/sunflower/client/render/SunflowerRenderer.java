@@ -15,6 +15,7 @@ import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
+import com.synsenetwork.sunflower.client.vk.NoiseTexture;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
@@ -44,10 +45,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
     private final LightGrid lights = new LightGrid(this.ctx);
+    private final NoiseTexture noise = new NoiseTexture(this.ctx);
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final SceneBindings sceneBindings = new SceneBindings(
-            this.ctx, this.uniforms, this.tlas, this.textures, this.lights);
+            this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
@@ -284,6 +286,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.targets.close();
         this.uniforms.close();
         this.textures.close();
+        this.noise.close();
         this.ctx.profiler.close();
     }
 }

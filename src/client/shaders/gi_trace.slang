@@ -1,7 +1,6 @@
 // Traces one ray for the light that a surface reflects evenly and one for its highlight, lights what they hit, and adds
 // the light of emissive blocks from the ReSTIR passes.
 import brdf;
-import celestial;
 import color;
 import direct_light;
 import frame;
@@ -43,7 +42,7 @@ struct Bounce
 float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
 {
     float3 position = surface.position + surface.geometricNormal * HIT_BIAS;
-    float3 sun = directRadiance() * max(dot(surface.normal, frame.lightDirection), 0);
+    float3 sun = directRadiance() * directCosine(surface.normal);
 
     Selection selection = Selection();
     if (frame.emissiveLights != 0)
@@ -98,7 +97,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
 
     // Vanilla's light levels stand in for all further bounces.
     float3 light = directLightAt(query, surface, random) + ambientIllumination(surface.normal, surface.skyLight)
-        + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position)) + MIN_LIGHT;
+        + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position)) + minLight(surface.skyLight);
     float3 radiance = srgbToLinear(albedo) * light;
     if (emission > 0 && !hit.hasFlag(FLAG_DYNAMIC))
     {
@@ -161,8 +160,7 @@ Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSu
         return { 0, MAX_DISTANCE };
 
     // Rays from rough surfaces would rarely find the sun, so the composite pass adds its highlight there.
-    float mirror = mirrorShare(surface.roughness);
-    return { skyColor(direction) + (mirror > 0 ? celestialDetail(direction) * mirror : 0), MAX_DISTANCE };
+    return { reflectedSky(direction, mirrorShare(surface.roughness)), MAX_DISTANCE };
 }
 
 [shader("compute")]

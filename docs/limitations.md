@@ -9,23 +9,26 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Modded moving blocks**: Pistons and falling blocks are meshed through vanilla's block renderer, so models that only exist through Fabric's renderer API fall back to their vanilla parts. Other mods' custom feature renderers still draw with vanilla, on top of the traced image.
 - **Text on top**: Sign text and name tags are drawn by vanilla with its own light levels, so they neither receive traced shadows nor appear behind traced glass as if tinted by it.
 - **No atmosphere extras**: Clouds, rain and snow, and the Overworld's stars are not rendered yet. End flashes only brighten the End's beams; their own disc is missing.
-- **Flat air**: The sky doesn't change with the camera's height, and there is no shadow of the earth at dusk.
+- **Flat air**: The sky doesn't change with the camera's height.
 - **Modded dimensions**: Those without a skybox count as the Nether, whatever they look like. Night vision, the void's darkness, and the fog of the wither and the dragon fight have no effect.
 - **Single translucent layer**: Only the nearest translucent surface per pixel is blended over the opaque hit; stacked stained glass or glass seen through water drops behind the first translucent hit. The same goes for overlapping smoke puffs.
 
 ## Fog & Volumetrics
 
 - **Grain**: The volumetrics use random samples without a denoiser. Blending 6×6 half-resolution texels hides most of the grain, but some remains around groups of lights and in the Nether.
-- **Reflections and indirect light have no fog**: Surfaces reflect distant terrain without haze, and lightshafts and beams don't show in reflections.
+- **Reflections and indirect light have no fog**: Surfaces reflect distant terrain without haze, and lightshafts, storm, and beams don't show in reflections.
 - **One medium per view**: Fog depends on what the camera is in. Looking into water from above, the water itself has no fog, and air behind a water surface seen from below has none either.
-- **Volumetrics know one depth per pixel**: How much of them lies in front of glass or water is estimated from its share of the distance. Thin things like distant grass take the volumetrics of the nearest depth nearby.
-- **Caves are judged at the camera**: A deep cave counts by its sky light and its depth below the surface, so a cellar under 6 blocks of cover has no cave fog, and a tunnel seen from outside has none.
-- **Noise jumps**: Smoke, storm, and beams jump once an hour, and at every 65,536 blocks, starting at 32,768.
+- **Volumetrics know one depth per pixel**: They are marched for every other pixel of every other row, so thin things like distant grass may take the volumetrics of the nearest depth nearby.
+- **Caves are judged at the camera**: As in Complementary, cave fog depends on the camera's sky light and its depth below Y = 61.9. A cave inside a mountain above that has none, and neither has a tunnel seen from outside.
+- **Scene-aware lightshafts read the heightmap**: Complementary looks into its shadow map to find out whether the camera stands under a canopy. Here the world's heightmap says so, which doesn't know glass from stone and gives water no extra weight. After a teleport the shafts are at their new strength at once.
+- **Colored light fog is an approximation**: Complementary floods a grid with light. Here each emitter has the glow that this would settle at in open air. Glow doesn't creep around corners, large lakes of lava may glow up to 1.4 times as much, and a held light has no glow, as in Complementary.
+- **Water in lightshafts is recognized by its tint**: Any translucent block with a tint counts as water there, so modded tinted glass would too.
+- **Noise jumps**: Smoke, storm, and beams jump once an hour. World positions repeat every 64,000 blocks, starting at 32,000, where only the End's beams show a seam.
 
 ## Lighting & Shading
 
-- **Sky light is boosted**: To make up for missing bounces, the sky lights surfaces 1.7 to 1.8 times as much as it shows, 4 times in the Nether.
-- **One traced bounce**: Further bounces use vanilla's sky light level at the hit, and nothing but a faint floor (`MIN_LIGHT`) in places without any. Caves are therefore darker away from lights than with more bounces, and light from outside doesn't reach around several corners.
+- **Light is split up differently**: Complementary adds sun and ambient light before it decodes both. Ray-traced shadows need them apart, so the sun counts for what it adds to that sum. Where light bounces more than in Complementary, the result differs on purpose.
+- **One traced bounce**: Further bounces use vanilla's sky light level at the hit, and nothing but a faint floor (`minLight`, from the brightness setting) in places without any. Caves are therefore darker away from lights than with more bounces, and light from outside doesn't reach around several corners.
 - **No real materials**: All surfaces share one roughness and are dielectric: no metals, no wet or polished blocks, no LabPBR. At a low roughness grass and leaves shine as much as stone.
 - **Which texels glow is a guess**: Bright texels of a light-emitting block glow, dark ones don't, which also lights up pale parts that shouldn't, such as a campfire's stones.
 - **Translucent surfaces are left out of traced light**: Water and glass reflect nothing and take vanilla's light levels instead of emissive blocks' light. Reflections and indirect light don't see them either, and neither kind of light is tinted by stained glass.
@@ -43,8 +46,8 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 ## Memory & Performance
 
 - **Dynamic geometry is rebuilt every frame**: Its CPU capture, upload, and BLAS builds scale with the number of visible triangles and have not been measured in crowded scenes such as mob farms. Past 512 distinct textures in a frame, further ones render white.
-- **Screen-sized memory**: At 1280×720, the images take about 85 MB (1.8 MB of it for the volumetrics) and the reservoirs 35 MB; at 1920×1080 it is about 2.25 times as much (~270 MB). All of it stays allocated with the features turned off, the debug image included.
-- **GPU cost (unoptimized)**: The volumetric pass takes 1.5 ms of 8 at 1920×1080 over a forest (RX 9060 XT), and more in caves, the Nether, and the End. ReSTIR DI and indirect diffuse/specular tracing run at full native resolution with 1 diffuse + 1 specular bounce and secondary shadow rays, and have not yet been optimized (deferred until visuals are complete). Reflection rays cost as much at the default roughness, where they barely show, as at a low one.
+- **Screen-sized memory**: At 1280×720, the images take about 87 MB (3.7 MB of it for the volumetrics and the light fog) and the reservoirs 35 MB; at 1920×1080 it is about 2.25 times as much (~270 MB). All of it stays allocated with the features turned off, the debug image included.
+- **GPU cost (unoptimized)**: At 1280×720 the volumetric pass takes 0.3 ms over a forest and up to 2.6 ms in the most expensive scenes of the game test (RX 9060 XT, measured with validation on). It hasn't been measured at 1920×1080 since it was rewritten. ReSTIR DI and indirect diffuse/specular tracing run at full native resolution with 1 diffuse + 1 specular bounce and secondary shadow rays, and have not yet been optimized (deferred until visuals are complete). Reflection rays cost as much at the default roughness, where they barely show, as at a low one.
 - **CPU cost of the TLAS**: Writing every section's instance and records takes 0.4–1.1 ms per frame at 12 chunks, by far the largest part of recording a frame. All passes together take under 0.1 ms.
 - **Light grid in lava lands**: A grid over large lava lakes may take several MB, built anew and uploaded whenever the camera has moved 8 blocks. This hasn't been measured in the Nether.
 - **No quality presets**: Every ray count is fixed.

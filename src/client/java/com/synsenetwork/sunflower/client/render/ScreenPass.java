@@ -30,7 +30,8 @@ final class ScreenPass implements AutoCloseable {
         GI_TRACE("gi_trace", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR)),
                 List.of(Target.DIFFUSE, Target.SPECULAR), false),
         /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
-        VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD), List.of(Target.VOLUMETRICS), false);
+        VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
+                List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), false);
 
         private final String file;
         /** In the order of the shader's bindings in set 1. */

@@ -15,8 +15,42 @@ public float3 linearToSrgb(float3 color)
     return select(color <= 0.0031308, color * 12.92, 1.055 * pow(color, 1 / 2.4) - 0.055);
 }
 
-// Narkowicz's fit of the ACES filmic curve.
-public float3 filmic(float3 color)
+// Complementary Shaders mixes nearly all of its colors in this encoding, so what was ported from it does too.
+public float3 gammaToLinear(float3 color)
 {
-    return saturate(color * (2.51 * color + 0.03) / (color * (2.43 * color + 0.59) + 0.14));
+    return pow(max(color, 0), 2.2);
+}
+
+public float3 linearToGamma(float3 color)
+{
+    return pow(max(color, 0), 1 / 2.2);
+}
+
+// What Complementary Shaders weighs colors with.
+public float luma(float3 color)
+{
+    return dot(color, float3(0.299, 0.587, 0.114));
+}
+
+// Maps linear light to what the display shows, encoded for it: Lottes' curve with Complementary Shaders' settings, and
+// its lift of the darkest colors.
+public float3 tonemap(float3 color)
+{
+    static const float CONTRAST = 1.05;
+    static const float MAX_INPUT = 8;
+    static const float MIDDLE = 0.25;
+    static const float DARK_LIFT_END = 0.1;
+    static const float DARK_LIFT = 0.75;
+
+    float maxPowered = pow(MAX_INPUT, CONTRAST);
+    float middlePowered = pow(MIDDLE, CONTRAST);
+    float range = (maxPowered - middlePowered) * MIDDLE;
+    float slope = (maxPowered * MIDDLE - middlePowered) / range;
+    float offset = maxPowered * middlePowered * (1 - MIDDLE) / range;
+
+    color = max(color, 0);
+    float3 powered = pow(color, CONTRAST);
+    float3 shown = linearToSrgb(powered / (powered * slope + offset));
+    float lift = smoothstep(DARK_LIFT_END, 0, luma(color)) * DARK_LIFT;
+    return saturate(lerp(shown, linearToGamma(color), lift));
 }

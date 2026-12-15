@@ -114,3 +114,31 @@ public bool isOccluded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float
     }
     return query.CommittedStatus() != COMMITTED_NOTHING;
 }
+
+// The same for light that also shines through glass and water, up to MAX_DISTANCE. `translucent` receives the nearest
+// such surface that it meets.
+public bool isOccluded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, out SceneHit translucent)
+{
+    translucent = {};
+    translucent.distance = MAX_DISTANCE;
+
+    RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
+    query.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
+        MASK_OPAQUE | MASK_TRANSLUCENT | MASK_SHADOW_ONLY, ray);
+    while (query.Proceed())
+    {
+        SceneHit candidate = candidateHit(query);
+        GeometryRecord record = geometryRecords[candidate.record];
+        float alpha = sampleSurface(candidate, candidate.surface(direction), 0).a;
+        if (record.layer == LAYER_TRANSLUCENT)
+        {
+            if (alpha >= TRANSLUCENT_ALPHA && candidate.distance < translucent.distance)
+                translucent = candidate;
+        }
+        else if (alpha >= cutoutAlpha(record))
+        {
+            query.CommitNonOpaqueTriangleHit();
+        }
+    }
+    return query.CommittedStatus() != COMMITTED_NOTHING;
+}

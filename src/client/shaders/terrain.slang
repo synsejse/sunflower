@@ -107,7 +107,8 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.normal = surface.geometricNormal;
     surface.uv = a.uv * weights.x + b.uv * weights.y + c.uv * weights.z;
     surface.tint = a.tint * weights.x + b.tint * weights.y + c.tint * weights.z;
-    float2 light = a.light * weights.x + b.light * weights.y + c.light * weights.z;
+    // Rounding can take the sum past full light, which powers of the rest of it don't survive.
+    float2 light = saturate(a.light * weights.x + b.light * weights.y + c.light * weights.z);
     surface.blockLight = light.x;
     surface.skyLight = light.y;
     surface.uvDensity = sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));

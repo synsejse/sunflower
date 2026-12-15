@@ -1,5 +1,6 @@
 // Traces one sharp shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light.
 import frame;
+import lighting;
 import surface;
 import terrain;
 import tracing;
@@ -12,7 +13,7 @@ float lightVisibility(uint2 pixel)
     if (!isLit(albedoImage[pixel].a) || frame.lightStrength <= 0)
         return 0;
 
-    if (dot(normalRoughnessImage[pixel].xyz, frame.lightDirection) <= 0)
+    if (directCosine(normalRoughnessImage[pixel].xyz) <= 0)
         return 0;
 
     if (frame.sunShadows == 0)

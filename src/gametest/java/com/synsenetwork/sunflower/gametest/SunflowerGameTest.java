@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -13,19 +14,38 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
  * Renders temporary worlds and saves screenshots to look at. Run it with -Psunflower.validation, or without that and
- * with -Psunflower.benchmark to only measure GPU times in the log.
+ * with -Psunflower.benchmark to only measure GPU times in the log. -Psunflower.scenes=skies,volumes leaves out all but
+ * these {@link Scene}s.
  */
 public class SunflowerGameTest implements FabricClientGameTest {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     private static final Path SCREENSHOTS = Path.of(System.getProperty("sunflower.screenshotDir"));
     private static final boolean BENCHMARK = Boolean.getBoolean("sunflower.benchmark");
+
+    /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
+    private enum Scene {
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+    }
+
+    private static final Set<Scene> FOREST_SCENES =
+            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
+    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
+    private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
+
+    /** Enough for colors that follow the biome, too. */
+    private static final int ARRIVAL_TICKS = 40;
+    private static final int QUIET_TICKS = 20;
+    private static final int MAX_LOADING_TICKS = 260;
 
     private static final int DAY_TICKS = 24000;
     private static final int SUNRISE = 23600;
@@ -36,8 +56,34 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private static final int DUSK = 13300;
     private static final int NIGHT = 18000;
 
+    /** All of them if there are no names. */
+    private static Set<Scene> parseScenes(String names) {
+        if (names.isBlank()) {
+            return EnumSet.allOf(Scene.class);
+        }
+
+        Set<Scene> scenes = EnumSet.noneOf(Scene.class);
+        for (String name : names.split(",")) {
+            scenes.add(Scene.valueOf(name.strip().toUpperCase(Locale.ROOT)));
+        }
+        if (scenes.contains(Scene.SKIES) || scenes.contains(Scene.VOLUMES)) {
+            scenes.add(Scene.NETHER);
+            scenes.add(Scene.END);
+        }
+        return scenes;
+    }
+
     @Override
     public void runTest(ClientGameTestContext context) {
+        if (BENCHMARK || !Collections.disjoint(SCENES, FOREST_SCENES)) {
+            this.forestWorld(context);
+        }
+        if (!BENCHMARK && !Collections.disjoint(SCENES, FLAT_SCENES)) {
+            this.flatWorld(context);
+        }
+    }
+
+    private void forestWorld(ClientGameTestContext context) {
         // Consistent settings would cap the render distance.
         try (var world = context.worldBuilder().setUseConsistentSettings(false)
                 .adjustSettings(settings -> settings.setSeed(SEED)).create()) {
@@ -54,22 +100,38 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 this.benchmark(context, world);
                 return;
             }
-            this.landscape(context, world);
-            this.overworldSkies(context, world);
-            this.overworldVolumes(context, world);
-            this.otherDimensions(context, world);
-            this.otherVolumes(context, world);
-        }
 
-        // A second world right after: the first one's scene must be gone.
+            if (SCENES.contains(Scene.LANDSCAPE)) {
+                this.landscape(context, world);
+            }
+            if (SCENES.contains(Scene.SKIES)) {
+                this.overworldSkies(context, world);
+            }
+            if (SCENES.contains(Scene.VOLUMES)) {
+                this.overworldVolumes(context, world);
+            }
+            if (SCENES.contains(Scene.NETHER) || SCENES.contains(Scene.END)) {
+                this.otherDimensions(context, world);
+            }
+        }
+    }
+
+    /** Comes right after the other world, whose scene must be gone. */
+    private void flatWorld(ClientGameTestContext context) {
         try (var world = context.worldBuilder().create()) {
             context.waitTicks(100);
             this.screenshot(context, "second_world");
-            this.yard(context, world);
-            this.dynamicYard(context, world);
-            this.motion(context, world);
-            this.coloredLights(context, world);
-            this.lightMotion(context, world);
+            if (SCENES.contains(Scene.YARD)) {
+                this.yard(context, world);
+                this.dynamicYard(context, world);
+            }
+            if (SCENES.contains(Scene.MOTION)) {
+                this.motion(context, world);
+            }
+            if (SCENES.contains(Scene.LIGHTS)) {
+                this.coloredLights(context, world);
+                this.lightMotion(context, world);
+            }
         }
     }
 
@@ -583,85 +645,86 @@ public class SunflowerGameTest implements FabricClientGameTest {
         context.runOnClient(client -> client.gui.hud.toggle());
     }
 
-    /** The Nether's storm and the End's beams, with and without them. */
-    private void otherVolumes(ClientGameTestContext context, TestSingleplayerContext world) {
+    /** The Nether's biomes and the End, with their fog, storm and beams, then the Overworld, whose scene must be whole. */
+    private void otherDimensions(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamemode spectator @a");
         context.runOnClient(client -> client.gui.hud.toggle());
-        this.goToDimension(context, world, "the_nether", "-96 94 -96 315 4", 300);
-        this.screenshot(context, "fog_nether_wastes");
+        if (SCENES.contains(Scene.NETHER)) {
+            this.nether(context, world);
+        }
+        if (SCENES.contains(Scene.END)) {
+            this.end(context, world);
+        }
+
+        world.getServer().runCommand("time set " + NOON);
+        this.goToDimension(context, world, "overworld", "14.823 87 58.499 -72.3 10");
+        this.screenshot(context, "overworld_again");
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
+    private void nether(ClientGameTestContext context, TestSingleplayerContext world) {
+        this.goToDimension(context, world, "the_nether", "-96 94 -96 315 4");
+        this.screenshot(context, "nether_wastes");
         this.configure(context, config -> config.debugView = DebugView.VOLUMETRICS);
-        this.screenshot(context, "fog_nether_wastes_debug");
+        this.screenshot(context, "nether_wastes_debug");
         this.configure(context, config -> {
             config.debugView = DebugView.NONE;
             config.volumetricLight = false;
         });
-        this.screenshot(context, "fog_nether_no_storm");
+        this.screenshot(context, "nether_wastes_no_storm");
         this.configure(context, config -> {
             config.fog = false;
             config.coloredLightFog = false;
         });
-        this.screenshot(context, "fog_nether_nothing");
+        this.screenshot(context, "nether_wastes_nothing");
         this.configure(context, config -> {
             config.volumetricLight = true;
             config.fog = true;
             config.coloredLightFog = true;
         });
-        this.goToDimension(context, world, "the_nether", "-232 48 -320 135 8", 200);
-        this.screenshot(context, "fog_nether_warped_forest");
-        this.goToDimension(context, world, "the_nether", "-8 60 40 225 4", 200);
-        this.screenshot(context, "fog_nether_soul_sand_valley");
 
-        this.goToDimension(context, world, "the_end", "58 88 -58 45 12", 200);
-        this.screenshot(context, "fog_end_island");
-        this.goToDimension(context, world, "the_end", "90 75 0 -60 -2", 60);
-        this.screenshot(context, "fog_end_void");
+        this.goToDimension(context, world, "the_nether", "-8 37 40 225 4");
+        this.screenshot(context, "nether_soul_sand_valley");
+        this.goToDimension(context, world, "the_nether", "-8 60 40 225 4");
+        this.screenshot(context, "nether_soul_sand_valley_storm");
+        this.goToDimension(context, world, "the_nether", "-128 84 -56 0 8");
+        this.screenshot(context, "nether_basalt_deltas");
+        this.goToDimension(context, world, "the_nether", "-232 48 -320 135 8");
+        this.screenshot(context, "nether_warped_forest");
+        this.goToDimension(context, world, "the_nether", "240 38 -184 135 4");
+        this.screenshot(context, "nether_crimson_forest");
+    }
+
+    private void end(ClientGameTestContext context, TestSingleplayerContext world) {
+        // Flashes come every 600 ticks, and none is near this time.
+        world.getServer().runCommand("time set " + NOON);
+        this.goToDimension(context, world, "the_end", "70 80 0 90 5");
+        this.screenshot(context, "end_shadows");
+        this.goToDimension(context, world, "the_end", "58 88 -58 45 12");
+        this.screenshot(context, "end_island");
+        this.goToDimension(context, world, "the_end", "0 75 60 180 -30");
+        this.screenshot(context, "end_stars");
+
+        this.goToDimension(context, world, "the_end", "90 75 0 -60 -2");
+        this.screenshot(context, "end_void");
         this.configure(context, config -> config.debugView = DebugView.VOLUMETRICS);
-        this.screenshot(context, "fog_end_void_debug");
+        this.screenshot(context, "end_void_debug");
         this.configure(context, config -> {
             config.debugView = DebugView.NONE;
             config.volumetricLight = false;
         });
-        this.screenshot(context, "fog_end_no_beams");
+        this.screenshot(context, "end_void_no_beams");
         this.configure(context, config -> config.volumetricLight = true);
 
-        // Flashes come every 600 ticks and are at their brightest about now.
+        // At its brightest about now.
         world.getServer().runCommand("time set " + (NOON + 250));
         context.waitTicks(10);
         String towardsFlash = context.computeOnClient(client -> {
             var flash = client.level.endFlashState();
             return flash.getYAngle() + " " + flash.getXAngle();
         });
-        this.goToDimension(context, world, "the_end", "90 75 0 " + towardsFlash, 40);
-        this.screenshot(context, "fog_end_flash");
-
-        this.goToDimension(context, world, "overworld", "14.823 87 58.499 -72.3 10", 100);
-        context.runOnClient(client -> client.gui.hud.toggle());
-    }
-
-    /** The End, a viewpoint in each of the Nether's biomes, and the Overworld again, whose scene must be whole. */
-    private void otherDimensions(ClientGameTestContext context, TestSingleplayerContext world) {
-        context.runOnClient(client -> client.gui.hud.toggle());
-        this.goToDimension(context, world, "the_end", "70 80 0 90 5", 200);
-        this.screenshot(context, "end_shadows");
-        this.goToDimension(context, world, "the_end", "58 88 -58 45 18", 40);
-        this.screenshot(context, "end_island");
-        this.goToDimension(context, world, "the_end", "0 75 60 180 -30", 40);
-        this.screenshot(context, "end_stars");
-
-        this.goToDimension(context, world, "the_nether", "-96 94 -96 315 4", 200);
-        this.screenshot(context, "nether_wastes");
-        this.goToDimension(context, world, "the_nether", "240 38 -184 135 4", 200);
-        this.screenshot(context, "nether_crimson_forest");
-        this.goToDimension(context, world, "the_nether", "-232 48 -320 135 8", 200);
-        this.screenshot(context, "nether_warped_forest");
-        this.goToDimension(context, world, "the_nether", "-128 84 -56 0 8", 200);
-        this.screenshot(context, "nether_basalt_deltas");
-        this.goToDimension(context, world, "the_nether", "-8 37 40 225 4", 200);
-        this.screenshot(context, "nether_soul_sand_valley");
-
-        world.getServer().runCommand("time set " + NOON);
-        this.goToDimension(context, world, "overworld", "14.823 87 58.499 -72.3 10", 200);
-        this.screenshot(context, "overworld_again");
-        context.runOnClient(client -> client.gui.hud.toggle());
+        this.goToDimension(context, world, "the_end", "90 75 0 " + towardsFlash);
+        this.screenshot(context, "end_flash");
     }
 
     /** Changes settings as the settings screen does, live, and waits for the picture to settle. */
@@ -676,10 +739,20 @@ public class SunflowerGameTest implements FabricClientGameTest {
         context.waitTicks(ticks);
     }
 
+    /** Waits until all terrain around the new place is there, which takes much longer in some places than in others. */
     private void goToDimension(ClientGameTestContext context, TestSingleplayerContext world, String dimension,
-                               String pose, int ticks) {
+                               String pose) {
         world.getServer().runCommand("execute in minecraft:" + dimension + " run tp @a " + pose);
-        context.waitTicks(ticks);
+        context.waitTicks(ARRIVAL_TICKS);
+
+        int sections = 0;
+        int quietTicks = 0;
+        for (int tick = 0; tick < MAX_LOADING_TICKS && quietTicks < QUIET_TICKS; tick++) {
+            context.waitTick();
+            int current = context.computeOnClient(client -> SunflowerRenderer.instance().stats().blas().blasCount());
+            quietTicks = current == sections ? quietTicks + 1 : 0;
+            sections = current;
+        }
     }
 
     private void screenshot(ClientGameTestContext context, String name) {

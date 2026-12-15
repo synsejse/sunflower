@@ -40,7 +40,8 @@ def shaderRoot = layout.buildDirectory.dir("generated/shaders")
 def shaderDir = shaderRoot.map { it.dir("assets/sunflower/shaders") }
 
 // Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
-// -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation).
+// -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
+// -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas).
 def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").present }
 
 ["client", "clientGameTest"].each { runName ->
@@ -78,6 +79,7 @@ loom.runs.named("clientGameTest") {
 	def benchmark = hasSwitch("benchmark")
 	programArguments.addAll("--width", benchmark ? "1920" : "1280", "--height", benchmark ? "1080" : "720")
 	jvmArguments.add("-Dsunflower.benchmark=$benchmark")
+	jvmArguments.add("-Dsunflower.scenes=${providers.gradleProperty("sunflower.scenes").getOrElse("")}")
 	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")
 }
 

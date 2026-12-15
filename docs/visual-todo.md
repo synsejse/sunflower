@@ -24,8 +24,8 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 ### Tier 1 — Transformative Visual Impact
 
 - [x] **1. Physical Sky, Sun/Moon & Dimension Atmospheres**
-  - Overworld Rayleigh/Mie sky gradient across sunrise, noon, sunset, dusk, and moonlit night.
-  - Unbound round sun & moon discs (`-40°` tilted sun path, horizon visibility, visible through rain, moon-phase lighting/reflection).
+  - Unbound's own sky, light, and ambient colors across sunrise, noon, sunset, dusk, and moonlit night, mixed in its gamma space.
+  - Unbound round sun & moon discs (`-40°` tilted sun path, horizon visibility, visible through rain, moon-phase highlights).
   - Biome-aware **Nether** fog/ambient palette (Wastes, Crimson, Warped, Basalt Deltas, Soul Valley) and custom **End** purple sky + End stars.
 - [x] **2. Volumetric Fog, Lightshafts & Colored Light Fog**
   - Atmospheric distance fog, chunk-border fog, and **cave fog** (including sulfur/ice cave tints).
@@ -44,7 +44,7 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 - [ ] **5. Post-Processing: Bloom, Tonemapping & Color Grading**
   - **Bloom fog** (moved here from #2, as it needs bloom's mips).
   - Multi-mip **Bloom** (`0.12` strength) + **Distant Light Bokeh** so emissives, ores, sun, and portals visibly glow.
-  - Tuned filmic tonemapper: `1.05` contrast, **`1.20` saturation (`T_SATURATION=1.20`)**, `0.25` dark/night desaturation, smooth white-path highlight rolloff, subtle **vignette**, and sharpening.
+  - Rest of the tonemapper (Unbound's curve with its `1.05` contrast and dark lift is already in): **`1.20` saturation (`T_SATURATION=1.20`)**, `0.25` dark/night desaturation, smooth white-path highlight rolloff, subtle **vignette**, and sharpening.
 
 ### Tier 2 — World Life & Atmosphere Polish
 

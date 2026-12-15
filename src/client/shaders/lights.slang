@@ -18,7 +18,8 @@ static const int3 CELL_COUNT = int3(32, 16, 32);
 static const uint CELLS = 8;
 static const uint CELL_WORDS = 2;
 static const uint ENTRY_WORDS = 3;
-static const uint EMITTER_WORDS = 8;
+static const uint EMITTER_WORDS = 11;
+static const uint EMITTER_HAZE_WORD = 8;
 static const uint TABLE_WORDS = 2;
 static const uint CLUSTER_COUNT_BITS = 8;
 static const uint ENTRY_CLUSTER_BITS = 20;
@@ -48,6 +49,14 @@ public struct Emitter
     public float radius;
     public float3 radiance;
     public float range;
+    // Where its other words are, only for those in the grid.
+    public uint address;
+
+    // Light in the air right at the emitter, before it fades with the distance.
+    public float3 haze()
+    {
+        return asfloat(lightGrid.Load3(address + EMITTER_HAZE_WORD * 4));
+    }
 
     public float3 samplePoint(float2 noise)
     {
@@ -107,7 +116,7 @@ Emitter loadEmitter(uint index)
     uint address = (word(2) + index * EMITTER_WORDS) * 4;
     float4 shape = asfloat(lightGrid.Load4(address));
     float4 light = asfloat(lightGrid.Load4(address + 16));
-    return { frame.lightGridOrigin + shape.xyz, shape.w, light.xyz, light.w };
+    return { frame.lightGridOrigin + shape.xyz, shape.w, light.xyz, light.w, address };
 }
 
 public bool hasHeldLight()
@@ -117,7 +126,7 @@ public bool hasHeldLight()
 
 public Emitter heldEmitter()
 {
-    return { frame.heldLightPosition, HELD_RADIUS, frame.heldLightRadiance, frame.heldLightRange };
+    return { frame.heldLightPosition, HELD_RADIUS, frame.heldLightRadiance, frame.heldLightRange, 0 };
 }
 
 // Finds what a key of this or an earlier frame stands for. False if it is gone.

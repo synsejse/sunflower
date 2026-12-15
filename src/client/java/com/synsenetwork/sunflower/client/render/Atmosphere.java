@@ -3,31 +3,28 @@ package com.synsenetwork.sunflower.client.render;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
-import net.minecraft.data.worldgen.biome.OverworldBiomes;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
-import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biome.Precipitation;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.util.Map;
 
 /**
- * What {@code sky.slang}, {@code fog.slang} and {@code volumetric.slang} need to know about the world: where its light
- * comes from, the weather, and the air or water around the camera. Whatever depends on where the camera is follows it
- * gradually.
+ * What {@code atmosphere.slang}, {@code fog.slang} and {@code volumetric.slang} need to know about the world: the time of
+ * day, the weather, and the air or water around the camera. The numbers are the uniforms that Complementary Shaders
+ * computes its colors from, with the same curves and the same delays, so that its formulas work here unchanged.
  */
 final class Atmosphere {
     // Frame.dimension in frame.slang.
@@ -40,150 +37,228 @@ final class Atmosphere {
     private static final int MEDIUM_LAVA = 2;
     private static final int MEDIUM_POWDER_SNOW = 3;
 
-    /** Leans the path of sun and moon to the south, so that they are never overhead. ORBIT_AXIS in celestial.slang. */
+    /** Leans the path of sun and moon to the south, so that they are never overhead. */
     private static final float ORBIT_TILT = (float) Math.toRadians(-40);
-    /** The sun's height, as the sine of its elevation, at which the moon takes over. Neither gives any light then. */
-    private static final float HANDOVER_HEIGHT = -0.02F;
-    /** How far from there either one gives all of its light. */
-    private static final float HANDOVER_RANGE = 0.1F;
-    /** Rain and thunder keep a trace of direct light, and with it of shadows. */
-    private static final float RAIN_DIMMING = 0.85F;
-    private static final float THUNDER_DIMMING = 0.6F;
-    private static final Vector3fc END_LIGHT_DIRECTION = new Vector3f(0.48F, 0.74F, -0.47F).normalize();
+    /** Days start at sunrise. The moon lights the world in between these, when the sun has just set and nearly risen. */
+    private static final float MOONLIGHT_START = 0.5325F;
+    private static final float MOONLIGHT_END = 0.9675F;
+    /** How far along its path, in days, what covers the moon lies beside it while it is neither full nor new. */
+    private static final float MOON_COVER_OFFSET = 0.0055F;
+    private static final int NEW_MOON = 4;
+    private static final Vector3fc END_LIGHT_DIRECTION = new Vector3f(0, 1, 0);
 
-    /** Linear. */
-    private static final Map<ResourceKey<Biome>, Vector3fc> NETHER_HAZE = Map.of(
-            Biomes.NETHER_WASTES, new Vector3f(0.150F, 0.042F, 0.020F),
-            Biomes.CRIMSON_FOREST, new Vector3f(0.170F, 0.016F, 0.014F),
-            Biomes.WARPED_FOREST, new Vector3f(0.022F, 0.076F, 0.084F),
-            Biomes.BASALT_DELTAS, new Vector3f(0.078F, 0.072F, 0.078F),
-            Biomes.SOUL_SAND_VALLEY, new Vector3f(0.036F, 0.074F, 0.104F));
-    /** Linear, for those caves whose fog isn't {@link #CAVE_FOG}. */
-    private static final Map<ResourceKey<Biome>, Vector3fc> CAVE_FOG_BY_BIOME = Map.of(
-            Biomes.LUSH_CAVES, new Vector3f(0.016F, 0.026F, 0.017F),
-            Biomes.DRIPSTONE_CAVES, new Vector3f(0.027F, 0.021F, 0.017F),
-            Biomes.SULFUR_CAVES, new Vector3f(0.036F, 0.033F, 0.010F),
-            Biomes.DEEP_DARK, new Vector3f(0.006F, 0.013F, 0.017F));
-    private static final Vector3fc CAVE_FOG = new Vector3f(0.017F, 0.020F, 0.028F);
-    private static final Vector3fc ICE_CAVE_FOG = new Vector3f(0.018F, 0.027F, 0.040F);
+    /** Gamma-encoded. */
+    private static final Map<ResourceKey<Biome>, Vector3fc> NETHER_COLORS = Map.of(
+            Biomes.NETHER_WASTES, new Vector3f(0.4F, 0.14F, 0.06F),
+            Biomes.CRIMSON_FOREST, new Vector3f(0.36F, 0.07F, 0.05F),
+            Biomes.WARPED_FOREST, new Vector3f(0.18F, 0.1F, 0.25F),
+            Biomes.BASALT_DELTAS, new Vector3f(0.25F, 0.235F, 0.23F),
+            Biomes.SOUL_SAND_VALLEY, new Vector3f(0.1F, 0.24F, 0.24F));
+    private static final Vector3fc NO_COLOR = new Vector3f();
 
-    /** How thick the air is compared to that of most biomes. */
-    private static final Map<ResourceKey<Biome>, Float> HAZE = Map.of(
-            Biomes.PALE_GARDEN, 2.6F, Biomes.SWAMP, 1.8F, Biomes.MANGROVE_SWAMP, 1.8F);
-    private static final float SNOWY_HAZE = 1.3F;
-    private static final float DRY_HAZE = 0.6F;
-    /** Vanilla's limit between snow and rain. */
-    private static final float SNOW_TEMPERATURE = 0.15F;
-
-    /** Vanilla's fog colors are darker than the haze above. */
-    private static final float VANILLA_FOG_GAIN = 2.5F;
-    private static final Vector3fc PLAINS_SKY = ARGB.vector3fFromRGB24(OverworldBiomes.calculateSkyColor(0.8F));
-
-    /** After three times as long, 95 % of a biome's color or a cave's darkness has arrived. */
-    private static final float BLEND_SECONDS = 0.5F;
     private static final int ANIMATION_PERIOD_TICKS = 72_000;
-
-    /** From this much sky light on, nowhere counts as a cave. */
-    private static final float CAVE_MAX_SKY_LIGHT = 8;
-    /** Blocks of height between the camera and the surface, so that houses aren't caves. */
-    private static final float CAVE_MIN_DEPTH = 6;
-    private static final float CAVE_FULL_DEPTH = 18;
-    /**
-     * World positions repeat after this many blocks, which keeps them exact in floats. Centered on 0, so that the jump
-     * in the noise made from them is nowhere near spawn.
-     */
-    private static final double WORLD_PERIOD = 65_536;
-    /** How far one sees with each effect, as in vanilla. */
-    private static final float BLINDNESS_RANGE = 5;
-    private static final float DARKNESS_RANGE = 15;
     private static final float TICKS_PER_SECOND = 20;
+    /** After which everything that drifts with the time of day is back where it was. */
+    private static final int DRIFT_PERIOD_TICKS = 40_000;
+    private static final float MAX_LIGHT_LEVEL = 15;
+    /**
+     * World positions repeat after this many blocks, which keeps them exact in floats. Storm, smoke and waves have the
+     * same period, so that no seam shows. Centered on 0, where the End's beams don't notice it.
+     */
+    private static final double WORLD_PERIOD = 64_000;
+    /** A camera that moves further than this in a frame has been teleported. */
+    private static final double TELEPORT_BLOCKS = 32;
 
-    private final Vector3f biomeColor = new Vector3f();
-    private final Vector3f underwaterColor = new Vector3f();
-    private final Vector3f caveFogColor = new Vector3f();
-    private float caveFactor;
-    private float haze;
-    /** Whether the values above belong to this world. */
-    private boolean hasSurroundings;
+    private final Smoothed rain = new Smoothed(0.3F, 0.3F);
+    private final Smoothed skyLight = new Smoothed(0.5F, 0.5F);
+    private final Smoothed dry = new Smoothed(2, 1);
+    private final Smoothed snowy = new Smoothed(2, 1);
+    private final Smoothed paleGarden = new Smoothed(1.5F, 1.5F);
+    private final Smoothed sulfurCaves = new Smoothed(1.5F, 1.5F);
+    private final Smoothed[] netherColor = {
+            new Smoothed(1.5F, 1.5F), new Smoothed(1.5F, 1.5F), new Smoothed(1.5F, 1.5F)};
+    /** How much of the Nether's color is that of a biome with its own. */
+    private final Smoothed netherColorShare = new Smoothed(1.5F, 1.5F);
+    private final Smoothed endFlash = new Smoothed(0.1F, 1);
+    private final LightshaftSense lightshafts = new LightshaftSense();
+    /** {@code null} if the values above belong to another world. */
+    private @Nullable Vec3 lastCamera;
     private long lastUpdateNs;
 
     /** Makes the next frame take on its surroundings at once, as after a change of world. */
     void reset() {
-        this.hasSurroundings = false;
+        this.lastCamera = null;
     }
 
-    /** Writes the 64 bytes of {@code Frame} from {@code sunDirection} on, and follows the camera's surroundings. */
-    void writeSky(ByteBuffer out, int offset, LevelRenderState state) {
-        var level = Minecraft.getInstance().level;
-        var sky = state.skyRenderState;
+    /**
+     * Writes the 64 bytes of {@code Frame} from {@code sunDirection} on and the 132 bytes from
+     * {@code cameraWorldPosition} on.
+     */
+    void write(ByteBuffer out, int skyOffset, int fogOffset, LevelRenderState state, CameraView view) {
+        var minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        Skybox skybox = state.skyRenderState.skybox;
+        Entity viewer = minecraft.gameRenderer.mainCamera().entity();
         float partialTicks = state.worldPartialTicks;
-        float rain = level.getRainLevel(partialTicks);
-        float thunder = level.getThunderLevel(partialTicks);
 
-        float sunHeight = Mth.cos(sky.sunAngle);
-        var sun = new Vector3f(
-                -Mth.sin(sky.sunAngle), sunHeight * Mth.cos(ORBIT_TILT), -sunHeight * Mth.sin(ORBIT_TILT));
-        Vector3fc light = sun;
-        float strength = 0;
-        switch (sky.skybox) {
-            case OVERWORLD -> {
-                float aboveHandover = sun.y - HANDOVER_HEIGHT;
-                light = aboveHandover >= 0 ? sun : sun.negate(new Vector3f());
-                strength = Mth.smoothstep(Math.min(Math.abs(aboveHandover) / HANDOVER_RANGE, 1))
-                        * (1 - RAIN_DIMMING * rain) * (1 - THUNDER_DIMMING * thunder);
-            }
-            case END -> {
-                light = END_LIGHT_DIRECTION;
-                strength = 1;
-            }
-            case NONE -> {
-            }
-        }
+        long now = System.nanoTime();
+        boolean continues = this.lastCamera != null
+                && this.lastCamera.distanceToSqr(view.camera()) < TELEPORT_BLOCKS * TELEPORT_BLOCKS;
+        float seconds = continues ? (now - this.lastUpdateNs) * 1e-9F : Float.POSITIVE_INFINITY;
+        this.lastCamera = view.camera();
+        this.lastUpdateNs = now;
 
-        this.followCamera(level, state);
+        float skyAngle = state.skyRenderState.sunAngle / Mth.TWO_PI;
+        Vector3f sun = this.onOrbit(skyAngle);
+        float day = this.timeOfDay(Mth.frac(skyAngle + 0.25F));
+        boolean moonlit = day >= MOONLIGHT_START && day <= MOONLIGHT_END;
+        Vector3fc light = switch (skybox) {
+            case OVERWORLD -> moonlit ? sun.negate(new Vector3f()) : sun;
+            case END -> END_LIGHT_DIRECTION;
+            case NONE -> sun;
+        };
+        float sunVisibility = Math.clamp(sun.y + 0.0625F, 0, 0.125F) * 8;
+        float settled = Mth.square(Math.abs(sunVisibility - 0.5F) * 2);
 
-        sun.get(offset, out);
-        out.putInt(offset + 12, switch (sky.skybox) {
+        sun.get(skyOffset, out);
+        out.putInt(skyOffset + 12, switch (skybox) {
             case OVERWORLD -> DIM_OVERWORLD;
             case NONE -> DIM_NETHER;
             case END -> DIM_END;
         });
-        light.get(offset + 16, out);
-        out.putFloat(offset + 28, strength);
-        this.biomeColor.get(offset + 32, out);
-        out.putFloat(offset + 44, rain);
-        out.putFloat(offset + 48, thunder);
-        out.putInt(offset + 52, sky.moonPhase.index());
-        out.putFloat(offset + 56, (state.gameTime % ANIMATION_PERIOD_TICKS + partialTicks) / TICKS_PER_SECOND);
+        light.get(skyOffset + 16, out);
+        out.putFloat(skyOffset + 28, switch (skybox) {
+            case OVERWORLD -> settled * settled;
+            case NONE -> 0;
+            case END -> 1;
+        });
+        this.followNether(level, state, seconds).get(skyOffset + 32, out);
+        float rain = level.getRainLevel(partialTicks);
+        out.putFloat(skyOffset + 44, this.rain.follow(rain, seconds))
+                .putFloat(skyOffset + 48, rain)
+                .putInt(skyOffset + 52, state.skyRenderState.moonPhase.index())
+                .putFloat(skyOffset + 56,
+                        (state.gameTime % ANIMATION_PERIOD_TICKS + partialTicks) / TICKS_PER_SECOND)
+                .putFloat(skyOffset + 60,
+                        level.getOverworldClockTime() % DRIFT_PERIOD_TICKS / TICKS_PER_SECOND);
+
+        this.writeCamera(out, fogOffset, state, viewer);
+        float skyLight = level.getBrightness(LightLayer.SKY, state.cameraRenderState.blockPos) / MAX_LIGHT_LEVEL;
+        out.putFloat(fogOffset + 44, this.skyLight.follow(skyLight, seconds));
+        this.writeEndFlash(out, fogOffset + 48, state, seconds);
+        this.moonCover(skyAngle, day, state.skyRenderState.moonPhase.index()).get(fogOffset + 64, out);
+        out.putFloat(fogOffset + 76, switch (skybox) {
+            case OVERWORLD -> this.lightshafts.followCanopy(level, view, light, seconds);
+            case NONE -> 0;
+            case END -> this.lightshafts.followDragonFight(
+                    minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog(), seconds);
+        });
+
+        float noon = Math.max(Mth.sin(day * Mth.TWO_PI), 0);
+        out.putFloat(fogOffset + 80, (float) Math.sqrt(noon))
+                .putFloat(fogOffset + 84, Math.max(-Mth.sin(day * Mth.TWO_PI), 0))
+                .putFloat(fogOffset + 88, sun.y < 0
+                        ? Math.clamp(sun.y + 0.375F, 0, 0.75F) / 0.75F
+                        : Math.clamp(sun.y + 0.03125F, 0, 0.0625F) / 0.0625F)
+                .putFloat(fogOffset + 92, sunVisibility);
+        this.writeBiome(out, fogOffset + 96, level, state, seconds);
+        out.putFloat(fogOffset + 112, Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1));
+        this.writeEffects(out, fogOffset + 116, viewer, partialTicks);
+
+        var fog = state.cameraRenderState.fogData;
+        out.putFloat(fogOffset + 124, fog.environmentalStart)
+                .putFloat(fogOffset + 128, 1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
     }
 
-    /** Writes the 76 bytes of {@code Frame} from {@code cameraWorldPosition} on. Only after {@link #writeSky}. */
-    void writeFog(ByteBuffer out, int offset, LevelRenderState state) {
-        var minecraft = Minecraft.getInstance();
+    /** @param turns how far along its daily path, starting at noon */
+    private Vector3f onOrbit(float turns) {
+        float angle = turns * Mth.TWO_PI;
+        return new Vector3f(
+                -Mth.sin(angle), Mth.cos(angle) * Mth.cos(ORBIT_TILT), -Mth.cos(angle) * Mth.sin(ORBIT_TILT));
+    }
+
+    /** The share of the day since sunrise, from the sun's angle above the horizon in turns. */
+    private float timeOfDay(float sunAngle) {
+        float shifted = Mth.frac(sunAngle - 1 / 30.0F);
+        float linear = shifted < 13 / 30.0F ? shifted * 15 / 13 : shifted * 15 / 17 + 2 / 17.0F;
+        float half = linear > 0.5F ? 1 : 0;
+        float share = Mth.frac(linear * 2);
+        float bend = half == 0 ? 0.3F : -0.1F;
+        return (Mth.lerp(bend, share, Mth.smoothstep(share)) + half) * 0.5F;
+    }
+
+    /** Where the round shadow that makes the moon a crescent lies in the sky, or opposite to it. */
+    private Vector3f moonCover(float skyAngle, float day, int phase) {
+        float offset = phase == NEW_MOON ? 0 : phase > NEW_MOON ? -MOON_COVER_OFFSET : MOON_COVER_OFFSET;
+        float covered = this.skyAngle(day - offset);
+        return this.onOrbit(skyAngle + Mth.wrapDegrees((covered - this.skyAngle(day)) * 360) / 360);
+    }
+
+    /** The inverse of {@link #timeOfDay}, in turns since noon. */
+    private float skyAngle(float day) {
+        float share = Mth.frac(day - 0.25F);
+        return share + (0.5F - Mth.cos(share * Mth.PI) * 0.5F - share) / 3;
+    }
+
+    private Vector3f followNether(ClientLevel level, LevelRenderState state, float seconds) {
+        Vector3fc known = level.getBiome(state.cameraRenderState.blockPos).unwrapKey().map(NETHER_COLORS::get)
+                .orElse(null);
+        Vector3fc target = known != null ? known : NO_COLOR;
+        var color = new Vector3f(
+                this.netherColor[0].follow(target.x(), seconds), this.netherColor[1].follow(target.y(), seconds),
+                this.netherColor[2].follow(target.z(), seconds));
+
+        var fog = state.cameraRenderState.fogData.color;
+        var usual = new Vector3f(fog.x, fog.y, fog.z);
+        usual.mul(0.6F).add(new Vector3f(fog.x, fog.y, fog.z).add(1e-4F, 1e-4F, 1e-4F).normalize(0.2F));
+        return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
+    }
+
+    private void writeCamera(ByteBuffer out, int offset, LevelRenderState state, @Nullable Entity viewer) {
         var camera = state.cameraRenderState;
-        var sky = state.skyRenderState;
+        out.putFloat(offset, (float) Math.IEEEremainder(camera.pos.x, WORLD_PERIOD))
+                .putFloat(offset + 4, (float) camera.pos.y)
+                .putFloat(offset + 8, (float) Math.IEEEremainder(camera.pos.z, WORLD_PERIOD))
+                .putFloat(offset + 12, Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0F);
 
-        out.putFloat(offset, (float) Math.IEEEremainder(camera.pos.x, WORLD_PERIOD));
-        out.putFloat(offset + 4, (float) camera.pos.y);
-        out.putFloat(offset + 8, (float) Math.IEEEremainder(camera.pos.z, WORLD_PERIOD));
-        out.putFloat(offset + 12, minecraft.options.getEffectiveRenderDistance() * 16.0F);
-
-        var viewer = minecraft.gameRenderer.mainCamera().entity();
+        // Only the Overworld's sky has a color.
+        Vector3fc sky = state.skyRenderState.skybox == Skybox.OVERWORLD ? state.skyRenderState.skyColor : NO_COLOR;
+        sky.get(offset + 16, out);
         // Vanilla lets spectators see through lava and snow too.
         boolean seesThrough = viewer != null && viewer.isSpectator();
-        this.underwaterColor.get(offset + 16, out);
         out.putInt(offset + 28, switch (camera.fogType) {
             case WATER -> MEDIUM_WATER;
             case LAVA -> seesThrough ? MEDIUM_AIR : MEDIUM_LAVA;
             case POWDER_SNOW -> seesThrough ? MEDIUM_AIR : MEDIUM_POWDER_SNOW;
             case ATMOSPHERIC, NONE -> MEDIUM_AIR;
         });
-        this.caveFogColor.get(offset + 32, out);
-        out.putFloat(offset + 44, this.caveFactor);
+        out.putFloat(offset + 32, camera.fogData.color.x)
+                .putFloat(offset + 36, camera.fogData.color.y)
+                .putFloat(offset + 40, camera.fogData.color.z);
+    }
 
-        Vec3.directionFromRotation(sky.endFlashXAngle, sky.endFlashYAngle).toVector3f().get(offset + 48, out);
-        out.putFloat(offset + 60, sky.skybox == Skybox.END ? sky.endFlashIntensity : 0);
+    /** Rises at once and fades slowly, so that the beams keep glowing for a moment. */
+    private void writeEndFlash(ByteBuffer out, int offset, LevelRenderState state, float seconds) {
+        var sky = state.skyRenderState;
+        float intensity = sky.skybox == Skybox.END ? Math.min(sky.endFlashIntensity, 0.5F) * 2 : 0;
+        float followed = this.endFlash.follow(intensity, seconds);
 
+        Vec3.directionFromRotation(sky.endFlashXAngle, sky.endFlashYAngle).toVector3f().get(offset, out);
+        out.putFloat(offset + 12, intensity > followed ? (float) Math.sqrt(intensity) : followed);
+    }
+
+    private void writeBiome(ByteBuffer out, int offset, ClientLevel level, LevelRenderState state, float seconds) {
+        var position = state.cameraRenderState.blockPos;
+        var biome = level.getBiome(position);
+        Precipitation precipitation = biome.value().getPrecipitationAt(position, level.getSeaLevel());
+
+        out.putFloat(offset, this.dry.follow(precipitation == Precipitation.NONE ? 1 : 0, seconds))
+                .putFloat(offset + 4, this.snowy.follow(precipitation == Precipitation.SNOW ? 1 : 0, seconds))
+                .putFloat(offset + 8, this.paleGarden.follow(biome.is(Biomes.PALE_GARDEN) ? 1 : 0, seconds))
+                .putFloat(offset + 12, this.sulfurCaves.follow(biome.is(Biomes.SULFUR_CAVES) ? 1 : 0, seconds));
+    }
+
+    private void writeEffects(ByteBuffer out, int offset, @Nullable Entity viewer, float partialTicks) {
         float blindness = 0;
         float darkness = 0;
         if (viewer instanceof LivingEntity living) {
@@ -194,59 +269,9 @@ final class Atmosphere {
             }
             var darknessEffect = living.getEffect(MobEffects.DARKNESS);
             if (darknessEffect != null) {
-                darkness = darknessEffect.getBlendFactor(living, state.worldPartialTicks);
+                darkness = darknessEffect.getBlendFactor(living, partialTicks);
             }
         }
-        out.putFloat(offset + 64, this.haze);
-        out.putFloat(offset + 68, Math.max(blindness, darkness));
-        out.putFloat(offset + 72, blindness > 0 ? BLINDNESS_RANGE : DARKNESS_RANGE);
-    }
-
-    private void followCamera(ClientLevel level, LevelRenderState state) {
-        BlockPos position = state.cameraRenderState.blockPos;
-        Skybox skybox = state.skyRenderState.skybox;
-        Holder<Biome> biome = level.getBiome(position);
-        boolean snowy = biome.value().getBaseTemperature() < SNOW_TEMPERATURE;
-
-        Vector3fc skyTarget = this.skyColor(biome, skybox, state.worldPartialTicks);
-        Vector3f waterTarget = ARGB.vector3fFromRGB24(biome.value().getWaterColor());
-        // Squared is close enough to sRGB decoding.
-        waterTarget.mul(waterTarget);
-        Vector3fc caveTarget = biome.unwrapKey().map(CAVE_FOG_BY_BIOME::get).orElse(snowy ? ICE_CAVE_FOG : CAVE_FOG);
-        float usualHaze = snowy ? SNOWY_HAZE : biome.value().hasPrecipitation() ? 1 : DRY_HAZE;
-        float hazeTarget = biome.unwrapKey().map(HAZE::get).orElse(usualHaze);
-
-        float caveTargetFactor = 0;
-        if (skybox == Skybox.OVERWORLD) {
-            float shade = 1 - level.getBrightness(LightLayer.SKY, position) / CAVE_MAX_SKY_LIGHT;
-            float depth = level.getHeight(Heightmap.Types.MOTION_BLOCKING, position) - position.getY();
-            caveTargetFactor = Mth.clamp(shade, 0, 1)
-                    * Mth.clamp((depth - CAVE_MIN_DEPTH) / (CAVE_FULL_DEPTH - CAVE_MIN_DEPTH), 0, 1);
-        }
-
-        long now = System.nanoTime();
-        float seconds = (now - this.lastUpdateNs) * 1e-9F;
-        this.lastUpdateNs = now;
-        float blend = this.hasSurroundings ? 1 - (float) Math.exp(-seconds / BLEND_SECONDS) : 1;
-        this.hasSurroundings = true;
-
-        this.biomeColor.lerp(skyTarget, blend);
-        this.underwaterColor.lerp(waterTarget, blend);
-        this.caveFogColor.lerp(caveTarget, blend);
-        this.caveFactor = Mth.lerp(blend, this.caveFactor, caveTargetFactor);
-        this.haze = Mth.lerp(blend, this.haze, hazeTarget);
-    }
-
-    private Vector3fc skyColor(Holder<Biome> biome, Skybox skybox, float partialTicks) {
-        return switch (skybox) {
-            case OVERWORLD -> biome.value().getAttributes().applyModifier(EnvironmentAttributes.SKY_COLOR, PLAINS_SKY)
-                    .div(PLAINS_SKY, new Vector3f());
-            case NONE -> biome.unwrapKey().map(NETHER_HAZE::get).orElseGet(() -> {
-                Vector3fc fog = Minecraft.getInstance().gameRenderer.mainCamera().attributeProbe()
-                        .getValue(EnvironmentAttributes.FOG_COLOR, partialTicks);
-                return fog.mul(fog, new Vector3f()).mul(VANILLA_FOG_GAIN);
-            });
-            case END -> new Vector3f(1);
-        };
+        out.putFloat(offset, blindness).putFloat(offset + 4, darkness);
     }
 }

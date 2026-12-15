@@ -23,7 +23,7 @@ public final class LightGridBuilder {
     private static final int HEADER_WORDS = 8;
     private static final int CELL_WORDS = 2;
     private static final int ENTRY_WORDS = 3;
-    private static final int EMITTER_WORDS = 8;
+    private static final int EMITTER_WORDS = 11;
     private static final int TABLE_WORDS = 2;
     private static final int CLUSTER_BLOCKS = 4;
     private static final int CLUSTER_COUNT_BITS = 8;
@@ -265,6 +265,9 @@ public final class LightGridBuilder {
         words[offset + 5] = Float.floatToRawIntBits(emitter.radiance().y());
         words[offset + 6] = Float.floatToRawIntBits(emitter.radiance().z());
         words[offset + 7] = Float.floatToRawIntBits(emitter.range());
+        words[offset + 8] = Float.floatToRawIntBits(emitter.haze().x());
+        words[offset + 9] = Float.floatToRawIntBits(emitter.haze().y());
+        words[offset + 10] = Float.floatToRawIntBits(emitter.haze().z());
     }
 
     /** An open-addressing hash table from block to emitter, at most half full. */

@@ -1,11 +1,10 @@
 // Light on a surface from each source, over pi, as it is before it meets the surface's color. Sky and block light come
 // from vanilla's light levels here, for wherever the ray-traced ones don't reach.
 module lighting;
+import atmosphere;
 import frame;
 import sky;
 
-// What the darkest places still get, so that they aren't pitch black.
-public static const float MIN_LIGHT = 0.004;
 // Blocks until the Nether's haze has swallowed most of what is behind it.
 static const float HAZE_DISTANCE = 40;
 
@@ -13,6 +12,25 @@ static const float HAZE_DISTANCE = 40;
 public float3 directRadiance()
 {
     return celestialLight() * frame.sunIntensity;
+}
+
+// The share of it that a surface gets. The End's light comes from a whole sky full of beams, so it reaches around edges.
+public float directCosine(float3 normal)
+{
+    float cosLight = dot(normal, frame.lightDirection);
+    if (frame.dimension == DIM_END)
+        return easeOut(saturate((cosLight + 0.4) * 0.714), 8);
+    return max(cosLight, 0);
+}
+
+// What even the darkest places get, so that they aren't pitch black.
+public float3 minLight(float skyLight)
+{
+    if (frame.dimension == DIM_END)
+        return 0;
+
+    float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6) * (1 - skyLight);
+    return pow(light, 1.1);
 }
 
 // Whether a ray that hits nothing has found the sky. Underground it has only found a chunk that isn't loaded.
@@ -46,6 +64,6 @@ public float3 blockIllumination(float blockLight)
 // All of them at once, for surfaces without any rays of their own.
 public float3 illumination(float3 normal, float skyLight, float blockLight, float lightVisibility)
 {
-    return directRadiance() * max(dot(normal, frame.lightDirection), 0) * lightVisibility
-        + ambientIllumination(normal, skyLight) + blockIllumination(blockLight) + MIN_LIGHT;
+    return directRadiance() * directCosine(normal) * lightVisibility
+        + ambientIllumination(normal, skyLight) + blockIllumination(blockLight) + minLight(skyLight);
 }

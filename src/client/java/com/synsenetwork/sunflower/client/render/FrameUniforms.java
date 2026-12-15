@@ -37,8 +37,8 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_HELD_LIGHT = 400;
     private static final int OFFSET_HELD_RADIANCE = 416;
     private static final int OFFSET_FOG = 432;
-    private static final int OFFSET_VOLUMETRICS = 508;
-    private static final int SIZE_BYTES = 528;
+    private static final int OFFSET_VOLUMETRICS = 564;
+    private static final int SIZE_BYTES = 592;
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -101,8 +101,7 @@ final class FrameUniforms implements AutoCloseable {
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         out.putInt(OFFSET_PREV_FORWARD + 12, debugView.ordinal());
 
-        this.atmosphere.writeSky(out, OFFSET_ATMOSPHERE, state);
-        this.atmosphere.writeFog(out, OFFSET_FOG, state);
+        this.atmosphere.write(out, OFFSET_ATMOSPHERE, OFFSET_FOG, state, view);
 
         out.putFloat(OFFSET_LIGHTING, config.sunIntensity)
                 .putFloat(OFFSET_LIGHTING + 4, config.ambientIntensity)

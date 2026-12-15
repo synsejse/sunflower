@@ -2,7 +2,7 @@
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
 
-// FrameUniforms writes this, 528 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
+// FrameUniforms writes this, 592 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
 // `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal this frame's.
 public struct Frame
 {
@@ -25,23 +25,26 @@ public struct Frame
     public float3 prevCameraForward;
     // One of DEBUG_*.
     public uint debugView;
-    // Atmosphere writes these up to `seconds`. The moon is always opposite the sun.
+    // Atmosphere writes these up to `driftSeconds`. The moon is always opposite the sun.
     public float3 sunDirection;
     // One of DIM_*.
     public uint dimension;
     // To whichever of sun and moon lights the world, or the End's own light.
     public float3 lightDirection;
-    // Less than 1 in rain and while sun and moon take turns at the horizon, 0 where there is no such light.
+    // Less than 1 while sun and moon take turns at the horizon, 0 where there is no such light.
     public float lightStrength;
-    // What the biome adds, linear: a tint for the Overworld's sky, the color of the Nether's haze.
-    public float3 dimensionColor;
-    public float rainLevel;
-    public float thunderLevel;
+    // Of the Nether's biome, gamma-encoded.
+    public float3 netherColor;
+    // How much it rains, with a short delay.
+    public float rainFactor;
+    // The same without.
+    public float rainStrength;
     // 0 is full, 4 is new.
     public uint moonPhase;
     // For animations. Starts over every hour.
     public float seconds;
-    uint atmospherePadding;
+    // The time of day, for what drifts with it. Starts over after 2000, as Atmosphere.DRIFT_PERIOD_TICKS.
+    public float driftSeconds;
     public float sunIntensity;
     public float ambientIntensity;
     public float blockLightIntensity;
@@ -63,25 +66,42 @@ public struct Frame
     public float heldLightRange;
     public float3 heldLightRadiance;
     public uint hasReservoirHistory;
-    // Atmosphere writes these up to `blindnessRange`. Add it to a position for noise that stays where it is in the world.
+    // Atmosphere writes these up to `lavaFogScale`. Add it to a position for noise that stays where it is in the world.
     // Only y is the real one, see Atmosphere.WORLD_PERIOD.
     public float3 cameraWorldPosition;
     public float renderDistanceBlocks;
-    // Linear color of the biome's water.
-    public float3 underwaterColor;
+    // Vanilla's colors of the sky and the fog, gamma-encoded. The sky's is black outside of the Overworld.
+    public float3 vanillaSkyColor;
     // One of MEDIUM_*.
     public uint cameraMedium;
-    public float3 caveFogColor;
-    // 1 deep underground, 0 under the sky.
-    public float caveFactor;
+    public float3 vanillaFogColor;
+    // How much sky light reaches the camera, from 0 to 1.
+    public float cameraSkyLight;
     // Where in the End's sky it flashes.
     public float3 endFlashDirection;
     public float endFlashIntensity;
-    // How thick the biome's air is, usually 1.
-    public float biomeHaze;
-    // How much the player suffers from blindness or darkness, from 0 to 1, and how far it lets them see.
+    // To, or straight away from, the round shadow that makes the moon a crescent.
+    public float3 moonCoverDirection;
+    // How much the surroundings call for strong lightshafts, see LightshaftSense. In the End, 1 while the dragon fights.
+    public float lightshaftSense;
+    // Both 0 at the horizon and 1 at noon and midnight.
+    public float noonFactor;
+    public float nightFactor;
+    // How much the sky belongs to the day, and how much the light does. Day and night overlap differently in each.
+    public float sunFactor;
+    public float sunVisibility;
+    // Whether the camera is in a biome where it never rains, in one where it snows, or in one of these.
+    public float inDry;
+    public float inSnowy;
+    public float inPaleGarden;
+    public float inSulfurCaves;
+    // Vanilla's brightness setting, from 0 to 1.
+    public float screenBrightness;
+    // How much the player suffers from each effect, from 0 to 1.
     public float blindness;
-    public float blindnessRange;
+    public float darkness;
+    public float lavaFogStart;
+    public float lavaFogScale;
     public float volumetricIntensity;
     public uint fog;
     public uint volumetricLight;
