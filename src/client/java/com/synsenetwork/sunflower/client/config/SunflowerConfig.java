@@ -6,8 +6,13 @@ import dev.isxander.yacl3.config.v2.api.SerialEntry;
 import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
+import java.awt.Color;
+
 /** Persistent client settings stored at {@code config/sunflower.json5}. */
 public final class SunflowerConfig {
+    /** Of {@link #anisotropicFilter}. */
+    public static final int MAX_ANISOTROPY = 16;
+
     public static final ConfigClassHandler<SunflowerConfig> HANDLER = ConfigClassHandler
             .createBuilder(SunflowerConfig.class)
             .id(Sunflower.id("config"))
@@ -62,6 +67,22 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
     public float volumetricIntensity = 1.0f;
+
+    // --- Milestone #10 ---
+    @SerialEntry(comment = "How many times to sample terrain textures that are seen at an angle (1 for plain mip levels, "
+            + "2, 4, 8 or 16).")
+    public int anisotropicFilter = 4;
+
+    @SerialEntry(comment = "Look of the outline around the targeted block (OFF, DEFAULT, RAINBOW, CUSTOM_COLOR, "
+            + "VERSATILE).")
+    public SelectionOutlineStyle selectionOutline = SelectionOutlineStyle.DEFAULT;
+
+    @SerialEntry(comment = "Color of the outline with CUSTOM_COLOR.")
+    public Color selectionOutlineColor = new Color(197, 51, 255);
+
+    @SerialEntry(comment = "Brightness multiplier for the outline with RAINBOW, CUSTOM_COLOR or VERSATILE (0.0 to 5.0).")
+    public float selectionOutlineBrightness = 1.0f;
+    // --- Milestone #10 ---
 
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;

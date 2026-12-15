@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
@@ -32,12 +33,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS, FILTERING
     }
 
     private static final Set<Scene> FOREST_SCENES =
             EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
-    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
+    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.FILTERING);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -131,6 +132,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             if (SCENES.contains(Scene.LIGHTS)) {
                 this.coloredLights(context, world);
                 this.lightMotion(context, world);
+            }
+            if (SCENES.contains(Scene.FILTERING)) {
+                this.filtering(context, world);
             }
         }
     }
@@ -369,6 +373,88 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.screenshot(context, "lights_morning_camp_glossy");
         this.configure(context, config -> config.defaultRoughness = new SunflowerConfig().defaultRoughness);
     }
+
+    // --- Milestone #10 ---
+    /** Long floors and walls at a grazing angle with each level of filtering, then each style of the block outline. */
+    private void filtering(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode creative @a");
+        server.runCommand("tp @a 300.5 -60 0.5");
+        context.waitTicks(40);
+        server.runCommand("fill 286 -61 2 290 -61 64 bricks");
+        server.runCommand("fill 291 -61 2 295 -61 64 oak_planks");
+        server.runCommand("fill 296 -61 2 300 -61 64 chiseled_stone_bricks");
+        server.runCommand("fill 301 -61 2 305 -61 64 magenta_glazed_terracotta");
+        server.runCommand("fill 306 -61 2 310 -61 64 iron_block");
+        server.runCommand("fill 285 -60 2 285 -55 64 stone_bricks");
+        server.runCommand("fill 311 -60 2 311 -58 64 oak_leaves[persistent=true]");
+        // Cutouts seen along their planes, and water that flows, whose texture is turned.
+        server.runCommand("fill 303 -60 12 303 -60 40 iron_bars");
+        server.runCommand("fill 298 -60 12 298 -60 40 rail");
+        server.runCommand("setblock 288 -59 20 water");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        String alongFloor = "300.5 -60 0.5 0 5";
+        this.goTo(context, world, NOON, alongFloor, 80);
+        for (int level : new int[]{1, 2, 4, 8, 16}) {
+            this.configure(context, config -> config.anisotropicFilter = level);
+            this.screenshot(context, "filtering_" + level + "x");
+            this.configure(context, config -> config.debugView = DebugView.ALBEDO);
+            this.screenshot(context, "filtering_" + level + "x_albedo");
+            this.configure(context, config -> config.debugView = DebugView.NONE);
+        }
+        this.configure(context, config -> config.anisotropicFilter = new SunflowerConfig().anisotropicFilter);
+        this.goTo(context, world, NOON, "288.5 -60 0.5 8 0", 20);
+        this.screenshot(context, "filtering_wall");
+        this.goTo(context, world, NOON, "300.5 -60 4.5 0 60", 20);
+        this.screenshot(context, "filtering_closeup");
+
+        // An atlas with a single level.
+        int mipLevels = context.computeOnClient(client -> client.options.mipmapLevels().get());
+        this.setMipLevels(context, 0);
+        this.goTo(context, world, NOON, alongFloor, 100);
+        this.screenshot(context, "filtering_no_mip_levels");
+        this.setMipLevels(context, mipLevels);
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        this.outlineStyles(context, world);
+    }
+
+    private void setMipLevels(ClientGameTestContext context, int levels) {
+        var reload = context.computeOnClient(client -> {
+            client.options.mipmapLevels().set(levels);
+            client.updateMaxMipLevel(levels);
+            return client.delayTextureReload();
+        });
+        context.waitFor(client -> reload.isDone(), 1200);
+    }
+
+    private void outlineStyles(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("tp @a 330.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("setblock 330 -60 3 quartz_block");
+        server.runCommand("setblock 334 -60 3 black_concrete");
+        server.runCommand("setblock 338 -60 3 oak_stairs[facing=south]");
+        String[] blocks = {"bright", "dark", "stairs"};
+
+        for (SelectionOutlineStyle style : SelectionOutlineStyle.values()) {
+            this.configure(context, config -> config.selectionOutline = style);
+            for (int i = 0; i < blocks.length; i++) {
+                this.goTo(context, world, NOON, (330.9 + i * 4) + " -60 0.9 5 28", 10);
+                this.screenshot(context, "outline_" + style.name().toLowerCase(Locale.ROOT) + "_" + blocks[i]);
+            }
+        }
+
+        // From on top of the block, where some of the edges are behind the camera.
+        this.goTo(context, world, NOON, "330.5 -59 3.5 0 70", 10);
+        this.screenshot(context, "outline_versatile_below");
+        context.getInput().pressKey(InputConstants.KEY_F10);
+        context.waitTicks(20);
+        this.screenshot(context, "outline_versatile_reloaded");
+        this.configure(context, config -> config.selectionOutline = new SunflowerConfig().selectionOutline);
+    }
+    // --- Milestone #10 ---
 
     /** Looks over the forest with everything on, then without each part. The log has the times, see GpuProfiler. */
     private void benchmark(ClientGameTestContext context, TestSingleplayerContext world) {

@@ -8,6 +8,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
@@ -140,6 +141,27 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.beginFrame(state.cameraRenderState.pos);
     }
 
+    // --- Milestone #10 ---
+    /**
+     * Takes the outline of the targeted block out of vanilla's hands if the settings ask for another look.
+     *
+     * @return whether vanilla must not draw it
+     */
+    public boolean takeSelectionOutline(LevelRenderState state) {
+        var outline = state.blockOutlineRenderState;
+        SelectionOutlineStyle style = SunflowerConfig.HANDLER.instance().selectionOutline;
+        // Who needs high contrast gets vanilla's outline for that, whatever the style.
+        if (outline == null || outline.highContrast() || style == null || style == SelectionOutlineStyle.DEFAULT) {
+            return false;
+        }
+
+        if (style != SelectionOutlineStyle.OFF) {
+            this.passes.selectionOutline().capture(outline, state.cameraRenderState.pos);
+        }
+        return true;
+    }
+    // --- Milestone #10 ---
+
     public void releaseScene() {
         this.sections.clear();
         this.lights.clear();
@@ -230,6 +252,12 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.copyColor(cb, shown, ((VulkanGpuTexture) target.getColorTexture()).vkImage());
             this.passes.depthWriter().write(cb, this.frame, this.targets.image(Target.DEPTH),
                     ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView());
+            // --- Milestone #10 ---
+            this.passes.selectionOutline().write(cb, this.frame, shown,
+                    ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView(),
+                    ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView(),
+                    CameraView.of(this.projection, state.cameraRenderState).worldToClip(), camera);
+            // --- Milestone #10 ---
         });
     }
 

@@ -1,4 +1,5 @@
 // Traces the camera ray and writes what it hits into the G-buffer. FrameTargets describes each image.
+import anisotropic;
 import color;
 import frame;
 import lighting;
@@ -24,10 +25,10 @@ float2 screenMotion(float4 prevClip, uint2 pixel)
     return prevUv - pixelUv(pixel);
 }
 
-void writeSurface(uint2 pixel, SceneHit hit, float3 direction)
+void writeSurface(uint2 pixel, SceneHit hit, float3 direction, RayFootprint footprint)
 {
     Surface surface = hit.surface(direction);
-    float3 albedo = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).rgb;
+    float3 albedo = sampleSurface(hit, surface, direction, footprint).rgb;
     float glow = hit.hasFlag(FLAG_DYNAMIC)
         ? 0
         : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
@@ -85,13 +86,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     float3 direction = cameraRay(pixel);
+    RayFootprint footprint = cameraFootprint(pixel);
     RayQuery<RAY_FLAG_NONE> query;
     SceneHit hit, translucentHit;
-    trace(query, frame.eye, direction, RAY_FLAG_NONE, MASK_OPAQUE | MASK_TRANSLUCENT, frame.pixelSpread,
+    trace(query, frame.eye, direction, RAY_FLAG_NONE, MASK_OPAQUE | MASK_TRANSLUCENT, footprint,
         hit, translucentHit);
 
     if (hit.distance < MAX_DISTANCE)
-        writeSurface(pixel, hit, direction);
+        writeSurface(pixel, hit, direction, footprint);
     else
         writeSky(pixel, direction);
 

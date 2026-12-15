@@ -18,7 +18,7 @@ public static const uint FLAG_UNLIT = 4;
 public static const uint FLAG_ADDITIVE = 8;
 
 // DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, 2x int16 block and sky light.
-static const uint TERRAIN_VERTEX_WORDS = 7;
+public static const uint TERRAIN_VERTEX_WORDS = 7;
 // The same plus a snorm8x4 normal, written by DynamicVertexConsumer. All zero means the triangle's own normal; a
 // nonzero w means it is already right for any viewer.
 static const uint DYNAMIC_VERTEX_WORDS = 8;
@@ -56,15 +56,15 @@ public struct Surface
     public float uvDensity;
 };
 
-struct Vertex
+public struct Vertex
 {
-    float3 position;
+    public float3 position;
     float4 tint;
-    float2 uv;
+    public float2 uv;
     float2 light;
 };
 
-Vertex loadVertex(uint* words)
+public Vertex loadVertex(uint* words)
 {
     Vertex vertex;
     vertex.position = asfloat(uint3(words[0], words[1], words[2]));
@@ -75,7 +75,7 @@ Vertex loadVertex(uint* words)
     return vertex;
 }
 
-uint3 vertexIndices(GeometryRecord record, uint triangle)
+public uint3 vertexIndices(GeometryRecord record, uint triangle)
 {
     if ((record.flags & FLAG_DYNAMIC) != 0)
         return record.firstVertex + triangle * 3 + uint3(0, 1, 2);

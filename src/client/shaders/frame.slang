@@ -50,7 +50,10 @@ public struct Frame
     public float blockLightIntensity;
     public float exposure;
     public uint2 size;
-    uint2 sizePadding;
+    // Milestone #10: how many times the camera rays sample terrain along the long axis of their footprint, 1 for plain
+    // mip levels.
+    public uint maxAnisotropy;
+    uint sizePadding;
     // The corner of the light grid, see lights.slang. Only valid with emissiveLights, like everything about lights.
     public float3 lightGridOrigin;
     // blockKey of the block at that corner.
