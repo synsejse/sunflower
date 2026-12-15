@@ -1,0 +1,36 @@
+# Implemented Features
+
+This document tracks what Sunflower currently renders and supports on `main`.
+
+## Vulkan & Ray Tracing Foundation
+
+- **Forced Vulkan backend**: Bypasses vanilla's OpenGL-first backend selection and boots directly on Minecraft 26.3's native Vulkan backend (`RenderPearl`).
+- **Hardware ray tracing requirement**: Requests `VK_KHR_acceleration_structure`, `VK_KHR_ray_query`, `VK_KHR_deferred_host_operations`, buffer device address, descriptor indexing, and scalar block layout through vanilla's device feature selection. GPUs without ray query fail cleanly at startup via vanilla's unsupported-backend dialog.
+- **Shared device & allocator**: Runs on vanilla's `VulkanDevice`, graphics/command submission path, and VMA allocator (with `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` enabled).
+- **Zero-copy terrain buffers**: Adds storage, buffer device address, and acceleration-structure read-only usage bits to vanilla's vertex buffers so BLAS builds and shaders read vanilla's terrain heaps directly.
+- **Slang shader pipeline**: Compiles `.slang` entry points in `src/client/shaders/` to SPIR-V 1.5 with `slangc` via Gradle (`./gradlew compileShaders`) and bundles them as client resources.
+
+## Scene & Acceleration Structures
+
+- **Per-section terrain BLASes**: Builds bottom-level acceleration structures from vanilla's uploaded `CompiledSectionMesh` buffers (opaque BLAS for `SOLID` + `CUTOUT`, separate translucent BLAS for `TRANSLUCENT`), sharing one dynamically grown `QuadIndexBuffer`.
+- **Budgeted BLAS builds**: Replaces modified sections immediately and throttles brand-new section builds (64 per frame, nearest first) to avoid world-load hitches.
+- **Camera-relative TLAS**: Rebuilds the top-level acceleration structure and 32-byte `GeometryRecord` table each frame relative to the camera position to preserve floating-point precision far from the world origin.
+- **Off-screen section compilation**: Schedules dirty sections outside the camera frustum (up to 16 chunks, nearest columns first, budgeted per frame) so behind-camera terrain still casts shadows into view.
+- **Pure albedo & tint meshing**: Disables vanilla ambient occlusion and directional cardinal shading while ray tracing is active so terrain vertex colors carry pure biome/block tint.
+
+## Ray-Traced Rendering
+
+- **Primary ray tracing**: Traces primary camera rays from a compute shader (`primary_sun.slang`) using a single shared `RayQuery`, bypassing vanilla's sky, terrain, entities, block entities, particles, clouds, and weather draws.
+- **Live block atlas & mipmapping**: Samples vanilla's live block texture atlas with ray-footprint mip level selection and biome tint.
+- **Alpha-tested cutouts**: Evaluates atlas alpha (`>= 0.5`) on non-opaque `CUTOUT` geometry for both primary rays and shadow rays (leaves, grass, flowers, vines).
+- **Single-layer translucency**: Captures the nearest translucent hit (`alpha >= 0.1`) along the primary ray and blends it over the opaque background with hue-preserving transmission (water, stained glass).
+- **Raw ray-traced sun shadows**: Traces one sharp, alpha-tested shadow ray toward the sun per front-facing hit (no denoising, no temporal accumulation).
+- **Vanilla light-level fill & procedural sky**: Combines traced sun light with vanilla sky-light ambient, warm block-light falloff, a procedural sky gradient + sun disc (or dimension fog color where there is no sky), and filmic tonemapping.
+- **Vanilla overlay integration**: Copies traced RGBA8 color and writes reverse-Z depth (`DepthWriter`) into vanilla's main render target so block outlines, block-breaking overlays, debug gizmos, first-person hand/items, and HUD render and occlude cleanly on top.
+
+## Controls & Developer Tooling
+
+- **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (remeshes sections to switch vertex shading).
+- **`F10`**: Hot-reloads compiled SPIR-V shaders from `build/generated/shaders` after running `./gradlew compileShaders`, keeping the previous pipelines if reloading fails.
+- **Validation & muted runs**: Gradle switches `-Psunflower.validation` (core + sync validation layers), `-Psunflower.mute` (`ALSOFT_DRIVERS=null`), and `-Psunflower.world=<save>`.
+- **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, day-to-night lighting, `F7` toggle, `F10` reload, alternate resolution, and world switching, saving screenshots to `build/sunflower-m1/`.

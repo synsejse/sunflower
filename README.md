@@ -1,11 +1,11 @@
 # <img src="src/main/resources/assets/sunflower/icon.png" width="32" height="32" alt="" align="absmiddle"> Sunflower
 
-A hardware ray-traced world renderer for Minecraft 26.3 (Fabric), written in Java with Vulkan 1.2 and Slang. It needs
-a GPU and driver with `VK_KHR_ray_query`; there is no raster or OpenGL fallback.
+A hardware ray-traced world renderer for Minecraft 26.3 (Fabric), built on Minecraft's native Vulkan 1.2 backend with
+Slang shaders. Requires a GPU and driver supporting `VK_KHR_ray_query` and `VK_KHR_acceleration_structure`.
 
-So far it traces one primary ray and one sharp sun shadow ray per pixel against the terrain, with no denoising or
-accumulation. Block outline, hand and HUD are still vanilla's. Entities, block entities, particles, clouds and weather
-aren't drawn yet, and only the nearest translucent layer of a pixel is.
+Sunflower traces primary rays and sun shadows directly against vanilla's terrain buffers, then writes color and
+reverse-Z depth back to vanilla's main target so block outlines, first-person hand, and HUD draw on top. See
+[docs/features.md](docs/features.md) and [docs/limitations.md](docs/limitations.md) for current coverage.
 
 | Key | Action |
 | --- | --- |
@@ -26,6 +26,12 @@ Options for `runClient` and `runClientGameTest`:
 
 `scripts/headless.sh <command>` runs a command without opening a window on the desktop. `./gradlew runClientGameTest`
 renders a temporary world and saves screenshots to `build/sunflower-m1/`.
+
+## Documentation
+
+- [Implemented features](docs/features.md)
+- [Architecture](docs/architecture.md)
+- [Current limitations](docs/limitations.md)
 
 ## License
 
