@@ -130,7 +130,7 @@ float3 celestialColor(LightColors colors)
 }
 
 // Of the light that comes from frame.lightDirection.
-float3 lightColor()
+public float3 lightColor()
 {
     if (frame.dimension == DIM_NETHER)
         return 0;

@@ -29,6 +29,7 @@ public record RendererStats(
         return this.blas.blasBytes()
                 + this.blas.scratchBytes()
                 + this.blas.indexBytes()
+                + this.blas.materialBytes()
                 + this.dynamic.totalBytes()
                 + this.tlas.structureBytes()
                 + this.tlas.instanceBufferBytes()
@@ -80,9 +81,10 @@ public record RendererStats(
                 this.tlas.instanceCount());
 
         String buffersLine = String.format(Locale.ROOT,
-                "Scratch: %.1f | Idx: %.1f MB",
+                "Scratch: %.1f | Idx: %.1f | Mat: %.1f MB",
                 scratchTotalBytes / BYTES_PER_MB,
-                this.blas.indexBytes() / BYTES_PER_MB);
+                this.blas.indexBytes() / BYTES_PER_MB,
+                this.blas.materialBytes() / BYTES_PER_MB);
 
         String lightsLine = String.format(Locale.ROOT,
                 "Lights: %d | %.1f | Rsv: %.1f MB",

@@ -38,6 +38,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
@@ -219,6 +220,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
 
         Minecraft minecraft = Minecraft.getInstance();
         boolean cutoutLeaves = minecraft.gameRenderer.gameRenderState().optionsRenderState.cutoutLeaves;
+        int surface = this.scene.classifier().block(state.blockState);
         boolean forceOpaque = ModelBlockRenderer.forceOpaque(cutoutLeaves, state.blockState);
         BlockQuadOutput output = (x, y, z, quad, instance) -> {
             RenderType renderType = switch (forceOpaque ? ChunkSectionLayer.SOLID : quad.materialInfo().layer()) {
@@ -228,7 +230,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             };
             poseStack.pushPose();
             poseStack.translate(x, y, z);
-            this.putQuad(poseStack.last(), quad, renderType, instance);
+            this.putQuad(poseStack.last(), quad, renderType, instance, surface);
             poseStack.popPose();
         };
 
@@ -241,16 +243,19 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     private void putTintedQuad(PoseStack.Pose pose, BakedQuad quad, RenderType renderType, int[] tintLayers) {
         int tintIndex = quad.materialInfo().tintIndex();
         this.quadInstance.setColor(tintIndex >= 0 && tintIndex < tintLayers.length ? tintLayers[tintIndex] : UNTINTED);
-        this.putQuad(pose, quad, renderType, this.quadInstance);
+        this.putQuad(pose, quad, renderType, this.quadInstance,
+                this.surfaceOf(quad.materialInfo().sprite()));
     }
 
     /** Writes a Fabric mesh as Fabric's own renderer would. */
     private void putMesh(PoseStack.Pose pose, MeshView mesh, Function<QuadView, RenderType> renderTypes,
                          int[] tintLayers, int lightCoords, int overlayCoords) {
+        var atlases = Minecraft.getInstance().getAtlasManager();
         mesh.forEach(quad -> {
             int tintIndex = quad.tintIndex();
             VertexConsumer consumer = this.scene.consumer(this.scene.materials().of(renderTypes.apply(quad)),
-                    this.order + tintIndex + 1);
+                    this.order + tintIndex + 1, this.surfaceOf(atlases.getAtlasOrThrow(quad.atlas().getId())
+                            .spriteFinder().find(quad)));
             if (consumer == null) {
                 return;
             }
@@ -269,10 +274,15 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         });
     }
 
-    private void putQuad(PoseStack.Pose pose, BakedQuad quad, RenderType renderType, QuadInstance instance) {
+    private int surfaceOf(TextureAtlasSprite sprite) {
+        return this.scene.classifier().sprite(sprite.contents().name());
+    }
+
+    private void putQuad(PoseStack.Pose pose, BakedQuad quad, RenderType renderType, QuadInstance instance,
+                         int surface) {
         // Flat item models stack their texture layers in one plane, as grass blocks do with their tinted sides.
         int layer = this.order + quad.materialInfo().tintIndex() + 1;
-        VertexConsumer consumer = this.scene.consumer(this.scene.materials().of(renderType), layer);
+        VertexConsumer consumer = this.scene.consumer(this.scene.materials().of(renderType), layer, surface);
         if (consumer == null) {
             return;
         }

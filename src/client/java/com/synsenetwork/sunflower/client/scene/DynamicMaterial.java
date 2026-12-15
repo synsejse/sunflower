@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
  * @param flags         {@code FLAG_*}, mirrored in {@code terrain.slang}
  * @param defaultColor  ARGB for vertices that come without a colour
  * @param defaultNormal snorm8x4 for vertices that come without a normal, 0 to use the triangle's
+ * @param surface       what {@link MaterialClassifier} makes of the texture, {@code UNKNOWN} if it depends on the object
  */
 record DynamicMaterial(
         int textureIndex,
@@ -18,7 +19,8 @@ record DynamicMaterial(
         int defaultColor,
         int defaultNormal,
         float uOffset,
-        float vOffset) {
+        float vOffset,
+        int surface) {
 
     // GeometryRecord.flags, mirrored in terrain.slang.
     static final int FLAG_DYNAMIC = 1;
@@ -33,11 +35,11 @@ record DynamicMaterial(
 
     DynamicMaterial withLayer(ChunkSectionLayer newLayer) {
         return new DynamicMaterial(this.textureIndex, newLayer, this.flags, this.topology, this.defaultColor,
-                this.defaultNormal, this.uOffset, this.vOffset);
+                this.defaultNormal, this.uOffset, this.vOffset, this.surface);
     }
 
     DynamicMaterial unlit() {
         return new DynamicMaterial(this.textureIndex, this.layer, this.flags | FLAG_UNLIT, this.topology,
-                this.defaultColor, this.defaultNormal, this.uOffset, this.vOffset);
+                this.defaultColor, this.defaultNormal, this.uOffset, this.vOffset, this.surface);
     }
 }

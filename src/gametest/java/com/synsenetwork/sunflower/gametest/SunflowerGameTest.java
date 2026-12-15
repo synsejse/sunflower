@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -32,12 +33,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS, MATERIALS
     }
 
     private static final Set<Scene> FOREST_SCENES =
             EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
-    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
+    private static final Set<Scene> FLAT_SCENES =
+            EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.MATERIALS);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -132,6 +134,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 this.coloredLights(context, world);
                 this.lightMotion(context, world);
             }
+            // --- Milestone #4 ---
+            if (SCENES.contains(Scene.MATERIALS)) {
+                this.materials(context, world);
+                this.puddles(context, world);
+            }
+            // ---
         }
     }
 
@@ -369,6 +377,118 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.screenshot(context, "lights_morning_camp_glossy");
         this.configure(context, config -> config.defaultRoughness = new SunflowerConfig().defaultRoughness);
     }
+
+    // --- Milestone #4 ---
+    /** Shelves of metals, gems, ice, polished stone, ores and things that glow in part, by day and by night. */
+    private void materials(ClientGameTestContext context, TestSingleplayerContext world) {
+        List<String> shelves = List.of(
+                "gold_block iron_block copper_block oxidized_copper netherite_block raw_gold_block anvil cauldron "
+                        + "iron_bars[east=true,west=true] lantern",
+                "diamond_block emerald_block lapis_block redstone_block amethyst_block budding_amethyst ice packed_ice "
+                        + "blue_ice obsidian",
+                "polished_andesite polished_granite polished_blackstone polished_deepslate quartz_block terracotta "
+                        + "stone dirt oak_planks oak_leaves[persistent=true]",
+                "iron_ore gold_ore copper_ore redstone_ore lapis_ore emerald_ore diamond_ore nether_quartz_ore "
+                        + "nether_gold_ore ancient_debris",
+                "deepslate_iron_ore deepslate_gold_ore gilded_blackstone crying_obsidian campfire magma_block "
+                        + "furnace[lit=true,facing=north] redstone_lamp[lit=true] sculk_catalyst respawn_anchor[charges=4]");
+        int left = 325;
+        int front = 4;
+
+        var server = world.getServer();
+        server.runCommand("gamemode creative @a");
+        server.runCommand("weather clear 1000000");
+        server.runCommand("tp @a 320.5 -58 -3.5");
+        context.waitTicks(20);
+        for (int shelf = 0; shelf < shelves.size(); shelf++) {
+            String[] blocks = shelves.get(shelf).split(" ");
+            int y = -60 + shelf;
+            int z = front + shelf;
+            for (int i = 0; i < blocks.length; i++) {
+                int x = left - i;
+                if (shelf > 0) {
+                    server.runCommand("fill " + x + " -60 " + z + " " + x + " " + (y - 1) + " " + z + " smooth_stone");
+                }
+                server.runCommand("setblock " + x + " " + y + " " + z + " " + blocks[i]);
+            }
+        }
+
+        server.runCommand("setblock 314 -60 3 amethyst_cluster[facing=up]");
+        server.runCommand("setblock 313 -60 3 brewing_stand");
+        server.runCommand("fill 310 -60 4 312 -58 4 stone");
+        server.runCommand("fill 310 -60 3 312 -58 3 glow_lichen[south=true]");
+        server.runCommand("summon armor_stand 328.5 -60 3.5 {Rotation:[180f,0f],equipment:{"
+                + "head:{id:\"minecraft:golden_helmet\"},chest:{id:\"minecraft:diamond_chestplate\"},"
+                + "legs:{id:\"minecraft:iron_leggings\"},feet:{id:\"minecraft:netherite_boots\"}}}");
+        server.runCommand("summon iron_golem 331.5 -60 4.5 {NoAI:1b,Rotation:[170f,0f]}");
+        server.runCommand("summon enderman 334.5 -60 4.5 {NoAI:1b,Rotation:[170f,0f]}");
+        server.runCommand("summon item 327 -60 1.5 {Item:{id:\"minecraft:gold_ingot\"},Motion:[0d,0d,0d],"
+                + "PickupDelay:32767s}");
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:diamond_sword");
+
+        this.goTo(context, world, MORNING, "320.5 -58 -3.5 0 5", 60);
+        this.screenshot(context, "materials_morning");
+        this.configure(context, config -> config.debugView = DebugView.SPECULAR_GI);
+        this.screenshot(context, "materials_morning_reflections");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.textureRelief = true;
+        });
+        this.screenshot(context, "materials_morning_relief");
+        this.configure(context, config -> {
+            config.textureRelief = false;
+            config.integratedPbr = false;
+        });
+        this.screenshot(context, "materials_morning_no_pbr");
+        this.configure(context, config -> config.integratedPbr = true);
+
+        this.goTo(context, world, NIGHT, "320.5 -58 -3.5 0 5", 60);
+        this.screenshot(context, "materials_night");
+        this.configure(context, config -> config.glowingOres = false);
+        this.screenshot(context, "materials_night_no_glowing_ores");
+        this.configure(context, config -> config.glowingOres = true);
+
+        this.goTo(context, world, NIGHT, "312.5 -60 -0.5 0 10", 20);
+        this.screenshot(context, "materials_night_lichen");
+        this.goTo(context, world, MORNING, "331.5 -60 -0.5 0 5", 20);
+        this.screenshot(context, "materials_entities");
+    }
+
+    /** A paved yard in the rain: open in the middle, with a stone roof on one side and a glass one on the other. */
+    private void puddles(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("tp @a 360.5 -58 -4.5");
+        context.waitTicks(20);
+        server.runCommand("fill 348 -61 0 372 -61 16 stone");
+        server.runCommand("fill 358 -61 0 362 -61 16 stone_bricks");
+        server.runCommand("fill 348 -56 2 353 -56 14 stone");
+        server.runCommand("fill 367 -56 2 372 -56 14 glass");
+        server.runCommand("fill 355 -60 14 365 -57 14 red_concrete");
+        server.runCommand("fill 357 -60 12 357 -59 12 gold_block");
+        server.runCommand("setblock 363 -60 11 sea_lantern");
+
+        this.goTo(context, world, MORNING, "360.5 -57 -4.5 0 18", 40);
+        this.screenshot(context, "puddles_dry");
+
+        // The rain takes a hundred ticks to set in.
+        server.runCommand("weather rain 1000000");
+        this.goTo(context, world, MORNING, "360.5 -57 -4.5 0 18", 160);
+        this.screenshot(context, "puddles_rain");
+        this.goTo(context, world, MORNING, "360.5 -60 2.5 0 45", 10);
+        this.screenshot(context, "puddles_rain_closeup");
+        this.goTo(context, world, MORNING, "355.5 -59 4.5 60 30", 10);
+        this.screenshot(context, "puddles_stone_roof");
+        this.goTo(context, world, MORNING, "365.5 -59 4.5 -60 30", 10);
+        this.screenshot(context, "puddles_glass_roof");
+        this.goTo(context, world, NIGHT, "360.5 -57 -4.5 0 18", 40);
+        this.screenshot(context, "puddles_rain_night");
+
+        this.configure(context, config -> config.rainPuddles = false);
+        this.screenshot(context, "puddles_rain_night_off");
+        this.configure(context, config -> config.rainPuddles = true);
+        server.runCommand("weather clear 1000000");
+    }
+    // ---
 
     /** Looks over the forest with everything on, then without each part. The log has the times, see GpuProfiler. */
     private void benchmark(ClientGameTestContext context, TestSingleplayerContext world) {

@@ -13,6 +13,7 @@ import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
+import com.synsenetwork.sunflower.client.scene.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.vk.NoiseTexture;
@@ -31,8 +32,8 @@ import org.lwjgl.vulkan.VkImageCopy;
 
 /**
  * Traces the world into vanilla's main colour and depth targets before vanilla draws overlays, hand, and HUD.
- * Lives from client start to client stop; render thread only, except for {@link #isEnabled} and the queue in
- * {@link #sections} and {@link #lights}.
+ * Lives from client start to client stop; render thread only, except for {@link #isEnabled}, the queue in
+ * {@link #sections} and {@link #lights}, and {@link #materials}.
  */
 public final class SunflowerRenderer implements AutoCloseable {
     private static final long STATS_REFRESH_INTERVAL_NS = 250_000_000L;
@@ -42,7 +43,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final VkContext ctx = new VkContext();
     private final SectionBlasManager sections = new SectionBlasManager(this.ctx);
     private final TextureTable textures = new TextureTable(this.ctx);
-    private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures);
+    private final MaterialClassifier materials = new MaterialClassifier();
+    private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures, this.materials);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
     private final LightGrid lights = new LightGrid(this.ctx);
     private final NoiseTexture noise = new NoiseTexture(this.ctx);
@@ -98,6 +100,11 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     public LightGrid lights() {
         return this.lights;
+    }
+
+    /** Its blocks are safe to look up from any thread. */
+    public MaterialClassifier materials() {
+        return this.materials;
     }
 
     /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */

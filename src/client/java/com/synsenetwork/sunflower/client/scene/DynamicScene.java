@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.synsenetwork.sunflower.client.mixin.BlockEntityRenderStateAccessor;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -45,6 +46,7 @@ public final class DynamicScene implements AutoCloseable {
     private record TrackedObject(int firstVertex, int vertexCount, Vec3 origin) {
     }
 
+    private final MaterialClassifier classifier;
     private final DynamicMaterials materials;
     private final DynamicBlasBuilder blasBuilder;
     private final DynamicVertexConsumer consumer = new DynamicVertexConsumer();
@@ -64,11 +66,14 @@ public final class DynamicScene implements AutoCloseable {
     private Vec3 objectOrigin = Vec3.ZERO;
     private int objectFirstVertex;
     private boolean shadowOnly;
+    /** What the current object is made of, see {@link MaterialClassifier}. */
+    private int objectSurface = MaterialClassifier.UNKNOWN;
     private List<DynamicBlas> blases = List.of();
     private boolean closed;
 
-    public DynamicScene(VkContext ctx, TextureTable textures) {
-        this.materials = new DynamicMaterials(textures);
+    public DynamicScene(VkContext ctx, TextureTable textures, MaterialClassifier classifier) {
+        this.classifier = classifier;
+        this.materials = new DynamicMaterials(textures, classifier);
         this.blasBuilder = new DynamicBlasBuilder(ctx);
     }
 
@@ -105,11 +110,14 @@ public final class DynamicScene implements AutoCloseable {
         DynamicEntityTag tag = (DynamicEntityTag) state;
         this.beginObject(Integer.toUnsignedLong(tag.sunflower$entityId()), new Vec3(state.x, state.y, state.z));
         this.shadowOnly = tag.sunflower$shadowOnly();
+        this.objectSurface = this.classifier.entity(state.entityType);
     }
 
     /** All geometry up to {@link #endObject} belongs to this block entity. */
     public void beginBlockEntity(BlockEntityRenderState state) {
         this.beginObject(BLOCK_ENTITY_BIT | state.blockPos.asLong(), Vec3.atLowerCornerOf(state.blockPos));
+        this.objectSurface = this.classifier.blockEntity(
+                ((BlockEntityRenderStateAccessor) state).sunflower$blockState());
     }
 
     private void beginObject(long key, Vec3 origin) {
@@ -128,6 +136,7 @@ public final class DynamicScene implements AutoCloseable {
         this.objectFirstVertex = this.mesh.vertexCount();
         this.objectKey = UNTRACKED;
         this.shadowOnly = false;
+        this.objectSurface = MaterialClassifier.UNKNOWN;
         if (vertexCount == 0) {
             return;
         }
@@ -159,13 +168,24 @@ public final class DynamicScene implements AutoCloseable {
         return this.materials;
     }
 
+    MaterialClassifier classifier() {
+        return this.classifier;
+    }
+
+    /** The same for geometry that is made of what the current object is, unless its texture says otherwise. */
+    VertexConsumer consumer(DynamicMaterial material, int layer) {
+        boolean isKnown = material != null && material.surface() != MaterialClassifier.UNKNOWN;
+        return this.consumer(material, layer, isKnown ? material.surface() : this.objectSurface);
+    }
+
     /**
      * Returns where to write geometry of this material, or {@code null} if no ray would ever see it. Only valid until
      * the next call.
      *
-     * @param layer how many coplanar layers the geometry lies on top of
+     * @param layer   how many coplanar layers the geometry lies on top of
+     * @param surface what it is made of, see {@link MaterialClassifier}
      */
-    VertexConsumer consumer(DynamicMaterial material, int layer) {
+    VertexConsumer consumer(DynamicMaterial material, int layer, int surface) {
         if (material == null || this.shadowOnly && !material.castsShadow()) {
             return null;
         }
@@ -174,7 +194,7 @@ public final class DynamicScene implements AutoCloseable {
 
         int mask = material.castsShadow() ? TlasBuilder.MASK_OPAQUE : TlasBuilder.MASK_TRANSLUCENT;
         this.mesh.selectBucket(new DynamicMesh.Bucket(this.shadowOnly ? TlasBuilder.MASK_SHADOW_ONLY : mask,
-                material.textureIndex(), material.layer(), material.flags()));
+                material.textureIndex(), material.layer(), material.flags(), surface));
         return this.consumer;
     }
 

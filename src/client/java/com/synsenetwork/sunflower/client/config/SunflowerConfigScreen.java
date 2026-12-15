@@ -39,6 +39,7 @@ public final class SunflowerConfigScreen {
                             .name(Component.translatable("sunflower.config.category.general"))
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
+                            .group(screen.materialsGroup())
                             .group(screen.atmosphereGroup())
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
@@ -163,6 +164,46 @@ public final class SunflowerConfigScreen {
                         .build())
                 .build();
     }
+
+    // --- Milestone #4 ---
+    private OptionGroup materialsGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.materials"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.integrated_pbr"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.integrated_pbr.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.integratedPbr, () -> this.config.integratedPbr,
+                                value -> this.config.integratedPbr = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.glowing_ores"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.glowing_ores.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.glowingOres, () -> this.config.glowingOres,
+                                value -> this.config.glowingOres = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.rain_puddles"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.rain_puddles.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.rainPuddles, () -> this.config.rainPuddles,
+                                value -> this.config.rainPuddles = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.texture_relief"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.texture_relief.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.textureRelief, () -> this.config.textureRelief,
+                                value -> this.config.textureRelief = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .build();
+    }
+    // ---
 
     private OptionGroup atmosphereGroup() {
         return OptionGroup.createBuilder()

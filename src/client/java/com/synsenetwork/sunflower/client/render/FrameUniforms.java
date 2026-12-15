@@ -40,6 +40,14 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_VOLUMETRICS = 564;
     private static final int SIZE_BYTES = 592;
 
+    // --- Milestone #4 ---
+    // Frame.materials, mirrored in frame.slang.
+    private static final int MATERIALS_INTEGRATED_PBR = 1;
+    private static final int MATERIALS_GLOWING_ORES = 2;
+    private static final int MATERIALS_PUDDLES = 4;
+    private static final int MATERIALS_RELIEF = 8;
+    // ---
+
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
     private final VkBufferAlloc[] buffers = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
@@ -108,9 +116,15 @@ final class FrameUniforms implements AutoCloseable {
                 .putFloat(OFFSET_LIGHTING + 8, config.blockLightIntensity)
                 .putFloat(OFFSET_LIGHTING + 12, config.exposure);
 
+        // --- Milestone #4 ---
+        int materials = (config.integratedPbr ? MATERIALS_INTEGRATED_PBR : 0)
+                | (config.glowingOres ? MATERIALS_GLOWING_ORES : 0)
+                | (config.rainPuddles ? MATERIALS_PUDDLES : 0)
+                | (config.textureRelief ? MATERIALS_RELIEF : 0);
+        // ---
         out.putInt(OFFSET_SIZE, targets.width())
                 .putInt(OFFSET_SIZE + 4, targets.height())
-                .putInt(OFFSET_SIZE + 8, 0)
+                .putInt(OFFSET_SIZE + 8, materials)
                 .putInt(OFFSET_SIZE + 12, 0);
 
         // Vanilla's block light has to do until the grid of a new world is ready.

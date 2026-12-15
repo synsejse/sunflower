@@ -8,7 +8,6 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -42,7 +41,8 @@ public final class SectionBlasManager implements AutoCloseable {
             long uncompactedBytes,
             long triangleCount,
             long scratchBytes,
-            long indexBytes) {
+            long indexBytes,
+            long materialBytes) {
     }
 
     /** A mesh vanilla started using, or with {@code geometry == null}, one it released. */
@@ -78,7 +78,7 @@ public final class SectionBlasManager implements AutoCloseable {
 
         boolean replacement = previous instanceof CompiledSectionMesh;
         SectionGeometry geometry = SectionGeometry.of(
-                this.ctx, dispatcher, mesh, section.getRenderOrigin(), replacement);
+                this.ctx, dispatcher, compiled, section.getRenderOrigin(), replacement);
         this.events.add(new Event(mesh, geometry));
     }
 
@@ -101,6 +101,7 @@ public final class SectionBlasManager implements AutoCloseable {
         long blasBytes = 0;
         long uncompactedBytes = 0;
         long triangleCount = 0;
+        long materialBytes = 0;
 
         for (List<SectionBlas> section : this.built.values()) {
             for (SectionBlas blas : section) {
@@ -111,11 +112,13 @@ public final class SectionBlasManager implements AutoCloseable {
                 blasBytes += blas.structure().sizeBytes;
                 uncompactedBytes += blas.uncompactedSizeBytes();
                 triangleCount += blas.triangleCount();
+                materialBytes += blas.materials() != null ? blas.materials().sizeBytes() : 0;
             }
         }
 
         return new Stats(blasCount, compactedCount, this.compactor.pendingCount(),
-                blasBytes, uncompactedBytes, triangleCount, this.scratch.sizeBytes(), this.indices.sizeBytes());
+                blasBytes, uncompactedBytes, triangleCount, this.scratch.sizeBytes(), this.indices.sizeBytes(),
+                materialBytes);
     }
 
     /**
@@ -128,7 +131,7 @@ public final class SectionBlasManager implements AutoCloseable {
             this.waiting.remove(event.mesh);
             List<SectionBlas> previous = this.built.remove(event.mesh);
             if (previous != null) {
-                previous.forEach(blas -> blas.structure().close());
+                previous.forEach(SectionBlas::close);
             }
             if (event.geometry != null) {
                 this.waiting.put(event.mesh, event.geometry);
@@ -156,8 +159,8 @@ public final class SectionBlasManager implements AutoCloseable {
             }
 
             List<SectionBlas> section = new ArrayList<>(2);
-            this.prepare(entry.getKey(), geometry.origin(), geometry.opaque(), false, section, builds);
-            this.prepare(entry.getKey(), geometry.origin(), geometry.translucent(), true, section, builds);
+            this.prepare(entry.getKey(), geometry, geometry.opaque(), false, section, builds);
+            this.prepare(entry.getKey(), geometry, geometry.translucent(), true, section, builds);
             this.built.put(entry.getKey(), section);
             this.waiting.remove(entry.getKey());
         }
@@ -176,8 +179,8 @@ public final class SectionBlasManager implements AutoCloseable {
         this.compactor.enqueue(cb, compactEntries);
     }
 
-    private void prepare(SectionMesh mesh, BlockPos origin, List<SectionGeometry.Layer> layers, boolean translucent,
-                         List<SectionBlas> section, List<Build> builds) {
+    private void prepare(SectionMesh mesh, SectionGeometry geometry, List<SectionGeometry.Layer> layers,
+                         boolean translucent, List<SectionBlas> section, List<Build> builds) {
         if (layers.isEmpty()) {
             return;
         }
@@ -200,7 +203,10 @@ public final class SectionBlasManager implements AutoCloseable {
             var structure = new AccelerationStructure(this.ctx, "section BLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
                     sizes.accelerationStructureSize());
-            SectionBlas blas = new SectionBlas(structure, origin, layers, translucent);
+            var materials = geometry.materials() != null
+                    ? new MaterialBuffer(this.ctx, layers, geometry.materials())
+                    : null;
+            SectionBlas blas = new SectionBlas(structure, geometry.origin(), layers, translucent, materials);
             section.add(blas);
             builds.add(new Build(mesh, blas, this.ctx.alignScratch(sizes.buildScratchSize())));
         }
@@ -273,7 +279,7 @@ public final class SectionBlasManager implements AutoCloseable {
         this.events.clear();
         this.waiting.clear();
         for (List<SectionBlas> section : this.built.values()) {
-            section.forEach(blas -> blas.structure().close());
+            section.forEach(SectionBlas::close);
         }
         this.built.clear();
     }

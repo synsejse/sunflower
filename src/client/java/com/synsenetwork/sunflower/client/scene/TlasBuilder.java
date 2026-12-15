@@ -31,8 +31,9 @@ public final class TlasBuilder implements AutoCloseable {
 
     private static final int MIN_CAPACITY = 1024;
     private static final int INSTANCE_BYTES = 64;
-    private static final int RECORD_BYTES = 48;
+    private static final int RECORD_BYTES = 64;
     private static final long NO_PREVIOUS_POSITIONS = 0;
+    private static final long NO_MATERIAL_BUFFER = 0;
 
     /** Snapshot of TLAS instance count and GPU buffer bytes across all in-flight slots. */
     public record Stats(
@@ -196,9 +197,11 @@ public final class TlasBuilder implements AutoCloseable {
                 // No flags: vanilla's winding already matches Vulkan front-facing.
                 this.putInstance(instances, x, y, z, recordIndex,
                         blas.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE, 0, blas.structure());
-                for (SectionGeometry.Layer layer : blas.layers()) {
+                for (int i = 0; i < blas.layers().size(); i++) {
+                    SectionGeometry.Layer layer = blas.layers().get(i);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
-                            layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0);
+                            layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0,
+                            MaterialClassifier.UNKNOWN, blas.materialAddress(i));
                     recordIndex++;
                 }
             }
@@ -212,7 +215,8 @@ public final class TlasBuilder implements AutoCloseable {
             for (DynamicBlas.Geometry geometry : blas.geometries()) {
                 DynamicMesh.Bucket bucket = geometry.bucket();
                 this.putRecord(records, blas.vertexAddress(), blas.previousPositionAddress(), 0, 0, 0,
-                        geometry.firstVertex(), bucket.layer(), bucket.textureIndex(), bucket.flags());
+                        geometry.firstVertex(), bucket.layer(), bucket.textureIndex(), bucket.flags(),
+                        bucket.material(), NO_MATERIAL_BUFFER);
                 recordIndex++;
             }
         }
@@ -231,10 +235,12 @@ public final class TlasBuilder implements AutoCloseable {
 
     /** Writes a {@code GeometryRecord}, mirrored in {@code terrain.slang}. */
     private void putRecord(ByteBuffer records, long vertexAddress, long previousPositionAddress, float x, float y,
-                           float z, int firstVertex, ChunkSectionLayer layer, int textureIndex, int flags) {
+                           float z, int firstVertex, ChunkSectionLayer layer, int textureIndex, int flags,
+                           int material, long materialAddress) {
         records.putLong(vertexAddress).putLong(previousPositionAddress);
         records.putFloat(x).putFloat(y).putFloat(z).putInt(firstVertex);
-        records.putInt(layer.ordinal()).putInt(textureIndex).putInt(flags).putInt(0);
+        records.putInt(layer.ordinal()).putInt(textureIndex).putInt(flags).putInt(material);
+        records.putLong(materialAddress).putLong(0);
     }
 
     @Override

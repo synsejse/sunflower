@@ -7,6 +7,7 @@ import fog;
 import frame;
 import lighting;
 import lights;
+import material_response;
 import noise;
 import sky;
 import surface;
@@ -21,11 +22,15 @@ import surface;
 // Both at half resolution, see volumetric.slang. Only valid with one of its settings on.
 [[vk::binding(11, 1)]] Texture2D<float4> volumetricsImage;
 [[vk::binding(12, 1)]] Texture2D<float4> lightFogImage;
+// --- Milestone #4 ---
+[[vk::binding(13, 1)]] Texture2D<float4> emissionImage;
+[[vk::binding(14, 1)]] Texture2D<float4> materialImage;
+// ---
 // Last frame's colorOutput, bilinear.
-[[vk::binding(13, 1)]] Sampler2D<float4> prevColor;
-[[vk::binding(14, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> colorOutput;
+[[vk::binding(15, 1)]] Sampler2D<float4> prevColor;
+[[vk::binding(16, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> colorOutput;
 // Kept apart from colorOutput, which next frame compares itself to.
-[[vk::binding(15, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
+[[vk::binding(17, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
 
 // The sun's reflection on a smooth surface would be brighter than the sun as the sky shows it.
 static const float MAX_SUN_HIGHLIGHT = 12;
@@ -53,6 +58,25 @@ float dither(uint2 pixel)
     return (noise.x + noise.y - 1) / 255;
 }
 
+// --- Milestone #4 ---
+// Lays highlight and reflection over a surface with Integrated PBR+. `lit` is everything else it shows, linear.
+float3 glossyColor(uint2 pixel, VisibleSurface surface, float3 lit)
+{
+    MaterialResponse material = MaterialResponse(materialImage[pixel]);
+    float3 color = linearToGamma(lit);
+    if (frame.specularReflections != 0)
+        color += material.highlight(surface.normal, surface.geometricNormal, surface.view) * sunShadowImage[pixel];
+    if ((frame.specularReflections | frame.emissiveLights) == 0)
+        return gammaToLinear(color);
+
+    float reflectance = material.reflectance(saturate(dot(surface.normal, surface.view)));
+    float3 reflection = linearToGamma(specularImage[pixel].rgb) * material.reflectionTint();
+    // Without reflection rays there are only the highlights of emissive blocks, which don't replace anything.
+    float remaining = frame.specularReflections != 0 ? 1 - reflectance : 1;
+    return gammaToLinear(color * remaining + reflection * reflectance);
+}
+// ---
+
 // `albedo` as in the image.
 float3 litColor(uint2 pixel, float4 albedo)
 {
@@ -66,6 +90,11 @@ float3 litColor(uint2 pixel, float4 albedo)
         diffuse += ambientIllumination(surface.normal, surface.skyLight);
     if ((frame.diffuseGi | frame.emissiveLights) != 0)
         diffuse += diffuseImage[pixel].rgb;
+
+    // --- Milestone #4 ---
+    if (frame.hasMaterials(MATERIALS_INTEGRATED_PBR))
+        return glossyColor(pixel, surface, srgbToLinear(albedo.rgb) * diffuse + emissionImage[pixel].rgb);
+    // ---
 
     float reflectance = 0;
     float3 specular = 0;
@@ -85,7 +114,7 @@ float3 litColor(uint2 pixel, float4 albedo)
     }
 
     return srgbToLinear(albedo.rgb) * diffuse * (1 - reflectance) + specular
-        + emittedLight(albedo.rgb, glowOf(albedo.a));
+        + emissionImage[pixel].rgb;
 }
 
 float3 opaqueColor(uint2 pixel)
