@@ -1,6 +1,7 @@
 // The scene as rays see it, for the passes that trace.
 module tracing;
 import terrain;
+import water_glass;
 
 // SceneBindings binds these.
 [[vk::binding(1, 0)]] public RaytracingAccelerationStructure scene;
@@ -12,7 +13,7 @@ public static const float MAX_DISTANCE = 4096;
 // Vanilla's alpha thresholds.
 static const float CUTOUT_ALPHA = 0.5;
 static const float DYNAMIC_CUTOUT_ALPHA = 0.1;
-static const float TRANSLUCENT_ALPHA = 0.1;
+public static const float TRANSLUCENT_ALPHA = 0.1;
 
 public struct SceneHit
 {
@@ -25,6 +26,12 @@ public struct SceneHit
     public Surface surface(float3 rayDirection)
     {
         return loadSurface(geometryRecords[record], triangle, barycentrics, rayDirection);
+    }
+
+    // --- Milestone #3 ---
+    public uint material()
+    {
+        return loadMaterial(geometryRecords[record], triangle);
     }
 
     public bool hasFlag(uint flag)
@@ -40,10 +47,10 @@ public float4 sampleSurface(SceneHit hit, Surface surface, float footprint)
     uint width, height, levels;
     textures[slot].GetDimensions(0, width, height, levels);
     float texels = footprint * surface.uvDensity * sqrt(float(width) * float(height));
-    return textures[slot].SampleLevel(surface.uv, log2(max(texels, 1))) * surface.tint;
+    return textures[slot].SampleLevel(connectedUv(surface), log2(max(texels, 1))) * surface.tint;
 }
 
-SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
+public SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
 {
     SceneHit candidate;
     candidate.distance = query.CandidateTriangleRayT();
@@ -53,20 +60,20 @@ SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
     return candidate;
 }
 
-float cutoutAlpha(GeometryRecord record)
+public float cutoutAlpha(GeometryRecord record)
 {
     return (record.flags & FLAG_DYNAMIC) != 0 ? DYNAMIC_CUTOUT_ALPHA : CUTOUT_ALPHA;
 }
 
 // A shader passes the same RayQuery variable for all of its rays, because on RADV each further one slows the whole
-// shader. `translucent` receives the nearest translucent surface on the way, if the mask includes them; it doesn't stop
+// shader. `water` receives the nearest water surface on the way, if the mask includes translucent ones; those never stop
 // the ray.
 public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask,
-                  float spread, out SceneHit hit, out SceneHit translucent)
+                  float spread, out SceneHit hit, out SceneHit water)
 {
     hit = {};
     hit.distance = MAX_DISTANCE;
-    translucent = hit;
+    water = hit;
 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     query.TraceRayInline(scene, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, ray);
@@ -74,16 +81,16 @@ public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dir
     {
         SceneHit candidate = candidateHit(query);
         GeometryRecord record = geometryRecords[candidate.record];
-        float alpha = sampleSurface(candidate, candidate.surface(direction), candidate.distance * spread).a;
         if (record.layer == LAYER_TRANSLUCENT)
         {
-            if (alpha >= TRANSLUCENT_ALPHA && candidate.distance < translucent.distance)
-                translucent = candidate;
+            if (candidate.distance < water.distance && isWater(candidate.material()))
+                water = candidate;
+            continue;
         }
-        else if (alpha >= cutoutAlpha(record))
-        {
+
+        float alpha = sampleSurface(candidate, candidate.surface(direction), candidate.distance * spread).a;
+        if (alpha >= cutoutAlpha(record))
             query.CommitNonOpaqueTriangleHit();
-        }
     }
 
     if (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)

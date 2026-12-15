@@ -40,6 +40,7 @@ public final class SunflowerConfigScreen {
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
                             .group(screen.atmosphereGroup())
+                            .group(screen.waterGlassGroup())
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -210,6 +211,45 @@ public final class SunflowerConfigScreen {
                                 .range(0.0f, 2.0f)
                                 .step(SLIDER_STEP)
                                 .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
+                        .build())
+                .build();
+    }
+
+    // --- Milestone #3 ---
+    private OptionGroup waterGlassGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.water_glass"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.water_waves"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.water_waves.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.waterWaves, () -> this.config.waterWaves,
+                                value -> this.config.waterWaves = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.water_caustics"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.water_caustics.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.waterCaustics, () -> this.config.waterCaustics,
+                                value -> this.config.waterCaustics = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.water_foam"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.water_foam.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.waterFoam, () -> this.config.waterFoam,
+                                value -> this.config.waterFoam = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.fancy_glass"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.fancy_glass.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.fancyGlass, () -> this.config.fancyGlass,
+                                value -> this.config.fancyGlass = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                         .build())
                 .build();
     }

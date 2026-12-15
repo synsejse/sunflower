@@ -30,12 +30,21 @@ final class FrameTargets implements AutoCloseable {
         MOTION_VECTORS("motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Octahedral geometric normal, sky light, block light. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        /** Light of the nearest translucent surface times its alpha, and how far away it is, 0 without one. */
+        // --- Milestone #3 ---
+        /**
+         * How far refraction has moved the surface from where the camera ray would have met it, or in the sky how much
+         * it has turned the ray. Then how far away the water is that did it, 0 without any.
+         */
+        REFRACTION("refraction", VK12.VK_FORMAT_R32G32B32A32_SFLOAT),
+        /** Light of all translucent surfaces, gamma-encoded, and how far away the nearest one is, 0 without one. */
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
-        /** How much of what lies behind the translucent surface comes through it. */
+        /** What they leave of the light in the air behind them, and of the gamma-encoded picture behind them. */
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        /** 1 in the sun, 0 in shadow. */
-        SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R8_UNORM),
+        /**
+         * 1 in the sun, 0 in shadow, and in between or even above behind water and glass, per color channel. Multiplies
+         * linear light.
+         */
+        SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Light straight from emissive blocks, before it meets the surface's color, and the distance it came from. */
         EMISSIVE_DIFFUSE("emissive diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** The same for the highlight. What its reflectance takes away is still missing. */

@@ -106,14 +106,15 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular)
     float3 point = emitter.samplePoint(selection.point);
     float3 origin = surface.rayOrigin(point - surface.position);
     RayQuery<RAY_FLAG_NONE> query;
-    if (isShaded(query, origin, selection.key, emitter, point))
+    float3 tint = emitterTint(query, origin, selection.key, emitter, point);
+    if (all(tint <= 0))
         return;
 
     DirectLight light = directLight(surface, emitter, point);
     weight *= lightGridCoverage(surface.position);
     float distance = length(point - surface.position);
-    diffuse = float4(light.diffuse * weight, distance);
-    specular = float4(light.specular * weight, distance);
+    diffuse = float4(light.diffuse * tint * weight, distance);
+    specular = float4(light.specular * tint * weight, distance);
 }
 
 [shader("compute")]

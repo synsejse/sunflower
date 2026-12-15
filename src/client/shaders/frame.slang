@@ -2,7 +2,7 @@
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
 
-// FrameUniforms writes this, 592 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
+// FrameUniforms writes this, 608 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
 // `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal this frame's.
 public struct Frame
 {
@@ -108,6 +108,11 @@ public struct Frame
     public uint lightshaftSmoke;
     // Only set with emissiveLights.
     public uint coloredLightFog;
+    // --- Milestone #3 ---
+    public uint waterWaves;
+    public uint waterCaustics;
+    public uint waterFoam;
+    public uint fancyGlass;
 };
 
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.
@@ -181,7 +186,13 @@ public float2 pixelUv(uint2 pixel)
 // Direction of the camera ray through the middle of a pixel. It starts at frame.eye.
 public float3 cameraRay(uint2 pixel)
 {
-    float4 farPoint = mul(frame.clipToWorld, float4(pixelUv(pixel) * 2 - 1, 0, 1));
+    float2 uv = pixelUv(pixel);
+    // --- Milestone #3 ---
+    // Under water, everything sways a little.
+    if (frame.cameraMedium == MEDIUM_WATER && frame.waterWaves != 0)
+        uv += 0.0007 * sin((uv.x + uv.y) * 25 + frame.seconds * 3);
+
+    float4 farPoint = mul(frame.clipToWorld, float4(uv * 2 - 1, 0, 1));
     return normalize(farPoint.xyz - frame.eye * farPoint.w);
 }
 

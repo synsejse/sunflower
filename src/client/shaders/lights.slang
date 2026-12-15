@@ -7,6 +7,7 @@ import frame;
 import noise;
 import terrain;
 import tracing;
+import translucent_rays;
 
 // Words: offsets of entries, clusters, emitters and hash table, and the hash table's size in bits. From CELLS on, two
 // words for each cell: its first entry and how many it has.
@@ -241,4 +242,14 @@ public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint ke
     // The player's own body would hide what its hand holds.
     uint mask = key == HELD_KEY ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
     return isOccluded(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
+}
+
+// --- Milestone #3 ---
+// The share of the emitter's light that arrives, linear: 0 where something opaque shades it, and colored behind stained
+// glass.
+public float3 emitterTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point)
+{
+    float3 direction = normalize(point - origin);
+    uint mask = key == HELD_KEY ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
+    return emitterShare(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }

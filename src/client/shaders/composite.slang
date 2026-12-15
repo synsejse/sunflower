@@ -14,7 +14,7 @@ import surface;
 // The order of CompositePass.INPUTS.
 [[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
 [[vk::binding(6, 1)]] Texture2D<float4> translucentMulImage;
-[[vk::binding(7, 1)]] Texture2D<float> sunShadowImage;
+[[vk::binding(7, 1)]] Texture2D<float4> sunShadowImage;
 [[vk::binding(8, 1)]] Texture2D<float4> emissiveDiffuseImage;
 [[vk::binding(9, 1)]] Texture2D<float4> diffuseImage;
 [[vk::binding(10, 1)]] Texture2D<float4> specularImage;
@@ -57,7 +57,7 @@ float dither(uint2 pixel)
 float3 litColor(uint2 pixel, float4 albedo)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
-    float3 sun = directRadiance() * sunShadowImage[pixel];
+    float3 sun = directRadiance() * sunShadowImage[pixel].rgb;
     bool hasHighlights = (frame.specularReflections | frame.emissiveLights) != 0;
 
     float3 diffuse = sun * directCosine(surface.normal) + minLight(surface.skyLight)
@@ -92,7 +92,7 @@ float3 opaqueColor(uint2 pixel)
 {
     float4 albedo = albedoImage[pixel];
     if (isSky(albedo.a))
-        return gammaToLinear(skyWithDisc(cameraRay(pixel)));
+        return gammaToLinear(skyWithDisc(normalize(cameraRay(pixel) + refractionImage[pixel].xyz)));
 
     return isLit(albedo.a) ? litColor(pixel, albedo) : srgbToLinear(albedo.rgb);
 }
@@ -175,14 +175,9 @@ float3 throughAir(uint2 pixel, float3 background, Volumetrics volumetrics)
         ? fogBeforeSky(direction, distance, hasTranslucent)
         : fogAlong(direction, distance);
     float3 color = linearToGamma(background) * all.transmittance + all.light;
-    if (hasTranslucent)
-    {
-        // The fog in front of the translucent surface is a part of the whole.
-        Fog front = fogAlong(direction, translucent.a);
-        float3 behind = max(color - front.light, 0) / max(front.transmittance, 1e-3);
-        float3 layer = gammaToLinear(behind) * translucentMulImage[pixel].rgb + translucent.rgb;
-        color = linearToGamma(layer) * front.transmittance + front.light;
-    }
+    // --- Milestone #3 ---
+    // Translucent surfaces come with the fog in front of them, which covers the surface behind them already.
+    color = color * translucentMulImage[pixel].a + translucent.rgb;
 
     bool isStorm = frame.dimension == DIM_NETHER;
     if (isStorm)
@@ -234,7 +229,7 @@ float3 debugColor(uint2 pixel, float3 finalColor, Volumetrics volumetrics)
     case DEBUG_MOTION_REPROJECTION:
         return reprojectionError(pixel, finalColor);
     case DEBUG_SUN_SHADOW:
-        return sky ? 0.2 : sunShadowImage[pixel];
+        return sky ? 0.2 : sunShadowImage[pixel].rgb;
     case DEBUG_RESTIR_DI:
         return frame.emissiveLights != 0 ? toDisplay(emissiveDiffuseImage[pixel].rgb) : 0;
     case DEBUG_DIFFUSE_GI:

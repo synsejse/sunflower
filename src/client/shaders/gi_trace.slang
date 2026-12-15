@@ -12,6 +12,7 @@ import sky;
 import surface;
 import terrain;
 import tracing;
+import translucent_rays;
 
 // Empty without frame.emissiveLights.
 [[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
@@ -68,21 +69,18 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
         return 0;
 
     if (random.next() * total < sunImportance)
-    {
-        bool shaded = frame.sunShadows != 0
-            && isOccluded(query, position, frame.lightDirection, MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY);
-        return shaded ? 0 : sun * total / sunImportance;
-    }
+        return sun * sunShare(query, position, surface.skyLight) * total / sunImportance;
 
     Emitter emitter;
     if (!emitterOf(selection.key, emitter))
         return 0;
 
     float3 point = emitter.samplePoint(selection.point);
-    if (isShaded(query, position, selection.key, emitter, point))
+    float3 tint = emitterTint(query, position, selection.key, emitter, point);
+    if (all(tint <= 0))
         return 0;
 
-    float3 light = emitter.radianceAt(position, point) * max(dot(surface.normal, normalize(point - position)), 0);
+    float3 light = tint * emitter.radianceAt(position, point) * max(dot(surface.normal, normalize(point - position)), 0);
     return light * selection.weight() * total / emitterImportance * lightGridCoverage(position);
 }
 
@@ -134,7 +132,12 @@ Bounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSur
         return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance };
     }
 
-    return { seesSky(surface.skyLight) ? skyLightFrom(direction) * frame.ambientIntensity : 0, MAX_DISTANCE };
+    if (!seesSky(surface.skyLight))
+        return { 0, MAX_DISTANCE };
+
+    // Windows and deep water color the light of the sky too.
+    float3 tint = skyShare(query, surface.rayOrigin(direction), direction);
+    return { skyLightFrom(direction) * tint * frame.ambientIntensity, MAX_DISTANCE };
 }
 
 Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSurface surface, inout Random random)

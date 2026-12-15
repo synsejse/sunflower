@@ -32,12 +32,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS, WATER
     }
 
     private static final Set<Scene> FOREST_SCENES =
             EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
-    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
+    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.WATER);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -132,7 +132,90 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 this.coloredLights(context, world);
                 this.lightMotion(context, world);
             }
+            // --- Milestone #3 ---
+            if (SCENES.contains(Scene.WATER)) {
+                this.waterAndGlass(context, world);
+            }
         }
+    }
+
+    // --- Milestone #3 ---
+    /** A pool with walls of glass around, in front of and within it, seen from above, through glass and from below. */
+    private void waterAndGlass(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode spectator @a");
+        server.runCommand("tp @a 400.5 -50 -4.5");
+        context.waitTicks(20);
+        server.runCommand("fill 390 -60 2 411 -54 22 sandstone");
+        server.runCommand("fill 391 -59 3 410 -54 21 water");
+        server.runCommand("fill 391 -59 16 410 -56 21 sand");
+        server.runCommand("fill 391 -55 19 410 -55 21 sand");
+        server.runCommand("setblock 394 -59 6 sea_lantern");
+        server.runCommand("setblock 405 -59 12 oak_fence[waterlogged=true]");
+        // Glass within the water, a window into it, and a wall of blocks that share their frames.
+        server.runCommand("fill 398 -59 10 402 -55 10 lime_stained_glass");
+        server.runCommand("fill 403 -58 2 408 -55 2 glass");
+        server.runCommand("fill 392 -53 5 396 -49 5 red_stained_glass");
+        server.runCommand("fill 397 -53 5 399 -49 5 blue_stained_glass");
+        server.runCommand("fill 400 -53 5 404 -49 5 glass");
+        server.runCommand("fill 406 -53 5 409 -50 5 glass_pane");
+        // Layers of every kind behind each other, and a screen for the colored light behind them.
+        server.runCommand("fill 420 -60 0 432 -60 12 white_concrete");
+        server.runCommand("fill 421 -59 3 423 -57 3 red_stained_glass");
+        server.runCommand("fill 422 -59 5 424 -57 5 yellow_stained_glass");
+        server.runCommand("fill 423 -59 7 425 -57 7 light_blue_stained_glass");
+        server.runCommand("fill 427 -59 3 428 -57 3 tinted_glass");
+        server.runCommand("fill 429 -59 3 430 -57 3 ice");
+        server.runCommand("setblock 428 -59 6 slime_block");
+        server.runCommand("setblock 430 -59 6 honey_block");
+        server.runCommand("fill 426 -59 10 430 -57 10 magenta_stained_glass_pane");
+        server.runCommand("setblock 428 -59 11 lantern");
+        // A waterfall.
+        server.runCommand("fill 414 -60 14 418 -52 18 stone");
+        server.runCommand("setblock 416 -51 14 water");
+
+        this.goTo(context, world, NOON + 1500, "400.5 -50 -3.5 0 28", 100);
+        this.screenshot(context, "water_through_glass");
+        this.goTo(context, world, MORNING, "409.5 -51.5 8.5 60 25", 40);
+        this.screenshot(context, "water_morning");
+        this.goTo(context, world, NOON, "400.5 -51 14.5 0 50", 40);
+        this.screenshot(context, "water_shore_foam");
+        this.goTo(context, world, GOLDEN_HOUR, "409.5 -52 12.5 90 8", 40);
+        this.screenshot(context, "water_golden_hour");
+        this.goTo(context, world, NOON, "405.5 -59 -2.5 0 -5", 40);
+        this.screenshot(context, "water_window");
+        this.goTo(context, world, NOON, "400.5 -58.5 4.5 0 15", 40);
+        this.screenshot(context, "underwater_caustics");
+        this.goTo(context, world, NOON, "400.5 -58.5 13.5 180 -40", 40);
+        this.screenshot(context, "underwater_surface");
+        this.goTo(context, world, NOON, "416.5 -56 6.5 0 10", 40);
+        this.screenshot(context, "waterfall");
+
+        this.goTo(context, world, NOON + 1500, "423.5 -57 -2.5 0 15", 40);
+        this.screenshot(context, "glass_layers");
+        this.goTo(context, world, NOON + 1500, "429.5 -57 -2.5 0 15", 10);
+        this.screenshot(context, "glass_kinds");
+        this.goTo(context, world, NIGHT, "428.5 -57 5.5 0 15", 40);
+        this.screenshot(context, "glass_lantern_night");
+
+        this.goTo(context, world, NOON + 1500, "400.5 -50 -3.5 0 28", 40);
+        this.configure(context, config -> config.debugView = DebugView.SUN_SHADOW);
+        this.screenshot(context, "water_debug_sun_shadow");
+        this.configure(context, config -> {
+            config.debugView = DebugView.NONE;
+            config.waterWaves = false;
+            config.waterCaustics = false;
+            config.waterFoam = false;
+            config.fancyGlass = false;
+        });
+        this.screenshot(context, "water_plain");
+        this.configure(context, config -> {
+            config.waterWaves = true;
+            config.waterCaustics = true;
+            config.waterFoam = true;
+            config.fancyGlass = true;
+        });
+        server.runCommand("gamemode creative @a");
     }
 
     /** A tree, glass, water, plants and a lantern on flat ground, close up. */

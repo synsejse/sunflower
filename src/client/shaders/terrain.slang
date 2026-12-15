@@ -17,7 +17,8 @@ public static const uint FLAG_TWO_SIDED = 2;
 public static const uint FLAG_UNLIT = 4;
 public static const uint FLAG_ADDITIVE = 8;
 
-// DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, 2x int16 block and sky light.
+// DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, 2x int16 block and sky light. The upper bytes of
+// those two are free, and TranslucentMaterials writes what water and glass are made of there.
 static const uint TERRAIN_VERTEX_WORDS = 7;
 // The same plus a snorm8x4 normal, written by DynamicVertexConsumer. All zero means the triangle's own normal; a
 // nonzero w means it is already right for any viewer.
@@ -54,7 +55,27 @@ public struct Surface
     public float skyLight;
     // UV distance per block, to pick a mip level.
     public float uvDensity;
+
+    // --- Milestone #3 ---
+    // MATERIAL_* in water_glass.slang, 0 for everything that isn't a translucent block.
+    public uint material;
+    // Which neighbours of a glass block are the same glass, see connectedUv in water_glass.slang.
+    public uint connections;
+    // The end of a glass pane that another pane continues.
+    public bool isCovered;
+    // Relative to the section's corner.
+    public float3 sectionPosition;
+    // The middle of the part of the texture that the quad shows.
+    public float2 spriteMiddle;
 };
+
+// --- Milestone #3 ---
+// The upper bytes of a light word, mirrored in TranslucentMaterials.
+static const uint TAG_MATERIAL_SHIFT = 8;
+static const uint TAG_MATERIAL_MASK = 0xF;
+static const uint TAG_COVERED_SHIFT = 12;
+static const uint TAG_CONNECTIONS_SHIFT = 24;
+static const uint LIGHT_WORD = 6;
 
 struct Vertex
 {
@@ -71,7 +92,7 @@ Vertex loadVertex(uint* words)
     vertex.tint = unpackUnorm4x8ToFloat(words[3]);
     vertex.uv = asfloat(uint2(words[4], words[5]));
     // Levels times 16, so 240 is full light.
-    vertex.light = float2(words[6] & 0xFFFF, words[6] >> 16) / 240;
+    vertex.light = float2(words[LIGHT_WORD] & 0xFF, words[LIGHT_WORD] >> 16 & 0xFF) / 240;
     return vertex;
 }
 
@@ -83,6 +104,18 @@ uint3 vertexIndices(GeometryRecord record, uint triangle)
     // The same order as QuadIndexBuffer.
     uint3 corners = (triangle & 1) == 0 ? uint3(0, 1, 2) : uint3(2, 3, 0);
     return record.firstVertex + triangle / 2 * 4 + corners;
+}
+
+// --- Milestone #3 ---
+// Surface.material without the rest of it.
+public uint loadMaterial(GeometryRecord record, uint triangle)
+{
+    if ((record.flags & FLAG_DYNAMIC) != 0)
+        return 0;
+
+    uint* words = bit_cast<uint*>(record.vertexBuffer);
+    uint word = words[vertexIndices(record, triangle).x * TERRAIN_VERTEX_WORDS + LIGHT_WORD];
+    return word >> TAG_MATERIAL_SHIFT & TAG_MATERIAL_MASK;
 }
 
 public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycentrics, float3 rayDirection)
@@ -112,6 +145,16 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.blockLight = light.x;
     surface.skyLight = light.y;
     surface.uvDensity = sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));
+
+    // --- Milestone #3 ---
+    uint tags = isDynamic ? 0 : words[offsets.x + LIGHT_WORD];
+    surface.material = tags >> TAG_MATERIAL_SHIFT & TAG_MATERIAL_MASK;
+    surface.connections = tags >> TAG_CONNECTIONS_SHIFT;
+    surface.isCovered = (tags >> TAG_COVERED_SHIFT & 1) != 0;
+    surface.sectionPosition = surface.position - record.origin;
+    // Both triangles of a quad run from one of its corners to the opposite one, see vertexIndices.
+    surface.spriteMiddle = (a.uv + c.uv) * 0.5;
+
     if (!isDynamic)
         return surface;
 

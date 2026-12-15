@@ -38,7 +38,9 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_HELD_RADIANCE = 416;
     private static final int OFFSET_FOG = 432;
     private static final int OFFSET_VOLUMETRICS = 564;
-    private static final int SIZE_BYTES = 592;
+    // --- Milestone #3 ---
+    private static final int OFFSET_WATER_GLASS = 584;
+    private static final int SIZE_BYTES = 608;
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -136,6 +138,12 @@ final class FrameUniforms implements AutoCloseable {
                 .putInt(OFFSET_VOLUMETRICS + 8, volumetricLight ? 1 : 0)
                 .putInt(OFFSET_VOLUMETRICS + 12, config.lightshaftSmoke ? 1 : 0)
                 .putInt(OFFSET_VOLUMETRICS + 16, coloredLightFog ? 1 : 0);
+
+        // --- Milestone #3 ---
+        out.putInt(OFFSET_WATER_GLASS, config.waterWaves ? 1 : 0)
+                .putInt(OFFSET_WATER_GLASS + 4, config.waterCaustics ? 1 : 0)
+                .putInt(OFFSET_WATER_GLASS + 8, config.waterFoam ? 1 : 0)
+                .putInt(OFFSET_WATER_GLASS + 12, config.fancyGlass ? 1 : 0);
 
         boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
         return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog);

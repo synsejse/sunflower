@@ -17,6 +17,7 @@
 		"RenderSetupAccessor",
 		"RenderTypeAccessor",
 		"SectionCompilerMixin",
+		"SectionMaterialsMixin",
 		"SectionRenderDispatcherMixin",
 		"VideoSettingsScreenMixin",
 		"VulkanBackendMixin",

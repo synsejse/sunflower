@@ -200,6 +200,26 @@ public float3 celestialLight()
     return (gammaToLinear(lightColor() + ambient) - gammaToLinear(ambient)) * frame.lightStrength;
 }
 
+// --- Milestone #3 ---
+// What is left of celestialLight if something tints the light, whose color `tint` multiplies gamma-encoded.
+public float3 celestialShare(float3 tint)
+{
+    if (all(tint == 0) || all(tint == 1))
+        return tint;
+
+    float3 ambient = ambientColor();
+    float3 light = lightColor();
+    float3 dark = gammaToLinear(ambient);
+    return (gammaToLinear(light * tint + ambient) - dark) / max(gammaToLinear(light + ambient) - dark, 1e-6);
+}
+
+// The color of highlights on water and glass in the Overworld.
+public float3 highlightColor()
+{
+    return normalize(pow(max(lightColor(), 1e-4), 0.37)) * (0.3 + 1.5 * squared(frame.sunVisibility))
+        * (1 - 0.85 * frame.rainFactor) * frame.lightStrength;
+}
+
 // How bright highlights are, which is all that the phase of the moon changes.
 public float highlightStrength()
 {

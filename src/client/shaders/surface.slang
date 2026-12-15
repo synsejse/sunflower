@@ -9,6 +9,10 @@ import frame;
 [[vk::binding(3, 1)]] public Texture2D<float4> surfaceMetaImage;
 [[vk::binding(4, 1)]] public Texture2D<float4> motionVectorImage;
 
+// --- Milestone #3 ---
+// Target.REFRACTION. In set 0, as nearly all of these passes need it.
+[[vk::binding(7, 0)]] public Texture2D<float4> refractionImage;
+
 static const float ORIGIN_BIAS = 1e-3;
 
 public struct VisibleSurface
@@ -46,7 +50,7 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
 
     VisibleSurface surface;
     surface.viewZ = viewZImage[pixel];
-    surface.position = reconstructPosition(direction, surface.viewZ);
+    surface.position = reconstructPosition(direction, surface.viewZ) + refractionImage[pixel].xyz;
     surface.normal = normalRoughness.xyz;
     surface.geometricNormal = unpackNormal(meta.rg);
     surface.view = -direction;
