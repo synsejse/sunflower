@@ -32,6 +32,14 @@ public float luma(float3 color)
     return dot(color, float3(0.299, 0.587, 0.114));
 }
 
+// --- Milestone #5 ---
+// A color that a half-float image can hold. A single NaN or infinity would spread over the screen with the bloom.
+public float3 storableLight(float3 color)
+{
+    static const float MAX_HALF = 65504;
+    return select(color > 0, min(color, MAX_HALF), 0);
+}
+
 // Maps linear light to what the display shows, encoded for it: Lottes' curve with Complementary Shaders' settings, and
 // its lift of the darkest colors.
 public float3 tonemap(float3 color)

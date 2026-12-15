@@ -53,7 +53,8 @@ public struct Frame
     // Milestone #10: how many times the camera rays sample terrain along the long axis of their footprint, 1 for plain
     // mip levels.
     public uint maxAnisotropy;
-    uint sizePadding;
+    // Milestone #5: whether lights far away are widened, see distant_light_bokeh.slang.
+    public uint distantLightBokeh;
     // The corner of the light grid, see lights.slang. Only valid with emissiveLights, like everything about lights.
     public float3 lightGridOrigin;
     // blockKey of the block at that corner.

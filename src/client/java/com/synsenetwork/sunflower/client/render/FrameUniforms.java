@@ -115,7 +115,8 @@ final class FrameUniforms implements AutoCloseable {
                 .putInt(OFFSET_SIZE + 4, targets.height())
                 // Milestone #10: only an edited file can be outside of this range.
                 .putInt(OFFSET_SIZE + 8, Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY))
-                .putInt(OFFSET_SIZE + 12, 0);
+                // Milestone #5
+                .putInt(OFFSET_SIZE + 12, config.distantLightBokeh ? 1 : 0);
 
         // Vanilla's block light has to do until the grid of a new world is ready.
         BlockPos gridOrigin = this.lights.origin();

@@ -112,6 +112,30 @@ public final class SunflowerConfig {
     public float selectionOutlineBrightness = 1.0f;
     // --- Milestone #10 ---
 
+    // --- Milestone #5 ---
+    @SerialEntry(comment = "Let bright things glow softly on screen.")
+    public boolean bloom = true;
+
+    @SerialEntry(comment = "How much of the picture is that glow (0.0 to 0.32).")
+    public float bloomStrength = 0.12f;
+
+    @SerialEntry(comment = "Let distant lights glow more at night, in rain, in caves, under water and in the Nether. "
+            + "Needs bloom.")
+    public boolean bloomFog = true;
+
+    @SerialEntry(comment = "Keep distant lights bright by widening them.")
+    public boolean distantLightBokeh = true;
+
+    @SerialEntry(comment = "Color saturation (0.0 to 2.0).")
+    public float saturation = 1.20f;
+
+    @SerialEntry(comment = "Darken the corners of the picture a little.")
+    public boolean vignette = true;
+
+    @SerialEntry(comment = "Sharpen the picture a little.")
+    public boolean sharpening = true;
+    // --- End of milestone #5 ---
+
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;
 

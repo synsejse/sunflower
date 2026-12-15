@@ -2,6 +2,7 @@
 import anisotropic;
 import clouds;
 import color;
+import distant_light_bokeh;
 import frame;
 import lighting;
 import lights;
@@ -33,6 +34,9 @@ void writeSurface(uint2 pixel, SceneHit hit, float3 direction, RayFootprint foot
     float glow = hit.hasFlag(FLAG_DYNAMIC)
         ? 0
         : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+    // --- Milestone #5 ---
+    if (glow > 0)
+        albedo = distantLightAlbedo(albedo, surface.position, surface.geometricNormal, hit.distance);
     albedoOutput[pixel] = float4(albedo, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : litKind(glow));
     normalRoughnessOutput[pixel] = float4(surface.normal, frame.defaultRoughness);
     surfaceMetaOutput[pixel] = float4(packNormal(surface.geometricNormal), surface.skyLight, surface.blockLight);
