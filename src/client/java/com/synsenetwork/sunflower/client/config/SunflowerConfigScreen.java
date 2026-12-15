@@ -40,6 +40,7 @@ public final class SunflowerConfigScreen {
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
                             .group(screen.atmosphereGroup())
+                            .group(screen.foliageGroup())
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -213,6 +214,41 @@ public final class SunflowerConfigScreen {
                         .build())
                 .build();
     }
+
+    // --- Milestone #7 ---
+    private OptionGroup foliageGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.foliage"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.foliage_subsurface"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.foliage_subsurface.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.foliageSubsurface, () -> this.config.foliageSubsurface,
+                                value -> this.config.foliageSubsurface = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.waving_foliage"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.waving_foliage.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.wavingFoliage, () -> this.config.wavingFoliage,
+                                value -> this.config.wavingFoliage = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.waving_leaves"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.waving_leaves.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.wavingLeaves, () -> this.config.wavingLeaves,
+                                value -> this.config.wavingLeaves = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .build();
+    }
+    // --- Milestone #7 end ---
 
     private OptionGroup sceneGroup() {
         return OptionGroup.createBuilder()

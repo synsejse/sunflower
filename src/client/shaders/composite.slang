@@ -4,6 +4,7 @@ import atmosphere;
 import brdf;
 import color;
 import fog;
+import foliage;
 import frame;
 import lighting;
 import lights;
@@ -58,9 +59,20 @@ float3 litColor(uint2 pixel, float4 albedo)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
     float3 sun = directRadiance() * sunShadowImage[pixel];
-    bool hasHighlights = (frame.specularReflections | frame.emissiveLights) != 0;
+    // --- Milestone #7 ---
+    float distance = length(surface.position);
+    bool isFoliage = surface.foliage != FOLIAGE_NONE;
+    // Plants are matte.
+    bool isMatte = isPlant(surface.foliage);
+    // --- Milestone #7 end ---
+    bool hasHighlights = !isMatte && (frame.specularReflections | frame.emissiveLights) != 0;
 
-    float3 diffuse = sun * directCosine(surface.normal) + minLight(surface.skyLight)
+    // --- Milestone #7 ---
+    float3 direct = isFoliage
+        ? foliageSunlight(surface.foliage, surface.normal, distance) * sunShadowImage[pixel]
+        : sun * directCosine(surface.normal);
+    // --- Milestone #7 end ---
+    float3 diffuse = direct + minLight(surface.skyLight)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (frame.diffuseGi == 0)
         diffuse += ambientIllumination(surface.normal, surface.skyLight);
@@ -74,7 +86,7 @@ float3 litColor(uint2 pixel, float4 albedo)
         reflectance = specularReflectance(saturate(dot(surface.normal, surface.view)), surface.roughness);
         specular = specularImage[pixel].rgb * reflectance;
     }
-    if (frame.specularReflections != 0)
+    if (frame.specularReflections != 0 && !isMatte)
     {
         // The End's light has no disc that reflection rays could show.
         float share = frame.dimension == DIM_OVERWORLD ? 1 - mirrorShare(surface.roughness) : 1;
@@ -84,8 +96,13 @@ float3 litColor(uint2 pixel, float4 albedo)
             * min(specularResponse(surface.normal, surface.view, frame.lightDirection, roughness), MAX_SUN_HIGHLIGHT);
     }
 
-    return srgbToLinear(albedo.rgb) * diffuse * (1 - reflectance) + specular
+    float3 color = srgbToLinear(albedo.rgb) * diffuse * (1 - reflectance) + specular
         + emittedLight(albedo.rgb, glowOf(albedo.a));
+    // --- Milestone #7 ---
+    return isFoliage
+        ? addTransmittedLight(color, surface.foliage, surface.view, distance, sunShadowImage[pixel])
+        : color;
+    // --- Milestone #7 end ---
 }
 
 float3 opaqueColor(uint2 pixel)

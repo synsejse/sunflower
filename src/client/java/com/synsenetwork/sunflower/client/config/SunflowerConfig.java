@@ -63,6 +63,17 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
     public float volumetricIntensity = 1.0f;
 
+    // --- Milestone #7 ---
+    @SerialEntry(comment = "Let the light of sun and moon shine through grass, flowers, crops, vines and leaves.")
+    public boolean foliageSubsurface = true;
+
+    @SerialEntry(comment = "Let grass, flowers and crops near the camera wave in the wind.")
+    public boolean wavingFoliage = true;
+
+    @SerialEntry(comment = "Let leaves and vines near the camera wave in the wind.")
+    public boolean wavingLeaves = true;
+    // --- Milestone #7 end ---
+
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;
 

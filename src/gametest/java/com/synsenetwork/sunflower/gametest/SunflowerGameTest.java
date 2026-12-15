@@ -30,14 +30,18 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private static final Path SCREENSHOTS = Path.of(System.getProperty("sunflower.screenshotDir"));
     private static final boolean BENCHMARK = Boolean.getBoolean("sunflower.benchmark");
 
-    /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
+    /**
+     * What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. Foliage needs both
+     * worlds.
+     */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS, FOLIAGE
     }
 
     private static final Set<Scene> FOREST_SCENES =
-            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
-    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
+            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END, Scene.FOLIAGE);
+    private static final Set<Scene> FLAT_SCENES =
+            EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.FOLIAGE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -49,6 +53,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     private static final int DAY_TICKS = 24000;
     private static final int SUNRISE = 23600;
+    private static final int EARLY_MORNING = 900;
     private static final int MORNING = 1950;
     private static final int NOON = 6000;
     private static final int GOLDEN_HOUR = 12450;
@@ -113,6 +118,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             if (SCENES.contains(Scene.NETHER) || SCENES.contains(Scene.END)) {
                 this.otherDimensions(context, world);
             }
+            if (SCENES.contains(Scene.FOLIAGE)) {
+                this.foliageForest(context, world);
+            }
         }
     }
 
@@ -131,6 +139,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             if (SCENES.contains(Scene.LIGHTS)) {
                 this.coloredLights(context, world);
                 this.lightMotion(context, world);
+            }
+            if (SCENES.contains(Scene.FOLIAGE)) {
+                this.foliageField(context, world);
             }
         }
     }
@@ -369,6 +380,123 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.screenshot(context, "lights_morning_camp_glossy");
         this.configure(context, config -> config.defaultRoughness = new SunflowerConfig().defaultRoughness);
     }
+
+    // --- Milestone #7 ---
+    /** Trees with the sun behind them, below them and above. */
+    private void foliageForest(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamemode spectator @a");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        this.goTo(context, world, EARLY_MORNING, "62 78 40 -97 -4", 400);
+        this.screenshot(context, "foliage_forest_backlit");
+        this.configure(context, config -> config.foliageSubsurface = false);
+        this.screenshot(context, "foliage_forest_backlit_solid");
+        this.configure(context, config -> config.foliageSubsurface = true);
+
+        this.goTo(context, world, GOLDEN_HOUR - 250, "120 95 40 83 4", 100);
+        this.screenshot(context, "foliage_forest_evening");
+        this.goTo(context, world, NOON, "62 78 40 -97 -35", 60);
+        this.screenshot(context, "foliage_forest_canopy");
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
+    /**
+     * One of each kind of foliage in a meadow with the sun behind it, then in front of it, above and as the moon, and how
+     * it moves in the wind. Only the plants in the hut have to stay still.
+     */
+    private void foliageField(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode creative @a");
+        server.runCommand("tp @a 292.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("fill 294 -60 -9 312 -60 9 short_grass");
+        for (int z = -8; z <= 8; z += 4) {
+            server.runCommand("setblock 303 -60 " + z + " tall_grass[half=lower]");
+            server.runCommand("setblock 303 -59 " + z + " tall_grass[half=upper]");
+            server.runCommand("setblock 305 -60 " + z + " sunflower[half=lower]");
+            server.runCommand("setblock 305 -59 " + z + " sunflower[half=upper]");
+        }
+        server.runCommand("fill 296 -60 -3 296 -60 -1 poppy");
+        server.runCommand("fill 296 -60 2 296 -60 3 cornflower");
+        server.runCommand("setblock 298 -60 0 oak_sapling");
+        server.runCommand("setblock 298 -60 4 fern");
+        server.runCommand("setblock 297 -60 -5 potted_dandelion");
+        server.runCommand("setblock 299 -60 -5 firefly_bush");
+        server.runCommand("fill 299 -61 5 301 -61 8 farmland[moisture=7]");
+        server.runCommand("fill 299 -60 5 301 -60 8 wheat[age=7]");
+        server.runCommand("fill 308 -60 -8 308 -57 -5 stone");
+        server.runCommand("fill 307 -60 -8 307 -57 -5 vine[east=true]");
+        server.runCommand("fill 309 -60 3 309 -58 5 oak_leaves[persistent=true]");
+        server.runCommand("fill 309 -60 -1 309 -58 1 cherry_leaves[persistent=true]");
+        server.runCommand("place feature minecraft:oak 314 -60 -3");
+        server.runCommand("place feature minecraft:birch 315 -60 5");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        this.goTo(context, world, EARLY_MORNING, "293.5 -59.5 0.5 -90 4", 80);
+        this.screenshot(context, "foliage_backlit");
+        this.configure(context, config -> config.foliageSubsurface = false);
+        this.screenshot(context, "foliage_backlit_solid");
+        this.configure(context, config -> config.foliageSubsurface = true);
+        for (DebugView view : new DebugView[]{DebugView.ALBEDO, DebugView.NORMALS, DebugView.SUN_SHADOW}) {
+            this.configure(context, config -> config.debugView = view);
+            this.screenshot(context, "foliage_debug_" + view.name().toLowerCase(Locale.ROOT));
+        }
+        this.configure(context, config -> config.debugView = DebugView.NONE);
+
+        // Nothing but the wind moves here, so only foliage may show up, and the reprojection has to stay black.
+        this.configure(context, config -> config.debugView = DebugView.MOTION_VECTORS);
+        this.screenshot(context, "foliage_wind_mv");
+        this.configure(context, config -> config.debugView = DebugView.MOTION_REPROJECTION);
+        this.screenshot(context, "foliage_wind_reprojection");
+        this.configure(context, config -> {
+            config.wavingFoliage = false;
+            config.wavingLeaves = false;
+            config.debugView = DebugView.MOTION_VECTORS;
+        });
+        this.screenshot(context, "foliage_calm_mv");
+        this.configure(context, config -> {
+            config.wavingFoliage = true;
+            config.wavingLeaves = true;
+            config.debugView = DebugView.NONE;
+        });
+        for (int step = 0; step < 4; step++) {
+            context.waitTicks(10);
+            this.screenshot(context, "foliage_wind_" + step);
+        }
+
+        this.goTo(context, world, EARLY_MORNING, "313.5 -59 0.5 90 10", 40);
+        this.screenshot(context, "foliage_front_lit");
+        this.goTo(context, world, NOON, "293.5 -57 0.5 -90 25", 40);
+        this.screenshot(context, "foliage_noon");
+        this.goTo(context, world, DUSK + 1000, "293.5 -59.5 0.5 -90 -4", 40);
+        this.screenshot(context, "foliage_moonlit");
+        server.runCommand("setblock 297 -60 0 torch");
+        this.goTo(context, world, NIGHT, "293.5 -59 0.5 -90 15", 40);
+        this.screenshot(context, "foliage_torch");
+
+        // Broken and planted blocks replace the moving geometry of a section.
+        server.runCommand("setblock 297 -60 0 air");
+        server.runCommand("fill 295 -60 -4 297 -60 4 allium");
+        this.goTo(context, world, MORNING, "293.5 -59 0.5 -90 15", 5);
+        this.screenshot(context, "foliage_replanted");
+
+        server.runCommand("fill 294 -60 14 302 -56 22 oak_planks hollow");
+        server.runCommand("fill 295 -61 15 301 -61 21 grass_block");
+        server.runCommand("fill 295 -60 15 301 -60 21 short_grass");
+        server.runCommand("setblock 298 -57 18 lantern[hanging=true]");
+        this.goTo(context, world, MORNING, "295.5 -59.5 15.5 -45 10", 40);
+        this.configure(context, config -> config.debugView = DebugView.MOTION_VECTORS);
+        this.screenshot(context, "foliage_indoors_mv");
+        this.configure(context, config -> config.debugView = DebugView.NONE);
+        this.screenshot(context, "foliage_indoors");
+
+        context.getInput().pressKey(InputConstants.KEY_F10);
+        context.waitTicks(20);
+        this.goTo(context, world, MORNING, "293.5 -59.5 0.5 -90 4", 40);
+        this.screenshot(context, "foliage_reloaded");
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+    // --- Milestone #7 end ---
 
     /** Looks over the forest with everything on, then without each part. The log has the times, see GpuProfiler. */
     private void benchmark(ClientGameTestContext context, TestSingleplayerContext world) {

@@ -21,4 +21,8 @@ final class Smoothed {
         this.value = target + (this.value - target) * (float) Math.pow(0.5, seconds / halfLife);
         return this.value;
     }
+
+    float value() {
+        return this.value;
+    }
 }

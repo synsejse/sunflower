@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.LightGridBuilder;
+import com.synsenetwork.sunflower.client.scene.Wind;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -38,13 +39,19 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_HELD_RADIANCE = 416;
     private static final int OFFSET_FOG = 432;
     private static final int OFFSET_VOLUMETRICS = 564;
-    private static final int SIZE_BYTES = 592;
+    // --- Milestone #7 ---
+    private static final int OFFSET_PREV_WIND = 592;
+    private static final int OFFSET_FOLIAGE = OFFSET_PREV_WIND + Wind.SIZE_BYTES;
+    // --- Milestone #7 end ---
+    private static final int SIZE_BYTES = 640;
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
     private final VkBufferAlloc[] buffers = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     /** {@code null} until a frame has been written since the last reset. */
-    private CameraView previousView;
+    private @Nullable CameraView previousView;
+    /** {@code null} together with the view. */
+    private @Nullable Wind previousWind;
     private int frameIndex;
     /** Whether the previous frame left reservoirs behind. */
     private boolean hadEmissiveLights;
@@ -65,6 +72,7 @@ final class FrameUniforms implements AutoCloseable {
     /** Makes the next frame its own predecessor, as after a change of world. */
     void resetHistory() {
         this.previousView = null;
+        this.previousWind = null;
         this.atmosphere.reset();
     }
 
@@ -137,8 +145,15 @@ final class FrameUniforms implements AutoCloseable {
                 .putInt(OFFSET_VOLUMETRICS + 12, config.lightshaftSmoke ? 1 : 0)
                 .putInt(OFFSET_VOLUMETRICS + 16, coloredLightFog ? 1 : 0);
 
+        // --- Milestone #7 ---
+        Wind wind = this.atmosphere.wind(state, config);
+        (this.previousWind != null ? this.previousWind : wind).write(out, OFFSET_PREV_WIND);
+        this.previousWind = wind;
+        out.putInt(OFFSET_FOLIAGE, config.foliageSubsurface ? 1 : 0);
+        // --- Milestone #7 end ---
+
         boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
-        return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog);
+        return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog, wind);
     }
 
     /** A range of 0 stands for no light. */

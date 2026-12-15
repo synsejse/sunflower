@@ -1,5 +1,7 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.scene.Wind;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -169,6 +171,15 @@ final class Atmosphere {
         out.putFloat(fogOffset + 124, fog.environmentalStart)
                 .putFloat(fogOffset + 128, 1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
     }
+
+    // --- Milestone #7 ---
+    /** What moves foliage in the frame that {@link #write} was last called for. Snow weighs the leaves down. */
+    Wind wind(LevelRenderState state, SunflowerConfig config) {
+        return new Wind(Wind.waveCamera(state.cameraRenderState.pos),
+                (state.gameTime % ANIMATION_PERIOD_TICKS + state.worldPartialTicks) / TICKS_PER_SECOND,
+                config.wavingLeaves ? 1 - this.snowy.value() : 0, config.wavingFoliage ? 1 : 0);
+    }
+    // --- Milestone #7 end ---
 
     /** @param turns how far along its daily path, starting at noon */
     private Vector3f onOrbit(float turns) {

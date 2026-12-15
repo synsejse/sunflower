@@ -1,8 +1,9 @@
 // What all passes of a frame share: its uniforms, camera rays, and how the G-buffer encodes a surface.
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
+import waving;
 
-// FrameUniforms writes this, 592 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
+// FrameUniforms writes this, 640 bytes. Positions and matrices are relative to the camera position, as is the TLAS; the
 // `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal this frame's.
 public struct Frame
 {
@@ -108,6 +109,12 @@ public struct Frame
     public uint lightshaftSmoke;
     // Only set with emissiveLights.
     public uint coloredLightFog;
+    // --- Milestone #7 ---
+    // What moved foliage last frame. This frame's wind is in the vertices already.
+    public Wind prevWind;
+    // Whether light shines through foliage, see foliage.slang.
+    public uint foliageSubsurface;
+    // --- Milestone #7 end ---
 };
 
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.

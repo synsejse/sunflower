@@ -95,6 +95,13 @@ public final class SectionBlasManager implements AutoCloseable {
         return this.built.values();
     }
 
+    // --- Milestone #7 ---
+    /** See {@link QuadIndexBuffer#address}. */
+    long quadIndexAddress(int quadCount) {
+        return this.indices.address(quadCount);
+    }
+    // --- Milestone #7 end ---
+
     public Stats stats() {
         int blasCount = 0;
         int compactedCount = 0;
@@ -155,9 +162,13 @@ public final class SectionBlasManager implements AutoCloseable {
                 break;
             }
 
-            List<SectionBlas> section = new ArrayList<>(2);
-            this.prepare(entry.getKey(), geometry.origin(), geometry.opaque(), false, section, builds);
-            this.prepare(entry.getKey(), geometry.origin(), geometry.translucent(), true, section, builds);
+            List<SectionBlas> section = new ArrayList<>(3);
+            this.prepare(entry.getKey(), geometry.origin(), geometry.opaque(), false, false, section, builds);
+            // --- Milestone #7 ---
+            // Apart from the rest, which can then stay as it is when the wind moves them.
+            this.prepare(entry.getKey(), geometry.origin(), geometry.waving(), false, true, section, builds);
+            // --- Milestone #7 end ---
+            this.prepare(entry.getKey(), geometry.origin(), geometry.translucent(), true, false, section, builds);
             this.built.put(entry.getKey(), section);
             this.waiting.remove(entry.getKey());
         }
@@ -177,7 +188,7 @@ public final class SectionBlasManager implements AutoCloseable {
     }
 
     private void prepare(SectionMesh mesh, BlockPos origin, List<SectionGeometry.Layer> layers, boolean translucent,
-                         List<SectionBlas> section, List<Build> builds) {
+                         boolean waving, List<SectionBlas> section, List<Build> builds) {
         if (layers.isEmpty()) {
             return;
         }
@@ -200,7 +211,7 @@ public final class SectionBlasManager implements AutoCloseable {
             var structure = new AccelerationStructure(this.ctx, "section BLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
                     sizes.accelerationStructureSize());
-            SectionBlas blas = new SectionBlas(structure, origin, layers, translucent);
+            SectionBlas blas = new SectionBlas(structure, origin, layers, translucent, waving);
             section.add(blas);
             builds.add(new Build(mesh, blas, this.ctx.alignScratch(sizes.buildScratchSize())));
         }

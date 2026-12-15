@@ -1,5 +1,6 @@
 // Traces the camera ray and writes what it hits into the G-buffer. FrameTargets describes each image.
 import color;
+import foliage;
 import frame;
 import lighting;
 import lights;
@@ -26,8 +27,10 @@ float2 screenMotion(float4 prevClip, uint2 pixel)
 
 void writeSurface(uint2 pixel, SceneHit hit, float3 direction)
 {
-    Surface surface = hit.surface(direction);
-    float3 albedo = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).rgb;
+    // --- Milestone #7 ---
+    Surface surface = foliageSurface(hit.surface(direction));
+    float3 albedo = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).rgb * foliageTint(surface);
+    // --- Milestone #7 end ---
     float glow = hit.hasFlag(FLAG_DYNAMIC)
         ? 0
         : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
@@ -41,9 +44,11 @@ void writeSurface(uint2 pixel, SceneHit hit, float3 direction)
     depthOutput[pixel] = clip.z / clip.w;
 
     float3 prevPosition = loadPrevPosition(
-        geometryRecords[hit.record], hit.triangle, hit.barycentrics, surface.position, frame.cameraDelta);
+        geometryRecords[hit.record], hit.triangle, hit.barycentrics, surface.position, frame.cameraDelta,
+        frame.prevWind);
     float2 motion = screenMotion(mul(frame.prevWorldToClip, float4(prevPosition, 1)), pixel);
-    motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ, hit.hasFlag(FLAG_DYNAMIC) ? 1 : 0);
+    motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ,
+        hit.hasFlag(FLAG_DYNAMIC) ? 1 : encodeFoliage(surface.foliage));
 }
 
 void writeSky(uint2 pixel, float3 direction)

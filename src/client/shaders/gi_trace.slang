@@ -3,6 +3,7 @@
 import brdf;
 import color;
 import direct_light;
+import foliage;
 import frame;
 import lighting;
 import lights;
@@ -42,7 +43,11 @@ struct Bounce
 float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
 {
     float3 position = surface.position + surface.geometricNormal * HIT_BIAS;
-    float3 sun = directRadiance() * directCosine(surface.normal);
+    // --- Milestone #7 ---
+    float3 sun = surface.foliage != FOLIAGE_NONE
+        ? foliageSunlight(surface.foliage, surface.normal, length(surface.position))
+        : directRadiance() * directCosine(surface.normal);
+    // --- Milestone #7 end ---
 
     Selection selection = Selection();
     if (frame.emissiveLights != 0)
@@ -56,7 +61,7 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
             float2 offset = random.next2();
             float3 point = emitter.samplePoint(offset);
             float value = luminance(emitter.radianceAt(position, point))
-                * max(dot(surface.normal, normalize(point - position)), 0);
+                * emitterCosine(surface.foliage, surface.normal, normalize(point - position));
             selection.add(random, key, offset, value, value / (probability * HIT_LIGHT_CANDIDATES));
         }
     }
@@ -69,8 +74,16 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
 
     if (random.next() * total < sunImportance)
     {
-        bool shaded = frame.sunShadows != 0
-            && isOccluded(query, position, frame.lightDirection, MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY);
+        bool shaded = false;
+        if (frame.sunShadows != 0)
+        {
+            // --- Milestone #7 ---
+            shaded = surface.foliage != FOLIAGE_NONE
+                ? isFoliageShaded(query, foliageRayOrigin(surface.position, surface.geometricNormal,
+                    frame.lightDirection, HIT_BIAS), surface.foliage, surface.geometricNormal, surface.skyLight)
+                : isOccluded(query, position, frame.lightDirection, MAX_DISTANCE, MASK_OPAQUE | MASK_SHADOW_ONLY);
+            // --- Milestone #7 end ---
+        }
         return shaded ? 0 : sun * total / sunImportance;
     }
 
@@ -79,10 +92,17 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
         return 0;
 
     float3 point = emitter.samplePoint(selection.point);
-    if (isShaded(query, position, selection.key, emitter, point))
+    float3 emitterDirection = normalize(point - position);
+    // --- Milestone #7 ---
+    float3 origin = surface.foliage != FOLIAGE_NONE
+        ? foliageRayOrigin(surface.position, surface.geometricNormal, emitterDirection, HIT_BIAS)
+        : position;
+    // --- Milestone #7 end ---
+    if (isShaded(query, origin, selection.key, emitter, point))
         return 0;
 
-    float3 light = emitter.radianceAt(position, point) * max(dot(surface.normal, normalize(point - position)), 0);
+    float3 light = emitter.radianceAt(position, point)
+        * emitterCosine(surface.foliage, surface.normal, emitterDirection);
     return light * selection.weight() * total / emitterImportance * lightGridCoverage(position);
 }
 
@@ -90,8 +110,10 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
 float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread, float emission,
                  inout Random random)
 {
-    Surface surface = hit.surface(direction);
-    float3 albedo = sampleSurface(hit, surface, hit.distance * spread).rgb;
+    // --- Milestone #7 ---
+    Surface surface = foliageSurface(hit.surface(direction));
+    float3 albedo = sampleSurface(hit, surface, hit.distance * spread).rgb * foliageTint(surface);
+    // --- Milestone #7 end ---
     if (hit.hasFlag(FLAG_UNLIT))
         return srgbToLinear(albedo);
 
@@ -110,6 +132,12 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
 // Rays that get below the surface through its vertex normals come out again on top.
 float3 aboveSurface(float3 direction, VisibleSurface surface)
 {
+    // --- Milestone #7 ---
+    // A plant's normal has nothing to do with its quads, and both sides of them are open.
+    if (isPlant(surface.foliage))
+        return direction;
+    // --- Milestone #7 end ---
+
     float3 up = surface.geometricNormal * (dot(surface.geometricNormal, surface.normal) >= 0 ? 1 : -1);
     return direction - 2 * min(dot(direction, up), 0) * up;
 }
@@ -184,7 +212,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     Bounce specular = { 0, MAX_DISTANCE };
     if (frame.diffuseGi != 0)
         diffuse = traceDiffuse(query, pixel, surface, random);
-    if (frame.specularReflections != 0)
+    if (frame.specularReflections != 0 && !isPlant(surface.foliage))
         specular = traceSpecular(query, pixel, surface, random);
 
     float4 emissiveDiffuse = frame.emissiveLights != 0 ? emissiveDiffuseImage[pixel] : 0;

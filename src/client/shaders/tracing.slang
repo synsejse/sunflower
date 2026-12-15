@@ -43,7 +43,7 @@ public float4 sampleSurface(SceneHit hit, Surface surface, float footprint)
     return textures[slot].SampleLevel(surface.uv, log2(max(texels, 1))) * surface.tint;
 }
 
-SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
+public SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
 {
     SceneHit candidate;
     candidate.distance = query.CandidateTriangleRayT();
@@ -53,7 +53,7 @@ SceneHit candidateHit(RayQuery<RAY_FLAG_NONE> query)
     return candidate;
 }
 
-float cutoutAlpha(GeometryRecord record)
+public float cutoutAlpha(GeometryRecord record)
 {
     return (record.flags & FLAG_DYNAMIC) != 0 ? DYNAMIC_CUTOUT_ALPHA : CUTOUT_ALPHA;
 }
