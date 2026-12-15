@@ -10,18 +10,21 @@ import org.lwjgl.vulkan.VkPushConstantRange;
 import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
 
-/** A compute shader with its descriptor sets. The entry point is {@code main}. */
+/** A compute shader with per-frame descriptor sets. The shader entry point is {@code main}. */
 public final class ComputePipeline implements AutoCloseable {
+    private static final int WORKGROUP_SIZE = 8;
+
     private final VkContext ctx;
     private final long layout;
     private final long pipeline;
     public final DescriptorSets descriptors;
+    private boolean closed;
 
     /** @param pushConstantBytes size of the shader's push constants, 0 for none */
     public ComputePipeline(VkContext ctx, String shader, int pushConstantBytes, int... bindingTypes) {
         this.ctx = ctx;
-        // First, so that a shader that doesn't load leaks nothing.
-        long module = Shaders.createModule(ctx, shader);
+        // Load shader first so a failed load leaks no descriptors.
+        long module = ctx.createShaderModule(shader);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindingTypes);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -29,8 +32,10 @@ public final class ComputePipeline implements AutoCloseable {
                     .pSetLayouts(stack.longs(this.descriptors.layout));
             if (pushConstantBytes > 0) {
                 layoutInfo.pPushConstantRanges(VkPushConstantRange.calloc(1, stack)
-                        .stageFlags(VK12.VK_SHADER_STAGE_COMPUTE_BIT).size(pushConstantBytes));
+                        .stageFlags(VK12.VK_SHADER_STAGE_COMPUTE_BIT)
+                        .size(pushConstantBytes));
             }
+
             LongBuffer pLong = stack.mallocLong(1);
             ctx.check(VK12.vkCreatePipelineLayout(ctx.vkDevice(), layoutInfo, null, pLong),
                     "Failed to create pipeline layout of " + shader);
@@ -53,18 +58,26 @@ public final class ComputePipeline implements AutoCloseable {
         VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, data);
     }
 
-    /** Dispatches enough 8x8 groups to cover the given size. */
+    /** Dispatches enough 8x8 workgroups to cover the given image dimensions. */
     public void dispatch(VkCommandBuffer cb, int frame, int width, int height) {
+        int groupsX = (width + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
+        int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
+
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline);
             VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0,
                     stack.longs(this.descriptors.set(frame)), null);
-            VK12.vkCmdDispatch(cb, (width + 7) / 8, (height + 7) / 8, 1);
+            VK12.vkCmdDispatch(cb, groupsX, groupsY, 1);
         }
     }
 
     @Override
     public void close() {
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
         this.ctx.queueForDestroy(() -> {
             VK12.vkDestroyPipeline(this.ctx.vkDevice(), this.pipeline, null);
             VK12.vkDestroyPipelineLayout(this.ctx.vkDevice(), this.layout, null);

@@ -46,6 +46,10 @@ Write Java that reads cleanly top-to-bottom without unnecessary ceremony:
 - **Use clean abstractions where they simplify the renderer**: This is a rendering engine, so clear abstractions (render passes, GPU resource wrappers, pipeline/scene interfaces, geometry sources) are encouraged whenever they keep ownership, Vulkan state, and extension points clean and readable.
 - **Use clear, concrete names**: Name variables and constants for what they mean, including units where ambiguity hurts (`sizeBytes`, `quadCount`, `scratchAlignment`). Replace magic numbers with named `private static final` constants.
 - **Comments explain *why*, not *what***: Keep Javadoc brief and focused on invariants (thread affinity, ownership, coordinate space, Vulkan layout). Do not write comments that restate the next line of code.
+- **Avoid global `static` state and static utility methods**:
+  - Reserve `static` for constants (`private static final`), clear factory methods (`VkBufferAlloc.hostVisible(...)`), and the rare singleton entry point required by Minecraft/Fabric hooks (`SunflowerRenderer.instance()`).
+  - Never mix static and instance APIs on the same class: if a class is instantiated (like `VkContext` or `SunflowerRenderer`), expose its behavior as instance methods on that object rather than static helpers or static facades.
+  - Prefer giving state and operations an owning object (e.g. `FrameUniforms`, `VkContext`) over static utility classes.
 - **Default to immutability and modern Java 25**:
   - Mark classes and fields `final` unless subclassing or mutation is required.
   - Use `record` for small value carriers (`Event`, `Build`, `SectionBlas`).
@@ -56,7 +60,7 @@ Write Java that reads cleanly top-to-bottom without unnecessary ceremony:
 ## Vulkan & Slang Safety Rules
 
 - **Use `VK12` and `KHR*` classes only — never `VK13`**: Vanilla creates its `VkInstance` at API 1.2, so `VK13` entry points are not loaded by LWJGL.
-- **Treat 64-bit GPU device addresses as unsigned**: Addresses on RADV can have bit 63 set. Align with bitmasks (`VkContext.alignUp`), never signed division or `< 0` checks, and log with `Long.toUnsignedString`.
+- **Treat 64-bit GPU device addresses as unsigned**: Addresses on RADV can have bit 63 set. Align with bitmasks (`VkContext.alignScratch`), never signed division or `< 0` checks, and log with `Long.toUnsignedString`.
 - **Always pass explicit element counts**: Never derive draw, instance, or section counts from padded/aligned buffer byte sizes.
 - **One shared `RayQuery` per Slang shader**: On RADV, each additional `RayQuery` variable significantly slows the entire shader. Reuse a single `inout RayQuery<RAY_FLAG_NONE>` across primary and secondary rays.
 - **Keep mirrored CPU/GPU structs tightly documented**: Any buffer layout, mask, or constant shared between Java (`FrameUniforms`, `TlasBuilder`) and Slang (`primary_sun.slang`, `terrain.slang`) must cross-reference its counterpart in comments.

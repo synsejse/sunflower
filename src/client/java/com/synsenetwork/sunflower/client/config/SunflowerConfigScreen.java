@@ -21,52 +21,64 @@ public final class SunflowerConfigScreen {
     private static final float SLIDER_STEP = 0.05f;
     private static final int BLAS_BUILD_STEP = 8;
 
-    private SunflowerConfigScreen() {
+    private final SunflowerConfig defaults;
+    private final SunflowerConfig config;
+
+    private SunflowerConfigScreen(SunflowerConfig defaults, SunflowerConfig config) {
+        this.defaults = defaults;
+        this.config = config;
     }
 
     public static Screen create(Screen parent) {
-        return YetAnotherConfigLib.create(SunflowerConfig.HANDLER, (defaults, config, builder) -> builder
-                .title(Component.translatable("sunflower.config.title"))
-                .category(ConfigCategory.createBuilder()
-                        .name(Component.translatable("sunflower.config.category.general"))
-                        .group(rendererGroup(defaults, config))
-                        .group(lightingGroup(defaults, config))
-                        .group(sceneGroup(defaults, config))
-                        .build())
-                .save(() -> {
-                    SunflowerConfig.save();
-                    SunflowerRenderer.applyConfig(Minecraft.getInstance());
-                }))
-                .generateScreen(parent);
+        return YetAnotherConfigLib.create(SunflowerConfig.HANDLER, (defaults, config, builder) -> {
+            SunflowerConfigScreen screen = new SunflowerConfigScreen(defaults, config);
+            return builder
+                    .title(Component.translatable("sunflower.config.title"))
+                    .category(ConfigCategory.createBuilder()
+                            .name(Component.translatable("sunflower.config.category.general"))
+                            .group(screen.rendererGroup())
+                            .group(screen.lightingGroup())
+                            .group(screen.sceneGroup())
+                            .build())
+                    .save(() -> {
+                        config.save();
+                        SunflowerRenderer renderer = SunflowerRenderer.instance();
+                        if (renderer != null) {
+                            renderer.applyConfig(Minecraft.getInstance());
+                        }
+                    });
+        }).generateScreen(parent);
     }
 
-    private static OptionGroup rendererGroup(SunflowerConfig defaults, SunflowerConfig config) {
+    private OptionGroup rendererGroup() {
         return OptionGroup.createBuilder()
                 .name(Component.translatable("sunflower.config.group.renderer"))
                 .option(Option.<Boolean>createBuilder()
                         .name(Component.translatable("sunflower.config.enabled"))
                         .description(OptionDescription.of(Component.translatable("sunflower.config.enabled.desc")))
-                        .binding(defaults.enabled, () -> config.enabled, value -> config.enabled = value)
+                        .binding(this.defaults.enabled, () -> this.config.enabled, value -> this.config.enabled = value)
                         .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                         .build())
                 .build();
     }
 
-    private static OptionGroup lightingGroup(SunflowerConfig defaults, SunflowerConfig config) {
+    private OptionGroup lightingGroup() {
         return OptionGroup.createBuilder()
                 .name(Component.translatable("sunflower.config.group.lighting"))
                 .option(Option.<Boolean>createBuilder()
                         .name(Component.translatable("sunflower.config.sun_shadows"))
                         .description(OptionDescription.of(Component.translatable("sunflower.config.sun_shadows.desc")))
                         .stateManager(StateManager.createInstant(
-                                defaults.sunShadows, () -> config.sunShadows, value -> config.sunShadows = value))
+                                this.defaults.sunShadows, () -> this.config.sunShadows,
+                                value -> this.config.sunShadows = value))
                         .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                         .build())
                 .option(Option.<Float>createBuilder()
                         .name(Component.translatable("sunflower.config.sun_intensity"))
                         .description(OptionDescription.of(Component.translatable("sunflower.config.sun_intensity.desc")))
                         .stateManager(StateManager.createInstant(
-                                defaults.sunIntensity, () -> config.sunIntensity, value -> config.sunIntensity = value))
+                                this.defaults.sunIntensity, () -> this.config.sunIntensity,
+                                value -> this.config.sunIntensity = value))
                         .controller(opt -> FloatSliderControllerBuilder.create(opt)
                                 .range(0.2f, 2.5f)
                                 .step(SLIDER_STEP)
@@ -77,8 +89,8 @@ public final class SunflowerConfigScreen {
                         .description(OptionDescription.of(
                                 Component.translatable("sunflower.config.ambient_intensity.desc")))
                         .stateManager(StateManager.createInstant(
-                                defaults.ambientIntensity, () -> config.ambientIntensity,
-                                value -> config.ambientIntensity = value))
+                                this.defaults.ambientIntensity, () -> this.config.ambientIntensity,
+                                value -> this.config.ambientIntensity = value))
                         .controller(opt -> FloatSliderControllerBuilder.create(opt)
                                 .range(0.0f, 2.5f)
                                 .step(SLIDER_STEP)
@@ -89,8 +101,8 @@ public final class SunflowerConfigScreen {
                         .description(OptionDescription.of(
                                 Component.translatable("sunflower.config.block_light_intensity.desc")))
                         .stateManager(StateManager.createInstant(
-                                defaults.blockLightIntensity, () -> config.blockLightIntensity,
-                                value -> config.blockLightIntensity = value))
+                                this.defaults.blockLightIntensity, () -> this.config.blockLightIntensity,
+                                value -> this.config.blockLightIntensity = value))
                         .controller(opt -> FloatSliderControllerBuilder.create(opt)
                                 .range(0.0f, 2.5f)
                                 .step(SLIDER_STEP)
@@ -100,7 +112,8 @@ public final class SunflowerConfigScreen {
                         .name(Component.translatable("sunflower.config.exposure"))
                         .description(OptionDescription.of(Component.translatable("sunflower.config.exposure.desc")))
                         .stateManager(StateManager.createInstant(
-                                defaults.exposure, () -> config.exposure, value -> config.exposure = value))
+                                this.defaults.exposure, () -> this.config.exposure,
+                                value -> this.config.exposure = value))
                         .controller(opt -> FloatSliderControllerBuilder.create(opt)
                                 .range(0.25f, 2.5f)
                                 .step(SLIDER_STEP)
@@ -109,7 +122,7 @@ public final class SunflowerConfigScreen {
                 .build();
     }
 
-    private static OptionGroup sceneGroup(SunflowerConfig defaults, SunflowerConfig config) {
+    private OptionGroup sceneGroup() {
         return OptionGroup.createBuilder()
                 .name(Component.translatable("sunflower.config.group.scene"))
                 .option(Option.<Integer>createBuilder()
@@ -117,8 +130,8 @@ public final class SunflowerConfigScreen {
                         .description(OptionDescription.of(
                                 Component.translatable("sunflower.config.offscreen_chunk_radius.desc")))
                         .stateManager(StateManager.createInstant(
-                                defaults.offscreenChunkRadius, () -> config.offscreenChunkRadius,
-                                value -> config.offscreenChunkRadius = value))
+                                this.defaults.offscreenChunkRadius, () -> this.config.offscreenChunkRadius,
+                                value -> this.config.offscreenChunkRadius = value))
                         .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                                 .range(0, 32)
                                 .step(1)
@@ -131,8 +144,8 @@ public final class SunflowerConfigScreen {
                         .description(OptionDescription.of(
                                 Component.translatable("sunflower.config.blas_builds_per_frame.desc")))
                         .stateManager(StateManager.createInstant(
-                                defaults.blasBuildsPerFrame, () -> config.blasBuildsPerFrame,
-                                value -> config.blasBuildsPerFrame = value))
+                                this.defaults.blasBuildsPerFrame, () -> this.config.blasBuildsPerFrame,
+                                value -> this.config.blasBuildsPerFrame = value))
                         .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                                 .range(8, 256)
                                 .step(BLAS_BUILD_STEP))

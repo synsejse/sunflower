@@ -42,11 +42,14 @@ public abstract class LevelExtractorMixin {
             target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractVisibleEntities(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/culling/Frustum;Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/client/renderer/state/level/LevelRenderState;)V"))
     private void sunflower$compileHiddenSections(DeltaTracker deltaTracker, Camera camera, float partialTicks,
                                                  CallbackInfo ci) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
         var dispatcher = this.levelRenderer.sectionRenderDispatcher();
-        if (SunflowerRenderer.isEnabled() && this.sectionUpdateTracker != null && dispatcher != null) {
-            this.sunflower$scheduler.schedule(this.level, this.sectionUpdateTracker, SectionPos.of(camera.position()),
-                    this.minecraft.options.getEffectiveRenderDistance(), dispatcher.getCompileQueueSize(),
-                    this.levelRenderState);
+        if (renderer == null || !renderer.isEnabled() || this.sectionUpdateTracker == null || dispatcher == null) {
+            return;
         }
+
+        this.sunflower$scheduler.schedule(this.level, this.sectionUpdateTracker, SectionPos.of(camera.position()),
+                this.minecraft.options.getEffectiveRenderDistance(), dispatcher.getCompileQueueSize(),
+                this.levelRenderState);
     }
 }

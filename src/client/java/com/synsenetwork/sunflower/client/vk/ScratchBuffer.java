@@ -11,22 +11,25 @@ public final class ScratchBuffer implements AutoCloseable {
         this.ctx = ctx;
     }
 
-    /** An aligned address with at least {@code size} bytes behind it. */
-    public long address(long size) {
-        long needed = size + this.ctx.scratchAlignment();
-        if (this.buffer == null || this.buffer.size < needed) {
+    /** Returns an aligned device address with at least {@code sizeBytes} behind it. */
+    public long address(long sizeBytes) {
+        long neededBytes = sizeBytes + this.ctx.scratchAlignment();
+        if (this.buffer == null || this.buffer.sizeBytes < neededBytes) {
             this.close();
-            this.buffer = VkBufferAlloc.deviceLocal(this.ctx, "build scratch", needed + needed / 2,
+            this.buffer = VkBufferAlloc.deviceLocal(this.ctx, "build scratch", neededBytes + neededBytes / 2,
                     VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
         }
-        return VkContext.alignUp(this.buffer.address, this.ctx.scratchAlignment());
+
+        return this.ctx.alignScratch(this.buffer.address);
     }
 
     @Override
     public void close() {
-        if (this.buffer != null) {
-            this.buffer.close();
-            this.buffer = null;
+        if (this.buffer == null) {
+            return;
         }
+
+        this.buffer.close();
+        this.buffer = null;
     }
 }

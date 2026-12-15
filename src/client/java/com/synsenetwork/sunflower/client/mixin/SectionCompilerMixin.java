@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class SectionCompilerMixin {
     @ModifyVariable(method = "<init>", at = @At("CTOR_HEAD"), argsOnly = true, ordinal = 0)
     private boolean sunflower$noAmbientOcclusion(boolean ambientOcclusion) {
-        return ambientOcclusion && !SunflowerRenderer.isEnabled();
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return ambientOcclusion && (renderer == null || !renderer.isEnabled());
     }
 }

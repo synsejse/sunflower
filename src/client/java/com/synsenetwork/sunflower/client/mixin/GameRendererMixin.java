@@ -16,12 +16,18 @@ public abstract class GameRendererMixin {
     @Inject(method = "renderLevel", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"))
     private void sunflower$captureProjection(CallbackInfo ci, @Local Matrix4f projection) {
-        SunflowerRenderer.setProjection(projection);
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null) {
+            return;
+        }
+
+        renderer.setProjection(projection);
     }
 
     /** Its many passes would blend layers the traced image already has; without it vanilla needs a single one. */
     @ModifyReturnValue(method = "useImprovedTransparency", at = @At("RETURN"))
     private boolean sunflower$noOrderIndependentTransparency(boolean original) {
-        return original && !SunflowerRenderer.isActive();
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return original && (renderer == null || !renderer.isActive());
     }
 }

@@ -11,6 +11,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SectionRenderDispatcherMixin {
     @Inject(method = "dispose", at = @At("HEAD"))
     private void sunflower$releaseScene(CallbackInfo ci) {
-        SunflowerRenderer.releaseScene();
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null) {
+            return;
+        }
+
+        renderer.releaseScene();
     }
 }

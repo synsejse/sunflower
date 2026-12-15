@@ -22,6 +22,7 @@ public final class DescriptorSets implements AutoCloseable {
     private final long pool;
     private final long[] sets = new long[VkContext.FRAMES_IN_FLIGHT];
     final long layout;
+    private boolean closed;
 
     DescriptorSets(VkContext ctx, int stages, int... types) {
         this.ctx = ctx;
@@ -52,6 +53,7 @@ public final class DescriptorSets implements AutoCloseable {
             for (int i = 0; i < this.sets.length; i++) {
                 layouts.put(i, this.layout);
             }
+
             LongBuffer pSets = stack.mallocLong(this.sets.length);
             ctx.check(VK12.vkAllocateDescriptorSets(ctx.vkDevice(),
                     VkDescriptorSetAllocateInfo.calloc(stack).sType$Default().descriptorPool(this.pool).pSetLayouts(layouts),
@@ -68,17 +70,20 @@ public final class DescriptorSets implements AutoCloseable {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var write = this.write(stack, frame, binding);
             write.pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack)
-                    .buffer(buffer.handle).range(VK12.VK_WHOLE_SIZE));
+                    .buffer(buffer.handle)
+                    .range(VK12.VK_WHOLE_SIZE));
             VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
         }
     }
 
-    /** {@code sampler} is 0 for anything but combined image samplers. */
+    /** {@code sampler} is 0 for storage and sampled images without a combined sampler. */
     public void image(int frame, int binding, long view, long sampler) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var write = this.write(stack, frame, binding);
             write.pImageInfo(VkDescriptorImageInfo.calloc(1, stack)
-                    .imageView(view).sampler(sampler).imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL));
+                    .imageView(view)
+                    .sampler(sampler)
+                    .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL));
             VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
         }
     }
@@ -103,6 +108,11 @@ public final class DescriptorSets implements AutoCloseable {
 
     @Override
     public void close() {
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
         this.ctx.queueForDestroy(() -> {
             VK12.vkDestroyDescriptorPool(this.ctx.vkDevice(), this.pool, null);
             VK12.vkDestroyDescriptorSetLayout(this.ctx.vkDevice(), this.layout, null);

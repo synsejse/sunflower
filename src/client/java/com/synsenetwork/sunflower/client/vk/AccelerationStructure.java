@@ -8,18 +8,19 @@ import org.lwjgl.vulkan.VkAccelerationStructureDeviceAddressInfoKHR;
 
 import java.nio.LongBuffer;
 
-/** A bottom or top level acceleration structure and the buffer it lives in. The caller records its build. */
+/** A bottom or top level acceleration structure and its backing storage. The caller records its build. */
 public final class AccelerationStructure implements AutoCloseable {
     private final VkContext ctx;
     private final VkBufferAlloc storage;
     public final long handle;
-    /** What TLAS instances refer to a BLAS by. */
+    /** Device address referenced by TLAS instances for BLAS lookups. */
     public final long address;
+    private boolean closed;
 
-    /** @param size from {@code vkGetAccelerationStructureBuildSizesKHR} */
-    public AccelerationStructure(VkContext ctx, String label, int type, long size) {
+    /** @param sizeBytes from {@code vkGetAccelerationStructureBuildSizesKHR} */
+    public AccelerationStructure(VkContext ctx, String label, int type, long sizeBytes) {
         this.ctx = ctx;
-        this.storage = VkBufferAlloc.deviceLocal(ctx, label, size,
+        this.storage = VkBufferAlloc.deviceLocal(ctx, label, sizeBytes,
                 KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
                         | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
 
@@ -28,19 +29,26 @@ public final class AccelerationStructure implements AutoCloseable {
             ctx.check(KHRAccelerationStructure.vkCreateAccelerationStructureKHR(ctx.vkDevice(),
                     VkAccelerationStructureCreateInfoKHR.calloc(stack).sType$Default()
                             .buffer(this.storage.handle)
-                            .size(size)
+                            .size(sizeBytes)
                             .type(type), null, pStructure), "Failed to create acceleration structure " + label);
             this.handle = pStructure.get(0);
+
             this.address = KHRAccelerationStructure.vkGetAccelerationStructureDeviceAddressKHR(ctx.vkDevice(),
                     VkAccelerationStructureDeviceAddressInfoKHR.calloc(stack).sType$Default()
                             .accelerationStructure(this.handle));
         }
+
         ctx.label(KHRAccelerationStructure.VK_OBJECT_TYPE_ACCELERATION_STRUCTURE_KHR, this.handle,
                 "Sunflower " + label);
     }
 
     @Override
     public void close() {
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
         this.ctx.queueForDestroy(() ->
                 KHRAccelerationStructure.vkDestroyAccelerationStructureKHR(this.ctx.vkDevice(), this.handle, null));
         this.storage.close();

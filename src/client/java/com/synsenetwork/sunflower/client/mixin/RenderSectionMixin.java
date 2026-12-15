@@ -20,16 +20,22 @@ public abstract class RenderSectionMixin {
 
     @Inject(method = "setSectionMesh", at = @At("RETURN"))
     private void sunflower$meshSet(SectionMesh mesh, CallbackInfoReturnable<SectionMesh> cir) {
-        if (SunflowerRenderer.isEnabled()) {
-            SunflowerRenderer.sections().meshSet(this.this$0,
-                    (SectionRenderDispatcher.RenderSection) (Object) this, mesh, cir.getReturnValue());
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null || !renderer.isEnabled()) {
+            return;
         }
+
+        renderer.sections().meshSet(this.this$0,
+                (SectionRenderDispatcher.RenderSection) (Object) this, mesh, cir.getReturnValue());
     }
 
     @Inject(method = "releaseSectionMesh", at = @At("HEAD"))
     private void sunflower$meshReleased(SectionMesh mesh, CallbackInfo ci) {
-        if (SunflowerRenderer.isEnabled()) {
-            SunflowerRenderer.sections().meshReleased(mesh);
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null || !renderer.isEnabled()) {
+            return;
         }
+
+        renderer.sections().meshReleased(mesh);
     }
 }

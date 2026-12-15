@@ -60,9 +60,9 @@ src/
 
 ### `vk/` — Vulkan 1.2 Layer
 
-- `VkContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), executes transient command buffers with full memory barriers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
+- `VkContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V shader modules (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), executes transient command buffers with memory barriers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
 - `VkBufferAlloc`, `VkImageAlloc`, `AccelerationStructure`, `ScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
-- `ComputePipeline`, `DescriptorSets`, `Shaders` — loads SPIR-V from disk (`-Dsunflower.shaderDir`, enabling `F10` reload) or classpath resources, creates pipelines, and manages `FRAMES_IN_FLIGHT` (`2`) descriptor sets.
+- `ComputePipeline`, `DescriptorSets` — creates compute pipelines and manages `FRAMES_IN_FLIGHT` (`2`) descriptor sets.
 - `DepthWriter` — single fullscreen triangle graphics pass (`depth_writer.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 
 ### `scene/` — Zero-Copy Geometry & Acceleration Structures

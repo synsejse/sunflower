@@ -49,7 +49,7 @@ public final class SunflowerConfig {
         HANDLER.load();
     }
 
-    public static void save() {
+    public void save() {
         HANDLER.save();
     }
 }

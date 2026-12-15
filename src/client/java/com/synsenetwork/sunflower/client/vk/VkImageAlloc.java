@@ -11,7 +11,7 @@ import org.lwjgl.vulkan.VkImageViewCreateInfo;
 
 import java.nio.LongBuffer;
 
-/** A 2D colour image and its view, always in {@code VK_IMAGE_LAYOUT_GENERAL} like vanilla's textures. */
+/** A 2D colour image and its view, kept in {@code VK_IMAGE_LAYOUT_GENERAL} like vanilla's textures. */
 public final class VkImageAlloc implements AutoCloseable {
     private final VkContext ctx;
     private final long allocation;
@@ -38,8 +38,8 @@ public final class VkImageAlloc implements AutoCloseable {
                     .sharingMode(VK12.VK_SHARING_MODE_EXCLUSIVE)
                     .initialLayout(VK12.VK_IMAGE_LAYOUT_UNDEFINED);
             imageInfo.extent().set(width, height, 1);
-            var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
 
+            var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
             LongBuffer pImage = stack.mallocLong(1);
             PointerBuffer pAllocation = stack.mallocPointer(1);
             ctx.check(Vma.vmaCreateImage(ctx.vma(), imageInfo, allocationInfo, pImage, pAllocation, null),
@@ -52,6 +52,7 @@ public final class VkImageAlloc implements AutoCloseable {
                     .viewType(VK12.VK_IMAGE_VIEW_TYPE_2D)
                     .format(format);
             viewInfo.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
+
             LongBuffer pView = stack.mallocLong(1);
             ctx.check(VK12.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView), "Failed to create view of " + label);
             this.view = pView.get(0);
@@ -72,6 +73,7 @@ public final class VkImageAlloc implements AutoCloseable {
                         .dstQueueFamilyIndex(VK12.VK_QUEUE_FAMILY_IGNORED)
                         .image(this.handle);
                 barrier.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
+
                 VK12.vkCmdPipelineBarrier(cb, VK12.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                         VK12.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, null, null, barrier);
             }
@@ -80,12 +82,14 @@ public final class VkImageAlloc implements AutoCloseable {
 
     @Override
     public void close() {
-        if (!this.closed) {
-            this.closed = true;
-            this.ctx.queueForDestroy(() -> {
-                VK12.vkDestroyImageView(this.ctx.vkDevice(), this.view, null);
-                Vma.vmaDestroyImage(this.ctx.vma(), this.handle, this.allocation);
-            });
+        if (this.closed) {
+            return;
         }
+
+        this.closed = true;
+        this.ctx.queueForDestroy(() -> {
+            VK12.vkDestroyImageView(this.ctx.vkDevice(), this.view, null);
+            Vma.vmaDestroyImage(this.ctx.vma(), this.handle, this.allocation);
+        });
     }
 }

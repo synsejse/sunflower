@@ -12,24 +12,24 @@ import org.lwjgl.vulkan.VkBufferCreateInfo;
 import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
 
-/** A buffer with its own allocation. Closing it is safe while the GPU still reads it. */
+/** A buffer with its own VMA allocation. Closing it is safe while submitted frames still read it. */
 public final class VkBufferAlloc implements AutoCloseable {
     private final VkContext ctx;
     private final long allocation;
     private final long mapped;
     public final long handle;
-    public final long size;
-    /** Device address, or 0 without {@code SHADER_DEVICE_ADDRESS} usage. */
+    public final long sizeBytes;
+    /** Unsigned 64-bit device address, or 0 without {@code SHADER_DEVICE_ADDRESS} usage. */
     public final long address;
     private boolean closed;
 
-    private VkBufferAlloc(VkContext ctx, String label, long size, int usage, boolean hostVisible) {
+    private VkBufferAlloc(VkContext ctx, String label, long sizeBytes, int usage, boolean hostVisible) {
         this.ctx = ctx;
-        this.size = size;
+        this.sizeBytes = sizeBytes;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var bufferInfo = VkBufferCreateInfo.calloc(stack).sType$Default()
-                    .size(size)
+                    .size(sizeBytes)
                     .usage(usage)
                     .sharingMode(VK12.VK_SHARING_MODE_EXCLUSIVE);
             var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
@@ -51,27 +51,31 @@ public final class VkBufferAlloc implements AutoCloseable {
         }
 
         ctx.label(VK12.VK_OBJECT_TYPE_BUFFER, this.handle, "Sunflower " + label);
-        this.address = (usage & VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) != 0 ? ctx.bufferAddress(this.handle) : 0;
+        this.address = (usage & VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) != 0
+                ? ctx.bufferAddress(this.handle)
+                : 0;
     }
 
-    public static VkBufferAlloc deviceLocal(VkContext ctx, String label, long size, int usage) {
-        return new VkBufferAlloc(ctx, label, size, usage, false);
+    public static VkBufferAlloc deviceLocal(VkContext ctx, String label, long sizeBytes, int usage) {
+        return new VkBufferAlloc(ctx, label, sizeBytes, usage, false);
     }
 
-    /** Mapped for its whole life and coherent: write through {@link #mapped()}, never read back. */
-    public static VkBufferAlloc hostVisible(VkContext ctx, String label, long size, int usage) {
-        return new VkBufferAlloc(ctx, label, size, usage, true);
+    /** Persistently mapped and coherent: write through {@link #mapped()}, never read back. */
+    public static VkBufferAlloc hostVisible(VkContext ctx, String label, long sizeBytes, int usage) {
+        return new VkBufferAlloc(ctx, label, sizeBytes, usage, true);
     }
 
     public ByteBuffer mapped() {
-        return MemoryUtil.memByteBuffer(this.mapped, Math.toIntExact(this.size));
+        return MemoryUtil.memByteBuffer(this.mapped, Math.toIntExact(this.sizeBytes));
     }
 
     @Override
     public void close() {
-        if (!this.closed) {
-            this.closed = true;
-            this.ctx.queueForDestroy(() -> Vma.vmaDestroyBuffer(this.ctx.vma(), this.handle, this.allocation));
+        if (this.closed) {
+            return;
         }
+
+        this.closed = true;
+        this.ctx.queueForDestroy(() -> Vma.vmaDestroyBuffer(this.ctx.vma(), this.handle, this.allocation));
     }
 }

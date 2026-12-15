@@ -41,4 +41,5 @@ replay_*.log
 
 # local workspace
 .direnv/
+.zed/
 logs/

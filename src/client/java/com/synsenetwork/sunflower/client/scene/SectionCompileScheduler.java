@@ -16,13 +16,13 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 /**
- * Compiles the sections vanilla skips because the camera can't see them: they still cast shadows into view. Goes
- * through the columns around the camera nearest first, a few each frame.
+ * Compiles sections vanilla skips outside the camera frustum so behind-camera geometry still casts shadows into view.
+ * Walks chunk columns around the camera nearest-first under a per-frame budget.
  */
 public final class SectionCompileScheduler {
     private static final int COLUMNS_PER_FRAME = 128;
     private static final int SECTIONS_PER_FRAME = 32;
-    /** Beyond this, more work would only delay the visible sections in vanilla's queue. */
+    /** Beyond this, scheduling more off-screen sections would delay visible chunks in vanilla's queue. */
     private static final int MAX_QUEUED = 128;
 
     private List<ChunkPos> offsets = List.of();
@@ -30,7 +30,7 @@ public final class SectionCompileScheduler {
     private int next;
     private SectionPos center;
 
-    /** Runs after vanilla picked the visible sections, which are no longer dirty then. */
+    /** Runs after vanilla schedules visible sections, which are no longer dirty at this point. */
     public void schedule(ClientLevel level, SectionUpdateTracker tracker, SectionPos camera, int renderDistance,
                          int queued, LevelRenderState output) {
         int maxRadius = SunflowerConfig.get().offscreenChunkRadius;
@@ -49,8 +49,8 @@ public final class SectionCompileScheduler {
         for (int columns = 0; columns < COLUMNS_PER_FRAME && budget > 0; columns++) {
             ChunkPos offset = this.offsets.get(this.next);
             this.next = (this.next + 1) % this.offsets.size();
-            budget -= this.scheduleColumn(level, tracker, camera.x() + offset.x(), camera.z() + offset.z(), regions,
-                    output);
+            budget -= this.scheduleColumn(
+                    level, tracker, camera.x() + offset.x(), camera.z() + offset.z(), regions, output);
         }
     }
 
@@ -69,22 +69,26 @@ public final class SectionCompileScheduler {
                     || chunk.getSection(level.getSectionIndexFromSectionY(y)).hasOnlyAir()) {
                 continue;
             }
+
             output.sectionUpdateRenderStates.add(
                     new SectionUpdateRenderState(node, state.isDirtyFromPlayer(), regions.createRegion(level, node)));
             state.setNotDirty();
             scheduled++;
         }
+
         return scheduled;
     }
 
     private void setRadius(int radius) {
-        if (radius != this.radius) {
-            this.radius = radius;
-            this.next = 0;
-            this.offsets = IntStream.rangeClosed(-radius, radius).boxed()
-                    .flatMap(x -> IntStream.rangeClosed(-radius, radius).mapToObj(z -> new ChunkPos(x, z)))
-                    .sorted(Comparator.comparingInt(offset -> offset.x() * offset.x() + offset.z() * offset.z()))
-                    .toList();
+        if (radius == this.radius) {
+            return;
         }
+
+        this.radius = radius;
+        this.next = 0;
+        this.offsets = IntStream.rangeClosed(-radius, radius).boxed()
+                .flatMap(x -> IntStream.rangeClosed(-radius, radius).mapToObj(z -> new ChunkPos(x, z)))
+                .sorted(Comparator.comparingInt(offset -> offset.x() * offset.x() + offset.z() * offset.z()))
+                .toList();
     }
 }

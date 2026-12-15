@@ -16,6 +16,7 @@ public abstract class RenderSectionRegionMixin {
 
     @ModifyReturnValue(method = "cardinalLighting", at = @At("RETURN"))
     private CardinalLighting sunflower$unshaded(CardinalLighting original) {
-        return SunflowerRenderer.isEnabled() ? SUNFLOWER$UNSHADED : original;
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return renderer != null && renderer.isEnabled() ? SUNFLOWER$UNSHADED : original;
     }
 }

@@ -14,38 +14,55 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-public class SunflowerClient implements ClientModInitializer {
-    private static final KeyMapping.Category KEYS = KeyMapping.Category.register(Sunflower.id("keys"));
-    private static final KeyMapping TOGGLE = KeyMappingHelper.registerKeyMapping(
-            new KeyMapping("key.sunflower.toggle", InputConstants.KEY_F7, KEYS));
-    private static final KeyMapping RELOAD_SHADERS = KeyMappingHelper.registerKeyMapping(
-            new KeyMapping("key.sunflower.reload_shaders", InputConstants.KEY_F10, KEYS));
+public final class SunflowerClient implements ClientModInitializer {
+    private KeyMapping toggleKey;
+    private KeyMapping reloadShadersKey;
 
     @Override
     public void onInitializeClient() {
         SunflowerConfig.load();
 
+        KeyMapping.Category keyCategory = KeyMapping.Category.register(Sunflower.id("keys"));
+        this.toggleKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.sunflower.toggle", InputConstants.KEY_F7, keyCategory));
+        this.reloadShadersKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.sunflower.reload_shaders", InputConstants.KEY_F10, keyCategory));
+
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> SunflowerRenderer.start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SunflowerRenderer.stop());
-        ClientTickEvents.END_CLIENT_TICK.register(SunflowerClient::handleKeys);
-        // Vanilla itself keeps the terrain buffers until the next world. The event may come from a network thread.
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
-                client.execute(SunflowerRenderer::releaseScene));
-        LevelRenderEvents.BEFORE_RENDER_PASS.register(context ->
-                SunflowerRenderer.render(context.gameRenderer().mainRenderTarget(), context.levelState()));
+        ClientTickEvents.END_CLIENT_TICK.register(this::handleKeys);
+
+        // Vanilla keeps terrain buffers alive until the next world; disconnect may fire off the render thread.
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
+            if (renderer != null) {
+                renderer.releaseScene();
+            }
+        }));
+
+        LevelRenderEvents.BEFORE_RENDER_PASS.register(context -> {
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
+            if (renderer != null) {
+                renderer.render(context.gameRenderer().mainRenderTarget(), context.levelState());
+            }
+        });
     }
 
-    private static void handleKeys(Minecraft client) {
-        while (TOGGLE.consumeClick()) {
-            SunflowerRenderer.toggle(client);
-            showMessage(client, SunflowerRenderer.isEnabled() ? "sunflower.enabled" : "sunflower.disabled");
+    private void handleKeys(Minecraft client) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null) {
+            return;
         }
-        while (RELOAD_SHADERS.consumeClick()) {
-            showMessage(client, SunflowerRenderer.reloadShaders() ? "sunflower.reloaded" : "sunflower.reload_failed");
-        }
-    }
 
-    private static void showMessage(Minecraft client, String key) {
-        client.gui.hud.setOverlayMessage(Component.translatable(key), false);
+        while (this.toggleKey.consumeClick()) {
+            renderer.toggle(client);
+            String key = renderer.isEnabled() ? "sunflower.enabled" : "sunflower.disabled";
+            client.gui.hud.setOverlayMessage(Component.translatable(key), false);
+        }
+
+        while (this.reloadShadersKey.consumeClick()) {
+            String key = renderer.reloadShaders() ? "sunflower.reloaded" : "sunflower.reload_failed";
+            client.gui.hud.setOverlayMessage(Component.translatable(key), false);
+        }
     }
 }

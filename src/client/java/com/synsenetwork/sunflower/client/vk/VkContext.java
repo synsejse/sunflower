@@ -8,19 +8,32 @@ import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.mixin.FrontendGpuDeviceAccessor;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkBufferDeviceAddressInfo;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructurePropertiesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
+import org.lwjgl.vulkan.VkShaderModuleCreateInfo;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.LongBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Consumer;
 
 /** Vanilla's Vulkan device, with what Sunflower needs on top of it. Render thread only. */
 public final class VkContext {
     /** Submissions the CPU may be ahead of the GPU; per-frame resources come in this many copies. */
     public static final int FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT;
+
+    /** Set in development so shader reloads pick up newly compiled files from disk before the classpath. */
+    private static final String SHADER_DIR = System.getProperty("sunflower.shaderDir");
+    private static final String SHADER_RESOURCE_ROOT = "/assets/sunflower/shaders/";
 
     private final VulkanDevice device;
     private final int scratchAlignment;
@@ -51,17 +64,18 @@ public final class VkContext {
         return this.device.vma();
     }
 
-    /** What every scratch address of an acceleration structure build must be a multiple of. */
+    /** Required power-of-two byte alignment for every acceleration-structure scratch address. */
     public int scratchAlignment() {
         return this.scratchAlignment;
     }
 
-    /** Rounds up to a power of two. Masks instead of dividing: device addresses may have their top bit set. */
-    public static long alignUp(long value, long alignment) {
-        return value + alignment - 1 & -alignment;
+    /** Rounds an unsigned size or GPU device address up to {@link #scratchAlignment()}. Uses bitmasks because bit 63 can be set. */
+    public long alignScratch(long value) {
+        long alignment = this.scratchAlignment;
+        return (value + alignment - 1) & -alignment;
     }
 
-    /** An unsigned 64-bit address; it may read as negative. */
+    /** An unsigned 64-bit address; it may read as negative in signed Java longs. */
     public long bufferAddress(long vkBuffer) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             return VK12.vkGetBufferDeviceAddress(this.vkDevice(),
@@ -69,24 +83,42 @@ public final class VkContext {
         }
     }
 
+    /** Creates a shader module for {@code src/client/shaders/<name>.slang}; the caller destroys it. */
+    public long createShaderModule(String name) {
+        byte[] spirv = this.readShaderBytes(name + ".spv");
+        ByteBuffer code = MemoryUtil.memAlloc(spirv.length).put(spirv).flip();
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer pModule = stack.mallocLong(1);
+            this.check(VK12.vkCreateShaderModule(this.vkDevice(),
+                    VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(code), null, pModule),
+                    "Failed to create shader module " + name);
+            return pModule.get(0);
+        } finally {
+            MemoryUtil.memFree(code);
+        }
+    }
+
     /** Records commands into the current frame, ordered after everything vanilla recorded so far. */
     public void runTransient(Consumer<VkCommandBuffer> commands) {
         VulkanCommandEncoder encoder = this.device.createCommandEncoder();
         VkCommandBuffer cb = encoder.allocateAndBeginTransientCommandBuffer();
+
         commands.accept(cb);
-        memoryBarrier(cb);
+        this.memoryBarrier(cb);
+
         this.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
         encoder.execute(cb);
     }
 
-    /** Everything before is finished and visible to everything after, as between vanilla's own passes. */
-    public static void memoryBarrier(VkCommandBuffer cb) {
+    /** Orders all prior writes before subsequent reads and writes, matching vanilla's pass barriers. */
+    public void memoryBarrier(VkCommandBuffer cb) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VulkanCommandEncoder.memoryBarrier(cb, stack);
         }
     }
 
-    /** Destroys something once no submitted frame can still be using it. */
+    /** Destroys a Vulkan resource once no submitted frame can still reference it. */
     public void queueForDestroy(Destroyable destroyable) {
         this.device.createCommandEncoder().queueForDestroy(destroyable);
     }
@@ -95,8 +127,28 @@ public final class VkContext {
         VulkanUtils.crashIfFailure(this.device, result, message);
     }
 
-    /** Names a Vulkan object for validation messages and captures. */
+    /** Names a Vulkan object for validation messages and GPU captures. */
     public void label(int objectType, long handle, String label) {
         this.device.instance().debug().setObjectName(this.vkDevice(), objectType, handle, label);
+    }
+
+    private byte[] readShaderBytes(String fileName) {
+        try {
+            if (SHADER_DIR != null) {
+                Path diskShader = Path.of(SHADER_DIR, fileName);
+                if (Files.exists(diskShader)) {
+                    return Files.readAllBytes(diskShader);
+                }
+            }
+
+            try (InputStream in = VkContext.class.getResourceAsStream(SHADER_RESOURCE_ROOT + fileName)) {
+                if (in == null) {
+                    throw new IOException("No compiled shader " + fileName);
+                }
+                return in.readAllBytes();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

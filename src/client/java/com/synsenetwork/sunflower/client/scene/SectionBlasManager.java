@@ -31,10 +31,14 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-/** Keeps a BLAS for every section mesh vanilla has on the GPU, built straight from vanilla's vertex buffers. */
+/** Keeps a BLAS for every section mesh vanilla has on the GPU, built directly from vanilla's vertex buffers. */
 public final class SectionBlasManager implements AutoCloseable {
-    /** A mesh vanilla started to use, or with no geometry, one it released. */
+    /** A mesh vanilla started using, or with {@code geometry == null}, one it released. */
     private record Event(SectionMesh mesh, SectionGeometry geometry) {
+    }
+
+    /** A BLAS whose GPU build command has not yet been recorded. */
+    private record Build(SectionBlas blas, long scratchSizeBytes) {
     }
 
     private final VkContext ctx;
@@ -51,21 +55,26 @@ public final class SectionBlasManager implements AutoCloseable {
         this.scratch = new ScratchBuffer(ctx);
     }
 
-    /** A section starts to use a mesh. Those with geometry come from vanilla's upload, which holds its lock. */
+    /** Records that a section started using a mesh; non-empty meshes arrive under vanilla's upload lock. */
     public void meshSet(SectionRenderDispatcher dispatcher, SectionRenderDispatcher.RenderSection section,
                         SectionMesh mesh, SectionMesh previous) {
-        if (mesh instanceof CompiledSectionMesh compiled && compiled.hasRenderableLayers()) {
-            boolean replacement = previous instanceof CompiledSectionMesh;
-            this.events.add(new Event(mesh,
-                    SectionGeometry.of(this.ctx, dispatcher, mesh, section.getRenderOrigin(), replacement)));
+        if (!(mesh instanceof CompiledSectionMesh compiled) || !compiled.hasRenderableLayers()) {
+            return;
         }
+
+        boolean replacement = previous instanceof CompiledSectionMesh;
+        SectionGeometry geometry = SectionGeometry.of(
+                this.ctx, dispatcher, mesh, section.getRenderOrigin(), replacement);
+        this.events.add(new Event(mesh, geometry));
     }
 
     public void meshReleased(SectionMesh mesh) {
-        // The other kinds are constants shared by all empty sections.
-        if (mesh instanceof CompiledSectionMesh) {
-            this.events.add(new Event(mesh, null));
+        // Non-compiled meshes are singletons shared by all empty sections.
+        if (!(mesh instanceof CompiledSectionMesh)) {
+            return;
         }
+
+        this.events.add(new Event(mesh, null));
     }
 
     Collection<List<SectionBlas>> sections() {
@@ -73,18 +82,22 @@ public final class SectionBlasManager implements AutoCloseable {
     }
 
     /**
-     * Catches up with vanilla's meshes. Vanilla reuses the memory of a released mesh only at the end of a frame, so
-     * vertices of everything that is left stay readable for the frame being recorded.
+     * Catches up with vanilla's meshes. Vanilla only reuses a released mesh's memory after the frame finishes, so
+     * remaining vertices stay readable for every build recorded here.
      */
     public void update(VkCommandBuffer cb, Vec3 camera) {
         Event event;
         while ((event = this.events.poll()) != null) {
             this.waiting.remove(event.mesh);
-            closeAll(this.built.remove(event.mesh));
+            List<SectionBlas> previous = this.built.remove(event.mesh);
+            if (previous != null) {
+                previous.forEach(blas -> blas.structure().close());
+            }
             if (event.geometry != null) {
                 this.waiting.put(event.mesh, event.geometry);
             }
         }
+
         if (this.waiting.isEmpty()) {
             return;
         }
@@ -92,25 +105,25 @@ public final class SectionBlasManager implements AutoCloseable {
         List<Map.Entry<SectionMesh, SectionGeometry>> order = new ArrayList<>(this.waiting.entrySet());
         order.sort(Comparator.comparing((Map.Entry<SectionMesh, SectionGeometry> e) -> !e.getValue().replacement())
                 .thenComparingDouble(e -> e.getValue().origin().distToCenterSqr(camera)));
+
         List<Build> builds = new ArrayList<>();
         int maxNewSections = Math.max(1, SunflowerConfig.get().blasBuildsPerFrame);
         int newSections = 0;
+
         for (var entry : order) {
             SectionGeometry geometry = entry.getValue();
             if (!geometry.replacement() && ++newSections > maxNewSections) {
                 break;
             }
+
             List<SectionBlas> section = new ArrayList<>(2);
             this.prepare(geometry.origin(), geometry.opaque(), false, section, builds);
             this.prepare(geometry.origin(), geometry.translucent(), true, section, builds);
             this.built.put(entry.getKey(), section);
             this.waiting.remove(entry.getKey());
         }
-        this.record(cb, builds);
-    }
 
-    /** A BLAS whose build is still to be recorded. */
-    private record Build(SectionBlas blas, long scratchSize) {
+        this.record(cb, builds);
     }
 
     private void prepare(BlockPos origin, List<SectionGeometry.Layer> layers, boolean translucent,
@@ -118,15 +131,18 @@ public final class SectionBlasManager implements AutoCloseable {
         if (layers.isEmpty()) {
             return;
         }
+
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var geometries = VkAccelerationStructureGeometryKHR.calloc(layers.size(), stack);
             IntBuffer triangles = stack.mallocInt(layers.size());
             for (int i = 0; i < layers.size(); i++) {
-                this.describe(geometries.get(i), layers.get(i));
+                this.describeGeometry(geometries.get(i), layers.get(i));
                 triangles.put(i, layers.get(i).triangleCount());
             }
+
             var info = VkAccelerationStructureBuildGeometryInfoKHR.calloc(stack);
-            describe(info, geometries);
+            this.describeBuild(info, geometries);
+
             var sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack).sType$Default();
             KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.ctx.vkDevice(),
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info, triangles, sizes);
@@ -136,19 +152,21 @@ public final class SectionBlasManager implements AutoCloseable {
                     sizes.accelerationStructureSize());
             SectionBlas blas = new SectionBlas(structure, origin, layers, translucent);
             section.add(blas);
-            builds.add(new Build(blas, VkContext.alignUp(sizes.buildScratchSize(), this.ctx.scratchAlignment())));
+            builds.add(new Build(blas, this.ctx.alignScratch(sizes.buildScratchSize())));
         }
     }
 
-    /** Records all builds as one command, which lets the driver run them in parallel. */
+    /** Records all builds in one Vulkan call so the driver can schedule them in parallel. */
     private void record(VkCommandBuffer cb, List<Build> builds) {
         if (builds.isEmpty()) {
             return;
         }
-        long scratchAddress = this.scratch.address(builds.stream().mapToLong(Build::scratchSize).sum());
+
+        long totalScratchBytes = builds.stream().mapToLong(Build::scratchSizeBytes).sum();
+        long scratchAddress = this.scratch.address(totalScratchBytes);
         int geometryCount = builds.stream().mapToInt(build -> build.blas.layers().size()).sum();
 
-        // Too much for LWJGL's thread stack.
+        // Too large for LWJGL's thread stack.
         PointerBuffer pRanges = MemoryUtil.memAllocPointer(builds.size());
         try (var infos = VkAccelerationStructureBuildGeometryInfoKHR.calloc(builds.size());
              var geometries = VkAccelerationStructureGeometryKHR.calloc(geometryCount);
@@ -158,24 +176,26 @@ public final class SectionBlasManager implements AutoCloseable {
                 SectionBlas blas = builds.get(i).blas;
                 int first = next;
                 for (SectionGeometry.Layer layer : blas.layers()) {
-                    this.describe(geometries.get(next), layer);
+                    this.describeGeometry(geometries.get(next), layer);
                     ranges.get(next).primitiveCount(layer.triangleCount());
                     next++;
                 }
-                describe(infos.get(i), geometries.slice(first, blas.layers().size()));
+
+                this.describeBuild(infos.get(i), geometries.slice(first, blas.layers().size()));
                 infos.get(i).dstAccelerationStructure(blas.structure().handle);
                 infos.get(i).scratchData().deviceAddress(scratchAddress);
                 pRanges.put(i, ranges.address(first));
-                scratchAddress += builds.get(i).scratchSize;
+                scratchAddress += builds.get(i).scratchSizeBytes;
             }
+
             KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(cb, infos, pRanges);
         } finally {
             MemoryUtil.memFree(pRanges);
         }
     }
 
-    private static void describe(VkAccelerationStructureBuildGeometryInfoKHR info,
-                                 VkAccelerationStructureGeometryKHR.Buffer geometries) {
+    private void describeBuild(VkAccelerationStructureBuildGeometryInfoKHR info,
+                               VkAccelerationStructureGeometryKHR.Buffer geometries) {
         info.sType$Default()
                 .type(KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR)
                 .flags(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR)
@@ -184,31 +204,28 @@ public final class SectionBlasManager implements AutoCloseable {
                 .pGeometries(geometries);
     }
 
-    private void describe(VkAccelerationStructureGeometryKHR geometry, SectionGeometry.Layer layer) {
+    private void describeGeometry(VkAccelerationStructureGeometryKHR geometry, SectionGeometry.Layer layer) {
         geometry.sType$Default()
                 .geometryType(KHRAccelerationStructure.VK_GEOMETRY_TYPE_TRIANGLES_KHR)
                 .flags(layer.layer() == ChunkSectionLayer.SOLID
                         ? KHRAccelerationStructure.VK_GEOMETRY_OPAQUE_BIT_KHR : 0);
+
         var triangles = geometry.geometry().triangles().sType$Default()
                 .vertexFormat(VK12.VK_FORMAT_R32G32B32_SFLOAT)
-                .vertexStride(SectionGeometry.VERTEX_SIZE)
+                .vertexStride(SectionGeometry.VERTEX_BYTES)
                 .maxVertex(layer.vertexCount() - 1)
                 .indexType(VK12.VK_INDEX_TYPE_UINT32);
         triangles.vertexData().deviceAddress(layer.vertexAddress());
         triangles.indexData().deviceAddress(this.indices.address(layer.quadCount()));
     }
 
-    private static void closeAll(List<SectionBlas> section) {
-        if (section != null) {
-            section.forEach(blas -> blas.structure().close());
-        }
-    }
-
-    /** Forgets every section, for when vanilla frees the terrain buffers as a whole. */
+    /** Drops every tracked section when vanilla frees its terrain buffers as a whole. */
     public void clear() {
         this.events.clear();
         this.waiting.clear();
-        this.built.values().forEach(SectionBlasManager::closeAll);
+        for (List<SectionBlas> section : this.built.values()) {
+            section.forEach(blas -> blas.structure().close());
+        }
         this.built.clear();
     }
 
