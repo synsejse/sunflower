@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "sunflower",
+	"version": "${version}",
+	"name": "Sunflower",
+	"description": "A Rust and Vulkan world renderer for Minecraft supporting raster, hardware ray tracing, and path tracing.",
+	"authors": [
+		"synse"
+	],
+	"license": "CC0-1.0",
+	"icon": "assets/sunflower/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.synsenetwork.sunflower.Sunflower"
+		],
+		"client": [
+			"com.synsenetwork.sunflower.client.SunflowerClient"
+		]
+	},
+	"mixins": [
+		"sunflower.mixins.json",
+		{
+			"config": "sunflower.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
