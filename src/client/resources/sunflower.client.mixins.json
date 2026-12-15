@@ -4,7 +4,14 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"FrontendGpuDeviceAccessor",
+		"GameRendererMixin",
+		"LevelExtractorMixin",
+		"LevelRendererMixin",
 		"PreferredGraphicsApiMixin",
+		"RenderSectionMixin",
+		"RenderSectionRegionMixin",
+		"SectionCompilerMixin",
+		"SectionRenderDispatcherMixin",
 		"VulkanBackendMixin",
 		"VulkanConstMixin",
 		"VulkanFeatureSetsMixin"
