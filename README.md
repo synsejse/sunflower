@@ -1,6 +1,6 @@
 # <img src="src/main/resources/assets/sunflower/icon.png" width="32" height="32" alt="" align="absmiddle"> Sunflower
 
-A Rust and Vulkan world renderer for Minecraft 26.3 (Fabric) supporting raster, hardware ray tracing, and path tracing.
+A Vulkan world renderer for Minecraft 26.3 (Fabric) written in Java, supporting raster, hardware ray tracing, and path tracing.
 
 ## Setup
 

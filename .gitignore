@@ -41,8 +41,4 @@ replay_*.log
 
 # local workspace
 .direnv/
-.kotlin/
 logs/
-mc-sources/
-natives/
-renderer/target/

@@ -3,7 +3,7 @@
 	"id": "sunflower",
 	"version": "${version}",
 	"name": "Sunflower",
-	"description": "A Rust and Vulkan world renderer for Minecraft supporting raster, hardware ray tracing, and path tracing.",
+	"description": "A Vulkan world renderer for Minecraft supporting raster, hardware ray tracing, and path tracing.",
 	"authors": [
 		"synse"
 	],

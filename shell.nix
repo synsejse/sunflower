@@ -32,16 +32,12 @@ pkgs.mkShell {
 
   packages = with pkgs; [
     jdk
-    cargo
-    rustc
-    rustfmt
-    clippy
-    shader-slang                # slangc (compileShaders, shader-digest.sh)
+    shader-slang                # slangc
     spirv-tools                 # spirv-val, spirv-opt, spirv-dis
     vulkan-tools                # vulkaninfo, vkcube
     vulkan-validation-layers    # VK_LAYER_KHRONOS_validation
-    gamescope                   # headless compositor for scripts/headless.sh (and `gamescope --mangoapp`)
-    mangohud                    # Vulkan HUD overlay & mangoapp (opt-in via -Prt.mangoHud; use --mangoapp with FG)
+    gamescope                   # headless compositor
+    mangohud                    # Vulkan HUD overlay
   ] ++ runtimeLibs;
 
   JAVA_HOME = jdk.home;
