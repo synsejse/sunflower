@@ -49,7 +49,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures, this.materials);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
     private final LightGrid lights = new LightGrid(this.ctx);
-    private final NoiseTexture noise = new NoiseTexture(this.ctx);
+    private final NoiseTexture noise = new NoiseTexture(this.ctx, NoiseTexture.NOISE);
+    private final NoiseTexture waves = new NoiseTexture(this.ctx, NoiseTexture.WAVES);
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
@@ -58,7 +59,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     // --- End of Milestone #9 ---
     private final SceneBindings sceneBindings = new SceneBindings(
-            this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise, this.effects);
+            this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise, this.waves, this.effects);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
@@ -270,7 +271,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.memoryBarrier(cb);
             this.ctx.profiler.mark(cb, "acceleration structures");
 
-            this.sceneBindings.write(this.frame);
+            this.sceneBindings.write(this.frame, this.targets);
             this.recordLight(cb, view);
             this.passes.composite().record(cb, this.frame, this.targets, this.weather);
 
@@ -301,8 +302,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         screen.get(Shader.GBUFFER).record(cb, this.frame, this.targets);
         this.ctx.computeBarrier(cb);
 
-        // The two don't depend on each other, so the GPU may overlap them.
+        // These don't depend on each other, so the GPU may overlap them.
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
+        screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
             this.ctx.computeBarrier(cb);
@@ -353,6 +355,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.uniforms.close();
         this.textures.close();
         this.noise.close();
+        this.waves.close();
         this.ctx.profiler.close();
     }
 }

@@ -13,6 +13,7 @@ import noise;
 import noise_texture;
 import terrain;
 import tracing;
+import water_glass;
 
 [[vk::binding(0, 1)]] Texture2D<float> viewZImage;
 [[vk::binding(1, 1)]] Texture2D<float4> translucentAddImage;
@@ -124,9 +125,7 @@ float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, View view, float distance
     if (translucent.distance < MAX_DISTANCE)
     {
         Surface surface = translucent.surface(frame.lightDirection);
-        // Of all translucent blocks, only water has a tint.
-        bool isWater = any(surface.tint.rgb < 0.99);
-        float3 tint = isWater
+        float3 tint = isWater(surface.material)
             ? waterTint(surface.position, surface.tint.rgb)
             : normalize(sampleSurface(translucent, surface, 0).rgb + 1e-4) * 0.5;
         return squared(tint * TINT_GAIN) * tintShare;

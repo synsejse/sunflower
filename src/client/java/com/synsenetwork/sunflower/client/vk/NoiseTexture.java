@@ -13,10 +13,14 @@ import java.nio.LongBuffer;
 
 /**
  * The repeating noise that Complementary Shaders' sky, smoke, storm and beams are made of, for {@code noise_texture.slang}:
- * white noise in red, soft clouds in green and blue noise in blue.
+ * white noise in red, soft clouds in green and blue noise in blue. And the waves of its water, for
+ * {@code water_glass.slang}: their slopes in red and green and their height in alpha.
  */
 public final class NoiseTexture implements AutoCloseable {
-    private static final String RESOURCE = "/assets/sunflower/textures/noise.png";
+    public static final String NOISE = "noise.png";
+    public static final String WAVES = "cloud-water.png";
+
+    private static final String DIRECTORY = "/assets/sunflower/textures/";
     private static final int TEXEL_BYTES = 4;
 
     private final VkContext ctx;
@@ -24,10 +28,11 @@ public final class NoiseTexture implements AutoCloseable {
     private final long sampler;
     private boolean closed;
 
-    public NoiseTexture(VkContext ctx) {
+    /** @param file {@link #NOISE} or {@link #WAVES} */
+    public NoiseTexture(VkContext ctx, String file) {
         this.ctx = ctx;
-        try (NativeImage pixels = this.read()) {
-            this.image = new VkImageAlloc(ctx, "noise texture", VK12.VK_FORMAT_R8G8B8A8_UNORM,
+        try (NativeImage pixels = this.read(DIRECTORY + file)) {
+            this.image = new VkImageAlloc(ctx, file, VK12.VK_FORMAT_R8G8B8A8_UNORM,
                     pixels.getWidth(), pixels.getHeight(),
                     VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
             this.upload(pixels);
@@ -43,10 +48,10 @@ public final class NoiseTexture implements AutoCloseable {
         }
     }
 
-    private NativeImage read() {
-        try (var in = NoiseTexture.class.getResourceAsStream(RESOURCE)) {
+    private NativeImage read(String resource) {
+        try (var in = NoiseTexture.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new FileNotFoundException(RESOURCE);
+                throw new FileNotFoundException(resource);
             }
             return NativeImage.read(in);
         } catch (IOException e) {

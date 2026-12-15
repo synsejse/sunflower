@@ -18,10 +18,13 @@ final class ScreenPass implements AutoCloseable {
         /** Traces the camera rays. */
         GBUFFER("gbuffer", List.of(), List.of(
                 Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
-                Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.DEPTH, Target.EMISSION, Target.MATERIAL),
-                false),
+                Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL), false),
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("sun_shadow", FrameTargets.SURFACE, List.of(Target.SUN_SHADOW), false),
+        // --- Milestone #3 ---
+        /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
+        TRANSLUCENCY("translucency", FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
+                false),
         /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
         RESTIR_DI_TEMPORAL("restir_di_temporal", FrameTargets.SURFACE, List.of(), true),
         /** Picks again among the neighbours' picks, and lights the surface with the result. */

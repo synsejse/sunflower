@@ -162,6 +162,20 @@ public final class SunflowerConfig {
     public boolean entityDynamicLights = true;
     // --- End of Milestone #9 ---
 
+    // --- Milestone #3 ---
+    @SerialEntry(comment = "Let waves move over water, which bend what is reflected and what is seen through it.")
+    public boolean waterWaves = true;
+
+    @SerialEntry(comment = "Let waves bundle the light of sun and moon on what is under water.")
+    public boolean waterCaustics = true;
+
+    @SerialEntry(comment = "Show foam where water meets the shore.")
+    public boolean waterFoam = true;
+
+    @SerialEntry(comment = "Let clear glass shine, and leave out the frames between blocks of the same glass.")
+    public boolean fancyGlass = true;
+    // --- End of Milestone #3 ---
+
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;
 

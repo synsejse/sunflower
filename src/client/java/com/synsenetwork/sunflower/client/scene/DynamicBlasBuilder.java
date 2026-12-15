@@ -251,8 +251,12 @@ final class DynamicBlasBuilder implements AutoCloseable {
                                   long vertexAddress) {
         description.sType$Default()
                 .geometryType(KHRAccelerationStructure.VK_GEOMETRY_TYPE_TRIANGLES_KHR)
-                .flags(geometry.bucket().layer() == ChunkSectionLayer.SOLID
-                        ? KHRAccelerationStructure.VK_GEOMETRY_OPAQUE_BIT_KHR : 0);
+                .flags(switch (geometry.bucket().layer()) {
+                    case SOLID -> KHRAccelerationStructure.VK_GEOMETRY_OPAQUE_BIT_KHR;
+                    // Rays add up the layers that they pass, so none of them may count twice.
+                    case TRANSLUCENT -> KHRAccelerationStructure.VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR;
+                    case CUTOUT -> 0;
+                });
 
         var triangles = description.geometry().triangles().sType$Default()
                 .vertexFormat(VK12.VK_FORMAT_R32G32B32_SFLOAT)

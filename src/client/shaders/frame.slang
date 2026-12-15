@@ -135,6 +135,11 @@ public struct Frame
     // --- Milestone #4 ---
     // MATERIALS_* of all that are on, see hasMaterials.
     uint materials;
+    // --- Milestone #3 ---
+    public uint waterWaves;
+    public uint waterCaustics;
+    public uint waterFoam;
+    public uint fancyGlass;
 
     public bool hasMaterials(uint feature)
     {
@@ -209,7 +214,13 @@ public float2 pixelUv(uint2 pixel)
 // Direction of the camera ray through the middle of a pixel. It starts at frame.eye.
 public float3 cameraRay(uint2 pixel)
 {
-    float4 farPoint = mul(frame.clipToWorld, float4(pixelUv(pixel) * 2 - 1, 0, 1));
+    float2 uv = pixelUv(pixel);
+    // --- Milestone #3 ---
+    // Under water, everything sways a little.
+    if (frame.cameraMedium == MEDIUM_WATER && frame.waterWaves != 0)
+        uv += 0.0007 * sin((uv.x + uv.y) * 25 + frame.seconds * 3);
+
+    float4 farPoint = mul(frame.clipToWorld, float4(uv * 2 - 1, 0, 1));
     return normalize(farPoint.xyz - frame.eye * farPoint.w);
 }
 

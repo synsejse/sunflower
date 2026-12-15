@@ -37,4 +37,4 @@ public struct SceneEffects
     public EntityLight entityLights[ENTITY_LIGHT_SLOTS];
 };
 
-[[vk::binding(6, 0)]] public ConstantBuffer<SceneEffects> sceneEffects;
+[[vk::binding(8, 0)]] public ConstantBuffer<SceneEffects> sceneEffects;

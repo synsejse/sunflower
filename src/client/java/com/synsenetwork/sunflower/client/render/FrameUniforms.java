@@ -42,7 +42,8 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_CLOUDS = 584; // Milestone #6 (24 bytes: 584..607)
     private static final int OFFSET_NIGHT_SKY = 608; // Milestone #8 (20 bytes: 608..627)
     private static final int OFFSET_MATERIALS = 628; // Milestone #4 (4 bytes: 628..631)
-    private static final int SIZE_BYTES = 640;
+    private static final int OFFSET_WATER_GLASS = 632; // Milestone #3 (16 bytes: 632..647)
+    private static final int SIZE_BYTES = 656;
 
     // --- Milestone #4 ---
     // Frame.materials, mirrored in frame.slang.
@@ -172,6 +173,13 @@ final class FrameUniforms implements AutoCloseable {
                 .putInt(OFFSET_NIGHT_SKY + 12, config.nightNebulae ? 1 : 0)
                 .putInt(OFFSET_NIGHT_SKY + 16, config.aurora ? 1 : 0);
         // --- End of milestone #8 ---
+
+        // --- Milestone #3 ---
+        out.putInt(OFFSET_WATER_GLASS, config.waterWaves ? 1 : 0)
+                .putInt(OFFSET_WATER_GLASS + 4, config.waterCaustics ? 1 : 0)
+                .putInt(OFFSET_WATER_GLASS + 8, config.waterFoam ? 1 : 0)
+                .putInt(OFFSET_WATER_GLASS + 12, config.fancyGlass ? 1 : 0);
+        // --- End of milestone #3 ---
 
         boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
         return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog);
