@@ -41,15 +41,7 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Maximum new terrain section BLAS builds per frame (8 to 256).")
     public int blasBuildsPerFrame = 64;
 
-    public static SunflowerConfig get() {
-        return HANDLER.instance();
-    }
-
-    public static void load() {
-        HANDLER.load();
-    }
-
-    public void save() {
-        HANDLER.save();
-    }
+    @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
+            + "NORMALS, VIEW_Z, MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW).")
+    public DebugView debugView = DebugView.NONE;
 }

@@ -1,0 +1,104 @@
+// Traces the camera ray and writes what it hits into the G-buffer. FrameTargets describes each image.
+import color;
+import frame;
+import lighting;
+import terrain;
+import tracing;
+
+[[vk::binding(4)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> albedoOutput;
+[[vk::binding(5)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> normalRoughnessOutput;
+[[vk::binding(6)]] [[vk::image_format("r32f")]] RWTexture2D<float> viewZOutput;
+[[vk::binding(7)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> motionVectorOutput;
+[[vk::binding(8)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> surfaceMetaOutput;
+[[vk::binding(9)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
+[[vk::binding(10)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> translucentMulOutput;
+[[vk::binding(11)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
+
+// No material says otherwise yet.
+static const float DEFAULT_ROUGHNESS = 1;
+// A previous UV outside of the image, for what was behind the camera: projecting it would mirror it into view.
+static const float2 OFFSCREEN_UV = -1;
+
+float2 screenMotion(float4 prevClip, uint2 pixel)
+{
+    float2 prevUv = prevClip.w > 1e-6 ? prevClip.xy / prevClip.w * 0.5 + 0.5 : OFFSCREEN_UV;
+    return prevUv - pixelUv(pixel);
+}
+
+void writeSurface(uint2 pixel, SceneHit hit, float3 direction)
+{
+    Surface surface = hit.surface(direction);
+    float3 albedo = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).rgb;
+    albedoOutput[pixel] = float4(albedo, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
+    normalRoughnessOutput[pixel] = float4(surface.normal, DEFAULT_ROUGHNESS);
+    surfaceMetaOutput[pixel] = float4(packNormal(surface.geometricNormal), surface.skyLight, surface.blockLight);
+
+    float viewZ = viewDepth(surface.position);
+    float4 clip = mul(frame.worldToClip, float4(surface.position, 1));
+    viewZOutput[pixel] = viewZ;
+    depthOutput[pixel] = clip.z / clip.w;
+
+    float3 prevPosition = loadPrevPosition(
+        geometryRecords[hit.record], hit.triangle, hit.barycentrics, surface.position, frame.cameraDelta);
+    float2 motion = screenMotion(mul(frame.prevWorldToClip, float4(prevPosition, 1)), pixel);
+    motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ, hit.hasFlag(FLAG_DYNAMIC) ? 1 : 0);
+}
+
+void writeSky(uint2 pixel, float3 direction)
+{
+    albedoOutput[pixel] = float4(0, 0, 0, KIND_SKY);
+    normalRoughnessOutput[pixel] = 0;
+    surfaceMetaOutput[pixel] = 0;
+    viewZOutput[pixel] = SKY_VIEW_Z;
+    depthOutput[pixel] = 0;
+
+    // Infinitely far away, so that only turning the camera moves it.
+    float2 motion = screenMotion(mul(frame.prevWorldToClip, float4(direction, 0)), pixel);
+    motionVectorOutput[pixel] = float4(motion, 0, 0);
+}
+
+// The composite pass computes `color * translucentMul + translucentAdd`.
+void writeTranslucent(uint2 pixel, SceneHit hit, float3 direction)
+{
+    Surface surface = hit.surface(direction);
+    float4 texel = sampleSurface(hit, surface, hit.distance * frame.pixelSpread);
+    float3 albedo = srgbToLinear(texel.rgb);
+    // No shadow ray of its own: in the sun wherever the sky reaches.
+    float3 lit = hit.hasFlag(FLAG_UNLIT)
+        ? albedo
+        : albedo * illumination(surface.normal, surface.skyLight, surface.blockLight, surface.skyLight);
+    // What shines through takes on the surface's hue, not its darkness.
+    float3 hue = albedo / max(max3(albedo.r, albedo.g, albedo.b), 1e-4);
+    float3 transmission = hit.hasFlag(FLAG_ADDITIVE) ? 1 : lerp(1, hue, texel.a) * (1 - texel.a);
+
+    translucentAddOutput[pixel] = float4(lit * texel.a, texel.a);
+    translucentMulOutput[pixel] = float4(transmission, 1);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void main(uint2 pixel : SV_DispatchThreadID)
+{
+    if (any(pixel >= frame.size))
+        return;
+
+    float3 direction = cameraRay(pixel);
+    RayQuery<RAY_FLAG_NONE> query;
+    SceneHit hit, translucentHit;
+    trace(query, frame.eye, direction, RAY_FLAG_NONE, MASK_OPAQUE | MASK_TRANSLUCENT, frame.pixelSpread,
+        hit, translucentHit);
+
+    if (hit.distance < MAX_DISTANCE)
+        writeSurface(pixel, hit, direction);
+    else
+        writeSky(pixel, direction);
+
+    if (translucentHit.distance < hit.distance)
+    {
+        writeTranslucent(pixel, translucentHit, direction);
+        return;
+    }
+
+    translucentAddOutput[pixel] = 0;
+    translucentMulOutput[pixel] = 1;
+}

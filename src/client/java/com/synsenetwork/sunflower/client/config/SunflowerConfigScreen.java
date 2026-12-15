@@ -8,6 +8,7 @@ import dev.isxander.yacl3.api.OptionGroup;
 import dev.isxander.yacl3.api.StateManager;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
+import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.FloatSliderControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
 import net.minecraft.client.Minecraft;
@@ -39,9 +40,10 @@ public final class SunflowerConfigScreen {
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
                             .group(screen.sceneGroup())
+                            .group(screen.debugGroup())
                             .build())
                     .save(() -> {
-                        config.save();
+                        SunflowerConfig.HANDLER.save();
                         SunflowerRenderer renderer = SunflowerRenderer.instance();
                         if (renderer != null) {
                             renderer.applyConfig(Minecraft.getInstance());
@@ -149,6 +151,21 @@ public final class SunflowerConfigScreen {
                         .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                                 .range(8, 256)
                                 .step(BLAS_BUILD_STEP))
+                        .build())
+                .build();
+    }
+
+    private OptionGroup debugGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.debug"))
+                .option(Option.<DebugView>createBuilder()
+                        .name(Component.translatable("sunflower.config.debug_view"))
+                        .description(view -> OptionDescription.of(
+                                Component.translatable("sunflower.config.debug_view.desc"), view.description()))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.debugView, () -> this.config.debugView,
+                                value -> this.config.debugView = value))
+                        .controller(opt -> EnumControllerBuilder.create(opt).enumClass(DebugView.class))
                         .build())
                 .build();
     }

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -45,6 +46,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             this.screenshot(context, "second_world");
             this.yard(context, world);
             this.dynamicYard(context, world);
+            this.motion(context, world);
         }
     }
 
@@ -65,10 +67,10 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.goTo(context, world, MORNING, "1.5 -60 0.5 0 12", 40);
         this.screenshot(context, "yard_morning");
 
-        context.runOnClient(client -> SunflowerConfig.get().sunShadows = false);
+        context.runOnClient(client -> SunflowerConfig.HANDLER.instance().sunShadows = false);
         context.waitTicks(5);
         this.screenshot(context, "yard_no_shadows");
-        context.runOnClient(client -> SunflowerConfig.get().sunShadows = true);
+        context.runOnClient(client -> SunflowerConfig.HANDLER.instance().sunShadows = true);
         context.waitTicks(5);
 
         context.runOnClient(client -> client.gui.setScreen(new VideoSettingsScreen(null, client, client.options)));
@@ -78,6 +80,10 @@ public class SunflowerGameTest implements FabricClientGameTest {
         context.runOnClient(client -> client.gui.setScreen(SunflowerConfigScreen.create(null)));
         context.waitTicks(5);
         this.screenshot(context, "sunflower_settings");
+        context.getInput().setCursorPos(300, 400);
+        context.getInput().scroll(-50);
+        context.waitTicks(20);
+        this.screenshot(context, "sunflower_settings_debug");
 
         context.runOnClient(client -> client.gui.setScreen(null));
         context.waitTicks(5);
@@ -148,6 +154,57 @@ public class SunflowerGameTest implements FabricClientGameTest {
         context.waitTicks(25);
         this.screenshot(context, "block_cracks");
         context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+    }
+
+    /** The debug views, most of them while the camera and a cow walk, the view turns and a diamond spins. */
+    private void motion(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode creative @a");
+        server.runCommand("tp @a 100.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("place feature minecraft:oak 104 -60 10");
+        server.runCommand("setblock 98 -60 5 chest[facing=north]");
+        server.runCommand("setblock 103 -60 5 bricks");
+        server.runCommand("setblock 97 -60 8 red_stained_glass");
+        server.runCommand("setblock 102 -60 4 poppy");
+        server.runCommand("summon cow 99.5 -60 6.5 {NoAI:1b,Tags:[\"walker\"],Rotation:[-90f,0f]}");
+        server.runCommand("summon villager 102.5 -60 7.5 {NoAI:1b,Rotation:[180f,0f]}");
+        server.runCommand("summon item 100.9 -60 3 {Item:{id:\"minecraft:diamond\"},Motion:[0d,0d,0d],"
+                + "PickupDelay:32767s}");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        this.motionShot(context, world, DebugView.NONE, "motion_color");
+        this.motionShot(context, world, DebugView.ALBEDO, "debug_albedo");
+        this.motionShot(context, world, DebugView.NORMALS, "debug_normals");
+        this.motionShot(context, world, DebugView.VIEW_Z, "debug_viewz");
+        this.motionShot(context, world, DebugView.SUN_SHADOW, "debug_sun_shadow");
+        this.motionShot(context, world, DebugView.MOTION_VECTORS, "debug_mv");
+        this.motionShot(context, world, DebugView.MOTION_REPROJECTION, "debug_reprojection");
+
+        context.runOnClient(client -> {
+            SunflowerConfig.HANDLER.instance().debugView = DebugView.NONE;
+            client.gui.hud.toggle();
+        });
+        context.waitTicks(5);
+    }
+
+    /** Takes a screenshot whose previous frame is most of a tick of movement and a turn of the head away. */
+    private void motionShot(ClientGameTestContext context, TestSingleplayerContext world, DebugView view,
+                            String name) {
+        world.getServer().runCommand("tp @e[tag=walker] 99.5 -60 6.5 -90 0");
+        this.goTo(context, world, MORNING, "101.3 -60 0.5 0 15", 20);
+        context.runOnClient(client -> SunflowerConfig.HANDLER.instance().debugView = view);
+
+        context.getInput().holdKey(options -> options.keyRight);
+        for (int tick = 0; tick < 8; tick++) {
+            world.getServer().runCommand("execute as @e[tag=walker] at @s run tp @s ~0.1 ~ ~");
+            context.waitTick();
+        }
+
+        // The last frame came late in its tick; at 0 delta ticks this one goes back to the tick's beginning.
+        context.runOnClient(client -> client.player.turn(8, 4));
+        context.takeScreenshot(TestScreenshotOptions.of(name).withDestinationDir(SCREENSHOTS).withDeltaTicks(0));
+        context.getInput().releaseKey(options -> options.keyRight);
     }
 
     private void landscape(ClientGameTestContext context, TestSingleplayerContext world) {

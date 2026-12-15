@@ -30,7 +30,9 @@ public final class RayTracingFeatures {
             ),
             Stream.of(
                     features(VulkanFeatureSets.VK10_FEATURES_STRUCT,
-                            "shaderStorageImageReadWithoutFormat", "shaderStorageImageWriteWithoutFormat"),
+                            "shaderStorageImageReadWithoutFormat", "shaderStorageImageWriteWithoutFormat",
+                            // R8_UNORM, the sun shadow image.
+                            "shaderStorageImageExtendedFormats"),
                     features(VulkanFeatureSets.VK12_FEATURES_STRUCT,
                             "bufferDeviceAddress", "scalarBlockLayout", "descriptorIndexing", "runtimeDescriptorArray",
                             "shaderSampledImageArrayNonUniformIndexing", "descriptorBindingPartiallyBound",

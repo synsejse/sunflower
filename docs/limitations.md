@@ -14,7 +14,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 ## Lighting & Shading
 
 - **Raw direct sun only**: One hard sun shadow ray per pixel with no soft sun disc, no indirect diffuse GI, no ray-traced ambient occlusion, no reflections, and no refraction/water absorption.
-- **No denoising or accumulation**: Not yet implemented (planned with NVIDIA NRD).
+- **No denoising or accumulation**: Not yet implemented (planned with NVIDIA NRD). Its shadow denoiser, SIGMA, takes a penumbra size computed from the distance to the occluder. `SUN_SHADOW` only holds visibility, and its ray stops at the first occluder it finds rather than the nearest.
 - **Dark back-lit foliage**: Grass, flowers, and cross-model plants shade purely from their geometric face normal, so faces turned away from the sun appear dark (no two-sided / subsurface transmittance yet).
 - **Translucent shadows**: Translucent blocks do not cast shadows (no tinted stained-glass shadows) and use vanilla sky light instead of tracing their own sun shadow ray.
 - **Underwater brightness**: Water currently blends its surface texture over the underwater terrain without depth-based absorption or underwater caustics/attenuation, making shallow sand/clay beds appear overly bright.
@@ -24,12 +24,14 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 ## Memory & Performance
 
 - **Dynamic geometry is rebuilt every frame**: Its CPU capture, upload, and BLAS builds scale with the number of visible triangles and have not been measured in crowded scenes such as mob farms. Past 512 distinct textures in a frame, further ones render white.
+- **G-buffer memory**: The screen-sized images take about 57 bytes per pixel (roughly 53 MB at 1280×720, 120 MB at 1920×1080, 470 MB at 3840×2160), the debug image included even while no debug view is on.
 - **No performance tuning pass yet**: No shader profiling or quality presets exist yet. (When benchmarking later, measure on real 3D worlds rather than superflat.)
 
 ## Edge Cases & Platform Limits
 
 - **Hardware requirement**: Requires a Vulkan 1.2 GPU and driver supporting `VK_KHR_ray_query` and `VK_KHR_acceleration_structure`.
-- **Motion vectors unused**: Previous positions were checked for still block entities and moving mobs under camera motion, but no shader pass consumes them yet. Particles count as standing still.
+- **Motion vector gaps**: Only the reprojection debug view consumes them yet. Particles count as standing still in the world. Translucent surfaces have none of their own: a pixel has the motion of what lies behind the water or glass. Animated textures (water, fire) and moving shadows don't show up in them either.
+- **Reprojection view shows texel edges**: It samples the previous frame bilinearly while block textures are sampled with nearest filtering, so thin lines along texel edges are expected under motion. Wide bands or whole surfaces lighting up are not.
 - **Untested scenarios**: The Nether, the End, rain/thunderstorms, and high-speed movement with view bobbing have not yet been thoroughly validated in-game.
 - **Live window resize**: Growing the window at runtime triggers a pre-existing vanilla Vulkan swapchain validation error (`runClientGameTest` launches at the target size instead).
 - **Sync validation blind spot**: Khronos synchronization validation cannot observe raw buffer-device-address reads inside `terrain.slang`, so vertex buffer lifetime hazards require careful review of vanilla's mesh release timing.

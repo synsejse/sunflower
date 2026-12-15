@@ -146,7 +146,7 @@ public final class SectionBlasManager implements AutoCloseable {
                 .thenComparingDouble(e -> e.getValue().origin().distToCenterSqr(camera)));
 
         List<Build> builds = new ArrayList<>();
-        int maxNewSections = Math.max(1, SunflowerConfig.get().blasBuildsPerFrame);
+        int maxNewSections = Math.max(1, SunflowerConfig.HANDLER.instance().blasBuildsPerFrame);
         int newSections = 0;
 
         for (var entry : order) {

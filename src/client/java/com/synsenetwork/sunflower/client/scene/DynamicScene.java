@@ -56,6 +56,7 @@ public final class DynamicScene implements AutoCloseable {
     private DynamicMesh previousMesh = new DynamicMesh();
     private Long2ObjectMap<TrackedObject> objects = new Long2ObjectOpenHashMap<>();
     private Long2ObjectMap<TrackedObject> previousObjects = new Long2ObjectOpenHashMap<>();
+    /** FrameUniforms keeps the matching previous matrices; SunflowerRenderer.resetHistory clears both. */
     private Vec3 camera;
     private Vec3 previousCamera;
 

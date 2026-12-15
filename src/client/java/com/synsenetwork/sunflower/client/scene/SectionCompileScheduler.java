@@ -33,7 +33,7 @@ public final class SectionCompileScheduler {
     /** Runs after vanilla schedules visible sections, which are no longer dirty at this point. */
     public void schedule(ClientLevel level, SectionUpdateTracker tracker, SectionPos camera, int renderDistance,
                          int queued, LevelRenderState output) {
-        int maxRadius = SunflowerConfig.get().offscreenChunkRadius;
+        int maxRadius = SunflowerConfig.HANDLER.instance().offscreenChunkRadius;
         if (maxRadius <= 0) {
             return;
         }

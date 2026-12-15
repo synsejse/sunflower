@@ -21,11 +21,12 @@ This document tracks what Sunflower currently renders and supports on `main`.
 - **Dynamic scene**: Captures what vanilla submits for entities, block entities, moving blocks (pistons, falling sand), block displays, held and dropped items, armor, leashes, flames, beacon beams, and particles, and rebuilds up to three BLASes from it every frame (opaque, translucent, shadow-only).
 - **Unseen shadow casters**: The first-person player and entities within 48 blocks that vanilla culls go into a shadow-only BLAS, which shadow rays hit and camera rays don't.
 - **Bindless textures**: Up to 512 textures per frame (slot 0 = block atlas, slot 1 = white), so entity skins, item atlases, and particle sheets are sampled by index in one shader.
-- **Previous vertex positions**: Every dynamic vertex carries its position in last frame's camera space, matched per entity or block entity, ready for motion vectors (`loadPrevPosition` in `terrain.slang`). Nothing reads it yet.
+- **Previous vertex positions**: Every dynamic vertex carries its position in last frame's camera space, matched per entity or block entity, from which the G-buffer pass computes motion vectors (`loadPrevPosition` in `terrain.slang`).
 
 ## Ray-Traced Rendering
 
-- **Primary ray tracing**: Traces primary camera rays from a compute shader (`primary_sun.slang`) using a single shared `RayQuery`, replacing vanilla's sky, terrain, entity, block entity, and particle draws (clouds and weather are skipped).
+- **Three-pass compute pipeline**: A G-buffer pass, a sun shadow pass, and a composite pass, with normals + roughness, linear `viewZ`, and 2.5D motion vectors laid out as NVIDIA NRD expects them.
+- **Primary ray tracing**: Traces primary camera rays (`gbuffer.slang`) using a single `RayQuery`, replacing vanilla's sky, terrain, entity, block entity, and particle draws (clouds and weather are skipped).
 - **Live block atlas & mipmapping**: Samples vanilla's live block texture atlas with ray-footprint mip level selection and biome tint.
 - **Alpha-tested cutouts**: Evaluates atlas alpha (`>= 0.5`) on non-opaque `CUTOUT` geometry for both primary rays and shadow rays (leaves, grass, flowers, vines); entities and items use vanilla's `0.1` threshold.
 - **Single-layer translucency**: Captures the nearest translucent hit (`alpha >= 0.1`) along the primary ray and blends it over the opaque background with hue-preserving transmission (water, stained glass, smoke). Additive surfaces such as glowing eyes add to the background instead.
@@ -33,11 +34,14 @@ This document tracks what Sunflower currently renders and supports on `main`.
 - **Vanilla light-level fill & procedural sky**: Combines traced sun light with vanilla sky-light ambient, warm block-light falloff, a procedural sky gradient + sun disc (or dimension fog color where there is no sky), and filmic tonemapping.
 - **Vanilla overlay integration**: Copies traced RGBA8 color and writes reverse-Z depth (`DepthWriter`) into vanilla's main render target so block outlines, block-breaking overlays, sign text, name tags, glowing outlines, debug gizmos, first-person hand/items, and HUD render and occlude cleanly on top.
 
+- **Camera and object motion vectors**: Per-pixel motion for terrain, sky, and dynamic geometry down to single limbs, including view bobbing. History resets on world and dimension changes, `F7`, and resizes.
+- **Debug views**: Albedo, normals, view depth, motion vectors, reprojection error, and sun shadow instead of the finished frame, switched live in the settings under **Debug**.
+
 ## Controls & Configuration
 
-- **Settings UI (YetAnotherConfigLib)**: Accessible from the top of vanilla's **Video Settings** screen and via **Mod Menu** (optional). Persists settings to `config/sunflower.json5` with instant live updates for lighting, exposure, sun shadow toggle, off-screen shadow radius, and per-frame BLAS build budget.
+- **Settings UI (YetAnotherConfigLib)**: Accessible from the top of vanilla's **Video Settings** screen and via **Mod Menu** (optional). Persists settings to `config/sunflower.json5` with instant live updates for lighting, exposure, sun shadow toggle, off-screen shadow radius, per-frame BLAS build budget, and debug view.
 - **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (persisted in `sunflower.json5`, remeshes sections to switch vertex shading).
 - **`F10`**: Hot-reloads compiled SPIR-V shaders from `build/generated/shaders` after running `./gradlew compileShaders`, keeping the previous pipelines if reloading fails.
-- **F3 GPU memory & buffer telemetry**: Appends live VRAM usage/budget (via `VK_EXT_memory_budget` + VMA heap budgets), Sunflower total GPU memory, triangle/BLAS counts, compaction progress and memory saved, and per-buffer sizes (`BLAS`, `Dynamic`, `TLAS`, `Scratch`, `Idx`, `Targets`) directly under the GPU driver line in vanilla's F3 debug screen.
+- **F3 GPU memory & buffer telemetry**: Appends live VRAM usage/budget (via `VK_EXT_memory_budget` + VMA heap budgets), Sunflower total GPU memory, triangle/BLAS counts, compaction progress and memory saved, and per-buffer sizes (`BLAS`, `Dynamic`, `TLAS`, `Scratch`, `Idx`, and `RT` for the G-buffer and uniforms) directly under the GPU driver line in vanilla's F3 debug screen.
 - **Validation & muted runs**: Gradle switches `-Psunflower.validation` (core + sync validation layers), `-Psunflower.mute` (`ALSOFT_DRIVERS=null`), and `-Psunflower.world=<save>`.
-- **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, block entities, mobs, items, the player's shadow, one of each other kind of dynamic geometry, block cracks, day-to-night lighting, `F7` toggle, `F10` reload, settings screens, live shadow toggle, alternate resolution, and world switching, saving screenshots to `build/sunflower-m1/`.
+- **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, block entities, mobs, items, the player's shadow, one of each other kind of dynamic geometry, block cracks, day-to-night lighting, `F7` toggle, `F10` reload, settings screens, live shadow toggle, alternate resolution, world switching, and all debug views with the camera, a mob, and an item in motion, saving screenshots to `build/sunflower-m1/`.

@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -20,7 +21,7 @@ public final class SunflowerClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        SunflowerConfig.load();
+        SunflowerConfig.HANDLER.load();
 
         KeyMapping.Category keyCategory = KeyMapping.Category.register(Sunflower.id("keys"));
         this.toggleKey = KeyMappingHelper.registerKeyMapping(
@@ -39,6 +40,14 @@ public final class SunflowerClient implements ClientModInitializer {
                 renderer.releaseScene();
             }
         }));
+
+        // Portals swap the level without a disconnect.
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
+            if (renderer != null) {
+                renderer.resetHistory();
+            }
+        });
 
         LevelRenderEvents.BEFORE_RENDER_PASS.register(context -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();

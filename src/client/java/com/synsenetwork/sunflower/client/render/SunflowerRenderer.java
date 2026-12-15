@@ -7,13 +7,12 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
-import com.synsenetwork.sunflower.client.vk.ComputePipeline;
-import com.synsenetwork.sunflower.client.vk.DepthWriter;
-import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
@@ -23,7 +22,6 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
@@ -44,21 +42,18 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx);
+    private final FrameTargets targets = new FrameTargets(this.ctx);
+    private final SceneBindings sceneBindings = new SceneBindings(this.uniforms, this.tlas, this.textures);
     private final Matrix4f projection = new Matrix4f();
 
-    private volatile boolean enabled = SunflowerConfig.get().enabled;
-    private ComputePipeline primarySun;
-    private DepthWriter depthWriter;
-    private VkImageAlloc color;
-    private VkImageAlloc depth;
+    private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
+    private RenderPasses passes = RenderPasses.create(this.ctx, this.sceneBindings);
     private int frame;
     private boolean closed;
     private RendererStats cachedStats;
     private long lastStatsUpdateNs;
 
     private SunflowerRenderer() {
-        this.primarySun = this.createPrimarySun();
-        this.depthWriter = new DepthWriter(this.ctx);
     }
 
     public static void start() {
@@ -102,14 +97,13 @@ public final class SunflowerRenderer implements AutoCloseable {
             return this.cachedStats;
         }
 
-        long targetBytes = this.color != null ? this.color.sizeBytes + this.depth.sizeBytes : 0;
         this.cachedStats = new RendererStats(
                 this.ctx.queryVramStats(),
                 this.enabled,
                 this.sections.stats(),
                 this.dynamic.stats(),
                 this.tlas.stats(),
-                targetBytes,
+                this.targets.sizeBytes(),
                 this.uniforms.sizeBytes());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
@@ -136,7 +130,16 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     public void releaseScene() {
         this.sections.clear();
+        this.resetHistory();
+    }
+
+    /**
+     * Keeps the next frame from being compared to the last one, which showed another world. Both parts hold positions
+     * relative to the previous camera, so neither may forget it without the other.
+     */
+    public void resetHistory() {
         this.dynamic.clear();
+        this.uniforms.resetHistory();
     }
 
     public void setProjection(Matrix4fc projection) {
@@ -145,15 +148,14 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     /** Switches between ray tracing and vanilla, persisting the choice and remeshing terrain. */
     public void toggle(Minecraft minecraft) {
-        SunflowerConfig config = SunflowerConfig.get();
-        config.enabled = !this.enabled;
-        config.save();
+        SunflowerConfig.HANDLER.instance().enabled = !this.enabled;
+        SunflowerConfig.HANDLER.save();
         this.applyConfig(minecraft);
     }
 
     /** Applies config changes that affect terrain meshing or scene state. */
     public void applyConfig(Minecraft minecraft) {
-        boolean desired = SunflowerConfig.get().enabled;
+        boolean desired = SunflowerConfig.HANDLER.instance().enabled;
         if (desired == this.enabled) {
             return;
         }
@@ -167,20 +169,16 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     /** Picks up recompiled shaders from disk, keeping the current pipelines if loading fails. */
     public boolean reloadShaders() {
-        ComputePipeline newPrimarySun;
-        DepthWriter newDepthWriter;
+        RenderPasses reloaded;
         try {
-            newPrimarySun = this.createPrimarySun();
-            newDepthWriter = new DepthWriter(this.ctx);
+            reloaded = RenderPasses.create(this.ctx, this.sceneBindings);
         } catch (RuntimeException e) {
             Sunflower.LOGGER.error("Keeping the current shaders", e);
             return false;
         }
 
-        this.primarySun.close();
-        this.depthWriter.close();
-        this.primarySun = newPrimarySun;
-        this.depthWriter = newDepthWriter;
+        this.passes.close();
+        this.passes = reloaded;
         return true;
     }
 
@@ -191,8 +189,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         this.frame = (this.frame + 1) % VkContext.FRAMES_IN_FLIGHT;
-        this.resize(target.width, target.height);
-        this.uniforms.write(this.frame, this.projection, state, target.width, target.height);
+        boolean imagesAreNew = this.targets.resize(target.width, target.height);
+        this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
 
         this.ctx.runTransient(cb -> {
             var camera = state.cameraRenderState.pos;
@@ -202,71 +200,33 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.tlas.build(cb, this.frame, this.sections, this.dynamic, camera);
             this.ctx.memoryBarrier(cb);
 
-            this.bindResources();
-            this.primarySun.dispatch(cb, this.frame, target.width, target.height);
+            this.passes.gbuffer().record(cb, this.frame, this.targets);
+            this.ctx.memoryBarrier(cb);
+            this.passes.sunShadow().record(cb, this.frame, this.targets);
+            this.ctx.memoryBarrier(cb);
+            this.passes.composite().record(cb, this.frame, this.targets);
             this.ctx.memoryBarrier(cb);
 
-            this.copyColor(cb, ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-            this.depthWriter.write(cb, this.frame, this.depth,
+            DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
+            VkImageAlloc shown = debugView == null || debugView == DebugView.NONE
+                    ? this.targets.color(this.frame)
+                    : this.targets.image(Target.DEBUG);
+            this.copyColor(cb, shown, ((VulkanGpuTexture) target.getColorTexture()).vkImage());
+            this.passes.depthWriter().write(cb, this.frame, this.targets.image(Target.DEPTH),
                     ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView());
         });
     }
 
-    private ComputePipeline createPrimarySun() {
-        return new ComputePipeline(this.ctx, "primary_sun", 0,
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
-                Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
-                Binding.array(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, this.textures.capacity()),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
-    }
-
-    private void resize(int width, int height) {
-        if (this.color != null && this.color.width == width && this.color.height == height) {
-            return;
-        }
-
-        this.closeImages();
-        this.color = new VkImageAlloc(this.ctx, "traced colour", VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height,
-                VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-        this.depth = new VkImageAlloc(this.ctx, "traced depth", VK12.VK_FORMAT_R32_SFLOAT, width, height,
-                VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
-    }
-
-    /** Rebound every frame because the TLAS, textures, or target images may have been recreated. */
-    private void bindResources() {
-        var descriptors = this.primarySun.descriptors;
-
-        descriptors.buffer(this.frame, 0, this.uniforms.buffer(this.frame));
-        descriptors.accelerationStructure(this.frame, 1, this.tlas.structure(this.frame));
-        descriptors.buffer(this.frame, 2, this.tlas.records(this.frame));
-        this.textures.write(descriptors, this.frame, 3);
-        descriptors.image(this.frame, 4, this.color.view, 0);
-        descriptors.image(this.frame, 5, this.depth.view, 0);
-    }
-
-    private void copyColor(VkCommandBuffer cb, long targetImage) {
+    private void copyColor(VkCommandBuffer cb, VkImageAlloc source, long targetImage) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.extent().set(this.color.width, this.color.height, 1);
+            region.extent().set(source.width, source.height, 1);
 
-            VK12.vkCmdCopyImage(cb, this.color.handle, VK12.VK_IMAGE_LAYOUT_GENERAL,
+            VK12.vkCmdCopyImage(cb, source.handle, VK12.VK_IMAGE_LAYOUT_GENERAL,
                     targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
         }
-    }
-
-    private void closeImages() {
-        if (this.color == null) {
-            return;
-        }
-
-        this.color.close();
-        this.depth.close();
-        this.color = null;
-        this.depth = null;
     }
 
     @Override
@@ -279,9 +239,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.sections.close();
         this.dynamic.close();
         this.tlas.close();
-        this.primarySun.close();
-        this.depthWriter.close();
-        this.closeImages();
+        this.passes.close();
+        this.targets.close();
         this.uniforms.close();
         this.textures.close();
     }

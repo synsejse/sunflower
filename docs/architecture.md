@@ -16,12 +16,42 @@ flowchart TD
     D --> E["SectionBlasManager.update (build queued BLASes)"]
     E --> E2["DynamicScene.build (rebuild dynamic BLASes)"]
     E2 --> F["TlasBuilder.build (camera-relative TLAS + GeometryRecords)"]
-    F --> G["primary_sun.slang compute dispatch (color + depth)"]
-    G --> H["vkCmdCopyImage (color) + DepthWriter (reverse-Z depth)"]
+    F --> G["GbufferPass: gbuffer.slang (camera rays, motion vectors)"]
+    P["FrameUniforms (this and the previous view)"] --> G
+    G --> S["SunShadowPass: sun_shadow.slang (one sun ray per lit surface)"]
+    S --> K["CompositePass: composite.slang (lighting, translucency, tonemap, debug views)"]
+    Q["Previous frame's color"] -. "reprojection debug view" .-> K
+    K --> H["vkCmdCopyImage (color or debug view) + DepthWriter (reverse-Z depth)"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.trace()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. A full memory barrier separates each step from the next. A denoiser belongs between `SunShadowPass` and `CompositePass`.
+
+### G-Buffer
+
+`FrameTargets` owns every screen-sized image. All have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 57 bytes per pixel.
+
+| Image | Format | Contents |
+| --- | --- | --- |
+| `ALBEDO` | `R8G8B8A8_UNORM` | sRGB texture × tint; alpha is the surface kind (`0` sky, `0.5` lit, `1` unlit) |
+| `NORMAL_ROUGHNESS` | `R16G16B16A16_SFLOAT` | world-space shading normal, linear roughness (`1` for now, `0` in the sky) |
+| `VIEW_Z` | `R32_SFLOAT` | linear view depth, negative in front of the camera, `-1e6` in the sky |
+| `MOTION_VECTORS` | `R16G16B16A16_SFLOAT` | previous − current UV, previous − current view depth, `1` on dynamic geometry |
+| `SURFACE_META` | `R8G8B8A8_UNORM` | octahedral geometric normal, sky light, block light |
+| `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of the nearest translucent surface × alpha, alpha |
+| `TRANSLUCENT_MUL` | `R8G8B8A8_UNORM` | what that surface lets through of the light behind it |
+| `SUN_SHADOW` | `R8_UNORM` | `1` in the sun, `0` in shadow |
+| `DEPTH` | `R32_SFLOAT` | reverse-Z depth for `DepthWriter` |
+| `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the color |
+| color × 2 | `R8G8B8A8_UNORM` | the finished frame without debug views; the two take turns, so the previous one can be compared to |
+
+### History
+
+- UV `(0, 0)` is the corner of pixel `(0, 0)`, which is at the bottom left. `prevUV = uv + motion.xy`.
+- Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`.
+- The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
+- A resize only invalidates the images: `hasHistory` is `0` for one frame, while motion vectors stay valid because they don't depend on the resolution.
+- The sky moves as if infinitely far away. What was behind the previous camera points outside of the image.
 
 ## Package Layout
 
@@ -35,7 +65,7 @@ src/
 │   ├── mixin/                            # Vanilla RenderPearl & LevelRenderer hooks
 │   ├── vk/                               # Thin Vulkan 1.2 + VMA wrappers on vanilla's device
 │   ├── scene/                            # Terrain BLASes, dynamic scene capture, TLAS, and off-screen scheduler
-│   └── render/                           # Frame orchestration and uniform packing
+│   └── render/                           # Frame orchestration, G-buffer, compute passes, and uniforms
 ├── client/shaders/                       # Slang modules compiled to SPIR-V 1.5
 └── gametest/java/.../SunflowerGameTest.java
 ```
@@ -63,7 +93,8 @@ src/
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — YACL settings screen grouped into Renderer, Shadows & Lighting (instant live preview), and Scene budgets.
+- `SunflowerConfigScreen` — YACL settings screen grouped into Renderer, Shadows & Lighting (instant live preview), Scene budgets, and Debug.
+- `DebugView` — which internal image to show instead of the finished frame, mirrored by `DEBUG_*` in `frame.slang`.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
 
 ### `vk/` — Vulkan 1.2 Layer
@@ -87,11 +118,31 @@ src/
 - `DynamicBlasBuilder` — per frame in flight, uploads the mesh sorted into `(mask, texture, layer, flags)` buckets and builds one BLAS per mask with `PREFER_FAST_BUILD`, one geometry per bucket. Unlit geometry lives under the translucent mask so that it casts no shadow. Dynamic instances disable facing culling; the shader culls one-sided candidates by flag.
 - `SectionCompileScheduler` — walks chunk columns around the camera nearest-first (radius capped at 16, budgeted at 32 sections/frame and 128 total queued) to compile dirty off-screen sections.
 
+### `render/` — Frame & Passes
+
+- `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
+- `FrameTargets` — the screen-sized images described under [G-Buffer](#g-buffer).
+- `FrameUniforms` — the `Frame` uniform buffer (336 bytes) and the previous frame's view.
+- `SceneBindings` — descriptor bindings 0–3 (uniforms, TLAS, geometry records, textures), shared by both passes that trace rays.
+- `GbufferPass`, `SunShadowPass`, `CompositePass` — one compute pipeline each, with its image bindings.
+- `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
+- `RendererStats` — the F3 lines.
+
 ### `shaders/` — Slang Pipeline
 
 `build.gradle` compiles every `.slang` file containing a `[shader("compute"|"vertex"|"fragment")]` attribute into `build/generated/shaders/assets/sunflower/shaders/*.spv` (SPIR-V 1.5, column-major matrices, `spvRayQueryKHR` + `sm_5_1` for non-uniform indexing, `-O2`).
 
-- `primary_sun.slang` — main compute pass (`8×8` workgroups); single shared `RayQuery<RAY_FLAG_NONE>` for both primary and sun-shadow traversal.
+Passes (compute, `8×8` workgroups):
+
+- `gbuffer.slang` — traces the camera ray and writes the G-buffer, including motion vectors and the pre-lit translucent layer.
+- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one ray to the sun.
+- `composite.slang` — lights the G-buffer, blends the translucent layer, tonemaps, and draws the debug views. Traces nothing.
+
+Shared modules:
+
+- `frame.slang` — the `Frame` uniforms, camera rays, view depth, octahedral normals, and the constants of the G-buffer and debug views.
+- `tracing.slang` — scene bindings, texture sampling, and the alpha-tested `trace` loop. Each tracing shader passes it a single `RayQuery<RAY_FLAG_NONE>`.
+- `lighting.slang` — sun, sky, and block light on a surface.
 - `terrain.slang` — decodes `DefaultVertexFormat.BLOCK` and `DynamicMesh` vertices and previous positions through 64-bit buffer device addresses (`uint*`), interpolates attributes, computes geometric and shading normals (turned towards the viewer on two-sided surfaces), and estimates `uvDensity` for mip selection.
 - `sky.slang` — procedural sky gradient, sun disc, sun irradiance, and sky ambient.
 - `color.slang` — sRGB/linear conversions and filmic tonemapping.
@@ -110,6 +161,7 @@ src/
 Sunflower is intentionally growing in small, visually verified milestones:
 
 1. **Foundation + raw RT sun shadows + BLAS compaction & F3 telemetry** *(done)*
-2. **Dynamic geometry** — entities, block entities, particles, and player shadows, with previous positions *(current)*.
-3. **Lighting & materials** — realistic atmosphere, water reflections/refraction/absorption, emissive block-light tracing, foliage transmittance, and sprite-based material lookup.
-4. **Denoising & multi-bounce GI** — motion vectors + NVIDIA NRD (via Java FFM) feeding soft sun shadows, multi-bounce diffuse GI, and glossy reflections.
+2. **Dynamic geometry** — entities, block entities, particles, and player shadows, with previous positions *(done)*.
+3. **G-buffer & motion vectors** — three compute passes with NRD-ready outputs and debug views *(current)*.
+4. **Lighting & materials** — realistic atmosphere, water reflections/refraction/absorption, emissive block-light tracing, foliage transmittance, and sprite-based material lookup.
+5. **Denoising & multi-bounce GI** — NVIDIA NRD (via Java FFM) feeding soft sun shadows, multi-bounce diffuse GI, and glossy reflections.
