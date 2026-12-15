@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.vk.VramStats;
@@ -12,6 +13,7 @@ public record RendererStats(
         VramStats vram,
         boolean enabled,
         SectionBlasManager.Stats blas,
+        DynamicScene.Stats dynamic,
         TlasBuilder.Stats tlas,
         long targetBytes,
         long uniformBytes) {
@@ -24,6 +26,7 @@ public record RendererStats(
         return this.blas.blasBytes()
                 + this.blas.scratchBytes()
                 + this.blas.indexBytes()
+                + this.dynamic.totalBytes()
                 + this.tlas.structureBytes()
                 + this.tlas.instanceBufferBytes()
                 + this.tlas.recordBufferBytes()
@@ -50,7 +53,7 @@ public record RendererStats(
         String sunflowerLine = String.format(Locale.ROOT,
                 "Sunflower: %s (%s tris)",
                 this.formatMb(this.totalSunflowerBytes()),
-                this.formatCount(this.blas.triangleCount()));
+                this.formatCount(this.blas.triangleCount() + this.dynamic.triangleCount()));
 
         String blasLine = this.blas.pendingCompactCount() > 0
                 ? String.format(Locale.ROOT, "BLAS: %s (%d, %d%%, -%s)",
@@ -59,6 +62,12 @@ public record RendererStats(
                 : String.format(Locale.ROOT, "BLAS: %s (%d, -%s)",
                         this.formatMb(this.blas.blasBytes()), this.blas.blasCount(),
                         this.formatMb(savedBytes));
+
+        String dynamicLine = String.format(Locale.ROOT,
+                "Dynamic: %s (%d obj, %s tris)",
+                this.formatMb(this.dynamic.totalBytes()),
+                this.dynamic.objectCount(),
+                this.formatCount(this.dynamic.triangleCount()));
 
         String tlasLine = String.format(Locale.ROOT,
                 "TLAS: %s (%d inst)",
@@ -71,7 +80,7 @@ public record RendererStats(
                 this.blas.indexBytes() / BYTES_PER_MB,
                 (this.targetBytes + this.uniformBytes) / BYTES_PER_MB);
 
-        return List.of("", vramLine, sunflowerLine, blasLine, tlasLine, buffersLine);
+        return List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine);
     }
 
     private String formatVramLine() {

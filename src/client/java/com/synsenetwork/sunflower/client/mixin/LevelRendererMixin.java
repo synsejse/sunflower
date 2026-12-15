@@ -2,31 +2,44 @@ package com.synsenetwork.sunflower.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.scene.DynamicCaptureCollector;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.WeatherEffectRenderer;
-import net.minecraft.client.renderer.block.MovingBlockRenderState;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
-import net.minecraft.client.renderer.state.level.ParticlesRenderState;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Keeps vanilla from drawing the world. What remains of its main pass goes on top of the traced image: block outline,
+ * Captures what vanilla submits for drawing and keeps it from drawing the world itself. What remains of its main pass goes on top of the traced image: block outline,
  * block breaking, gizmos and the world border. Order-independent transparency is off, see {@link GameRendererMixin}.
  */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
+    @Shadow
+    @Final
+    private EntityRenderDispatcher entityRenderDispatcher;
+
     @Unique
     private boolean sunflower$isTracing() {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
@@ -50,26 +63,63 @@ public abstract class LevelRendererMixin {
         }
     }
 
-    @WrapWithCondition(method = "submitFeatures", at = {
-            @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;submitEntities(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V"),
-            @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;submitBlockEntities(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V")})
-    private boolean sunflower$noModels(LevelRenderer self, PoseStack poseStack, LevelRenderState state,
-                                       SubmitNodeCollector collector) {
-        return !this.sunflower$isTracing();
+    /** Everything submitted as a feature goes through the dynamic scene first, except for the block outline. */
+    @ModifyVariable(method = "submitFeatures", at = @At("HEAD"), argsOnly = true)
+    private SubmitNodeCollector sunflower$captureFeatures(SubmitNodeCollector collector,
+                                                          @Local(argsOnly = true) LevelRenderState state) {
+        if (!this.sunflower$isTracing()) {
+            return collector;
+        }
+
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        renderer.beginCapture(state);
+        return renderer.dynamic().collector(collector);
     }
 
-    @WrapWithCondition(method = "submitFeatures", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/state/level/ParticlesRenderState;submit(Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V"))
-    private boolean sunflower$noParticles(ParticlesRenderState particles, SubmitNodeCollector collector,
-                                          CameraRenderState camera) {
-        return !this.sunflower$isTracing();
+    @WrapOperation(method = "submitEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V"))
+    private void sunflower$trackEntity(EntityRenderDispatcher dispatcher, EntityRenderState state,
+                                       CameraRenderState camera, double x, double y, double z, PoseStack poseStack,
+                                       SubmitNodeCollector collector, Operation<Void> submit) {
+        if (!(collector instanceof DynamicCaptureCollector capture)) {
+            submit.call(dispatcher, state, camera, x, y, z, poseStack, collector);
+            return;
+        }
+
+        capture.scene().beginEntity(state);
+        submit.call(dispatcher, state, camera, x, y, z, poseStack, collector);
+        capture.scene().endObject();
     }
 
-    @WrapWithCondition(method = "submitTransientBlocks", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitMovingBlock(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/block/MovingBlockRenderState;I)V"))
-    private boolean sunflower$noMovingBlocks(SubmitNodeCollector collector, PoseStack poseStack,
-                                             MovingBlockRenderState state, int outlineColor) {
-        return !this.sunflower$isTracing();
+    @Inject(method = "submitEntities", at = @At("TAIL"))
+    private void sunflower$submitHiddenShadowCasters(PoseStack poseStack, LevelRenderState levelState,
+                                                     SubmitNodeCollector collector, CallbackInfo ci) {
+        if (!(collector instanceof DynamicCaptureCollector capture)) {
+            return;
+        }
+
+        CameraRenderState camera = levelState.cameraRenderState;
+        for (EntityRenderState state : capture.scene().hiddenShadowCasters()) {
+            capture.scene().beginEntity(state);
+            this.entityRenderDispatcher.submit(state, camera, state.x - camera.pos.x, state.y - camera.pos.y,
+                    state.z - camera.pos.z, poseStack, collector);
+            capture.scene().endObject();
+        }
+    }
+
+    @WrapOperation(method = "submitBlockEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher;submit(Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V"))
+    private void sunflower$trackBlockEntity(BlockEntityRenderDispatcher dispatcher, BlockEntityRenderState state,
+                                            PoseStack poseStack, SubmitNodeCollector collector,
+                                            CameraRenderState camera, Operation<Void> submit) {
+        if (!(collector instanceof DynamicCaptureCollector capture)) {
+            submit.call(dispatcher, state, poseStack, collector, camera);
+            return;
+        }
+
+        capture.scene().beginBlockEntity(state);
+        submit.call(dispatcher, state, poseStack, collector, camera);
+        capture.scene().endObject();
     }
 
     @WrapWithCondition(method = "executeClassicTransparency", at = @At(value = "INVOKE",

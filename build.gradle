@@ -101,7 +101,9 @@ abstract class CompileShaders extends DefaultTask {
 			spirv.parentFile.mkdirs()
 			exec.exec {
 				commandLine "slangc", shader, "-I", root, "-o", spirv,
-					"-target", "spirv", "-profile", "spirv_1_5", "-capability", "spvRayQueryKHR",
+					"-target", "spirv", "-profile", "spirv_1_5",
+					// sm_5_1 covers NonUniformResourceIndex; slangc warns about capabilities it has to add itself.
+					"-capability", "spvRayQueryKHR+sm_5_1",
 					"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2"
 			}
 		}

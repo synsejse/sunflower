@@ -21,11 +21,11 @@ public final class ComputePipeline implements AutoCloseable {
     private boolean closed;
 
     /** @param pushConstantBytes size of the shader's push constants, 0 for none */
-    public ComputePipeline(VkContext ctx, String shader, int pushConstantBytes, int... bindingTypes) {
+    public ComputePipeline(VkContext ctx, String shader, int pushConstantBytes, DescriptorSets.Binding... bindings) {
         this.ctx = ctx;
         // Load shader first so a failed load leaks no descriptors.
         long module = ctx.createShaderModule(shader);
-        this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindingTypes);
+        this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var layoutInfo = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()

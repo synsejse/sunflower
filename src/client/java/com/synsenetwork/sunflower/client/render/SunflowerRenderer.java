@@ -8,10 +8,13 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.vk.ComputePipeline;
 import com.synsenetwork.sunflower.client.vk.DepthWriter;
+import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
 import net.minecraft.client.Minecraft;
@@ -37,6 +40,8 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private final VkContext ctx = new VkContext();
     private final SectionBlasManager sections = new SectionBlasManager(this.ctx);
+    private final TextureTable textures = new TextureTable(this.ctx);
+    private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx);
     private final Matrix4f projection = new Matrix4f();
@@ -102,6 +107,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.ctx.queryVramStats(),
                 this.enabled,
                 this.sections.stats(),
+                this.dynamic.stats(),
                 this.tlas.stats(),
                 targetBytes,
                 this.uniforms.sizeBytes());
@@ -109,8 +115,28 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.cachedStats;
     }
 
+    /** Entities, block entities, moving blocks and particles. Render thread only. */
+    public DynamicScene dynamic() {
+        return this.dynamic;
+    }
+
+    /**
+     * Starts this frame's dynamic scene. Vanilla submits its features before any GPU work, so everything captured
+     * from here on is traced by the same frame's {@link #render}.
+     */
+    @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
+    public void beginCapture(LevelRenderState state) {
+        var atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
+        this.textures.beginFrame(((VulkanGpuTextureView) atlas.getTextureView()).vkImageView(),
+                ((VulkanGpuSampler) sampler).vkSampler());
+
+        this.dynamic.beginFrame(state.cameraRenderState.pos);
+    }
+
     public void releaseScene() {
         this.sections.clear();
+        this.dynamic.clear();
     }
 
     public void setProjection(Matrix4fc projection) {
@@ -171,8 +197,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.runTransient(cb -> {
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
+            this.dynamic.build(cb, this.frame);
             this.ctx.memoryBarrier(cb);
-            this.tlas.build(cb, this.frame, this.sections, camera);
+            this.tlas.build(cb, this.frame, this.sections, this.dynamic, camera);
             this.ctx.memoryBarrier(cb);
 
             this.bindResources();
@@ -187,12 +214,12 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private ComputePipeline createPrimarySun() {
         return new ComputePipeline(this.ctx, "primary_sun", 0,
-                VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-                VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-                VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
+                Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
+                Binding.array(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, this.textures.capacity()),
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
     }
 
     private void resize(int width, int height) {
@@ -207,18 +234,14 @@ public final class SunflowerRenderer implements AutoCloseable {
                 VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
     }
 
-    /** Rebound every frame because the TLAS, block atlas, or target images may have been recreated. */
-    @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
+    /** Rebound every frame because the TLAS, textures, or target images may have been recreated. */
     private void bindResources() {
-        var atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
         var descriptors = this.primarySun.descriptors;
 
         descriptors.buffer(this.frame, 0, this.uniforms.buffer(this.frame));
         descriptors.accelerationStructure(this.frame, 1, this.tlas.structure(this.frame));
         descriptors.buffer(this.frame, 2, this.tlas.records(this.frame));
-        descriptors.image(this.frame, 3, ((VulkanGpuTextureView) atlas.getTextureView()).vkImageView(),
-                ((VulkanGpuSampler) sampler).vkSampler());
+        this.textures.write(descriptors, this.frame, 3);
         descriptors.image(this.frame, 4, this.color.view, 0);
         descriptors.image(this.frame, 5, this.depth.view, 0);
     }
@@ -254,10 +277,12 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.closed = true;
         this.sections.close();
+        this.dynamic.close();
         this.tlas.close();
         this.primarySun.close();
         this.depthWriter.close();
         this.closeImages();
         this.uniforms.close();
+        this.textures.close();
     }
 }

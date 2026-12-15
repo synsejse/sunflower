@@ -44,6 +44,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             context.waitTicks(100);
             this.screenshot(context, "second_world");
             this.yard(context, world);
+            this.dynamicYard(context, world);
         }
     }
 
@@ -85,6 +86,68 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.screenshot(context, "leaf_shadows");
         this.goTo(context, world, NIGHT, "1.5 -60 0.5 0 12", 40);
         this.screenshot(context, "yard_night");
+    }
+
+    /** Block entities, mobs, an item and the player's own shadow, next to the plain yard. */
+    private void dynamicYard(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("tp @a 40.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("setblock 38 -60 5 chest[facing=north]");
+        server.runCommand("setblock 40 -60 4 oak_sign[rotation=8]"
+                + "{front_text:{messages:[\"Sunflower\",\"traced sign\",\"\",\"line four\"]}}");
+        server.runCommand("setblock 42 -60 5 red_bed[facing=south,part=foot]");
+        server.runCommand("setblock 42 -60 6 red_bed[facing=south,part=head]");
+        server.runCommand("setblock 36 -60 6 campfire");
+        server.runCommand("setblock 38 -60 3 decorated_pot");
+        server.runCommand("summon cow 44.5 -60 6.5 {NoAI:1b,Rotation:[140f,0f]}");
+        server.runCommand("summon villager 39.5 -60 7.5 {NoAI:1b,Rotation:[180f,0f],"
+                + "VillagerData:{type:\"minecraft:plains\",profession:\"minecraft:leatherworker\",level:3}}");
+        server.runCommand("summon item 41.2 -60 3 {Item:{id:\"minecraft:diamond\"},Motion:[0d,0d,0d],"
+                + "PickupDelay:32767s}");
+        this.goTo(context, world, MORNING, "40.5 -60 0.5 0 15", 60);
+        this.screenshot(context, "yard_entities");
+        this.goTo(context, world, MORNING, "39.8 -60 5.3 15 15", 10);
+        this.screenshot(context, "villager_closeup");
+        this.goTo(context, world, MORNING, "38.5 -60 1.4 0 38", 10);
+        this.screenshot(context, "pot_closeup");
+        this.goTo(context, world, NIGHT, "40.5 -60 0.5 0 15", 20);
+        this.screenshot(context, "yard_entities_night");
+
+        // The sun is in the east, so the player's shadow falls to the west, in front of these feet. So does that of
+        // a villager behind the camera, which vanilla doesn't draw.
+        server.runCommand("summon villager 41.3 -60 -2.3 {NoAI:1b,Rotation:[90f,0f]}");
+        this.goTo(context, world, MORNING, "40.5 -60 -3.5 90 45", 40);
+        this.screenshot(context, "player_shadow");
+
+        // One of each remaining kind of submission: flames, leash, outline, armour, banner, beam, block models.
+        server.runCommand("tp @a 70.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("summon armor_stand 68.5 -60 5.5 {HasVisualFire:1b,Rotation:[180f,0f]}");
+        server.runCommand("summon armor_stand 70.5 -60 5.5 {Rotation:[180f,0f],equipment:{"
+                + "head:{id:\"minecraft:diamond_helmet\"},chest:{id:\"minecraft:leather_chestplate\"},"
+                + "legs:{id:\"minecraft:iron_leggings\",components:{\"minecraft:enchantment_glint_override\":true}}}}");
+        server.runCommand("setblock 73 -60 6 oak_fence");
+        server.runCommand("summon pig 75.5 -60 5.5 {NoAI:1b,Glowing:1b,Rotation:[160f,0f],leash:[I;73,-60,6]}");
+        server.runCommand("setblock 66 -60 6 magenta_banner[rotation=8]{patterns:["
+                + "{pattern:\"minecraft:creeper\",color:\"black\"}]}");
+        server.runCommand("summon block_display 71.5 -60 3 {Glowing:1b,block_state:{id:\"minecraft:grass_block\"},"
+                + "transformation:{translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],scale:[0.5f,0.5f,0.5f],"
+                + "right_rotation:[0f,0f,0f,1f]}}");
+        server.runCommand("summon falling_block 69.5 -58 3.5 {NoGravity:1b,Time:1,BlockState:{id:\"minecraft:sand\"}}");
+        server.runCommand("fill 75 -61 11 77 -61 13 iron_block");
+        server.runCommand("setblock 76 -60 12 beacon");
+        this.goTo(context, world, MORNING, "70.5 -60 0.5 0 8", 100);
+        this.screenshot(context, "yard_effects");
+
+        // Cracks, which vanilla draws over the traced block.
+        server.runCommand("setblock 80 -59 3 birch_planks");
+        server.runCommand("gamemode survival @a");
+        this.goTo(context, world, MORNING, "80.5 -60 0.5 0 12", 40);
+        context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        context.waitTicks(25);
+        this.screenshot(context, "block_cracks");
+        context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
     }
 
     private void landscape(ClientGameTestContext context, TestSingleplayerContext world) {

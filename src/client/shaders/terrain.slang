@@ -1,4 +1,4 @@
-// Finds the surface behind a ray hit in vanilla's own vertex buffers.
+// Finds the surface behind a ray hit: terrain in vanilla's own vertex buffers, everything else in DynamicMesh's.
 module terrain;
 
 // The order of ChunkSectionLayer.
@@ -9,27 +9,45 @@ public static const uint LAYER_TRANSLUCENT = 2;
 // Instance masks, mirrored in TlasBuilder.
 public static const uint MASK_OPAQUE = 1;
 public static const uint MASK_TRANSLUCENT = 2;
+public static const uint MASK_SHADOW_ONLY = 4;
+
+// GeometryRecord.flags, mirrored in DynamicMaterial. Terrain has none.
+public static const uint FLAG_DYNAMIC = 1;
+public static const uint FLAG_TWO_SIDED = 2;
+public static const uint FLAG_UNLIT = 4;
+public static const uint FLAG_ADDITIVE = 8;
 
 // DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, 2x int16 block and sky light.
-static const uint VERTEX_WORDS = 7;
+static const uint TERRAIN_VERTEX_WORDS = 7;
+// The same plus a snorm8x4 normal, written by DynamicVertexConsumer. All zero means the triangle's own normal; a
+// nonzero w means it is already right for any viewer.
+static const uint DYNAMIC_VERTEX_WORDS = 8;
+static const uint DYNAMIC_NORMAL_WORD = 7;
 
-// One per BLAS geometry, written by TlasBuilder.
+// One per BLAS geometry, 48 bytes, written by TlasBuilder.putRecord.
 public struct GeometryRecord
 {
     public uint2 vertexBuffer;
-    public uint layer;
-    uint padding;
-    // Section origin relative to the camera.
+    // float3 per vertex, relative to last frame's camera. 0 for terrain, which doesn't move.
+    public uint2 prevPositionBuffer;
+    // Relative to the camera: the section's corner, 0 for dynamic geometry.
     public float3 origin;
     public uint firstVertex;
+    public uint layer;
+    // Into textures[].
+    public uint textureIndex;
+    public uint flags;
+    uint padding;
 };
 
 public struct Surface
 {
     // Relative to the camera.
     public float3 position;
-    // Geometric, on the front side.
+    // For shading, on the side the ray came from.
     public float3 normal;
+    // The triangle's own, on the same side.
+    public float3 geometricNormal;
     public float2 uv;
     public float4 tint;
     public float blockLight;
@@ -57,11 +75,20 @@ Vertex loadVertex(uint* words)
     return vertex;
 }
 
-public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycentrics)
+uint3 vertexIndices(GeometryRecord record, uint triangle)
 {
+    if ((record.flags & FLAG_DYNAMIC) != 0)
+        return record.firstVertex + triangle * 3 + uint3(0, 1, 2);
+
     // The same order as QuadIndexBuffer.
     uint3 corners = (triangle & 1) == 0 ? uint3(0, 1, 2) : uint3(2, 3, 0);
-    uint3 offsets = (record.firstVertex + triangle / 2 * 4 + corners) * VERTEX_WORDS;
+    return record.firstVertex + triangle / 2 * 4 + corners;
+}
+
+public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycentrics, float3 rayDirection)
+{
+    bool isDynamic = (record.flags & FLAG_DYNAMIC) != 0;
+    uint3 offsets = vertexIndices(record, triangle) * (isDynamic ? DYNAMIC_VERTEX_WORDS : TERRAIN_VERTEX_WORDS);
     uint* words = bit_cast<uint*>(record.vertexBuffer);
     Vertex a = loadVertex(words + offsets.x);
     Vertex b = loadVertex(words + offsets.y);
@@ -76,12 +103,44 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
 
     Surface surface;
     surface.position = record.origin + a.position + ab * barycentrics.x + ac * barycentrics.y;
-    surface.normal = normalize(areaNormal);
+    surface.geometricNormal = normalize(areaNormal);
+    surface.normal = surface.geometricNormal;
     surface.uv = a.uv * weights.x + b.uv * weights.y + c.uv * weights.z;
     surface.tint = a.tint * weights.x + b.tint * weights.y + c.tint * weights.z;
     float2 light = a.light * weights.x + b.light * weights.y + c.light * weights.z;
     surface.blockLight = light.x;
     surface.skyLight = light.y;
     surface.uvDensity = sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));
+    if (!isDynamic)
+        return surface;
+
+    float4 vertexNormal = unpackSnorm4x8ToFloat(words[offsets.x + DYNAMIC_NORMAL_WORD]) * weights.x
+        + unpackSnorm4x8ToFloat(words[offsets.y + DYNAMIC_NORMAL_WORD]) * weights.y
+        + unpackSnorm4x8ToFloat(words[offsets.z + DYNAMIC_NORMAL_WORD]) * weights.z;
+    if (dot(vertexNormal.xyz, vertexNormal.xyz) > 1e-4)
+        surface.normal = normalize(vertexNormal.xyz);
+
+    if ((record.flags & FLAG_TWO_SIDED) != 0 && dot(surface.geometricNormal, rayDirection) > 0)
+    {
+        surface.geometricNormal = -surface.geometricNormal;
+        if (vertexNormal.w == 0)
+            surface.normal = -surface.normal;
+    }
     return surface;
+}
+
+// Where the surface point at `position` was last frame, relative to last frame's camera. `cameraDelta` is how far the
+// camera has moved since.
+public float3 loadPrevPosition(GeometryRecord record, uint triangle, float2 barycentrics, float3 position,
+                               float3 cameraDelta)
+{
+    if (all(record.prevPositionBuffer == 0))
+        return position + cameraDelta;
+
+    uint3 offsets = vertexIndices(record, triangle) * 3;
+    float* positions = bit_cast<float*>(record.prevPositionBuffer);
+    float3 a = float3(positions[offsets.x], positions[offsets.x + 1], positions[offsets.x + 2]);
+    float3 b = float3(positions[offsets.y], positions[offsets.y + 1], positions[offsets.y + 2]);
+    float3 c = float3(positions[offsets.z], positions[offsets.z + 1], positions[offsets.z + 2]);
+    return a + (b - a) * barycentrics.x + (c - a) * barycentrics.y;
 }

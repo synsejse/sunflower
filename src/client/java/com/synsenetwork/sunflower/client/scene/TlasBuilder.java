@@ -2,8 +2,10 @@ package com.synsenetwork.sunflower.client.scene;
 
 import com.synsenetwork.sunflower.client.vk.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vk.ScratchBuffer;
+import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
@@ -23,13 +25,14 @@ import java.util.List;
  */
 public final class TlasBuilder implements AutoCloseable {
     // Instance masks, mirrored in terrain.slang.
-    private static final int MASK_OPAQUE = 1;
-    private static final int MASK_TRANSLUCENT = 2;
+    static final int MASK_OPAQUE = 1;
+    static final int MASK_TRANSLUCENT = 2;
+    static final int MASK_SHADOW_ONLY = 4;
 
     private static final int MIN_CAPACITY = 1024;
-    private static final int MAX_RECORDS_PER_INSTANCE = 2;
     private static final int INSTANCE_BYTES = 64;
-    private static final int RECORD_BYTES = 32;
+    private static final int RECORD_BYTES = 48;
+    private static final long NO_PREVIOUS_POSITIONS = 0;
 
     /** Snapshot of TLAS instance count and GPU buffer bytes across all in-flight slots. */
     public record Stats(
@@ -40,9 +43,9 @@ public final class TlasBuilder implements AutoCloseable {
             long scratchBytes) {
     }
 
-    /** Per-frame-in-flight buffers holding up to {@code capacity} instances and {@code 2 * capacity} records. */
     private static final class Slot {
-        private int capacity;
+        private int instanceCapacity;
+        private int recordCapacity;
         private VkBufferAlloc instances;
         private VkBufferAlloc records;
         private AccelerationStructure structure;
@@ -58,7 +61,8 @@ public final class TlasBuilder implements AutoCloseable {
             this.instances = null;
             this.records = null;
             this.structure = null;
-            this.capacity = 0;
+            this.instanceCapacity = 0;
+            this.recordCapacity = 0;
         }
     }
 
@@ -103,8 +107,17 @@ public final class TlasBuilder implements AutoCloseable {
                 this.scratch.sizeBytes());
     }
 
-    public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, Vec3 camera) {
-        int instanceCount = sections.sections().stream().mapToInt(List::size).sum();
+    /** Both scenes must have recorded this frame's BLAS builds. */
+    public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, DynamicScene dynamic, Vec3 camera) {
+        List<DynamicBlas> dynamicBlases = dynamic.blases();
+        int instanceCount = dynamicBlases.size();
+        int recordCount = dynamicBlases.stream().mapToInt(blas -> blas.geometries().size()).sum();
+        for (List<SectionBlas> section : sections.sections()) {
+            instanceCount += section.size();
+            for (SectionBlas blas : section) {
+                recordCount += blas.layers().size();
+            }
+        }
         this.lastInstanceCount = instanceCount;
         Slot slot = this.slots[frame];
 
@@ -120,10 +133,13 @@ public final class TlasBuilder implements AutoCloseable {
                     .geometryCount(1)
                     .pGeometries(geometry);
 
-            if (slot.structure == null || slot.capacity < instanceCount) {
-                this.grow(slot, info.get(0), Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2));
+            if (slot.structure == null || slot.instanceCapacity < instanceCount || slot.recordCapacity < recordCount) {
+                int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
+                // A section has two instances with three layers between them, dynamic BLASes any number of geometries.
+                this.grow(slot, info.get(0), instanceCapacity,
+                        Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2));
             }
-            this.write(slot, sections, camera);
+            this.write(slot, sections, dynamicBlases, camera);
 
             geometry.geometry().instances().data().deviceAddress(slot.instances.address);
             info.dstAccelerationStructure(slot.structure.handle);
@@ -145,26 +161,28 @@ public final class TlasBuilder implements AutoCloseable {
         return sizes;
     }
 
-    private void grow(Slot slot, VkAccelerationStructureBuildGeometryInfoKHR info, int capacity) {
+    private void grow(Slot slot, VkAccelerationStructureBuildGeometryInfoKHR info, int instanceCapacity,
+                      int recordCapacity) {
         slot.close();
-        slot.capacity = capacity;
+        slot.instanceCapacity = instanceCapacity;
+        slot.recordCapacity = recordCapacity;
 
         int instanceUsage = VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
                 | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
         slot.instances = VkBufferAlloc.hostVisible(
-                this.ctx, "TLAS instances", (long) capacity * INSTANCE_BYTES, instanceUsage);
+                this.ctx, "TLAS instances", (long) instanceCapacity * INSTANCE_BYTES, instanceUsage);
         slot.records = VkBufferAlloc.hostVisible(
-                this.ctx, "geometry records", (long) capacity * MAX_RECORDS_PER_INSTANCE * RECORD_BYTES,
+                this.ctx, "geometry records", (long) recordCapacity * RECORD_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             slot.structure = new AccelerationStructure(this.ctx, "TLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
-                    this.querySizes(stack, info, capacity).accelerationStructureSize());
+                    this.querySizes(stack, info, instanceCapacity).accelerationStructureSize());
         }
     }
 
-    private void write(Slot slot, SectionBlasManager sections, Vec3 camera) {
+    private void write(Slot slot, SectionBlasManager sections, List<DynamicBlas> dynamicBlases, Vec3 camera) {
         ByteBuffer instances = slot.instances.mapped();
         ByteBuffer records = slot.records.mapped();
         int recordIndex = 0;
@@ -175,21 +193,48 @@ public final class TlasBuilder implements AutoCloseable {
                 float y = (float) (blas.origin().getY() - camera.y);
                 float z = (float) (blas.origin().getZ() - camera.z);
 
-                // VkAccelerationStructureInstanceKHR. No flags: vanilla's winding already matches Vulkan front-facing.
-                instances.putFloat(1).putFloat(0).putFloat(0).putFloat(x);
-                instances.putFloat(0).putFloat(1).putFloat(0).putFloat(y);
-                instances.putFloat(0).putFloat(0).putFloat(1).putFloat(z);
-                instances.putInt(recordIndex | (blas.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE) << 24);
-                instances.putInt(0);
-                instances.putLong(blas.structure().address);
-
+                // No flags: vanilla's winding already matches Vulkan front-facing.
+                this.putInstance(instances, x, y, z, recordIndex,
+                        blas.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE, 0, blas.structure());
                 for (SectionGeometry.Layer layer : blas.layers()) {
-                    records.putLong(layer.bufferAddress()).putInt(layer.layer().ordinal()).putInt(0);
-                    records.putFloat(x).putFloat(y).putFloat(z).putInt(layer.firstVertex());
+                    this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
+                            layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0);
                     recordIndex++;
                 }
             }
         }
+
+        for (DynamicBlas blas : dynamicBlases) {
+            int instanceFlags = blas.twoSided()
+                    ? KHRAccelerationStructure.VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR
+                    : 0;
+            this.putInstance(instances, 0, 0, 0, recordIndex, blas.mask(), instanceFlags, blas.structure());
+            for (DynamicBlas.Geometry geometry : blas.geometries()) {
+                DynamicMesh.Bucket bucket = geometry.bucket();
+                this.putRecord(records, blas.vertexAddress(), blas.previousPositionAddress(), 0, 0, 0,
+                        geometry.firstVertex(), bucket.layer(), bucket.textureIndex(), bucket.flags());
+                recordIndex++;
+            }
+        }
+    }
+
+    /** Writes a {@code VkAccelerationStructureInstanceKHR}. */
+    private void putInstance(ByteBuffer instances, float x, float y, float z, int firstRecord, int mask, int flags,
+                             AccelerationStructure structure) {
+        instances.putFloat(1).putFloat(0).putFloat(0).putFloat(x);
+        instances.putFloat(0).putFloat(1).putFloat(0).putFloat(y);
+        instances.putFloat(0).putFloat(0).putFloat(1).putFloat(z);
+        instances.putInt(firstRecord | mask << 24);
+        instances.putInt(flags << 24);
+        instances.putLong(structure.address);
+    }
+
+    /** Writes a {@code GeometryRecord}, mirrored in {@code terrain.slang}. */
+    private void putRecord(ByteBuffer records, long vertexAddress, long previousPositionAddress, float x, float y,
+                           float z, int firstVertex, ChunkSectionLayer layer, int textureIndex, int flags) {
+        records.putLong(vertexAddress).putLong(previousPositionAddress);
+        records.putFloat(x).putFloat(y).putFloat(z).putInt(firstVertex);
+        records.putInt(layer.ordinal()).putInt(textureIndex).putInt(flags).putInt(0);
     }
 
     @Override

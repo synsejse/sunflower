@@ -40,7 +40,7 @@ public final class DepthWriter implements AutoCloseable {
         this.ctx = ctx;
         long module = ctx.createShaderModule("depth_writer");
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_FRAGMENT_BIT,
-                VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+                DescriptorSets.Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pLong = stack.mallocLong(1);

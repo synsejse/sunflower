@@ -27,16 +27,18 @@ struct Frame
 [[vk::binding(0)]] ConstantBuffer<Frame> frame;
 [[vk::binding(1)]] RaytracingAccelerationStructure scene;
 [[vk::binding(2)]] StructuredBuffer<GeometryRecord> geometryRecords;
-[[vk::binding(3)]] Sampler2D<float4> blockAtlas;
+// TextureTable fills the slots that geometryRecords refer to.
+[[vk::binding(3)]] Sampler2D<float4> textures[];
 [[vk::binding(4)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> colorOutput;
 [[vk::binding(5)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
 
 static const float MAX_DISTANCE = 4096;
 // Vanilla's alpha thresholds.
 static const float CUTOUT_ALPHA = 0.5;
+static const float DYNAMIC_CUTOUT_ALPHA = 0.1;
 static const float TRANSLUCENT_ALPHA = 0.1;
 
-struct TerrainHit
+struct SceneHit
 {
     // MAX_DISTANCE when nothing was hit.
     float distance;
@@ -44,25 +46,31 @@ struct TerrainHit
     uint triangle;
     float2 barycentrics;
 
-    Surface surface()
+    Surface surface(float3 rayDirection)
     {
-        return loadSurface(geometryRecords[record], triangle, barycentrics);
+        return loadSurface(geometryRecords[record], triangle, barycentrics, rayDirection);
+    }
+
+    bool hasFlag(uint flag)
+    {
+        return (geometryRecords[record].flags & flag) != 0;
     }
 };
 
-// Texture times biome tint. `footprint` is the width of what one sample has to cover, 0 for the sharpest mip level.
-float4 sampleTerrain(Surface surface, float footprint)
+// Texture times vertex colour. `footprint` is the width of what one sample has to cover, 0 for the sharpest mip level.
+float4 sampleSurface(SceneHit hit, Surface surface, float footprint)
 {
+    uint slot = NonUniformResourceIndex(geometryRecords[hit.record].textureIndex);
     uint width, height, levels;
-    blockAtlas.GetDimensions(0, width, height, levels);
+    textures[slot].GetDimensions(0, width, height, levels);
     float texels = footprint * surface.uvDensity * sqrt(float(width) * float(height));
-    return blockAtlas.SampleLevel(surface.uv, log2(max(texels, 1))) * surface.tint;
+    return textures[slot].SampleLevel(surface.uv, log2(max(texels, 1))) * surface.tint;
 }
 
 // Both rays go through one RayQuery variable, because on RADV each further one slows the whole shader. `translucent`
 // receives the nearest translucent surface on the way, if the mask includes them; it doesn't stop the ray.
 void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask, float spread,
-           out TerrainHit hit, out TerrainHit translucent)
+           out SceneHit hit, out SceneHit translucent)
 {
     hit = {};
     hit.distance = MAX_DISTANCE;
@@ -72,19 +80,22 @@ void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
     query.TraceRayInline(scene, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, ray);
     while (query.Proceed())
     {
-        TerrainHit candidate;
+        SceneHit candidate;
         candidate.distance = query.CandidateTriangleRayT();
         candidate.record = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         candidate.triangle = query.CandidatePrimitiveIndex();
         candidate.barycentrics = query.CandidateTriangleBarycentrics();
-        float alpha = sampleTerrain(candidate.surface(), candidate.distance * spread).a;
 
-        if (geometryRecords[candidate.record].layer == LAYER_TRANSLUCENT)
+        GeometryRecord record = geometryRecords[candidate.record];
+        float alpha = sampleSurface(candidate, candidate.surface(direction), candidate.distance * spread).a;
+        float cutoutAlpha = (record.flags & FLAG_DYNAMIC) != 0 ? DYNAMIC_CUTOUT_ALPHA : CUTOUT_ALPHA;
+
+        if (record.layer == LAYER_TRANSLUCENT)
         {
             if (alpha >= TRANSLUCENT_ALPHA && candidate.distance < translucent.distance)
                 translucent = candidate;
         }
-        else if (alpha >= CUTOUT_ALPHA)
+        else if (alpha >= cutoutAlpha)
         {
             query.CommitNonOpaqueTriangleHit();
         }
@@ -97,6 +108,17 @@ void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
         hit.triangle = query.CommittedPrimitiveIndex();
         hit.barycentrics = query.CommittedTriangleBarycentrics();
     }
+}
+
+// 1 in the sun, 0 in shadow. Whatever the camera doesn't see of the world still casts one.
+float traceSun(inout RayQuery<RAY_FLAG_NONE> query, Surface surface)
+{
+    // Vertex normals and fixed ones may face the sun when the triangle doesn't.
+    float side = dot(surface.geometricNormal, frame.sunDirection) >= 0 ? 1 : -1;
+    SceneHit blocker, unused;
+    trace(query, surface.position + surface.geometricNormal * side * 1e-3, frame.sunDirection,
+        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, MASK_OPAQUE | MASK_SHADOW_ONLY, 0, blocker, unused);
+    return blocker.distance < MAX_DISTANCE ? 0 : 1;
 }
 
 // Light on a surface. Sky and block light come from vanilla's light levels, only the sun is traced.
@@ -126,34 +148,26 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 direction = normalize(farPoint.xyz - eye * farPoint.w);
 
     RayQuery<RAY_FLAG_NONE> query;
-    TerrainHit hit, translucentHit;
+    SceneHit hit, translucentHit;
     trace(query, eye, direction, RAY_FLAG_NONE, MASK_OPAQUE | MASK_TRANSLUCENT, frame.pixelSpread, hit, translucentHit);
 
     float3 color;
     float depth = 0;
     if (hit.distance < MAX_DISTANCE)
     {
-        Surface surface = hit.surface();
+        Surface surface = hit.surface(direction);
         float4 clip = mul(frame.worldToClip, float4(surface.position, 1));
         depth = clip.z / clip.w;
 
-        float sunVisibility = 0;
-        if (dot(surface.normal, frame.sunDirection) > 0 && frame.sunStrength > 0)
+        float3 albedo = srgbToLinear(sampleSurface(hit, surface, hit.distance * frame.pixelSpread).rgb);
+        color = albedo;
+        if (!hit.hasFlag(FLAG_UNLIT))
         {
-            if (frame.sunShadows != 0)
-            {
-                TerrainHit blocker, unused;
-                trace(query, surface.position + surface.normal * 1e-3, frame.sunDirection,
-                    RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, MASK_OPAQUE, 0, blocker, unused);
-                sunVisibility = blocker.distance < MAX_DISTANCE ? 0 : 1;
-            }
-            else
-            {
-                sunVisibility = 1;
-            }
+            float sunVisibility = 0;
+            if (dot(surface.normal, frame.sunDirection) > 0 && frame.sunStrength > 0)
+                sunVisibility = frame.sunShadows != 0 ? traceSun(query, surface) : 1;
+            color *= illumination(surface, sunVisibility);
         }
-        float3 albedo = srgbToLinear(sampleTerrain(surface, hit.distance * frame.pixelSpread).rgb);
-        color = albedo * illumination(surface, sunVisibility);
     }
     else if (frame.hasSky != 0)
     {
@@ -166,14 +180,21 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     if (translucentHit.distance < hit.distance)
     {
-        Surface surface = translucentHit.surface();
-        float4 texel = sampleTerrain(surface, translucentHit.distance * frame.pixelSpread);
+        Surface surface = translucentHit.surface(direction);
+        float4 texel = sampleSurface(translucentHit, surface, translucentHit.distance * frame.pixelSpread);
         float3 albedo = srgbToLinear(texel.rgb);
         // No shadow ray of its own: in the sun wherever the sky reaches.
-        float3 lit = albedo * illumination(surface, surface.skyLight);
-        // What shines through takes on the surface's hue, not its darkness.
-        float3 hue = albedo / max(max3(albedo.r, albedo.g, albedo.b), 1e-4);
-        color = lerp(color * lerp(1, hue, texel.a), lit, texel.a);
+        float3 lit = translucentHit.hasFlag(FLAG_UNLIT) ? albedo : albedo * illumination(surface, surface.skyLight);
+        if (translucentHit.hasFlag(FLAG_ADDITIVE))
+        {
+            color += lit * texel.a;
+        }
+        else
+        {
+            // What shines through takes on the surface's hue, not its darkness.
+            float3 hue = albedo / max(max3(albedo.r, albedo.g, albedo.b), 1e-4);
+            color = lerp(color * lerp(1, hue, texel.a), lit, texel.a);
+        }
     }
 
     colorOutput[pixel] = float4(linearToSrgb(filmic(color * frame.exposure)), 1);

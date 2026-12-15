@@ -14,25 +14,30 @@ This document tracks what Sunflower currently renders and supports on `main`.
 
 - **Per-section terrain BLASes with async compaction**: Builds bottom-level acceleration structures from vanilla's uploaded `CompiledSectionMesh` buffers (opaque BLAS for `SOLID` + `CUTOUT`, separate translucent BLAS for `TRANSLUCENT`), sharing one dynamically grown `QuadIndexBuffer`, then asynchronously queries compacted sizes (`VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR`) and copies ready BLASes into right-sized storage without stalling the CPU.
 - **Budgeted BLAS builds**: Replaces modified sections immediately and throttles brand-new section builds (64 per frame, nearest first) to avoid world-load hitches.
-- **Camera-relative TLAS**: Rebuilds the top-level acceleration structure and 32-byte `GeometryRecord` table each frame relative to the camera position to preserve floating-point precision far from the world origin.
+- **Camera-relative TLAS**: Rebuilds the top-level acceleration structure and 48-byte `GeometryRecord` table each frame relative to the camera position to preserve floating-point precision far from the world origin.
 - **Off-screen section compilation**: Schedules dirty sections outside the camera frustum (up to 16 chunks, nearest columns first, budgeted per frame) so behind-camera terrain still casts shadows into view.
 - **Pure albedo & tint meshing**: Disables vanilla ambient occlusion and directional cardinal shading while ray tracing is active so terrain vertex colors carry pure biome/block tint.
 
+- **Dynamic scene**: Captures what vanilla submits for entities, block entities, moving blocks (pistons, falling sand), block displays, held and dropped items, armor, leashes, flames, beacon beams, and particles, and rebuilds up to three BLASes from it every frame (opaque, translucent, shadow-only).
+- **Unseen shadow casters**: The first-person player and entities within 48 blocks that vanilla culls go into a shadow-only BLAS, which shadow rays hit and camera rays don't.
+- **Bindless textures**: Up to 512 textures per frame (slot 0 = block atlas, slot 1 = white), so entity skins, item atlases, and particle sheets are sampled by index in one shader.
+- **Previous vertex positions**: Every dynamic vertex carries its position in last frame's camera space, matched per entity or block entity, ready for motion vectors (`loadPrevPosition` in `terrain.slang`). Nothing reads it yet.
+
 ## Ray-Traced Rendering
 
-- **Primary ray tracing**: Traces primary camera rays from a compute shader (`primary_sun.slang`) using a single shared `RayQuery`, bypassing vanilla's sky, terrain, entities, block entities, particles, clouds, and weather draws.
+- **Primary ray tracing**: Traces primary camera rays from a compute shader (`primary_sun.slang`) using a single shared `RayQuery`, replacing vanilla's sky, terrain, entity, block entity, and particle draws (clouds and weather are skipped).
 - **Live block atlas & mipmapping**: Samples vanilla's live block texture atlas with ray-footprint mip level selection and biome tint.
-- **Alpha-tested cutouts**: Evaluates atlas alpha (`>= 0.5`) on non-opaque `CUTOUT` geometry for both primary rays and shadow rays (leaves, grass, flowers, vines).
-- **Single-layer translucency**: Captures the nearest translucent hit (`alpha >= 0.1`) along the primary ray and blends it over the opaque background with hue-preserving transmission (water, stained glass).
+- **Alpha-tested cutouts**: Evaluates atlas alpha (`>= 0.5`) on non-opaque `CUTOUT` geometry for both primary rays and shadow rays (leaves, grass, flowers, vines); entities and items use vanilla's `0.1` threshold.
+- **Single-layer translucency**: Captures the nearest translucent hit (`alpha >= 0.1`) along the primary ray and blends it over the opaque background with hue-preserving transmission (water, stained glass, smoke). Additive surfaces such as glowing eyes add to the background instead.
 - **Raw ray-traced sun shadows**: Traces one sharp, alpha-tested shadow ray toward the sun per front-facing hit (no denoising, no temporal accumulation).
 - **Vanilla light-level fill & procedural sky**: Combines traced sun light with vanilla sky-light ambient, warm block-light falloff, a procedural sky gradient + sun disc (or dimension fog color where there is no sky), and filmic tonemapping.
-- **Vanilla overlay integration**: Copies traced RGBA8 color and writes reverse-Z depth (`DepthWriter`) into vanilla's main render target so block outlines, block-breaking overlays, debug gizmos, first-person hand/items, and HUD render and occlude cleanly on top.
+- **Vanilla overlay integration**: Copies traced RGBA8 color and writes reverse-Z depth (`DepthWriter`) into vanilla's main render target so block outlines, block-breaking overlays, sign text, name tags, glowing outlines, debug gizmos, first-person hand/items, and HUD render and occlude cleanly on top.
 
 ## Controls & Configuration
 
 - **Settings UI (YetAnotherConfigLib)**: Accessible from the top of vanilla's **Video Settings** screen and via **Mod Menu** (optional). Persists settings to `config/sunflower.json5` with instant live updates for lighting, exposure, sun shadow toggle, off-screen shadow radius, and per-frame BLAS build budget.
 - **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (persisted in `sunflower.json5`, remeshes sections to switch vertex shading).
 - **`F10`**: Hot-reloads compiled SPIR-V shaders from `build/generated/shaders` after running `./gradlew compileShaders`, keeping the previous pipelines if reloading fails.
-- **F3 GPU memory & buffer telemetry**: Appends live VRAM usage/budget (via `VK_EXT_memory_budget` + VMA heap budgets), Sunflower total GPU memory, triangle/BLAS counts, compaction progress and memory saved, and per-buffer sizes (`BLAS`, `TLAS`, `Scratch`, `Idx`, `Targets`) directly under the GPU driver line in vanilla's F3 debug screen.
+- **F3 GPU memory & buffer telemetry**: Appends live VRAM usage/budget (via `VK_EXT_memory_budget` + VMA heap budgets), Sunflower total GPU memory, triangle/BLAS counts, compaction progress and memory saved, and per-buffer sizes (`BLAS`, `Dynamic`, `TLAS`, `Scratch`, `Idx`, `Targets`) directly under the GPU driver line in vanilla's F3 debug screen.
 - **Validation & muted runs**: Gradle switches `-Psunflower.validation` (core + sync validation layers), `-Psunflower.mute` (`ALSOFT_DRIVERS=null`), and `-Psunflower.world=<save>`.
-- **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, day-to-night lighting, `F7` toggle, `F10` reload, settings screens, live shadow toggle, alternate resolution, and world switching, saving screenshots to `build/sunflower-m1/`.
+- **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, block entities, mobs, items, the player's shadow, one of each other kind of dynamic geometry, block cracks, day-to-night lighting, `F7` toggle, `F10` reload, settings screens, live shadow toggle, alternate resolution, and world switching, saving screenshots to `build/sunflower-m1/`.

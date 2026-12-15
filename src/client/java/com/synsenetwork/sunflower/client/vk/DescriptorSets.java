@@ -9,36 +9,61 @@ import org.lwjgl.vulkan.VkDescriptorPoolCreateInfo;
 import org.lwjgl.vulkan.VkDescriptorPoolSize;
 import org.lwjgl.vulkan.VkDescriptorSetAllocateInfo;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
+import org.lwjgl.vulkan.VkDescriptorSetLayoutBindingFlagsCreateInfo;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import org.lwjgl.vulkan.VkWriteDescriptorSetAccelerationStructureKHR;
 
+import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 
-/** One descriptor set per frame in flight; binding {@code i} has the {@code i}th of the given types. */
+/** One descriptor set per frame in flight; binding {@code i} is the {@code i}th of the given bindings. */
 public final class DescriptorSets implements AutoCloseable {
+    /** An array ({@code count > 1}) is partially bound: the shader may only index descriptors that were written. */
+    public record Binding(int type, int count) {
+        public static Binding single(int type) {
+            return new Binding(type, 1);
+        }
+
+        public static Binding array(int type, int count) {
+            return new Binding(type, count);
+        }
+    }
+
     private final VkContext ctx;
-    private final int[] types;
+    private final Binding[] bindings;
     private final long pool;
     private final long[] sets = new long[VkContext.FRAMES_IN_FLIGHT];
     final long layout;
     private boolean closed;
 
-    DescriptorSets(VkContext ctx, int stages, int... types) {
+    DescriptorSets(VkContext ctx, int stages, Binding... bindings) {
         this.ctx = ctx;
-        this.types = types;
+        this.bindings = bindings;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
-            var poolSizes = VkDescriptorPoolSize.calloc(types.length, stack);
-            for (int i = 0; i < types.length; i++) {
-                bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(stages);
-                poolSizes.get(i).type(types[i]).descriptorCount(this.sets.length);
+            var layoutBindings = VkDescriptorSetLayoutBinding.calloc(bindings.length, stack);
+            var poolSizes = VkDescriptorPoolSize.calloc(bindings.length, stack);
+            IntBuffer bindingFlags = stack.callocInt(bindings.length);
+            for (int i = 0; i < bindings.length; i++) {
+                Binding binding = bindings[i];
+                layoutBindings.get(i)
+                        .binding(i)
+                        .descriptorType(binding.type)
+                        .descriptorCount(binding.count)
+                        .stageFlags(stages);
+                poolSizes.get(i).type(binding.type).descriptorCount(binding.count * this.sets.length);
+                bindingFlags.put(i, binding.count > 1 ? VK12.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0);
             }
+            var flagsInfo = VkDescriptorSetLayoutBindingFlagsCreateInfo.calloc(stack).sType$Default()
+                    .bindingCount(bindings.length)
+                    .pBindingFlags(bindingFlags);
 
             LongBuffer pLong = stack.mallocLong(1);
             ctx.check(VK12.vkCreateDescriptorSetLayout(ctx.vkDevice(),
-                    VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default().pBindings(bindings), null, pLong),
+                    VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
+                            .pNext(flagsInfo)
+                            .pBindings(layoutBindings), null, pLong),
                     "Failed to create descriptor set layout");
             this.layout = pLong.get(0);
 
@@ -88,6 +113,20 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
+    /** Writes elements {@code 0..count-1} of a combined image sampler array. */
+    public void images(int frame, int binding, long[] views, long[] samplers, int count) {
+        try (MemoryStack stack = MemoryStack.stackPush();
+             var images = VkDescriptorImageInfo.calloc(count)) {
+            for (int i = 0; i < count; i++) {
+                images.get(i).imageView(views[i]).sampler(samplers[i]).imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
+            }
+
+            var write = this.write(stack, frame, binding);
+            write.descriptorCount(count).pImageInfo(images);
+            VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
+        }
+    }
+
     public void accelerationStructure(int frame, int binding, long accelerationStructure) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var structure = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack)
@@ -102,7 +141,7 @@ public final class DescriptorSets implements AutoCloseable {
         return VkWriteDescriptorSet.calloc(1, stack).sType$Default()
                 .dstSet(this.sets[frame])
                 .dstBinding(binding)
-                .descriptorType(this.types[binding])
+                .descriptorType(this.bindings[binding].type)
                 .descriptorCount(1);
     }
 

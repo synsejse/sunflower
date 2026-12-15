@@ -40,6 +40,7 @@ public final class VkContext {
 
     private final VulkanDevice device;
     private final int scratchAlignment;
+    private final int maxSampledTextures;
     private final int memoryHeapCount;
     private final boolean[] deviceLocalHeaps;
     private final long totalDeviceLocalBytes;
@@ -71,6 +72,11 @@ public final class VkContext {
             }
             this.totalDeviceLocalBytes = totalLocal;
 
+            var limits = properties.properties().limits();
+            this.maxSampledTextures = this.smallestUnsigned(
+                    limits.maxPerStageDescriptorSampledImages(), limits.maxDescriptorSetSampledImages(),
+                    limits.maxPerStageDescriptorSamplers(), limits.maxDescriptorSetSamplers());
+
             this.scratchAlignment = accelerationStructures.minAccelerationStructureScratchOffsetAlignment();
             Sunflower.LOGGER.info("Ray tracing on {}: up to {} instances and {} primitives, scratch alignment {}",
                     properties.properties().deviceNameString(),
@@ -91,6 +97,11 @@ public final class VkContext {
     /** Required power-of-two byte alignment for every acceleration-structure scratch address. */
     public int scratchAlignment() {
         return this.scratchAlignment;
+    }
+
+    /** How many combined image samplers one shader stage can have bound at once. */
+    public int maxSampledTextures() {
+        return this.maxSampledTextures;
     }
 
     /** Rounds an unsigned size or GPU device address up to {@link #scratchAlignment()}. Uses bitmasks because bit 63 can be set. */
@@ -182,6 +193,15 @@ public final class VkContext {
     /** Names a Vulkan object for validation messages and GPU captures. */
     public void label(int objectType, long handle, String label) {
         this.device.instance().debug().setObjectName(this.vkDevice(), objectType, handle, label);
+    }
+
+    /** Drivers report "no limit" as the largest uint32, which reads as -1; the result is capped to a positive int. */
+    private int smallestUnsigned(int... limits) {
+        long smallest = Integer.MAX_VALUE;
+        for (int limit : limits) {
+            smallest = Math.min(smallest, Integer.toUnsignedLong(limit));
+        }
+        return (int) smallest;
     }
 
     private byte[] readShaderBytes(String fileName) {
