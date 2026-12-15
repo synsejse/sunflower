@@ -3,23 +3,19 @@
 	"id": "sunflower",
 	"version": "${version}",
 	"name": "Sunflower",
-	"description": "A Vulkan world renderer for Minecraft supporting raster, hardware ray tracing, and path tracing.",
+	"description": "A hardware ray-traced world renderer for Minecraft. Requires a Vulkan GPU with VK_KHR_ray_query.",
 	"authors": [
 		"synse"
 	],
 	"license": "CC0-1.0",
 	"icon": "assets/sunflower/icon.png",
-	"environment": "*",
+	"environment": "client",
 	"entrypoints": {
-		"main": [
-			"com.synsenetwork.sunflower.Sunflower"
-		],
 		"client": [
 			"com.synsenetwork.sunflower.client.SunflowerClient"
 		]
 	},
 	"mixins": [
-		"sunflower.mixins.json",
 		{
 			"config": "sunflower.client.mixins.json",
 			"environment": "client"

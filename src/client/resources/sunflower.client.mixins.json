@@ -3,7 +3,11 @@
 	"package": "com.synsenetwork.sunflower.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"ExampleClientMixin"
+		"FrontendGpuDeviceAccessor",
+		"PreferredGraphicsApiMixin",
+		"VulkanBackendMixin",
+		"VulkanConstMixin",
+		"VulkanFeatureSetsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -22,6 +22,102 @@ loom {
 	}
 }
 
+fabricApi {
+	// `./gradlew runClientGameTest` boots a throwaway world in build/run and takes screenshots.
+	configureTests {
+		createSourceSet = true
+		modId = "sunflower-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = false
+	}
+}
+
+def shaderRoot = layout.buildDirectory.dir("generated/shaders")
+def shaderDir = shaderRoot.map { it.dir("assets/sunflower/shaders") }
+
+// Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>.
+def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").present }
+
+["client", "clientGameTest"].each { runName ->
+	loom.runs.named(runName) {
+		programArguments.addAll("--graphicsBackend", "vulkan")
+		jvmArguments.add("-Dsunflower.shaderDir=${shaderDir.get().asFile.absolutePath}")
+		jvmArguments.add("--enable-native-access=ALL-UNNAMED")
+
+		if (hasSwitch("validation")) {
+			programArguments.add("--vulkanValidation")
+			environmentVars.put("VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "true")
+		}
+
+		// Automated runs never reach the speakers.
+		if (hasSwitch("mute") || runName == "clientGameTest") {
+			environmentVars.put("ALSOFT_DRIVERS", "null")
+		}
+	}
+}
+
+loom.runs.named("client") {
+	if (hasSwitch("world")) {
+		programArguments.addAll("--quickPlaySingleplayer", providers.gradleProperty("sunflower.world").get())
+	}
+}
+
+loom.runs.named("clientGameTest") {
+	// At launch: vanilla presents one oversized frame when a window grows later, which validation reports.
+	programArguments.addAll("--width", "1280", "--height", "720")
+	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")
+}
+
+/** Compiles every .slang file with an entry point to one SPIR-V module holding all of its entry points. */
+abstract class CompileShaders extends DefaultTask {
+	@InputFiles
+	@PathSensitive(PathSensitivity.RELATIVE)
+	abstract ConfigurableFileCollection getSources()
+
+	@Internal
+	abstract DirectoryProperty getSourceDir()
+
+	@OutputDirectory
+	abstract DirectoryProperty getOutputDir()
+
+	@Inject
+	abstract ExecOperations getExec()
+
+	@Inject
+	abstract FileSystemOperations getFiles()
+
+	@TaskAction
+	void compile() {
+		def root = sourceDir.get().asFile
+		def out = outputDir.get().asFile
+		files.delete { delete(out) }
+
+		sources.files.findAll { it.text =~ /\[shader\("(compute|vertex|fragment)"\)]/ }.each { shader ->
+			def spirv = new File(out, root.relativePath(shader).replaceAll(/\.slang$/, ".spv"))
+			spirv.parentFile.mkdirs()
+			exec.exec {
+				commandLine "slangc", shader, "-I", root, "-o", spirv,
+					"-target", "spirv", "-profile", "spirv_1_5", "-capability", "spvRayQueryKHR",
+					"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2"
+			}
+		}
+	}
+}
+
+def compileShaders = tasks.register("compileShaders", CompileShaders) {
+	group = "build"
+	description = "Compiles the Slang shaders to SPIR-V (needs slangc on the PATH, see shell.nix)."
+	sourceDir = layout.projectDirectory.dir("src/client/shaders")
+	sources.from(fileTree("src/client/shaders") { include "**/*.slang" })
+	outputDir = shaderDir
+}
+
+processClientResources {
+	from(shaderRoot)
+	dependsOn(compileShaders)
+}
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"

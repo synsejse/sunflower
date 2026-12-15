@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "sunflower-gametest",
+	"version": "1.0.0",
+	"name": "Sunflower game test",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"com.synsenetwork.sunflower.gametest.SunflowerGameTest"
+		]
+	},
+	"depends": {
+		"sunflower": "*"
+	}
+}
