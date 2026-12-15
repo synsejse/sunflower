@@ -1,0 +1,9 @@
+{
+	"key.category.sunflower.keys": "Sunflower",
+	"key.sunflower.toggle": "Toggle ray tracing",
+	"key.sunflower.reload_shaders": "Reload shaders",
+	"sunflower.enabled": "Ray tracing on",
+	"sunflower.disabled": "Ray tracing off",
+	"sunflower.reloaded": "Shaders reloaded",
+	"sunflower.reload_failed": "Shaders failed to load, see the log"
+}
