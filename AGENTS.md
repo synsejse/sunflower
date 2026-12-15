@@ -64,4 +64,4 @@ Write Java that reads cleanly top-to-bottom without unnecessary ceremony:
 - **Always pass explicit element counts**: Never derive draw, instance, or section counts from padded/aligned buffer byte sizes.
 - **One shared `RayQuery` per Slang shader**: On RADV, each additional `RayQuery` variable significantly slows the entire shader. Reuse a single `inout RayQuery<RAY_FLAG_NONE>` across primary and secondary rays.
 - **Keep mirrored CPU/GPU structs tightly documented**: Any buffer layout, mask, or constant shared between Java (`FrameUniforms`, `TlasBuilder`) and Slang (`primary_sun.slang`, `terrain.slang`) must cross-reference its counterpart in comments.
-- **Keep `git` history clean**: Commit cohesive, buildable units with clear messages; do not push unless explicitly asked.
+- **Keep `git` history clean**: Commit cohesive, buildable units with clear messages; do not commit unless explicitly asked (or pre-approved for a long-running, large-scope unattended job), and never push unless explicitly asked.
