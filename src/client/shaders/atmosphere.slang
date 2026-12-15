@@ -8,7 +8,7 @@ static const float OCEAN_LEVEL = 61.9;
 static const float3 LAVA_AMBIENT = float3(0.15, 0.06, 0.01);
 
 public static const float3 END_SKY = float3(0.15675, 0.1155, 0.2475);
-static const float3 END_LIGHT = float3(0.68, 0.51, 1.07);
+public static const float3 END_LIGHT = float3(0.68, 0.51, 1.07);
 public static const float3 END_ORANGE = float3(1.0, 0.3, 0.0);
 
 public T squared<T : IArithmetic>(T x)

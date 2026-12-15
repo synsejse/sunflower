@@ -161,7 +161,7 @@ Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSu
         return { 0, MAX_DISTANCE };
 
     // Rays from rough surfaces would rarely find the sun, so the composite pass adds its highlight there.
-    float3 sky = reflectedSky(direction, mirrorShare(surface.roughness));
+    float3 sky = reflectedSky(direction, mirrorShare(surface.roughness), noise.x);
     // Milestone #6
     if (frame.clouds != 0)
         sky = clampRadiance(evaluateCloudsForReflection(sky, surface.position, direction, random.next()));

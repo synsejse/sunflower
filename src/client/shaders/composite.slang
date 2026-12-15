@@ -8,9 +8,11 @@ import fog;
 import frame;
 import lighting;
 import lights;
+import night_sky;
 import noise;
 import sky;
 import surface;
+import weather;
 
 // The order of CompositePass.INPUTS.
 [[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
@@ -27,6 +29,7 @@ import surface;
 [[vk::binding(14, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> colorOutput;
 // Kept apart from colorOutput, which next frame compares itself to.
 [[vk::binding(15, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
+// Binding 16 is in weather.slang.
 
 // The sun's reflection on a smooth surface would be brighter than the sun as the sky shows it.
 static const float MAX_SUN_HIGHLIGHT = 12;
@@ -93,7 +96,8 @@ float3 opaqueColor(uint2 pixel)
 {
     float4 albedo = albedoImage[pixel];
     if (isSky(albedo.a))
-        return gammaToLinear(skyWithDisc(cameraRay(pixel)));
+        return gammaToLinear(
+            skyWithDisc(cameraRay(pixel), spatiotemporalNoise(pixel, frame.frameIndex).x));
 
     return isLit(albedo.a) ? litColor(pixel, albedo) : srgbToLinear(albedo.rgb);
 }
@@ -215,6 +219,12 @@ float3 throughAir(uint2 pixel, float3 background, Volumetrics volumetrics)
     if (cloudsInFront)
         color = color * clouds.transmittance + clouds.light;
 
+    // --- Milestone #8 ---
+    float3 transmission = translucentMulImage[pixel].rgb;
+    color += rainbow(direction, distance, translucent.a, transmission,
+        spatiotemporalNoise(pixel, frame.frameIndex).x) * clouds.transmittance;
+    // --- End of milestone #8 ---
+
     bool isStorm = frame.dimension == DIM_NETHER;
     if (isStorm)
         color = color * volumetrics.transmittance + volumetrics.light;
@@ -229,7 +239,11 @@ float3 throughAir(uint2 pixel, float3 background, Volumetrics volumetrics)
 
     float strength = lightFogStrength();
     color /= 1 + squared(luma(lightFog)) * strength * 2;
-    color += lightFog * strength * 0.5;
+    lightFog *= strength * 0.5;
+    color += lightFog;
+    // --- Milestone #8 ---
+    color = throughWeather(color, direction, distance, translucent.a, transmission, lightFog);
+    // --- End of milestone #8 ---
     return gammaToLinear(color) + light;
 }
 

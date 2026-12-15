@@ -42,6 +42,7 @@ public final class SunflowerConfigScreen {
                             .group(screen.lightingGroup())
                             .group(screen.atmosphereGroup())
                             .group(screen.cloudGroup())
+                            .group(screen.skyAndWeatherGroup())
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -250,6 +251,54 @@ public final class SunflowerConfigScreen {
                 .build();
     }
     // --- End of milestone #6 ---
+
+    // --- Milestone #8 ---
+    private OptionGroup skyAndWeatherGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.sky_and_weather"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.stars"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.stars.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.stars, () -> this.config.stars,
+                                value -> this.config.stars = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.night_nebulae"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.night_nebulae.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.nightNebulae, () -> this.config.nightNebulae,
+                                value -> this.config.nightNebulae = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.aurora"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.aurora.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.aurora, () -> this.config.aurora,
+                                value -> this.config.aurora = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.rainbows"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.rainbows.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.rainbows, () -> this.config.rainbows,
+                                value -> this.config.rainbows = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.weather_effects"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.weather_effects.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.weatherEffects, () -> this.config.weatherEffects,
+                                value -> this.config.weatherEffects = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .build();
+    }
+    // --- End of milestone #8 ---
 
     private OptionGroup sceneGroup() {
         return OptionGroup.createBuilder()

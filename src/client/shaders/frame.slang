@@ -119,6 +119,15 @@ public struct Frame
     // The camera's x and z as the clouds' noise sees them, see Atmosphere.CLOUD_PERIOD.
     public float2 cloudOrigin;
     // --- End of milestone #6 ---
+    // --- Milestone #8 ---
+    // The time of day that stars, nebulae and aurora drift with. Unlike driftSeconds, different each day for 100 days.
+    public float nightSkySeconds;
+    // How strong rainbows are. Atmosphere works it out from the weather of the last minutes, the biome and the sun.
+    public float rainbow;
+    public uint stars;
+    public uint nightNebulae;
+    public uint aurora;
+    // --- End of milestone #8 ---
 };
 
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.

@@ -24,6 +24,8 @@ final class CompositePass implements AutoCloseable {
     private static final int PREVIOUS_COLOR_BINDING = FIRST_INPUT_BINDING + INPUTS.size();
     private static final int COLOR_BINDING = PREVIOUS_COLOR_BINDING + 1;
     private static final int DEBUG_BINDING = COLOR_BINDING + 1;
+    /** In {@code weather.slang}. */
+    private static final int WEATHER_BINDING = DEBUG_BINDING + 1;
 
     private final VkContext ctx;
     private final ComputePipeline pipeline;
@@ -36,10 +38,11 @@ final class CompositePass implements AutoCloseable {
         bindings.add(Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER));
         bindings.add(Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
         bindings.add(Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
+        bindings.add(Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
         this.pipeline = new ComputePipeline(ctx, "composite", scene.descriptors, bindings.toArray(Binding[]::new));
     }
 
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, WeatherColumns weather) {
         var descriptors = this.pipeline.descriptors;
         var linear = (VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 
@@ -52,6 +55,7 @@ final class CompositePass implements AutoCloseable {
         descriptors.image(frame, PREVIOUS_COLOR_BINDING, targets.previousColor(frame).view, linear.vkSampler());
         descriptors.image(frame, COLOR_BINDING, targets.color(frame).view, 0);
         descriptors.image(frame, DEBUG_BINDING, targets.image(Target.DEBUG).view, 0);
+        descriptors.buffer(frame, WEATHER_BINDING, weather.buffer(frame));
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
         this.ctx.profiler.mark(cb, "composite");

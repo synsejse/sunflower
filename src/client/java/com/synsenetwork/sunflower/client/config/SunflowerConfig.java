@@ -74,6 +74,23 @@ public final class SunflowerConfig {
     public boolean cloudShadows = false;
     // --- End of milestone #6 ---
 
+    // --- Milestone #8 ---
+    @SerialEntry(comment = "Show stars in the Overworld's night sky.")
+    public boolean stars = true;
+
+    @SerialEntry(comment = "Show nebulae in the Overworld's night sky, different ones each night.")
+    public boolean nightNebulae = true;
+
+    @SerialEntry(comment = "Show aurora borealis in snowy biomes at full moon.")
+    public boolean aurora = true;
+
+    @SerialEntry(comment = "Show rainbows after rain while the sun is low.")
+    public boolean rainbows = true;
+
+    @SerialEntry(comment = "Show falling rain and snow.")
+    public boolean weatherEffects = true;
+    // --- End of milestone #8 ---
+
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;
 
