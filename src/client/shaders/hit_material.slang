@@ -1,0 +1,113 @@
+// What the surface that a ray hit is made of: Integrated PBR+ where MaterialClassifier knows it. Anything else looks
+// matte and glows as far as it belongs to a block that does.
+module hit_material;
+import anisotropic;
+import color;
+import frame;
+import ipbr;
+import lights;
+import noise_texture;
+import terrain;
+import tracing;
+
+// Complementary Shaders' relief reads the texture this far from a texel's middle, in texels.
+static const float RELIEF_STEP = 1.0 / 8;
+static const float RELIEF_THRESHOLD = 0.05;
+static const float RELIEF_CLAMP = 0.2;
+static const float RELIEF_HEIGHT = 2.5;
+static const float GRAIN_STRENGTH = 0.27;
+
+IpbrMaterial buildMaterial(SceneHit hit, Surface surface, float3 direction, float4 texel)
+{
+    GeometryRecord record = geometryRecords[hit.record];
+    uint width, height, levels;
+    textures[NonUniformResourceIndex(record.textureIndex)].GetDimensions(0, width, height, levels);
+
+    IpbrMaterial material = IpbrMaterial();
+    material.id = 0;
+    material.color = texel.rgb;
+    material.alpha = texel.a;
+    material.tint = surface.tint.rgb;
+    material.textureIndex = record.textureIndex;
+    material.uv = surface.uv;
+    material.fromMiddle = (surface.uv - surface.uvMiddle) / max(surface.uvExtent, 1e-6);
+    material.halfTexels = max(surface.uvExtent.x * width, 0.5);
+    material.worldPosition = surface.position + frame.cameraWorldPosition;
+    material.normal = surface.normal;
+    material.distance = hit.distance;
+    material.grazing = saturate(1 + dot(surface.normal, direction));
+    material.blockLight = surface.blockLight;
+    material.skyLight = surface.skyLight;
+    if (frame.hasMaterials(MATERIALS_INTEGRATED_PBR) && !hit.hasFlag(FLAG_UNLIT))
+        material.id = loadMaterial(record, hit.triangle);
+    return material;
+}
+
+// What IpbrMaterial.evaluate needs to know. Without Integrated PBR+ it has nothing to do then. `footprint` as for
+// sampleSurface.
+public IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, float footprint)
+{
+    return buildMaterial(hit, surface, direction, sampleSurface(hit, surface, footprint));
+}
+
+public IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
+{
+    return buildMaterial(hit, surface, direction, sampleSurface(hit, surface, direction, footprint));
+}
+
+// Light that a surface gives off by itself, linear. `blockGlow` as in lights.slang.
+public float3 emittedRadiance(IpbrMaterial material, float blockGlow)
+{
+    if (material.id == 0)
+        return emittedLight(material.color, blockGlow);
+    if (material.emission <= 0)
+        return 0;
+
+    float daylight = smooth(material.skyLight) * (1 - frame.rainFactor) * frame.sunVisibility;
+    float emission = material.emission * (1 - 0.25 * daylight);
+    return gammaToLinear(material.color * emission + material.addedGlow) * frame.blockLightIntensity;
+}
+
+float reliefStep(float brightness, uint slot, float2 uv)
+{
+    float difference = brightness - length(textures[slot].SampleLevel(uv, 0).rgb);
+    float beyond = max(abs(difference) - RELIEF_THRESHOLD, 0);
+    return clamp(sign(difference) * beyond, -RELIEF_CLAMP, RELIEF_CLAMP);
+}
+
+// Makes the texture of a block look less flat, up close: noise over it, and edges between its texels.
+public void addRelief(Surface surface, float footprint, inout IpbrMaterial material, inout float3 normal)
+{
+    if (!frame.hasMaterials(MATERIALS_RELIEF) || material.id < FIRST_BLOCK || material.id >= FIRST_ITEM)
+        return;
+
+    uint slot = NonUniformResourceIndex(material.textureIndex);
+    uint width, height, levels;
+    textures[slot].GetDimensions(0, width, height, levels);
+    float2 size = float2(width, height);
+    float texelsPerPixel = footprint * surface.uvDensity * sqrt(size.x * size.y);
+
+    float mipLevel = log2(max(texelsPerPixel, 1));
+    float3 block = floor(material.worldPosition + 0.001);
+    float2 coordinate = floor(surface.uvMiddle / 16 * 64 * size) / 64 / 3 + 0.84 * (block.xz + block.y);
+    float grain = material.grain * GRAIN_STRENGTH * max(1 - dot(material.color, material.color) * 0.3, 0)
+        * max(1 - mipLevel * 0.25, 0);
+    material.color *= pow(sampleNoise(coordinate).r + 0.6, grain);
+
+    float2 offset = max(RELIEF_STEP, texelsPerPixel) / size;
+    float brightness = length(textures[slot].SampleLevel(surface.uv, 0).rgb);
+    float2 slope = 0;
+    for (int side = -1; side <= 1; side += 2)
+    {
+        // Never into the neighbours on the atlas.
+        float2 uv = surface.uv + side * offset;
+        bool2 isInside = abs(uv - surface.uvMiddle) < surface.uvExtent;
+        if (isInside.x)
+            slope.x += side * reliefStep(brightness, slot, float2(uv.x, surface.uv.y));
+        if (isInside.y)
+            slope.y += side * reliefStep(brightness, slot, float2(surface.uv.x, uv.y));
+    }
+
+    slope = clamp(slope * RELIEF_HEIGHT * RELIEF_STEP / max(RELIEF_STEP, texelsPerPixel), -1, 1);
+    normal = normalize(normal + surface.tangent * slope.x + surface.bitangent * slope.y);
+}

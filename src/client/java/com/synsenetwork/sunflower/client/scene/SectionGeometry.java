@@ -4,9 +4,11 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +18,8 @@ import java.util.List;
  *
  * @param replacement whether the section already had a mesh, so deferring its rebuild would leave a hole
  */
-record SectionGeometry(BlockPos origin, List<Layer> opaque, List<Layer> translucent, boolean replacement) {
+record SectionGeometry(BlockPos origin, List<Layer> opaque, List<Layer> translucent, boolean replacement,
+                       @Nullable SectionMaterials materials) {
     static final int VERTEX_BYTES = DefaultVertexFormat.BLOCK.getVertexSize();
 
     private static final int INDICES_PER_QUAD = 6;
@@ -39,8 +42,8 @@ record SectionGeometry(BlockPos origin, List<Layer> opaque, List<Layer> transluc
     }
 
     /** Reads the slices of an uploaded mesh. Requires vanilla's upload lock, held when meshes are set. */
-    static SectionGeometry of(VkContext ctx, SectionRenderDispatcher dispatcher, SectionMesh mesh, BlockPos origin,
-                              boolean replacement) {
+    static SectionGeometry of(VkContext ctx, SectionRenderDispatcher dispatcher, CompiledSectionMesh mesh,
+                              BlockPos origin, boolean replacement) {
         List<Layer> opaque = new ArrayList<>(2);
         List<Layer> translucent = new ArrayList<>(1);
 
@@ -57,6 +60,7 @@ record SectionGeometry(BlockPos origin, List<Layer> opaque, List<Layer> transluc
             (layer.translucent() ? translucent : opaque).add(geometryLayer);
         }
 
-        return new SectionGeometry(origin.immutable(), opaque, translucent, replacement);
+        SectionMaterials materials = ((SectionMaterials.Holder) mesh).sunflower$materials();
+        return new SectionGeometry(origin.immutable(), opaque, translucent, replacement, materials);
     }
 }

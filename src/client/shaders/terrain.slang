@@ -35,7 +35,7 @@ static const uint EFFECTS_SHIFT = 8;
 static const uint LIGHT_LEVEL_MASK = 0xFF;
 // --- End of Milestone #9 ---
 
-// One per BLAS geometry, 48 bytes, written by TlasBuilder.putRecord.
+// One per BLAS geometry, 64 bytes, written by TlasBuilder.putRecord.
 public struct GeometryRecord
 {
     public uint2 vertexBuffer;
@@ -48,7 +48,13 @@ public struct GeometryRecord
     // Into textures[].
     public uint textureIndex;
     public uint flags;
-    uint padding;
+    // --- Milestone #4 ---
+    // MaterialClassifier's ID of dynamic geometry, 0 if it has none. Terrain has one per quad instead: 16 bits each,
+    // from this address on, which is 0 if there are none.
+    uint material;
+    uint2 materialBuffer;
+    uint2 padding;
+    // ---
 };
 
 public struct Surface
@@ -69,6 +75,14 @@ public struct Surface
     // What vanilla draws over the texture, see entity_effects.slang. Terrain has none.
     public uint effects;
     // --- End of Milestone #9 ---
+    // --- Milestone #4 ---
+    // The middle of the quad's part of the texture, and how far that reaches from there.
+    public float2 uvMiddle;
+    public float2 uvExtent;
+    // Where u and v grow on the surface.
+    public float3 tangent;
+    public float3 bitangent;
+    // ---
 };
 
 public struct Vertex
@@ -131,6 +145,14 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     // --- Milestone #9 ---
     surface.effects = isDynamic ? words[offsets.x + LIGHT_WORD] >> EFFECTS_SHIFT & LIGHT_LEVEL_MASK : 0;
     // --- End of Milestone #9 ---
+    // --- Milestone #4 ---
+    // The first and the last corner of either triangle lie across the quad from each other.
+    surface.uvMiddle = (a.uv + c.uv) * 0.5;
+    surface.uvExtent = abs(uvAc) * 0.5;
+    float winding = uvAb.x * uvAc.y - uvAb.y * uvAc.x >= 0 ? 1 : -1;
+    surface.tangent = normalize((ab * uvAc.y - ac * uvAb.y) * winding);
+    surface.bitangent = normalize((ac * uvAb.x - ab * uvAc.x) * winding);
+    // ---
     if (!isDynamic)
         return surface;
 
@@ -148,6 +170,19 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     }
     return surface;
 }
+
+// --- Milestone #4 ---
+// MaterialClassifier's ID of what was hit, 0 if it has none.
+public uint loadMaterial(GeometryRecord record, uint triangle)
+{
+    if (all(record.materialBuffer == 0))
+        return record.material;
+
+    uint quad = triangle / 2;
+    uint* pairs = bit_cast<uint*>(record.materialBuffer);
+    return pairs[quad / 2] >> (quad % 2 * 16) & 0xFFFF;
+}
+// ---
 
 // Where the surface point at `position` was last frame, relative to last frame's camera. `cameraDelta` is how far the
 // camera has moved since.

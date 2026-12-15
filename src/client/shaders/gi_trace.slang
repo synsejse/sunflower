@@ -5,8 +5,11 @@ import clouds;
 import color;
 import direct_light;
 import frame;
+import hit_material;
+import ipbr;
 import lighting;
 import lights;
+import material_response;
 import noise;
 import reservoir;
 import sky;
@@ -109,15 +112,18 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
     return light * selection.weight() * total / emitterImportance * lightGridCoverage(position);
 }
 
-// Light that arrives from a direction by way of the surface there. `emission` is how much of its own glow to count.
+// Light that arrives from a direction by way of the surface there. `emission` is how much of its own glow to count if it
+// is an emissive block, whose light the ReSTIR passes have already found.
 float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread, float emission,
                  inout Random random)
 {
     Surface surface = hit.surface(direction);
-    float3 albedo = sampleSurface(hit, surface, hit.distance * spread).rgb;
-    // --- Milestone #9 ---
-    albedo = withEntityEffects(surface, albedo);
-    // --- End of Milestone #9 ---
+    // --- Milestone #4 + #9 ---
+    IpbrMaterial material = materialOf(hit, surface, direction, hit.distance * spread);
+    material.evaluate();
+    material.color = withEntityEffects(surface, material.color);
+    float3 albedo = material.color;
+    // ---
     if (hit.hasFlag(FLAG_UNLIT))
         return srgbToLinear(albedo);
 
@@ -125,16 +131,14 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     float3 light = directLightAt(query, surface, random) + ambientIllumination(surface.normal, surface.skyLight)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position)) + minLight(surface.skyLight);
     float3 radiance = srgbToLinear(albedo) * light;
-    if (emission > 0)
-    {
-        // --- Milestone #9 ---
-        float glow = hit.hasFlag(FLAG_DYNAMIC)
-            ? selfLitGlow(surface)
-            : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
-        // --- End of Milestone #9 ---
-        radiance += emittedLight(albedo, glow) * emission;
-    }
-    return radiance;
+    // --- Milestone #4 + #9 ---
+    float glow = hit.hasFlag(FLAG_DYNAMIC)
+        ? selfLitGlow(surface)
+        : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+    // Vanilla's block light stands in for the ReSTIR passes without them. Ores and mobs have neither.
+    bool isEmitter = frame.emissiveLights != 0 ? glow > 0 : surface.blockLight > 0;
+    return radiance + emittedRadiance(material, glow) * (isEmitter ? emission : 1);
+    // ---
 }
 
 // Rays that get below the surface through its vertex normals come out again on top.
@@ -190,7 +194,9 @@ Bounce traceSpecular(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSu
         return { 0, MAX_DISTANCE };
 
     // Rays from rough surfaces would rarely find the sun, so the composite pass adds its highlight there.
-    float3 sky = reflectedSky(direction, mirrorShare(surface.roughness), noise.x);
+    // With Integrated PBR+ it does everywhere.
+    float discShare = frame.hasMaterials(MATERIALS_INTEGRATED_PBR) ? 0 : mirrorShare(surface.roughness);
+    float3 sky = reflectedSky(direction, discShare, noise.x);
     // Milestone #6
     if (frame.clouds != 0)
         sky = clampRadiance(evaluateCloudsForReflection(sky, surface.position, direction, random.next()));
@@ -218,7 +224,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     Bounce specular = { 0, MAX_DISTANCE };
     if (frame.diffuseGi != 0)
         diffuse = traceDiffuse(query, pixel, surface, random);
-    if (frame.specularReflections != 0)
+    if (frame.specularReflections != 0 && !isMatte(surface.roughness))
         specular = traceSpecular(query, pixel, surface, random);
 
     float4 emissiveDiffuse = frame.emissiveLights != 0 ? emissiveDiffuseImage[pixel] : 0;

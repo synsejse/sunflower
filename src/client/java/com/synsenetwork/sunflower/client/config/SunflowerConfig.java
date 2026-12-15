@@ -38,7 +38,21 @@ public final class SunflowerConfig {
             + "vanilla's block light does.")
     public boolean emissiveLights = true;
 
-    @SerialEntry(comment = "Roughness of all surfaces (0.05 for polished, to 1.0 for matte).")
+    // --- Milestone #4 ---
+    @SerialEntry(comment = "Give every block, mob and item its own shine and glow, as Complementary's Integrated PBR+.")
+    public boolean integratedPbr = true;
+
+    @SerialEntry(comment = "Let ores, amethyst and glow lichen glow. Needs integratedPbr.")
+    public boolean glowingOres = true;
+
+    @SerialEntry(comment = "Let puddles form under the open sky while it rains.")
+    public boolean rainPuddles = true;
+
+    @SerialEntry(comment = "Add fine noise and raised edges to block textures. Needs integratedPbr.")
+    public boolean textureRelief = false;
+    // ---
+
+    @SerialEntry(comment = "Roughness of all surfaces without integratedPbr (0.05 for polished, to 1.0 for matte).")
     public float defaultRoughness = 0.85f;
 
     @SerialEntry(comment = "Direct sunlight and moonlight brightness multiplier (0.2 to 2.5).")

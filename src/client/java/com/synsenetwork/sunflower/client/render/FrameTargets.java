@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 final class FrameTargets implements AutoCloseable {
     /** Every image that only lives for one frame. */
     enum Target {
-        /** sRGB texture times tint; alpha is the kind of surface and how much it glows, {@code KIND_*}. */
+        /** sRGB texture times tint; alpha is the kind of surface, {@code KIND_*}. */
         ALBEDO("albedo", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** World-space shading normal and linear roughness, 0 in the sky. */
         NORMAL_ROUGHNESS("normal roughness", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
@@ -34,6 +34,12 @@ final class FrameTargets implements AutoCloseable {
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** How much of what lies behind the translucent surface comes through it. */
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        // --- Milestone #4 ---
+        /** Light that the surface gives off by itself, linear RGB. */
+        EMISSION("emission", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
+        /** How the surface answers light, {@code MaterialResponse} in {@code material_response.slang}. */
+        MATERIAL("material", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        // ---
         /** 1 in the sun, 0 in shadow, and in between under clouds. */
         SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R8_UNORM),
         /** Light straight from emissive blocks, before it meets the surface's color, and the distance it came from. */

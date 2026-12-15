@@ -41,7 +41,16 @@ final class FrameUniforms implements AutoCloseable {
     private static final int OFFSET_VOLUMETRICS = 564;
     private static final int OFFSET_CLOUDS = 584; // Milestone #6 (24 bytes: 584..607)
     private static final int OFFSET_NIGHT_SKY = 608; // Milestone #8 (20 bytes: 608..627)
+    private static final int OFFSET_MATERIALS = 628; // Milestone #4 (4 bytes: 628..631)
     private static final int SIZE_BYTES = 640;
+
+    // --- Milestone #4 ---
+    // Frame.materials, mirrored in frame.slang.
+    private static final int MATERIALS_INTEGRATED_PBR = 1;
+    private static final int MATERIALS_GLOWING_ORES = 2;
+    private static final int MATERIALS_PUDDLES = 4;
+    private static final int MATERIALS_RELIEF = 8;
+    // ---
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -111,12 +120,20 @@ final class FrameUniforms implements AutoCloseable {
                 .putFloat(OFFSET_LIGHTING + 8, config.blockLightIntensity)
                 .putFloat(OFFSET_LIGHTING + 12, config.exposure);
 
+        // --- Milestone #4 ---
+        int materials = (config.integratedPbr ? MATERIALS_INTEGRATED_PBR : 0)
+                | (config.glowingOres ? MATERIALS_GLOWING_ORES : 0)
+                | (config.rainPuddles ? MATERIALS_PUDDLES : 0)
+                | (config.textureRelief ? MATERIALS_RELIEF : 0);
+        // ---
         out.putInt(OFFSET_SIZE, targets.width())
                 .putInt(OFFSET_SIZE + 4, targets.height())
                 // Milestone #10: only an edited file can be outside of this range.
                 .putInt(OFFSET_SIZE + 8, Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY))
                 // Milestone #5
                 .putInt(OFFSET_SIZE + 12, config.distantLightBokeh ? 1 : 0);
+        // Milestone #4
+        out.putInt(OFFSET_MATERIALS, materials);
 
         // Vanilla's block light has to do until the grid of a new world is ready.
         BlockPos gridOrigin = this.lights.origin();

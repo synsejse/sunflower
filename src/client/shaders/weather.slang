@@ -61,7 +61,7 @@ struct Weather
     Column columns[MAX_COLUMNS];
 };
 
-[[vk::binding(16, 1)]] StructuredBuffer<Weather> columnsBuffer;
+[[vk::binding(18, 1)]] StructuredBuffer<Weather> columnsBuffer;
 
 // Something that falls. Without `opacity` there is nothing.
 struct Drop

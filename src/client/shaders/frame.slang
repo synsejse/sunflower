@@ -63,7 +63,7 @@ public struct Frame
     public uint emissiveLights;
     public uint diffuseGi;
     public uint specularReflections;
-    // Linear roughness of everything, as no material says otherwise yet.
+    // Linear roughness of everything without MATERIALS_INTEGRATED_PBR.
     public float defaultRoughness;
     public float3 heldLightPosition;
     // 0 without a light in the player's hand.
@@ -132,7 +132,24 @@ public struct Frame
     public uint nightNebulae;
     public uint aurora;
     // --- End of milestone #8 ---
+    // --- Milestone #4 ---
+    // MATERIALS_* of all that are on, see hasMaterials.
+    uint materials;
+
+    public bool hasMaterials(uint feature)
+    {
+        return (materials & feature) != 0;
+    }
+    // ---
 };
+
+// --- Milestone #4 ---
+// Frame.materials, mirrored in FrameUniforms. MATERIALS_GLOWING_ORES and MATERIALS_RELIEF do nothing without the first.
+public static const uint MATERIALS_INTEGRATED_PBR = 1;
+public static const uint MATERIALS_GLOWING_ORES = 2;
+public static const uint MATERIALS_PUDDLES = 4;
+public static const uint MATERIALS_RELIEF = 8;
+// ---
 
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
@@ -161,11 +178,9 @@ public static const uint DEBUG_DIFFUSE_GI = 8;
 public static const uint DEBUG_SPECULAR_GI = 9;
 public static const uint DEBUG_VOLUMETRICS = 10;
 
-// What the camera ray hit, in the albedo image's alpha (see FrameTargets). Compare with isSky and isLit. Lit surfaces
-// lie between the two values according to how much they glow themselves, see litKind.
+// What the camera ray hit, in the albedo image's alpha (see FrameTargets). Compare with isSky and isLit.
 public static const float KIND_SKY = 0;
-static const float KIND_LIT_DARK = 77.0 / 255;
-static const float KIND_LIT_GLOWING = 179.0 / 255;
+public static const float KIND_LIT = 128.0 / 255;
 public static const float KIND_UNLIT = 1;
 
 // viewZ where there is no surface: far beyond any geometry.
@@ -183,17 +198,6 @@ public bool isSky(float kind)
 public bool isLit(float kind)
 {
     return kind > 0.25 && kind < 0.75;
-}
-
-// `glow` from 0 to 1, see emittedLight in lights.slang.
-public float litKind(float glow)
-{
-    return lerp(KIND_LIT_DARK, KIND_LIT_GLOWING, glow);
-}
-
-public float glowOf(float litKind)
-{
-    return saturate((litKind - KIND_LIT_DARK) / (KIND_LIT_GLOWING - KIND_LIT_DARK));
 }
 
 // Row 0 is the bottom one, as in all of vanilla's targets, so UVs and clip space point the same way.

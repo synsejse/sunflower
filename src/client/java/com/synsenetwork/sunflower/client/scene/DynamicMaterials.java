@@ -11,6 +11,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.mixin.RenderSetupAccessor;
 import com.synsenetwork.sunflower.client.mixin.RenderTypeAccessor;
+import com.synsenetwork.sunflower.client.mixin.TextureBindingAccessor;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.SingleQuadParticle;
@@ -44,6 +45,8 @@ final class DynamicMaterials {
     private static final int GLINT_ARMOR = 3;
     // --- End of Milestone #9 ---
 
+    /** The sampler's name in vanilla's shaders. */
+    private static final String MAIN_TEXTURE = "Sampler0";
     private static final int WHITE = 0xFFFFFFFF;
     /** The end portal's only attribute is its position. This is for when {@code portals.slang} leaves it alone. */
     private static final int PORTAL_COLOR = 0xFF0C2A30;
@@ -54,11 +57,13 @@ final class DynamicMaterials {
     private static final int FIXED_NORMAL_UP = 127 << 8 | 127 << 24;
 
     private final TextureTable textures;
+    private final MaterialClassifier classifier;
     /** Valid for one frame, like the texture slots. {@code null} values are render types that aren't traced. */
     private final Map<RenderType, DynamicMaterial> byRenderType = new IdentityHashMap<>();
 
-    DynamicMaterials(TextureTable textures) {
+    DynamicMaterials(TextureTable textures, MaterialClassifier classifier) {
         this.textures = textures;
+        this.classifier = classifier;
     }
 
     void beginFrame() {
@@ -82,7 +87,7 @@ final class DynamicMaterials {
         return new DynamicMaterial(textureIndex,
                 layer.translucent() ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.CUTOUT,
                 DynamicMaterial.FLAG_DYNAMIC | DynamicMaterial.FLAG_TWO_SIDED, PrimitiveTopology.QUADS,
-                WHITE, FIXED_NORMAL_UP, 0, 0);
+                WHITE, FIXED_NORMAL_UP, 0, 0, MaterialClassifier.UNKNOWN);
     }
 
     private DynamicMaterial translate(RenderType renderType) {
@@ -127,7 +132,8 @@ final class DynamicMaterials {
         if (END_PORTAL_PIPELINES.contains(pipeline)) {
             // Vanilla's own sky texture comes first, the stars second.
             return new DynamicMaterial(this.registerTexture(setup, "Sampler1"), layer,
-                    flags | DynamicMaterial.FLAG_END_PORTAL, pipeline.getPrimitiveTopology(), PORTAL_COLOR, 0, 0, 0);
+                    flags | DynamicMaterial.FLAG_END_PORTAL, pipeline.getPrimitiveTopology(), PORTAL_COLOR, 0, 0, 0,
+                    MaterialClassifier.UNKNOWN);
         }
         // --- End of Milestone #9 ---
 
@@ -140,10 +146,17 @@ final class DynamicMaterials {
             vOffset = matrix.m31();
         }
 
+        // --- Milestone #4 ---
+        var binding = setupFields.sunflower$textures().get(MAIN_TEXTURE);
+        int surface = binding != null
+                ? this.classifier.equipment(((TextureBindingAccessor) binding).sunflower$location())
+                : MaterialClassifier.UNKNOWN;
+        // ---
+
         boolean hasTexture = renderType.format().contains("UV0");
-        int textureIndex = hasTexture ? this.registerTexture(setup, "Sampler0") : TextureTable.WHITE;
+        int textureIndex = hasTexture ? this.registerTexture(setup, MAIN_TEXTURE) : TextureTable.WHITE;
         return new DynamicMaterial(textureIndex, layer, flags, pipeline.getPrimitiveTopology(),
-                renderType.format().contains("Color") ? WHITE : PORTAL_COLOR, 0, uOffset, vOffset);
+                renderType.format().contains("Color") ? WHITE : PORTAL_COLOR, 0, uOffset, vOffset, surface);
     }
 
     // --- Milestone #9 ---
