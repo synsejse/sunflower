@@ -4,6 +4,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
+import org.lwjgl.vulkan.EXTMemoryBudget;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.KHRDeferredHostOperations;
 import org.lwjgl.vulkan.KHRRayQuery;
@@ -38,6 +39,12 @@ public final class RayTracingFeatures {
                     features(ACCELERATION_STRUCTURE, "accelerationStructure"),
                     features(RAY_QUERY, "rayQuery")
             ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
+    );
+
+    public static final FeatureSet MEMORY_BUDGET = new FeatureSet(
+            "Memory budget",
+            Set.of(EXTMemoryBudget.VK_EXT_MEMORY_BUDGET_EXTENSION_NAME),
+            Set.of()
     );
 
     private RayTracingFeatures() {

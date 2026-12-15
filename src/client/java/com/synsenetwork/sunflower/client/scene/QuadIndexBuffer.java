@@ -47,6 +47,10 @@ final class QuadIndexBuffer implements AutoCloseable {
         return created;
     }
 
+    long sizeBytes() {
+        return this.buffer != null ? this.buffer.sizeBytes : 0;
+    }
+
     @Override
     public void close() {
         if (this.buffer == null) {

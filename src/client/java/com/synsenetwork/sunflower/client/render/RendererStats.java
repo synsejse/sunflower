@@ -1,0 +1,103 @@
+package com.synsenetwork.sunflower.client.render;
+
+import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
+import com.synsenetwork.sunflower.client.scene.TlasBuilder;
+import com.synsenetwork.sunflower.client.vk.VramStats;
+
+import java.util.List;
+import java.util.Locale;
+
+/** Snapshot of GPU VRAM and Sunflower acceleration-structure / buffer memory for the F3 debug overlay. */
+public record RendererStats(
+        VramStats vram,
+        boolean enabled,
+        SectionBlasManager.Stats blas,
+        TlasBuilder.Stats tlas,
+        long targetBytes,
+        long uniformBytes) {
+
+    private static final double BYTES_PER_MB = 1024.0 * 1024.0;
+    private static final double TRIS_PER_MILLION = 1_000_000.0;
+    private static final double TRIS_PER_THOUSAND = 1_000.0;
+
+    public long totalSunflowerBytes() {
+        return this.blas.blasBytes()
+                + this.blas.scratchBytes()
+                + this.blas.indexBytes()
+                + this.tlas.structureBytes()
+                + this.tlas.instanceBufferBytes()
+                + this.tlas.recordBufferBytes()
+                + this.tlas.scratchBytes()
+                + this.targetBytes
+                + this.uniformBytes;
+    }
+
+    public List<String> formatDebugLines() {
+        String vramLine = this.formatVramLine();
+        if (!this.enabled) {
+            return List.of("", vramLine, "Sunflower: Off");
+        }
+
+        long tlasTotalBytes = this.tlas.structureBytes()
+                + this.tlas.instanceBufferBytes()
+                + this.tlas.recordBufferBytes();
+        long scratchTotalBytes = this.blas.scratchBytes() + this.tlas.scratchBytes();
+        long savedBytes = Math.max(0, this.blas.uncompactedBytes() - this.blas.blasBytes());
+        int compactPercent = this.blas.blasCount() == 0 || this.blas.compactedCount() == this.blas.blasCount()
+                ? 100
+                : Math.min(99, (int) (100L * this.blas.compactedCount() / this.blas.blasCount()));
+
+        String sunflowerLine = String.format(Locale.ROOT,
+                "Sunflower: %s (%s tris)",
+                this.formatMb(this.totalSunflowerBytes()),
+                this.formatCount(this.blas.triangleCount()));
+
+        String blasLine = this.blas.pendingCompactCount() > 0
+                ? String.format(Locale.ROOT, "BLAS: %s (%d, %d%%, -%s)",
+                        this.formatMb(this.blas.blasBytes()), this.blas.blasCount(),
+                        compactPercent, this.formatMb(savedBytes))
+                : String.format(Locale.ROOT, "BLAS: %s (%d, -%s)",
+                        this.formatMb(this.blas.blasBytes()), this.blas.blasCount(),
+                        this.formatMb(savedBytes));
+
+        String tlasLine = String.format(Locale.ROOT,
+                "TLAS: %s (%d inst)",
+                this.formatMb(tlasTotalBytes),
+                this.tlas.instanceCount());
+
+        String buffersLine = String.format(Locale.ROOT,
+                "Scratch: %.1f | Idx: %.1f | RT: %.1f MB",
+                scratchTotalBytes / BYTES_PER_MB,
+                this.blas.indexBytes() / BYTES_PER_MB,
+                (this.targetBytes + this.uniformBytes) / BYTES_PER_MB);
+
+        return List.of("", vramLine, sunflowerLine, blasLine, tlasLine, buffersLine);
+    }
+
+    private String formatVramLine() {
+        if (this.vram.osBudget()) {
+            return String.format(Locale.ROOT, "VRAM: %d / %d MB (VMA %d MB)",
+                    Math.round(this.vram.usageBytes() / BYTES_PER_MB),
+                    Math.round(this.vram.budgetBytes() / BYTES_PER_MB),
+                    Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MB));
+        }
+
+        return String.format(Locale.ROOT, "VRAM: VMA %d / %d MB",
+                Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MB),
+                Math.round(this.vram.totalBytes() / BYTES_PER_MB));
+    }
+
+    private String formatMb(long bytes) {
+        return String.format(Locale.ROOT, "%.1f MB", bytes / BYTES_PER_MB);
+    }
+
+    private String formatCount(long count) {
+        if (count >= 1_000_000) {
+            return String.format(Locale.ROOT, "%.2fM", count / TRIS_PER_MILLION);
+        }
+        if (count >= 1_000) {
+            return String.format(Locale.ROOT, "%.1fk", count / TRIS_PER_THOUSAND);
+        }
+        return Long.toString(count);
+    }
+}

@@ -9,11 +9,14 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.mixin.FrontendGpuDeviceAccessor;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.vma.Vma;
+import org.lwjgl.util.vma.VmaBudget;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkBufferDeviceAddressInfo;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructurePropertiesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceMemoryProperties;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
 import org.lwjgl.vulkan.VkShaderModuleCreateInfo;
 
@@ -37,15 +40,36 @@ public final class VkContext {
 
     private final VulkanDevice device;
     private final int scratchAlignment;
+    private final int memoryHeapCount;
+    private final boolean[] deviceLocalHeaps;
+    private final long totalDeviceLocalBytes;
+    private final boolean hasMemoryBudget;
 
     public VkContext() {
         this.device = (VulkanDevice) ((FrontendGpuDeviceAccessor) RenderSystem.getDevice()).sunflower$backend();
+        this.hasMemoryBudget = this.vkDevice().getCapabilities().VK_EXT_memory_budget;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var accelerationStructures = VkPhysicalDeviceAccelerationStructurePropertiesKHR.calloc(stack).sType$Default();
             var properties = VkPhysicalDeviceProperties2.calloc(stack).sType$Default()
                     .pNext(accelerationStructures.address());
             VK12.vkGetPhysicalDeviceProperties2(this.vkDevice().getPhysicalDevice(), properties);
+
+            var memoryProperties = VkPhysicalDeviceMemoryProperties.calloc(stack);
+            VK12.vkGetPhysicalDeviceMemoryProperties(this.vkDevice().getPhysicalDevice(), memoryProperties);
+
+            this.memoryHeapCount = memoryProperties.memoryHeapCount();
+            this.deviceLocalHeaps = new boolean[this.memoryHeapCount];
+            long totalLocal = 0;
+            for (int i = 0; i < this.memoryHeapCount; i++) {
+                var heap = memoryProperties.memoryHeaps(i);
+                boolean deviceLocal = (heap.flags() & VK12.VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
+                this.deviceLocalHeaps[i] = deviceLocal;
+                if (deviceLocal) {
+                    totalLocal += heap.size();
+                }
+            }
+            this.totalDeviceLocalBytes = totalLocal;
 
             this.scratchAlignment = accelerationStructures.minAccelerationStructureScratchOffsetAlignment();
             Sunflower.LOGGER.info("Ray tracing on {}: up to {} instances and {} primitives, scratch alignment {}",
@@ -125,6 +149,34 @@ public final class VkContext {
 
     public void check(int result, String message) {
         VulkanUtils.crashIfFailure(this.device, result, message);
+    }
+
+    /** Queries VMA heap budgets across all device-local GPU memory heaps. */
+    public VramStats queryVramStats() {
+        long usageBytes = 0;
+        long budgetBytes = 0;
+        long vmaAllocatedBytes = 0;
+        long vmaBlockBytes = 0;
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var budgets = VmaBudget.calloc(this.memoryHeapCount, stack);
+            Vma.vmaGetHeapBudgets(this.vma(), budgets);
+
+            for (int i = 0; i < this.memoryHeapCount; i++) {
+                if (!this.deviceLocalHeaps[i]) {
+                    continue;
+                }
+
+                VmaBudget heap = budgets.get(i);
+                usageBytes += heap.usage();
+                budgetBytes += heap.budget();
+                vmaAllocatedBytes += heap.statistics().allocationBytes();
+                vmaBlockBytes += heap.statistics().blockBytes();
+            }
+        }
+
+        return new VramStats(usageBytes, budgetBytes, vmaAllocatedBytes, vmaBlockBytes,
+                this.totalDeviceLocalBytes, this.hasMemoryBudget);
     }
 
     /** Names a Vulkan object for validation messages and GPU captures. */

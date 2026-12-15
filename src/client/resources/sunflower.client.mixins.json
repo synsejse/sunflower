@@ -3,6 +3,7 @@
 	"package": "com.synsenetwork.sunflower.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"DebugEntrySystemSpecsMixin",
 		"FrontendGpuDeviceAccessor",
 		"GameRendererMixin",
 		"LevelExtractorMixin",

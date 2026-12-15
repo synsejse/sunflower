@@ -71,6 +71,10 @@ final class FrameUniforms implements AutoCloseable {
                 .putFloat(OFFSET_LIGHTING + 12, config.exposure);
     }
 
+    long sizeBytes() {
+        return (long) this.buffers.length * SIZE_BYTES;
+    }
+
     @Override
     public void close() {
         if (this.closed) {

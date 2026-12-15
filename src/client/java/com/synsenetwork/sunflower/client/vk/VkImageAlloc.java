@@ -4,6 +4,7 @@ import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
 import org.lwjgl.util.vma.VmaAllocationCreateInfo;
+import org.lwjgl.util.vma.VmaAllocationInfo;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkImageCreateInfo;
 import org.lwjgl.vulkan.VkImageMemoryBarrier;
@@ -19,6 +20,7 @@ public final class VkImageAlloc implements AutoCloseable {
     public final long view;
     public final int width;
     public final int height;
+    public final long sizeBytes;
     private boolean closed;
 
     public VkImageAlloc(VkContext ctx, String label, int format, int width, int height, int usage) {
@@ -40,12 +42,14 @@ public final class VkImageAlloc implements AutoCloseable {
             imageInfo.extent().set(width, height, 1);
 
             var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
+            var allocationResult = VmaAllocationInfo.calloc(stack);
             LongBuffer pImage = stack.mallocLong(1);
             PointerBuffer pAllocation = stack.mallocPointer(1);
-            ctx.check(Vma.vmaCreateImage(ctx.vma(), imageInfo, allocationInfo, pImage, pAllocation, null),
+            ctx.check(Vma.vmaCreateImage(ctx.vma(), imageInfo, allocationInfo, pImage, pAllocation, allocationResult),
                     "Failed to allocate image " + label);
             this.handle = pImage.get(0);
             this.allocation = pAllocation.get(0);
+            this.sizeBytes = allocationResult.size();
 
             var viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(this.handle)

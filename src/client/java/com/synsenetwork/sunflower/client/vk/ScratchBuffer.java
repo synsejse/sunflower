@@ -23,6 +23,10 @@ public final class ScratchBuffer implements AutoCloseable {
         return this.ctx.alignScratch(this.buffer.address);
     }
 
+    public long sizeBytes() {
+        return this.buffer != null ? this.buffer.sizeBytes : 0;
+    }
+
     @Override
     public void close() {
         if (this.buffer == null) {

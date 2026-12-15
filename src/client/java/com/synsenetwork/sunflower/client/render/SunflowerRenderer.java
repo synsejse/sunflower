@@ -31,6 +31,8 @@ import org.lwjgl.vulkan.VkImageCopy;
  * {@link #sections}.
  */
 public final class SunflowerRenderer implements AutoCloseable {
+    private static final long STATS_REFRESH_INTERVAL_NS = 250_000_000L;
+
     private static SunflowerRenderer instance;
 
     private final VkContext ctx = new VkContext();
@@ -46,6 +48,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private VkImageAlloc depth;
     private int frame;
     private boolean closed;
+    private RendererStats cachedStats;
+    private long lastStatsUpdateNs;
 
     private SunflowerRenderer() {
         this.primarySun = this.createPrimarySun();
@@ -84,6 +88,25 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     public SectionBlasManager sections() {
         return this.sections;
+    }
+
+    /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */
+    public RendererStats stats() {
+        long now = System.nanoTime();
+        if (this.cachedStats != null && now - this.lastStatsUpdateNs < STATS_REFRESH_INTERVAL_NS) {
+            return this.cachedStats;
+        }
+
+        long targetBytes = this.color != null ? this.color.sizeBytes + this.depth.sizeBytes : 0;
+        this.cachedStats = new RendererStats(
+                this.ctx.queryVramStats(),
+                this.enabled,
+                this.sections.stats(),
+                this.tlas.stats(),
+                targetBytes,
+                this.uniforms.sizeBytes());
+        this.lastStatsUpdateNs = now;
+        return this.cachedStats;
     }
 
     public void releaseScene() {

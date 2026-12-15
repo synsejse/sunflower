@@ -18,7 +18,6 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## Memory & Performance
 
-- **No BLAS compaction**: Terrain BLASes are built uncompacted (~594 MB for ~5.5M triangles at render distance 12).
 - **No performance tuning pass yet**: No shader profiling or quality presets exist yet. (When benchmarking later, measure on real 3D worlds rather than superflat.)
 
 ## Edge Cases & Platform Limits

@@ -39,8 +39,8 @@ src/
 
 - **Device & backend setup**:
   - `PreferredGraphicsApiMixin` — returns only `VulkanBackend`.
-  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.FEATURE_SET` to `VulkanFeatureSets.requiredFeatureSets()`.
-  - `VulkanBackendMixin` — adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` to `vmaCreateAllocator`.
+  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`) to `optionalFeatureSets()`.
+  - `VulkanBackendMixin` — adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` (and `VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT` when supported) to `vmaCreateAllocator`.
   - `VulkanConstMixin` — adds `STORAGE_BUFFER | SHADER_DEVICE_ADDRESS | ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY` whenever vanilla creates a `VERTEX` buffer.
   - `FrontendGpuDeviceAccessor` — exposes the underlying `VulkanDevice`.
 - **Scene capture & meshing**:
@@ -51,6 +51,7 @@ src/
   - `LevelRendererMixin` — skips vanilla sky, terrain, entities, block entities, particles, clouds, and weather draws while `SunflowerRenderer.isActive()`.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction.
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
+  - `DebugEntrySystemSpecsMixin` — appends VRAM, BLAS compaction, and RT buffer telemetry directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
 
 ### `config/` — Settings & Persistence
 
@@ -69,7 +70,7 @@ src/
 
 - `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`).
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
-- `SectionBlasManager` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`), and batches all builds into a single `vkCmdBuildAccelerationStructuresKHR` call per frame.
+- `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
 - `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`32` bytes/record: `uint64 vertexBuffer`, `uint32 layer`, `float3 origin`, `uint32 firstVertex`). Uses instance mask `1` for opaque and `2` for translucent.
 - `SectionCompileScheduler` — walks chunk columns around the camera nearest-first (radius capped at 16, budgeted at 32 sections/frame and 128 total queued) to compile dirty off-screen sections.
 
@@ -95,7 +96,7 @@ src/
 
 Sunflower is intentionally growing in small, visually verified milestones:
 
-1. **Foundation + raw RT sun shadows** *(current)*
-2. **Dynamic geometry & memory** — entities, block entities, particles, player shadows/reflections, and BLAS compaction.
+1. **Foundation + raw RT sun shadows + BLAS compaction & F3 telemetry** *(current)*
+2. **Dynamic geometry** — entities, block entities, particles, and player shadows/reflections.
 3. **Lighting & materials** — realistic atmosphere, water reflections/refraction/absorption, emissive block-light tracing, foliage transmittance, and sprite-based material lookup.
 4. **Denoising & multi-bounce GI** — motion vectors + NVIDIA NRD (via Java FFM) feeding soft sun shadows, multi-bounce diffuse GI, and glossy reflections.

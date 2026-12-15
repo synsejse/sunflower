@@ -15,11 +15,13 @@ public final class AccelerationStructure implements AutoCloseable {
     public final long handle;
     /** Device address referenced by TLAS instances for BLAS lookups. */
     public final long address;
+    public final long sizeBytes;
     private boolean closed;
 
     /** @param sizeBytes from {@code vkGetAccelerationStructureBuildSizesKHR} */
     public AccelerationStructure(VkContext ctx, String label, int type, long sizeBytes) {
         this.ctx = ctx;
+        this.sizeBytes = sizeBytes;
         this.storage = VkBufferAlloc.deviceLocal(ctx, label, sizeBytes,
                 KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
                         | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);

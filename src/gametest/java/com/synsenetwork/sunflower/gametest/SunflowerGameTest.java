@@ -90,6 +90,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private void landscape(ClientGameTestContext context, TestSingleplayerContext world) {
         this.goTo(context, world, MORNING, "14.823 64 58.499 -72.3 4.2", 400);
         this.screenshot(context, "river_morning");
+
+        context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
+        context.waitTicks(10);
+        this.screenshot(context, "f3_debug");
+        context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
+        context.waitTicks(2);
+
         this.goTo(context, world, MORNING, "14.823 64 58.499 -72.3 35", 20);
         this.screenshot(context, "outline");
 

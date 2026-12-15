@@ -12,7 +12,7 @@ This document tracks what Sunflower currently renders and supports on `main`.
 
 ## Scene & Acceleration Structures
 
-- **Per-section terrain BLASes**: Builds bottom-level acceleration structures from vanilla's uploaded `CompiledSectionMesh` buffers (opaque BLAS for `SOLID` + `CUTOUT`, separate translucent BLAS for `TRANSLUCENT`), sharing one dynamically grown `QuadIndexBuffer`.
+- **Per-section terrain BLASes with async compaction**: Builds bottom-level acceleration structures from vanilla's uploaded `CompiledSectionMesh` buffers (opaque BLAS for `SOLID` + `CUTOUT`, separate translucent BLAS for `TRANSLUCENT`), sharing one dynamically grown `QuadIndexBuffer`, then asynchronously queries compacted sizes (`VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR`) and copies ready BLASes into right-sized storage without stalling the CPU.
 - **Budgeted BLAS builds**: Replaces modified sections immediately and throttles brand-new section builds (64 per frame, nearest first) to avoid world-load hitches.
 - **Camera-relative TLAS**: Rebuilds the top-level acceleration structure and 32-byte `GeometryRecord` table each frame relative to the camera position to preserve floating-point precision far from the world origin.
 - **Off-screen section compilation**: Schedules dirty sections outside the camera frustum (up to 16 chunks, nearest columns first, budgeted per frame) so behind-camera terrain still casts shadows into view.
@@ -33,5 +33,6 @@ This document tracks what Sunflower currently renders and supports on `main`.
 - **Settings UI (YetAnotherConfigLib)**: Accessible from the top of vanilla's **Video Settings** screen and via **Mod Menu** (optional). Persists settings to `config/sunflower.json5` with instant live updates for lighting, exposure, sun shadow toggle, off-screen shadow radius, and per-frame BLAS build budget.
 - **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (persisted in `sunflower.json5`, remeshes sections to switch vertex shading).
 - **`F10`**: Hot-reloads compiled SPIR-V shaders from `build/generated/shaders` after running `./gradlew compileShaders`, keeping the previous pipelines if reloading fails.
+- **F3 GPU memory & buffer telemetry**: Appends live VRAM usage/budget (via `VK_EXT_memory_budget` + VMA heap budgets), Sunflower total GPU memory, triangle/BLAS counts, compaction progress and memory saved, and per-buffer sizes (`BLAS`, `TLAS`, `Scratch`, `Idx`, `Targets`) directly under the GPU driver line in vanilla's F3 debug screen.
 - **Validation & muted runs**: Gradle switches `-Psunflower.validation` (core + sync validation layers), `-Psunflower.mute` (`ALSOFT_DRIVERS=null`), and `-Psunflower.world=<save>`.
 - **Automated client gametest**: `./gradlew runClientGameTest` (plus `scripts/headless.sh`) runs a headless, muted client test covering forest/river, outline/hand occlusion, day-to-night lighting, `F7` toggle, `F10` reload, settings screens, live shadow toggle, alternate resolution, and world switching, saving screenshots to `build/sunflower-m1/`.

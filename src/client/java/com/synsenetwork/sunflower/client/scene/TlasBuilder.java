@@ -31,6 +31,15 @@ public final class TlasBuilder implements AutoCloseable {
     private static final int INSTANCE_BYTES = 64;
     private static final int RECORD_BYTES = 32;
 
+    /** Snapshot of TLAS instance count and GPU buffer bytes across all in-flight slots. */
+    public record Stats(
+            int instanceCount,
+            long structureBytes,
+            long instanceBufferBytes,
+            long recordBufferBytes,
+            long scratchBytes) {
+    }
+
     /** Per-frame-in-flight buffers holding up to {@code capacity} instances and {@code 2 * capacity} records. */
     private static final class Slot {
         private int capacity;
@@ -56,6 +65,7 @@ public final class TlasBuilder implements AutoCloseable {
     private final VkContext ctx;
     private final ScratchBuffer scratch;
     private final Slot[] slots = new Slot[VkContext.FRAMES_IN_FLIGHT];
+    private int lastInstanceCount;
 
     public TlasBuilder(VkContext ctx) {
         this.ctx = ctx;
@@ -75,8 +85,27 @@ public final class TlasBuilder implements AutoCloseable {
         return this.slots[frame].records;
     }
 
+    public Stats stats() {
+        long structureBytes = 0;
+        long instanceBufferBytes = 0;
+        long recordBufferBytes = 0;
+
+        for (Slot slot : this.slots) {
+            if (slot.structure == null) {
+                continue;
+            }
+            structureBytes += slot.structure.sizeBytes;
+            instanceBufferBytes += slot.instances.sizeBytes;
+            recordBufferBytes += slot.records.sizeBytes;
+        }
+
+        return new Stats(this.lastInstanceCount, structureBytes, instanceBufferBytes, recordBufferBytes,
+                this.scratch.sizeBytes());
+    }
+
     public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, Vec3 camera) {
         int instanceCount = sections.sections().stream().mapToInt(List::size).sum();
+        this.lastInstanceCount = instanceCount;
         Slot slot = this.slots[frame];
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
