@@ -21,6 +21,7 @@ import java.util.Locale;
 public final class SunflowerConfigScreen {
     private static final float SLIDER_STEP = 0.05f;
     private static final int BLAS_BUILD_STEP = 8;
+    private static final float BLOOM_STEP = 0.01f;
 
     private final SunflowerConfig defaults;
     private final SunflowerConfig config;
@@ -40,6 +41,7 @@ public final class SunflowerConfigScreen {
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
                             .group(screen.atmosphereGroup())
+                            .group(screen.postProcessingGroup())
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -210,6 +212,75 @@ public final class SunflowerConfigScreen {
                                 .range(0.0f, 2.0f)
                                 .step(SLIDER_STEP)
                                 .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
+                        .build())
+                .build();
+    }
+
+    // --- Milestone #5 ---
+    private OptionGroup postProcessingGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.post_processing"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.bloom"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.bloom.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.bloom, () -> this.config.bloom,
+                                value -> this.config.bloom = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.bloom_strength"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.bloom_strength.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.bloomStrength, () -> this.config.bloomStrength,
+                                value -> this.config.bloomStrength = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.0f, 0.32f)
+                                .step(BLOOM_STEP)
+                                .formatValue(value -> Component.literal(String.format(Locale.ROOT, "%.2f", value))))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.bloom_fog"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.bloom_fog.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.bloomFog, () -> this.config.bloomFog,
+                                value -> this.config.bloomFog = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.distant_light_bokeh"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.distant_light_bokeh.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.distantLightBokeh, () -> this.config.distantLightBokeh,
+                                value -> this.config.distantLightBokeh = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Float>createBuilder()
+                        .name(Component.translatable("sunflower.config.saturation"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.saturation.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.saturation, () -> this.config.saturation,
+                                value -> this.config.saturation = value))
+                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                                .range(0.0f, 2.0f)
+                                .step(SLIDER_STEP)
+                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.vignette"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.vignette.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.vignette, () -> this.config.vignette,
+                                value -> this.config.vignette = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.sharpening"))
+                        .description(OptionDescription.of(Component.translatable("sunflower.config.sharpening.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.sharpening, () -> this.config.sharpening,
+                                value -> this.config.sharpening = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                         .build())
                 .build();
     }

@@ -110,7 +110,7 @@ final class FrameUniforms implements AutoCloseable {
 
         out.putInt(OFFSET_SIZE, targets.width())
                 .putInt(OFFSET_SIZE + 4, targets.height())
-                .putInt(OFFSET_SIZE + 8, 0)
+                .putInt(OFFSET_SIZE + 8, config.distantLightBokeh ? 1 : 0)
                 .putInt(OFFSET_SIZE + 12, 0);
 
         // Vanilla's block light has to do until the grid of a new world is ready.

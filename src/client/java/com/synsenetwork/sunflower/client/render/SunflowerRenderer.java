@@ -114,7 +114,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.dynamic.stats(),
                 this.tlas.stats(),
                 this.lights.stats(),
-                this.targets.imageBytes(),
+                this.targets.imageBytes() + this.passes.post().imageBytes(),
                 this.targets.reservoirBytes(),
                 this.uniforms.sizeBytes());
         this.lastStatsUpdateNs = now;
@@ -203,6 +203,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.frame = (this.frame + 1) % VkContext.FRAMES_IN_FLIGHT;
         boolean imagesAreNew = this.targets.resize(target.width, target.height);
+        this.passes.post().resize(target.width, target.height);
         var minecraft = Minecraft.getInstance();
         this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
                 state.cameraRenderState.pos, this.frame);
@@ -221,12 +222,16 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.sceneBindings.write(this.frame);
             this.recordLight(cb, view);
             this.passes.composite().record(cb, this.frame, this.targets);
-            this.ctx.memoryBarrier(cb);
 
+            // --- Milestone #5 ---
+            // Debug views skip it, so that they show exact values.
             DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
-            VkImageAlloc shown = debugView == null || debugView == DebugView.NONE
-                    ? this.targets.color(this.frame)
-                    : this.targets.image(Target.DEBUG);
+            VkImageAlloc shown = this.targets.image(Target.DEBUG);
+            if (debugView == null || debugView == DebugView.NONE) {
+                this.ctx.computeBarrier(cb);
+                shown = this.passes.post().record(cb, this.frame, this.targets);
+            }
+            this.ctx.memoryBarrier(cb);
             this.copyColor(cb, shown, ((VulkanGpuTexture) target.getColorTexture()).vkImage());
             this.passes.depthWriter().write(cb, this.frame, this.targets.image(Target.DEPTH),
                     ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView());

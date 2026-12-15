@@ -1,5 +1,5 @@
-// Lights the G-buffer, blends fog, the translucent layer and the volumetrics over it and maps the result to the display.
-// Traces nothing.
+// Lights the G-buffer and blends fog, the translucent layer and the volumetrics over it. The result is linear light for
+// PostProcessPass. Debug views are already mapped to the display, as they skip that. Traces nothing.
 import atmosphere;
 import brdf;
 import color;
@@ -7,7 +7,6 @@ import fog;
 import frame;
 import lighting;
 import lights;
-import noise;
 import sky;
 import surface;
 
@@ -23,7 +22,7 @@ import surface;
 [[vk::binding(12, 1)]] Texture2D<float4> lightFogImage;
 // Last frame's colorOutput, bilinear.
 [[vk::binding(13, 1)]] Sampler2D<float4> prevColor;
-[[vk::binding(14, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> colorOutput;
+[[vk::binding(14, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> colorOutput;
 // Kept apart from colorOutput, which next frame compares itself to.
 [[vk::binding(15, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
 
@@ -43,14 +42,6 @@ static const float3 DEBUG_OUT_OF_BOUNDS = float3(1, 0, 1);
 float3 toDisplay(float3 color)
 {
     return tonemap(color * frame.exposure);
-}
-
-// The gradients of sky and fog are finer than 8 bits can show. Noise of up to one step either way hides the edges between
-// steps.
-float dither(uint2 pixel)
-{
-    float2 noise = spatiotemporalNoise(pixel, frame.frameIndex);
-    return (noise.x + noise.y - 1) / 255;
 }
 
 // `albedo` as in the image.
@@ -212,7 +203,7 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
     if (any(prevUv < 0) || any(prevUv > 1))
         return DEBUG_OUT_OF_BOUNDS;
 
-    return abs(prevColor.SampleLevel(prevUv, 0).rgb - finalColor) * 4;
+    return abs(toDisplay(prevColor.SampleLevel(prevUv, 0).rgb) - finalColor) * 4;
 }
 
 float3 debugColor(uint2 pixel, float3 finalColor, Volumetrics volumetrics)
@@ -260,9 +251,9 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     Volumetrics volumetrics = upsampledVolumetrics(pixel);
-    float3 finalColor = toDisplay(throughAir(pixel, opaqueColor(pixel), volumetrics)) + dither(pixel);
-    colorOutput[pixel] = float4(finalColor, 1);
+    float3 color = storableLight(throughAir(pixel, opaqueColor(pixel), volumetrics));
+    colorOutput[pixel] = float4(color, 1);
 
     if (frame.debugView != DEBUG_NONE)
-        debugOutput[pixel] = float4(debugColor(pixel, finalColor, volumetrics), 1);
+        debugOutput[pixel] = float4(debugColor(pixel, toDisplay(color), volumetrics), 1);
 }

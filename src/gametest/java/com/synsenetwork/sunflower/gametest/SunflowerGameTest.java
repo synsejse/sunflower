@@ -32,11 +32,11 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS, POST
     }
 
     private static final Set<Scene> FOREST_SCENES =
-            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
+            EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END, Scene.POST);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
@@ -109,6 +109,10 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.VOLUMES)) {
                 this.overworldVolumes(context, world);
+            }
+            // --- Milestone #5 ---
+            if (SCENES.contains(Scene.POST)) {
+                this.postProcessing(context, world);
             }
             if (SCENES.contains(Scene.NETHER) || SCENES.contains(Scene.END)) {
                 this.otherDimensions(context, world);
@@ -642,6 +646,125 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.screenshot(context, "fog_powder_snow");
         server.runCommand("fill 12 13 60 16 16 64 cave_air");
         server.runCommand("gamemode spectator @a");
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+
+    // --- Milestone #5 ---
+    /** Bloom, bloom fog, distant lights and color grading, each with and without, then bloom in other surroundings. */
+    private void postProcessing(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        SunflowerConfig defaults = new SunflowerConfig();
+        server.runCommand("gamemode spectator @a");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        // Lights on a platform close by, and more on pillars in a row that leads away over 110 blocks.
+        this.goTo(context, world, NIGHT, "0 141 60 -90 8", 400);
+        server.runCommand("fill 5 139 50 14 139 70 polished_blackstone");
+        server.runCommand("setblock 8 140 54 torch");
+        server.runCommand("setblock 8 140 56 lantern");
+        server.runCommand("setblock 9 140 58 glowstone");
+        server.runCommand("setblock 8 140 60 soul_lantern");
+        server.runCommand("setblock 9 140 62 sea_lantern");
+        server.runCommand("setblock 8 140 64 redstone_torch");
+        server.runCommand("setblock 9 140 66 crying_obsidian");
+        server.runCommand("fill 11 139 56 12 139 64 lava");
+        for (int distance = 40; distance <= 110; distance += 10) {
+            server.runCommand("fill %1$d 139 48 %1$d 139 74 polished_blackstone".formatted(distance));
+            server.runCommand("setblock %d 140 50 torch".formatted(distance));
+            server.runCommand("setblock %d 140 54 soul_torch".formatted(distance));
+            server.runCommand("setblock %d 140 66 lantern".formatted(distance));
+            server.runCommand("setblock %d 140 70 redstone_torch".formatted(distance));
+        }
+
+        this.goTo(context, world, NIGHT, "0 142 60 -90 12", 60);
+        this.screenshot(context, "post_lights");
+        this.configure(context, config -> config.bloomStrength = 0.32f);
+        this.screenshot(context, "post_lights_strong_bloom");
+        this.configure(context, config -> {
+            config.bloomStrength = defaults.bloomStrength;
+            config.bloom = false;
+        });
+        this.screenshot(context, "post_lights_no_bloom");
+        this.configure(context, config -> config.bloom = true);
+        context.getInput().pressKey(InputConstants.KEY_F10);
+        context.waitTicks(20);
+        this.screenshot(context, "post_lights_reloaded");
+
+        int fov = context.computeOnClient(client -> client.options.fov().get());
+        context.runOnClient(client -> client.options.fov().set(30));
+        this.goTo(context, world, NIGHT, "0 146 60 -90 4", 20);
+        this.screenshot(context, "post_distant_lights");
+        this.configure(context, config -> config.distantLightBokeh = false);
+        this.screenshot(context, "post_distant_lights_no_bokeh");
+        this.configure(context, config -> {
+            config.distantLightBokeh = true;
+            config.bloomFog = false;
+        });
+        this.screenshot(context, "post_distant_lights_no_bloom_fog");
+        this.configure(context, config -> config.bloomFog = true);
+        context.runOnClient(client -> client.options.fov().set(fov));
+
+        String overForest = "14.823 87 58.499 -72.3 10";
+        this.goTo(context, world, NOON, overForest, 60);
+        this.screenshot(context, "post_grading");
+        this.configure(context, config -> config.saturation = 1);
+        this.screenshot(context, "post_grading_saturation_100");
+        this.configure(context, config -> config.saturation = 0);
+        this.screenshot(context, "post_grading_saturation_0");
+        this.configure(context, config -> {
+            config.saturation = defaults.saturation;
+            config.vignette = false;
+        });
+        this.screenshot(context, "post_grading_no_vignette");
+        this.configure(context, config -> {
+            config.vignette = true;
+            config.sharpening = false;
+        });
+        this.screenshot(context, "post_grading_no_sharpening");
+        this.configure(context, config -> {
+            config.sharpening = true;
+            config.debugView = DebugView.ALBEDO;
+        });
+
+        // Debug views must look the same whatever the settings are.
+        this.screenshot(context, "post_debug_albedo");
+        this.configure(context, config -> config.saturation = 0);
+        this.screenshot(context, "post_debug_albedo_saturation_0");
+        this.configure(context, config -> {
+            config.saturation = defaults.saturation;
+            config.debugView = DebugView.NONE;
+        });
+
+        // The smallest tiles of the bloom need another level on a larger screen.
+        context.takeScreenshot(TestScreenshotOptions.of("post_grading_1440p").withDestinationDir(SCREENSHOTS)
+                .withSize(2560, 1440));
+
+        this.goTo(context, world, NOON, "14.823 100 58.499 0 -35", 40);
+        this.screenshot(context, "post_noon_sun");
+        this.goTo(context, world, SUNSET, "14.823 135 58.499 90 0", 40);
+        this.screenshot(context, "post_sunset");
+        this.configure(context, config -> config.bloomFog = false);
+        this.screenshot(context, "post_sunset_no_bloom_fog");
+        this.configure(context, config -> config.bloomFog = true);
+
+        server.runCommand("weather rain 1000000");
+        this.goTo(context, world, NIGHT, "0 142 60 -90 12", 160);
+        this.screenshot(context, "post_lights_rain");
+        server.runCommand("weather clear 1000000");
+
+        this.goToDimension(context, world, "the_nether", "-96 94 -96 315 4");
+        this.screenshot(context, "post_nether");
+        this.configure(context, config -> config.bloomFog = false);
+        this.screenshot(context, "post_nether_no_bloom_fog");
+        this.configure(context, config -> config.bloom = false);
+        this.screenshot(context, "post_nether_no_bloom");
+        this.configure(context, config -> {
+            config.bloom = true;
+            config.bloomFog = true;
+        });
+
+        server.runCommand("time set " + NOON);
+        this.goToDimension(context, world, "overworld", overForest);
         context.runOnClient(client -> client.gui.hud.toggle());
     }
 

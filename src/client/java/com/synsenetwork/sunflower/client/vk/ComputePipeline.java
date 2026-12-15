@@ -17,6 +17,7 @@ public final class ComputePipeline implements AutoCloseable {
 
     private final VkContext ctx;
     private final DescriptorSets shared;
+    private final DescriptorSets.Binding[] bindings;
     private final long layout;
     private final long pipeline;
     public final DescriptorSets descriptors;
@@ -26,6 +27,7 @@ public final class ComputePipeline implements AutoCloseable {
     public ComputePipeline(VkContext ctx, String shader, DescriptorSets shared, DescriptorSets.Binding... bindings) {
         this.ctx = ctx;
         this.shared = shared;
+        this.bindings = bindings;
         // Load shader first so a failed load leaks no descriptors.
         long module = ctx.createShaderModule(shader);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
@@ -52,15 +54,28 @@ public final class ComputePipeline implements AutoCloseable {
         }
     }
 
+    /**
+     * More sets like {@link #descriptors}, for a shader that runs several times a frame on different images. The caller
+     * closes them.
+     */
+    public DescriptorSets createDescriptors() {
+        return new DescriptorSets(this.ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, this.bindings);
+    }
+
     /** Dispatches enough 8x8 workgroups to cover the given image dimensions. */
     public void dispatch(VkCommandBuffer cb, int frame, int width, int height) {
+        this.dispatch(cb, frame, this.descriptors, width, height);
+    }
+
+    /** The same with sets from {@link #createDescriptors}. */
+    public void dispatch(VkCommandBuffer cb, int frame, DescriptorSets own, int width, int height) {
         int groupsX = (width + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
         int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline);
             VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0,
-                    stack.longs(this.shared.set(frame), this.descriptors.set(frame)), null);
+                    stack.longs(this.shared.set(frame), own.set(frame)), null);
             VK12.vkCmdDispatch(cb, groupsX, groupsY, 1);
         }
     }

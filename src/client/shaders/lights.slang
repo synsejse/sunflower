@@ -214,6 +214,14 @@ public float lightGridCoverage(float3 position)
     return saturate(min(fromEdge.x, min(fromEdge.y, fromEdge.z)) / EDGE_FADE_BLOCKS);
 }
 
+// --- Milestone #5 ---
+// Finds the emitter that a terrain surface belongs to. False if there is none.
+public bool emitterBehind(float3 position, float3 geometricNormal, out Emitter emitter)
+{
+    int3 block = int3(floor(position - geometricNormal * 0.01 - frame.lightGridOrigin));
+    return emitterOf(blockKey(block), emitter);
+}
+
 // How much the block that a terrain surface belongs to glows, from 0 to 1.
 public float blockGlow(float3 position, float3 geometricNormal, float blockLight)
 {

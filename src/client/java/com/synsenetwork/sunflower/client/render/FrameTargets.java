@@ -83,7 +83,10 @@ final class FrameTargets implements AutoCloseable {
 
     private final VkContext ctx;
     private final Map<Target, VkImageAlloc> images = new EnumMap<>(Target.class);
-    /** The finished frame without debug views. Frames take turns, so the previous one is still there to compare to. */
+    /**
+     * The scene's linear light, before post-processing. Frames take turns, so the previous one is still there to compare
+     * to.
+     */
     private final VkImageAlloc[] colors = new VkImageAlloc[VkContext.FRAMES_IN_FLIGHT];
     /** Which emissive block lights each pixel, also in turns. */
     private final VkBufferAlloc[] reservoirs = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
@@ -111,8 +114,8 @@ final class FrameTargets implements AutoCloseable {
                     target == Target.DEBUG ? SHOWN_USAGE : USAGE));
         }
         for (int i = 0; i < this.colors.length; i++) {
-            this.colors[i] = new VkImageAlloc(this.ctx, "traced colour " + i, VK12.VK_FORMAT_R8G8B8A8_UNORM,
-                    newWidth, newHeight, SHOWN_USAGE);
+            this.colors[i] = new VkImageAlloc(this.ctx, "scene light " + i, VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
+                    newWidth, newHeight, USAGE);
             this.reservoirs[i] = VkBufferAlloc.deviceLocal(this.ctx, "reservoirs " + i,
                     (long) newWidth * newHeight * RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }

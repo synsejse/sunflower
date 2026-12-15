@@ -21,18 +21,25 @@ public final class VkImageAlloc implements AutoCloseable {
     public final int width;
     public final int height;
     public final long sizeBytes;
+    /** One view per mip level, as a shader can only write to a single one. */
+    private final long[] levelViews;
     private boolean closed;
 
     public VkImageAlloc(VkContext ctx, String label, int format, int width, int height, int usage) {
+        this(ctx, label, format, width, height, usage, 1);
+    }
+
+    public VkImageAlloc(VkContext ctx, String label, int format, int width, int height, int usage, int levels) {
         this.ctx = ctx;
         this.width = width;
         this.height = height;
+        this.levelViews = new long[levels];
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var imageInfo = VkImageCreateInfo.calloc(stack).sType$Default()
                     .imageType(VK12.VK_IMAGE_TYPE_2D)
                     .format(format)
-                    .mipLevels(1)
+                    .mipLevels(levels)
                     .arrayLayers(1)
                     .samples(VK12.VK_SAMPLE_COUNT_1_BIT)
                     .tiling(VK12.VK_IMAGE_TILING_OPTIMAL)
@@ -55,15 +62,30 @@ public final class VkImageAlloc implements AutoCloseable {
                     .image(this.handle)
                     .viewType(VK12.VK_IMAGE_VIEW_TYPE_2D)
                     .format(format);
-            viewInfo.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
+            viewInfo.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);
             ctx.check(VK12.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView), "Failed to create view of " + label);
             this.view = pView.get(0);
+
+            for (int level = 0; level < levels; level++) {
+                viewInfo.subresourceRange().baseMipLevel(level).levelCount(1);
+                ctx.check(VK12.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView),
+                        "Failed to create view of " + label + " level " + level);
+                this.levelViews[level] = pView.get(0);
+            }
         }
 
         ctx.label(VK12.VK_OBJECT_TYPE_IMAGE, this.handle, "Sunflower " + label);
         this.enterGeneralLayout();
+    }
+
+    public int levels() {
+        return this.levelViews.length;
+    }
+
+    public long levelView(int level) {
+        return this.levelViews[level];
     }
 
     private void enterGeneralLayout() {
@@ -76,7 +98,7 @@ public final class VkImageAlloc implements AutoCloseable {
                         .srcQueueFamilyIndex(VK12.VK_QUEUE_FAMILY_IGNORED)
                         .dstQueueFamilyIndex(VK12.VK_QUEUE_FAMILY_IGNORED)
                         .image(this.handle);
-                barrier.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
+                barrier.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, this.levels(), 0, 1);
 
                 VK12.vkCmdPipelineBarrier(cb, VK12.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                         VK12.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, null, null, barrier);
@@ -93,6 +115,9 @@ public final class VkImageAlloc implements AutoCloseable {
         this.closed = true;
         this.ctx.queueForDestroy(() -> {
             VK12.vkDestroyImageView(this.ctx.vkDevice(), this.view, null);
+            for (long levelView : this.levelViews) {
+                VK12.vkDestroyImageView(this.ctx.vkDevice(), levelView, null);
+            }
             Vma.vmaDestroyImage(this.ctx.vma(), this.handle, this.allocation);
         });
     }
