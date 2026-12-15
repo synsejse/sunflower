@@ -52,6 +52,10 @@ final class BlockEmitters {
     private static final Vector3fc WHITE = new Vector3f(1.00f, 0.94f, 0.88f);
     private static final Vector3fc VIOLET = new Vector3f(0.58f, 0.26f, 1.00f);
     private static final Vector3fc SCULK = new Vector3f(0.10f, 0.65f, 0.75f);
+    // --- Milestone #9 ---
+    /** The hue of {@link #PORTAL_HAZE}, brighter than the light level alone would make it. */
+    private static final Vector3fc PORTAL = new Vector3f(1.00f, 0.05f, 1.50f);
+    // --- End of Milestone #9 ---
 
     // What Complementary's blocklightColors.glsl gives each of them, gamma-encoded.
     private static final Vector3fc FIRE_HAZE = new Vector3f(8.325f, 3.071f, 0.999f);
@@ -103,7 +107,9 @@ final class BlockEmitters {
         this.glow(WHITE, USUAL_HAZE, 1, Blocks.LIGHT);
 
         this.glow(VIOLET, PORTAL_HAZE, 1, Blocks.CRYING_OBSIDIAN);
-        this.glow(VIOLET, PORTAL_HAZE, 2, Blocks.NETHER_PORTAL);
+        // --- Milestone #9 ---
+        this.glow(PORTAL, PORTAL_HAZE, 2, Blocks.NETHER_PORTAL);
+        // --- End of Milestone #9 ---
         this.glow(VIOLET, LAMP_HAZE, 0.5f, Blocks.RESPAWN_ANCHOR);
         this.glow(VIOLET, AMETHYST_HAZE, 1, Blocks.AMETHYST_CLUSTER, Blocks.LARGE_AMETHYST_BUD,
                 Blocks.MEDIUM_AMETHYST_BUD, Blocks.SMALL_AMETHYST_BUD);
@@ -112,6 +118,9 @@ final class BlockEmitters {
         this.glow(SCULK, SCULK_HAZE, 1, Blocks.SCULK_SENSOR, Blocks.SCULK_CATALYST);
         this.glow(SCULK, new Vector3f(0.8f, 1.1f, 1.1f), 1, Blocks.GLOW_LICHEN);
         this.glow(SCULK, USUAL_HAZE, 1, Blocks.ENDER_CHEST, Blocks.END_PORTAL);
+        // --- Milestone #9 ---
+        this.glow(SCULK, USUAL_HAZE, 1, Blocks.END_GATEWAY);
+        // --- End of Milestone #9 ---
     }
 
     /** Only for states whose light emission isn't 0. */

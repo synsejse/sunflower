@@ -32,12 +32,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** What {@code sunflower.scenes} can name. The Nether and the End belong to both skies and volumes. */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS
+        LANDSCAPE, SKIES, VOLUMES, NETHER, END, YARD, MOTION, LIGHTS, PORTALS_ENTITIES
     }
 
     private static final Set<Scene> FOREST_SCENES =
             EnumSet.of(Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.NETHER, Scene.END);
-    private static final Set<Scene> FLAT_SCENES = EnumSet.of(Scene.YARD, Scene.MOTION, Scene.LIGHTS);
+    private static final Set<Scene> FLAT_SCENES = EnumSet.of(
+            Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.PORTALS_ENTITIES);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -132,6 +133,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 this.coloredLights(context, world);
                 this.lightMotion(context, world);
             }
+            // --- Milestone #9 ---
+            if (SCENES.contains(Scene.PORTALS_ENTITIES)) {
+                this.portals(context, world);
+                this.entityEffects(context, world);
+                this.entityLights(context, world);
+            }
+            // --- End of Milestone #9 ---
         }
     }
 
@@ -369,6 +377,126 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.screenshot(context, "lights_morning_camp_glossy");
         this.configure(context, config -> config.defaultRoughness = new SunflowerConfig().defaultRoughness);
     }
+
+    // --- Milestone #9 ---
+    /** A Nether portal, an End portal in its frame and an End gateway, with and without their effects. */
+    private void portals(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("gamemode creative @a");
+        server.runCommand("tp @a 300.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("fill 296 -60 9 299 -56 9 obsidian");
+        server.runCommand("fill 297 -59 9 298 -57 9 nether_portal[axis=x]");
+        server.runCommand("fill 302 -60 6 304 -60 6 end_portal_frame[facing=south,eye=true]");
+        server.runCommand("fill 302 -60 10 304 -60 10 end_portal_frame[facing=north,eye=true]");
+        server.runCommand("fill 301 -60 7 301 -60 9 end_portal_frame[facing=east,eye=true]");
+        server.runCommand("fill 305 -60 7 305 -60 9 end_portal_frame[facing=west,eye=true]");
+        server.runCommand("fill 302 -60 7 304 -60 9 end_portal");
+        server.runCommand("setblock 308 -59 8 end_gateway");
+        context.runOnClient(client -> client.gui.hud.toggle());
+
+        this.goTo(context, world, MORNING, "302.5 -58 1.5 0 15", 60);
+        this.screenshot(context, "portals_morning");
+        this.goTo(context, world, NIGHT, "302.5 -58 1.5 0 15", 40);
+        this.screenshot(context, "portals_night");
+        this.configure(context, config -> config.portalEdgeEffect = false);
+        this.screenshot(context, "portals_no_edges");
+        this.configure(context, config -> config.specialPortals = false);
+        this.screenshot(context, "portals_plain");
+        this.configure(context, config -> {
+            config.specialPortals = true;
+            config.portalEdgeEffect = true;
+        });
+
+        this.goTo(context, world, NIGHT, "297.6 -59.6 6.5 15 5", 20);
+        this.screenshot(context, "nether_portal_closeup");
+        this.goTo(context, world, NIGHT, "303.5 -58.5 4.5 0 45", 20);
+        this.screenshot(context, "end_portal_closeup");
+        this.goTo(context, world, NIGHT, "308.5 -59.8 4.5 0 0", 20);
+        this.screenshot(context, "end_gateway_closeup");
+    }
+
+    /** Glints, a hurt cow, a lit TNT and a creeper about to explode, and a boat that has to stay dry. */
+    private void entityEffects(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("tp @a 340.5 -60 0.5");
+        context.waitTicks(20);
+        String glint = "components:{\"minecraft:enchantment_glint_override\":true";
+        server.runCommand("summon armor_stand 337.5 -60 5.5 {Rotation:[180f,0f],ShowArms:1b,equipment:{"
+                + "head:{id:\"minecraft:diamond_helmet\"," + glint + "}},"
+                + "chest:{id:\"minecraft:netherite_chestplate\"," + glint + ",\"minecraft:trim\":"
+                + "{material:\"minecraft:gold\",pattern:\"minecraft:sentry\"}}},"
+                + "legs:{id:\"minecraft:iron_leggings\"," + glint + "}},"
+                + "mainhand:{id:\"minecraft:trident\"," + glint + "}},"
+                + "offhand:{id:\"minecraft:shield\"," + glint + "}}}}");
+        server.runCommand("summon item 339.5 -60 4 {Item:{id:\"minecraft:diamond_sword\"," + glint
+                + "}},Motion:[0d,0d,0d],PickupDelay:32767s}");
+        server.runCommand("summon cow 341.5 -60 5.5 {NoAI:1b,Tags:[\"hurt\"],Rotation:[140f,0f]}");
+        server.runCommand("fill 344 -61 3 348 -61 8 water");
+        server.runCommand("summon oak_boat 346.5 -60.5 5.5 {Rotation:[60f,0f]}");
+        this.goTo(context, world, MORNING, "340.5 -60 0.5 0 12", 60);
+        server.runCommand("damage @e[tag=hurt,limit=1] 1");
+        context.waitTicks(3);
+        this.screenshot(context, "entity_glint_hurt");
+
+        this.goTo(context, world, MORNING, "337.5 -60 3 0 10", 20);
+        this.screenshot(context, "glint_closeup");
+        context.waitTicks(20);
+        this.screenshot(context, "glint_moved");
+        this.goTo(context, world, MORNING, "346.5 -58 2.5 0 45", 20);
+        this.screenshot(context, "boat_closeup");
+
+        server.runCommand("summon creeper 340 -60 5 {NoAI:1b,Fuse:200s,ignited:1b,Tags:[\"fused\"],Rotation:[180f,0f]}");
+        server.runCommand("summon tnt 342.5 -60 4 {fuse:200s,Motion:[0d,0d,0d],Tags:[\"fused\"]}");
+        this.goTo(context, world, MORNING, "341 -60 1.5 0 12", 160);
+        // The flash is off half of the time.
+        for (int shot = 0; shot < 4; shot++) {
+            this.screenshot(context, "fuse_flash_" + shot);
+            context.waitTicks(3);
+        }
+        server.runCommand("kill @e[tag=fused]");
+    }
+
+    /** A row of mobs and items that give light in the dark, then an explosion. */
+    private void entityLights(ClientGameTestContext context, TestSingleplayerContext world) {
+        var server = world.getServer();
+        server.runCommand("tp @a 380.5 -60 0.5");
+        context.waitTicks(20);
+        server.runCommand("fill 368 -60 10 393 -57 10 white_concrete");
+        server.runCommand("summon husk 370.5 -60 6.5 {NoAI:1b,HasVisualFire:1b,Rotation:[180f,0f]}");
+        server.runCommand("summon blaze 374.5 -60 6.5 {NoAI:1b,Rotation:[180f,0f]}");
+        server.runCommand("summon magma_cube 377.5 -60 6.5 {NoAI:1b,Size:1,Rotation:[180f,0f]}");
+        server.runCommand("summon allay 380.5 -59 6.5 {NoAI:1b,Rotation:[180f,0f]}");
+        server.runCommand("summon glow_squid 383.5 -60 6.5 {NoAI:1b,NoGravity:1b,Rotation:[180f,0f]}");
+        server.runCommand("summon end_crystal 387.5 -60 6.5 {ShowBottom:0b}");
+        server.runCommand("summon pig 391.5 -60 6.5 {NoAI:1b,Glowing:1b,Rotation:[180f,0f]}");
+        server.runCommand("summon item 376 -60 3.5 {Item:{id:\"minecraft:soul_lantern\"},Motion:[0d,0d,0d],"
+                + "PickupDelay:32767s}");
+        server.runCommand("summon item 385 -60 3.5 {Item:{id:\"minecraft:blaze_rod\"},Motion:[0d,0d,0d],"
+                + "PickupDelay:32767s}");
+        server.runCommand("setblock 372 -60 4 oak_fence");
+        this.goTo(context, world, NIGHT, "380.5 -58 -6.5 0 10", 60);
+        this.screenshot(context, "entity_lights");
+        this.configure(context, config -> config.entityDynamicLights = false);
+        this.screenshot(context, "entity_lights_off");
+        this.configure(context, config -> {
+            config.entityDynamicLights = true;
+            config.debugView = DebugView.RESTIR_DI;
+        });
+        this.screenshot(context, "entity_lights_debug");
+        this.configure(context, config -> config.debugView = DebugView.NONE);
+
+        // Far enough from the crystal, which would explode with it.
+        this.goTo(context, world, NIGHT, "410.5 -58 -6.5 0 10", 40);
+        server.runCommand("fill 406 -60 4 406 -58 4 stone");
+        server.runCommand("summon tnt 410.5 -60 6.5 {fuse:5s,Motion:[0d,0d,0d]}");
+        for (int shot = 0; shot < 6; shot++) {
+            context.waitTicks(2);
+            this.screenshot(context, "explosion_" + shot);
+        }
+        context.runOnClient(client -> client.gui.hud.toggle());
+    }
+    // --- End of Milestone #9 ---
 
     /** Looks over the forest with everything on, then without each part. The log has the times, see GpuProfiler. */
     private void benchmark(ClientGameTestContext context, TestSingleplayerContext world) {

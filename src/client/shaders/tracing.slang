@@ -70,10 +70,20 @@ public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dir
 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     query.TraceRayInline(scene, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, ray);
+    // --- Milestone #9 ---
+    float waterMaskDistance = MAX_DISTANCE;
+    // --- End of Milestone #9 ---
     while (query.Proceed())
     {
         SceneHit candidate = candidateHit(query);
         GeometryRecord record = geometryRecords[candidate.record];
+        // --- Milestone #9 ---
+        if ((record.flags & FLAG_WATER_MASK) != 0)
+        {
+            waterMaskDistance = min(waterMaskDistance, candidate.distance);
+            continue;
+        }
+        // --- End of Milestone #9 ---
         float alpha = sampleSurface(candidate, candidate.surface(direction), candidate.distance * spread).a;
         if (record.layer == LAYER_TRANSLUCENT)
         {
@@ -85,6 +95,14 @@ public void trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dir
             query.CommitNonOpaqueTriangleHit();
         }
     }
+
+    // --- Milestone #9 ---
+    if (translucent.distance > waterMaskDistance)
+    {
+        translucent = {};
+        translucent.distance = MAX_DISTANCE;
+    }
+    // --- End of Milestone #9 ---
 
     if (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
     {
@@ -129,6 +147,10 @@ public bool isOccluded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float
     {
         SceneHit candidate = candidateHit(query);
         GeometryRecord record = geometryRecords[candidate.record];
+        // --- Milestone #9 ---
+        if ((record.flags & FLAG_WATER_MASK) != 0)
+            continue;
+        // --- End of Milestone #9 ---
         float alpha = sampleSurface(candidate, candidate.surface(direction), 0).a;
         if (record.layer == LAYER_TRANSLUCENT)
         {

@@ -6,12 +6,18 @@ import lights;
 import noise;
 import reservoir;
 import surface;
+// --- Milestone #9 ---
+import scene_effects;
+// --- End of Milestone #9 ---
 
 [[vk::binding(5, 1)]] StructuredBuffer<PackedReservoir> prevReservoirs;
 [[vk::binding(6, 1)]] RWStructuredBuffer<PackedReservoir> reservoirs;
 
 static const uint RANDOM_STREAM = 0;
 static const uint CANDIDATES = 8;
+// --- Milestone #9 ---
+static const uint ENTITY_CANDIDATES = 4;
+// --- End of Milestone #9 ---
 // Frames that the past may count for. More would be smoother, but slower to notice changes.
 static const float MAX_CONFIDENCE = 20;
 
@@ -29,6 +35,19 @@ Selection drawCandidates(VisibleSurface surface, inout Random random)
         float value = importance(surface, emitter, emitter.samplePoint(point));
         selection.add(random, key, point, value, value / (probability * CANDIDATES));
     }
+
+    // --- Milestone #9 ---
+    uint entityDraws = min(sceneEffects.entityLightCount, ENTITY_CANDIDATES);
+    for (uint draw = 0; draw < entityDraws; draw++)
+    {
+        uint key;
+        float probability;
+        Emitter emitter = drawEntityLight(draw, entityDraws, random, key, probability);
+        float2 point = random.next2();
+        float value = emitter.range > 0 ? importance(surface, emitter, emitter.samplePoint(point)) : 0;
+        selection.add(random, key, point, value, value / (probability * entityDraws));
+    }
+    // --- End of Milestone #9 ---
 
     // Not part of the grid, so it has to be drawn every time.
     if (hasHeldLight())

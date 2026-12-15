@@ -4,6 +4,7 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"CardinalLightingMixin",
+		"ClientPacketListenerMixin",
 		"DebugEntrySystemSpecsMixin",
 		"EntityRenderStateMixin",
 		"FlameFeatureRendererInvoker",

@@ -63,6 +63,18 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
     public float volumetricIntensity = 1.0f;
 
+    // --- Milestone #9 ---
+    @SerialEntry(comment = "Show moving depths inside of Nether portals, End portals, and End gateways.")
+    public boolean specialPortals = true;
+
+    @SerialEntry(comment = "Let portals glow where they meet their frame. Needs specialPortals.")
+    public boolean portalEdgeEffect = true;
+
+    @SerialEntry(comment = "Let burning and glowing entities, dropped or carried light sources, and explosions light "
+            + "their surroundings and cast shadows. Needs emissiveLights.")
+    public boolean entityDynamicLights = true;
+    // --- End of Milestone #9 ---
+
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;
 

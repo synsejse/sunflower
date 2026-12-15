@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.scene;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 
@@ -16,8 +15,16 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     private static final int MAX_PRIMITIVE_VERTICES = 4;
     private static final float SNORM8_MAX = 127;
-    /** Vanilla blends red over a hurt mob. A tint can only take the other colours away, which looks close enough. */
-    private static final int HURT_TINT = 0xFFFF8080;
+    // --- Milestone #9 ---
+    // Surface.effects in the spare bits of the light word, mirrored in terrain.slang and entity_effects.slang.
+    private static final int LIGHT_LEVELS = 0x00FF00FF;
+    private static final int EFFECTS_SHIFT = 8;
+    private static final int EFFECT_HURT = 1 << 4;
+    private static final int EFFECT_GLINT_SHIFT = 5;
+    private static final int MAX_WHITE = 15;
+    /** The rows of vanilla's overlay texture below this one are red, all others go from clear to white. */
+    private static final int FIRST_WHITE_ROW = 8;
+    // --- End of Milestone #9 ---
 
     private final int[] primitive = new int[MAX_PRIMITIVE_VERTICES * DynamicMesh.VERTEX_INTS];
 
@@ -38,7 +45,9 @@ final class DynamicVertexConsumer implements VertexConsumer {
     private float normalX;
     private float normalY;
     private float normalZ;
-    private boolean hurt;
+    // --- Milestone #9 ---
+    private int overlay;
+    // --- End of Milestone #9 ---
 
     /** @param normalOffset how far to lift vertices off surfaces that earlier layers drew in the same place */
     void begin(DynamicMesh mesh, DynamicMaterial material, float normalOffset) {
@@ -69,7 +78,9 @@ final class DynamicVertexConsumer implements VertexConsumer {
         this.normalX = 0;
         this.normalY = 0;
         this.normalZ = 0;
-        this.hurt = false;
+        // --- Milestone #9 ---
+        this.overlay = 0;
+        // --- End of Milestone #9 ---
         return this;
     }
 
@@ -93,7 +104,11 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     @Override
     public VertexConsumer setUv1(int u, int v) {
-        this.hurt = v == OverlayTexture.RED_OVERLAY_V;
+        // --- Milestone #9 ---
+        if ((this.material.flags() & DynamicMaterial.FLAG_IGNORES_OVERLAY) == 0) {
+            this.overlay = v < FIRST_WHITE_ROW ? EFFECT_HURT : Math.clamp(u, 0, MAX_WHITE);
+        }
+        // --- End of Milestone #9 ---
         return this;
     }
 
@@ -128,14 +143,16 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
         this.hasVertex = false;
         int offset = this.pendingVertices * DynamicMesh.VERTEX_INTS;
-        int tint = this.hurt ? ARGB.multiply(this.color, HURT_TINT) : this.color;
         this.primitive[offset + POSITION] = Float.floatToRawIntBits(this.x + this.normalX * this.normalOffset);
         this.primitive[offset + POSITION + 1] = Float.floatToRawIntBits(this.y + this.normalY * this.normalOffset);
         this.primitive[offset + POSITION + 2] = Float.floatToRawIntBits(this.z + this.normalZ * this.normalOffset);
-        this.primitive[offset + COLOR] = ARGB.toABGR(tint);
+        this.primitive[offset + COLOR] = ARGB.toABGR(this.color);
         this.primitive[offset + UV] = Float.floatToRawIntBits(this.u);
         this.primitive[offset + UV + 1] = Float.floatToRawIntBits(this.v);
-        this.primitive[offset + LIGHT] = this.light;
+        // --- Milestone #9 ---
+        int effects = this.overlay | this.material.glint() << EFFECT_GLINT_SHIFT;
+        this.primitive[offset + LIGHT] = this.light & LIGHT_LEVELS | effects << EFFECTS_SHIFT;
+        // --- End of Milestone #9 ---
         this.primitive[offset + NORMAL] = this.packedNormal();
         this.pendingVertices++;
 
@@ -143,6 +160,19 @@ final class DynamicVertexConsumer implements VertexConsumer {
             this.emitPrimitive();
         }
     }
+
+    // --- Milestone #9 ---
+    /** Gives vertices that were already written the enchantment glint, in place of any they have. */
+    void addGlint(DynamicMesh target, int firstVertex, int endVertex, int glint) {
+        int glintBits = glint << EFFECT_GLINT_SHIFT + EFFECTS_SHIFT;
+        int[] vertices = target.vertices();
+        for (int vertex = firstVertex; vertex < endVertex; vertex++) {
+            int light = vertex * DynamicMesh.VERTEX_INTS + LIGHT;
+            vertices[light] = vertices[light] & ~(DynamicMaterial.GLINT_MASK << EFFECT_GLINT_SHIFT + EFFECTS_SHIFT)
+                    | glintBits;
+        }
+    }
+    // --- End of Milestone #9 ---
 
     private int packedNormal() {
         if (this.normalX == 0 && this.normalY == 0 && this.normalZ == 0) {

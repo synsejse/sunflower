@@ -5,6 +5,10 @@ import lighting;
 import lights;
 import terrain;
 import tracing;
+// --- Milestone #9 ---
+import entity_effects;
+import portals;
+// --- End of Milestone #9 ---
 
 [[vk::binding(0, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> albedoOutput;
 [[vk::binding(1, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> normalRoughnessOutput;
@@ -28,8 +32,11 @@ void writeSurface(uint2 pixel, SceneHit hit, float3 direction)
 {
     Surface surface = hit.surface(direction);
     float3 albedo = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).rgb;
+    // --- Milestone #9 ---
+    albedo = withEntityEffects(surface, albedo);
+    // --- End of Milestone #9 ---
     float glow = hit.hasFlag(FLAG_DYNAMIC)
-        ? 0
+        ? selfLitGlow(surface) // --- Milestone #9 ---
         : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
     albedoOutput[pixel] = float4(albedo, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : litKind(glow));
     normalRoughnessOutput[pixel] = float4(surface.normal, frame.defaultRoughness);
@@ -64,6 +71,9 @@ void writeTranslucent(uint2 pixel, SceneHit hit, float3 direction)
 {
     Surface surface = hit.surface(direction);
     float4 texel = sampleSurface(hit, surface, hit.distance * frame.pixelSpread);
+    // --- Milestone #9 ---
+    texel.rgb = withEntityEffects(surface, texel.rgb);
+    // --- End of Milestone #9 ---
     float3 albedo = srgbToLinear(texel.rgb);
     // No shadow ray of its own: in the sun wherever the sky reaches.
     float3 lit = hit.hasFlag(FLAG_UNLIT)
@@ -76,6 +86,30 @@ void writeTranslucent(uint2 pixel, SceneHit hit, float3 direction)
     translucentAddOutput[pixel] = float4(lit * texel.a, hit.distance);
     translucentMulOutput[pixel] = float4(transmission, 1);
 }
+
+// --- Milestone #9 ---
+// Leaves the pixel to what is behind where the portal dissolves.
+void writeNetherPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit, Surface surface,
+                       float3 direction)
+{
+    float4 portal = shadeNetherPortal(query, pixel, hit, surface, direction);
+    if (portal.a <= 0)
+        return;
+
+    translucentAddOutput[pixel] = float4(portal.rgb * portal.a, hit.distance);
+    translucentMulOutput[pixel] = float4((1 - portal.a).xxx, 1);
+}
+
+// The albedo image can't hold light this bright, so the translucent layer covers it with the real one. What lies in
+// front of the portal needs that layer itself and gets to see the clipped color.
+void writeEndPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit, float3 direction)
+{
+    float3 light = shadeEndPortal(query, pixel, hit, hit.surface(direction));
+    albedoOutput[pixel] = float4(linearToSrgb(saturate(light)), KIND_UNLIT);
+    translucentAddOutput[pixel] = float4(light, hit.distance);
+    translucentMulOutput[pixel] = float4(0, 0, 0, 1);
+}
+// --- End of Milestone #9 ---
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -95,12 +129,18 @@ void main(uint2 pixel : SV_DispatchThreadID)
     else
         writeSky(pixel, direction);
 
-    if (translucentHit.distance < hit.distance)
-    {
-        writeTranslucent(pixel, translucentHit, direction);
-        return;
-    }
-
+    // --- Milestone #9 ---
     translucentAddOutput[pixel] = 0;
     translucentMulOutput[pixel] = 1;
+    if (hit.distance < MAX_DISTANCE && isEndPortal(hit))
+        writeEndPortal(query, pixel, hit, direction);
+    if (translucentHit.distance >= hit.distance)
+        return;
+
+    Surface translucentSurface = translucentHit.surface(direction);
+    if (!isNetherPortal(translucentHit, translucentSurface))
+        writeTranslucent(pixel, translucentHit, direction);
+    else
+        writeNetherPortal(query, pixel, translucentHit, translucentSurface, direction);
+    // --- End of Milestone #9 ---
 }

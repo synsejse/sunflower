@@ -12,6 +12,10 @@ import sky;
 import surface;
 import terrain;
 import tracing;
+// --- Milestone #9 ---
+import entity_effects;
+import scene_effects;
+// --- End of Milestone #9 ---
 
 // Empty without frame.emissiveLights.
 [[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
@@ -24,6 +28,9 @@ static const uint RANDOM_STREAM = 2;
 static const uint2 DIFFUSE_NOISE_OFFSET = uint2(19, 47);
 static const uint2 SPECULAR_NOISE_OFFSET = uint2(41, 11);
 static const uint HIT_LIGHT_CANDIDATES = 4;
+// --- Milestone #9 ---
+static const uint HIT_ENTITY_CANDIDATES = 2;
+// --- End of Milestone #9 ---
 static const float HIT_BIAS = 1e-3;
 // Width of what a diffuse ray stands for at distance 1. Less than it really is, as blurry textures close the gaps
 // between leaves.
@@ -59,6 +66,21 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
                 * max(dot(surface.normal, normalize(point - position)), 0);
             selection.add(random, key, offset, value, value / (probability * HIT_LIGHT_CANDIDATES));
         }
+
+        // --- Milestone #9 ---
+        uint entityDraws = min(sceneEffects.entityLightCount, HIT_ENTITY_CANDIDATES);
+        for (uint draw = 0; draw < entityDraws; draw++)
+        {
+            uint key;
+            float probability;
+            Emitter emitter = drawEntityLight(draw, entityDraws, random, key, probability);
+            float2 offset = random.next2();
+            float3 point = emitter.samplePoint(offset);
+            float value = emitter.range <= 0 ? 0 : luminance(emitter.radianceAt(position, point))
+                * max(dot(surface.normal, normalize(point - position)), 0);
+            selection.add(random, key, offset, value, value / (probability * entityDraws));
+        }
+        // --- End of Milestone #9 ---
     }
 
     float sunImportance = luminance(sun);
@@ -92,6 +114,9 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
 {
     Surface surface = hit.surface(direction);
     float3 albedo = sampleSurface(hit, surface, hit.distance * spread).rgb;
+    // --- Milestone #9 ---
+    albedo = withEntityEffects(surface, albedo);
+    // --- End of Milestone #9 ---
     if (hit.hasFlag(FLAG_UNLIT))
         return srgbToLinear(albedo);
 
@@ -99,9 +124,13 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     float3 light = directLightAt(query, surface, random) + ambientIllumination(surface.normal, surface.skyLight)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position)) + minLight(surface.skyLight);
     float3 radiance = srgbToLinear(albedo) * light;
-    if (emission > 0 && !hit.hasFlag(FLAG_DYNAMIC))
+    if (emission > 0)
     {
-        float glow = blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+        // --- Milestone #9 ---
+        float glow = hit.hasFlag(FLAG_DYNAMIC)
+            ? selfLitGlow(surface)
+            : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+        // --- End of Milestone #9 ---
         radiance += emittedLight(albedo, glow) * emission;
     }
     return radiance;

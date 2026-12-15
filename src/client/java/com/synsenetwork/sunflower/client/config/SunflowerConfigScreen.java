@@ -40,6 +40,9 @@ public final class SunflowerConfigScreen {
                             .group(screen.rendererGroup())
                             .group(screen.lightingGroup())
                             .group(screen.atmosphereGroup())
+                            // --- Milestone #9 ---
+                            .group(screen.effectsGroup())
+                            // --- End of Milestone #9 ---
                             .group(screen.sceneGroup())
                             .group(screen.debugGroup())
                             .build())
@@ -213,6 +216,41 @@ public final class SunflowerConfigScreen {
                         .build())
                 .build();
     }
+
+    // --- Milestone #9 ---
+    private OptionGroup effectsGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.translatable("sunflower.config.group.effects"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.special_portals"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.special_portals.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.specialPortals, () -> this.config.specialPortals,
+                                value -> this.config.specialPortals = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.portal_edge_effect"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.portal_edge_effect.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.portalEdgeEffect, () -> this.config.portalEdgeEffect,
+                                value -> this.config.portalEdgeEffect = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.translatable("sunflower.config.entity_dynamic_lights"))
+                        .description(OptionDescription.of(
+                                Component.translatable("sunflower.config.entity_dynamic_lights.desc")))
+                        .stateManager(StateManager.createInstant(
+                                this.defaults.entityDynamicLights, () -> this.config.entityDynamicLights,
+                                value -> this.config.entityDynamicLights = value))
+                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                        .build())
+                .build();
+    }
+    // --- End of Milestone #9 ---
 
     private OptionGroup sceneGroup() {
         return OptionGroup.createBuilder()
