@@ -112,6 +112,13 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             }
         }
 
+        // --- Milestone #9 ---
+        if (renderType.pipeline() == RenderPipelines.GLINT) {
+            this.scene.addGlint(model, this.scene.materials().glintOf(renderType));
+            return;
+        }
+        // --- End of Milestone #9 ---
+
         DynamicMaterial material = this.scene.materials().of(renderType);
         // Player skins are drawn with blending for the sake of teammates that can see the invisible.
         if (material != null && model instanceof PlayerModel && ARGB.alpha(tintedColor) == OPAQUE_ALPHA
@@ -124,9 +131,15 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             return;
         }
 
+        // --- Milestone #9 ---
+        int firstVertex = this.scene.completeVertices();
+        // --- End of Milestone #9 ---
         model.setupAnim(state);
         model.renderToBuffer(poseStack, uvMapping != null ? uvMapping.wrap(consumer) : consumer,
                 lightCoords, overlayCoords, tintedColor);
+        // --- Milestone #9 ---
+        this.scene.endModel(model, firstVertex);
+        // --- End of Milestone #9 ---
     }
 
     @Override
@@ -143,7 +156,14 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         this.quadInstance.setLightCoords(lightCoords);
         this.quadInstance.setOverlayCoords(overlayCoords);
         for (BakedQuad quad : quads.all()) {
-            this.putTintedQuad(poseStack.last(), quad, quad.materialInfo().itemRenderType(), tintLayers);
+            // --- Milestone #9 ---
+            RenderType renderType = switch (foilType) {
+                case NONE -> quad.materialInfo().itemRenderType();
+                case STANDARD -> quad.materialInfo().itemGlintRenderType();
+                case SPECIAL -> quad.materialInfo().itemGlintSpecialRenderType();
+            };
+            // --- End of Milestone #9 ---
+            this.putTintedQuad(poseStack.last(), quad, renderType, tintLayers);
         }
     }
 
@@ -161,7 +181,17 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
                     ItemStackRenderState.FoilType.NONE));
         }
 
-        this.putMesh(poseStack.last(), mesh, QuadView::itemRenderType, tintLayers, lightCoords, overlayCoords);
+        // --- Milestone #9 ---
+        this.putMesh(poseStack.last(), mesh, quad -> {
+            // A quad can have its own glint, or none.
+            ItemStackRenderState.FoilType quadFoil = quad.foilType() != null ? quad.foilType() : foilType;
+            return switch (quadFoil) {
+                case NONE -> quad.itemRenderType();
+                case STANDARD -> quad.itemGlintRenderType();
+                case SPECIAL -> quad.itemGlintSpecialRenderType();
+            };
+        }, tintLayers, lightCoords, overlayCoords);
+        // --- End of Milestone #9 ---
     }
 
     @Override

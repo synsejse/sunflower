@@ -13,6 +13,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.scene.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.EntityLights;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
@@ -50,8 +51,12 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
+    // --- Milestone #9 ---
+    private final EntityLights entityLights = new EntityLights();
+    private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
+    // --- End of Milestone #9 ---
     private final SceneBindings sceneBindings = new SceneBindings(
-            this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise);
+            this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise, this.effects);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
@@ -101,6 +106,13 @@ public final class SunflowerRenderer implements AutoCloseable {
     public LightGrid lights() {
         return this.lights;
     }
+
+    // --- Milestone #9 ---
+    /** The lights of entities and explosions. Render thread only. */
+    public EntityLights entityLights() {
+        return this.entityLights;
+    }
+    // --- End of Milestone #9 ---
 
     /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */
     public RendererStats stats() {
@@ -166,6 +178,9 @@ public final class SunflowerRenderer implements AutoCloseable {
     public void releaseScene() {
         this.sections.clear();
         this.lights.clear();
+        // --- Milestone #9 ---
+        this.entityLights.clear();
+        // --- End of Milestone #9 ---
         this.resetHistory();
     }
 
@@ -230,6 +245,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         var minecraft = Minecraft.getInstance();
         this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
                 state.cameraRenderState.pos, this.frame);
+        // --- Milestone #9 ---
+        this.entityLights.update(minecraft.level, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
+                state.cameraRenderState.pos);
+        this.effects.write(this.frame, state.cameraRenderState.pos);
+        // --- End of Milestone #9 ---
         FrameView view = this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
         this.weather.write(this.frame, state);
 
@@ -318,6 +338,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.passes.close();
         this.sceneBindings.close();
         this.lights.close();
+        // --- Milestone #9 ---
+        this.effects.close();
+        // --- End of Milestone #9 ---
         this.targets.close();
         this.weather.close();
         this.uniforms.close();

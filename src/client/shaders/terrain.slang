@@ -16,6 +16,11 @@ public static const uint FLAG_DYNAMIC = 1;
 public static const uint FLAG_TWO_SIDED = 2;
 public static const uint FLAG_UNLIT = 4;
 public static const uint FLAG_ADDITIVE = 8;
+// --- Milestone #9 ---
+public static const uint FLAG_END_PORTAL = 1 << 16;
+// Invisible itself, but hides translucent surfaces behind it: the water inside of a boat.
+public static const uint FLAG_WATER_MASK = 1 << 17;
+// --- End of Milestone #9 ---
 
 // DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, 2x int16 block and sky light.
 public static const uint TERRAIN_VERTEX_WORDS = 7;
@@ -23,6 +28,12 @@ public static const uint TERRAIN_VERTEX_WORDS = 7;
 // nonzero w means it is already right for any viewer.
 static const uint DYNAMIC_VERTEX_WORDS = 8;
 static const uint DYNAMIC_NORMAL_WORD = 7;
+// --- Milestone #9 ---
+// Vanilla leaves the upper half of the block light at 0, so that of dynamic vertices holds Surface.effects.
+static const uint LIGHT_WORD = 6;
+static const uint EFFECTS_SHIFT = 8;
+static const uint LIGHT_LEVEL_MASK = 0xFF;
+// --- End of Milestone #9 ---
 
 // One per BLAS geometry, 48 bytes, written by TlasBuilder.putRecord.
 public struct GeometryRecord
@@ -54,6 +65,10 @@ public struct Surface
     public float skyLight;
     // UV distance per block, to pick a mip level.
     public float uvDensity;
+    // --- Milestone #9 ---
+    // What vanilla draws over the texture, see entity_effects.slang. Terrain has none.
+    public uint effects;
+    // --- End of Milestone #9 ---
 };
 
 public struct Vertex
@@ -71,7 +86,8 @@ public Vertex loadVertex(uint* words)
     vertex.tint = unpackUnorm4x8ToFloat(words[3]);
     vertex.uv = asfloat(uint2(words[4], words[5]));
     // Levels times 16, so 240 is full light.
-    vertex.light = float2(words[6] & 0xFFFF, words[6] >> 16) / 240;
+    // --- Milestone #9 --- The other bits are Surface.effects.
+    vertex.light = float2(words[LIGHT_WORD] & LIGHT_LEVEL_MASK, words[LIGHT_WORD] >> 16 & LIGHT_LEVEL_MASK) / 240;
     return vertex;
 }
 
@@ -112,6 +128,9 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.blockLight = light.x;
     surface.skyLight = light.y;
     surface.uvDensity = sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));
+    // --- Milestone #9 ---
+    surface.effects = isDynamic ? words[offsets.x + LIGHT_WORD] >> EFFECTS_SHIFT & LIGHT_LEVEL_MASK : 0;
+    // --- End of Milestone #9 ---
     if (!isDynamic)
         return surface;
 

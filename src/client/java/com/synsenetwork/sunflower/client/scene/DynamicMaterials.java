@@ -29,13 +29,23 @@ import java.util.Set;
 
 /** Translates vanilla's render types into materials and puts their textures into the frame's texture table. */
 final class DynamicMaterials {
-    /** Overlay passes over geometry that is captured anyway, and the depth-only water mask inside boats. */
+    /** Overlay passes over geometry that is captured anyway. */
     private static final Set<RenderPipeline> UNTRACED_PIPELINES = Set.of(
-            RenderPipelines.GLINT, RenderPipelines.WATER_MASK, RenderPipelines.OIT_WATER_MASK,
-            RenderPipelines.CRUMBLING, RenderPipelines.ENTITY_SHADOW);
+            RenderPipelines.GLINT, RenderPipelines.CRUMBLING, RenderPipelines.ENTITY_SHADOW);
+
+    // --- Milestone #9 ---
+    private static final Set<RenderPipeline> END_PORTAL_PIPELINES =
+            Set.of(RenderPipelines.END_PORTAL, RenderPipelines.END_GATEWAY);
+    private static final Set<RenderPipeline> WATER_MASK_PIPELINES =
+            Set.of(RenderPipelines.WATER_MASK, RenderPipelines.OIT_WATER_MASK);
+    // GLINT_* in entity_effects.slang.
+    private static final int GLINT_ITEM = 1;
+    private static final int GLINT_ENTITY = 2;
+    private static final int GLINT_ARMOR = 3;
+    // --- End of Milestone #9 ---
 
     private static final int WHITE = 0xFFFFFFFF;
-    /** The end portal's only attribute is its position; its starfield comes from a shader that isn't traced. */
+    /** The end portal's only attribute is its position. This is for when {@code portals.slang} leaves it alone. */
     private static final int PORTAL_COLOR = 0xFF0C2A30;
     /**
      * Particles turn to the camera, so light them like something round instead: from above, whatever the view. The
@@ -105,6 +115,22 @@ final class DynamicMaterials {
             layer = ChunkSectionLayer.CUTOUT;
         }
 
+        // --- Milestone #9 ---
+        flags |= this.glintOf(renderType) << DynamicMaterial.GLINT_SHIFT;
+        if (pipeline.getShaderDefines().flags().contains("NO_OVERLAY")) {
+            flags |= DynamicMaterial.FLAG_IGNORES_OVERLAY;
+        }
+        if (WATER_MASK_PIPELINES.contains(pipeline)) {
+            flags |= DynamicMaterial.FLAG_WATER_MASK | DynamicMaterial.FLAG_TWO_SIDED;
+            layer = ChunkSectionLayer.TRANSLUCENT;
+        }
+        if (END_PORTAL_PIPELINES.contains(pipeline)) {
+            // Vanilla's own sky texture comes first, the stars second.
+            return new DynamicMaterial(this.registerTexture(setup, "Sampler1"), layer,
+                    flags | DynamicMaterial.FLAG_END_PORTAL, pipeline.getPrimitiveTopology(), PORTAL_COLOR, 0, 0, 0);
+        }
+        // --- End of Milestone #9 ---
+
         float uOffset = 0;
         float vOffset = 0;
         // The other transforms move the enchantment glint, not the texture itself.
@@ -115,10 +141,25 @@ final class DynamicMaterials {
         }
 
         boolean hasTexture = renderType.format().contains("UV0");
-        return new DynamicMaterial(hasTexture ? this.registerTexture(setup) : TextureTable.WHITE, layer, flags,
-                pipeline.getPrimitiveTopology(), renderType.format().contains("Color") ? WHITE : PORTAL_COLOR, 0,
-                uOffset, vOffset);
+        int textureIndex = hasTexture ? this.registerTexture(setup, "Sampler0") : TextureTable.WHITE;
+        return new DynamicMaterial(textureIndex, layer, flags, pipeline.getPrimitiveTopology(),
+                renderType.format().contains("Color") ? WHITE : PORTAL_COLOR, 0, uOffset, vOffset);
     }
+
+    // --- Milestone #9 ---
+    /** Which glint a type has or, for the passes that only add one, gives to what lies below. 0 for none. */
+    int glintOf(RenderType renderType) {
+        RenderSetup setup = ((RenderTypeAccessor) renderType).sunflower$setup();
+        TextureTransform transform = ((RenderSetupAccessor) (Object) setup).sunflower$textureTransform();
+        if (transform == TextureTransform.GLINT_TEXTURING) {
+            return GLINT_ITEM;
+        }
+        if (transform == TextureTransform.ENTITY_GLINT_TEXTURING) {
+            return GLINT_ENTITY;
+        }
+        return transform == TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING ? GLINT_ARMOR : 0;
+    }
+    // --- End of Milestone #9 ---
 
     private boolean isAdditive(RenderPipeline pipeline) {
         for (ColorTargetState target : pipeline.getColorTargetStates()) {
@@ -132,12 +173,12 @@ final class DynamicMaterials {
     }
 
     /** Looks the texture up as vanilla's own draw would, short of writing that draw's uniforms. */
-    private int registerTexture(RenderSetup setup) {
+    private int registerTexture(RenderSetup setup, String sampler) {
         Minecraft minecraft = Minecraft.getInstance();
         var prepared = setup.prepareTextures(minecraft.getTextureManager(), RenderSystem.getSamplerCache(),
                 minecraft.gameRenderer.overlayTexture().getTextureView(), minecraft.gameRenderer.lightmap());
         for (PreparedRenderType.Texture texture : prepared) {
-            if (texture.name().equals("Sampler0")) {
+            if (texture.name().equals(sampler)) {
                 return this.register(texture.textureView(), texture.sampler());
             }
         }

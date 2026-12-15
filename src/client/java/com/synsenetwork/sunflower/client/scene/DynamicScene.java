@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -44,6 +45,14 @@ public final class DynamicScene implements AutoCloseable {
     /** An object's slice of a frame's mesh. {@code origin} is in world space. */
     private record TrackedObject(int firstVertex, int vertexCount, Vec3 origin) {
     }
+
+    // --- Milestone #9 ---
+    /** What one model of the current object added to the mesh. */
+    private record ModelPass(Model<?> model, int firstVertex, int endVertex) {
+    }
+
+    private final List<ModelPass> modelPasses = new ArrayList<>();
+    // --- End of Milestone #9 ---
 
     private final DynamicMaterials materials;
     private final DynamicBlasBuilder blasBuilder;
@@ -87,6 +96,9 @@ public final class DynamicScene implements AutoCloseable {
         this.previousCamera = this.camera != null ? this.camera : camera;
         this.camera = camera;
         this.objectFirstVertex = 0;
+        // --- Milestone #9 ---
+        this.modelPasses.clear();
+        // --- End of Milestone #9 ---
         this.materials.beginFrame();
     }
 
@@ -121,6 +133,9 @@ public final class DynamicScene implements AutoCloseable {
     /** Completes the current object's vertices with their previous positions. Geometry after it is untracked. */
     public void endObject() {
         this.consumer.end();
+        // --- Milestone #9 ---
+        this.modelPasses.clear();
+        // --- End of Milestone #9 ---
         int firstVertex = this.objectFirstVertex;
         int vertexCount = this.mesh.vertexCount() - firstVertex;
         long key = this.objectKey;
@@ -149,6 +164,28 @@ public final class DynamicScene implements AutoCloseable {
         this.mesh.offsetPreviousPositions(firstVertex, vertexCount,
                 (float) offset.x, (float) offset.y, (float) offset.z);
     }
+
+    // --- Milestone #9 ---
+    /** How many vertices this frame has so far. What {@link #consumer} returned last is complete after this. */
+    int completeVertices() {
+        this.consumer.end();
+        return this.mesh.vertexCount();
+    }
+
+    /** Remembers which vertices a model added, from {@code firstVertex} up to the last one. */
+    void endModel(Model<?> model, int firstVertex) {
+        this.modelPasses.add(new ModelPass(model, firstVertex, this.completeVertices()));
+    }
+
+    /** Vanilla draws some glints in a pass of their own over a model that this object already has. */
+    void addGlint(Model<?> model, int glint) {
+        for (ModelPass pass : this.modelPasses) {
+            if (pass.model == model) {
+                this.consumer.addGlint(this.mesh, pass.firstVertex, pass.endVertex, glint);
+            }
+        }
+    }
+    // --- End of Milestone #9 ---
 
     /** Whether the current object is invisible to the camera, overlays included. */
     boolean isShadowOnly() {

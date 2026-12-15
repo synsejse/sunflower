@@ -25,6 +25,19 @@ record DynamicMaterial(
     static final int FLAG_TWO_SIDED = 2;
     static final int FLAG_UNLIT = 4;
     static final int FLAG_ADDITIVE = 8;
+    // --- Milestone #9 ---
+    static final int FLAG_END_PORTAL = 1 << 16;
+    static final int FLAG_WATER_MASK = 1 << 17;
+    // Only for DynamicVertexConsumer, which turns them into effects of each vertex.
+    static final int FLAG_IGNORES_OVERLAY = 1 << 18;
+    static final int GLINT_SHIFT = 20;
+    static final int GLINT_MASK = 3;
+
+    /** One of {@code GLINT_*} in {@code entity_effects.slang}, 0 without the enchantment glint. */
+    int glint() {
+        return this.flags >> GLINT_SHIFT & GLINT_MASK;
+    }
+    // --- End of Milestone #9 ---
 
     /** Glowing surfaces let the sun through: fire or a beacon beam has nothing to block it with. */
     boolean castsShadow() {

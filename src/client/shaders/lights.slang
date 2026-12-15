@@ -7,6 +7,9 @@ import frame;
 import noise;
 import terrain;
 import tracing;
+// --- Milestone #9 ---
+import scene_effects;
+// --- End of Milestone #9 ---
 
 // Words: offsets of entries, clusters, emitters and hash table, and the hash table's size in bits. From CELLS on, two
 // words for each cell: its first entry and how many it has.
@@ -30,6 +33,10 @@ static const uint NO_EMITTER = 0xFFFFFFFF;
 // reuse while a light is held.
 public static const uint HELD_KEY = 0xFFFFFFFF;
 static const float HELD_RADIUS = 0.1;
+// --- Milestone #9 ---
+// The keys right before the held light's stand for the slots of sceneEffects.entityLights.
+static const uint FIRST_ENTITY_KEY = HELD_KEY - ENTITY_LIGHT_SLOTS;
+// --- End of Milestone #9 ---
 // Lights are sampled on a sphere within the cube that shadow rays stop at.
 static const float SAMPLED_RADIUS = 0.85;
 // Keeps rays from ending on the surface of the emitter's block.
@@ -129,6 +136,20 @@ public Emitter heldEmitter()
     return { frame.heldLightPosition, HELD_RADIUS, frame.heldLightRadiance, frame.heldLightRange, 0 };
 }
 
+// --- Milestone #9 ---
+// One of several draws from the lights of entities, each from its own share of them. They are too few and move too much
+// for the grid. `probability` is that of exactly this light.
+public Emitter drawEntityLight(uint draw, uint drawCount, inout Random random, out uint key, out float probability)
+{
+    uint count = sceneEffects.entityLightCount;
+    uint slot = min(uint((draw + random.next()) * count / drawCount), count - 1);
+    key = FIRST_ENTITY_KEY + slot;
+    probability = 1.0 / count;
+    EntityLight light = sceneEffects.entityLights[slot];
+    return { light.position, light.radius, light.radiance, light.range, 0 };
+}
+// --- End of Milestone #9 ---
+
 // Finds what a key of this or an earlier frame stands for. False if it is gone.
 public bool emitterOf(uint key, out Emitter emitter)
 {
@@ -138,6 +159,15 @@ public bool emitterOf(uint key, out Emitter emitter)
         emitter = heldEmitter();
         return true;
     }
+
+    // --- Milestone #9 ---
+    if (key >= FIRST_ENTITY_KEY && key != HELD_KEY)
+    {
+        EntityLight light = sceneEffects.entityLights[key - FIRST_ENTITY_KEY];
+        emitter = { light.position, light.radius, light.radiance, light.range, 0 };
+        return light.range > 0;
+    }
+    // --- End of Milestone #9 ---
 
     uint index = findEmitter(key);
     if (index == NO_EMITTER)
