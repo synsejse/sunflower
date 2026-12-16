@@ -5,9 +5,11 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
 import org.lwjgl.util.vma.VmaAllocationCreateInfo;
 import org.lwjgl.util.vma.VmaAllocationInfo;
-import org.lwjgl.vulkan.VK12;
+import org.lwjgl.vulkan.VK14;
+import org.lwjgl.vulkan.VkDependencyInfo;
+import org.lwjgl.vulkan.VkHostImageLayoutTransitionInfo;
 import org.lwjgl.vulkan.VkImageCreateInfo;
-import org.lwjgl.vulkan.VkImageMemoryBarrier;
+import org.lwjgl.vulkan.VkImageMemoryBarrier2;
 import org.lwjgl.vulkan.VkImageViewCreateInfo;
 
 import java.nio.LongBuffer;
@@ -37,15 +39,15 @@ public final class VkImageAlloc implements AutoCloseable {
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var imageInfo = VkImageCreateInfo.calloc(stack).sType$Default()
-                    .imageType(VK12.VK_IMAGE_TYPE_2D)
+                    .imageType(VK14.VK_IMAGE_TYPE_2D)
                     .format(format)
                     .mipLevels(levels)
                     .arrayLayers(1)
-                    .samples(VK12.VK_SAMPLE_COUNT_1_BIT)
-                    .tiling(VK12.VK_IMAGE_TILING_OPTIMAL)
+                    .samples(VK14.VK_SAMPLE_COUNT_1_BIT)
+                    .tiling(VK14.VK_IMAGE_TILING_OPTIMAL)
                     .usage(usage)
-                    .sharingMode(VK12.VK_SHARING_MODE_EXCLUSIVE)
-                    .initialLayout(VK12.VK_IMAGE_LAYOUT_UNDEFINED);
+                    .sharingMode(VK14.VK_SHARING_MODE_EXCLUSIVE)
+                    .initialLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED);
             imageInfo.extent().set(width, height, 1);
 
             var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
@@ -60,24 +62,28 @@ public final class VkImageAlloc implements AutoCloseable {
 
             var viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(this.handle)
-                    .viewType(VK12.VK_IMAGE_VIEW_TYPE_2D)
+                    .viewType(VK14.VK_IMAGE_VIEW_TYPE_2D)
                     .format(format);
-            viewInfo.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1);
+            viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);
-            ctx.check(VK12.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView), "Failed to create view of " + label);
+            ctx.check(VK14.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView), "Failed to create view of " + label);
             this.view = pView.get(0);
 
             for (int level = 0; level < levels; level++) {
                 viewInfo.subresourceRange().baseMipLevel(level).levelCount(1);
-                ctx.check(VK12.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView),
+                ctx.check(VK14.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView),
                         "Failed to create view of " + label + " level " + level);
                 this.levelViews[level] = pView.get(0);
             }
         }
 
-        ctx.label(VK12.VK_OBJECT_TYPE_IMAGE, this.handle, "Sunflower " + label);
-        this.enterGeneralLayout();
+        ctx.label(VK14.VK_OBJECT_TYPE_IMAGE, this.handle, "Sunflower " + label);
+        if ((usage & VK14.VK_IMAGE_USAGE_HOST_TRANSFER_BIT) != 0) {
+            this.enterGeneralLayoutOnHost();
+        } else {
+            this.enterGeneralLayout();
+        }
     }
 
     public int levels() {
@@ -88,20 +94,34 @@ public final class VkImageAlloc implements AutoCloseable {
         return this.levelViews[level];
     }
 
+    /** On the CPU if it is going to write to the image, as that happens right away. */
+    private void enterGeneralLayoutOnHost() {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var transition = VkHostImageLayoutTransitionInfo.calloc(1, stack).sType$Default()
+                    .image(this.handle)
+                    .oldLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED)
+                    .newLayout(VK14.VK_IMAGE_LAYOUT_GENERAL);
+            transition.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, this.levels(), 0, 1);
+            this.ctx.check(VK14.vkTransitionImageLayout(this.ctx.vkDevice(), transition),
+                    "Failed to change the layout of an image");
+        }
+    }
+
     private void enterGeneralLayout() {
         this.ctx.runTransient(cb -> {
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                var barrier = VkImageMemoryBarrier.calloc(1, stack).sType$Default()
-                        .dstAccessMask(VK12.VK_ACCESS_MEMORY_READ_BIT | VK12.VK_ACCESS_MEMORY_WRITE_BIT)
-                        .oldLayout(VK12.VK_IMAGE_LAYOUT_UNDEFINED)
-                        .newLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
-                        .srcQueueFamilyIndex(VK12.VK_QUEUE_FAMILY_IGNORED)
-                        .dstQueueFamilyIndex(VK12.VK_QUEUE_FAMILY_IGNORED)
+                var barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
+                        .dstStageMask(VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT)
+                        .dstAccessMask(VK14.VK_ACCESS_2_MEMORY_READ_BIT | VK14.VK_ACCESS_2_MEMORY_WRITE_BIT)
+                        .oldLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED)
+                        .newLayout(VK14.VK_IMAGE_LAYOUT_GENERAL)
+                        .srcQueueFamilyIndex(VK14.VK_QUEUE_FAMILY_IGNORED)
+                        .dstQueueFamilyIndex(VK14.VK_QUEUE_FAMILY_IGNORED)
                         .image(this.handle);
-                barrier.subresourceRange().set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, this.levels(), 0, 1);
+                barrier.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, this.levels(), 0, 1);
 
-                VK12.vkCmdPipelineBarrier(cb, VK12.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                        VK12.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, null, null, barrier);
+                VK14.vkCmdPipelineBarrier2(cb,
+                        VkDependencyInfo.calloc(stack).sType$Default().pImageMemoryBarriers(barrier));
             }
         });
     }
@@ -114,9 +134,9 @@ public final class VkImageAlloc implements AutoCloseable {
 
         this.closed = true;
         this.ctx.queueForDestroy(() -> {
-            VK12.vkDestroyImageView(this.ctx.vkDevice(), this.view, null);
+            VK14.vkDestroyImageView(this.ctx.vkDevice(), this.view, null);
             for (long levelView : this.levelViews) {
-                VK12.vkDestroyImageView(this.ctx.vkDevice(), levelView, null);
+                VK14.vkDestroyImageView(this.ctx.vkDevice(), levelView, null);
             }
             Vma.vmaDestroyImage(this.ctx.vma(), this.handle, this.allocation);
         });

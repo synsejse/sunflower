@@ -8,26 +8,26 @@ import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.mixin.FrontendGpuDeviceAccessor;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.vma.Vma;
 import org.lwjgl.util.vma.VmaBudget;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkBufferDeviceAddressInfo;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkComputePipelineCreateInfo;
+import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
+import org.lwjgl.vulkan.VkDescriptorSetLayoutBindingFlagsCreateInfo;
+import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
 import org.lwjgl.vulkan.VkDevice;
-import org.lwjgl.vulkan.VkMemoryBarrier;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructurePropertiesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceMemoryProperties;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
 import org.lwjgl.vulkan.VkPipelineLayoutCreateInfo;
 import org.lwjgl.vulkan.VkPushConstantRange;
-import org.lwjgl.vulkan.VkShaderModuleCreateInfo;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +49,7 @@ public final class VkContext {
     private final boolean[] deviceLocalHeaps;
     private final long totalDeviceLocalBytes;
     private final boolean hasMemoryBudget;
+    public final Barriers barriers = new Barriers();
     public final GpuProfiler profiler;
 
     public VkContext() {
@@ -84,8 +85,10 @@ public final class VkContext {
 
             this.profiler = new GpuProfiler(this, limits.timestampPeriod());
             this.scratchAlignment = accelerationStructures.minAccelerationStructureScratchOffsetAlignment();
-            Sunflower.LOGGER.info("Ray tracing on {}: up to {} instances and {} primitives, scratch alignment {}",
-                    properties.properties().deviceNameString(),
+            int version = properties.properties().apiVersion();
+            Sunflower.LOGGER.info("Ray tracing on {} with Vulkan {}.{}.{}: up to {} instances and {} primitives, scratch alignment {}",
+                    properties.properties().deviceNameString(), VK12.VK_API_VERSION_MAJOR(version),
+                    VK12.VK_API_VERSION_MINOR(version), VK12.VK_API_VERSION_PATCH(version),
                     Long.toUnsignedString(accelerationStructures.maxInstanceCount()),
                     Long.toUnsignedString(accelerationStructures.maxPrimitiveCount()),
                     this.scratchAlignment);
@@ -127,23 +130,36 @@ public final class VkContext {
         }
     }
 
-    /** Creates a shader module for {@code src/client/shaders/<name>.slang}; the caller destroys it. */
-    public long createShaderModule(String name) {
-        return this.createShaderModule(name, this.readShaderBytes(name + ".spv"));
+    /** The code of {@code src/client/shaders/<name>.slang}; the caller closes it. */
+    ShaderCode loadShader(String name) {
+        return new ShaderCode(this.readShaderBytes(name + ".spv"));
     }
 
-    /** Creates a shader module from SPIR-V, named {@code label} in errors; the caller destroys it. */
-    public long createShaderModule(String label, byte[] spirv) {
-        ByteBuffer code = MemoryUtil.memAlloc(spirv.length).put(spirv).flip();
-
+    /** Binding {@code i} is the {@code i}th of the given ones. The caller destroys the layout. */
+    long createDescriptorSetLayout(int flags, int stages, DescriptorSets.Binding... bindings) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer pModule = stack.mallocLong(1);
-            this.check(VK12.vkCreateShaderModule(this.vkDevice(),
-                    VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(code), null, pModule),
-                    "Failed to create shader module " + label);
-            return pModule.get(0);
-        } finally {
-            MemoryUtil.memFree(code);
+            var layoutBindings = VkDescriptorSetLayoutBinding.calloc(bindings.length, stack);
+            IntBuffer bindingFlags = stack.mallocInt(bindings.length);
+            for (int i = 0; i < bindings.length; i++) {
+                layoutBindings.get(i)
+                        .binding(i)
+                        .descriptorType(bindings[i].type())
+                        .descriptorCount(bindings[i].count())
+                        .stageFlags(stages);
+                bindingFlags.put(i, bindings[i].count() > 1 ? VK12.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0);
+            }
+            var flagsInfo = VkDescriptorSetLayoutBindingFlagsCreateInfo.calloc(stack).sType$Default()
+                    .bindingCount(bindings.length)
+                    .pBindingFlags(bindingFlags);
+
+            LongBuffer pLayout = stack.mallocLong(1);
+            this.check(VK12.vkCreateDescriptorSetLayout(this.vkDevice(),
+                    VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
+                            .pNext(flagsInfo)
+                            .flags(flags)
+                            .pBindings(layoutBindings), null, pLayout),
+                    "Failed to create descriptor set layout");
+            return pLayout.get(0);
         }
     }
 
@@ -164,13 +180,13 @@ public final class VkContext {
     }
 
     /** The shader's entry point is {@code main}. */
-    long createComputePipeline(String label, long module, long layout) {
+    long createComputePipeline(String label, ShaderCode code, long layout) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var info = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(layout);
             info.stage().sType$Default()
                     .stage(VK12.VK_SHADER_STAGE_COMPUTE_BIT)
-                    .module(module)
                     .pName(stack.UTF8("main"));
+            code.describe(info.stage());
 
             LongBuffer pPipeline = stack.mallocLong(1);
             this.check(VK12.vkCreateComputePipelines(this.vkDevice(), VK12.VK_NULL_HANDLE, info, null, pPipeline),
@@ -192,31 +208,11 @@ public final class VkContext {
         VkCommandBuffer cb = encoder.allocateAndBeginTransientCommandBuffer();
 
         commands.accept(cb);
-        this.memoryBarrier(cb);
+        // Vanilla may do anything next, and the next frame may reuse what this one wrote.
+        this.barriers.full(cb);
 
         this.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
         encoder.execute(cb);
-    }
-
-    /** Orders all prior writes before subsequent reads and writes, matching vanilla's pass barriers. */
-    public void memoryBarrier(VkCommandBuffer cb) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VulkanCommandEncoder.memoryBarrier(cb, stack);
-        }
-    }
-
-    /**
-     * Orders what compute shaders wrote before what later ones read and write. Unlike {@link #memoryBarrier} it neither
-     * waits for nor flushes anything else, so only use it between dispatches.
-     */
-    public void computeBarrier(VkCommandBuffer cb) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            var barrier = VkMemoryBarrier.calloc(1, stack).sType$Default()
-                    .srcAccessMask(VK12.VK_ACCESS_SHADER_WRITE_BIT)
-                    .dstAccessMask(VK12.VK_ACCESS_SHADER_READ_BIT | VK12.VK_ACCESS_SHADER_WRITE_BIT);
-            VK12.vkCmdPipelineBarrier(cb, VK12.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                    VK12.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, barrier, null, null);
-        }
     }
 
     /** Destroys a Vulkan resource once no submitted frame can still reference it. */

@@ -1,6 +1,6 @@
 # Sunflower — Agent & Contributor Guide
 
-Sunflower is a Java 25, Vulkan 1.2 + Slang hardware ray-tracing mod for Minecraft 26.3 (Fabric).
+Sunflower is a Java 25, Vulkan 1.4 + Slang hardware ray-tracing mod for Minecraft 26.3 (Fabric).
 
 ## Architecture
 
@@ -34,6 +34,7 @@ nix-shell --run "./scripts/headless.sh ./gradlew runClientGameTest -Psunflower.v
 - **Never run two Minecraft clients concurrently** from this workspace (they contend on `build/generated/shaders` and lock files).
 - **Never modify user saves** under `run/saves/`. Use `runClientGameTest` (which runs in `build/run/`) or a disposable copy.
 - **Validate every GPU change** with `-Psunflower.validation` (core + synchronization validation). Require 0 VUIDs, 0 sync hazards, 0 device losses, and clean exit.
+- **Cap test & benchmark runs**: Use `-Psunflower.scenes=<list>` to run only the affected scene group(s) during iteration instead of the full suite. Keep benchmarks to a single short before/after pass (at most ~5 minutes total, never multi-pair 20+ minute sweeps unless explicitly requested), and stop early rather than letting a run drag on.
 - **Benchmark on real 3D worlds**, never superflat.
 
 ## Clean Java Code Rules
@@ -45,6 +46,7 @@ Write Java that reads cleanly top-to-bottom without unnecessary ceremony:
 - **Avoid micro-functions — inline trivial logic**: Splitting along real, substantial phase boundaries (`prepare`, `record`, `write`) is fine, but do not fragment code into tiny (<3 line) single-use helpers that force jumping around to read linear flow. Keep trivial steps inline.
 - **Use clean abstractions where they simplify the renderer**: This is a rendering engine, so clear abstractions (render passes, GPU resource wrappers, pipeline/scene interfaces, geometry sources) are encouraged whenever they keep ownership, Vulkan state, and extension points clean and readable.
 - **Use clear, concrete names**: Name variables and constants for what they mean, including units where ambiguity hurts (`sizeBytes`, `quadCount`, `scratchAlignment`). Replace magic numbers with named `private static final` constants.
+- **Don't alias library or Vulkan constants**: Use `VK14.VK_*`, `KHR*.VK_*`, and other library constants directly (or via `import static`) instead of re-declaring them under shorter `private static final` alias names. Reserve `private static final` for actual magic numbers or domain constants.
 - **Comments explain *why*, not *what***: Keep Javadoc brief and focused on invariants (thread affinity, ownership, coordinate space, Vulkan layout). Do not write comments that restate the next line of code.
 - **Avoid global `static` state and static utility methods**:
   - Reserve `static` for constants (`private static final`), clear factory methods (`VkBufferAlloc.hostVisible(...)`), and the rare singleton entry point required by Minecraft/Fabric hooks (`SunflowerRenderer.instance()`).
@@ -59,7 +61,10 @@ Write Java that reads cleanly top-to-bottom without unnecessary ceremony:
 
 ## Vulkan & Slang Safety Rules
 
-- **Use `VK12` and `KHR*` classes only — never `VK13`**: Vanilla creates its `VkInstance` at API 1.2, so `VK13` entry points are not loaded by LWJGL.
+- **Vulkan 1.4 is required**: `VulkanInstanceMixin` raises vanilla's instance to 1.4 and `VulkanBackendMixin` turns away older devices. Use core commands (`VK12`–`VK14`) and don't write fallbacks for older versions.
+- **Enable features through their own structs**: List new ones in `RayTracingFeatures`. Never chain `VkPhysicalDeviceVulkan13Features` or `VkPhysicalDeviceVulkan14Features`, which repeat the features of structs that vanilla already chains (`VUID-VkDeviceCreateInfo-pNext-06532`).
+- **Name barriers after the work they separate**: Add a method with exact synchronization2 stages and accesses to `Barriers`. Use `full` only where our commands meet vanilla's.
+- **Push the descriptors of a pass**: Only set 0 (`SceneBindings`), whose texture array is too large to push, has a descriptor pool. Everything else goes through `PassDescriptors`.
 - **Treat 64-bit GPU device addresses as unsigned**: Addresses on RADV can have bit 63 set. Align with bitmasks (`VkContext.alignScratch`), never signed division or `< 0` checks, and log with `Long.toUnsignedString`.
 - **Always pass explicit element counts**: Never derive draw, instance, or section counts from padded/aligned buffer byte sizes.
 - **One shared `RayQuery` per Slang shader**: On RADV, each additional `RayQuery` variable significantly slows the entire shader. Reuse a single `inout RayQuery<RAY_FLAG_NONE>` across primary and secondary rays.

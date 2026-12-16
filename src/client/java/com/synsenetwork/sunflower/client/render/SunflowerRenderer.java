@@ -273,13 +273,12 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.sections.update(cb, camera);
             this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
             this.dynamic.build(cb, this.frame);
-            this.ctx.memoryBarrier(cb);
+            this.ctx.barriers.buildToBuild(cb);
             this.tlas.build(cb, this.frame, this.sections, this.foliage, this.dynamic, camera);
             this.sceneBindings.write(this.frame, this.targets);
-            this.passes.skyPalette.descriptors.buffer(this.frame, 0, this.sceneBindings.skyPalette);
+            this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
             this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
-            // Not computeBarrier: the TLAS has been built too, and shaders read the palette as a uniform buffer.
-            this.ctx.memoryBarrier(cb);
+            this.ctx.barriers.sceneToTracing(cb);
             this.ctx.profiler.mark(cb, "acceleration structures");
 
             this.recordLight(cb, view);
@@ -289,12 +288,12 @@ public final class SunflowerRenderer implements AutoCloseable {
             DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
             VkImageAlloc shown = this.targets.image(Target.DEBUG);
             if (debugView == null || debugView == DebugView.NONE) {
-                this.ctx.computeBarrier(cb);
+                this.ctx.barriers.computeToCompute(cb);
                 shown = this.passes.post.record(cb, this.frame, this.targets);
             }
-            this.ctx.memoryBarrier(cb);
+            this.ctx.barriers.computeToOutput(cb);
             this.copyColor(cb, shown, ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-            this.passes.depthWriter.write(cb, this.frame, this.targets.image(Target.DEPTH),
+            this.passes.depthWriter.write(cb, this.targets.image(Target.DEPTH),
                     ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView());
             this.passes.selectionOutline.write(cb, this.frame, shown,
                     ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView(),
@@ -307,17 +306,17 @@ public final class SunflowerRenderer implements AutoCloseable {
     private void recordLight(VkCommandBuffer cb, FrameView view) {
         var screen = this.passes.screen;
         screen.get(Shader.GBUFFER).record(cb, this.frame, this.targets);
-        this.ctx.computeBarrier(cb);
+        this.ctx.barriers.computeToCompute(cb);
 
         // These don't depend on each other, so the GPU may overlap them.
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
         screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
-            this.ctx.computeBarrier(cb);
+            this.ctx.barriers.computeToCompute(cb);
             screen.get(Shader.RESTIR_DI_SPATIAL).record(cb, this.frame, this.targets);
         }
-        this.ctx.computeBarrier(cb);
+        this.ctx.barriers.computeToCompute(cb);
 
         // These two don't depend on each other either.
         if (view.traceIndirect()) {
@@ -326,7 +325,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.volumetrics()) {
             screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
         }
-        this.ctx.computeBarrier(cb);
+        this.ctx.barriers.computeToCompute(cb);
     }
 
     private void copyColor(VkCommandBuffer cb, VkImageAlloc source, long targetImage) {

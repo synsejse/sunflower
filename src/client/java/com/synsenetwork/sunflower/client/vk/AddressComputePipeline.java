@@ -18,13 +18,9 @@ public final class AddressComputePipeline implements AutoCloseable {
     /** @param pushConstantBytes at most 128, which is all that Vulkan guarantees */
     public AddressComputePipeline(VkContext ctx, String shader, int pushConstantBytes) {
         this.ctx = ctx;
-        long module = ctx.createShaderModule(shader);
-
-        try {
+        try (ShaderCode code = ctx.loadShader(shader)) {
             this.layout = ctx.createPipelineLayout(shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes);
-            this.pipeline = ctx.createComputePipeline(shader, module, this.layout);
-        } finally {
-            VK12.vkDestroyShaderModule(ctx.vkDevice(), module, null);
+            this.pipeline = ctx.createComputePipeline(shader, code, this.layout);
         }
     }
 

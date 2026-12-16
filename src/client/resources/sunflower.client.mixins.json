@@ -27,7 +27,8 @@
 		"VideoSettingsScreenMixin",
 		"VulkanBackendMixin",
 		"VulkanConstMixin",
-		"VulkanFeatureSetsMixin"
+		"VulkanFeatureSetsMixin",
+		"VulkanInstanceMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

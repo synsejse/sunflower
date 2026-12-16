@@ -69,8 +69,18 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 
 ---
 
-## Final Phase (Deferred Until Visuals Are Dialed In)
+## Optimization Roadmap (TBD)
 
-- [ ] **NVIDIA NRD denoising** (SIGMA soft sun shadows + REBLUR diffuse/specular).
+Zero-quality-loss performance work planned next. **ReSTIR GI** is chosen for indirect diffuse; denoising (NRD) and upscaling remain deferred until after these land.
+
+- [ ] **ReSTIR GI** *(TBD — chosen for indirect diffuse; NRD deferred)*: Spatiotemporal reservoir resampling for diffuse GI bounces (reusing secondary hits across frames and neighbours with Jacobian correction) to slash diffuse noise and ray cost at 1 ray/px.
+- [ ] **World-Space Voxel Radiance Cache** *(TBD)*: Spatial hash grid keyed by block cell + cardinal normal so secondary bounces and reflections terminate into cached multi-bounce radiance instead of falling back to vanilla light levels.
+- [ ] **Temporal 3D Froxel Grid for Volumetrics** *(TBD)*: View-frustum-aligned 3D froxel grid with temporal accumulation and ray integration, replacing per-pixel half-res raymarching for lightshafts, colored light fog, Nether storm, and End beams.
+- [ ] **Temporal / Checkerboard Clouds** *(TBD)*: Temporally reprojected / checkerboarded volumetric cloud layer instead of full-resolution multi-march in `composite.slang`.
+- [ ] **Split `gi_diffuse` / `gi_specular` + lightweight `candidateAlpha`** *(TBD)*: Split diffuse and specular GI into separate passes for higher wave occupancy, skip full `ipbr` evaluation on diffuse bounces, and use a minimal UV/alpha decode inside cutout traversal loops.
+- [ ] **Hi-Z Screen-Space Ray Tracing (SSRT) before BVH fallback** *(TBD)*: Trace short reflections and GI rays against a hierarchical depth pyramid first, falling back to hardware BVH traversal only on misses or disocclusions.
+
+## Final Phase (Deferred)
+
+- [ ] **NVIDIA NRD denoising** (SIGMA soft sun shadows + REBLUR diffuse/specular) — *deferred until after optimization roadmap*.
 - [ ] **Anti-aliasing, upscaling & frame generation** (TAA / FSR / DLSS / XeSS).
-- [ ] **Performance optimization** (checkerboard GI, fast alpha-only cutouts, secondary ray distance caps, ReSTIR pairwise MIS, tighter buffer formats).

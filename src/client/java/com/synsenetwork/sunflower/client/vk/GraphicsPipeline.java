@@ -2,8 +2,8 @@ package com.synsenetwork.sunflower.client.vk;
 
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.KHRDynamicRendering;
 import org.lwjgl.vulkan.VK12;
+import org.lwjgl.vulkan.VK13;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkGraphicsPipelineCreateInfo;
 import org.lwjgl.vulkan.VkPipelineColorBlendAttachmentState;
@@ -45,7 +45,7 @@ public final class GraphicsPipeline implements AutoCloseable {
     private final Output output;
     private final long layout;
     private final long pipeline;
-    public final DescriptorSets descriptors;
+    public final PassDescriptors descriptors;
     private boolean closed;
 
     /** @param pushConstantBytes 0 for none */
@@ -54,29 +54,24 @@ public final class GraphicsPipeline implements AutoCloseable {
         this.ctx = ctx;
         this.output = output;
         // Load shader first so a failed load leaks no descriptors.
-        long module = ctx.createShaderModule(shader);
-        this.descriptors = new DescriptorSets(ctx, STAGES, bindings);
-
-        try {
+        try (ShaderCode code = ctx.loadShader(shader)) {
+            this.descriptors = new PassDescriptors(ctx, STAGES, bindings);
             this.layout = ctx.createPipelineLayout(shader, STAGES, pushConstantBytes, this.descriptors.layout);
-            this.pipeline = this.create(shader, module);
-        } finally {
-            VK12.vkDestroyShaderModule(ctx.vkDevice(), module, null);
+            this.pipeline = this.create(shader, code);
         }
     }
 
-    private long create(String shader, long module) {
+    private long create(String shader, ShaderCode code) {
         boolean writesColor = this.output == Output.COLOR;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
             stages.get(0).sType$Default()
                     .stage(VK12.VK_SHADER_STAGE_VERTEX_BIT)
-                    .module(module)
                     .pName(stack.UTF8("vertexMain"));
             stages.get(1).sType$Default()
                     .stage(VK12.VK_SHADER_STAGE_FRAGMENT_BIT)
-                    .module(module)
                     .pName(stack.UTF8("fragmentMain"));
+            stages.forEach(code::describe);
 
             var formats = VkPipelineRenderingCreateInfo.calloc(stack).sType$Default()
                     .depthAttachmentFormat(VK12.VK_FORMAT_D32_SFLOAT);
@@ -125,7 +120,7 @@ public final class GraphicsPipeline implements AutoCloseable {
      * @param depthView     view of a {@code D32} target
      * @param pushConstants {@code null} if the pipeline has none
      */
-    public void draw(VkCommandBuffer cb, int frame, int width, int height, long colorView, long depthView,
+    public void draw(VkCommandBuffer cb, int width, int height, long colorView, long depthView,
                      @Nullable ByteBuffer pushConstants, int vertexCount, int instanceCount) {
         boolean writesColor = this.output == Output.COLOR;
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -148,11 +143,10 @@ public final class GraphicsPipeline implements AutoCloseable {
                         .loadOp(VK12.VK_ATTACHMENT_LOAD_OP_LOAD)
                         .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE));
             }
-            KHRDynamicRendering.vkCmdBeginRenderingKHR(cb, rendering);
+            VK13.vkCmdBeginRendering(cb, rendering);
 
             VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.pipeline);
-            VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.layout, 0,
-                    stack.longs(this.descriptors.set(frame)), null);
+            this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.layout, 0);
             if (pushConstants != null) {
                 VK12.vkCmdPushConstants(cb, this.layout, STAGES, 0, pushConstants);
             }
@@ -160,7 +154,7 @@ public final class GraphicsPipeline implements AutoCloseable {
             VK12.vkCmdSetScissor(cb, 0, area);
 
             VK12.vkCmdDraw(cb, vertexCount, instanceCount, 0, 0);
-            KHRDynamicRendering.vkCmdEndRenderingKHR(cb);
+            VK13.vkCmdEndRendering(cb);
         }
     }
 

@@ -3,8 +3,8 @@ package com.synsenetwork.sunflower.client.render;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.vk.ComputePipeline;
-import com.synsenetwork.sunflower.client.vk.DescriptorSets;
 import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vk.PassDescriptors;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
@@ -14,10 +14,8 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
 import java.nio.LongBuffer;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -74,8 +72,6 @@ final class PostProcessPass implements AutoCloseable {
     private final long sampler;
     private final VkBufferAlloc[] settings = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
-    /** For each level of the pyramid but the first. */
-    private final List<DescriptorSets> downsampleDescriptors = new ArrayList<>();
     /** The scene in half its size, in a quarter, and so on. All images are {@code null} until the first resize. */
     private VkImageAlloc pyramid;
     private VkImageAlloc tiles;
@@ -135,9 +131,6 @@ final class PostProcessPass implements AutoCloseable {
         int possibleLevels = Integer.SIZE - Integer.numberOfLeadingZeros(Math.max(halfWidth, halfHeight));
         this.pyramid = new VkImageAlloc(this.ctx, "bloom pyramid", LIGHT_FORMAT, halfWidth, halfHeight, USAGE,
                 Math.min(neededLevels, possibleLevels));
-        for (int level = 1; level < this.pyramid.levels(); level++) {
-            this.downsampleDescriptors.add(this.pipelines.get(Stage.DOWNSAMPLE).createDescriptors());
-        }
 
         this.tiles = new VkImageAlloc(this.ctx, "bloom tiles", LIGHT_FORMAT,
                 (int) Math.ceil(Math.min(width, MAX_REFERENCE_WIDTH) * TILES_WIDTH),
@@ -157,15 +150,15 @@ final class PostProcessPass implements AutoCloseable {
 
         ComputePipeline grade = this.pipelines.get(Stage.GRADE);
         this.bindScene(grade.descriptors, frame, targets);
-        grade.descriptors.image(frame, 4, this.tiles.view, this.sampler);
-        grade.descriptors.image(frame, 5, this.graded.view, 0);
+        grade.descriptors.image(4, this.tiles.view, this.sampler);
+        grade.descriptors.image(5, this.graded.view, 0);
         grade.dispatch(cb, frame, this.graded.width, this.graded.height);
-        this.ctx.computeBarrier(cb);
+        this.ctx.barriers.computeToCompute(cb);
 
         ComputePipeline last = this.pipelines.get(Stage.FINAL);
-        last.descriptors.buffer(frame, 0, this.settings[frame]);
-        last.descriptors.image(frame, 1, this.graded.view, this.sampler);
-        last.descriptors.image(frame, 2, this.display.view, 0);
+        last.descriptors.buffer(0, this.settings[frame]);
+        last.descriptors.image(1, this.graded.view, this.sampler);
+        last.descriptors.image(2, this.display.view, 0);
         last.dispatch(cb, frame, this.display.width, this.display.height);
         this.ctx.profiler.mark(cb, "color grading");
         return this.display;
@@ -174,25 +167,24 @@ final class PostProcessPass implements AutoCloseable {
     private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets) {
         ComputePipeline extract = this.pipelines.get(Stage.EXTRACT);
         this.bindScene(extract.descriptors, frame, targets);
-        extract.descriptors.image(frame, 4, this.pyramid.levelView(0), 0);
+        extract.descriptors.image(4, this.pyramid.levelView(0), 0);
         extract.dispatch(cb, frame, this.pyramid.width, this.pyramid.height);
-        this.ctx.computeBarrier(cb);
+        this.ctx.barriers.computeToCompute(cb);
 
         ComputePipeline downsample = this.pipelines.get(Stage.DOWNSAMPLE);
         for (int level = 1; level < this.pyramid.levels(); level++) {
-            DescriptorSets descriptors = this.downsampleDescriptors.get(level - 1);
-            descriptors.image(frame, 0, this.pyramid.levelView(level - 1), this.sampler);
-            descriptors.image(frame, 1, this.pyramid.levelView(level), 0);
-            downsample.dispatch(cb, frame, descriptors,
+            downsample.descriptors.image(0, this.pyramid.levelView(level - 1), this.sampler);
+            downsample.descriptors.image(1, this.pyramid.levelView(level), 0);
+            downsample.dispatch(cb, frame,
                     Math.max(this.pyramid.width >> level, 1), Math.max(this.pyramid.height >> level, 1));
-            this.ctx.computeBarrier(cb);
+            this.ctx.barriers.computeToCompute(cb);
         }
 
         ComputePipeline blur = this.pipelines.get(Stage.BLUR);
-        blur.descriptors.image(frame, 0, this.pyramid.view, this.sampler);
-        blur.descriptors.image(frame, 1, this.tiles.view, 0);
+        blur.descriptors.image(0, this.pyramid.view, this.sampler);
+        blur.descriptors.image(1, this.tiles.view, 0);
         blur.dispatch(cb, frame, this.tiles.width, this.tiles.height);
-        this.ctx.computeBarrier(cb);
+        this.ctx.barriers.computeToCompute(cb);
         this.ctx.profiler.mark(cb, "bloom");
     }
 
@@ -207,11 +199,11 @@ final class PostProcessPass implements AutoCloseable {
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */
-    private void bindScene(DescriptorSets descriptors, int frame, FrameTargets targets) {
-        descriptors.buffer(frame, 0, this.settings[frame]);
-        descriptors.image(frame, 1, targets.color(frame).view, 0);
-        descriptors.image(frame, 2, targets.image(Target.VIEW_Z).view, 0);
-        descriptors.image(frame, 3, targets.image(Target.TRANSLUCENT_ADD).view, 0);
+    private void bindScene(PassDescriptors descriptors, int frame, FrameTargets targets) {
+        descriptors.buffer(0, this.settings[frame]);
+        descriptors.image(1, targets.color(frame).view, 0);
+        descriptors.image(2, targets.image(Target.VIEW_Z).view, 0);
+        descriptors.image(3, targets.image(Target.TRANSLUCENT_ADD).view, 0);
     }
 
     long imageBytes() {
@@ -226,8 +218,6 @@ final class PostProcessPass implements AutoCloseable {
 
     private void closeImages() {
         this.images().forEach(VkImageAlloc::close);
-        this.downsampleDescriptors.forEach(DescriptorSets::close);
-        this.downsampleDescriptors.clear();
     }
 
     @Override

@@ -1,6 +1,6 @@
 # <img src="src/main/resources/assets/sunflower/icon.png" width="32" height="32" alt="" align="absmiddle"> Sunflower
 
-A hardware ray-traced world renderer for Minecraft 26.3 (Fabric), built on Minecraft's native Vulkan 1.2 backend with
+A hardware ray-traced world renderer for Minecraft 26.3 (Fabric), built on Minecraft's native Vulkan backend with
 Slang shaders. Requires a GPU and driver supporting `VK_KHR_ray_query` and `VK_KHR_acceleration_structure`.
 
 Sunflower traces primary rays, sun shadows, the light of emissive blocks, indirect light, and reflections directly

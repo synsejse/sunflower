@@ -5,60 +5,42 @@ import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
- * A compute shader with two descriptor sets per frame in flight: set 0 is shared between pipelines, set 1 is its own.
- * The shader entry point is {@code main}.
+ * A compute shader with two descriptor sets: set 0 is shared between pipelines, with one per frame in flight, and set 1
+ * is its own. The shader entry point is {@code main}.
  */
 public final class ComputePipeline implements AutoCloseable {
     private static final int WORKGROUP_SIZE = 8;
 
     private final VkContext ctx;
     private final DescriptorSets shared;
-    private final DescriptorSets.Binding[] bindings;
     private final long layout;
     private final long pipeline;
-    public final DescriptorSets descriptors;
+    public final PassDescriptors descriptors;
     private boolean closed;
 
     /** @param shared set 0, which has to outlive this pipeline */
     public ComputePipeline(VkContext ctx, String shader, DescriptorSets shared, DescriptorSets.Binding... bindings) {
         this.ctx = ctx;
         this.shared = shared;
-        this.bindings = bindings;
         // Load shader first so a failed load leaks no descriptors.
-        long module = ctx.createShaderModule(shader);
-        this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
-
-        try {
+        try (ShaderCode code = ctx.loadShader(shader)) {
+            this.descriptors = new PassDescriptors(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
             this.layout = ctx.createPipelineLayout(
                     shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, shared.layout, this.descriptors.layout);
-            this.pipeline = ctx.createComputePipeline(shader, module, this.layout);
-        } finally {
-            VK12.vkDestroyShaderModule(ctx.vkDevice(), module, null);
+            this.pipeline = ctx.createComputePipeline(shader, code, this.layout);
         }
     }
 
-    /**
-     * More sets like {@link #descriptors}, for a shader that runs several times a frame on different images. The caller
-     * closes them.
-     */
-    public DescriptorSets createDescriptors() {
-        return new DescriptorSets(this.ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, this.bindings);
-    }
-
-    /** Dispatches enough 8x8 workgroups to cover the given image dimensions. */
+    /** Dispatches enough 8x8 workgroups to cover the given image dimensions, with {@link #descriptors} as they are. */
     public void dispatch(VkCommandBuffer cb, int frame, int width, int height) {
-        this.dispatch(cb, frame, this.descriptors, width, height);
-    }
-
-    /** The same with sets from {@link #createDescriptors}. */
-    public void dispatch(VkCommandBuffer cb, int frame, DescriptorSets own, int width, int height) {
         int groupsX = (width + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
         int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline);
             VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0,
-                    stack.longs(this.shared.set(frame), own.set(frame)), null);
+                    stack.longs(this.shared.set(frame)), null);
+            this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
             VK12.vkCmdDispatch(cb, groupsX, groupsY, 1);
         }
     }

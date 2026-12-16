@@ -18,9 +18,9 @@ public final class DepthWriter implements AutoCloseable {
     }
 
     /** @param depth reverse-Z depth in an {@code R32_SFLOAT} image matching the target dimensions */
-    public void write(VkCommandBuffer cb, int frame, VkImageAlloc depth, long targetView) {
-        this.pipeline.descriptors.image(frame, 0, depth.view, 0);
-        this.pipeline.draw(cb, frame, depth.width, depth.height, VK12.VK_NULL_HANDLE, targetView, null,
+    public void write(VkCommandBuffer cb, VkImageAlloc depth, long targetView) {
+        this.pipeline.descriptors.image(0, depth.view, 0);
+        this.pipeline.draw(cb, depth.width, depth.height, VK12.VK_NULL_HANDLE, targetView, null,
                 FULLSCREEN_TRIANGLE_VERTICES, 1);
     }
 

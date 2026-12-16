@@ -170,7 +170,7 @@ public final class SectionBlasManager implements AutoCloseable {
         }
 
         this.batch.record(cb);
-        this.ctx.memoryBarrier(cb);
+        this.ctx.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, builds);
     }
 

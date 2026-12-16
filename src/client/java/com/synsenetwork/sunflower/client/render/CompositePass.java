@@ -51,15 +51,15 @@ final class CompositePass implements AutoCloseable {
         var linear = (VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 
         for (int i = 0; i < FIRST_INPUT_BINDING; i++) {
-            descriptors.image(frame, i, targets.image(FrameTargets.SURFACE.get(i)).view, 0);
+            descriptors.image(i, targets.image(FrameTargets.SURFACE.get(i)).view, 0);
         }
         for (int i = 0; i < INPUTS.size(); i++) {
-            descriptors.image(frame, FIRST_INPUT_BINDING + i, targets.image(INPUTS.get(i)).view, 0);
+            descriptors.image(FIRST_INPUT_BINDING + i, targets.image(INPUTS.get(i)).view, 0);
         }
-        descriptors.image(frame, PREVIOUS_COLOR_BINDING, targets.previousColor(frame).view, linear.vkSampler());
-        descriptors.image(frame, COLOR_BINDING, targets.color(frame).view, 0);
-        descriptors.image(frame, DEBUG_BINDING, targets.image(Target.DEBUG).view, 0);
-        descriptors.buffer(frame, WEATHER_BINDING, weather.buffer(frame));
+        descriptors.image(PREVIOUS_COLOR_BINDING, targets.previousColor(frame).view, linear.vkSampler());
+        descriptors.image(COLOR_BINDING, targets.color(frame).view, 0);
+        descriptors.image(DEBUG_BINDING, targets.image(Target.DEBUG).view, 0);
+        descriptors.buffer(WEATHER_BINDING, weather.buffer(frame));
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
         this.ctx.profiler.mark(cb, "composite");

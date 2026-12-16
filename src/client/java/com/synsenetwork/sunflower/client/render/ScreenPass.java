@@ -85,14 +85,14 @@ final class ScreenPass implements AutoCloseable {
         var descriptors = this.pipeline.descriptors;
         int binding = 0;
         for (Target input : this.shader.inputs) {
-            descriptors.image(frame, binding++, targets.image(input).view, 0);
+            descriptors.image(binding++, targets.image(input).view, 0);
         }
         for (Target output : this.shader.outputs) {
-            descriptors.image(frame, binding++, targets.image(output).view, 0);
+            descriptors.image(binding++, targets.image(output).view, 0);
         }
         if (this.shader.usesReservoirs) {
-            descriptors.buffer(frame, binding++, targets.previousReservoirs(frame));
-            descriptors.buffer(frame, binding, targets.reservoirs(frame));
+            descriptors.buffer(binding++, targets.previousReservoirs(frame));
+            descriptors.buffer(binding, targets.reservoirs(frame));
         }
 
         var outputs = this.shader.outputs;

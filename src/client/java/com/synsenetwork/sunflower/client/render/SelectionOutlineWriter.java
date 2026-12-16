@@ -97,13 +97,13 @@ public final class SelectionOutlineWriter implements AutoCloseable {
         int edgeCount = this.edgeCount;
         this.edgeCount = 0;
         this.edgeBuffers[frame].mapped().asFloatBuffer().put(this.edges, 0, edgeCount * EDGE_FLOATS);
-        this.pipeline.descriptors.buffer(frame, EDGE_BINDING, this.edgeBuffers[frame]);
-        this.pipeline.descriptors.image(frame, SCENE_BINDING, scene.view, 0);
+        this.pipeline.descriptors.buffer(EDGE_BINDING, this.edgeBuffers[frame]);
+        this.pipeline.descriptors.image(SCENE_BINDING, scene.view, 0);
 
         // After the copy into the colour target and the draw that filled the depth target.
-        this.ctx.memoryBarrier(cb);
+        this.ctx.barriers.outputToOverlay(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            this.pipeline.draw(cb, frame, scene.width, scene.height, targetColor, targetDepth,
+            this.pipeline.draw(cb, scene.width, scene.height, targetColor, targetDepth,
                     this.pushConstants(stack, scene, worldToClip, camera), VERTICES_PER_EDGE, edgeCount);
         }
         this.ctx.profiler.mark(cb, "selection outline");

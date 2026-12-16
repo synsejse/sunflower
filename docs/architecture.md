@@ -1,6 +1,6 @@
 # Architecture
 
-Sunflower is a Java 25, Vulkan 1.2 + Slang ray-traced renderer built directly on Minecraft 26.3's native Vulkan backend (`com.mojang.renderpearl.backend.vulkan`). It replaces vanilla world rendering with compute ray queries while keeping vanilla's terrain meshing, texture atlases, overlays, first-person hand, and HUD.
+Sunflower is a Java 25, Vulkan 1.4 + Slang ray-traced renderer built directly on Minecraft 26.3's native Vulkan backend (`com.mojang.renderpearl.backend.vulkan`). It replaces vanilla world rendering with compute ray queries while keeping vanilla's terrain meshing, texture atlases, overlays, first-person hand, and HUD.
 
 ## Frame Flow
 
@@ -35,7 +35,7 @@ flowchart TD
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. A full memory barrier separates acceleration structure builds, transfers, uniform buffers that shaders write, and graphics from everything else. Between compute passes, `VkContext.computeBarrier` only orders compute shader writes before later compute shader accesses. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the indirect light and volumetric passes.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the indirect light and volumetric passes.
 
 ### G-Buffer
 
@@ -176,7 +176,7 @@ src/
 │   ├── SunflowerClient.java              # Lifecycle hooks, F7/F10 keys, BEFORE_RENDER_PASS hook
 │   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
 │   ├── mixin/                            # Vanilla RenderPearl & LevelRenderer hooks
-│   ├── vk/                               # Thin Vulkan 1.2 + VMA wrappers on vanilla's device
+│   ├── vk/                               # Thin Vulkan 1.4 + VMA wrappers on vanilla's device
 │   ├── scene/                            # Terrain BLASes, dynamic scene capture, TLAS, light grid, and off-screen scheduler
 │   └── render/                           # Frame orchestration, G-buffer, passes, and uniforms
 ├── client/shaders/                       # Slang modules compiled to SPIR-V 1.5
@@ -188,7 +188,8 @@ src/
 - **Device & backend setup**:
   - `PreferredGraphicsApiMixin` — returns only `VulkanBackend`.
   - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`) to `optionalFeatureSets()`.
-  - `VulkanBackendMixin` — adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` (and `VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT` when supported) to `vmaCreateAllocator`.
+  - `VulkanInstanceMixin` — creates the instance at Vulkan 1.4 instead of 1.2.
+  - `VulkanBackendMixin` — rejects devices without Vulkan 1.4 where vanilla rejects those without 1.2, and adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` (and `VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT` when supported) to `vmaCreateAllocator`.
   - `VulkanConstMixin` — adds `STORAGE_BUFFER | SHADER_DEVICE_ADDRESS | ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY` whenever vanilla creates a `VERTEX` buffer.
   - `FrontendGpuDeviceAccessor` — exposes the underlying `VulkanDevice`.
 - **Scene capture & meshing**:
@@ -215,16 +216,21 @@ src/
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
 
-### `vk/` — Vulkan 1.2 Layer
+### `vk/` — Vulkan 1.4 Layer
 
-- `VkContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V shader modules (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), executes transient command buffers, records full and compute-only memory barriers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
+- `VkContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), creates descriptor set and pipeline layouts, executes transient command buffers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
+- `RayTracingFeatures` — the device extensions and features the game can't start without, and the optional memory budget.
+- `Barriers` — the memory barriers within a frame, each named after the work it keeps apart.
 - `VkBufferAlloc`, `VkImageAlloc`, `AccelerationStructure`, `ScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
 - `BlasBatch` — collects BLAS builds and refits with their scratch memory to record them in one call, for terrain, foliage, and dynamic geometry.
 - `Std140Writer` — writes uniform buffers one member after the other, aligned as Slang has them.
-- `ComputePipeline`, `DescriptorSets` — creates compute pipelines and manages `FRAMES_IN_FLIGHT` (`2`) descriptor sets, with partially bound arrays. Set 0 is shared between pipelines, set 1 is each one's own.
+- `ComputePipeline` — a compute shader with two descriptor sets. Set 0 is shared between pipelines, set 1 is each one's own.
+- `DescriptorSets` — `FRAMES_IN_FLIGHT` (`2`) sets from a pool, with partially bound arrays. Only set 0 uses them.
+- `PassDescriptors` — the images and buffers that only one pipeline uses, pushed into the command buffer at each dispatch or draw.
+- `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update.slang`).
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthWriter` and `SelectionOutlineWriter`.
-- `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler.
+- `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
 - `GpuProfiler` — timestamps between passes with `-Psunflower.profile`, otherwise does nothing.
 - `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
 - `DepthWriter` — single fullscreen triangle graphics pass (`depth_writer.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
@@ -302,10 +308,12 @@ Structs with members that aren't public need an explicit `__init()`: in other mo
 
 ## RenderPearl Vulkan Invariants
 
-1. **API 1.2 only**: Vanilla creates its `VkInstance` at Vulkan 1.2, so LWJGL does not load `VK13` entry points. Always use `VK12` plus `KHR*` extension classes.
+1. **Vulkan 1.4 through separate feature structs**: Vanilla is written for Vulkan 1.2 and chains a struct for each newer feature it needs (`synchronization2`, `dynamicRendering`, `vertexAttributeInstanceRateDivisor`). `VkPhysicalDeviceVulkan13Features` and `VkPhysicalDeviceVulkan14Features` contain the same features and may not be chained next to them, so `RayTracingFeatures` uses `VkPhysicalDeviceMaintenance5Features` and `VkPhysicalDeviceHostImageCopyFeatures`. `VulkanPNextStruct` adds each struct only once. Push descriptors have no struct of their own and are enabled by `VK_KHR_push_descriptor`, which vanilla requires.
+   - Of these, only `hostImageCopy` is optional in Vulkan 1.4. Ray tracing GPUs have it on current drivers.
+   - Compute shaders leave the subgroup size to the driver. RADV already runs those with ray queries as Wave32: asking for it changed nothing on an RX 9060 XT, slowed down the composite pass, and Wave64 was slower for everything that traces.
 2. **Layouts**: Vanilla keeps its textures in `VK_IMAGE_LAYOUT_GENERAL`. Sunflower images are transitioned to `GENERAL` on creation and stay there.
 3. **Target orientation & depth**: Vanilla's main color target (`R8G8B8A8_UNORM`) is stored bottom-up (row 0 = bottom); main depth (`D32_SFLOAT`) is reverse-Z (`0.0` at far/sky, `1.0` at near).
-4. **Frames in flight**: `VkContext.FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT` (`2`). Per-frame uniforms, TLAS slots, dynamic geometry and BLASes, and descriptor sets are double-buffered.
+4. **Frames in flight**: `VkContext.FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT` (`2`). Per-frame uniforms, TLAS slots, dynamic geometry and BLASes, and descriptor set 0 are double-buffered.
 5. **Panoramic mode**: `SunflowerRenderer.isActive()` yields to vanilla during panoramic screenshots so six views in one submission do not overwrite the same frame buffers.
 
 ## Planned Direction
@@ -317,4 +325,5 @@ Sunflower is intentionally growing in small, visually verified milestones:
 3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and one bounce of diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
-6. **Denoising, upscaling, frame generation & optimization** — NVIDIA NRD (soft shadows + diffuse/specular denoising), upscaling/framegen, and performance tuning *(next)*.
+6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, world-space voxel radiance cache, temporal 3D froxel volumetrics, temporal/checkerboard clouds, split `gi_diffuse`/`gi_specular` + lightweight `candidateAlpha`, and Hi-Z SSRT before BVH fallback.
+7. **Denoising, upscaling & frame generation** *(deferred)* — NVIDIA NRD (soft shadows + diffuse/specular denoising) and TAA / upscaling / framegen.

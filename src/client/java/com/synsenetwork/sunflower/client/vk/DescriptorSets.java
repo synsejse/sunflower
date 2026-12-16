@@ -8,13 +8,9 @@ import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkDescriptorPoolCreateInfo;
 import org.lwjgl.vulkan.VkDescriptorPoolSize;
 import org.lwjgl.vulkan.VkDescriptorSetAllocateInfo;
-import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
-import org.lwjgl.vulkan.VkDescriptorSetLayoutBindingFlagsCreateInfo;
-import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import org.lwjgl.vulkan.VkWriteDescriptorSetAccelerationStructureKHR;
 
-import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 
 /** One descriptor set per frame in flight; binding {@code i} is the {@code i}th of the given bindings. */
@@ -40,33 +36,16 @@ public final class DescriptorSets implements AutoCloseable {
     public DescriptorSets(VkContext ctx, int stages, Binding... bindings) {
         this.ctx = ctx;
         this.bindings = bindings;
+        this.layout = ctx.createDescriptorSetLayout(0, stages, bindings);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var layoutBindings = VkDescriptorSetLayoutBinding.calloc(bindings.length, stack);
             var poolSizes = VkDescriptorPoolSize.calloc(bindings.length, stack);
-            IntBuffer bindingFlags = stack.callocInt(bindings.length);
             for (int i = 0; i < bindings.length; i++) {
                 Binding binding = bindings[i];
-                layoutBindings.get(i)
-                        .binding(i)
-                        .descriptorType(binding.type)
-                        .descriptorCount(binding.count)
-                        .stageFlags(stages);
                 poolSizes.get(i).type(binding.type).descriptorCount(binding.count * this.sets.length);
-                bindingFlags.put(i, binding.count > 1 ? VK12.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0);
             }
-            var flagsInfo = VkDescriptorSetLayoutBindingFlagsCreateInfo.calloc(stack).sType$Default()
-                    .bindingCount(bindings.length)
-                    .pBindingFlags(bindingFlags);
 
             LongBuffer pLong = stack.mallocLong(1);
-            ctx.check(VK12.vkCreateDescriptorSetLayout(ctx.vkDevice(),
-                    VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
-                            .pNext(flagsInfo)
-                            .pBindings(layoutBindings), null, pLong),
-                    "Failed to create descriptor set layout");
-            this.layout = pLong.get(0);
-
             ctx.check(VK12.vkCreateDescriptorPool(ctx.vkDevice(),
                     VkDescriptorPoolCreateInfo.calloc(stack).sType$Default()
                             .maxSets(this.sets.length)

@@ -118,7 +118,7 @@ public final class WavingFoliage implements AutoCloseable {
         }
 
         this.displace(cb, pipeline, updates, wind, camera);
-        this.ctx.memoryBarrier(cb);
+        this.ctx.barriers.computeToBuild(cb);
         for (Update update : updates) {
             Moving section = update.moving;
             List<BlasBatch.Geometry> triangles = section.triangles(sections.indices());
