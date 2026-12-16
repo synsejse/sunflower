@@ -3,6 +3,7 @@
 import air_layer;
 import atmosphere;
 import brdf;
+import cloud_history;
 import clouds;
 import color;
 import fog;
@@ -30,12 +31,15 @@ import weather;
 [[vk::binding(12, 1)]] Texture2D<float4> lightFogImage;
 [[vk::binding(13, 1)]] Texture2D<float4> emissionImage;
 [[vk::binding(14, 1)]] Texture2D<float4> materialImage;
+// Only valid with Feature.Clouds, see camera_clouds.slang.
+[[vk::binding(15, 1)]] Texture2D<float4> cloudsImage;
+[[vk::binding(16, 1)]] Texture2D<uint> cloudRecordImage;
 // Last frame's colorOutput, bilinear.
-[[vk::binding(15, 1)]] Sampler2D<float4> prevColor;
-[[vk::binding(16, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> colorOutput;
+[[vk::binding(17, 1)]] Sampler2D<float4> prevColor;
+[[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> colorOutput;
 // Kept apart from colorOutput, which next frame compares itself to.
-[[vk::binding(17, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
-// Binding 18 is in weather.slang.
+[[vk::binding(19, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
+// Binding 20 is in weather.slang.
 
 // The sun's reflection on a smooth surface would be brighter than the sun as the sky shows it.
 static const float MAX_SUN_HIGHLIGHT = 12;
@@ -230,9 +234,9 @@ CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
     if (!frame.has(Feature::Clouds) || !seesOut)
         return CloudLayer.none();
 
-    float border = frame.has(Feature::Fog) ? borderOpacity(pixel.direction * pixel.distance) : 0;
-    float skyShare = pixel.isSky() ? 1 : border;
-    CloudLayer clouds = cloudsBefore(pixel.direction, pixel.distance, skyShare, pixel.noise, aurora);
+    CloudLayer clouds = loadClouds(cloudsImage[pixel.texel], cloudRecordImage[pixel.texel]);
+    clouds.applyBlindness();
+    clouds.addAurora(aurora);
 
     // Storms blow below them.
     AirLayer storm = AirLayer();

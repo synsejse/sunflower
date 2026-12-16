@@ -5,10 +5,12 @@ import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
 import org.lwjgl.vulkan.VK12;
 
-import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -18,7 +20,7 @@ import java.util.stream.Stream;
  * standard denoiser-ready conventions for later denoising and upscaling.
  */
 final class FrameTargets implements AutoCloseable {
-    /** Every image that only lives for one frame, or for two in the case of {@link #DEPTH}. */
+    /** Every image that only lives for one frame, or for two in the case of {@link #KEPT}. */
     enum Target {
         /** sRGB texture times tint; alpha is the kind of surface, {@code KIND_*}. */
         ALBEDO("albedo", VK12.VK_FORMAT_R8G8B8A8_UNORM),
@@ -68,6 +70,16 @@ final class FrameTargets implements AutoCloseable {
         VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /** How much light from emissive blocks there is in the air, to the fourth power of how bright it looks. */
         LIGHT_FOG("colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        /**
+         * The clouds before everything else, gamma-encoded and without the aurora's glow and blindness, and how much
+         * they let through of what is behind. The next frame adds to them.
+         */
+        CLOUDS("clouds", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /**
+         * How far away the first of them are, how many samples they are made of, and how much a surface hides of them,
+         * {@code CloudRecord} in {@code cloud_history.slang}.
+         */
+        CLOUD_RECORD("cloud record", VK12.VK_FORMAT_R32_UINT),
         /** Reverse-Z depth for {@code DepthWriter}, 0 in the sky. Stays for the next frame, for {@code FrameWarpPass}. */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */
@@ -93,6 +105,9 @@ final class FrameTargets implements AutoCloseable {
     static final List<Target> SURFACE = List.of(
             Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.SURFACE_META, Target.MOTION_VECTORS);
 
+    /** What the next frame reads once more. There are two of each, which take turns. */
+    private static final Set<Target> KEPT = EnumSet.of(Target.CLOUDS, Target.CLOUD_RECORD, Target.DEPTH);
+
     /** {@code Reservoir} in {@code reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -100,8 +115,8 @@ final class FrameTargets implements AutoCloseable {
 
     private final VkContext ctx;
     private final Map<Target, VkImageAlloc> images = new EnumMap<>(Target.class);
-    /** Takes turns with the one in {@link #images}. */
-    private VkImageAlloc previousDepth;
+    /** Those of {@link #KEPT} that the previous frame wrote. */
+    private final Map<Target, VkImageAlloc> previousImages = new EnumMap<>(Target.class);
     /**
      * The scene's linear light, before post-processing. Frames take turns, so the previous one is still there to
      * compare to.
@@ -121,7 +136,7 @@ final class FrameTargets implements AutoCloseable {
     /** Readies the images for a frame. Returns whether they are new, so that none of them holds a previous frame. */
     boolean beginFrame(int newWidth, int newHeight) {
         if (this.width == newWidth && this.height == newHeight) {
-            this.previousDepth = this.images.put(Target.DEPTH, this.previousDepth);
+            this.previousImages.replaceAll(this.images::put);
             return false;
         }
 
@@ -131,12 +146,11 @@ final class FrameTargets implements AutoCloseable {
         this.generation++;
 
         for (Target target : Target.values()) {
-            this.images.put(target, new VkImageAlloc(this.ctx, target.label, target.format,
-                    Math.ceilDiv(newWidth, target.divisor), Math.ceilDiv(newHeight, target.divisor),
-                    target == Target.DEBUG ? SHOWN_USAGE : USAGE));
+            this.images.put(target, this.create(target, target.label));
+            if (KEPT.contains(target)) {
+                this.previousImages.put(target, this.create(target, "previous " + target.label));
+            }
         }
-        this.previousDepth = new VkImageAlloc(
-                this.ctx, "previous depth", Target.DEPTH.format, newWidth, newHeight, USAGE);
         for (int i = 0; i < this.colors.length; i++) {
             this.colors[i] = new VkImageAlloc(this.ctx, "scene light " + i, VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
                     newWidth, newHeight, USAGE);
@@ -148,6 +162,11 @@ final class FrameTargets implements AutoCloseable {
 
     VkImageAlloc image(Target target) {
         return this.images.get(target);
+    }
+
+    /** What the previous frame wrote to one of {@link #KEPT}. */
+    VkImageAlloc previousImage(Target target) {
+        return this.previousImages.get(target);
     }
 
     VkImageAlloc color(int frame) {
@@ -190,8 +209,14 @@ final class FrameTargets implements AutoCloseable {
     private Stream<VkImageAlloc> allocated() {
         return this.images.isEmpty()
                 ? Stream.empty()
-                : Stream.of(this.images.values().stream(), Arrays.stream(this.colors), Stream.of(this.previousDepth))
-                        .flatMap(images -> images);
+                : Stream.of(this.images.values(), this.previousImages.values(), List.of(this.colors))
+                        .flatMap(Collection::stream);
+    }
+
+    private VkImageAlloc create(Target target, String label) {
+        return new VkImageAlloc(this.ctx, label, target.format,
+                Math.ceilDiv(this.width, target.divisor), Math.ceilDiv(this.height, target.divisor),
+                target == Target.DEBUG ? SHOWN_USAGE : USAGE);
     }
 
     private void closeImages() {
@@ -201,6 +226,7 @@ final class FrameTargets implements AutoCloseable {
 
         this.allocated().forEach(VkImageAlloc::close);
         this.images.clear();
+        this.previousImages.clear();
         for (VkBufferAlloc buffer : this.reservoirs) {
             buffer.close();
         }

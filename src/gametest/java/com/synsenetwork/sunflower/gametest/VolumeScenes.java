@@ -5,8 +5,12 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
+import java.util.Locale;
+
 /** What hangs in the air. */
 final class VolumeScenes extends SceneGroup {
+    private static final int FLIGHT_TICKS = 20;
+
     VolumeScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -169,6 +173,12 @@ final class VolumeScenes extends SceneGroup {
         this.screenshot("clouds_low_altitude");
         this.configure(config -> config.cloudAltitude = new SunflowerConfig().cloudAltitude);
 
+        // Each time, the second picture shows what the first one should look like.
+        this.goTo(NOON, "62 78 40 -97 -35", 40);
+        this.flyThroughClouds("clouds_moving_leaves", 62, 78, 40, -97, -35);
+        this.goTo(NOON, "14.823 170 58.499 -62 10", 40);
+        this.flyThroughClouds("clouds_moving_inside", 14.823, 170, 58.499, -62, 10);
+
         // Weather takes 100 ticks to come and go.
         this.run("weather rain 1000000");
         this.goTo(NOON, overForest, 120);
@@ -183,5 +193,19 @@ final class VolumeScenes extends SceneGroup {
         this.run("weather clear 1000000");
         this.context.waitTicks(120);
         this.toggleHud();
+    }
+
+    /** Rises, moves sideways and turns while the clouds drift, and takes pictures right at the end and a while after. */
+    private void flyThroughClouds(String name, double x, double y, double z, float yaw, float pitch) {
+        this.run("gamerule advance_time true");
+        for (int tick = 1; tick <= FLIGHT_TICKS; tick++) {
+            this.run(String.format(Locale.ROOT, "tp @a %.3f %.3f %.3f %.2f %.2f",
+                    x, y + 0.5 * tick, z + tick, yaw + 1.5 * tick, pitch));
+            this.context.waitTick();
+        }
+        this.run("gamerule advance_time false");
+        this.screenshot(name);
+        this.context.waitTicks(40);
+        this.screenshot(name + "_settled");
     }
 }

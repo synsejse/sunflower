@@ -61,6 +61,14 @@ final class Benchmark extends SceneGroup {
         this.goTo(NIGHT, "14.823 87 58.499 -72.3 23", 40);
         this.measure("everything at night", config -> {
         });
+        this.goTo(MORNING, "14.823 87 58.499 -72.3 -12", 40);
+        this.measure("looking up at the clouds", config -> {
+        });
+        this.measure("looking up without clouds", config -> config.clouds = false);
+        this.configure(config -> config.clouds = true);
+        this.goTo(MORNING, "14.823 192 58.499 -62 0", 40);
+        this.measure("among the clouds", config -> {
+        });
     }
 
     private void measure(String name, Consumer<SunflowerConfig> change) {

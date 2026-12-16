@@ -12,8 +12,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * A shader that traces rays for every pixel of its outputs and only differs from the others in the images it reads and
- * writes.
+ * A shader that looks along the camera ray of every pixel of its outputs and only differs from the others in the images
+ * it reads and writes.
  */
 final class ScreenPass implements AutoCloseable {
     /** The shaders, in the order they run. */
@@ -44,21 +44,35 @@ final class ScreenPass implements AutoCloseable {
                 List.of(Target.SPECULAR), false),
         /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
         VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
-                List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), false);
+                List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), false),
+        /** Marches through the clouds in front of each surface, a quarter of them a frame. Traces nothing. */
+        CLOUDS("camera_clouds", List.of(Target.VIEW_Z), List.of(Target.CLOUDS, Target.CLOUD_RECORD),
+                List.of(Target.CLOUDS, Target.CLOUD_RECORD), false, 2);
 
         private final String file;
         /** In the order of the shader's bindings in set 1. */
         private final List<Target> inputs;
-        /** Follow the inputs. All of the same size, that of the screen if there are none. */
+        /** Follow the inputs, as the previous frame left them. */
+        private final List<Target> previousInputs;
+        /** Follow these. All of the same size, that of the screen if there are none. */
         private final List<Target> outputs;
         /** Whether last frame's and this frame's reservoirs follow the outputs. */
         private final boolean usesReservoirs;
+        /** How many texels of its outputs a thread writes in each direction. */
+        private final int blockSize;
 
         Shader(String file, List<Target> inputs, List<Target> outputs, boolean usesReservoirs) {
+            this(file, inputs, List.of(), outputs, usesReservoirs, 1);
+        }
+
+        Shader(String file, List<Target> inputs, List<Target> previousInputs, List<Target> outputs,
+               boolean usesReservoirs, int blockSize) {
             this.file = file;
             this.inputs = inputs;
+            this.previousInputs = previousInputs;
             this.outputs = outputs;
             this.usesReservoirs = usesReservoirs;
+            this.blockSize = blockSize;
         }
 
         private static List<Target> concat(List<Target> first, List<Target> second) {
@@ -78,7 +92,8 @@ final class ScreenPass implements AutoCloseable {
 
         List<Binding> bindings = new ArrayList<>();
         bindings.addAll(Collections.nCopies(
-                shader.inputs.size(), Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)));
+                shader.inputs.size() + shader.previousInputs.size(),
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)));
         bindings.addAll(Collections.nCopies(
                 shader.outputs.size(), Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)));
         if (shader.usesReservoirs) {
@@ -93,6 +108,9 @@ final class ScreenPass implements AutoCloseable {
         for (Target input : this.shader.inputs) {
             descriptors.image(binding++, targets.image(input).view, 0);
         }
+        for (Target input : this.shader.previousInputs) {
+            descriptors.image(binding++, targets.previousImage(input).view, 0);
+        }
         for (Target output : this.shader.outputs) {
             descriptors.image(binding++, targets.image(output).view, 0);
         }
@@ -104,7 +122,8 @@ final class ScreenPass implements AutoCloseable {
         var outputs = this.shader.outputs;
         int width = outputs.isEmpty() ? targets.width() : targets.image(outputs.getFirst()).width;
         int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
-        this.pipeline.dispatch(cb, frame, width, height);
+        this.pipeline.dispatch(cb, frame,
+                Math.ceilDiv(width, this.shader.blockSize), Math.ceilDiv(height, this.shader.blockSize));
         this.ctx.profiler.mark(cb, this.shader.file);
     }
 

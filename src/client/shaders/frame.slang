@@ -10,6 +10,8 @@ public enum Feature : uint
     // Last frame's images show the same world at the same size.
     History,
     ReservoirHistory,
+    // Last frame's clouds are still there, and the layer hasn't been moved.
+    CloudHistory,
     SunShadows,
     DiffuseGi,
     SpecularReflections,
@@ -121,7 +123,7 @@ public struct Frame
     // Of the middle of the cloud layer.
     public float cloudAltitude;
 
-    // Atmosphere writes these up to `cloudOrigin`. The moon is always opposite the sun.
+    // Atmosphere writes these up to `cloudLightChange`. The moon is always opposite the sun.
     public float3 sunDirection;
     public Dimension dimension;
     // To whichever of sun and moon lights the world, or the End's own light.
@@ -184,6 +186,10 @@ public struct Frame
     public float cloudSeconds;
     // The camera's x and z as the clouds' noise sees them, see Atmosphere.CLOUD_PERIOD.
     public float2 cloudOrigin;
+    // How much of cloudSeconds has passed since last frame, anything after someone has set the clock.
+    public float cloudSecondsPassed;
+    // How much the sun, the sky and the rain have changed the light on clouds since then, about 1 from dry to rainy.
+    public float cloudLightChange;
 
     // What moved foliage last frame. This frame's wind is in the vertices already.
     public Wind prevWind;
@@ -224,6 +230,14 @@ public bool isLit(float kind)
 public float2 pixelUv(uint2 pixel)
 {
     return (float2(pixel) + 0.5) / frame.size;
+}
+
+// A previous UV outside of the image, for what was behind the camera: projecting it would mirror it into view.
+static const float2 OFFSCREEN_UV = -1;
+
+public float2 clipUv(float4 clip)
+{
+    return clip.w > 1e-6 ? clip.xy / clip.w * 0.5 + 0.5 : OFFSCREEN_UV;
 }
 
 // Direction of the camera ray through the middle of a pixel. It starts at frame.eye.

@@ -26,11 +26,14 @@ flowchart TD
     U --> V["gi_diffuse.slang (1 ray and a shadow ray)"]
     U --> VS["gi_specular.slang (1 reflected ray and a shadow ray, glossy surfaces only)"]
     G --> M["volumetric.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
+    G --> CC["camera_clouds.slang (a march for every 4th pixel)"]
+    CH["Previous frame's clouds"] -.-> CC
     S --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
     V --> K
     VS --> K
     M --> K
+    CC --> K
     K --> PP["PostProcessPass (bloom, tonemap and grading, sharpening, vignette)"]
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp.slang (turns the picture, cuts off the margin)"]
@@ -38,11 +41,11 @@ flowchart TD
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, reflections, and volumetrics.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, reflections, volumetrics, and clouds.
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 140 bytes per pixel, the reservoirs another 40, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 164 bytes per pixel, the reservoirs another 40, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -62,6 +65,8 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | raw linear radiance of all light except that of sun and moon, distance that the ray went |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
 | `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
+| `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
+| `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
 | `DEPTH` × 2 | `R32_SFLOAT` | reverse-Z depth for `DepthWriter`; the two take turns, so the frame warp also has the previous one |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
 | scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
@@ -89,6 +94,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
 - A resize only invalidates the images: `hasHistory` is `0` for one frame, while motion vectors stay valid because they don't depend on the resolution.
 - Reservoirs are only reused if the previous frame wrote any (`hasReservoirHistory`), and only where the previous surface is the same one by depth (5 %) and normal (0.9).
+- Clouds have a history of their own, see [Clouds](#clouds). It also ends when the altitude of the clouds changes, when someone sets the clock, and with a teleport over 32 blocks. Rain and changes of the sky's color shorten it (`Frame.cloudLightChange`).
 - The sky moves as if infinitely far away. What was behind the previous camera points outside of the image.
 
 ### Emissive Lights
@@ -137,9 +143,21 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 - **Biome and weather inputs**: `Atmosphere` computes what Iris' custom uniforms hold (`noonFactor`, `rainFactor`, `inDry`, …) and smooths them with the same half-lives.
 - **Handover**: `Atmosphere` switches `lightDirection` from sun to moon when the sun has just set, where `lightStrength` is 0 for both.
 - **Tilted path**: sun and moon circle around an axis 40° off the north–south one (`Atmosphere.ORBIT_TILT`).
-- **Clouds and night sky**: `clouds.slang` marches through the clouds for camera rays and reflections, up to 8 times with 24 samples in all. `night_sky.slang` adds stars, nebulae, aurora, and rainbows.
+- **Clouds and night sky**: `clouds.slang` marches through the clouds, see [Clouds](#clouds). `night_sky.slang` adds stars, nebulae, aurora, and rainbows.
 - **Highlights**: with Integrated PBR+, `celestial_highlight.slang` draws those of sun and moon on everything, also on water. Without it, `mirrorShare` hands the sun's highlight from the composite pass over to reflected rays below a roughness of 0.2, where these see the disc itself.
 - **Nether**: without a sky, its haze lights surfaces along the diffuse rays (`throughHaze`), more the farther they get. This leaves corners darker.
+
+### Clouds
+
+`clouds.slang` has the layer itself, Complementary's noise in 4 octaves, and marches through it in steps of 32 blocks, or 64 for reflections. Where the steps fall is random, so a single march is noisy. Complementary leaves that to its TAA. `camera_clouds.slang` averages up to 16 marches of a pixel over time instead, without touching the rest of the picture:
+
+- **A quarter of the pixels** takes a new march each frame, in turns within blocks of 2×2. A thread has a whole block: with one thread per pixel, three of four lanes would wait for the marching one, and nothing would be saved. The frame's noise moves on by 0.619 from one turn of a pixel to the next, so that its marches are spread evenly.
+- **All of them** take over last frame's average from where the clouds were then. `PreviousPlace` follows the camera, the wind (`Frame.cloudSecondsPassed`), and the fact that each ray samples the noise a step ahead of itself (`cloudOffset`), without which clouds would seem too near by a quarter.
+- **Edges stay sharp** because a pixel only shares the past of those that see about as much of the clouds (`CloudView`): whether a surface ends the ray within the layer, where, and how far that surface has vanished in the sky. Pixels without any such neighbour march up to 4 times at once, and all pixels up to 8 times, with about 24 samples, if there is no last frame. Pixels behind whose surface all clouds lie are done at once.
+- **Near clouds** don't have a single distance: a step farther along the ray they move by fewer pixels. The larger that difference is, the fewer marches of the past count (`MAX_SPREAD`), or they would be drawn out into streaks while flying through them.
+- **Rounding**: a half-float image cuts off the bits it can't hold. As an average goes through it every frame, that would darken the clouds by 1 %, so `roundToHalf` rounds to the nearest value first.
+
+`composite.slang` applies blindness, the aurora's glow, and the haze of snowstorms and sandstorms, which need nothing but the average. Reflections take a single march without history (`reflectedClouds`).
 
 ### Fog and Volumetrics
 
@@ -290,7 +308,7 @@ src/
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
 - `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`.
-- `ScreenPass` — a shader that traces rays for every pixel. `ScreenPass.Shader` lists all seven with the images they read and write, in the order of their bindings.
+- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all eight with the images they read, also from last frame, and write, in the order of their bindings.
 - `CompositePass` — lights the scene, and also needs the previous frame's light and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
@@ -312,6 +330,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `gi_diffuse.slang`, `gi_specular.slang` — see [Indirect Light](#indirect-light).
 - `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
+- `camera_clouds.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
 - `bloom_extract.slang`, `bloom_downsample.slang`, `bloom_blur.slang`, `post_grade.slang`, `post_final.slang` — see [Post-Processing](#post-processing).
 - `frame_warp.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
@@ -326,7 +345,7 @@ Shared modules:
 | rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
 | materials | `material`, `ipbr` and its parts, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `foliage`, `waving`, `water_glass`, `wet_puddles`, `portals`, `entity_effects` |
 | light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends) |
-| sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `fog`, `dimension_volumes`, `weather`, `air_layer` |
+| sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind), `fog`, `dimension_volumes`, `weather`, `air_layer` |
 | the finished picture | `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh`, `post_scene`, `post_settings` |
 | tools | `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
 
@@ -355,5 +374,5 @@ Sunflower is intentionally growing in small, visually verified milestones:
 3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and one bounce of diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
-6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, world-space voxel radiance cache, temporal 3D froxel volumetrics, temporal/checkerboard clouds, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split *(done)*.
+6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, world-space voxel radiance cache, temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split and clouds are temporal *(done)*.
 7. **Denoising, upscaling & frame generation** *(deferred)* — NVIDIA NRD (soft shadows + diffuse/specular denoising) and TAA / upscaling / framegen.

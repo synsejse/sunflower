@@ -84,8 +84,10 @@ final class Atmosphere {
     private static final int CLOUD_PERIOD_TICKS = 800_000;
     /** Complementary Shaders' clouds are five days ahead of the world. */
     private static final int CLOUD_START_TICKS = 120_000;
+    /** How much the light on clouds changes by radian of the sun's way. Near the horizon it is about that. */
+    private static final float LIGHT_CHANGE_PER_RADIAN = 4;
     /** A camera that moves further than this in a frame has been teleported. */
-    private static final double TELEPORT_BLOCKS = 32;
+    static final double TELEPORT_BLOCKS = 32;
 
     private final Smoothed rain = new Smoothed(0.3F, 0.3F);
     private final Smoothed skyLight = new Smoothed(0.5F, 0.5F);
@@ -105,13 +107,17 @@ final class Atmosphere {
     /** {@code null} if the values above belong to another world. */
     private @Nullable Vec3 lastCamera;
     private long lastUpdateNs;
+    private long lastCloudTicks;
+    private Vector3fc lastSun = new Vector3f();
+    private Vector3fc lastSkyColor = NO_COLOR;
+    private float lastRainFactor;
 
     /** Makes the next frame take on its surroundings at once, as after a change of world. */
     void reset() {
         this.lastCamera = null;
     }
 
-    /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudOrigin}. */
+    /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
     void write(Std140Writer out, LevelRenderState state, CameraView view) {
         var minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -155,7 +161,9 @@ final class Atmosphere {
         float rainFactor = this.rain.follow(rain, seconds);
         out.put(this.followNether(level, state, seconds)).put(rainFactor);
 
-        this.writeCamera(out, level, state, viewer, seconds);
+        // Only the Overworld's sky has a color.
+        Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
+        this.writeCamera(out, level, state, skyColor, viewer, seconds);
         this.writeEndFlash(out, state, seconds);
         int moonPhase = state.skyRenderState.moonPhase.index();
         out.put(this.moonCover(skyAngle, day, moonPhase)).put(switch (skybox) {
@@ -194,10 +202,19 @@ final class Atmosphere {
         out.put(nightSkyTicks / TICKS_PER_SECOND)
                 .put(rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - rainFactor) * rainy : 0F);
 
+        // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
+        float lightChange = Math.max(Math.abs(rainFactor - this.lastRainFactor), Math.max(
+                sun.distance(this.lastSun) * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
         long cloudTicks = level.getOverworldClockTime() + CLOUD_START_TICKS;
         out.put(Math.floorMod(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND)
                 .put((float) Math.IEEEremainder(view.camera().x, CLOUD_PERIOD),
-                        (float) Math.IEEEremainder(view.camera().z, CLOUD_PERIOD));
+                        (float) Math.IEEEremainder(view.camera().z, CLOUD_PERIOD))
+                .put((cloudTicks - this.lastCloudTicks) / TICKS_PER_SECOND)
+                .put(lightChange);
+        this.lastCloudTicks = cloudTicks;
+        this.lastRainFactor = rainFactor;
+        this.lastSun = sun;
+        this.lastSkyColor = skyColor;
     }
 
     /** How strong a rainbow would be without clouds. There is none at noon, when it would lie below the horizon. */
@@ -265,18 +282,16 @@ final class Atmosphere {
         return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
     }
 
-    private void writeCamera(Std140Writer out, ClientLevel level, LevelRenderState state, @Nullable Entity viewer,
-                             float seconds) {
+    private void writeCamera(Std140Writer out, ClientLevel level, LevelRenderState state, Vector3fc skyColor,
+                             @Nullable Entity viewer, float seconds) {
         var camera = state.cameraRenderState;
         out.put(new Vec3(Math.IEEEremainder(camera.pos.x, WORLD_PERIOD), camera.pos.y,
                         Math.IEEEremainder(camera.pos.z, WORLD_PERIOD)))
                 .put(Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0F);
 
-        // Only the Overworld's sky has a color.
-        Vector3fc sky = state.skyRenderState.skybox == Skybox.OVERWORLD ? state.skyRenderState.skyColor : NO_COLOR;
         // Vanilla lets spectators see through lava and snow too.
         boolean seesThrough = viewer != null && viewer.isSpectator();
-        out.put(sky).put(switch (camera.fogType) {
+        out.put(skyColor).put(switch (camera.fogType) {
             case WATER -> MEDIUM_WATER;
             case LAVA -> seesThrough ? MEDIUM_AIR : MEDIUM_LAVA;
             case POWDER_SNOW -> seesThrough ? MEDIUM_AIR : MEDIUM_POWDER_SNOW;

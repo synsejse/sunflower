@@ -17,6 +17,8 @@ import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
+import java.util.Objects;
+
 /**
  * Per-frame uniform buffers mirrored by {@code Frame} in {@code frame.slang}, and the previous frame's view.
  * {@code DynamicScene} remembers the previous camera position too; both take it from the same render state once per
@@ -25,10 +27,11 @@ import org.lwjgl.vulkan.VK12;
 final class FrameUniforms implements AutoCloseable {
     /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
-        HISTORY, RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS, ENTITY_LIGHTS,
-        DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS, CLOUD_SHADOWS, STARS,
-        NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS, FOLIAGE_SUBSURFACE,
-        INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES, SPECIAL_PORTALS, PORTAL_EDGE_EFFECT;
+        HISTORY, RESERVOIR_HISTORY, CLOUD_HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
+        ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
+        CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
+        FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES, SPECIAL_PORTALS,
+        PORTAL_EDGE_EFFECT;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -50,6 +53,8 @@ final class FrameUniforms implements AutoCloseable {
     private int frameIndex;
     /** Whether the previous frame left reservoirs behind. */
     private boolean hadEmissiveLights;
+    /** Of the clouds that the previous frame left behind, {@code null} if there were none. */
+    private @Nullable Integer previousCloudAltitude;
     private boolean closed;
 
     FrameUniforms(VkContext ctx, LightGrid lights) {
@@ -95,8 +100,14 @@ final class FrameUniforms implements AutoCloseable {
         boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
         boolean reservoirHistory = hasHistory && emissiveLights && this.hadEmissiveLights;
         this.hadEmissiveLights = emissiveLights;
+        // A teleport may lead to other weather and light.
+        boolean cloudHistory = hasHistory && clouds
+                && Objects.equals(this.previousCloudAltitude, config.cloudAltitude)
+                && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS);
+        this.previousCloudAltitude = clouds ? config.cloudAltitude : null;
         int features = Feature.HISTORY.bitIf(hasHistory)
                 | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
+                | Feature.CLOUD_HISTORY.bitIf(cloudHistory)
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
                 | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
                 | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
@@ -155,7 +166,7 @@ final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, emissiveLights || config.diffuseGi,
-                emissiveLights || config.specularReflections, volumetricLight || coloredLightFog, wind);
+                emissiveLights || config.specularReflections, volumetricLight || coloredLightFog, clouds, wind);
     }
 
     long sizeBytes() {

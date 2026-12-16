@@ -23,7 +23,7 @@ final class CompositePass implements AutoCloseable {
     private static final List<Target> INPUTS = List.of(
             Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.SUN_SHADOW, Target.EMISSIVE_DIFFUSE,
             Target.DIFFUSE, Target.SPECULAR, Target.VOLUMETRICS, Target.LIGHT_FOG,
-            Target.EMISSION, Target.MATERIAL);
+            Target.EMISSION, Target.MATERIAL, Target.CLOUDS, Target.CLOUD_RECORD);
     private static final int FIRST_INPUT_BINDING = FrameTargets.SURFACE.size();
     private static final int PREVIOUS_COLOR_BINDING = FIRST_INPUT_BINDING + INPUTS.size();
     private static final int COLOR_BINDING = PREVIOUS_COLOR_BINDING + 1;

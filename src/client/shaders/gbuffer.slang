@@ -25,14 +25,6 @@ import wet_puddles;
 // Only for foliage.
 [[vk::binding(9, 1)]] [[vk::image_format("rgb10_a2")]] RWTexture2D<float4> foliageSunOffsetOutput;
 
-// A previous UV outside of the image, for what was behind the camera: projecting it would mirror it into view.
-static const float2 OFFSCREEN_UV = -1;
-
-float2 clipUv(float4 clip)
-{
-    return clip.w > 1e-6 ? clip.xy / clip.w * 0.5 + 0.5 : OFFSCREEN_UV;
-}
-
 // Waves show a surface in other pixels than its own, and move on by the next frame. The motion is that of the surface.
 float2 screenMotion(float4 prevClip, float4 clip, uint2 pixel, float waterDistance)
 {
