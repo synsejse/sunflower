@@ -135,7 +135,8 @@ Bounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, VisibleSur
     float2 noise = spatiotemporalNoise(pixel + DIFFUSE_NOISE_OFFSET, frame.frameIndex);
     float3 direction = aboveSurface(sampleCosine(surface.normal, noise), surface);
 
-    SceneHit hit = trace(query, surface.rayOrigin(direction), direction, MASK_OPAQUE | MASK_SHADOW_ONLY,
+    // Skip the invisible first-person player so its soles don't burn dark footprints into the ground.
+    SceneHit hit = trace(query, surface.rayOrigin(direction), direction, MASK_OPAQUE,
         RayFootprint.cone(DIFFUSE_SPREAD));
     if (hit.exists())
     {
