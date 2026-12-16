@@ -1,11 +1,13 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.synsenetwork.sunflower.client.scene.DynamicScene;
-import com.synsenetwork.sunflower.client.scene.LightGrid;
-import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
+import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
+import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
-import com.synsenetwork.sunflower.client.scene.WavingFoliage;
-import com.synsenetwork.sunflower.client.vk.VramStats;
+import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
+import com.synsenetwork.sunflower.client.scene.light.LightGrid;
+import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import com.synsenetwork.sunflower.client.vulkan.VramStats;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +25,7 @@ public record RendererStats(
         long targetBytes,
         long reservoirBytes,
         long radianceCacheBytes,
-        LightDenoiser.Stats denoiser,
+        FrameDenoisers.Stats denoiser,
         long uniformBytes,
         FrameWarp.Stats warp) {
 

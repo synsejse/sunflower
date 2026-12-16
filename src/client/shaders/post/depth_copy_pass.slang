@@ -1,4 +1,4 @@
-// Copies the traced reverse-Z depth to vanilla's depth attachment, pixel for pixel (see DepthWriter).
+// Copies the traced reverse-Z depth to vanilla's depth attachment, pixel for pixel (see DepthCopyPass).
 
 [[vk::binding(0)]] Texture2D<float> tracedDepth;
 

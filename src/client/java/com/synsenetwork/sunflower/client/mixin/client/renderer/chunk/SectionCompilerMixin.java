@@ -7,7 +7,7 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.scene.SectionRecorder;
+import com.synsenetwork.sunflower.client.scene.section.SectionMaterialRecorder;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
@@ -25,8 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Map;
 
 /**
- * Takes a {@link SectionRecorder} along while vanilla meshes a section, which there is none of while ray tracing is
- * off. Only watches the calls that add quads, as Fabric's renderer API redirects them.
+ * Takes a {@link SectionMaterialRecorder} along while vanilla meshes a section, which there is none of while ray
+ * tracing is off. Only watches the calls that add quads, as Fabric's renderer API redirects them.
  */
 @Mixin(SectionCompiler.class)
 public abstract class SectionCompilerMixin {
@@ -57,18 +57,18 @@ public abstract class SectionCompilerMixin {
     private void sunflower$begin(SectionPos section, RenderSectionRegion region, VertexSorting sorting,
                                  SectionBufferBuilderPack builders,
                                  CallbackInfoReturnable<SectionCompiler.Results> cir,
-                                 @Share("recorder") LocalRef<SectionRecorder> recorder) {
+                                 @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer == null || !renderer.isEnabled()) {
             return;
         }
 
-        recorder.set(new SectionRecorder(region, section, renderer.materials(), renderer.foliageClassifier()));
+        recorder.set(new SectionMaterialRecorder(region, section, renderer.materials(), renderer.foliageClassifier()));
     }
 
     @ModifyExpressionValue(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$GET_BLOCK_STATE))
     private BlockState sunflower$beginBlock(BlockState state, @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                            @Share("recorder") LocalRef<SectionRecorder> recorder) {
+                                            @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
             recorder.get().beginBlock(state, layers);
         }
@@ -78,7 +78,7 @@ public abstract class SectionCompilerMixin {
     @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$GET_RENDER_SHAPE))
     private void sunflower$endFluid(CallbackInfoReturnable<SectionCompiler.Results> cir, @Local BlockState state,
                                     @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                    @Share("recorder") LocalRef<SectionRecorder> recorder) {
+                                    @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
             recorder.get().endFluid(state, layers);
         }
@@ -87,7 +87,7 @@ public abstract class SectionCompilerMixin {
     @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$TESSELATE_BLOCK))
     private void sunflower$beginModel(CallbackInfoReturnable<SectionCompiler.Results> cir, @Local BlockState state,
                                       @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                      @Share("recorder") LocalRef<SectionRecorder> recorder) {
+                                      @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
             recorder.get().beginModel(state, layers);
         }
@@ -97,7 +97,7 @@ public abstract class SectionCompilerMixin {
     private void sunflower$endModel(CallbackInfoReturnable<SectionCompiler.Results> cir,
                                     @Local(name = "pos") BlockPos pos,
                                     @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                    @Share("recorder") LocalRef<SectionRecorder> recorder) {
+                                    @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
             recorder.get().endModel(pos, layers);
         }
@@ -106,7 +106,7 @@ public abstract class SectionCompilerMixin {
     @Inject(method = "compile", at = @At(value = "INVOKE", target = "Ljava/util/Map;entrySet()Ljava/util/Set;"))
     private void sunflower$endBlocks(CallbackInfoReturnable<SectionCompiler.Results> cir,
                                      @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                     @Share("recorder") LocalRef<SectionRecorder> recorder) {
+                                     @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
             recorder.get().endBlocks(layers);
         }
@@ -114,7 +114,7 @@ public abstract class SectionCompilerMixin {
 
     @Inject(method = "compile", at = @At("RETURN"))
     private void sunflower$finish(CallbackInfoReturnable<SectionCompiler.Results> cir,
-                                  @Share("recorder") LocalRef<SectionRecorder> recorder) {
+                                  @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
             recorder.get().finish(cir.getReturnValue());
         }

@@ -168,25 +168,25 @@ extension IpbrMaterial
     {
         switch (id)
         {
-        case Material::IronBars:
+        case SurfaceMaterial::IronBars:
             ironBlock();
             break;
-        case Material::IronBlock:
+        case SurfaceMaterial::IronBlock:
             ironBlock();
             color *= max(color.r, 0.85) * 0.9;
             break;
-        case Material::IronDoor:
+        case SurfaceMaterial::IronDoor:
             ironBlock();
             color *= 0.9;
             break;
-        case Material::RawIronBlock:
+        case SurfaceMaterial::RawIronBlock:
             rawIronBlock();
             break;
-        case Material::IronOre:
-        case Material::DeepslateIronOre:
+        case SurfaceMaterial::IronOre:
+        case SurfaceMaterial::DeepslateIronOre:
             if (color.r == color.g)
             {
-                hostRock(id == Material::DeepslateIronOre);
+                hostRock(id == SurfaceMaterial::DeepslateIronOre);
                 break;
             }
 
@@ -194,16 +194,16 @@ extension IpbrMaterial
             if (color.r - color.b > 0.15)
                 glowAsOre(fastPow1_5(color.r) * 1.5, 0.5);
             break;
-        case Material::CopperBlock:
+        case SurfaceMaterial::CopperBlock:
             copperBlock();
             break;
-        case Material::RawCopperBlock:
+        case SurfaceMaterial::RawCopperBlock:
             rawCopperBlock();
             break;
-        case Material::CopperOre:
-        case Material::DeepslateCopperOre:
+        case SurfaceMaterial::CopperOre:
+        case SurfaceMaterial::DeepslateCopperOre:
         {
-            bool isDeepslate = id == Material::DeepslateCopperOre;
+            bool isDeepslate = id == SurfaceMaterial::DeepslateCopperOre;
             if (color.r == color.g)
             {
                 hostRock(isDeepslate);
@@ -215,23 +215,23 @@ extension IpbrMaterial
                 glowAsOre(color.r * 2 + 0.7, 1);
             break;
         }
-        case Material::BrightCopperBulb:
+        case SurfaceMaterial::BrightCopperBulb:
             copperBulb();
             break;
-        case Material::DimCopperBulb:
+        case SurfaceMaterial::DimCopperBulb:
             copperBulb();
             emission *= 0.85;
             break;
-        case Material::GoldBlock:
+        case SurfaceMaterial::GoldBlock:
             goldBlock();
             break;
-        case Material::RawGoldBlock:
+        case SurfaceMaterial::RawGoldBlock:
             rawGoldBlock();
             break;
-        case Material::GoldOre:
-        case Material::DeepslateGoldOre:
+        case SurfaceMaterial::GoldOre:
+        case SurfaceMaterial::DeepslateGoldOre:
         {
-            bool isDeepslate = id == Material::DeepslateGoldOre;
+            bool isDeepslate = id == SurfaceMaterial::DeepslateGoldOre;
             bool isBright = color.g - color.b > 0.15 || color.r > 0.99;
             bool isGold = isDeepslate ? color.r != color.g || color.r > 0.99 : isBright && isUnlikeRock();
             if (!isGold)
@@ -245,61 +245,61 @@ extension IpbrMaterial
                 glowAsOre(color.r + 1, 1);
             break;
         }
-        case Material::RedstoneBlock:
+        case SurfaceMaterial::RedstoneBlock:
             redstoneBlock();
             break;
-        case Material::RedstoneOre:
-        case Material::DeepslateRedstoneOre:
-        case Material::LitRedstoneOre:
-        case Material::LitDeepslateRedstoneOre:
+        case SurfaceMaterial::RedstoneOre:
+        case SurfaceMaterial::DeepslateRedstoneOre:
+        case SurfaceMaterial::LitRedstoneOre:
+        case SurfaceMaterial::LitDeepslateRedstoneOre:
             if (color.r - color.g <= 0.2)
             {
-                hostRock(id == Material::DeepslateRedstoneOre || id == Material::LitDeepslateRedstoneOre);
+                hostRock(id == SurfaceMaterial::DeepslateRedstoneOre || id == SurfaceMaterial::LitDeepslateRedstoneOre);
                 break;
             }
 
             redstoneBlock();
-            if (id == Material::LitRedstoneOre)
+            if (id == SurfaceMaterial::LitRedstoneOre)
                 glowAsRedstoneOre(4.5, 0.1);
-            else if (id == Material::LitDeepslateRedstoneOre)
+            else if (id == SurfaceMaterial::LitDeepslateRedstoneOre)
                 glowAsRedstoneOre(4.7, 0.05);
             else if (frame.has(Feature::GlowingOres))
                 glowAsRedstoneOre(4, 0.1);
             break;
-        case Material::DiamondBlock:
+        case SurfaceMaterial::DiamondBlock:
             diamondBlock();
             break;
-        case Material::DiamondOre:
-        case Material::DeepslateDiamondOre:
+        case SurfaceMaterial::DiamondOre:
+        case SurfaceMaterial::DeepslateDiamondOre:
             if (color.b / color.r > 1.5 || color.b > 0.8)
             {
                 diamondBlock();
                 glowAsOre(color.g + 1.5, 1);
             }
             else
-                hostRock(id == Material::DeepslateDiamondOre);
+                hostRock(id == SurfaceMaterial::DeepslateDiamondOre);
             break;
-        case Material::EmeraldBlock:
+        case SurfaceMaterial::EmeraldBlock:
             emeraldBlock();
             break;
-        case Material::EmeraldOre:
-        case Material::DeepslateEmeraldOre:
+        case SurfaceMaterial::EmeraldOre:
+        case SurfaceMaterial::DeepslateEmeraldOre:
             if (maxDifference(color) > 0.4 || color.b > 0.85)
             {
                 emeraldBlock();
                 glowAsOre(2, 1);
             }
             else
-                hostRock(id == Material::DeepslateEmeraldOre);
+                hostRock(id == SurfaceMaterial::DeepslateEmeraldOre);
             break;
-        case Material::LapisBlock:
+        case SurfaceMaterial::LapisBlock:
             lapisBlock();
             break;
-        case Material::LapisOre:
-        case Material::DeepslateLapisOre:
+        case SurfaceMaterial::LapisOre:
+        case SurfaceMaterial::DeepslateLapisOre:
             if (color.r == color.g)
             {
-                hostRock(id == Material::DeepslateLapisOre);
+                hostRock(id == SurfaceMaterial::DeepslateLapisOre);
                 break;
             }
 
@@ -308,12 +308,12 @@ extension IpbrMaterial
             if (color.b - color.r > 0.2)
                 glowAsOre(2, 1);
             break;
-        case Material::AmethystBlock:
+        case SurfaceMaterial::AmethystBlock:
             amethyst();
             color *= 0.7 + 0.3 * luma(color);
             grain = 0.66;
             break;
-        case Material::AmethystCluster:
+        case SurfaceMaterial::AmethystCluster:
             amethyst();
             grain = 0.66;
             if (!frame.has(Feature::GlowingOres))
@@ -325,13 +325,13 @@ extension IpbrMaterial
             color.g *= 1 - emission * 0.07;
             emission *= 1.3;
             break;
-        case Material::QuartzBlock:
+        case SurfaceMaterial::QuartzBlock:
             quartzBlock();
             break;
-        case Material::CoalBlock:
+        case SurfaceMaterial::CoalBlock:
             polish(dot(color, float3(0.5)));
             break;
-        case Material::NetheriteBlock:
+        case SurfaceMaterial::NetheriteBlock:
             polish(atMost1(pow2(color.r * 2)), 0.33);
             highlightStrength = highlightSmoothness * 2;
             break;

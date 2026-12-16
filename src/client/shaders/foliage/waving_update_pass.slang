@@ -5,7 +5,7 @@ import geometry.vertex_light_word;
 // Mirrored in WavingFoliage.displace, 64 bytes.
 struct WavingUpdate
 {
-    Wind wind;
+    FoliageWind wind;
     // The section's corner, relative to the camera.
     float3 origin;
     uint vertexCount;

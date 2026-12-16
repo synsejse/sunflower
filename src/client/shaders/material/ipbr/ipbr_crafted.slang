@@ -40,47 +40,47 @@ extension IpbrMaterial
     {
         switch (id)
         {
-        case Material::Prismarine:
+        case SurfaceMaterial::Prismarine:
             polish(pow2(color.g) * 0.8, 0.66);
             highlightStrength = 1.5;
             break;
-        case Material::DarkPrismarine:
+        case SurfaceMaterial::DarkPrismarine:
             polish(atMost1(pow2(color.g) * 2), 0.77);
             highlightStrength = 1.5;
             break;
-        case Material::Terracotta:
+        case SurfaceMaterial::Terracotta:
             highlightSmoothness = 0.25;
             highlightStrength = 1.5;
             smoothness = 0.17;
             grain = 0.33;
             break;
-        case Material::GlazedTerracotta:
+        case SurfaceMaterial::GlazedTerracotta:
             highlightSmoothness = 0.75;
             smoothness = 0.35;
             grain = 0.5;
             break;
-        case Material::Concrete:
+        case SurfaceMaterial::Concrete:
             highlightSmoothness = 0.4;
             highlightStrength = 1.5;
             smoothness = 0.3;
             grain = 0.2;
             break;
-        case Material::ConcretePowder:
+        case SurfaceMaterial::ConcretePowder:
             highlightSmoothness = 0.2;
             smoothness = 0.1;
             grain = 0.5;
             break;
-        case Material::Wool:
+        case SurfaceMaterial::Wool:
             grain = 0.77;
             break;
-        case Material::BoneBlock:
+        case SurfaceMaterial::BoneBlock:
             polish(color.r * 0.2, 0.33);
             evenHighlights(0.5);
             break;
-        case Material::Anvil:
+        case SurfaceMaterial::Anvil:
             anvil();
             break;
-        case Material::WaterCauldron:
+        case SurfaceMaterial::WaterCauldron:
             if (isCauldronContent())
             {
                 fresnel = Fresnel::Intense;
@@ -91,19 +91,19 @@ extension IpbrMaterial
             else
                 anvil();
             break;
-        case Material::PowderSnowCauldron:
+        case SurfaceMaterial::PowderSnowCauldron:
             if (isCauldronContent())
                 snow();
             else
                 anvil();
             break;
-        case Material::LavaCauldron:
+        case SurfaceMaterial::LavaCauldron:
             if (isCauldronContent())
                 lava();
             else
                 anvil();
             break;
-        case Material::Rail:
+        case SurfaceMaterial::Rail:
             color = texel();
             if (color.r > 0.1 && color.g + color.b < 0.1)
             {
@@ -122,7 +122,7 @@ extension IpbrMaterial
             else
                 oakPlanks();
             break;
-        case Material::Lever:
+        case SurfaceMaterial::Lever:
             if (color.r * 0.5 > color.g + color.b)
             {
                 color *= color;
@@ -131,7 +131,7 @@ extension IpbrMaterial
             else
                 cobblestone();
             break;
-        case Material::Repeater:
+        case SurfaceMaterial::Repeater:
             color = texel() * tint;
             if (maxDifference(color) > 0.125 || color.b > 0.99)
             {
@@ -145,13 +145,13 @@ extension IpbrMaterial
                 highlightStrength = 1 + 2.5 * highlightSmoothness;
             }
             break;
-        case Material::Observer:
+        case SurfaceMaterial::Observer:
             if (color.r > 0.1 && color.g + color.b < 0.1)
                 redstoneTorch();
             else
                 cobblestone();
             break;
-        case Material::Crafter:
+        case SurfaceMaterial::Crafter:
             highlightSmoothness = pow2(color.b);
             smoothness = max(highlightSmoothness, 0.2);
             if (color.r > 2.5 * (color.g + color.b))
@@ -160,11 +160,11 @@ extension IpbrMaterial
                 color *= color;
             }
             break;
-        case Material::Target:
+        case SurfaceMaterial::Target:
             highlightSmoothness = pow2(color.r) * 0.5;
             smoothness = highlightSmoothness * 0.5;
             break;
-        case Material::HitTarget:
+        case SurfaceMaterial::HitTarget:
             highlightSmoothness = pow2(color.r) * 0.5;
             smoothness = highlightSmoothness * 0.5;
             if (color.r > color.g + color.b)
@@ -174,7 +174,7 @@ extension IpbrMaterial
                 color *= lerp(1, pow2(color), isOuterRing ? 0.9 : 1);
             }
             break;
-        case Material::BrewingStand:
+        case SurfaceMaterial::BrewingStand:
         {
             float3 fromCenter = abs(frac(worldPosition) - 0.5);
             bool isRod = color.r + color.g > color.b * 3 && max(fromCenter.x, fromCenter.z) < 0.07;
@@ -184,7 +184,7 @@ extension IpbrMaterial
                 cobblestone();
             break;
         }
-        case Material::EnchantingTable:
+        case SurfaceMaterial::EnchantingTable:
             if (dot(color, color) < 0.19 && color.r < color.b)
                 obsidian();
             else if (color.g >= color.r)
@@ -192,7 +192,7 @@ extension IpbrMaterial
             else
                 highlightSmoothness = color.r * 0.3 + 0.1;
             break;
-        case Material::CommandBlock:
+        case SurfaceMaterial::CommandBlock:
         {
             color = texel();
             bool isButton = maxDifference(color) > 0.1 && fromMiddleToEdge() < 0.375
@@ -210,23 +210,23 @@ extension IpbrMaterial
                 polish(dot(color, color) * 0.33);
             break;
         }
-        case Material::StructureBlock:
+        case SurfaceMaterial::StructureBlock:
             emission = 2.5 * pow2(positive(1 - 1.125 * pow2(fromMiddleSquared()))) + 1;
             color = lerp(color, pow2(color), 0.5);
             break;
-        case Material::Spawner:
+        case SurfaceMaterial::Spawner:
             polish(color.b + 0.2);
             emission = 7 * float(isColor(color, 110, 4, 83));
             break;
-        case Material::TrialSpawner:
+        case SurfaceMaterial::TrialSpawner:
             polish(positive(color.b - color.r * 0.5));
             break;
-        case Material::ActiveTrialSpawner:
+        case SurfaceMaterial::ActiveTrialSpawner:
             polish(positive(color.b - color.r * 0.5));
             emission = positive(color.r - color.b) * 3;
             color = pow(color, 1 + 0.5 * sqrt(emission));
             break;
-        case Material::OminousTrialSpawner:
+        case SurfaceMaterial::OminousTrialSpawner:
         {
             float brightest = max3(color.r, color.g, color.b);
             float darkest = min(min(color.r, color.g), color.b);
@@ -330,18 +330,18 @@ extension IpbrMaterial
     {
         switch (id)
         {
-        case Material::Lava:
+        case SurfaceMaterial::Lava:
             lava();
             break;
-        case Material::Fire:
+        case SurfaceMaterial::Fire:
             emission = 2.35;
             color *= easeOut2(luma(color));
             break;
-        case Material::SoulFire:
+        case SurfaceMaterial::SoulFire:
             emission = 1.5;
             color = fastPow1_5(color);
             break;
-        case Material::Torch:
+        case SurfaceMaterial::Torch:
             if (color.r > 0.95)
             {
                 emission = luma(color) * 3.5;
@@ -349,7 +349,7 @@ extension IpbrMaterial
                 color.b *= 0.5;
             }
             break;
-        case Material::SoulTorch:
+        case SurfaceMaterial::SoulTorch:
             if (color.b > 0.6)
             {
                 emission = 2.7;
@@ -357,22 +357,22 @@ extension IpbrMaterial
                 color.r = atMost1(color.r + 0.1);
             }
             break;
-        case Material::CopperTorch:
+        case SurfaceMaterial::CopperTorch:
             if (color.g - color.r > 0.22 || luma(color) > 0.99)
                 emission = 2.95;
             break;
-        case Material::RedstoneTorch:
+        case SurfaceMaterial::RedstoneTorch:
             redstoneTorch();
             break;
-        case Material::RedstoneWire:
+        case SurfaceMaterial::RedstoneWire:
             redstoneBlock();
             emission = pow2((color.r / tint.r + color.r) * 0.5) * 3.5;
             color.gb *= 0.25;
             break;
-        case Material::RedstoneLamp:
-        case Material::LitRedstoneLamp:
+        case SurfaceMaterial::RedstoneLamp:
+        case SurfaceMaterial::LitRedstoneLamp:
         {
-            bool isLit = id == Material::LitRedstoneLamp;
+            bool isLit = id == SurfaceMaterial::LitRedstoneLamp;
             fresnel = Fresnel::Intense;
             highlightSmoothness = color.r * (isLit ? 0.35 : 0.5) + 0.2;
             highlightStrength = pow2(highlightSmoothness) * 2 + 1;
@@ -385,16 +385,16 @@ extension IpbrMaterial
             }
             break;
         }
-        case Material::Lantern:
+        case SurfaceMaterial::Lantern:
             lanternMetal();
             emission = 4.3 * positive(color.r - color.b) + min(pow4(0.75 * dot(color, color)), 5);
             color.gb *= pow(float2(0.8, 0.7), sqrt(emission) * 0.5);
             break;
-        case Material::SoulLantern:
+        case SurfaceMaterial::SoulLantern:
             lanternMetal();
             emission = 1.45 * positive(color.g - color.r * 2) + 1.17 * min(pow4(0.55 * dot(color, color)), 3.5);
             break;
-        case Material::CopperLantern:
+        case SurfaceMaterial::CopperLantern:
         {
             float brightness = luma(color);
             copperBlock();
@@ -402,29 +402,29 @@ extension IpbrMaterial
                 emission = 4 * brightness;
             break;
         }
-        case Material::Chain:
+        case SurfaceMaterial::Chain:
             lanternMetal();
             break;
-        case Material::LitCandle:
+        case SurfaceMaterial::LitCandle:
             color *= 1 + 0.7 * pow2(max(-fromMiddle.y + 0.6, float(normal.y > 0.9) * 1.6));
             break;
-        case Material::Campfire:
+        case SurfaceMaterial::Campfire:
             if (color.r > color.b && color.r - color.g < 0.15 && dot(color, color) < 1.4)
                 oakWood();
             else if (color.r > color.b || dot(color, color) > 2.9)
                 campfireFlame(3.5);
             break;
-        case Material::SoulCampfire:
+        case SurfaceMaterial::SoulCampfire:
             if (color.r > color.b)
                 oakWood();
             else if (color.g - color.r > 0.05 || dot(color, color) > 2.9)
                 campfireFlame(2.1);
             break;
-        case Material::UnlitCampfire:
+        case SurfaceMaterial::UnlitCampfire:
             if (color.r > color.b)
                 oakWood();
             break;
-        case Material::LitFurnace:
+        case SurfaceMaterial::LitFurnace:
         {
             cobblestone();
             float brightness = dot(color, color);
@@ -432,7 +432,7 @@ extension IpbrMaterial
             color.r *= 1 + 0.1 * emission;
             break;
         }
-        case Material::LitSmoker:
+        case SurfaceMaterial::LitSmoker:
             if (isFurnaceFire())
             {
                 emission = 2.5 * dot(color, color);
@@ -441,7 +441,7 @@ extension IpbrMaterial
             else
                 cobblestone();
             break;
-        case Material::LitBlastFurnace:
+        case SurfaceMaterial::LitBlastFurnace:
             if (isFurnaceFire())
             {
                 emission = pow2(color.g) * (20 - 13.7 * float(color.b > 0.25));
@@ -450,11 +450,11 @@ extension IpbrMaterial
             else
                 cobblestone();
             break;
-        case Material::Glowstone:
+        case SurfaceMaterial::Glowstone:
             emission = positive(color.g - 0.3) * 4.6;
             color.rg += emission * float2(0.15, 0.05);
             break;
-        case Material::SeaLantern:
+        case SurfaceMaterial::SeaLantern:
             highlightSmoothness = color.g;
             smoothness = atMost1(positive(0.5 - color.r) * 2);
             emission = pow2(color.b) * 1.6 + 2.2 * pow2(positive(1 - 1.7 * pow4(fromMiddleSquared())));
@@ -462,7 +462,7 @@ extension IpbrMaterial
             color.rb *= float2(1.13, 1.1);
             grain = 0.5;
             break;
-        case Material::EndRod:
+        case SurfaceMaterial::EndRod:
             if (dot(color, color) > 2)
             {
                 emission = 3.3 * fadingWithDistance();
@@ -472,19 +472,19 @@ extension IpbrMaterial
             else if (fromBlockCenter() < 0.4376)
                 color *= 1.8;
             break;
-        case Material::Beacon:
+        case SurfaceMaterial::Beacon:
             beacon();
             break;
-        case Material::OchreFroglight:
+        case SurfaceMaterial::OchreFroglight:
             froglight(8);
             break;
-        case Material::VerdantFroglight:
+        case SurfaceMaterial::VerdantFroglight:
             froglight(16);
             break;
-        case Material::PearlescentFroglight:
+        case SurfaceMaterial::PearlescentFroglight:
             froglight(24);
             break;
-        case Material::Sculk:
+        case SurfaceMaterial::Sculk:
             if (sculk())
             {
                 // Slow waves of light, the same all over a block.
@@ -493,7 +493,7 @@ extension IpbrMaterial
                 emission = sculkGlow() * pow2(sampleNoise(wave).r * fastPow1_5(sampleNoise(wave * 0.5).r)) * 10.2;
             }
             break;
-        case Material::SculkShrieker:
+        case SurfaceMaterial::SculkShrieker:
             if (sculk())
             {
                 float2 fromCenter = abs(frac(worldPosition.xz) - 0.5);
@@ -502,14 +502,14 @@ extension IpbrMaterial
                     emission += color.g * 7;
             }
             break;
-        case Material::ActiveSculkSensor:
+        case SurfaceMaterial::ActiveSculkSensor:
             emission = sculkGlow() * 7 + 0.7;
             break;
-        case Material::CalibratedSculkSensor:
+        case SurfaceMaterial::CalibratedSculkSensor:
             if (!calibratedAmethyst() && sculk())
                 emission = sculkGlow();
             break;
-        case Material::ActiveCalibratedSculkSensor:
+        case SurfaceMaterial::ActiveCalibratedSculkSensor:
             if (!calibratedAmethyst())
                 emission = sculkGlow() * 7 + 0.7;
             break;

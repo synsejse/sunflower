@@ -4,7 +4,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanQueue;
 import com.mojang.renderpearl.backend.vulkan.VulkanTransientMemory;
-import com.synsenetwork.sunflower.client.vk.EarlySubmit;
+import com.synsenetwork.sunflower.client.vulkan.EarlySubmit;
 import org.lwjgl.vulkan.KHRSynchronization2;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

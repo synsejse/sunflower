@@ -10,21 +10,31 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
-import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
-import com.synsenetwork.sunflower.client.scene.BlockEmitters;
-import com.synsenetwork.sunflower.client.scene.DynamicScene;
-import com.synsenetwork.sunflower.client.scene.EntityLights;
-import com.synsenetwork.sunflower.client.scene.FoliageClassifier;
-import com.synsenetwork.sunflower.client.scene.LightGrid;
-import com.synsenetwork.sunflower.client.scene.MaterialClassifier;
-import com.synsenetwork.sunflower.client.scene.SectionBlasManager;
+import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
+import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
+import com.synsenetwork.sunflower.client.render.frame.CameraView;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
+import com.synsenetwork.sunflower.client.render.frame.FrameView;
+import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
+import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
+import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
+import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
+import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
-import com.synsenetwork.sunflower.client.scene.WavingFoliage;
-import com.synsenetwork.sunflower.client.vk.NoiseTexture;
-import com.synsenetwork.sunflower.client.vk.TextureTable;
-import com.synsenetwork.sunflower.client.vk.VkContext;
-import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
+import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
+import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
+import com.synsenetwork.sunflower.client.scene.light.BlockEmitters;
+import com.synsenetwork.sunflower.client.scene.light.EntityLights;
+import com.synsenetwork.sunflower.client.scene.light.LightGrid;
+import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
+import com.synsenetwork.sunflower.client.scene.material.TextureTable;
+import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -46,7 +56,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private static SunflowerRenderer instance;
 
-    private final VkContext ctx = new VkContext();
+    private final SunflowerVulkanContext ctx = new SunflowerVulkanContext();
     private final SectionBlasManager sections = new SectionBlasManager(this.ctx);
     private final FoliageClassifier foliageClassifier = new FoliageClassifier();
     private final WavingFoliage foliage = new WavingFoliage(this.ctx);
@@ -64,7 +74,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final RadianceCache radianceCache = new RadianceCache(this.ctx);
-    private final LightDenoiser denoiser = new LightDenoiser(this.ctx);
+    private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
@@ -73,7 +83,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
     private RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
     /** As it was traced. {@code null} if there is none that the next frame could compare to. */
-    private @Nullable Picture previousPicture;
+    private @Nullable TracedPicture previousPicture;
     private int frame;
     private boolean closed;
     private RendererStats cachedStats;
@@ -289,7 +299,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         int tracedWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
         int tracedHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
 
-        this.frame = (this.frame + 1) % VkContext.FRAMES_IN_FLIGHT;
+        this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
         boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight);
         if (this.passes.post.beginFrame(tracedWidth, tracedHeight) || imagesAreNew) {
             this.previousPicture = null;
@@ -320,7 +330,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 
-        var traced = new Picture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
+        var traced = new TracedPicture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
                 this.targets.image(Target.DEPTH), tracedView);
 
         this.ctx.runTransient(cb -> {
@@ -344,7 +354,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 smooth.put(Target.LIGHT_FOG, this.targets.image(Target.SMOOTH_LIGHT_FOG));
             }
             this.passes.composite.record(cb, this.frame, this.targets, smooth, this.weather);
-            VkImageAlloc scene = this.targets.color(this.frame);
+            SunflowerImage scene = this.targets.color(this.frame);
             if (view.antiAliases()) {
                 this.ctx.barriers.computeToCompute(cb);
                 this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
@@ -375,8 +385,8 @@ public final class SunflowerRenderer implements AutoCloseable {
      * Puts what {@code view} sees of the traced picture where vanilla draws everything else on top. That goes through
      * the warp even without a turn if the picture is larger than the display, and cuts out its middle.
      */
-    private void show(VkCommandBuffer cb, RenderTarget target, Picture traced, CameraView view) {
-        Picture picture = traced;
+    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view) {
+        TracedPicture picture = traced;
         if (view != traced.view()) {
             boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
             this.ctx.barriers.computeToCompute(cb);
@@ -444,7 +454,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
     }
 
-    private void copyColor(VkCommandBuffer cb, VkImageAlloc source, long targetImage) {
+    private void copyColor(VkCommandBuffer cb, SunflowerImage source, long targetImage) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);

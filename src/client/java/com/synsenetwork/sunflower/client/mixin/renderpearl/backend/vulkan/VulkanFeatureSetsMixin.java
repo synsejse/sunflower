@@ -3,7 +3,7 @@ package com.synsenetwork.sunflower.client.mixin.renderpearl.backend.vulkan;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
-import com.synsenetwork.sunflower.client.vk.RayTracingFeatures;
+import com.synsenetwork.sunflower.client.vulkan.RayTracingFeatures;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

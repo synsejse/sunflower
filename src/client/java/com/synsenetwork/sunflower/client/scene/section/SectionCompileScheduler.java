@@ -1,0 +1,94 @@
+package com.synsenetwork.sunflower.client.scene.section;
+
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import net.minecraft.client.SectionUpdateTracker;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.chunk.RenderRegionCache;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.state.level.SectionUpdateRenderState;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.IntStream;
+
+/**
+ * Compiles sections vanilla skips outside the camera frustum so behind-camera geometry still casts shadows into view.
+ * Walks chunk columns around the camera nearest-first under a per-frame budget.
+ */
+public final class SectionCompileScheduler {
+    private static final int COLUMNS_PER_FRAME = 128;
+    private static final int SECTIONS_PER_FRAME = 32;
+    /** Beyond this, scheduling more off-screen sections would delay visible chunks in vanilla's queue. */
+    private static final int MAX_QUEUED = 128;
+
+    private List<ChunkPos> offsets = List.of();
+    private int radius = -1;
+    private int next;
+    private SectionPos center;
+
+    /** Runs after vanilla schedules visible sections, which are no longer dirty at this point. */
+    public void schedule(ClientLevel level, SectionUpdateTracker tracker, SectionPos camera, int renderDistance,
+                         int queued, LevelRenderState output) {
+        int maxRadius = SunflowerConfig.HANDLER.instance().offscreenChunkRadius;
+        if (maxRadius <= 0) {
+            return;
+        }
+
+        this.setRadius(Math.min(renderDistance, maxRadius));
+        if (!camera.equals(this.center)) {
+            this.center = camera;
+            this.next = 0;
+        }
+
+        RenderRegionCache regions = new RenderRegionCache();
+        int budget = Math.min(SECTIONS_PER_FRAME, MAX_QUEUED - queued);
+        for (int columns = 0; columns < COLUMNS_PER_FRAME && budget > 0; columns++) {
+            ChunkPos offset = this.offsets.get(this.next);
+            this.next = (this.next + 1) % this.offsets.size();
+            budget -= this.scheduleColumn(
+                    level, tracker, camera.x() + offset.x(), camera.z() + offset.z(), regions, output);
+        }
+    }
+
+    private int scheduleColumn(ClientLevel level, SectionUpdateTracker tracker, int x, int z, RenderRegionCache regions,
+                               LevelRenderState output) {
+        ChunkAccess chunk = level.getChunk(x, z, ChunkStatus.FULL, false);
+        if (chunk == null || !tracker.hasAllNeighbors(level, SectionPos.asLong(x, level.getMinSectionY(), z))) {
+            return 0;
+        }
+
+        int scheduled = 0;
+        for (int y = level.getMinSectionY(); y <= level.getMaxSectionY(); y++) {
+            long node = SectionPos.asLong(x, y, z);
+            var state = tracker.getDirtyState(node);
+            if (state == null || !state.isDirty()
+                    || chunk.getSection(level.getSectionIndexFromSectionY(y)).hasOnlyAir()) {
+                continue;
+            }
+
+            output.sectionUpdateRenderStates.add(
+                    new SectionUpdateRenderState(node, state.isDirtyFromPlayer(), regions.createRegion(level, node)));
+            state.setNotDirty();
+            scheduled++;
+        }
+
+        return scheduled;
+    }
+
+    private void setRadius(int radius) {
+        if (radius == this.radius) {
+            return;
+        }
+
+        this.radius = radius;
+        this.next = 0;
+        this.offsets = IntStream.rangeClosed(-radius, radius).boxed()
+                .flatMap(x -> IntStream.rangeClosed(-radius, radius).mapToObj(z -> new ChunkPos(x, z)))
+                .sorted(Comparator.comparingInt(offset -> offset.x() * offset.x() + offset.z() * offset.z()))
+                .toList();
+    }
+}

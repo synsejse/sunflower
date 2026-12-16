@@ -2,8 +2,8 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
-import com.synsenetwork.sunflower.client.render.CameraTurn;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.render.warp.CameraTurn;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;

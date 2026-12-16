@@ -1,9 +1,9 @@
 // What things are made of, as far as it matters to ipbr.slang.
 module surface_material;
 
-// Mirrored in Material.java, which has to name them in the same order. The groups are those that ipbr.slang deals with
-// together.
-public enum Material : uint
+// Mirrored in SurfaceMaterial.java, which has to name them in the same order. The groups are those that ipbr.slang
+// deals with together.
+public enum SurfaceMaterial : uint
 {
     // Glows if its block does.
     Unknown,

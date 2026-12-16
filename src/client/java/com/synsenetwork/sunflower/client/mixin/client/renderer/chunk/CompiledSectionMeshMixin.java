@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer.chunk;
 
-import com.synsenetwork.sunflower.client.scene.SectionMaterials;
+import com.synsenetwork.sunflower.client.scene.section.SectionMaterials;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.client.renderer.chunk.TranslucencyPointOfView;

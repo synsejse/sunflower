@@ -1,6 +1,6 @@
 // Traces one shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light. Water and glass on
 // its way tint the light, foliage ignores very near self-hits, and clouds may dim it. For soft shadows, each ray goes to
-// another point of the light's disc, and LightDenoiser smooths the result.
+// another point of the light's disc, and FrameDenoisers smooths the result.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;

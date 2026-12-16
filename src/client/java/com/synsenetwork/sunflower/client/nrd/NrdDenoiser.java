@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.nrd;
 
-import com.synsenetwork.sunflower.client.vk.ShaderCode;
-import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
-import com.synsenetwork.sunflower.client.vk.VkContext;
-import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderCode;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -35,7 +35,7 @@ public final class NrdDenoiser implements AutoCloseable {
     /** {@code nrd::Sampler::NEAREST_CLAMP}; the only other one is {@code LINEAR_CLAMP}. */
     private static final int SAMPLER_NEAREST = 0;
 
-    private final VkContext ctx;
+    private final SunflowerVulkanContext ctx;
     private final NrdInstance instance;
     private final NrdLibrary.BindingOffsets bindings;
     private final long[] samplers;
@@ -44,14 +44,14 @@ public final class NrdDenoiser implements AutoCloseable {
     private final long[] pipelines;
     private final int constantsStride;
     /** A slice for each dispatch of each frame in flight. */
-    private final VkBufferAlloc constants;
-    private final List<VkImageAlloc> permanentPool = new ArrayList<>();
-    private final List<VkImageAlloc> transientPool = new ArrayList<>();
+    private final SunflowerBuffer constants;
+    private final List<SunflowerImage> permanentPool = new ArrayList<>();
+    private final List<SunflowerImage> transientPool = new ArrayList<>();
     private int width;
     private int height;
     private boolean closed;
 
-    public NrdDenoiser(VkContext ctx, NrdLibrary library, NrdMethod method) {
+    public NrdDenoiser(SunflowerVulkanContext ctx, NrdLibrary library, NrdMethod method) {
         this.ctx = ctx;
         this.instance = new NrdInstance(library, method);
         this.bindings = library.bindingOffsets;
@@ -72,8 +72,8 @@ public final class NrdDenoiser implements AutoCloseable {
         }).toArray();
 
         this.constantsStride = (this.instance.maxConstantBytes + CONSTANTS_ALIGNMENT - 1) & -CONSTANTS_ALIGNMENT;
-        this.constants = VkBufferAlloc.hostVisible(ctx, "NRD constants",
-                (long) this.constantsStride * this.instance.maxDispatches * VkContext.FRAMES_IN_FLIGHT,
+        this.constants = SunflowerBuffer.hostVisible(ctx, "NRD constants",
+                (long) this.constantsStride * this.instance.maxDispatches * SunflowerVulkanContext.FRAMES_IN_FLIGHT,
                 VK14.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
@@ -103,7 +103,7 @@ public final class NrdDenoiser implements AutoCloseable {
      *               may write the outputs meanwhile, which also hold what is in between
      */
     public void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings,
-                       Map<NrdResource, VkImageAlloc> images) {
+                       Map<NrdResource, SunflowerImage> images) {
         var dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
         MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
 
@@ -130,7 +130,7 @@ public final class NrdDenoiser implements AutoCloseable {
     }
 
     private void pushDescriptors(VkCommandBuffer cb, NrdInstance.Dispatch dispatch, long constantsOffset,
-                                 Map<NrdResource, VkImageAlloc> images) {
+                                 Map<NrdResource, SunflowerImage> images) {
         var resources = dispatch.resources();
         int textureBinding = this.bindings.textures();
         int storageBinding = this.bindings.storageTextures();
@@ -139,7 +139,7 @@ public final class NrdDenoiser implements AutoCloseable {
             var writes = VkWriteDescriptorSet.calloc(resources.size() + 1, stack);
             for (int i = 0; i < resources.size(); i++) {
                 var resource = resources.get(i);
-                VkImageAlloc image = switch (resource.type()) {
+                SunflowerImage image = switch (resource.type()) {
                     case PERMANENT_POOL -> this.permanentPool.get(resource.poolIndex());
                     case TRANSIENT_POOL -> this.transientPool.get(resource.poolIndex());
                     default -> images.get(resource.type());
@@ -230,10 +230,10 @@ public final class NrdDenoiser implements AutoCloseable {
         }
     }
 
-    private void allocatePool(List<VkImageAlloc> pool, List<NrdInstance.PoolTexture> textures, String label) {
+    private void allocatePool(List<SunflowerImage> pool, List<NrdInstance.PoolTexture> textures, String label) {
         for (var texture : textures) {
             int factor = texture.downsampleFactor();
-            pool.add(new VkImageAlloc(this.ctx, label + pool.size(), this.vkFormat(texture.format()),
+            pool.add(new SunflowerImage(this.ctx, label + pool.size(), this.vkFormat(texture.format()),
                     Math.ceilDiv(this.width, factor), Math.ceilDiv(this.height, factor), IMAGE_USAGE));
         }
     }
@@ -253,8 +253,8 @@ public final class NrdDenoiser implements AutoCloseable {
     }
 
     private void closeImages() {
-        this.permanentPool.forEach(VkImageAlloc::close);
-        this.transientPool.forEach(VkImageAlloc::close);
+        this.permanentPool.forEach(SunflowerImage::close);
+        this.transientPool.forEach(SunflowerImage::close);
         this.permanentPool.clear();
         this.transientPool.clear();
     }

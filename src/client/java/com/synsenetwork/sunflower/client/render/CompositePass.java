@@ -3,11 +3,13 @@ package com.synsenetwork.sunflower.client.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
-import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
-import com.synsenetwork.sunflower.client.vk.ComputePipeline;
-import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vk.VkContext;
-import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
+import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -33,10 +35,10 @@ final class CompositePass implements AutoCloseable {
     /** In {@code weather.slang}. */
     private static final int WEATHER_BINDING = DEBUG_BINDING + 1;
 
-    private final VkContext ctx;
+    private final SunflowerVulkanContext ctx;
     private final ComputePipeline pipeline;
 
-    CompositePass(VkContext ctx, SceneBindings scene) {
+    CompositePass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
 
         List<Binding> bindings = new ArrayList<>();
@@ -50,7 +52,7 @@ final class CompositePass implements AutoCloseable {
     }
 
     /** @param smooth what to read in place of some targets */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, VkImageAlloc> smooth,
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth,
                 WeatherColumns weather) {
         var descriptors = this.pipeline.descriptors;
         var linear = (VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);

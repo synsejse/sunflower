@@ -1,5 +1,5 @@
 // Draws the outline of the targeted block over the finished frame, in the styles of Complementary Shaders that
-// vanilla's lines can't show (see SelectionOutlineWriter).
+// vanilla's lines can't show (see SelectionOutlinePass).
 
 // SelectionOutlineStyle, whose other values never get here.
 static const uint STYLE_RAINBOW = 2;
@@ -10,7 +10,7 @@ static const float LINE_ALPHA = 0.4;
 // Draws the lines this much closer to the camera than the block's faces, as vanilla does.
 static const float VIEW_SHRINK = 1 - 1.0 / 256;
 
-// 96 bytes, written by SelectionOutlineWriter.write.
+// 96 bytes, written by SelectionOutlinePass.write.
 struct Outline
 {
     // For positions relative to the camera.

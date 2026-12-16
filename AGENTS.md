@@ -49,15 +49,15 @@ Write Java that reads cleanly top-to-bottom without unnecessary ceremony:
 - **Don't alias library or Vulkan constants**: Use `VK14.VK_*`, `KHR*.VK_*`, and other library constants directly (or via `import static`) instead of re-declaring them under shorter `private static final` alias names. Reserve `private static final` for actual magic numbers or domain constants.
 - **Comments explain *why*, not *what***: Keep Javadoc brief and focused on invariants (thread affinity, ownership, coordinate space, Vulkan layout). Do not write comments that restate the next line of code.
 - **Avoid global `static` state and static utility methods**:
-  - Reserve `static` for constants (`private static final`), clear factory methods (`VkBufferAlloc.hostVisible(...)`), and the rare singleton entry point required by Minecraft/Fabric hooks (`SunflowerRenderer.instance()`).
-  - Never mix static and instance APIs on the same class: if a class is instantiated (like `VkContext` or `SunflowerRenderer`), expose its behavior as instance methods on that object rather than static helpers or static facades.
-  - Prefer giving state and operations an owning object (e.g. `FrameUniforms`, `VkContext`) over static utility classes.
+  - Reserve `static` for constants (`private static final`), clear factory methods (`SunflowerBuffer.hostVisible(...)`), and the rare singleton entry point required by Minecraft/Fabric hooks (`SunflowerRenderer.instance()`).
+  - Never mix static and instance APIs on the same class: if a class is instantiated (like `SunflowerVulkanContext` or `SunflowerRenderer`), expose its behavior as instance methods on that object rather than static helpers or static facades.
+  - Prefer giving state and operations an owning object (e.g. `FrameUniforms`, `SunflowerVulkanContext`) over static utility classes.
 - **Default to immutability and modern Java 25**:
   - Mark classes and fields `final` unless subclassing or mutation is required.
   - Use `record` for small value carriers (`Event`, `Build`, `SectionBlas`).
   - Use `var` when the type is obvious on the right-hand side (e.g. LWJGL `calloc` calls); spell out the type when it helps the reader.
   - Always scope `MemoryStack` and temporary native allocations with `try`-with-resources (`try (MemoryStack stack = MemoryStack.stackPush())`).
-- **Keep resource lifecycles explicit**: Classes owning GPU handles implement `AutoCloseable`, release resources through `VkContext.queueForDestroy`, and guard against double-close or null handles.
+- **Keep resource lifecycles explicit**: Classes owning GPU handles implement `AutoCloseable`, release resources through `SunflowerVulkanContext.queueForDestroy`, and guard against double-close or null handles.
 
 ## Vulkan & Slang Safety Rules
 
@@ -65,7 +65,7 @@ Write Java that reads cleanly top-to-bottom without unnecessary ceremony:
 - **Enable features through their own structs**: List new ones in `RayTracingFeatures`. Never chain `VkPhysicalDeviceVulkan13Features` or `VkPhysicalDeviceVulkan14Features`, which repeat the features of structs that vanilla already chains (`VUID-VkDeviceCreateInfo-pNext-06532`).
 - **Name barriers after the work they separate**: Add a method with exact synchronization2 stages and accesses to `Barriers`. Use `full` only where our commands meet vanilla's.
 - **Push the descriptors of a pass**: Only set 0 (`SceneBindings`), whose texture array is too large to push, has a descriptor pool. Everything else goes through `PassDescriptors`.
-- **Treat 64-bit GPU device addresses as unsigned**: Addresses on RADV can have bit 63 set. Align with bitmasks (`VkContext.alignScratch`), never signed division or `< 0` checks, and log with `Long.toUnsignedString`.
+- **Treat 64-bit GPU device addresses as unsigned**: Addresses on RADV can have bit 63 set. Align with bitmasks (`SunflowerVulkanContext.alignScratch`), never signed division or `< 0` checks, and log with `Long.toUnsignedString`.
 - **Always pass explicit element counts**: Never derive draw, instance, or section counts from padded/aligned buffer byte sizes.
 - **One shared `RayQuery` per Slang shader**: On RADV, each additional `RayQuery` variable significantly slows the entire shader. Reuse a single `inout RayQuery<RAY_FLAG_NONE>` across primary and secondary rays.
 - **Keep mirrored CPU/GPU structs tightly documented**: Any buffer layout, mask, or constant shared between Java (`FrameUniforms`, `TlasBuilder`) and Slang (`frame.slang`, `terrain.slang`) must cross-reference its counterpart in comments.

@@ -54,7 +54,7 @@ public struct GeometryRecord
     public uint flags;
     // What MaterialClassifier takes dynamic geometry for. Terrain has one material per quad instead: 16 bits each,
     // from this address on, which is 0 if there are none.
-    Material material;
+    SurfaceMaterial material;
     uint2 materialBuffer;
     uint2 padding;
 
@@ -262,14 +262,14 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
 }
 
 // What MaterialClassifier takes the surface that was hit for.
-public Material loadMaterial(GeometryRecord record, uint triangle)
+public SurfaceMaterial loadMaterial(GeometryRecord record, uint triangle)
 {
     if (all(record.materialBuffer == 0))
         return record.material;
 
     uint quad = triangle / 2;
     uint* pairs = bit_cast<uint*>(record.materialBuffer);
-    return Material(pairs[quad / 2] >> (quad % 2 * 16) & 0xFFFF);
+    return SurfaceMaterial(pairs[quad / 2] >> (quad % 2 * 16) & 0xFFFF);
 }
 
 // Where a surface point is while the wind is still, and its triangle's normal then.
@@ -288,7 +288,7 @@ public void loadResting(GeometryRecord record, uint triangle, float2 barycentric
     geometricNormal = normalize(cross(ab, ac));
 }
 
-float3 loadWavingPosition(uint* words, float3 origin, Wind wind)
+float3 loadWavingPosition(uint* words, float3 origin, FoliageWind wind)
 {
     float3 position = origin + asfloat(uint3(words[0], words[1], words[2]));
     return position + windOffset(wind, position, LightWord(words[LIGHT_WORD]));
@@ -297,7 +297,7 @@ float3 loadWavingPosition(uint* words, float3 origin, Wind wind)
 // Where the surface point at `position` was last frame, relative to last frame's camera. `cameraDelta` is how far the
 // camera has moved since, `prevWind` what moved foliage then.
 public float3 loadPrevPosition(GeometryRecord record, uint triangle, float2 barycentrics, float3 position,
-                               float3 cameraDelta, Wind prevWind)
+                               float3 cameraDelta, FoliageWind prevWind)
 {
     if (all(record.prevPositionBuffer == 0))
         return position + cameraDelta;

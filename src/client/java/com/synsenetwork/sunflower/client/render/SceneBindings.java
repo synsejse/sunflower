@@ -1,14 +1,18 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
-import com.synsenetwork.sunflower.client.scene.LightGrid;
+import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
+import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
+import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
-import com.synsenetwork.sunflower.client.vk.DescriptorSets;
-import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vk.NoiseTexture;
-import com.synsenetwork.sunflower.client.vk.TextureTable;
-import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
-import com.synsenetwork.sunflower.client.vk.VkContext;
+import com.synsenetwork.sunflower.client.scene.light.LightGrid;
+import com.synsenetwork.sunflower.client.scene.material.TextureTable;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 
@@ -18,7 +22,7 @@ import org.lwjgl.vulkan.VK12;
  * {@code scene_effects.slang}, {@code atmosphere.slang} and {@code radiance_cache.slang}. It outlives the pipelines,
  * which reloading the shaders replaces.
  */
-final class SceneBindings implements AutoCloseable {
+public final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
     private static final int SKY_PALETTE_BYTES = 256;
 
@@ -31,11 +35,12 @@ final class SceneBindings implements AutoCloseable {
     private final SceneEffects effects;
     private final RadianceCache radianceCache;
     /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
-    final VkBufferAlloc skyPalette;
-    final DescriptorSets descriptors;
+    final SunflowerBuffer skyPalette;
+    public final DescriptorSets descriptors;
 
-    SceneBindings(VkContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures, LightGrid lights,
-                  NoiseTexture noise, NoiseTexture waves, SceneEffects effects, RadianceCache radianceCache) {
+    SceneBindings(SunflowerVulkanContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
+                  LightGrid lights, NoiseTexture noise, NoiseTexture waves, SceneEffects effects,
+                  RadianceCache radianceCache) {
         this.uniforms = uniforms;
         this.tlas = tlas;
         this.textures = textures;
@@ -44,7 +49,7 @@ final class SceneBindings implements AutoCloseable {
         this.waves = waves;
         this.effects = effects;
         this.radianceCache = radianceCache;
-        this.skyPalette = VkBufferAlloc.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
+        this.skyPalette = SunflowerBuffer.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),

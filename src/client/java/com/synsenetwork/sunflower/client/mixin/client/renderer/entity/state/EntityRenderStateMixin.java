@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer.entity.state;
 
-import com.synsenetwork.sunflower.client.scene.DynamicEntityTag;
+import com.synsenetwork.sunflower.client.scene.dynamic.DynamicEntityTag;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;

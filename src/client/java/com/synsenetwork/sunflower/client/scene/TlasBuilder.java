@@ -1,10 +1,18 @@
 package com.synsenetwork.sunflower.client.scene;
 
-import com.synsenetwork.sunflower.client.vk.AccelerationStructure;
-import com.synsenetwork.sunflower.client.vk.ScratchBuffer;
-import com.synsenetwork.sunflower.client.vk.TextureTable;
-import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
-import com.synsenetwork.sunflower.client.vk.VkContext;
+import com.synsenetwork.sunflower.client.scene.dynamic.DynamicBlas;
+import com.synsenetwork.sunflower.client.scene.dynamic.DynamicMesh;
+import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
+import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
+import com.synsenetwork.sunflower.client.scene.material.TextureTable;
+import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
+import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationScratchBuffer;
+import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.system.MemoryStack;
@@ -25,9 +33,9 @@ import java.util.List;
  */
 public final class TlasBuilder implements AutoCloseable {
     // Instance masks, mirrored in terrain.slang.
-    static final int MASK_OPAQUE = 1;
-    static final int MASK_TRANSLUCENT = 2;
-    static final int MASK_SHADOW_ONLY = 4;
+    public static final int MASK_OPAQUE = 1;
+    public static final int MASK_TRANSLUCENT = 2;
+    public static final int MASK_SHADOW_ONLY = 4;
     /** All that casts shadows, but waving foliage at rest. */
     static final int MASK_FOLIAGE_SHADOW = 8;
 
@@ -49,8 +57,8 @@ public final class TlasBuilder implements AutoCloseable {
     private static final class Slot {
         private int instanceCapacity;
         private int recordCapacity;
-        private VkBufferAlloc instances;
-        private VkBufferAlloc records;
+        private SunflowerBuffer instances;
+        private SunflowerBuffer records;
         private AccelerationStructure structure;
 
         private void close() {
@@ -69,14 +77,14 @@ public final class TlasBuilder implements AutoCloseable {
         }
     }
 
-    private final VkContext ctx;
-    private final ScratchBuffer scratch;
-    private final Slot[] slots = new Slot[VkContext.FRAMES_IN_FLIGHT];
+    private final SunflowerVulkanContext ctx;
+    private final AccelerationScratchBuffer scratch;
+    private final Slot[] slots = new Slot[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private int lastInstanceCount;
 
-    public TlasBuilder(VkContext ctx) {
+    public TlasBuilder(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
-        this.scratch = new ScratchBuffer(ctx);
+        this.scratch = new AccelerationScratchBuffer(ctx);
         for (int i = 0; i < this.slots.length; i++) {
             this.slots[i] = new Slot();
         }
@@ -88,7 +96,7 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** Geometry records indexed by a hit's {@code instanceCustomIndex + geometryIndex}. */
-    public VkBufferAlloc records(int frame) {
+    public SunflowerBuffer records(int frame) {
         return this.slots[frame].records;
     }
 
@@ -177,9 +185,9 @@ public final class TlasBuilder implements AutoCloseable {
 
         int instanceUsage = VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
                 | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
-        slot.instances = VkBufferAlloc.hostVisible(
+        slot.instances = SunflowerBuffer.hostVisible(
                 this.ctx, "TLAS instances", (long) instanceCapacity * INSTANCE_BYTES, instanceUsage);
-        slot.records = VkBufferAlloc.hostVisible(
+        slot.records = SunflowerBuffer.hostVisible(
                 this.ctx, "geometry records", (long) recordCapacity * RECORD_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 
@@ -209,7 +217,7 @@ public final class TlasBuilder implements AutoCloseable {
                         SectionGeometry.Layer layer = moving.layers().get(i);
                         this.putRecord(records, layer.bufferAddress(), blas.layers().get(i).vertexAddress(), x, y, z,
                                 layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
-                                GeometryFlags.WAVING, Material.UNKNOWN, blas.materialAddress(i));
+                                GeometryFlags.WAVING, SurfaceMaterial.UNKNOWN, blas.materialAddress(i));
                         recordIndex++;
                     }
                 }
@@ -226,7 +234,7 @@ public final class TlasBuilder implements AutoCloseable {
                     SectionGeometry.Layer layer = blas.layers().get(i);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
                             layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0,
-                            Material.UNKNOWN, blas.materialAddress(i));
+                            SurfaceMaterial.UNKNOWN, blas.materialAddress(i));
                     recordIndex++;
                 }
             }
@@ -262,7 +270,7 @@ public final class TlasBuilder implements AutoCloseable {
     /** Writes a {@code GeometryRecord}, mirrored in {@code terrain.slang}. */
     private void putRecord(ByteBuffer records, long vertexAddress, long previousPositionAddress, float x, float y,
                            float z, int firstVertex, ChunkSectionLayer layer, int textureIndex, int flags,
-                           Material material, long materialAddress) {
+                           SurfaceMaterial material, long materialAddress) {
         records.putLong(vertexAddress).putLong(previousPositionAddress);
         records.putFloat(x).putFloat(y).putFloat(z).putInt(firstVertex);
         records.putInt(layer.ordinal()).putInt(textureIndex).putInt(flags).putInt(material.ordinal());

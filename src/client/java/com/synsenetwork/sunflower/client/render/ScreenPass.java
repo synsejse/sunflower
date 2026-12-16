@@ -1,9 +1,10 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
-import com.synsenetwork.sunflower.client.vk.ComputePipeline;
-import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vk.VkContext;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -55,7 +56,7 @@ final class ScreenPass implements AutoCloseable {
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
                 List.of(Target.SPECULAR), Reservoirs.NONE),
-        /** Follows light from one of 25 pixels to the next, for the {@link RadianceCache}. */
+        /** Follows light from one of 25 pixels to the next, for the {@code RadianceCache}. */
         RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(), List.of(),
                 Reservoirs.NONE, 5),
@@ -104,11 +105,11 @@ final class ScreenPass implements AutoCloseable {
         }
     }
 
-    private final VkContext ctx;
+    private final SunflowerVulkanContext ctx;
     private final Shader shader;
     private final ComputePipeline pipeline;
 
-    ScreenPass(VkContext ctx, SceneBindings scene, Shader shader) {
+    ScreenPass(SunflowerVulkanContext ctx, SceneBindings scene, Shader shader) {
         this.ctx = ctx;
         this.shader = shader;
 

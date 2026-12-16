@@ -5,7 +5,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanTransientMemory;
 import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
-import com.synsenetwork.sunflower.client.vk.EarlySubmit;
+import com.synsenetwork.sunflower.client.vulkan.EarlySubmit;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;

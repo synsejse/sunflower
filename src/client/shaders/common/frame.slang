@@ -213,7 +213,7 @@ public struct Frame
     public float cloudLightChange;
 
     // What moved foliage last frame. This frame's wind is in the vertices already.
-    public Wind prevWind;
+    public FoliageWind prevWind;
     // How far off their middle the camera rays go through pixels, in UV. Different each frame, for temporal
     // anti-aliasing, and 0 without it. The matrices and motion vectors know nothing of it.
     public float2 jitter;

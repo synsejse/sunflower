@@ -1,12 +1,17 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
-import com.synsenetwork.sunflower.client.scene.WavingFoliage;
-import com.synsenetwork.sunflower.client.vk.AddressComputePipeline;
-import com.synsenetwork.sunflower.client.vk.ComputePipeline;
-import com.synsenetwork.sunflower.client.vk.DepthWriter;
-import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vk.VkContext;
+import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
+import com.synsenetwork.sunflower.client.render.post.DepthCopyPass;
+import com.synsenetwork.sunflower.client.render.post.PostProcessPass;
+import com.synsenetwork.sunflower.client.render.post.SelectionOutlinePass;
+import com.synsenetwork.sunflower.client.render.post.TemporalAntiAliasingPass;
+import com.synsenetwork.sunflower.client.render.warp.FrameWarpPass;
+import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.AddressComputePipeline;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK12;
 
 import java.util.ArrayList;
@@ -24,14 +29,14 @@ final class RenderPasses implements AutoCloseable {
     final ComputePipeline radianceCacheResolve;
     final Map<Shader, ScreenPass> screen = new EnumMap<>(Shader.class);
     final CompositePass composite;
-    final TemporalAntiAliasing temporalAntiAliasing;
+    final TemporalAntiAliasingPass temporalAntiAliasing;
     final PostProcessPass post;
     final FrameWarpPass warp;
-    final DepthWriter depthWriter;
-    final SelectionOutlineWriter selectionOutline;
+    final DepthCopyPass depthWriter;
+    final SelectionOutlinePass selectionOutline;
 
     /** @throws RuntimeException if any shader fails to load, with everything created before it closed again */
-    RenderPasses(VkContext ctx, SceneBindings scene) {
+    RenderPasses(SunflowerVulkanContext ctx, SceneBindings scene) {
         try {
             this.wavingUpdate =
                     new AddressComputePipeline(ctx, WavingFoliage.SHADER, WavingFoliage.PUSH_CONSTANT_BYTES);
@@ -50,15 +55,15 @@ final class RenderPasses implements AutoCloseable {
             }
             this.composite = new CompositePass(ctx, scene);
             this.closers.add(this.composite::close);
-            this.temporalAntiAliasing = new TemporalAntiAliasing(ctx, scene);
+            this.temporalAntiAliasing = new TemporalAntiAliasingPass(ctx, scene);
             this.closers.add(this.temporalAntiAliasing::close);
             this.post = new PostProcessPass(ctx, scene);
             this.closers.add(this.post::close);
             this.warp = new FrameWarpPass(ctx, scene);
             this.closers.add(this.warp::close);
-            this.depthWriter = new DepthWriter(ctx);
+            this.depthWriter = new DepthCopyPass(ctx);
             this.closers.add(this.depthWriter::close);
-            this.selectionOutline = new SelectionOutlineWriter(ctx);
+            this.selectionOutline = new SelectionOutlinePass(ctx);
             this.closers.add(this.selectionOutline::close);
         } catch (RuntimeException e) {
             this.close();

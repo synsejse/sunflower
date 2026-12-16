@@ -6,7 +6,7 @@ Sunflower is a Java 25, Vulkan 1.4 + Slang ray-traced renderer built directly on
 
 ```mermaid
 flowchart TD
-    A["Mesh workers, with SectionRecorder (materials, overlays, foliage, kinds of glass)"] --> B["Vanilla uploads to UberGpuBuffer"]
+    A["Mesh workers, with SectionMaterialRecorder (materials, overlays, foliage, kinds of glass)"] --> B["Vanilla uploads to UberGpuBuffer"]
     B --> C["SectionBlasManager (builds queued BLASes)"]
     B --> L["LightGrid (emissive blocks, grid built in the background)"]
     X["LevelExtractorMixin (tags entities, adds unseen shadow casters)"] --> Y["DynamicCaptureCollector in submitFeatures"]
@@ -36,23 +36,23 @@ flowchart TD
     G --> CC["camera_clouds_pass.slang (a march for every 4th pixel)"]
     CH["Previous frame's clouds"] -.-> CC
     M --> MH["volumetric_history_pass.slang (averages over time)"]
-    S --> SD["LightDenoiser (NRD's SIGMA)"]
+    S --> SD["FrameDenoisers (NRD's SIGMA)"]
     SD --> K["CompositePass: composite_pass.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
-    RG --> D["LightDenoiser (NRD's RELAX, averages over time and neighbours)"]
+    RG --> D["FrameDenoisers (NRD's RELAX, averages over time and neighbours)"]
     VS --> D
     D --> K
     MH --> K
     CC --> K
-    K --> AA["TemporalAntiAliasing: taa_pass.slang"]
+    K --> AA["TemporalAntiAliasingPass: taa_pass.slang"]
     AA --> PP["PostProcessPass (bloom, tonemap and grading, FXAA, sharpening, vignette)"]
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
-    FW --> H["vkCmdCopyImage + DepthWriter (reverse-Z depth) + SelectionOutlineWriter"]
+    FW --> H["vkCmdCopyImage + DepthCopyPass (reverse-Z depth) + SelectionOutlinePass"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, volumetrics, and clouds. Only `restir_gi_spatial_pass.slang` has to wait for `gi_diffuse_pass.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, volumetrics, and clouds. Only `restir_gi_spatial_pass.slang` has to wait for `gi_diffuse_pass.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one.
 
 ### G-Buffer
 
@@ -82,7 +82,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
 | `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
 | `ANTI_ALIASED` × 2 | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
-| `DEPTH` × 2 | `R32_SFLOAT` | reverse-Z depth for `DepthWriter`; the two take turns, so the frame warp also has the previous one |
+| `DEPTH` × 2 | `R32_SFLOAT` | reverse-Z depth for `DepthCopyPass`; the two take turns, so the frame warp also has the previous one |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
 | scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
 | reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`di_reservoir.slang`); last frame's and this one's |
@@ -90,18 +90,18 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### Materials
 
-Vanilla's vertices don't say which block they belong to, and its textures hold nothing but colors. Three things fill the gap while a mesh worker compiles a section; `SectionRecorder` drives them by watching how far vanilla's vertex builders have come. It also runs `OverlayMesher`, which moves vertices instead of marking them.
+Vanilla's vertices don't say which block they belong to, and its textures hold nothing but colors. Three things fill the gap while a mesh worker compiles a section; `SectionMaterialRecorder` drives them by watching how far vanilla's vertex builders have come. It also runs `OverlayMesher`, which moves vertices instead of marking them.
 
 | What | Where it goes | Written by → read by |
 | --- | --- | --- |
-| the `Material` of each quad | a buffer of 16 bits per quad next to the section's BLAS (`MaterialBuffer`) | `SectionMaterials` → `loadMaterial` in `terrain.slang` |
+| the `SurfaceMaterial` of each quad | a buffer of 16 bits per quad next to the section's BLAS (`SectionMaterialBuffer`) | `SectionMaterials` → `loadMaterial` in `terrain.slang` |
 | how foliage takes light and waves | bits of the light word that vanilla leaves at 0 | `FoliageMesher` → `LightWord` |
 | water, kinds of glass, ice, and which neighbours are the same glass | the same bits of translucent quads | `TranslucentMaterials` → `LightWord` |
 
 - **Overlays**: Vanilla draws the tinted grass on the sides of a grass block (cutout layer) as a second quad in the same place as the dirt (solid layer), and the later one wins. Both are equally far along a ray, so which one it met used to be up to the BVH. `OverlayMesher` compares the cutout quads of each block with those that the block added before, in both layers, and lifts any that has the same four corners and faces the same way by half a millimetre. The two sides of a plant share their corners too, but face away from each other and stay. Blocks that move and items are lifted by `DynamicScene` in the same way.
-- `Material` is a dense enum that exists twice, in `surface_material.slang` and `Material.java`. The Gradle task `checkMaterials` fails the build if they differ. Its groups (`isBlock()`, entities, items) are ranges, so the order matters.
-- `MaterialClassifier` reads `materials/{block,entity,item}.properties`, which list the names in the game for each `Material`. Everything else is `Unknown` and looks matte.
-- `ipbr.slang` turns a `Material` and the color of a texel into smoothness, reflectance, emission, and relief. The functions for each group of materials are in `ipbr_ground`, `ipbr_plants`, `ipbr_metals`, `ipbr_crafted`, and `ipbr_entities`, which implement the same module. Their numbers are Complementary's.
+- `SurfaceMaterial` is a dense enum that exists twice, in `surface_material.slang` and `SurfaceMaterial.java`. The Gradle task `checkMaterials` fails the build if they differ. Its groups (`isBlock()`, entities, items) are ranges, so the order matters.
+- `MaterialClassifier` reads `materials/{block,entity,item}.properties`, which list the names in the game for each `SurfaceMaterial`. Everything else is `Unknown` and looks matte.
+- `ipbr.slang` turns a `SurfaceMaterial` and the color of a texel into smoothness, reflectance, emission, and relief. The functions for each group of materials are in `ipbr_ground`, `ipbr_plants`, `ipbr_metals`, `ipbr_crafted`, and `ipbr_entities`, which implement the same module. Their numbers are Complementary's.
 - `ShadedHit` in `hit_material.slang` is what any ray makes of a hit, with entity effects and foliage, for the G-buffer, indirect light, and reflections in water alike.
 
 ### History
@@ -171,17 +171,17 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 ### Denoising
 
-`LightDenoiser` gives `DIFFUSE` and `SPECULAR` to RELAX from NVIDIA's NRD after all passes that light the scene, and `composite_pass.slang` reads its images instead. RELAX is the one of NRD's denoisers that is made for light from ReSTIR. It averages over time, then over neighbours with a similar depth, normal, and roughness. Each of the two kinds of light can be switched off, and takes neither time nor memory then (`RELAX_DIFFUSE`, `RELAX_SPECULAR`, or `RELAX_DIFFUSE_SPECULAR`).
+`FrameDenoisers` gives `DIFFUSE` and `SPECULAR` to RELAX from NVIDIA's NRD after all passes that light the scene, and `composite_pass.slang` reads its images instead. RELAX is the one of NRD's denoisers that is made for light from ReSTIR. It averages over time, then over neighbours with a similar depth, normal, and roughness. Each of the two kinds of light can be switched off, and takes neither time nor memory then (`RELAX_DIFFUSE`, `RELAX_SPECULAR`, or `RELAX_DIFFUSE_SPECULAR`).
 
 - **Inputs**: `VIEW_Z`, `NORMAL_ROUGHNESS`, and `MOTION_VECTORS` as they are in the G-buffer. NRD wants a camera that only turns and moves, and a plain projection. `CameraView` therefore splits its matrix into `worldToView` and `viewToNrdClip`, whose second row is negated because row 0 is at the bottom.
 - **Light**: `denoisableLight` in `color.slang` keeps NaN and extreme values out, which would spread. `withEmissiveLight` in `gi_bounce.slang` adds the light of emitters to the indirect light and mixes their distances by brightness, at most half from the emitter. The distance tells RELAX how sharp the light may be.
-- **No blur before the average** for diffuse light (`RelaxSettings`). RELAX's default of 30 pixels blurred the shadows of lamps away, and ReSTIR's light is clean enough without it.
+- **No blur before the average** for diffuse light (`NrdRelaxSettings`). RELAX's default of 30 pixels blurred the shadows of lamps away, and ReSTIR's light is clean enough without it.
 - **History** is half a second, and 0.1 s for the fast one that limits it when light changes. NRD counts frames, so both follow the frame rate. It starts over wherever ReSTIR's does: on a resize, a new world, a teleport, and when the clock jumps.
 - **Binding**: one push descriptor set per dispatch, as `nix/nrd.nix` merges NRD's register spaces into one. That takes up to 28 of the 32 descriptors that Vulkan 1.4 guarantees.
 
 ### Soft Sun Shadows
 
-`sun_shadow_pass.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. `LightDenoiser` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
+`sun_shadow_pass.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. `FrameDenoisers` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
 
 - **The nearest blocker counts**: the penumbra grows with the distance to it, so these rays look for the closest hit, unlike all other shadow rays.
 - **Tints** of water and glass go through SIGMA as a color (`SIGMA_SHADOW_TRANSLUCENCY`). It stores them with 8 bits per channel, so caustics are scaled down by `MAX_SHARE` and back up (`sun_visibility.slang`).
@@ -229,7 +229,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 ### Temporal Anti-Aliasing
 
-`TemporalAntiAliasing` (`taa_pass.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
+`TemporalAntiAliasingPass` (`taa_pass.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
 
 - **This frame's color** is that of 3×3 pixels, weighed by how near their rays passed the middle of the pixel. The history is read with a Catmull-Rom filter, which doesn't blur it more with every frame.
 - **Motion** is that of the nearest surface within 3×3 pixels, so that edges move along with what they belong to.
@@ -274,7 +274,7 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 
 1. **First submit**: everything up to the finished picture. `EarlySubmit` ends vanilla's open command buffers, submits them with a timeline semaphore of its own, and waits for it (5 s at most). Vanilla's rings of command pools, transient memory, and deferred destruction don't move on, because this is still the same frame to them. The semaphore for acquiring the swapchain image isn't involved, as vanilla only waits for it when it presents.
 2. **Late latch**: `LateLatch` adds what `MouseHandler` has accumulated to the mouse events that still wait in SDL's queue, and applies vanilla's sensitivity and its limits of pitch and yaw. It only *peeks* at the events. Vanilla applies the same movement to the player before the next frame, so nothing is turned twice or lost.
-3. **Second submit**, part of vanilla's normal one: `frame_warp_pass.slang`, the copy to vanilla's main target, `DepthWriter`, and `SelectionOutlineWriter`, all for the turned view. The traced picture is only copied as it is if there is no margin, lead, or movement.
+3. **Second submit**, part of vanilla's normal one: `frame_warp_pass.slang`, the copy to vanilla's main target, `DepthCopyPass`, and `SelectionOutlinePass`, all for the turned view. The traced picture is only copied as it is if there is no margin, lead, or movement.
 
 - **Margin**: `FrameWarp.tracedPixels` adds the same whole number of pixels on both sides, and `CameraView.widened` shortens the focal length by as much. A pixel covers the same angle as without, so mip levels and everything else measured in pixels stay the same, and a picture that isn't turned is cut out pixel by pixel. The vignette is drawn around the part that shows.
 - **The margin only depends on settings.** With a screen open, in third person, or with the cinematic camera, there is a single submit and no lead, but the images stay as large as they are and the same shader cuts out the middle. New images every time that someone opens their inventory would cost far more. They are only made anew for another window size, margin, or debug view, and with `F8`.
@@ -295,10 +295,23 @@ src/
 │   ├── SunflowerClient.java              # Lifecycle hooks, F7/F8/F10 keys, BEFORE_RENDER_PASS hook
 │   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
 │   ├── mixin/                            # Hooks into vanilla, in folders like its packages
-│   ├── vk/                               # Thin Vulkan 1.4 + VMA wrappers on vanilla's device
+│   ├── vulkan/                           # Vulkan 1.4 on vanilla's device
+│   │   ├── memory/                       # Buffers and images from VMA
+│   │   ├── pipeline/                     # Compute and graphics pipelines, descriptors, SPIR-V
+│   │   └── acceleration/                 # Acceleration structures and how they are built
 │   ├── nrd/                              # NVIDIA NRD through Java's foreign function API
-│   ├── scene/                            # Terrain BLASes, dynamic scene capture, TLAS, light grid, and off-screen scheduler
-│   └── render/                           # Frame orchestration, G-buffer, passes, and uniforms
+│   ├── scene/                            # What rays meet: the TLAS
+│   │   ├── section/                      # Terrain: BLASes, quads, materials, off-screen scheduler
+│   │   ├── dynamic/                      # Entities and all else that vanilla submits each frame
+│   │   ├── foliage/                      # Kinds of foliage, and how it waves
+│   │   ├── light/                        # Emissive blocks and entities, light grid
+│   │   └── material/                     # Materials and textures
+│   └── render/                           # Renderer and its passes
+│       ├── frame/                        # Images, uniforms, and camera of a frame
+│       ├── environment/                  # Sky, air, weather, and noise
+│       ├── lighting/                     # Radiance cache and denoisers
+│       ├── post/                         # From linear light to vanilla's targets
+│       └── warp/                         # Frame warp
 ├── client/shaders/                       # Slang passes and modules, in folders by topic
 └── gametest/java/.../gametest/               # SunflowerGameTest, a class per group of scenes & Benchmark
 ```
@@ -317,7 +330,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - **Scene capture & meshing**:
   - `RenderSectionMixin` / `SectionRenderDispatcherMixin` — notify `SectionBlasManager` when section meshes are uploaded, replaced, or released, and `LightGrid` when a section may have changed.
   - `LevelExtractorMixin` — invokes `SectionCompileScheduler` after vanilla schedules visible sections so off-screen sections compile too, tags each entity render state with its entity id (`EntityRenderStateMixin` / `DynamicEntityTag`), and extracts shadow-only entities that vanilla culls.
-  - `SectionCompilerMixin` — disables vanilla AO while ray tracing is enabled and takes a `SectionRecorder` along through each section, see [Materials](#materials). It only watches calls, because Fabric's renderer API redirects them.
+  - `SectionCompilerMixin` — disables vanilla AO while ray tracing is enabled and takes a `SectionMaterialRecorder` along through each section, see [Materials](#materials). It only watches calls, because Fabric's renderer API redirects them.
   - `CardinalLightingMixin` — sets cardinal lighting to `1.0`.
   - `SectionMaterialsHolderMixin` / `CompiledSectionMeshMixin` — let a section's materials travel with its vertices.
   - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
@@ -341,13 +354,13 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
 
-### `vk/` — Vulkan 1.4 Layer
+### `vulkan/` — Vulkan 1.4 Layer
 
-- `VkContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), creates descriptor set and pipeline layouts, executes transient command buffers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
+- `SunflowerVulkanContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), creates descriptor set and pipeline layouts, executes transient command buffers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
 - `RayTracingFeatures` — the device extensions and features the game can't start without, and the optional memory budget.
 - `Barriers` — the memory barriers within a frame, each named after the work it keeps apart.
 - `EarlySubmit` — submits the frame so far and waits for it with a timeline semaphore of its own.
-- `VkBufferAlloc`, `VkImageAlloc`, `AccelerationStructure`, `ScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
+- `SunflowerBuffer`, `SunflowerImage`, `AccelerationStructure`, `AccelerationScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
 - `BlasBatch` — collects BLAS builds and refits with their scratch memory to record them in one call, for terrain, foliage, and dynamic geometry.
 - `Std140Writer` — writes uniform buffers one member after the other, aligned as Slang has them.
 - `ComputePipeline` — a compute shader with two descriptor sets. Set 0 is shared between pipelines, set 1 is each one's own.
@@ -355,11 +368,8 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `PassDescriptors` — the images and buffers that only one pipeline uses, pushed into the command buffer at each dispatch or draw.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
-- `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthWriter` and `SelectionOutlineWriter`.
-- `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
+- `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass` and `SelectionOutlinePass`.
 - `GpuProfiler` — timestamps between passes with `-Psunflower.profile`, otherwise does nothing.
-- `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
-- `DepthWriter` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 
 ### `nrd/` — NVIDIA Real-time Denoisers
 
@@ -368,7 +378,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `NrdLibrary` — loads `libNRD.so` from `-Dsunflower.nrdLib` or `SUNFLOWER_NRD_LIB` and calls its C functions. Checks version, encodings, and register spaces against those of `nix/nrd.nix`. Without the library, the renderer logs an error and shows the noisy light.
 - `NrdInstance` — one denoiser: which pipelines and images it needs, and which dispatches a frame takes.
 - `NrdDenoiser` — creates those pipelines and images, and records the dispatches.
-- `NrdFrame`, `RelaxSettings`, `SigmaSettings` — write NRD's structs of those names (`CommonSettings` for the first) byte by byte. `NrdSettings` stands for the settings of any denoiser.
+- `NrdFrame`, `NrdRelaxSettings`, `NrdSigmaSettings` — write NRD's `CommonSettings`, `RelaxSettings`, and `SigmaSettings` byte by byte. `NrdSettings` stands for the settings of any denoiser.
 - `NrdMethod`, `NrdResource` — NRD's numbers for the denoisers and images in use.
 
 ### `scene/` — Geometry & Acceleration Structures
@@ -376,13 +386,14 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`, whose upper bytes hold what `vertex_light_word.slang` describes).
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
 - `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
-- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `Material` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
-- `SectionRecorder`, `SectionMaterials`, `OverlayMesher`, `FoliageMesher`, `TranslucentMaterials`, `MaterialBuffer`, `MaterialClassifier`, `Material` — see [Materials](#materials).
+- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `SurfaceMaterial` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
+- `SectionMaterialRecorder`, `SectionMaterials`, `OverlayMesher`, `FoliageMesher`, `TranslucentMaterials`, `SectionMaterialBuffer`, `MaterialClassifier`, `SurfaceMaterial` — see [Materials](#materials).
 - `FoliageClassifier`, `FoliageType` — which blocks are foliage, how they take light, and how they wave.
-- `WavingFoliage`, `Wind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update_pass.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.
+- `WavingFoliage`, `FoliageWind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update_pass.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.
 - `EntityLights` — the lights of burning and glowing entities, items on the ground and in hands, and explosions.
 - `BlockEmitters` — color, range, position, and size of the light of each block state, and the color of its glow in the air.
 - `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `light_grid.slang`.
+- `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
 - `DynamicScene` — owns the capture. Groups vertices into objects keyed by entity id or block position and works out their previous positions: copied from last frame where the vertex count is unchanged, otherwise moved rigidly with the object.
 - `DynamicCaptureCollector` — a `SubmitNodeCollector` that turns submissions into triangles right away and forwards text, outlines, cracks, and gizmos to vanilla's collector. Overrides Fabric's mesh variants too, which all block models take. Layers that vanilla draws over each other in one plane are lifted 0.5 mm apart.
 - `DynamicMaterials` / `DynamicMaterial` — translate a `RenderType` or particle layer into texture slot, layer, and `FLAG_*` bits (`GeometryFlags`).
@@ -394,20 +405,22 @@ Knows NRD and Vulkan, but nothing about the renderer.
 
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
-- `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `Smoothed` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
+- `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `SmoothedValue` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
 - `FrameUniforms` — the `Frame` uniform buffer (640 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders, and the view and projection apart for NRD.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
+- `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
 - `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
 - `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all twelve with the images they read, also from last frame, and write, in the order of their bindings.
-- `LightDenoiser` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
-- `TemporalAntiAliasing` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
+- `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
+- `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
-- `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
-- `SelectionOutlineWriter` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
+- `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is a finished picture with its depth and the view it was seen from.
+- `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
+- `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
 - `RendererStats` — the F3 lines.
 
@@ -466,7 +479,7 @@ Structs with members that aren't public need an explicit `__init()`: in other mo
    - Compute shaders leave the subgroup size to the driver. RADV already runs those with ray queries as Wave32: asking for it changed nothing on an RX 9060 XT, slowed down the composite pass, and Wave64 was slower for everything that traces.
 2. **Layouts**: Vanilla keeps its textures in `VK_IMAGE_LAYOUT_GENERAL`. Sunflower images are transitioned to `GENERAL` on creation and stay there.
 3. **Target orientation & depth**: Vanilla's main color target (`R8G8B8A8_UNORM`) is stored bottom-up (row 0 = bottom); main depth (`D32_SFLOAT`) is reverse-Z (`0.0` at far/sky, `1.0` at near).
-4. **Frames in flight**: `VkContext.FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT` (`2`). Per-frame uniforms, TLAS slots, dynamic geometry and BLASes, and descriptor set 0 are double-buffered.
+4. **Frames in flight**: `SunflowerVulkanContext.FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT` (`2`). Per-frame uniforms, TLAS slots, dynamic geometry and BLASes, and descriptor set 0 are double-buffered.
 5. **Panoramic mode**: `SunflowerRenderer.isActive()` yields to vanilla during panoramic screenshots so six views in one submission do not overwrite the same frame buffers.
 
 ## Planned Direction

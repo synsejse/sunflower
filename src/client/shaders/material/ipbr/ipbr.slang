@@ -39,7 +39,7 @@ bool isColor(float3 color, float red, float green, float blue)
 public struct IpbrMaterial
 {
     // What is known of the texel.
-    public Material id;
+    public SurfaceMaterial id;
     // Gamma-encoded. Materials also change it.
     public float3 color;
     public float alpha;
@@ -80,36 +80,36 @@ public struct IpbrMaterial
     // the first ones of theirs.
     [mutating] public void evaluate()
     {
-        if (isBefore(Material::Stone) || id == Material::PlainObject)
+        if (isBefore(SurfaceMaterial::Stone) || id == SurfaceMaterial::PlainObject)
             return;
 
-        if (isBefore(Material::Netherrack))
+        if (isBefore(SurfaceMaterial::Netherrack))
         {
-            if (isBefore(Material::OakPlanks))
+            if (isBefore(SurfaceMaterial::OakPlanks))
                 evaluateGround();
-            else if (isBefore(Material::Plant))
+            else if (isBefore(SurfaceMaterial::Plant))
                 evaluateWood();
-            else if (isBefore(Material::IronBars))
+            else if (isBefore(SurfaceMaterial::IronBars))
                 evaluatePlant();
             else
                 evaluateMetal();
         }
         else if (isBlock())
         {
-            if (isBefore(Material::Prismarine))
+            if (isBefore(SurfaceMaterial::Prismarine))
                 evaluateOtherworldly();
-            else if (isBefore(Material::Lava))
+            else if (isBefore(SurfaceMaterial::Lava))
                 evaluateCrafted();
             else
                 evaluateLight();
         }
-        else if (isBefore(Material::ArmorTrim))
+        else if (isBefore(SurfaceMaterial::ArmorTrim))
             evaluateEntity();
         else
             evaluateItem();
     }
 
-    bool isBefore(Material other)
+    bool isBefore(SurfaceMaterial other)
     {
         return uint(id) < uint(other);
     }
@@ -117,7 +117,7 @@ public struct IpbrMaterial
     // As opposed to block entities, entities, items and what nothing is known of.
     public bool isBlock()
     {
-        return id != Material::Unknown && isBefore(Material::PlainObject);
+        return id != SurfaceMaterial::Unknown && isBefore(SurfaceMaterial::PlainObject);
     }
 
     // The texture without tint or mip levels, so that its colors are exact.

@@ -2,10 +2,10 @@
 module waving;
 import geometry.vertex_light_word;
 
-// Mirrored in Wind, 32 bytes both as a uniform and as a push constant.
-public struct Wind
+// Mirrored in FoliageWind, 32 bytes both as a uniform and as a push constant.
+public struct FoliageWind
 {
-    // Where the camera is among the waves. They repeat after Wind.PERIOD_BLOCKS.
+    // Where the camera is among the waves. They repeat after FoliageWind.PERIOD_BLOCKS.
     public float3 camera;
     public float seconds;
     // From 0 to 1.
@@ -22,7 +22,7 @@ static const float WAVE_END = 48;
 static const float WAVE_SPEED = 170;
 static const float WAVE_SIZE = 0.1;
 
-// Wind.PERIOD_BLOCKS depends on the factors of x and z here and in windOffset.
+// FoliageWind.PERIOD_BLOCKS depends on the factors of x and z here and in windOffset.
 float3 windWave(float3 position, float time)
 {
     float size = sin(time * 0.0027 + position.x + position.y) * 0.04 + 0.04;
@@ -36,7 +36,7 @@ float3 windWave(float3 position, float time)
 }
 
 // How far a vertex is from where it rests. `restPosition` is relative to the camera.
-public float3 windOffset(Wind wind, float3 restPosition, LightWord word)
+public float3 windOffset(FoliageWind wind, float3 restPosition, LightWord word)
 {
     FoliageWave wave = word.wave;
     float strength = wave == FoliageWave::Leaves ? wind.leafStrength : wind.plantStrength;

@@ -30,7 +30,7 @@ IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFoot
     textures[NonUniformResourceIndex(record.textureIndex)].GetDimensions(0, width, height, levels);
 
     IpbrMaterial material = IpbrMaterial();
-    material.id = Material::Unknown;
+    material.id = SurfaceMaterial::Unknown;
     material.color = texel.rgb;
     material.alpha = texel.a;
     material.tint = surface.tint.rgb;
@@ -51,7 +51,7 @@ IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFoot
 
 float3 emittedRadiance(IpbrMaterial material, float blockGlow)
 {
-    if (material.id == Material::Unknown)
+    if (material.id == SurfaceMaterial::Unknown)
         return emittedLight(material.color, blockGlow);
     if (material.emission <= 0)
         return 0;
