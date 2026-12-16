@@ -6,7 +6,7 @@ Sunflower is a Java 25, Vulkan 1.4 + Slang ray-traced renderer built directly on
 
 ```mermaid
 flowchart TD
-    A["Mesh workers, with SectionRecorder (materials, foliage, kinds of glass)"] --> B["Vanilla uploads to UberGpuBuffer"]
+    A["Mesh workers, with SectionRecorder (materials, overlays, foliage, kinds of glass)"] --> B["Vanilla uploads to UberGpuBuffer"]
     B --> C["SectionBlasManager (builds queued BLASes)"]
     B --> L["LightGrid (emissive blocks, grid built in the background)"]
     X["LevelExtractorMixin (tags entities, adds unseen shadow casters)"] --> Y["DynamicCaptureCollector in submitFeatures"]
@@ -79,7 +79,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### Materials
 
-Vanilla's vertices don't say which block they belong to, and its textures hold nothing but colors. Three things fill the gap while a mesh worker compiles a section; `SectionRecorder` drives them by watching how far vanilla's vertex builders have come.
+Vanilla's vertices don't say which block they belong to, and its textures hold nothing but colors. Three things fill the gap while a mesh worker compiles a section; `SectionRecorder` drives them by watching how far vanilla's vertex builders have come. It also runs `OverlayMesher`, which moves vertices instead of marking them.
 
 | What | Where it goes | Written by → read by |
 | --- | --- | --- |
@@ -87,6 +87,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 | how foliage takes light and waves | bits of the light word that vanilla leaves at 0 | `FoliageMesher` → `LightWord` |
 | water, kinds of glass, ice, and which neighbours are the same glass | the same bits of translucent quads | `TranslucentMaterials` → `LightWord` |
 
+- **Overlays**: Vanilla draws the tinted grass on the sides of a grass block (cutout layer) as a second quad in the same place as the dirt (solid layer), and the later one wins. Both are equally far along a ray, so which one it met used to be up to the BVH. `OverlayMesher` compares the cutout quads of each block with those that the block added before, in both layers, and lifts any that has the same four corners and faces the same way by half a millimetre. The two sides of a plant share their corners too, but face away from each other and stay. Blocks that move and items are lifted by `DynamicScene` in the same way.
 - `Material` is a dense enum that exists twice, in `material.slang` and `Material.java`. The Gradle task `checkMaterials` fails the build if they differ. Its groups (`isBlock()`, entities, items) are ranges, so the order matters.
 - `MaterialClassifier` reads `materials/{block,entity,item}.properties`, which list the names in the game for each `Material`. Everything else is `Unknown` and looks matte.
 - `ipbr.slang` turns a `Material` and the color of a texel into smoothness, reflectance, emission, and relief. The functions for each group of materials are in `ipbr_ground`, `ipbr_plants`, `ipbr_metals`, `ipbr_crafted`, and `ipbr_entities`, which implement the same module. Their numbers are Complementary's.
@@ -304,7 +305,7 @@ src/
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
 - `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
 - `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `Material` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
-- `SectionRecorder`, `SectionMaterials`, `FoliageMesher`, `TranslucentMaterials`, `MaterialBuffer`, `MaterialClassifier`, `Material` — see [Materials](#materials).
+- `SectionRecorder`, `SectionMaterials`, `OverlayMesher`, `FoliageMesher`, `TranslucentMaterials`, `MaterialBuffer`, `MaterialClassifier`, `Material` — see [Materials](#materials).
 - `FoliageClassifier`, `FoliageType` — which blocks are foliage, how they take light, and how they wave.
 - `WavingFoliage`, `Wind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.
 - `EntityLights` — the lights of burning and glowing entities, items on the ground and in hands, and explosions.

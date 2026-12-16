@@ -19,6 +19,7 @@ public final class SectionRecorder {
     private final RenderSectionRegion region;
     private final SectionPos section;
     private final MaterialClassifier classifier;
+    private final OverlayMesher overlays = new OverlayMesher();
     private final FoliageMesher foliage;
     private final SectionMaterials materials = new SectionMaterials();
     /** Of the block whose quads come next. */
@@ -52,10 +53,12 @@ public final class SectionRecorder {
     }
 
     public void beginModel(BlockState state, Map<ChunkSectionLayer, BufferBuilder> layers) {
+        this.overlays.beginBlock(layers);
         this.foliage.beginBlock(state, layers);
     }
 
     public void endModel(BlockPos pos, Map<ChunkSectionLayer, BufferBuilder> layers) {
+        this.overlays.endBlock(layers);
         this.foliage.endBlock(pos, layers);
     }
 
@@ -66,6 +69,8 @@ public final class SectionRecorder {
     /** Puts what it found into the results and their vertices, which vanilla has not uploaded yet. */
     public void finish(SectionCompiler.Results results) {
         ((SectionMaterials.Holder) (Object) results).sunflower$setMaterials(this.materials);
+        // Before the foliage, which changes the order of the quads.
+        this.overlays.finish(results.renderedLayers);
         this.foliage.finish(results.renderedLayers, this.materials);
 
         MeshData translucent = results.renderedLayers.get(ChunkSectionLayer.TRANSLUCENT);

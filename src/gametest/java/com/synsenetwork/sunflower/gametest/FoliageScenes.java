@@ -30,6 +30,24 @@ final class FoliageScenes extends SceneGroup {
         this.toggleHud();
     }
 
+    /** Steps of grass blocks. The green edge has to lie on top of the dirt on all of their sides, near and far. */
+    void grassSides() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        for (int step = 0; step < 8; step++) {
+            this.run("fill %d %d 92 %d %d 108 grass_block".formatted(1000 + step, step - 60, 1000 + step, step - 60));
+        }
+
+        this.goTo(MORNING, "992 -57 94 -70 5", 40);
+        this.screenshot("foliage_grass_sides");
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+        this.screenshot("foliage_grass_sides_albedo");
+        this.goTo(MORNING, "930 -50 100 -90 4", 20);
+        this.screenshot("foliage_grass_sides_far_albedo");
+        this.configure(config -> config.debugView = DebugView.NONE);
+        this.toggleHud();
+    }
+
     /**
      * One of each kind of foliage in a meadow with the sun behind it, then in front of it, above and as the moon, and
      * how it moves in the wind. Only the plants in the hut have to stay still.
