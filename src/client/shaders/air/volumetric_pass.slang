@@ -1,9 +1,9 @@
-// Marches through the air in front of each surface, at half resolution, and adds up the light that it scatters towards
-// the camera or gives off: rays of sun and moon, the Nether's storm, the End's beams, and the glow around emissive
-// blocks. volumetric_history_pass.slang averages the result over time.
+// Adds up the light that the air in front of each surface scatters towards the camera or gives off, at half resolution:
+// rays of sun and moon, the Nether's storm, the End's beams, and the glow around emissive blocks. What reaches the air
+// is in air_grid.slang already, so this traces nothing.
 //
-// The shapes and colors are those of Complementary Shaders, but rays find what is in the light where that looks into a
-// shadow map or a grid of flooded light.
+// The shapes and colors are those of Complementary Shaders.
+import air.air_grid;
 import air.air_layer;
 import air.dimension_volumes;
 import common.color;
@@ -12,50 +12,31 @@ import common.math;
 import common.noise;
 import common.noise_texture;
 import geometry.ray_traversal;
-import geometry.terrain;
-import lighting.emissive.light_grid;
 import sky.atmosphere;
-import translucency.water_glass;
 
 [[vk::binding(0, 1)]] Texture2D<float> viewZImage;
 [[vk::binding(1, 1)]] Texture2D<float4> translucentAddImage;
 [[vk::binding(2, 1)]] Texture2D<float4> translucentMulImage;
-[[vk::binding(3, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> volumetricsOutput;
-[[vk::binding(4, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> lightFogOutput;
+[[vk::binding(3, 1)]] Sampler3D<float4> airSunlight;
+[[vk::binding(4, 1)]] Sampler3D<float4> airGlow;
+[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> volumetricsOutput;
+[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> lightFogOutput;
 
-static const uint RANDOM_STREAM = 3;
-
-// How far Complementary Shaders' shadow map reaches. Beyond it, samples are few and go without a ray here too.
-static const float SHADOWED_RANGE = 188;
 static const float WATER_RANGE = 128;
 static const float END_RANGE = 1536;
-static const uint OVERWORLD_STEPS = 10;
 static const uint END_STEPS = 45;
 static const uint END_FAR_STEPS = 15;
-static const float FAR_EXPONENT = 2.5;
-// What daylight is worth in shafts through glass and water, per unit of their color.
-static const float TINT_GAIN = 4;
-
+static const float END_EXPONENT = 1.3;
+static const float END_FAR_EXPONENT = 2.5;
+static const float END_CURVE = 0.55;
 static const float GLOW_RANGE = 128;
-static const uint GLOW_MAX_CELLS = 32;
-// Shadow rays in each cell, and how many emitters compete for each of them.
-static const uint GLOW_RAYS = 2;
-static const uint GLOW_CANDIDATES = 2;
-static const uint GLOW_POINTS = 4;
-// The light that floods Complementary Shaders' grid spreads to the six neighbours of a block and loses a little each
-// time. In open air that ends up as exp(-GLOW_DECAY * r) * GLOW_SPREAD / r.
-static const float GLOW_DECAY = 0.648;
-static const float GLOW_SPREAD = 0.396;
-// Where nothing of it is left to see.
-static const float GLOW_RADIUS = 16;
-// The fraction of the golden ratio, whose multiples stay apart from each other.
-static const float GOLDEN = 0.61803399;
-// Too little to be worth a shadow ray.
-static const float MIN_GLOW = 1e-5;
+// Smoke is so wide that this many slices can share a sample of it.
+static const uint SMOKE_SLICES = 4;
 
 // A pixel's camera ray and what it meets.
 struct View
 {
+    float2 uv;
     float3 direction;
     // MAX_DISTANCE in the sky.
     float distance;
@@ -63,34 +44,23 @@ struct View
     float translucentDistance;
     float3 transmission;
 
-    bool isTinted()
+    // What the translucent surface leaves of the light between two distances.
+    float3 tintBetween(float start, float end)
     {
-        return translucentDistance < distance;
+        return lerp(1, transmission, saturate((end - translucentDistance) / (end - start)));
     }
 };
 
-// Spreads the samples of a ray: where each one lies, and which share of all the air's light it stands for.
-struct March
+// How much light the air scatters along a ray.
+struct Scattering
 {
-    // The distance that weights are relative to.
+    // All air up to this distance counts as 1.
     float range;
-    float nearRange;
-    float exponent;
     float curve;
-    uint nearSteps;
-    uint farSteps;
 
-    float distanceOf(uint index, float jitter)
+    float upTo(float distance)
     {
-        if (index <= nearSteps)
-            return pow((index + jitter) / nearSteps, exponent) * nearRange;
-        return lerp(nearRange, range, pow((index - nearSteps + jitter) / farSteps, FAR_EXPONENT));
-    }
-
-    // Of all the air up to a distance. The differences between samples don't depend on how they are spread.
-    float weightUpTo(float distance)
-    {
-        return smoothstep(0, 1, pow(distance / range, curve));
+        return smoothstep(0, 1, pow(min(distance / range, 1), curve));
     }
 };
 
@@ -103,133 +73,67 @@ float smoke(float3 position)
     return smoothstep(0, 1, smoothstep(0, 1, smoothstep(0, 1, smoke)));
 }
 
-// Beams that the waves above bundle, in the color that water gives to light.
-float3 waterTint(float3 position, float3 waterColor)
+float3 airSunlightAt(View view, float distance)
 {
-    float2 coordinate = position.xz + frame.cameraWorldPosition.xz;
-    float2 wind = float2(frame.driftSeconds * 0.01, 0);
-    float waves = sampleNoise(coordinate * 0.012 - wind).g + sampleNoise(coordinate * 0.05 + wind).g;
-    float sharpness = max(2.5 - 0.025 * length(position.xz), 0.8333) * 1.3;
-    waves = pow(waves * 0.5, sharpness) * sharpness * 1.3;
-    return normalize(waterColor * (2 - waterColor) + 1e-4) * float3(0.24, 0.22, 0.26) * waves
-        * (1 + frame.sunVisibility - frame.rainFactor);
+    float3 place = gridUv(view.uv, sliceAt(distance));
+    return filledShare(airSunlight.SampleLevel(place, 0).rgb, airGlow.SampleLevel(place, 0).a);
 }
 
-// Stops at what is opaque and remembers the nearest glass or water.
-struct ShaftFilter : IHitFilter
+// Sun and moon along a camera ray.
+float3 scatteredSunlight(View view, Scattering air)
 {
-    SceneHit translucent = SceneHit.none();
-
-    [mutating]
-    bool stopsAt(SceneHit hit)
-    {
-        if (hit.hasFlag(FLAG_WATER_MASK))
-            return false;
-        if (!hit.isTranslucent())
-            return hit.isSolid();
-
-        float alpha = sampleSurface(hit, hit.surface(frame.lightDirection), 0).a;
-        if (alpha >= TRANSLUCENT_ALPHA && hit.distance < translucent.distance)
-            translucent = hit;
-        return false;
-    }
-};
-
-// Light of the sun, the moon or the End at a point of a camera ray, 1 where nothing is in its way. Glass and water tint
-// it, whose colors count less by `tintShare`.
-float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, View view, float distance, float3 tintShare)
-{
-    float3 origin = frame.eye + view.direction * distance;
-    RayDesc ray = { origin, 0, frame.lightDirection, MAX_DISTANCE };
-    ShaftFilter filter = {};
-    SceneHit blocker = traverse(query, ray,
-        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
-        MASK_OPAQUE | MASK_TRANSLUCENT | MASK_SHADOW_ONLY, filter);
-    if (blocker.exists())
-        return 0;
-
-    SceneHit translucent = filter.translucent;
-    if (translucent.exists())
-    {
-        Surface surface = translucent.surface(frame.lightDirection);
-        float3 tint = isWater(surface.translucentBlock)
-            ? waterTint(surface.position, surface.tint.rgb)
-            : normalize(sampleSurface(translucent, surface, 0).rgb + 1e-4) * 0.5;
-        return pow2(tint * TINT_GAIN) * tintShare;
-    }
-
-    // All light under water has come through its surface, so this is where the map ends.
-    bool underwater = frame.cameraMedium == Medium::Water;
-    if (underwater && !view.isTinted())
-        return 0;
-    if (frame.dimension != Dimension::Overworld || !view.isTinted() || distance <= view.translucentDistance)
-        return 1;
-
-    // Shafts behind a water surface take on more of its color.
-    float3 tint = underwater
-        ? pow(view.transmission * 2.8, frame.sunVisibility * 3 * saturate(origin.y * 0.03))
-        : 0.1 + 0.9 * pow4(view.transmission * 1.7);
-    return lerp(1, tint, saturate(61.9 - frame.cameraWorldPosition.y));
-}
-
-// Adds up the light along a camera ray. `tintShare` as in sunlightAt.
-float3 marchLight(inout RayQuery<RAY_FLAG_NONE> query, March march, View view, float end, float3 tintShare,
-                  float jitter)
-{
-    bool isEnd = frame.dimension == Dimension::End;
-    float smokePower = frame.has(Feature::LightshaftSmoke) ? pow2(1 - end / march.range) : 0;
-    uint lastStep = march.nearSteps + (end > march.nearRange ? march.farSteps : 0);
+    float end = min(view.distance, air.range);
+    float smokePower = frame.has(Feature::LightshaftSmoke) ? pow2(1 - end / air.range) : 0;
+    // What comes from above a water surface takes on more of its color.
+    float behindWater = frame.cameraMedium == Medium::Water ? saturate(61.9 - frame.cameraWorldPosition.y) : 0;
+    float gridEnd = min(end, GRID_RANGE);
     float3 light = 0;
-    float lastWeight = 0;
-    for (uint i = 0; i <= lastStep; i++)
+    float start = 0;
+    float startShare = 0;
+    float smokeShare = 1;
+    for (uint slice = 0; slice < SLICES && start < gridEnd; slice++)
     {
-        bool isNear = i <= march.nearSteps;
-        float distance = march.distanceOf(i, jitter);
-        if (distance >= end)
+        float sliceEnd = min(sliceStart(slice + 1), gridEnd);
+        float middle = 0.5 * (start + sliceEnd);
+        if (smokePower > 0 && slice % SMOKE_SLICES == 0)
+            smokeShare = pow(smoke(worldPosition(view.direction, sliceStart(slice + 0.5 * SMOKE_SLICES))), smokePower);
+
+        float endShare = air.upTo(sliceEnd);
+        float3 sunlight = airSunlightAt(view, middle) * ((endShare - startShare) * smokeShare);
+        if (behindWater > 0 && middle > view.translucentDistance)
         {
-            if (isNear || isEnd)
-                break;
-            distance = end;
+            float height = frame.eye.y + view.direction.y * middle;
+            float3 tint = pow(view.transmission * 2.8, frame.sunVisibility * 3 * saturate(height * 0.03));
+            sunlight *= lerp(1, tint, behindWater);
         }
-
-        float3 density = isNear ? sunlightAt(query, view, distance, tintShare) : isEnd ? 1 : frame.cameraSkyLight;
-        float weight = march.weightUpTo(distance);
-        density *= weight - lastWeight;
-        lastWeight = weight;
-        if (all(density <= 0))
-            continue;
-
-        if (smokePower > 0)
-            density *= pow(smoke(worldPosition(view.direction, distance)), smokePower);
-        if (distance > view.translucentDistance)
-            density *= view.transmission;
-        if (isEnd)
-            density *= endBeams(view.direction, distance);
-        light += density;
+        light += sunlight * view.tintBetween(start, sliceEnd);
+        start = sliceEnd;
+        startShare = endShare;
     }
-    return light;
+    if (end <= GRID_RANGE)
+        return light;
+
+    // Nothing is known about what shades the rest.
+    float rest = frame.cameraSkyLight * (air.upTo(end) - startShare);
+    if (smokePower > 0)
+        rest *= pow(smoke(worldPosition(view.direction, 0.5 * (GRID_RANGE + end))), smokePower);
+    return light + rest * view.tintBetween(GRID_RANGE, end);
 }
 
 // Light of the sun or the moon that the Overworld's air scatters on its way past the camera.
-float3 lightshafts(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
+float3 lightshafts(View view)
 {
     bool underwater = frame.cameraMedium == Medium::Water;
     bool isDay = frame.sunVisibility >= 0.5;
     float rain = pow2(frame.rainFactor);
     float lowSun = pow2(1 - frame.noonFactor);
     float far = frame.renderDistanceBlocks;
-    float3 color = skyPalette.lightshaft;
-    float3 tintShare = 1;
+    float3 color = shaftColor();
     float strength = 1 - blindnessOrDarkness();
 
     // How strongly the surroundings ask for shafts. They always do under water and in sandstorms.
     float sense = underwater ? 1 : lerp(frame.lightshaftSense, 1, frame.inDry * frame.rainFactor);
-    color *= 1 + 0.6 * frame.inDry * frame.rainFactor;
-    if (isDay)
-    {
-        tintShare = 1 / sqrt(color);
-    }
-    else
+    if (!isDay)
     {
         sense = 0;
         float night = 0.3 + 0.4 * rain + 0.5 * max(far - view.distance, 0) / far;
@@ -251,14 +155,10 @@ float3 lightshafts(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
     if (strength < 1e-4)
         return 0;
 
-    March march;
-    march.range = underwater ? WATER_RANGE : max(far * 0.98, WATER_RANGE);
-    march.nearRange = min(lerp(min(far * 0.98, SHADOWED_RANGE), 100, sense), march.range);
-    march.exponent = lerp(2, 1.5, sense);
-    march.curve = lerp(0.9, 0.5, max(sense, frame.rainFactor));
-    march.nearSteps = uint(OVERWORLD_STEPS * (1 + 0.5 * sense));
-    march.farSteps = 1;
-    float3 light = marchLight(query, march, view, min(view.distance, march.range), tintShare, jitter);
+    Scattering air;
+    air.range = underwater ? WATER_RANGE : max(far * 0.98, WATER_RANGE);
+    air.curve = lerp(0.9, 0.5, max(sense, frame.rainFactor));
+    float3 light = scatteredSunlight(view, air);
 
     color = pow(color, 0.5 + (0.5 + 0.25 * frame.sunVisibility) * (1 - frame.noonFactor) * (1 - frame.rainFactor)
         + 0.3 * frame.rainFactor);
@@ -270,144 +170,64 @@ float3 lightshafts(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
 }
 
 // The End's beams stand all the way to the horizon, so whatever is about to vanish there lets them through.
-float3 beamsOfTheEnd(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
+float3 beamsOfTheEnd(View view, float jitter)
 {
     float border = 1 - exp(-3 * pow(min(view.translucentDistance, END_RANGE) / frame.renderDistanceBlocks, 4));
     float end = lerp(min(view.distance, END_RANGE), END_RANGE, border);
-    view.translucentDistance = lerp(min(view.translucentDistance, END_RANGE), END_RANGE, border);
+    float translucentDistance = lerp(min(view.translucentDistance, END_RANGE), END_RANGE, border);
+    float nearRange = min(frame.renderDistanceBlocks * 0.98, GRID_RANGE);
+    Scattering air = { END_RANGE, END_CURVE };
 
-    March march;
-    march.range = END_RANGE;
-    march.nearRange = min(frame.renderDistanceBlocks * 0.98, SHADOWED_RANGE);
-    march.exponent = 1.3;
-    march.curve = 0.55;
-    march.nearSteps = END_STEPS;
-    march.farSteps = END_FAR_STEPS;
-    return marchLight(query, march, view, end, 1, jitter) * (1 - blindnessOrDarkness());
-}
-
-// Light of an emitter in the air between `start` and `end` of a camera ray unless something shades it, and a point
-// `along` the ray that is more likely the more of the light is there.
-float3 emitterGlow(Emitter emitter, float3 direction, float start, float end, float noise, inout Random random,
-                   out float along)
-{
-    float3 toEmitter = emitter.position - frame.eye;
-    float closest = dot(toEmitter, direction);
-    float offsetSquared = max(dot(toEmitter, toEmitter) - closest * closest, 0);
-    along = clamp(closest, start, end);
-    if (offsetSquared >= GLOW_RADIUS * GLOW_RADIUS)
-        return 0;
-
-    float reach = sqrt(GLOW_RADIUS * GLOW_RADIUS - offsetSquared);
-    start = max(start, closest - reach);
-    end = min(end, closest + reach);
-    if (start >= end)
-        return 0;
-
-    // Evenly spaced points in terms of asinh(x / width) take the 1 / r out of the integral, so that few of them do.
-    float width = sqrt(offsetSquared + GLOW_SPREAD * GLOW_SPREAD);
-    float first = asinh((start - closest) / width);
-    float stride = (asinh((end - closest) / width) - first) / GLOW_POINTS;
-    float sum = 0;
-    for (uint i = 0; i < GLOW_POINTS; i++)
+    float3 light = 0;
+    float lastShare = 0;
+    for (uint i = 0; i <= END_STEPS + END_FAR_STEPS; i++)
     {
-        float position = first + (i + noise) * stride;
-        float distance = closest + width * sinh(position);
-        float3 offset = direction * distance;
-        float nearness = max(1 - length(offset * float3(1, 2, 1)) / min(GLOW_RANGE, frame.renderDistanceBlocks), 0);
-        float value = exp(-GLOW_DECAY * width * cosh(position)) * nearness * pow2(min(distance / 32, 1));
-        sum += value;
-        if (random.next() * sum < value)
-            along = distance;
-    }
-    return emitter.haze() * (GLOW_SPREAD * stride * sum);
-}
+        bool isNear = i <= END_STEPS;
+        float distance = isNear
+            ? pow((i + jitter) / END_STEPS, END_EXPONENT) * nearRange
+            : lerp(nearRange, END_RANGE, pow((i - END_STEPS + jitter) / END_FAR_STEPS, END_FAR_EXPONENT));
+        if (distance >= end)
+            break;
 
-// The glow of all emitters along the part of a camera ray that lies in one cell of the light grid. `noise` should be
-// spread evenly over neighbouring pixels.
-//
-// `distanceSum` grows by the distance of what glows times its brightness.
-float3 cellGlow(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, float start, float end, float2 noise,
-                inout Random random, inout float distanceSum)
-{
-    float3 middle = frame.eye + direction * 0.5 * (start + end);
-    LightCell cell = LightCell(middle);
-    if (cell.isEmpty())
-        return 0;
-
-    float3 cellSum = 0;
-    for (uint ray = 0; ray < GLOW_RAYS; ray++)
-    {
-        Emitter chosen = {};
-        uint chosenKey = 0;
-        float chosenAlong = 0;
-        float3 glowSum = 0;
-        float weightSum = 0;
-        for (uint i = 0; i < GLOW_CANDIDATES; i++)
-        {
-            uint key;
-            float probability, along;
-            uint index = ray + i * GLOW_RAYS;
-            float entryNoise = (index + noise.x) / (GLOW_RAYS * GLOW_CANDIDATES);
-            Emitter emitter = cell.draw(entryNoise, random, key, probability);
-            float3 glow = emitterGlow(emitter, direction, start, end, frac(noise.y + index * GOLDEN), random, along)
-                / (probability * GLOW_RAYS * GLOW_CANDIDATES);
-            float weight = luminance(glow);
-            glowSum += glow;
-            weightSum += weight;
-            if (random.next() * weightSum >= weight)
-                continue;
-
-            chosen = emitter;
-            chosenKey = key;
-            chosenAlong = along;
-        }
-        if (weightSum < MIN_GLOW)
+        float share = air.upTo(distance);
+        float3 density = share - lastShare;
+        lastShare = share;
+        if (isNear)
+            density *= airSunlightAt(view, min(distance, GRID_RANGE));
+        if (all(density <= 0))
             continue;
 
-        // The ray speaks for all candidates, whose colors would be noisier if only one of them was left.
-        float3 origin = frame.eye + direction * chosenAlong;
-        if (isShaded(query, origin, chosenKey, chosen, chosen.samplePoint(random.next2())))
-            continue;
-
-        cellSum += glowSum;
-        distanceSum += weightSum * chosenAlong;
+        if (distance > translucentDistance)
+            density *= view.transmission;
+        light += density * endBeams(view.direction, distance);
     }
-    return cellSum * lightGridCoverage(middle);
+    return light * (1 - blindnessOrDarkness());
 }
 
-// The colored glow of the air around emissive blocks, on average along GLOW_RANGE. Goes from cell to cell of the light
-// grid, so that each light is only looked for where it reaches. The last component is how far away it is, or 0.
-float4 coloredLightFog(inout RayQuery<RAY_FLAG_NONE> query, View view, float2 noise, inout Random random)
+// The colored glow of the air around emissive blocks, on average along GLOW_RANGE.
+float3 coloredLightFog(View view)
 {
-    float range = min(view.distance, min(GLOW_RANGE, frame.renderDistanceBlocks));
-    // Never parallel to the sides of a cell.
-    float3 slope = select(abs(view.direction) < 1e-4, 1e-4, view.direction);
-    float3 fromCorner = frame.eye - frame.lightGridOrigin;
-
+    float range = min(GLOW_RANGE, frame.renderDistanceBlocks);
+    float end = min(view.distance, range);
     float3 glow = 0;
-    float weightSum = 0;
-    float distanceSum = 0;
     float start = 0;
-    for (uint i = 0; i < GLOW_MAX_CELLS && start < range; i++)
+    for (uint slice = 0; slice < SLICES && start < end; slice++)
     {
-        float3 cell = floor((fromCorner + slope * (start + 1e-2)) / CELL_BLOCKS);
-        float3 exits = ((cell + step(0, slope)) * CELL_BLOCKS - fromCorner) / slope;
-        float end = min(max(min3(exits.x, exits.y, exits.z), start + 1e-2), range);
-        float3 part = cellGlow(query, view.direction, start, end, frac(noise + i * GOLDEN), random,
-            distanceSum);
-        weightSum += luminance(part);
-        glow += part * (0.5 * (start + end) > view.translucentDistance ? view.transmission : 1);
-        start = end;
+        float sliceEnd = min(sliceStart(slice + 1), end);
+        float middle = 0.5 * (start + sliceEnd);
+        float nearness = max(1 - middle * length(view.direction * float3(1, 2, 1)) / range, 0);
+        float weight = (sliceEnd - start) * nearness * pow2(min(middle / 32, 1));
+        float4 light = airGlow.SampleLevel(gridUv(view.uv, sliceAt(middle)), 0);
+        glow += filledShare(light.rgb, light.a) * view.tintBetween(start, sliceEnd) * weight;
+        start = sliceEnd;
     }
     if (frame.dimension == Dimension::Nether)
         glow *= frame.netherColor * 5;
-    glow *= (1 - blindnessOrDarkness()) / min(GLOW_RANGE, frame.renderDistanceBlocks);
-    return float4(glow, weightSum > 0 ? min(distanceSum / weightSum, range) : 0);
+    return glow * (1 - blindnessOrDarkness()) / range;
 }
 
 // Lightshafts or beams, linear, or the storm.
-AirLayer volumetrics(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
+AirLayer volumetrics(View view, float jitter)
 {
     if (!frame.has(Feature::VolumetricLight) || frame.cameraMedium == Medium::Lava)
         return AirLayer();
@@ -417,9 +237,9 @@ AirLayer volumetrics(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitte
     case Dimension::Nether:
         return netherStorm(view.direction, view.distance, view.translucentDistance, view.transmission, jitter);
     case Dimension::End:
-        return AirLayer(beamsOfTheEnd(query, view, jitter) * frame.volumetricIntensity, 1);
+        return AirLayer(beamsOfTheEnd(view, jitter) * frame.volumetricIntensity, 1);
     default:
-        return AirLayer(lightshafts(query, view, jitter) * frame.volumetricIntensity, 1);
+        return AirLayer(lightshafts(view) * frame.volumetricIntensity, 1);
     }
 }
 
@@ -432,6 +252,7 @@ void main(uint2 texel : SV_DispatchThreadID)
         return;
 
     View view;
+    view.uv = pixelUv(pixel);
     view.direction = cameraRay(pixel);
     float viewZ = viewZImage[pixel];
     view.distance = viewZ == SKY_VIEW_Z ? MAX_DISTANCE : rayDistance(view.direction, viewZ);
@@ -439,12 +260,9 @@ void main(uint2 texel : SV_DispatchThreadID)
     view.translucentDistance = translucentDistance > 0 ? translucentDistance : view.distance;
     view.transmission = translucentMulImage[pixel].rgb;
 
-    float2 noise = spatiotemporalNoise(texel, frame.frameIndex);
-    Random random = Random(texel, frame.frameIndex, RANDOM_STREAM);
-    RayQuery<RAY_FLAG_NONE> query;
-    AirLayer air = volumetrics(query, view, noise.x);
+    AirLayer air = volumetrics(view, spatiotemporalNoise(texel, frame.frameIndex).x);
     volumetricsOutput[texel] = max(float4(air.light, air.transmittance.x), 0);
 
     bool hasLightFog = frame.has(Feature::ColoredLightFog) && frame.cameraMedium != Medium::Lava;
-    lightFogOutput[texel] = hasLightFog ? max(coloredLightFog(query, view, noise, random), 0) : 0;
+    lightFogOutput[texel] = float4(hasLightFog ? max(coloredLightFog(view), 0) : 0, 0);
 }

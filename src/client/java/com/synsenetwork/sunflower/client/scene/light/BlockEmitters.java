@@ -41,6 +41,8 @@ public final class BlockEmitters {
     private static final float LEVEL_OF_A_TORCH = 14;
     /** Lava covers whole lakes, which would outshine everything if each block counted as much as a glowstone. */
     private static final float LAVA_SCALE = 0.35f;
+    /** The most haze that a block at a torch's light level may have, linear: that of a lantern's red. */
+    private static final float MAX_HAZE_OF_A_TORCH = 70;
 
     private static final Vector3fc FLAME = new Vector3f(1.00f, 0.55f, 0.24f);
     private static final Vector3fc SOUL_FLAME = new Vector3f(0.16f, 0.72f, 0.85f);
@@ -137,10 +139,17 @@ public final class BlockEmitters {
 
         int level = state.getLightEmission();
         boolean lava = state.is(Blocks.LAVA);
-        float strength = RADIANCE_OF_A_TORCH * (level * level) / (LEVEL_OF_A_TORCH * LEVEL_OF_A_TORCH)
-                * (lava ? LAVA_SCALE : 1);
-        Vector3fc radiance = glow.color.mul(strength, new Vector3f());
-        Vector3fc haze = glow.haze.mul(glow.haze, new Vector3f());
+        float brightness = (level * level) / (LEVEL_OF_A_TORCH * LEVEL_OF_A_TORCH);
+        Vector3fc radiance = glow.color.mul(RADIANCE_OF_A_TORCH * brightness * (lava ? LAVA_SCALE : 1), new Vector3f());
+
+        // Lights are drawn by their radiance, so a mushroom with the haze of a lamp would be found rarely and then
+        // count for hundreds, which shows as bright specks.
+        Vector3f haze = glow.haze.mul(glow.haze, new Vector3f());
+        float maxHaze = MAX_HAZE_OF_A_TORCH * brightness;
+        float brightest = haze.get(haze.maxComponent());
+        if (!lava && brightest > maxHaze) {
+            haze.mul(maxHaze / brightest);
+        }
         float range = level * RANGE_PER_LEVEL;
 
         return switch (state.getBlock()) {

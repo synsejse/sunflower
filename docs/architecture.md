@@ -32,17 +32,18 @@ flowchart TD
     RS --> VS
     RS --> RU
     RU -. "next frame" .-> RS
-    G --> M["volumetric_pass.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
+    G --> AL["air_reach_pass.slang, air_light_pass.slang (sun and lamps in a grid of the air, 2 rays per visible cell)"]
+    PA["Previous frame's air"] -.-> AL
+    AL --> M["volumetric_pass.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
     G --> CC["camera_clouds_pass.slang (a march for every 4th pixel)"]
     CH["Previous frame's clouds"] -.-> CC
-    M --> MH["volumetric_history_pass.slang (averages over time)"]
     S --> SD["FrameDenoisers (NRD's SIGMA)"]
     SD --> K["CompositePass: composite_pass.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
     RG --> D["FrameDenoisers (NRD's RELAX, averages over time and neighbours)"]
     VS --> D
     D --> K
-    MH --> K
+    M --> K
     CC --> K
     K --> AA["TemporalAntiAliasingPass: taa_pass.slang"]
     AA --> PP["PostProcessPass (bloom, tonemap and grading, FXAA, sharpening, vignette)"]
@@ -52,11 +53,11 @@ flowchart TD
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, volumetrics, and clouds. Only `restir_gi_spatial_pass.slang` has to wait for `gi_diffuse_pass.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, light in the air, and clouds. Only `restir_gi_spatial_pass.slang` has to wait for `gi_diffuse_pass.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one. `volumetric_pass.slang` waits for the light in the air and overlaps with the denoiser.
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics and their averages with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 192 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics with half its width and height, rounded up (`Target.divisor`), and the light in the air, a volume of one texel per 8×8 pixels and 64 slices (`Target.depth`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 214 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -76,9 +77,10 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `EMISSIVE_DIFFUSE`, `EMISSIVE_SPECULAR` | `R16G16B16A16_SFLOAT` | light straight from emitters before the surface's color or reflectance, distance to the emitter |
 | `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | noisy linear radiance of all light except that of sun and moon, and how far away it comes from, for the [denoiser](#denoising) |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
-| `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root, and how far away most of it is |
-| `SMOOTH_VOLUMETRICS`, `SMOOTH_LIGHT_FOG` × 2 | `R16G16B16A16_SFLOAT`, half size | averages of those two over time; in turns |
-| `VOLUMETRICS_RECORD` × 2 | `R16G16_SFLOAT`, half size | how far the air reaches that these show, up to 128 blocks, and how many frames they are made of; in turns |
+| `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root; alpha is unused |
+| `AIR_REACH` | `R32_SFLOAT`, 1/8 size | how far each column of the [grid of the air](#the-grid-of-the-air) can be seen |
+| `AIR_SUNLIGHT` × 2 | `R16G16B16A16_SFLOAT`, 1/8 size, 64 deep | how much light of the sun, the moon, or the End's sky reaches each cell of the grid, per color, and how many frames that is the average of; in turns |
+| `AIR_GLOW` × 2 | `R16G16B16A16_SFLOAT`, 1/8 size, 64 deep | light of emissive blocks in each cell, and `1`, or `0` in cells that nobody sees; in turns |
 | `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
 | `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
 | `ANTI_ALIASED` × 2 | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
@@ -238,7 +240,18 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 ### Fog and Volumetrics
 
-Whatever has a closed form is worked out per pixel in `fog.slang`; only what needs to be marched goes through the half-resolution `volumetric_pass.slang`.
+Whatever has a closed form is worked out per pixel in `fog.slang`; only what needs to be marched goes through the half-resolution `volumetric_pass.slang`. What light reaches the air is found before that, in a grid.
+
+#### The Grid of the Air
+
+`air_grid.slang` divides the first 188 blocks before the camera into columns of 8×8 pixels and 64 slices, thin ones up close. `air_light_pass.slang` keeps for each cell how much of the sun or the moon reaches it, and how much glow there is from emissive blocks:
+
+- **Places, not pixels**: a cell's average comes from where its part of the world was in last frame's grid, so it stays right however the camera moves. An average of finished pixels would need one distance for all the light along a ray, and leave trails and grain at edges.
+- **Nothing that depends on the view** is in it, such as how strong shafts are or the tint of water before them. So it stays valid when the camera enters or leaves water.
+- **Samples**: a point of the cell each frame with a shadow ray to the sun. For the glow, 8 drawn emitters are integrated along the cell's depth, and one ray to one of them decides about their shadows. Sunlight averages 16 frames and glow 32. Cells that have just come into view take 4 samples at once.
+- **Glow evens out** between neighbouring cells, as each frame reads its average up to half a cell aside. That is what a moving camera does anyway.
+- **Dim lights glow dimly**: `BlockEmitters` limits the haze of a block by its light level. Emitters are drawn by the light they cast, so one with far more haze than that, such as a mushroom at level 1, would show as bright specks.
+- **Hidden cells are empty**: `air_reach_pass.slang` finds how far each column can be seen, and cells behind that trace nothing, which more than halves the cost. Their alpha is 0, so that they don't darken what is sampled between them and others (`filledShare`).
 
 | Part | Where | How |
 | --- | --- | --- |
@@ -246,13 +259,13 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 | Cave fog | `fog.slang` | `caveFactor` of the camera |
 | Border fog | `fog.slang` | into `skyGamma` of the same direction, so that it meets the sky without a seam |
 | Water, lava, powder snow, blindness | `fog.slang` | exponential, instead of the above or on top |
-| Lightshafts | `volumetric_pass.slang` | 11–16 steps with a shadow ray each, and one beyond the reach of Complementary's shadow map without; smoke is three octaves of noise |
-| Colored light fog | `volumetric_pass.slang` | walks the cells of the light grid up to 128 blocks; each has 4 drawn emitters and 2 shadow rays |
+| Lightshafts | `volumetric_pass.slang` | adds up the slices of the grid, and one step beyond it without shadows; smoke is three octaves of noise for every 4 slices |
+| Colored light fog | `volumetric_pass.slang` | adds up the slices of the grid up to 128 blocks |
 | Nether storm | `dimension_volumes.slang` | a step every 8 blocks through noise, no rays |
-| End beams | `volumetric_pass.slang`, shape in `dimension_volumes.slang` | 46 steps with a shadow ray each, 15 more without |
+| End beams | `volumetric_pass.slang`, shape in `dimension_volumes.slang` | 46 steps with the light of the grid, 15 more without |
 
 - **An emitter's glow** follows the steady state of Complementary's flooded light, `exp(−0.648 r) × 0.396 / r`. It is integrated over a piece of the camera ray at 4 points that are evenly spaced in `asinh`, and the point for the shadow ray is drawn in proportion to it.
-- **Average over time**: `volumetric_history_pass.slang` averages up to 32 frames. Air has no surface that motion vectors could follow, so the glow moves like something at the distance that most of it comes from, and shafts, storm, and beams like something 24 blocks away at most. A texel only counts where the air behind it reached about as far (10 %) last frame, so nothing leaks around edges.
+- **Entering or leaving water, lava, or powder snow** makes the averages of the clouds and TAA start over (`sameMedium` in `FrameUniforms`). Under water, the sky that clouds fade into is too bright until the composite pass dims it, so their average would show as a pale ghost above the surface.
 - **Upsampling**: `composite_pass.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
 - **Order, back to front** (`throughAir` in `composite_pass.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, the light fog, and rain or snow, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
 - **World-anchored noise** comes from Complementary's own noise image (`NoiseTexture`, `noise_texture.slang`), and the waves of water from its `cloud-water.png`, as their shapes depend on them. **Both belong to Complementary and must not be redistributed**, see the README. The noise uses `Frame.cameraWorldPosition`, which repeats every 64,000 blocks to stay exact in floats.
@@ -439,7 +452,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `gi_diffuse_pass.slang`, `gi_specular_pass.slang` — see [Indirect Light](#indirect-light).
 - `restir_gi_spatial_pass.slang` — see [ReSTIR GI](#restir-gi).
 - `radiance_cache_update_pass.slang`, `radiance_cache_resolve_pass.slang` — see [Radiance Cache](#radiance-cache).
-- `volumetric_pass.slang` — marches through the air at half resolution, and `volumetric_history_pass.slang` averages that over time, see [Fog and Volumetrics](#fog-and-volumetrics).
+- `air_reach_pass.slang`, `air_light_pass.slang` — find the light in the air before the camera, and `volumetric_pass.slang` marches through that at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `camera_clouds_pass.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
@@ -491,5 +504,5 @@ Sunflower is intentionally growing in small, visually verified milestones:
 3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
-6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split, clouds are temporal, rays end in a world-space radiance cache, and ReSTIR GI shares them between pixels and frames *(done)*.
+6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — Hi-Z SSRT before BVH fallback. Volumetrics have a temporal 3D grid, `gi_diffuse`/`gi_specular` are split, clouds are temporal, rays end in a world-space radiance cache, and ReSTIR GI shares them between pixels and frames *(done)*.
 7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; upscaling and frame generation *(deferred)*.

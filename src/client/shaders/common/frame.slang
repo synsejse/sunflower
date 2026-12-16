@@ -57,7 +57,7 @@ public enum Feature : uint
 [Flags]
 public enum Kept : uint
 {
-    // volumetric_history_pass.slang's.
+    // air_light_pass.slang's.
     Volumetrics,
     // taa_pass.slang's.
     Picture,
@@ -272,7 +272,8 @@ public float2 clipUv(float4 clip)
     return clip.w > 1e-6 ? clip.xy / clip.w * 0.5 + 0.5 : OFFSCREEN_UV;
 }
 
-float3 rayThrough(float2 uv)
+// Direction from frame.eye to a place in the picture.
+public float3 rayThrough(float2 uv)
 {
     float4 farPoint = mul(frame.clipToWorld, float4(uv * 2 - 1, 0, 1));
     return normalize(farPoint.xyz - frame.eye * farPoint.w);

@@ -16,7 +16,6 @@ import org.joml.Vector2fc;
  * @param denoisesSpecular the same for {@code Target.SPECULAR}
  * @param softSunShadow  whether {@code Target.SUN_SHADOW} needs it to, as each ray goes to another part of the sun
  * @param volumetrics    whether anything in the air gives or scatters light
- * @param denoisesVolumetrics whether to average that over time
  * @param clouds         whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
  * @param timeJumped     whether light from previous frames belongs to another time of day
  * @param wind           what moves the foliage
@@ -25,6 +24,6 @@ import org.joml.Vector2fc;
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                  boolean radianceCache, boolean restirGi, boolean denoisesDiffuse, boolean denoisesSpecular,
-                 boolean softSunShadow, boolean volumetrics, boolean denoisesVolumetrics, boolean clouds,
-                 boolean timeJumped, FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
+                 boolean softSunShadow, boolean volumetrics, boolean clouds, boolean timeJumped, FoliageWind wind,
+                 Vector2fc jitter, boolean antiAliases) {
 }

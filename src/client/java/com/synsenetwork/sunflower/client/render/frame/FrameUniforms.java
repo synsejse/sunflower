@@ -12,6 +12,7 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -73,6 +74,8 @@ public final class FrameUniforms implements AutoCloseable {
     /** Whether the previous frame left averages over time behind, of what is in the air and of the picture. */
     private boolean hadSmoothVolumetrics;
     private boolean hadAntiAliasing;
+    /** What the camera was in on the previous frame. */
+    private @Nullable FogType previousFogType;
     private boolean closed;
 
     public FrameUniforms(SunflowerVulkanContext ctx, LightGrid lights) {
@@ -127,7 +130,11 @@ public final class FrameUniforms implements AutoCloseable {
         // A teleport may lead to other weather and light.
         boolean sameSurroundings = hasHistory
                 && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS);
-        boolean cloudHistory = sameSurroundings && clouds
+        // Under water, the sky that clouds fade into is too bright until the composite pass dims it, and the whole
+        // picture has other colors. Averages of either side would show on the other one as a ghost.
+        boolean sameMedium = camera.fogType == this.previousFogType;
+        this.previousFogType = camera.fogType;
+        boolean cloudHistory = sameSurroundings && sameMedium && clouds
                 && Objects.equals(this.previousCloudAltitude, config.cloudAltitude);
         this.previousCloudAltitude = clouds ? config.cloudAltitude : null;
         int features = Feature.HISTORY.bitIf(hasHistory)
@@ -200,9 +207,10 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(softSunShadow ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
         boolean volumetrics = volumetricLight || coloredLightFog;
         boolean smoothVolumetrics = volumetrics && config.denoiseVolumetrics;
-        out.put(Kept.VOLUMETRICS.bitIf(
-                        smoothVolumetrics && this.hadSmoothVolumetrics && sameSurroundings && !timeJumped)
-                | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings));
+        boolean keepsVolumetrics = smoothVolumetrics && this.hadSmoothVolumetrics
+                && sameSurroundings && !timeJumped;
+        out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
+                | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings && sameMedium));
         this.hadSmoothVolumetrics = smoothVolumetrics;
         this.hadAntiAliasing = antiAliases;
         if (out.position() != SIZE_BYTES) {
@@ -213,7 +221,7 @@ public final class FrameUniforms implements AutoCloseable {
         boolean specularLight = emissiveLights || config.specularReflections;
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, restirGi,
                 diffuseLight && config.denoiseDiffuse, specularLight && config.denoiseSpecular,
-                softSunShadow, volumetrics, smoothVolumetrics, clouds, timeJumped, wind, jitter, antiAliases);
+                softSunShadow, volumetrics, clouds, timeJumped, wind, jitter, antiAliases);
     }
 
     /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */

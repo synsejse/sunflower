@@ -348,12 +348,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.mark(cb, "acceleration structures");
 
             this.recordLight(cb, view);
-            var smooth = this.denoiser.outputs();
-            if (view.denoisesVolumetrics()) {
-                smooth.put(Target.VOLUMETRICS, this.targets.image(Target.SMOOTH_VOLUMETRICS));
-                smooth.put(Target.LIGHT_FOG, this.targets.image(Target.SMOOTH_LIGHT_FOG));
-            }
-            this.passes.composite.record(cb, this.frame, this.targets, smooth, this.weather);
+            this.passes.composite.record(cb, this.frame, this.targets, this.denoiser.outputs(), this.weather);
             SunflowerImage scene = this.targets.color(this.frame);
             if (view.antiAliases()) {
                 this.ctx.barriers.computeToCompute(cb);
@@ -416,6 +411,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         // These don't depend on each other, so the GPU may overlap them.
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
         screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
+        if (view.volumetrics()) {
+            screen.get(Shader.AIR_REACH).record(cb, this.frame, this.targets);
+        }
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
             this.ctx.barriers.computeToCompute(cb);
@@ -438,7 +436,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);
         }
         if (view.volumetrics()) {
-            screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
+            screen.get(Shader.AIR_LIGHT).record(cb, this.frame, this.targets);
         }
         if (view.clouds()) {
             screen.get(Shader.CAMERA_CLOUDS).record(cb, this.frame, this.targets);
@@ -446,10 +444,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         // Once more, nothing here depends on the rest.
-        if (view.denoisesVolumetrics()) {
-            screen.get(Shader.VOLUMETRIC_HISTORY).record(cb, this.frame, this.targets);
+        if (view.volumetrics()) {
+            screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
         }
-        if (this.denoiser.record(cb, this.frame, view, this.targets) || view.denoisesVolumetrics()) {
+        if (this.denoiser.record(cb, this.frame, view, this.targets) || view.volumetrics()) {
             this.ctx.barriers.computeToCompute(cb);
         }
     }

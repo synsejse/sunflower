@@ -1,5 +1,8 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
@@ -60,14 +63,18 @@ final class ScreenPass implements AutoCloseable {
         RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(), List.of(),
                 Reservoirs.NONE, 5),
-        /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
-        VOLUMETRIC("air/volumetric_pass", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
-                List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
-        /** Averages what that has found over time. Traces nothing. */
-        VOLUMETRIC_HISTORY("air/volumetric_history_pass", List.of(Target.VIEW_Z, Target.VOLUMETRICS, Target.LIGHT_FOG),
-                List.of(Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD),
-                List.of(Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD),
+        /** Finds out which cells of the next one can be seen. Traces nothing. */
+        AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
+        /** Traces shadow rays from the air to the sun and to emissive blocks, for a grid of cells before the camera. */
+        AIR_LIGHT("air/air_light_pass", List.of(Target.VIEW_Z, Target.AIR_REACH),
+                List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW),
                 Reservoirs.NONE, 1),
+        /**
+         * Marches through that grid for lightshafts, the glow around lights, the Nether's storm and the End's beams.
+         * Traces nothing.
+         */
+        VOLUMETRIC("air/volumetric_pass", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL,
+                Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
         /** Marches through the clouds in front of each surface, a quarter of them a frame. Traces nothing. */
         CAMERA_CLOUDS("sky/camera_clouds_pass", List.of(Target.VIEW_Z), List.of(Target.CLOUDS, Target.CLOUD_RECORD),
                 List.of(Target.CLOUDS, Target.CLOUD_RECORD), Reservoirs.NONE, 2);
@@ -114,9 +121,11 @@ final class ScreenPass implements AutoCloseable {
         this.shader = shader;
 
         List<Binding> bindings = new ArrayList<>();
-        bindings.addAll(Collections.nCopies(
-                shader.inputs.size() + shader.previousInputs.size(),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)));
+        for (Target input : Shader.concat(shader.inputs, shader.previousInputs)) {
+            bindings.add(Binding.single(input.isVolume()
+                    ? VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+                    : VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
+        }
         bindings.addAll(Collections.nCopies(
                 shader.outputs.size(), Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)));
         if (shader.reservoirs != Reservoirs.NONE) {
@@ -127,12 +136,13 @@ final class ScreenPass implements AutoCloseable {
 
     void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
         var descriptors = this.pipeline.descriptors;
+        long linear = ((VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)).vkSampler();
         int binding = 0;
         for (Target input : this.shader.inputs) {
-            descriptors.image(binding++, targets.image(input).view, 0);
+            descriptors.image(binding++, targets.image(input).view, input.isVolume() ? linear : 0);
         }
         for (Target input : this.shader.previousInputs) {
-            descriptors.image(binding++, targets.previousImage(input).view, 0);
+            descriptors.image(binding++, targets.previousImage(input).view, input.isVolume() ? linear : 0);
         }
         for (Target output : this.shader.outputs) {
             descriptors.image(binding++, targets.image(output).view, 0);
@@ -153,8 +163,9 @@ final class ScreenPass implements AutoCloseable {
         var outputs = this.shader.outputs;
         int width = outputs.isEmpty() ? targets.width() : targets.image(outputs.getFirst()).width;
         int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
+        int depth = outputs.isEmpty() ? 1 : targets.image(outputs.getFirst()).depth;
         this.pipeline.dispatch(cb, frame,
-                Math.ceilDiv(width, this.shader.blockSize), Math.ceilDiv(height, this.shader.blockSize));
+                Math.ceilDiv(width, this.shader.blockSize), Math.ceilDiv(height, this.shader.blockSize), depth);
         this.ctx.profiler.mark(cb, this.shader.name().toLowerCase(Locale.ROOT));
     }
 

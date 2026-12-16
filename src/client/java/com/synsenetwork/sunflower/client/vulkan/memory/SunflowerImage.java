@@ -15,7 +15,7 @@ import org.lwjgl.vulkan.VkImageViewCreateInfo;
 
 import java.nio.LongBuffer;
 
-/** A 2D colour image and its view, kept in {@code VK_IMAGE_LAYOUT_GENERAL} like vanilla's textures. */
+/** A 2D or 3D colour image and its view, kept in {@code VK_IMAGE_LAYOUT_GENERAL} like vanilla's textures. */
 public final class SunflowerImage implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final long allocation;
@@ -23,6 +23,8 @@ public final class SunflowerImage implements AutoCloseable {
     public final long view;
     public final int width;
     public final int height;
+    /** 1 for a 2D image. */
+    public final int depth;
     public final long sizeBytes;
     /** One view per mip level, as a shader can only write to a single one. */
     private final long[] levelViews;
@@ -34,14 +36,26 @@ public final class SunflowerImage implements AutoCloseable {
 
     public SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int usage,
                           int levels) {
+        this(ctx, label, format, width, height, 1, usage, levels);
+    }
+
+    /** A 3D image. */
+    public static SunflowerImage volume(SunflowerVulkanContext ctx, String label, int format, int width, int height,
+                                        int depth, int usage) {
+        return new SunflowerImage(ctx, label, format, width, height, depth, usage, 1);
+    }
+
+    private SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int depth,
+                           int usage, int levels) {
         this.ctx = ctx;
         this.width = width;
         this.height = height;
+        this.depth = depth;
         this.levelViews = new long[levels];
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var imageInfo = VkImageCreateInfo.calloc(stack).sType$Default()
-                    .imageType(VK14.VK_IMAGE_TYPE_2D)
+                    .imageType(depth > 1 ? VK14.VK_IMAGE_TYPE_3D : VK14.VK_IMAGE_TYPE_2D)
                     .format(format)
                     .mipLevels(levels)
                     .arrayLayers(1)
@@ -50,7 +64,7 @@ public final class SunflowerImage implements AutoCloseable {
                     .usage(usage)
                     .sharingMode(VK14.VK_SHARING_MODE_EXCLUSIVE)
                     .initialLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED);
-            imageInfo.extent().set(width, height, 1);
+            imageInfo.extent().set(width, height, depth);
 
             var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
             var allocationResult = VmaAllocationInfo.calloc(stack);
@@ -64,12 +78,13 @@ public final class SunflowerImage implements AutoCloseable {
 
             var viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(this.handle)
-                    .viewType(VK14.VK_IMAGE_VIEW_TYPE_2D)
+                    .viewType(depth > 1 ? VK14.VK_IMAGE_VIEW_TYPE_3D : VK14.VK_IMAGE_VIEW_TYPE_2D)
                     .format(format);
             viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);
-            ctx.check(VK14.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView), "Failed to create view of " + label);
+            ctx.check(VK14.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView),
+                    "Failed to create view of " + label);
             this.view = pView.get(0);
 
             for (int level = 0; level < levels; level++) {

@@ -35,6 +35,11 @@ public final class ComputePipeline implements AutoCloseable {
 
     /** Dispatches enough 8x8 workgroups to cover the given image dimensions, with {@link #descriptors} as they are. */
     public void dispatch(VkCommandBuffer cb, int frame, int width, int height) {
+        this.dispatch(cb, frame, width, height, 1);
+    }
+
+    /** The same for a 3D image, with workgroups for each of its slices. */
+    public void dispatch(VkCommandBuffer cb, int frame, int width, int height, int depth) {
         int groupsX = (width + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
         int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
 
@@ -43,7 +48,7 @@ public final class ComputePipeline implements AutoCloseable {
             VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0,
                     stack.longs(this.shared.set(frame)), null);
             this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
-            VK12.vkCmdDispatch(cb, groupsX, groupsY, 1);
+            VK12.vkCmdDispatch(cb, groupsX, groupsY, depth);
         }
     }
 

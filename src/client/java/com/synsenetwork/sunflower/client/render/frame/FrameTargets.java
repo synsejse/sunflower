@@ -71,15 +71,18 @@ public final class FrameTargets implements AutoCloseable {
          */
         VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /**
-         * How much light from emissive blocks there is in the air, to the fourth power of how bright it looks, and how
-         * far away most of it is.
+         * How much light from emissive blocks there is in the air, to the fourth power of how bright it looks.
          */
         LIGHT_FOG("colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        /** Averages of the last two over time, to which the next frame adds. */
-        SMOOTH_VOLUMETRICS("smooth volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        SMOOTH_LIGHT_FOG("smooth colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        /** How far the air reaches that they show, and how many frames they are made of. */
-        VOLUMETRICS_RECORD("volumetrics record", VK12.VK_FORMAT_R16G16_SFLOAT, 2),
+        /** How many blocks the camera can see in each column of {@code air_grid.slang}. */
+        AIR_REACH("reach of the air", VK12.VK_FORMAT_R32_SFLOAT, 8),
+        /**
+         * How much light of the sun, the moon, or the End reaches the air in each cell of {@code air_grid.slang}, and
+         * how many frames that is the average of. The next frame adds to it.
+         */
+        AIR_SUNLIGHT("sunlight in the air", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 8, 64),
+        /** The same for the light of emissive blocks, encoded like {@link #LIGHT_FOG}. */
+        AIR_GLOW("glow in the air", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 8, 64),
         /**
          * The clouds before everything else, gamma-encoded and without the aurora's glow and blindness, and how much
          * they let through of what is behind. The next frame adds to them.
@@ -106,15 +109,27 @@ public final class FrameTargets implements AutoCloseable {
         private final int format;
         /** Screen pixels that one texel covers in each direction. */
         private final int divisor;
+        /** Slices one behind the other, 1 for an image of the screen. */
+        private final int depth;
 
         Target(String label, int format) {
             this(label, format, 1);
         }
 
         Target(String label, int format, int divisor) {
+            this(label, format, divisor, 1);
+        }
+
+        Target(String label, int format, int divisor, int depth) {
             this.label = label;
             this.format = format;
             this.divisor = divisor;
+            this.depth = depth;
+        }
+
+        /** Whether it is a volume, which shaders sample between its texels. */
+        public boolean isVolume() {
+            return this.depth > 1;
         }
     }
 
@@ -127,8 +142,8 @@ public final class FrameTargets implements AutoCloseable {
 
     /** What the next frame reads once more. There are two of each, which take turns. */
     private static final Set<Target> KEPT = EnumSet.of(
-            Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD, Target.CLOUDS,
-            Target.CLOUD_RECORD, Target.ANTI_ALIASED, Target.DEPTH);
+            Target.AIR_SUNLIGHT, Target.AIR_GLOW, Target.CLOUDS, Target.CLOUD_RECORD, Target.ANTI_ALIASED,
+            Target.DEPTH);
 
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
@@ -251,9 +266,13 @@ public final class FrameTargets implements AutoCloseable {
     }
 
     private SunflowerImage create(Target target, String label) {
-        return new SunflowerImage(this.ctx, label, target.format,
-                Math.ceilDiv(this.width, target.divisor), Math.ceilDiv(this.height, target.divisor),
-                target == Target.DEBUG ? SHOWN_USAGE : USAGE);
+        int imageWidth = Math.ceilDiv(this.width, target.divisor);
+        int imageHeight = Math.ceilDiv(this.height, target.divisor);
+        return target.isVolume()
+                ? SunflowerImage.volume(
+                        this.ctx, label, target.format, imageWidth, imageHeight, target.depth, USAGE)
+                : new SunflowerImage(this.ctx, label, target.format, imageWidth, imageHeight,
+                        target == Target.DEBUG ? SHOWN_USAGE : USAGE);
     }
 
     private void closeImages() {
