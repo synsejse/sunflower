@@ -10,6 +10,7 @@ import light_candidates;
 import light_word;
 import lighting;
 import lights;
+import math;
 import noise;
 import radiance_cache;
 import reservoir;
@@ -152,14 +153,20 @@ public struct Reflector
     }
 };
 
-// Light of the sky along a ray that has hit nothing, from a surface with this much sky light.
+// Light of the sky along a ray that has hit nothing, from a surface with this much sky light. Without the tint of
+// whatever translucent is in front, which skyShare traces.
+public float3 skyLightBehind(float3 direction, float skyLight)
+{
+    return seesSky(skyLight) ? skyLightFrom(direction) * frame.ambientIntensity : 0;
+}
+
+// The same with that tint, as windows and deep water color it too.
 public float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
 {
     if (!seesSky(skyLight))
         return 0;
 
-    // Windows and deep water color it too.
-    return skyLightFrom(direction) * skyShare(query, origin, direction) * frame.ambientIntensity;
+    return skyLightBehind(direction, skyLight) * skyShare(query, origin, direction);
 }
 
 // Rays that get below the surface through its vertex normals come out again on top.
@@ -171,6 +178,24 @@ public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNorm
 
     float3 up = geometricNormal * (dot(geometricNormal, normal) >= 0 ? 1 : -1);
     return direction - 2 * min(dot(direction, up), 0) * up;
+}
+
+// How likely aboveSurface is to turn a direction of sampleCosine into this one, by solid angle. Also how much light from
+// there counts, over pi.
+public float diffuseDensity(float3 direction, float3 normal, float3 geometricNormal, Foliage foliage)
+{
+    float cosLight = dot(normal, direction);
+    if (isPlant(foliage))
+        return max(cosLight, 0) / PI;
+
+    float cosUp = dot(geometricNormal, normal);
+    float height = dot(geometricNormal, direction) * (cosUp >= 0 ? 1 : -1);
+    if (height <= 0)
+        return 0;
+
+    // From above, and from where it has been turned around.
+    float cosTurned = cosLight - 2 * height * abs(cosUp);
+    return (max(cosLight, 0) + max(cosTurned, 0)) / PI;
 }
 
 public float3 clampRadiance(float3 radiance)

@@ -24,6 +24,8 @@ flowchart TD
     R["Previous frame's reservoirs"] -.-> T
     T --> U["restir_di_spatial.slang (a light from 4 neighbours, 1 ray)"]
     U --> V["gi_diffuse.slang (1 ray, and a shadow ray where the radiance cache knows nothing)"]
+    R -.-> V
+    V --> RG["restir_gi_spatial.slang (what 3 neighbours have found, at most 1 ray)"]
     U --> VS["gi_specular.slang (1 reflected ray and mostly a shadow ray, glossy surfaces only)"]
     U --> RU["radiance_cache_update.slang (a path from every 25th pixel)"]
     RS["radiance_cache_resolve.slang (last frame's light, by place)"] --> V
@@ -35,7 +37,7 @@ flowchart TD
     CH["Previous frame's clouds"] -.-> CC
     S --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
-    V --> K
+    RG --> K
     VS --> K
     M --> K
     CC --> K
@@ -46,11 +48,11 @@ flowchart TD
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, reflections, volumetrics, and clouds.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, volumetrics, and clouds. Only `restir_gi_spatial.slang` has to wait for `gi_diffuse.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one.
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 164 bytes per pixel, the reservoirs another 40, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 164 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -76,6 +78,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
 | scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
 | reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`reservoir.slang`); last frame's and this one's |
+| GI reservoirs × 2 | buffer, 36 bytes per pixel | what each pixel's rays have found: a point on a surface or a part of the sky, its normal and light, its weight and confidence, and the surface it is for (`gi_reservoir.slang`); last frame's and this one's |
 
 ### Materials
 
@@ -99,7 +102,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 - Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`. The radiance cache starts over with them.
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
 - A resize only invalidates the images: `hasHistory` is `0` for one frame, while motion vectors stay valid because they don't depend on the resolution.
-- Reservoirs are only reused if the previous frame wrote any (`hasReservoirHistory`), and only where the previous surface is the same one by depth (5 %) and normal (0.9).
+- Reservoirs are only reused if the previous frame wrote any (`hasReservoirHistory`), and only where the previous surface is the same one by depth (5 %) and normal (0.9). Those of [ReSTIR GI](#restir-gi) have a flag of their own (`GiReservoirHistory`), and also start over when someone sets the clock: the more `Frame.cloudLightChange` there is, the fewer frames they count for.
 - Clouds have a history of their own, see [Clouds](#clouds). It also ends when the altitude of the clouds changes, when someone sets the clock, and with a teleport over 32 blocks. Rain and changes of the sky's color shorten it (`Frame.cloudLightChange`).
 - The [radiance cache](#radiance-cache) remembers light by place, so that neither the camera nor a teleport or a resize matters to it. It starts over when someone sets the clock (`FrameView.timeJumped`), or after a frame without it.
 - The sky moves as if infinitely far away. What was behind the previous camera points outside of the image.
@@ -117,7 +120,7 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 
 ### Indirect Light
 
-`gi_diffuse.slang` traces a diffuse ray (cosine distribution) and `gi_specular.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR's result, and runs if `composite.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. All light that reached the hit on longer ways comes from the [radiance cache](#radiance-cache), or from vanilla's sky light level without it. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
+`gi_diffuse.slang` traces a diffuse ray (cosine distribution) and `gi_specular.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR DI's result, or leaves that to `restir_gi_spatial.slang`, and runs if `composite.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. All light that reached the hit on longer ways comes from the [radiance cache](#radiance-cache), or from vanilla's sky light level without it. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
 
 - They are two passes because of their registers. A shader that can also reflect the sky and its clouds needs 120 vector registers on an RX 9060 XT, which leaves room for 12 waves per SIMD, while `gi_diffuse.slang` gets by with 96 and has the full 16. That alone makes it 15 % faster. For the same reason `Reflector` works out a surface's own light before it traces the shadow ray: until then, color, emission, and added glow take 7 registers instead of 3.
 - Hits get their whole Integrated PBR+ material, although only its color and glow count. The driver drops all that is only about smoothness and reflectance: removing it from the source gives the same machine code statistics.
@@ -125,6 +128,23 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 - Both images hold linear RGB light without the surface's color or reflectance, keeping albedo demodulated for later denoising. `composite.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
 - Rays that leave the world count as sky only on surfaces that have some sky light. Underground they have only found a chunk that isn't loaded.
 - These rays see no translucent surfaces and no fog. Their shadow rays do, so that light through stained glass is tinted here too.
+
+### ReSTIR GI
+
+Instead of showing what its one ray of this frame has found, each pixel shows something picked from what its rays of about 20 frames and those of its neighbours have, in proportion to the light that it would give (`restirGi`, `gi_reservoir.slang`). Its brightness is the average of all of them, so only the color and the visibility of a single sample are left as noise. The steps are those of ReSTIR DI:
+
+1. **Temporal pass**, the end of `gi_diffuse.slang`: picks between the new sample and last frame's, whose confidence is capped at 20 frames. Points are relative to the camera, so `cameraDelta` moves them along; those in the sky are directions and stay. There is no ray for the old one. Where the new sample is of the sky and wins, a ray finds out how glass and water tint it.
+2. **Spatial pass** (`restir_gi_spatial.slang`): picks between the pixel's own sample and those of up to 3 neighbours within 20 pixels on the same plane. If it picks a neighbour's, one ray checks whether that can be seen from here, through glass and water if it is of the sky. If it can't, the pixel's own sample takes its place, without another ray.
+
+- **No change in brightness**: `diffuseDensity` in `gi_bounce.slang` is exactly how likely a direction is to come out of `sampleCosine` and `aboveSurface`, and also how much its light counts over π. With nothing to reuse they cancel out, which leaves the light of the ray itself.
+- **Pairwise weights**: each neighbour is weighed against the pixel itself alone, as if it had the confidence of all neighbours, and counts by its share of that ("pairwise MIS", Lin et al.). Where all densities are the same, as for the sky, that is exactly the balance heuristic. It takes 3 densities per neighbour instead of one for each pair, and only one neighbour has to be in registers at a time. The acceptance of all three comes first, as the sum of their confidences goes into every weight.
+- **Own samples need no ray**: the pixel's own rays have met nothing on the way, at most some frames ago. In case a block has been placed there since, each 8×8 group checks them every 4th frame, and takes out of the history what is hidden by then (`weight = 0`, the only thing that the spatial pass ever writes there). Only solid blocks count: leaves and grass that the wind has moved into the way would leave black dots, 1 % of all pixels of a forest.
+- **Weights are by area** around the point that a ray has met, or by solid angle in the sky. A point is worth the same area from everywhere, so the Jacobian of a shift to another surface, `(cos_x / cos_q) · (d_q² / d_x²)`, is part of `GiSample.densityOn` and never has to be multiplied by. It is only worked out to turn down samples where it is above 10 or below 0.1, as it is for points that are closer than 0.05 blocks or seen edge-on. The weights know about these limits, so what neighbours may not offer counts fully for the pixel itself.
+- **Neighbours count for a twentieth** once a pixel has 20 frames of its own, and fully where it has just come into view. Next to a block they see light that the pixel doesn't, and the other way round. No weight knows about that, as it would take a ray for each pair.
+- **Plants** only reuse their own samples: neighbouring pixels are rarely on the same blade.
+- **The sky's samples** are stored without the tint of glass and water, as neighbours see them through other parts of a window. The tint for the pixel itself takes the place of the normal (`GiSample.ownTint`), which the sky has none of. The ray to a neighbour's sample finds its own tint on the way (`wideShare`), and blurs cutout textures just like those of `gi_diffuse.slang`, or leaves would have their holes in other places.
+- **Registers**: both passes need 96 vector registers, which leaves room for all 16 waves per SIMD, and no scratch memory. `gi_diffuse.slang` only just does: the surface is loaded a second time after tracing rather than kept, and what is left of the hit while its shadow ray goes is a vector and a packed normal.
+- The radiance cache neither reads nor writes any of this. It traces its own rays, so that the two can't feed each other.
 
 ### Radiance Cache
 
@@ -350,6 +370,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `translucency.slang` — see [Translucency](#translucency).
 - `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `gi_diffuse.slang`, `gi_specular.slang` — see [Indirect Light](#indirect-light).
+- `restir_gi_spatial.slang` — see [ReSTIR GI](#restir-gi).
 - `radiance_cache_update.slang`, `radiance_cache_resolve.slang` — see [Radiance Cache](#radiance-cache).
 - `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `camera_clouds.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
@@ -366,7 +387,7 @@ Shared modules:
 | the frame | `frame` (uniforms, camera rays, encodings of the G-buffer), `surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects` |
 | rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
 | materials | `material`, `ipbr` and its parts, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `foliage`, `waving`, `water_glass`, `wet_puddles`, `portals`, `entity_effects` |
-| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends), `radiance_cache` |
+| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends), `gi_reservoir`, `radiance_cache` |
 | sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind), `fog`, `dimension_volumes`, `weather`, `air_layer` |
 | the finished picture | `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh`, `post_scene`, `post_settings` |
 | tools | `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
@@ -396,5 +417,5 @@ Sunflower is intentionally growing in small, visually verified milestones:
 3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
-6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split, clouds are temporal, and rays end in a world-space radiance cache *(done)*.
+6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split, clouds are temporal, rays end in a world-space radiance cache, and ReSTIR GI shares them between pixels and frames *(done)*.
 7. **Denoising, upscaling & frame generation** *(deferred)* — NVIDIA NRD (soft shadows + diffuse/specular denoising) and TAA / upscaling / framegen.

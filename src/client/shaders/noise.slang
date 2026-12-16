@@ -36,7 +36,7 @@ public float2 spatiotemporalNoise(uint2 pixel, uint frameIndex)
 }
 
 // How many passes have random numbers of their own. With fewer, one would repeat those of another's last frame.
-static const uint RANDOM_STREAMS = 6;
+static const uint RANDOM_STREAMS = 8;
 
 // Independent random numbers, for choices that have no place among neighbours to be spread over.
 public struct Random

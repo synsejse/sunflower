@@ -133,6 +133,7 @@ final class FoliageScenes extends SceneGroup {
         this.screenshot("foliage_front_lit");
         this.goTo(NOON, "993.5 -57 0.5 -90 25", 40);
         this.screenshot("foliage_noon");
+        this.restirGiShots("foliage_noon");
         // The sun only grazes this side of the crown. The shadows on it have to move with the leaves, not come and go.
         this.run("fill 1024 -57 -2 1028 -56 2 oak_leaves[persistent=true]");
         this.run("fill 1025 -55 -1 1027 -54 1 oak_leaves[persistent=true]");

@@ -34,6 +34,8 @@ final class Benchmark extends SceneGroup {
         });
         this.measure("no radiance cache", config -> config.radianceCache = false);
         this.configure(config -> config.radianceCache = true);
+        this.measure("no ReSTIR GI", config -> config.restirGi = false);
+        this.configure(config -> config.restirGi = true);
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
                 .setTestTurn(CameraTurn.NONE, new CameraTurn(8, -4)));
         this.measure("turned by the frame warp", config -> {
@@ -65,6 +67,8 @@ final class Benchmark extends SceneGroup {
         });
         this.measure("no radiance cache at night", config -> config.radianceCache = false);
         this.configure(config -> config.radianceCache = true);
+        this.measure("no ReSTIR GI at night", config -> config.restirGi = false);
+        this.configure(config -> config.restirGi = true);
         this.goTo(MORNING, "14.823 87 58.499 -72.3 -12", 40);
         this.measure("looking up at the clouds", config -> {
         });

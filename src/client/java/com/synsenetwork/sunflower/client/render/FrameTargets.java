@@ -108,8 +108,10 @@ final class FrameTargets implements AutoCloseable {
     /** What the next frame reads once more. There are two of each, which take turns. */
     private static final Set<Target> KEPT = EnumSet.of(Target.CLOUDS, Target.CLOUD_RECORD, Target.DEPTH);
 
-    /** {@code Reservoir} in {@code reservoir.slang} */
+    /** {@code PackedReservoir} in {@code reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
+    /** {@code PackedGiReservoir} in {@code gi_reservoir.slang} */
+    private static final int GI_RESERVOIR_BYTES = 36;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
     private static final int SHOWN_USAGE = USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
@@ -124,6 +126,8 @@ final class FrameTargets implements AutoCloseable {
     private final VkImageAlloc[] colors = new VkImageAlloc[VkContext.FRAMES_IN_FLIGHT];
     /** Which emissive block lights each pixel, also in turns. */
     private final VkBufferAlloc[] reservoirs = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
+    /** What lights each pixel by way of other surfaces or from the sky, also in turns. */
+    private final VkBufferAlloc[] giReservoirs = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
     private int generation;
@@ -156,6 +160,8 @@ final class FrameTargets implements AutoCloseable {
                     newWidth, newHeight, USAGE);
             this.reservoirs[i] = VkBufferAlloc.deviceLocal(this.ctx, "reservoirs " + i,
                     (long) newWidth * newHeight * RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            this.giReservoirs[i] = VkBufferAlloc.deviceLocal(this.ctx, "GI reservoirs " + i,
+                    (long) newWidth * newHeight * GI_RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }
         return true;
     }
@@ -185,6 +191,14 @@ final class FrameTargets implements AutoCloseable {
         return this.reservoirs[(frame + this.reservoirs.length - 1) % this.reservoirs.length];
     }
 
+    VkBufferAlloc giReservoirs(int frame) {
+        return this.giReservoirs[frame];
+    }
+
+    VkBufferAlloc previousGiReservoirs(int frame) {
+        return this.giReservoirs[(frame + this.giReservoirs.length - 1) % this.giReservoirs.length];
+    }
+
     int width() {
         return this.width;
     }
@@ -203,7 +217,7 @@ final class FrameTargets implements AutoCloseable {
     }
 
     long reservoirBytes() {
-        return (long) this.width * this.height * RESERVOIR_BYTES * this.reservoirs.length;
+        return (long) this.width * this.height * (RESERVOIR_BYTES + GI_RESERVOIR_BYTES) * VkContext.FRAMES_IN_FLIGHT;
     }
 
     private Stream<VkImageAlloc> allocated() {
@@ -227,8 +241,9 @@ final class FrameTargets implements AutoCloseable {
         this.allocated().forEach(VkImageAlloc::close);
         this.images.clear();
         this.previousImages.clear();
-        for (VkBufferAlloc buffer : this.reservoirs) {
-            buffer.close();
+        for (int i = 0; i < this.reservoirs.length; i++) {
+            this.reservoirs[i].close();
+            this.giReservoirs[i].close();
         }
         this.width = 0;
         this.height = 0;

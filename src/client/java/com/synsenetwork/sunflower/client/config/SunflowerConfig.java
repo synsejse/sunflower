@@ -52,6 +52,10 @@ public final class SunflowerConfig {
             + "times and takes fewer rays. Needs diffuseGi.")
     public boolean radianceCache = true;
 
+    @SerialEntry(comment = "Let each pixel reuse the indirect light that it and its neighbours have found, which takes "
+            + "away most of the noise. Needs diffuseGi.")
+    public boolean restirGi = true;
+
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
 

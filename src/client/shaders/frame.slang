@@ -10,12 +10,16 @@ public enum Feature : uint
     // Last frame's images show the same world at the same size.
     History,
     ReservoirHistory,
+    // The same for the reservoirs of ReSTIR GI.
+    GiReservoirHistory,
     // Last frame's clouds are still there, and the layer hasn't been moved.
     CloudHistory,
     SunShadows,
     DiffuseGi,
     // Only with DiffuseGi. See radiance_cache.slang.
     RadianceCache,
+    // Only with DiffuseGi. See gi_reservoir.slang.
+    RestirGi,
     SpecularReflections,
     // Emissive blocks light surfaces directly. Vanilla's block light does without it, and nothing about lights is
     // valid.

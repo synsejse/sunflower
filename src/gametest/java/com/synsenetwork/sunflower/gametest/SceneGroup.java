@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -54,6 +55,26 @@ abstract class SceneGroup {
     final void configure(Consumer<SunflowerConfig> change) {
         this.context.runOnClient(client -> change.accept(SunflowerConfig.HANDLER.instance()));
         this.context.waitTicks(10);
+    }
+
+    /**
+     * The diffuse light alone with and without ReSTIR GI, which must be as bright but less noisy, and the whole picture
+     * without. Darker than usual, so that bright dots aren't cut off.
+     */
+    final void restirGiShots(String name) {
+        this.configure(config -> {
+            config.debugView = DebugView.DIFFUSE_GI;
+            config.exposure = 0.5F;
+        });
+        this.screenshot(name + "_restir_gi");
+        this.configure(config -> config.restirGi = false);
+        this.screenshot(name + "_raw_gi");
+        this.configure(config -> {
+            config.debugView = DebugView.NONE;
+            config.exposure = new SunflowerConfig().exposure;
+        });
+        this.screenshot(name + "_raw_gi_lit");
+        this.configure(config -> config.restirGi = true);
     }
 
     final void goTo(int time, String pose, int ticks) {

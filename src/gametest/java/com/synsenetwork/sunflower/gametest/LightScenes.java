@@ -66,6 +66,7 @@ final class LightScenes extends SceneGroup {
             this.screenshot("lights_debug_" + view.name().toLowerCase(Locale.ROOT));
         }
         this.configure(config -> config.debugView = DebugView.NONE);
+        this.restirGiShots("lights");
 
         this.configure(config -> config.defaultRoughness = 0.15f);
         this.screenshot("lights_glossy");
@@ -90,9 +91,9 @@ final class LightScenes extends SceneGroup {
 
     /**
      * A passage that daylight only gets into around two corners, and next to it a sealed room that none may get into,
-     * not even through the radiance cache. All walls are one block thick. In the end a lamp in there must leave no light
-     * behind. Each view with the radiance cache, with a single bounce, and what the cache
-     * knows.
+     * not even through the radiance cache. All walls are one block thick. In the end a window and a lamp in there must
+     * leave no light behind. Each view with the radiance cache, with a single bounce, without ReSTIR GI, and what the
+     * cache knows.
      */
     void bouncingLight() {
         this.run("fill 270 -61 0 282 -55 12 white_concrete");
@@ -109,6 +110,14 @@ final class LightScenes extends SceneGroup {
         this.bouncingLightShots("around_corner", "276.5 -58.5 10.5 180 10");
         this.bouncingLightShots("sealed_room", "280.5 -58.5 10.5 180 10");
         this.bouncingLightShots("entrance", "272.5 -58 -6.5 0 5");
+
+        // Glass has to color the light of the sky, and none of it may stay once the roof is closed again.
+        this.run("fill 279 -55 2 281 -55 4 red_stained_glass");
+        this.run("fill 279 -55 6 281 -55 8 blue_stained_glass");
+        this.bouncingLightShots("stained_glass", "280.5 -58.5 10.5 180 10");
+        this.run("fill 279 -55 1 281 -55 11 white_concrete");
+        this.context.waitTicks(10);
+        this.screenshot("bounces_roof_closed");
         this.run("setblock 280 -59 4 glowstone");
         this.context.waitTicks(20);
         this.run("setblock 280 -59 4 air");
@@ -128,6 +137,7 @@ final class LightScenes extends SceneGroup {
         });
         this.screenshot("bounces_" + name + "_single");
         this.configure(config -> config.radianceCache = true);
+        this.restirGiShots("bounces_" + name);
     }
 
     /** The same hall with everything moving, then broken lights, a light in the hand, and the open night. */
@@ -141,6 +151,9 @@ final class LightScenes extends SceneGroup {
         }
         this.context.runOnClient(client -> client.player.turn(20, 4));
         this.screenshot("lights_moving");
+        this.configure(config -> config.debugView = DebugView.DIFFUSE_GI);
+        this.screenshot("lights_moving_diffuse_gi");
+        this.configure(config -> config.debugView = DebugView.NONE);
         this.context.getInput().releaseKey(options -> options.keyLeft);
 
         // Their sections change to the same mesh or none at all.

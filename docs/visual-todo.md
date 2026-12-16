@@ -71,9 +71,10 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 
 ## Optimization Roadmap (TBD)
 
-Zero-quality-loss performance work planned next. **ReSTIR GI** is chosen for indirect diffuse; denoising (NRD) and upscaling remain deferred until after these land.
+Zero-quality-loss performance work planned next. Denoising (NRD) and upscaling remain deferred until after these land.
 
-- [ ] **ReSTIR GI** *(TBD — chosen for indirect diffuse; NRD deferred)*: Spatiotemporal reservoir resampling for diffuse GI bounces (reusing secondary hits across frames and neighbours with Jacobian correction) to slash diffuse noise and ray cost at 1 ray/px.
+- [x] **ReSTIR GI**: Diffuse indirect light reuses what the rays of the last 20 frames and of up to 3 neighbours have found. It has 3–11 times less noise at the brightness of the raw light (within 5 %), for 63 MB more at 1280×720. It doesn't save any time: at 1920×1080 over the forest, a frame takes 12.7 instead of 10.7 ms by day and 11.5 instead of 10.1 ms at night.
+- [x] **Faster spatial pass for ReSTIR GI**: `restir_gi_spatial` takes 1.4 instead of 4.5 ms by day and 1.25 ms at night, as bright and as noisy as before. Most pixels pick their own sample, which now needs no ray but every 4th frame, and the others trace one instead of 2 to 4. Pairwise weights also got rid of 16 KB of scratch memory per wave, while the registers (96) were never the problem.
 - [x] **Grass on the sides of grass blocks**: It lies on top of the dirt on all of them, where rays used to meet either of the two.
 - [x] **World-Space Voxel Radiance Cache**: A hash table of the light on every block side around the camera, where diffuse and reflected rays end instead of falling back to vanilla's light levels, for any number of bounces. At 1920×1080 over the forest, `gi_diffuse` takes 2.32 instead of 3.35 ms by day and 2.17 instead of 3.12 ms at night. Keeping the cache up to date takes 0.60 and 0.57 ms of that back, so the whole frame gets 0.4 and 0.6 ms faster, for 26 MB.
 - [ ] **Temporal 3D Froxel Grid for Volumetrics** *(TBD)*: View-frustum-aligned 3D froxel grid with temporal accumulation and ray integration, replacing per-pixel half-res raymarching for lightshafts, colored light fog, Nether storm, and End beams.
