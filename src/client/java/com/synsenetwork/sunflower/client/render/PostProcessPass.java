@@ -8,12 +8,9 @@ import com.synsenetwork.sunflower.client.vk.PassDescriptors;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
-import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
-import java.nio.LongBuffer;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
@@ -51,7 +48,7 @@ final class PostProcessPass implements AutoCloseable {
         }
     }
 
-    /** {@code PostSettings} in {@code post_settings.slang}, rounded up as uniform buffers are. */
+    /** {@code PostSettings} in {@code post_settings.slang}. */
     private static final int SETTINGS_BYTES = 32;
 
     // Mirrored in bloom_tiles.slang: the screen size that larger ones count as, the part of it that all tiles together
@@ -77,12 +74,14 @@ final class PostProcessPass implements AutoCloseable {
     private VkImageAlloc tiles;
     private VkImageAlloc graded;
     private VkImageAlloc display;
+    /** The two take turns, so that the last frame's picture outlives the next one. */
+    private VkImageAlloc previousDisplay;
     private boolean closed;
 
     /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
     PostProcessPass(VkContext ctx, SceneBindings scene) {
         this.ctx = ctx;
-        this.sampler = this.createSampler();
+        this.sampler = ctx.createLinearSampler("post-processing");
 
         for (int i = 0; i < this.settings.length; i++) {
             this.settings[i] = VkBufferAlloc.hostVisible(
@@ -99,25 +98,17 @@ final class PostProcessPass implements AutoCloseable {
         }
     }
 
-    private long createSampler() {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer pSampler = stack.mallocLong(1);
-            this.ctx.check(VK12.vkCreateSampler(this.ctx.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
-                    .magFilter(VK12.VK_FILTER_LINEAR)
-                    .minFilter(VK12.VK_FILTER_LINEAR)
-                    .mipmapMode(VK12.VK_SAMPLER_MIPMAP_MODE_LINEAR)
-                    .addressModeU(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .addressModeV(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .addressModeW(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .maxLod(VK12.VK_LOD_CLAMP_NONE), null, pSampler), "Failed to create post-processing sampler");
-            return pSampler.get(0);
-        }
-    }
-
-    /** Outside of {@link #record}, as new images need commands of their own. */
-    void resize(int width, int height) {
+    /**
+     * Readies the images for a frame. Outside of {@link #record}, as new ones need commands of their own.
+     *
+     * @return whether the images are new, so that none of them holds a previous frame
+     */
+    boolean beginFrame(int width, int height) {
         if (this.display != null && this.display.width == width && this.display.height == height) {
-            return;
+            VkImageAlloc finished = this.display;
+            this.display = this.previousDisplay;
+            this.previousDisplay = finished;
+            return false;
         }
 
         this.closeImages();
@@ -136,14 +127,30 @@ final class PostProcessPass implements AutoCloseable {
                 (int) Math.ceil(Math.min(width, MAX_REFERENCE_WIDTH) * TILES_WIDTH),
                 (int) Math.ceil(Math.min(height, MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
         this.graded = new VkImageAlloc(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
-        this.display = new VkImageAlloc(this.ctx, "finished picture", VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height,
+        this.display = this.createDisplay(0, width, height);
+        this.previousDisplay = this.createDisplay(1, width, height);
+        return true;
+    }
+
+    private VkImageAlloc createDisplay(int index, int width, int height) {
+        return new VkImageAlloc(this.ctx, "finished picture " + index, VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height,
                 USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     }
 
-    /** Returns the finished picture. The caller has to order what it does with it after this. */
-    VkImageAlloc record(VkCommandBuffer cb, int frame, FrameTargets targets) {
+    /** Where {@link #record} puts this frame's finished picture. It stays there for the next frame, too. */
+    VkImageAlloc display() {
+        return this.display;
+    }
+
+    /**
+     * The caller has to order what it does with the finished picture after this.
+     *
+     * @param shownWidth  how much of the middle the display shows, in pixels. It gets the dark corners.
+     * @param shownHeight the same upwards
+     */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.writeSettings(frame, config);
+        this.writeSettings(frame, config, shownWidth, shownHeight);
         if (config.bloom) {
             this.recordBloom(cb, frame, targets);
         }
@@ -161,7 +168,6 @@ final class PostProcessPass implements AutoCloseable {
         last.descriptors.image(2, this.display.view, 0);
         last.dispatch(cb, frame, this.display.width, this.display.height);
         this.ctx.profiler.mark(cb, "color grading");
-        return this.display;
     }
 
     private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets) {
@@ -188,14 +194,16 @@ final class PostProcessPass implements AutoCloseable {
         this.ctx.profiler.mark(cb, "bloom");
     }
 
-    private void writeSettings(int frame, SunflowerConfig config) {
+    private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {
         this.settings[frame].mapped()
                 .putFloat(config.bloomStrength)
                 .putFloat(config.saturation)
                 .putFloat(config.sharpening ? SHARPENING : 0)
                 .putInt(config.bloom ? 1 : 0)
                 .putInt(config.bloom && config.bloomFog ? 1 : 0)
-                .putInt(config.vignette ? 1 : 0);
+                .putInt(config.vignette ? 1 : 0)
+                .putFloat((float) this.display.width / shownWidth)
+                .putFloat((float) this.display.height / shownHeight);
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */
@@ -213,7 +221,7 @@ final class PostProcessPass implements AutoCloseable {
     private Stream<VkImageAlloc> images() {
         return this.display == null
                 ? Stream.empty()
-                : Stream.of(this.pyramid, this.tiles, this.graded, this.display);
+                : Stream.of(this.pyramid, this.tiles, this.graded, this.display, this.previousDisplay);
     }
 
     private void closeImages() {

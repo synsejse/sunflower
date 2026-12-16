@@ -30,6 +30,7 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -64,10 +65,13 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final SceneBindings sceneBindings = new SceneBindings(
             this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise, this.waves, this.effects);
+    private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
     private RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
+    /** As it was traced. {@code null} if there is none that the next frame could compare to. */
+    private @Nullable Picture previousPicture;
     private int frame;
     private boolean closed;
     private RendererStats cachedStats;
@@ -129,6 +133,16 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.materials;
     }
 
+    /** Render thread only. */
+    public FrameWarp frameWarp() {
+        return this.frameWarp;
+    }
+
+    /** How many times the images that frames are traced into have been made anew. For automated tests. */
+    public int imageGeneration() {
+        return this.targets.generation();
+    }
+
     /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */
     public RendererStats stats() {
         long now = System.nanoTime();
@@ -144,9 +158,10 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.dynamic.stats(),
                 this.tlas.stats(),
                 this.lights.stats(),
-                this.targets.imageBytes() + this.passes.post.imageBytes(),
+                this.targets.imageBytes() + this.passes.post.imageBytes() + this.passes.warp.imageBytes(),
                 this.targets.reservoirBytes(),
-                this.uniforms.sizeBytes());
+                this.uniforms.sizeBytes(),
+                this.frameWarp.stats());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
     }
@@ -204,6 +219,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     public void resetHistory() {
         this.dynamic.clear();
         this.uniforms.resetHistory();
+        this.frameWarp.resetHistory();
+        this.previousPicture = null;
     }
 
     public void setProjection(Matrix4fc projection) {
@@ -231,6 +248,14 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
     }
 
+    /** Switches the frame warp, persisting the choice. Returns whether it is on now. */
+    public boolean toggleFrameWarp() {
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        config.frameWarp = !config.frameWarp;
+        SunflowerConfig.HANDLER.save();
+        return config.frameWarp;
+    }
+
     /** Picks up recompiled shaders from disk, keeping the current pipelines if loading fails. */
     public boolean reloadShaders() {
         RenderPasses reloaded;
@@ -252,9 +277,26 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
+        // Debug views skip post-processing and the warp, so that they show exact values.
+        DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
+        boolean showsDebugView = debugView != null && debugView != DebugView.NONE;
+        int tracedWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
+        int tracedHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
+
         this.frame = (this.frame + 1) % VkContext.FRAMES_IN_FLIGHT;
-        boolean imagesAreNew = this.targets.resize(target.width, target.height);
-        this.passes.post.resize(target.width, target.height);
+        boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight);
+        if (this.passes.post.beginFrame(tracedWidth, tracedHeight) || imagesAreNew) {
+            this.previousPicture = null;
+        }
+        this.passes.warp.resize(target.width, target.height);
+
+        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
+        CameraView shown = CameraView.of(this.projection, state.cameraRenderState);
+        CameraView ahead = this.frameWarp.ahead(shown, state.cameraRenderState);
+        CameraView tracedView = tracedWidth == target.width && tracedHeight == target.height
+                ? ahead
+                : ahead.widened((float) tracedWidth / target.width, (float) tracedHeight / target.height);
+
         var minecraft = Minecraft.getInstance();
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos, this.frame);
@@ -264,8 +306,14 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.entityLights.clear();
         }
         this.effects.write(this.frame, state.cameraRenderState.pos);
-        FrameView view = this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
+        // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
+        float pixelSpread = 2 / (this.projection.m11() * target.height);
+        FrameView view = this.uniforms.write(
+                this.frame, tracedView, pixelSpread, state, this.targets, imagesAreNew);
         this.weather.write(this.frame, state);
+
+        var traced = new Picture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
+                this.targets.image(Target.DEPTH), tracedView);
 
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame);
@@ -284,22 +332,45 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.recordLight(cb, view);
             this.passes.composite.record(cb, this.frame, this.targets, this.weather);
 
-            // Debug views skip it, so that they show exact values.
-            DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
-            VkImageAlloc shown = this.targets.image(Target.DEBUG);
-            if (debugView == null || debugView == DebugView.NONE) {
+            if (!showsDebugView) {
                 this.ctx.barriers.computeToCompute(cb);
-                shown = this.passes.post.record(cb, this.frame, this.targets);
+                this.passes.post.record(cb, this.frame, this.targets, target.width, target.height);
             }
-            this.ctx.barriers.computeToOutput(cb);
-            this.copyColor(cb, shown, ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-            this.passes.depthWriter.write(cb, this.targets.image(Target.DEPTH),
-                    ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView());
-            this.passes.selectionOutline.write(cb, this.frame, shown,
-                    ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView(),
-                    ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView(),
-                    view.camera().worldToClip(), camera);
+            if (!warps) {
+                this.show(cb, target, traced, shown);
+            }
         });
+
+        if (warps) {
+            CameraView turned = this.frameWarp.latch(shown, state.cameraRenderState);
+            this.ctx.runTransient(cb -> {
+                // The GPU has nothing to do in between, unlike with a queue of frames.
+                this.ctx.profiler.mark(cb, "idle for late latch");
+                this.show(cb, target, traced, turned);
+            });
+        }
+        this.previousPicture = showsDebugView ? null : traced;
+    }
+
+    /**
+     * Puts what {@code view} sees of the traced picture where vanilla draws everything else on top. That goes through
+     * the warp even without a turn if the picture is larger than the display, and cuts out its middle.
+     */
+    private void show(VkCommandBuffer cb, RenderTarget target, Picture traced, CameraView view) {
+        Picture picture = traced;
+        if (view != traced.view()) {
+            boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
+            this.ctx.barriers.computeToCompute(cb);
+            picture = this.passes.warp.record(cb, this.frame, traced, this.previousPicture, view, tintsEdges);
+        }
+
+        long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
+        long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
+        this.ctx.barriers.computeToOutput(cb);
+        this.copyColor(cb, picture.color(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
+        this.passes.depthWriter.write(cb, picture.depth(), targetDepth);
+        this.passes.selectionOutline.write(cb, this.frame, picture.color(), targetColor, targetDepth,
+                picture.view().worldToClip(), picture.view().camera());
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them, which is still noisy then. */
@@ -357,6 +428,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.effects.close();
         this.targets.close();
         this.weather.close();
+        this.frameWarp.close();
         this.uniforms.close();
         this.textures.close();
         this.noise.close();

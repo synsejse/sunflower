@@ -31,15 +31,16 @@ flowchart TD
     M --> K
     K --> PP["PostProcessPass (bloom, tonemap and grading, sharpening, vignette)"]
     K -. "debug view" .-> H
-    PP --> H["vkCmdCopyImage + DepthWriter (reverse-Z depth) + SelectionOutlineWriter"]
+    PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp.slang (turns the picture, cuts off the margin)"]
+    FW --> H["vkCmdCopyImage + DepthWriter (reverse-Z depth) + SelectionOutlineWriter"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the indirect light and volumetric passes.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the indirect light and volumetric passes.
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the screen, except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 136 bytes per pixel, the reservoirs another 40, and the images of `PostProcessPass` about 15.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 140 bytes per pixel, the reservoirs another 40, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -59,7 +60,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | raw linear radiance of all light except that of sun and moon, distance that the ray went |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
 | `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
-| `DEPTH` | `R32_SFLOAT` | reverse-Z depth for `DepthWriter` |
+| `DEPTH` × 2 | `R32_SFLOAT` | reverse-Z depth for `DepthWriter`; the two take turns, so the frame warp also has the previous one |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
 | scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
 | reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`reservoir.slang`); last frame's and this one's |
@@ -164,7 +165,24 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 1. `bloom_extract.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample.slang` halves the result further, down to a pyramid of mips.
 2. `bloom_blur.slang` blurs six of them into tiles of one image.
 3. `post_grade.slang` mixes the bloom in, and applies Complementary's tonemapping and color grading.
-4. `post_final.slang` sharpens, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline.
+4. `post_final.slang` sharpens, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
+
+### Frame Warp
+
+Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp.begin` finds a camera that the mouse turns: first person, mouse grabbed, no screen, no debug view.
+
+1. **First submit**: everything up to the finished picture. `EarlySubmit` ends vanilla's open command buffers, submits them with a timeline semaphore of its own, and waits for it (5 s at most). Vanilla's rings of command pools, transient memory, and deferred destruction don't move on, because this is still the same frame to them. The semaphore for acquiring the swapchain image isn't involved, as vanilla only waits for it when it presents.
+2. **Late latch**: `LateLatch` adds what `MouseHandler` has accumulated to the mouse events that still wait in SDL's queue, and applies vanilla's sensitivity and its limits of pitch and yaw. It only *peeks* at the events. Vanilla applies the same movement to the player before the next frame, so nothing is turned twice or lost.
+3. **Second submit**, part of vanilla's normal one: `frame_warp.slang`, the copy to vanilla's main target, `DepthWriter`, and `SelectionOutlineWriter`, all for the turned view. The traced picture is only copied as it is if there is no margin, lead, or movement.
+
+- **Margin**: `FrameWarp.tracedPixels` adds the same whole number of pixels on both sides, and `CameraView.widened` shortens the focal length by as much. A pixel covers the same angle as without, so mip levels and everything else measured in pixels stay the same, and a picture that isn't turned is cut out pixel by pixel. The vignette is drawn around the part that shows.
+- **The margin only depends on settings.** With a screen open, in third person, or with the cinematic camera, there is a single submit and no lead, but the images stay as large as they are and the same shader cuts out the middle. New images every time that someone opens their inventory would cost far more. They are only made anew for another window size, margin, or debug view, and with `F8`.
+- **Lead**: `TurnPredictor` follows how fast vanilla's camera turns, and `FrameWarp.begin` traces ahead by that speed times how long the last frame took from there to its late latch, times the setting, at most 12° sideways and 8° up or down. It drops to nothing as soon as the mouse stops or turns around. Only the traced `CameraView` gets it, never the player. `FrameUniforms` remembers that view as the previous one, so motion vectors are exact, and the warp turns from it to the latched one, so a wrong guess leaves no trace but the edge that it missed.
+- **Culling**: vanilla leaves out entities, block entities, and particles that its camera doesn't see. `CameraMixin` widens that to everything that may be traced.
+- **Only rotation**: the eye stays where it was, so a pixel's ray alone decides where it lands, and no surface gets in front of another. Depth is only needed to write the turned one and to find things in the last picture.
+- **Edges, in this order**: the traced picture with a Catmull-Rom filter; the last picture as it was traced, found by stepping through its depth as the camera may have moved; what is inside of the edge, mirrored, stretched, and blurred along it. Each fades into the next over 12 pixels.
+- **Vanilla's overlays** have uploaded their vertices and view rotation long before, so `FrameWarp.turnVanilla` replaces the projection matrix instead. The hand and the HUD set their own afterwards.
+- **History is untouched**: motion vectors, reservoirs, and the previous picture all belong to traced views, never to turned ones.
 
 ## Package Layout
 
@@ -173,7 +191,7 @@ src/
 ├── main/java/com/synsenetwork/sunflower/
 │   └── Sunflower.java                    # Mod ID & logger
 ├── client/java/com/synsenetwork/sunflower/client/
-│   ├── SunflowerClient.java              # Lifecycle hooks, F7/F10 keys, BEFORE_RENDER_PASS hook
+│   ├── SunflowerClient.java              # Lifecycle hooks, F7/F8/F10 keys, BEFORE_RENDER_PASS hook
 │   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
 │   ├── mixin/                            # Vanilla RenderPearl & LevelRenderer hooks
 │   ├── vk/                               # Thin Vulkan 1.4 + VMA wrappers on vanilla's device
@@ -205,13 +223,16 @@ src/
 - **Render bypass, UI & camera**:
   - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction.
+  - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp.
+  - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
+  - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
   - `DebugEntrySystemSpecsMixin` — appends VRAM, BLAS compaction, and RT buffer telemetry directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
 
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — YACL settings screen with all 51 options, most of which apply at once.
+- `SunflowerConfigScreen` — YACL settings screen with all 55 options, most of which apply at once.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`.
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
@@ -221,6 +242,7 @@ src/
 - `VkContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), creates descriptor set and pipeline layouts, executes transient command buffers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
 - `RayTracingFeatures` — the device extensions and features the game can't start without, and the optional memory budget.
 - `Barriers` — the memory barriers within a frame, each named after the work it keeps apart.
+- `EarlySubmit` — submits the frame so far and waits for it with a timeline semaphore of its own.
 - `VkBufferAlloc`, `VkImageAlloc`, `AccelerationStructure`, `ScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
 - `BlasBatch` — collects BLAS builds and refits with their scratch memory to record them in one call, for terrain, foliage, and dynamic geometry.
 - `Std140Writer` — writes uniform buffers one member after the other, aligned as Slang has them.
@@ -267,6 +289,7 @@ src/
 - `ScreenPass` — a shader that traces rays for every pixel. `ScreenPass.Shader` lists all seven with the images they read and write, in the order of their bindings.
 - `CompositePass` — lights the scene, and also needs the previous frame's light and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
+- `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
 - `SelectionOutlineWriter` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
 - `RendererStats` — the F3 lines.
@@ -287,6 +310,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `composite.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
 - `bloom_extract.slang`, `bloom_downsample.slang`, `bloom_blur.slang`, `post_grade.slang`, `post_final.slang` — see [Post-Processing](#post-processing).
+- `frame_warp.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
 
 Graphics: `depth_writer.slang` writes reverse-Z `SV_Depth`, `selection_outline.slang` draws the block outline.
 

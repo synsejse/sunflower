@@ -55,7 +55,19 @@ public final class SunflowerConfigScreen {
 
     private List<OptionGroup> groups() {
         return List.of(
-                this.group("renderer", this.enabled()),
+                this.group("renderer",
+                        this.enabled(),
+                        this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value),
+                        this.option("frame_warp_overscan", c -> c.frameWarpOverscan,
+                                        (c, value) -> c.frameWarpOverscan = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(0, SunflowerConfig.MAX_FRAME_WARP_OVERSCAN).step(1)
+                                        .formatValue(value -> this.percent(value / 100F)))
+                                .build(),
+                        this.slider("frame_warp_render_ahead", c -> c.frameWarpRenderAhead,
+                                (c, value) -> c.frameWarpRenderAhead = value, 0, 1, SLIDER_STEP, this::percent),
+                        this.toggle("frame_warp_debug", c -> c.frameWarpDebug,
+                                (c, value) -> c.frameWarpDebug = value)),
                 this.group("lighting",
                         this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),

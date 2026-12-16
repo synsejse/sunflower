@@ -2,8 +2,11 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.render.CameraTurn;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +32,15 @@ final class Benchmark extends SceneGroup {
 
         this.measure("everything", config -> {
         });
+        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
+                .setTestTurn(CameraTurn.NONE, new CameraTurn(8, -4)));
+        this.measure("turned by the frame warp", config -> {
+        });
+        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
+        this.measure("no margin around the frame warp", config -> config.frameWarpOverscan = 0);
+        this.configure(config -> config.frameWarpOverscan = new SunflowerConfig().frameWarpOverscan);
+        this.measure("no frame warp", config -> config.frameWarp = false);
+        this.configure(config -> config.frameWarp = true);
         this.measure("no clouds", config -> config.clouds = false);
         this.measure("no volumetrics", config -> {
             config.volumetricLight = false;
@@ -57,5 +69,6 @@ final class Benchmark extends SceneGroup {
         this.configure(change);
         LOGGER.info("Benchmark: {}. The first report still has frames from before in it.", name);
         this.context.waitTicks(160);
+        LOGGER.info("Benchmark: {} at {} fps", name, this.context.computeOnClient(Minecraft::getFps));
     }
 }

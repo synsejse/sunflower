@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 
 public final class SunflowerClient implements ClientModInitializer {
     private KeyMapping toggleKey;
+    private KeyMapping frameWarpKey;
     private KeyMapping reloadShadersKey;
 
     @Override
@@ -26,6 +27,8 @@ public final class SunflowerClient implements ClientModInitializer {
         KeyMapping.Category keyCategory = KeyMapping.Category.register(Sunflower.id("keys"));
         this.toggleKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.sunflower.toggle", InputConstants.KEY_F7, keyCategory));
+        this.frameWarpKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.sunflower.toggle_frame_warp", InputConstants.KEY_F8, keyCategory));
         this.reloadShadersKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.sunflower.reload_shaders", InputConstants.KEY_F10, keyCategory));
 
@@ -66,6 +69,11 @@ public final class SunflowerClient implements ClientModInitializer {
         while (this.toggleKey.consumeClick()) {
             renderer.toggle(client);
             String key = renderer.isEnabled() ? "sunflower.enabled" : "sunflower.disabled";
+            client.gui.hud.setOverlayMessage(Component.translatable(key), false);
+        }
+
+        while (this.frameWarpKey.consumeClick()) {
+            String key = renderer.toggleFrameWarp() ? "sunflower.frame_warp.on" : "sunflower.frame_warp.off";
             client.gui.hud.setOverlayMessage(Component.translatable(key), false);
         }
 

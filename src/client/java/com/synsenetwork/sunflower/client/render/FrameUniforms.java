@@ -12,7 +12,6 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
@@ -73,15 +72,16 @@ final class FrameUniforms implements AutoCloseable {
     }
 
     /**
+     * @param view         where the frame is traced from, which may be ahead of vanilla's camera
+     * @param pixelSpread  how much wider a pixel gets per block of distance
      * @param imagesAreNew whether {@code targets} holds no previous frame. Motion vectors don't depend on the size of
      *                     the images, so they stay valid even then.
      */
-    FrameView write(int frame, Matrix4fc projection, LevelRenderState state, FrameTargets targets,
+    FrameView write(int frame, CameraView view, float pixelSpread, LevelRenderState state, FrameTargets targets,
                     boolean imagesAreNew) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         var camera = state.cameraRenderState;
 
-        CameraView view = CameraView.of(projection, camera);
         CameraView previous = this.previousView != null ? this.previousView : view;
         boolean hasHistory = this.previousView != null && !imagesAreNew;
         this.previousView = view;
@@ -126,7 +126,6 @@ final class FrameUniforms implements AutoCloseable {
 
         var out = new Std140Writer(this.buffers[frame].mapped());
         out.put(view.worldToClip()).put(view.clipToWorld()).put(previous.worldToClip());
-        float pixelSpread = 2 / (projection.m11() * targets.height());
         out.put(camera.pos.subtract(previous.camera())).put(pixelSpread);
         out.put(view.eye()).put(this.frameIndex);
         out.put(view.forward()).put(features);

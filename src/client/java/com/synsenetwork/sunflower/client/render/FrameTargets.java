@@ -12,13 +12,13 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * The images between the passes of a frame, as large as the screen or half as wide and high, all in
+ * The images between the passes of a frame, as large as the traced picture or half as wide and high, all in
  * {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs.
  * Encodings that shaders share are in {@code frame.slang}; normals, view depth and motion vectors are laid out in
  * standard denoiser-ready conventions for later denoising and upscaling.
  */
 final class FrameTargets implements AutoCloseable {
-    /** Every image that only lives for one frame. */
+    /** Every image that only lives for one frame, or for two in the case of {@link #DEPTH}. */
     enum Target {
         /** sRGB texture times tint; alpha is the kind of surface, {@code KIND_*}. */
         ALBEDO("albedo", VK12.VK_FORMAT_R8G8B8A8_UNORM),
@@ -68,7 +68,7 @@ final class FrameTargets implements AutoCloseable {
         VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /** How much light from emissive blocks there is in the air, to the fourth power of how bright it looks. */
         LIGHT_FOG("colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        /** Reverse-Z depth for {@code DepthWriter}, 0 in the sky. */
+        /** Reverse-Z depth for {@code DepthWriter}, 0 in the sky. Stays for the next frame, for {@code FrameWarpPass}. */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */
         DEBUG("debug view", VK12.VK_FORMAT_R8G8B8A8_UNORM);
@@ -100,6 +100,8 @@ final class FrameTargets implements AutoCloseable {
 
     private final VkContext ctx;
     private final Map<Target, VkImageAlloc> images = new EnumMap<>(Target.class);
+    /** Takes turns with the one in {@link #images}. */
+    private VkImageAlloc previousDepth;
     /**
      * The scene's linear light, before post-processing. Frames take turns, so the previous one is still there to
      * compare to.
@@ -109,27 +111,32 @@ final class FrameTargets implements AutoCloseable {
     private final VkBufferAlloc[] reservoirs = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
+    private int generation;
     private boolean closed;
 
     FrameTargets(VkContext ctx) {
         this.ctx = ctx;
     }
 
-    /** Returns whether the images are new, so that none of them holds a previous frame. */
-    boolean resize(int newWidth, int newHeight) {
+    /** Readies the images for a frame. Returns whether they are new, so that none of them holds a previous frame. */
+    boolean beginFrame(int newWidth, int newHeight) {
         if (this.width == newWidth && this.height == newHeight) {
+            this.previousDepth = this.images.put(Target.DEPTH, this.previousDepth);
             return false;
         }
 
         this.closeImages();
         this.width = newWidth;
         this.height = newHeight;
+        this.generation++;
 
         for (Target target : Target.values()) {
             this.images.put(target, new VkImageAlloc(this.ctx, target.label, target.format,
                     Math.ceilDiv(newWidth, target.divisor), Math.ceilDiv(newHeight, target.divisor),
                     target == Target.DEBUG ? SHOWN_USAGE : USAGE));
         }
+        this.previousDepth = new VkImageAlloc(
+                this.ctx, "previous depth", Target.DEPTH.format, newWidth, newHeight, USAGE);
         for (int i = 0; i < this.colors.length; i++) {
             this.colors[i] = new VkImageAlloc(this.ctx, "scene light " + i, VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
                     newWidth, newHeight, USAGE);
@@ -167,6 +174,11 @@ final class FrameTargets implements AutoCloseable {
         return this.height;
     }
 
+    /** How many times the images have been made anew. */
+    int generation() {
+        return this.generation;
+    }
+
     long imageBytes() {
         return this.allocated().mapToLong(image -> image.sizeBytes).sum();
     }
@@ -178,7 +190,8 @@ final class FrameTargets implements AutoCloseable {
     private Stream<VkImageAlloc> allocated() {
         return this.images.isEmpty()
                 ? Stream.empty()
-                : Stream.concat(this.images.values().stream(), Arrays.stream(this.colors));
+                : Stream.of(this.images.values().stream(), Arrays.stream(this.colors), Stream.of(this.previousDepth))
+                        .flatMap(images -> images);
     }
 
     private void closeImages() {

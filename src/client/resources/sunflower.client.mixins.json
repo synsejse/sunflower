@@ -5,6 +5,7 @@
 	"client": [
 		"BlockEntityRenderStateAccessor",
 		"BufferBuilderAccessor",
+		"CameraMixin",
 		"CardinalLightingMixin",
 		"ClientPacketListenerMixin",
 		"CompiledSectionMeshMixin",
@@ -16,6 +17,7 @@
 		"LeashFeatureRendererInvoker",
 		"LevelExtractorMixin",
 		"LevelRendererMixin",
+		"MouseHandlerAccessor",
 		"PreferredGraphicsApiMixin",
 		"RenderSectionMixin",
 		"RenderSetupAccessor",
@@ -26,9 +28,11 @@
 		"TextureBindingAccessor",
 		"VideoSettingsScreenMixin",
 		"VulkanBackendMixin",
+		"VulkanCommandEncoderMixin",
 		"VulkanConstMixin",
 		"VulkanFeatureSetsMixin",
-		"VulkanInstanceMixin"
+		"VulkanInstanceMixin",
+		"VulkanTransientMemoryMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
