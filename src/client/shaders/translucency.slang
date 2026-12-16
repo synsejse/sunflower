@@ -1,18 +1,22 @@
-// Finds all water, glass, particles and the like in front of each surface of the G-buffer, lights them, traces what they
-// reflect, and lays them over each other. composite.slang then puts the result over the surface.
+// Finds all water, glass, particles and the like in front of each surface of the G-buffer, lights them, traces what
+// they reflect, and lays them over each other. composite.slang then puts the result over the surface.
 //
 // They are mixed gamma-encoded, as Complementary Shaders does.
+import air_layer;
+import anisotropic;
 import atmosphere;
 import celestial;
+import celestial_highlight;
 import clouds;
 import color;
 import entity_effects;
 import fog;
+import foliage;
 import frame;
 import hit_material;
-import ipbr;
+import light_word;
 import lighting;
-import lights;
+import math;
 import night_sky;
 import noise;
 import portals;
@@ -31,7 +35,6 @@ static const uint MAX_REFLECTION_RAYS = 3;
 // Less than this of a pixel isn't worth a ray.
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
-static const float HIT_BIAS = 1e-3;
 // Keeps the ray behind a water surface from finding the same surface again.
 static const float TURN_BIAS = 1e-3;
 // Below the ground there is no foam.
@@ -88,64 +91,69 @@ LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path)
     return layers;
 }
 
-// All light on a surface, linear, where `sun` is the share of the sun's. Vanilla's light levels stand in for the rest,
-// as few rays of their own would be too noisy on something so clear.
-float3 lightOn(float3 normal, float3 sun, float cosLight, float skyLight, float blockLight)
+// What a reflection shows of a surface, gamma-encoded. Vanilla's light levels stand in for all but the sun, as few rays
+// of their own would be too noisy on something so clear.
+float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction)
 {
-    return directRadiance() * cosLight * sun + ambientIllumination(normal, skyLight) + blockIllumination(blockLight)
-        + minLight(skyLight);
-}
-
-// What a reflection shows of a surface, gamma-encoded.
-float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float travelled)
-{
-    Surface surface = hit.surface(direction);
-    IpbrMaterial material = materialOf(hit, surface, direction, (travelled + hit.distance) * frame.pixelSpread);
-    material.evaluate();
-    material.color = withEntityEffects(surface, material.color);
-    float3 albedo = material.color;
-    float3 radiance = srgbToLinear(albedo);
+    ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(frame.pixelSpread));
+    Surface surface = shaded.surface;
+    float3 radiance = srgbToLinear(shaded.material.color);
     if (!hit.hasFlag(FLAG_UNLIT))
     {
-        float cosLight = directCosine(surface.normal);
-        float3 origin = surface.position + surface.geometricNormal * HIT_BIAS;
-        float3 sun = cosLight > 0 ? sunShare(query, origin, surface.skyLight) * cloudShadow(origin) : 0;
-        radiance *= lightOn(surface.normal, sun, cosLight, surface.skyLight, surface.blockLight);
-        float glow = hit.hasFlag(FLAG_DYNAMIC)
-            ? selfLitGlow(surface)
-            : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
-        radiance += emittedRadiance(material, glow);
+        float distance = length(surface.position);
+        float3 sun = sunlightOn(surface.foliage, surface.normal, distance);
+        float3 visibility = any(sun > 0) ? sunShareOn(query, hit, surface) * cloudShadow(surface.position) : 0;
+        float3 light = sun * visibility + illumination(surface.normal, surface.skyLight, surface.blockLight);
+        radiance = radiance * light + shaded.emission();
+        radiance = addTransmittedLight(radiance, surface.foliage, -direction, distance, visibility);
     }
 
     float3 offset = surface.position - frame.eye;
-    Fog fog = fogAlong(normalize(offset), length(offset));
-    return linearToGamma(radiance) * fog.transmittance + fog.light;
+    return fogAlong(normalize(offset), length(offset)).over(linearToGamma(radiance));
 }
 
-// What a reflection shows of the sky, gamma-encoded. Where little of it reaches, the layer's own `color` takes its place.
+// What a reflection shows of the sky, gamma-encoded. Where little of it reaches, the layer's own `color` takes its
+// place.
 float3 reflectedSkyOn(Surface surface, LayerMaterial material, float3 color, float3 sun, float3 view, float3 direction,
                       float noise)
 {
     float openness = saturate(max(surface.skyLight, dot(sun, sun) / 3));
     switch (frame.dimension)
     {
-    case DIM_NETHER:
+    case Dimension::Nether:
         return frame.netherColor;
-    case DIM_END:
+    case Dimension::End:
         return (END_SKY + endStars(direction)) * openness;
     default:
-        float3 sky = skyGamma(direction, frame.cameraMedium != MEDIUM_WATER)
-            + nightStars(direction) + nightGlow(direction, noise, AURORA_STEPS_REFLECTED);
-        if (frame.clouds != 0)
-            sky = linearToGamma(evaluateCloudsForReflection(gammaToLinear(sky), surface.position, direction, noise));
+        float3 aurora = auroraBorealis(direction, noise, AURORA_STEPS_REFLECTED);
+        float3 sky = skyGamma(direction, frame.cameraMedium != Medium::Water) + nightStars(direction) + aurora
+            + nightNebula(direction);
+        if (frame.has(Feature::Clouds))
+            sky = reflectedClouds(surface.position, direction, noise, aurora).air.over(sky);
         if (any(sun > 0))
         {
-            float highlight = layerHighlight(material, surface.geometricNormal, view) * highlightStrength();
-            sky += highlight * highlightColor() * sun * (1 - frame.rainFactor);
+            float3 highlight = celestialHighlight(
+                material.normal, surface.geometricNormal, -view, material.smoothness);
+            sky += highlight * material.highlight * sun * (1 - frame.rainFactor);
         }
         return lerp(color * 0.5, sky, openness);
     }
 }
+
+// The water that a camera ray is in behind the first surface of it, as long as that isn't the camera's own. It goes on
+// behind other layers.
+struct WaterBody
+{
+    bool exists = false;
+    float start = 0;
+    float3 color = 0;
+
+    // How much more of what lies behind the water is hidden at one distance than at another.
+    float opacityBetween(float near, float far)
+    {
+        return 1 - (1 - waterOpacity(far - start)) / (1 - waterOpacity(near - start));
+    }
+};
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -158,117 +166,107 @@ void main(uint2 pixel : SV_DispatchThreadID)
     ViewPath path = viewPathOf(pixel);
     LayerStack layers = layersAlong(query, path);
 
-    float3 light = 0;
+    AirLayer result = AirLayer();
     float3 airTint = 1;
-    float transmittance = 1;
     uint reflectionRays = 0;
-    // The water that the path is in behind the first surface of it, as long as that isn't the camera's own.
-    bool inWater = false;
-    float waterStart = 0;
-    float3 waterColor = 0;
-
-    for (uint i = 0; i < layers.count && transmittance > MIN_TRANSMITTANCE; i++)
+    WaterBody waterBody = {};
+    for (uint i = 0; i < layers.count && result.transmittance.x > MIN_TRANSMITTANCE; i++)
     {
         SceneHit hit = layers.hits[i];
         float3 direction = path.directionAt(hit.distance);
         Surface surface = hit.surface(direction);
-        Fog fog = fogAlong(path.direction, hit.distance);
-        // --- Milestone #9 ---
+        AirLayer fog = fogAlong(path.direction, hit.distance);
         if (isNetherPortal(hit, surface))
         {
             float4 portal = shadeNetherPortal(query, pixel, hit, surface, direction);
-            if (portal.a > 0)
-            {
-                float share = transmittance * portal.a;
-                light += share * (linearToGamma(portal.rgb) * fog.transmittance + fog.light);
-                transmittance *= 1 - portal.a;
-            }
+            result.append(fog.over(linearToGamma(portal.rgb)), portal.a);
             continue;
         }
-        // --- End of Milestone #9 ---
+
         float4 texel = sampleSurface(hit, surface, hit.distance * frame.pixelSpread);
         texel.rgb = withEntityEffects(surface, texel.rgb);
         // Blurred by the distance, the frame of clear glass would spread over all of it.
-        if (surface.material == MATERIAL_GLASS)
+        if (surface.translucentBlock == TranslucentBlock::Glass)
             texel.a = min(texel.a, sampleSurface(hit, surface, 0).a);
         bool hasNext = i + 1 < layers.count;
         float nextDistance = hasNext ? layers.hits[i + 1].distance : path.distance;
 
         // Water hides what is behind it as if it reached all the way to the ground. Only something in the water splits
         // that in two, so that it isn't hidden by the water behind it.
-        bool water = isWater(surface.material);
+        bool entersWater = surface.translucentBlock == TranslucentBlock::Water;
         float depth = path.distance - hit.distance;
-        if (surface.material == MATERIAL_WATER && hasNext && !isWater(layers.hits[i + 1].material()))
+        if (entersWater && hasNext && !isWater(layers.hits[i + 1].translucentBlock()))
             depth = nextDistance - hit.distance;
         LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance, depth, path.groundHeight);
 
-        bool isPlain = surface.material == MATERIAL_NONE;
-        float share = transmittance * material.opacity;
-        float3 origin = surface.position + surface.geometricNormal
-            * (dot(surface.geometricNormal, frame.lightDirection) >= 0 ? HIT_BIAS : -HIT_BIAS);
+        bool isPlain = surface.translucentBlock == TranslucentBlock::None;
+        float share = result.transmittance.x * material.opacity;
         // Without a ray, particles are in the sun wherever the sky reaches.
-        float3 sun = isPlain || share < MIN_RAY_SHARE ? surface.skyLight : sunTint(query, origin, surface.skyLight);
+        float3 sun = isPlain || share < MIN_RAY_SHARE
+            ? surface.skyLight
+            : sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
 
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT))
         {
             float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
             float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
-            float3 sunlight = isPlain ? sun : celestialShare(sun);
-            color *= linearToGamma(lightOn(normal, sunlight, cosLight, surface.skyLight, surface.blockLight));
+            float3 light = directRadiance() * cosLight * (isPlain ? sun : celestialShare(sun))
+                + illumination(normal, surface.skyLight, surface.blockLight);
+            color *= linearToGamma(light);
         }
-        float3 bodyColor = color * fog.transmittance + fog.light;
+        float3 bodyColor = fog.over(color);
 
         if (material.reflectance > 0)
         {
             float3 reflected = reflect(direction, material.normal);
             reflected = normalize(reflected - 2 * min(dot(reflected, surface.geometricNormal), 0)
                 * surface.geometricNormal);
-            SceneHit mirrored = {};
-            mirrored.distance = MAX_DISTANCE;
-            if (frame.specularReflections != 0 && reflectionRays < MAX_REFLECTION_RAYS
+            SceneHit mirrored = SceneHit.none();
+            if (frame.has(Feature::SpecularReflections) && reflectionRays < MAX_REFLECTION_RAYS
                 && share * material.reflectance > MIN_RAY_SHARE)
             {
-                SceneHit unused;
-                trace(query, surface.position + surface.geometricNormal * HIT_BIAS, reflected, RAY_FLAG_NONE,
-                    MASK_OPAQUE | MASK_SHADOW_ONLY, frame.pixelSpread, mirrored, unused);
+                mirrored = trace(query, surface.rayOrigin(reflected), reflected, MASK_OPAQUE | MASK_SHADOW_ONLY,
+                    RayFootprint.cone(frame.pixelSpread));
                 reflectionRays++;
             }
 
-            float skyNoise = spatiotemporalNoise(pixel, frame.frameIndex).x;
-            float3 reflection = mirrored.distance < MAX_DISTANCE
-                ? reflectedSurface(query, mirrored, reflected, hit.distance)
-                : reflectedSkyOn(surface, material, color, sun, direction, reflected, skyNoise);
+            float3 reflection;
+            if (mirrored.exists())
+            {
+                mirrored.distance += hit.distance;
+                reflection = reflectedSurface(query, mirrored, reflected);
+            }
+            else
+            {
+                float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
+                reflection = reflectedSkyOn(surface, material, color, sun, direction, reflected, noise);
+            }
             color = lerp(color, reflection, material.reflectance);
         }
 
         // What only adds light leaves everything behind it as it is.
         if (hit.hasFlag(FLAG_ADDITIVE))
         {
-            light += share * color * fog.transmittance;
+            result.light += share * color * fog.transmittance;
             continue;
         }
 
-        light += share * (color * fog.transmittance + fog.light);
-        transmittance *= 1 - material.opacity;
-        float fading = squared(squared(min(hit.distance / frame.renderDistanceBlocks, 1)));
+        result.append(fog.over(color), material.opacity);
+        float fading = pow4(min(hit.distance / frame.renderDistanceBlocks, 1));
         airTint *= lerp(material.airTint, 1, fading);
 
-        if (water)
+        if (isWater(surface.translucentBlock))
         {
-            inWater = surface.material == MATERIAL_WATER && frame.cameraMedium != MEDIUM_WATER;
-            waterStart = hit.distance;
-            waterColor = bodyColor;
-            continue;
+            bool exists = entersWater && frame.cameraMedium != Medium::Water;
+            waterBody = { exists, hit.distance, bodyColor };
         }
-        if (!inWater)
-            continue;
-
-        float behind = 1 - (1 - waterOpacity(nextDistance - waterStart)) / (1 - waterOpacity(hit.distance - waterStart));
-        light += transmittance * behind * waterColor;
-        transmittance *= 1 - behind;
+        else if (waterBody.exists)
+        {
+            result.append(waterBody.color, waterBody.opacityBetween(hit.distance, nextDistance));
+        }
     }
 
-    translucentAddOutput[pixel] = float4(light, layers.count > 0 ? max(layers.hits[0].distance, 1e-3) : 0);
-    translucentMulOutput[pixel] = float4(airTint, transmittance);
+    translucentAddOutput[pixel] = float4(result.light, layers.count > 0 ? max(layers.hits[0].distance, 1e-3) : 0);
+    translucentMulOutput[pixel] = float4(airTint, result.transmittance.x);
 }

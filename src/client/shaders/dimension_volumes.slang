@@ -1,8 +1,10 @@
 // What drifts through the air of the Nether and the End and glows by itself. Both are noise in the world that a camera
 // ray marches through, as in Complementary Shaders.
 module dimension_volumes;
+import air_layer;
 import atmosphere;
 import frame;
+import math;
 import noise_texture;
 
 static const float STORM_MAX_RANGE = 256;
@@ -37,20 +39,20 @@ float stormDensity(float3 position, float distanceShare)
     float fade = easeOut(max(1 - distanceShare, 0), 2);
     for (uint octave = 0; octave < STORM_OCTAVES; octave++)
     {
-        density += pow(squared(noise3D(coordinate + wind)) * band, 4) * fade;
+        density += pow(pow2(noise3D(coordinate + wind)) * band, 4) * fade;
         coordinate *= 2;
         wind *= -2;
     }
     return density;
 }
 
-// The storm between the camera and a surface at `distance`. Its color times its opacity, gamma-encoded, and what it lets
-// through. What lies behind a translucent surface at `translucentDistance` takes on its color.
-public float4 netherStorm(float3 direction, float distance, float translucentDistance, float3 transmission,
-                          float jitter)
+// The storm between the camera and a surface at `distance`. What lies behind a translucent surface at
+// `translucentDistance` takes on its color.
+public AirLayer netherStorm(float3 direction, float distance, float translucentDistance, float3 transmission,
+                            float jitter)
 {
-    if (frame.cameraMedium != MEDIUM_AIR)
-        return float4(0, 0, 0, 1);
+    if (frame.cameraMedium != Medium::Air)
+        return AirLayer();
 
     float range = min(frame.renderDistanceBlocks, STORM_MAX_RANGE);
     uint stepCount = uint(range / STORM_STEP_BLOCKS);
@@ -71,7 +73,7 @@ public float4 netherStorm(float3 direction, float distance, float translucentDis
         }
     }
     opacity = saturate(opacity * STORM_STRENGTH * frame.volumetricIntensity);
-    return float4(color * opacity, 1 - opacity);
+    return AirLayer(color * opacity, 1 - opacity);
 }
 
 float beamNoise(float2 coordinate, float wind)
@@ -99,17 +101,17 @@ public float3 endBeams(float3 direction, float distance)
     float noise = beamNoise(coordinate, wind);
     float fire = sampleNoise(abs(coordinate * 0.1) - wind).b;
 
-    float height = (2 * squared(noise) + 0.04 * fire) * (250 + 0.5 * farness);
+    float height = (2 * pow2(noise) + 0.04 * fire) * (250 + 0.5 * farness);
     float offset = abs(position.y - BEAM_CENTER);
     float profile = 0.5 * smoothstep(height, 0, offset) + 0.5 * smoothstep(4 * height, 0, offset);
     // Never 0, whose powers may not be a number.
-    float glow = pow(max(squared(noise) * 0.7 + 0.3 * fire, 1e-4), 1 - flash) * pow(profile, 4);
+    float glow = pow(max(pow2(noise) * 0.7 + 0.3 * fire, 1e-4), 1 - flash) * pow(profile, 4);
     glow = pow(max(glow, 1e-8), 1.75 * (1 - 0.4 * flash));
 
-    float3 ambient = ambientColor();
+    float3 ambient = skyPalette.ambient;
     float3 purple = normalize(ambient * ambient * ambient) * (2.5 - lessPurple);
     float3 orange = END_ORANGE * (300 + 700 * moreOrange);
     float3 color = purple
-        + orange * (0.0015 + 0.2 * smoothstep(0, 256, farness) * squared(squared(fire - 0.5)));
+        + orange * (0.0015 + 0.2 * smoothstep(0, 256, farness) * pow4(fire - 0.5));
     return glow * color * (1 + smoothstep(0, 128, farness));
 }

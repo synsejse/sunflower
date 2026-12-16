@@ -12,7 +12,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Util;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -54,7 +53,8 @@ public final class LightGrid implements AutoCloseable {
     private static final double HELD_FORWARD = 0.4;
 
     private final VkContext ctx;
-    private final BlockEmitters blockEmitters = new BlockEmitters();
+    private final BlockEmitters blockEmitters;
+    private final EntityLights entityLights;
     /** Filled by vanilla's mesh workers as well as the render thread. */
     private final Queue<Long> changes = new ConcurrentLinkedQueue<>();
     private final LongLinkedOpenHashSet unread = new LongLinkedOpenHashSet();
@@ -70,8 +70,10 @@ public final class LightGrid implements AutoCloseable {
     private BlockPos center = BlockPos.ZERO;
     private boolean outdated;
 
-    public LightGrid(VkContext ctx) {
+    public LightGrid(VkContext ctx, BlockEmitters blockEmitters, EntityLights entityLights) {
         this.ctx = ctx;
+        this.blockEmitters = blockEmitters;
+        this.entityLights = entityLights;
         for (int i = 0; i < this.buffers.length; i++) {
             this.buffers[i] = this.allocate(Integer.BYTES);
         }
@@ -143,19 +145,14 @@ public final class LightGrid implements AutoCloseable {
         }
 
         for (InteractionHand hand : InteractionHand.values()) {
-            if (!(player.getItemInHand(hand).getItem() instanceof BlockItem item)) {
+            EntityLights.Glow glow = this.entityLights.glowOf(player.getItemInHand(hand));
+            if (glow == null) {
                 continue;
             }
 
-            BlockState state = item.getBlock().defaultBlockState();
-            if (state.getLightEmission() == 0) {
-                continue;
-            }
-
-            Emitter emitter = this.blockEmitters.of(state);
             Vec3 position = player.getEyePosition(partialTicks)
                     .add(player.getViewVector(partialTicks).scale(HELD_FORWARD)).add(HELD_OFFSET);
-            return new HeldLight(position, emitter.radiance(), emitter.range());
+            return new HeldLight(position, glow.radiance(), glow.range());
         }
         return null;
     }

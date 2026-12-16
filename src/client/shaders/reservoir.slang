@@ -1,5 +1,5 @@
-// What the ReSTIR passes remember of a pixel: one emitter that stands in for all of them. From "Spatiotemporal reservoir
-// resampling for real-time ray tracing with dynamic direct lighting" by Bitterli et al., with the weights of
+// What the ReSTIR passes remember of a pixel: one emitter that stands in for all of them. From "Spatiotemporal
+// reservoir resampling for real-time ray tracing with dynamic direct lighting" by Bitterli et al., with the weights of
 // "Generalized Resampled Importance Sampling" by Lin et al.
 module reservoir;
 import frame;

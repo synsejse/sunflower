@@ -1,5 +1,11 @@
 package com.synsenetwork.sunflower.client.vk;
 
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkClearColorValue;
@@ -69,7 +75,7 @@ public final class TextureTable implements AutoCloseable {
     }
 
     /** Returns the slot of a texture for this frame, or {@link #WHITE} if there is no texture or no slot left. */
-    public int register(long view, long sampler) {
+    private int register(long view, long sampler) {
         if (view == VK12.VK_NULL_HANDLE) {
             return WHITE;
         }
@@ -92,6 +98,22 @@ public final class TextureTable implements AutoCloseable {
         this.views[this.count] = view;
         this.samplers[this.count] = sampler;
         return this.count++;
+    }
+
+    /** {@link #WHITE} for what isn't a texture of vanilla's Vulkan backend. */
+    public int register(GpuTextureView view, GpuSampler sampler) {
+        if (!(view instanceof VulkanGpuTextureView vulkanView)
+                || !(sampler instanceof VulkanGpuSampler vulkanSampler)) {
+            return WHITE;
+        }
+
+        return this.register(vulkanView.vkImageView(), vulkanSampler.vkSampler());
+    }
+
+    /** Loads the texture first if nothing has used it yet. */
+    public int register(Identifier location) {
+        var texture = Minecraft.getInstance().getTextureManager().getTexture(location);
+        return this.register(texture.getTextureView(), texture.getSampler());
     }
 
     public void write(DescriptorSets descriptors, int frame, int binding) {

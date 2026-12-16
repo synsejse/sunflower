@@ -7,7 +7,9 @@ import org.lwjgl.vulkan.VK12;
 import java.nio.ByteBuffer;
 import java.util.List;
 
-/** The material of every quad in a section BLAS, 16 bits each. {@code loadMaterial} in {@code terrain.slang} reads it. */
+/**
+ * The material of every quad in a section BLAS, 16 bits each. {@code loadMaterial} in {@code terrain.slang} reads it.
+ */
 final class MaterialBuffer implements AutoCloseable {
     private final VkBufferAlloc buffer;
     private final long[] layerAddresses;

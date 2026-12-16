@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.LightGrid;
 import com.synsenetwork.sunflower.client.scene.LightGridBuilder;
 import com.synsenetwork.sunflower.client.scene.Wind;
+import com.synsenetwork.sunflower.client.vk.Std140Writer;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -12,10 +13,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
-
-import java.nio.ByteBuffer;
 
 /**
  * Per-frame uniform buffers mirrored by {@code Frame} in {@code frame.slang}, and the previous frame's view.
@@ -23,40 +24,22 @@ import java.nio.ByteBuffer;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 final class FrameUniforms implements AutoCloseable {
-    private static final int OFFSET_WORLD_TO_CLIP = 0;
-    private static final int OFFSET_CLIP_TO_WORLD = 64;
-    private static final int OFFSET_PREV_WORLD_TO_CLIP = 128;
-    private static final int OFFSET_CAMERA_DELTA = 192;
-    private static final int OFFSET_EYE = 208;
-    private static final int OFFSET_FORWARD = 224;
-    private static final int OFFSET_PREV_EYE = 240;
-    private static final int OFFSET_PREV_FORWARD = 256;
-    private static final int OFFSET_ATMOSPHERE = 272;
-    private static final int OFFSET_LIGHTING = 336;
-    private static final int OFFSET_SIZE = 352;
-    private static final int OFFSET_LIGHT_GRID = 368;
-    private static final int OFFSET_FEATURES = 384;
-    private static final int OFFSET_HELD_LIGHT = 400;
-    private static final int OFFSET_HELD_RADIANCE = 416;
-    private static final int OFFSET_FOG = 432;
-    private static final int OFFSET_VOLUMETRICS = 564;
-    private static final int OFFSET_CLOUDS = 584; // Milestone #6 (24 bytes: 584..607)
-    private static final int OFFSET_NIGHT_SKY = 608; // Milestone #8 (20 bytes: 608..627)
-    private static final int OFFSET_MATERIALS = 628; // Milestone #4 (4 bytes: 628..631)
-    private static final int OFFSET_WATER_GLASS = 632; // Milestone #3 (16 bytes: 632..647, 8B pad to 656)
-    // --- Milestone #7 ---
-    private static final int OFFSET_PREV_WIND = 656; // 16-byte aligned (32 bytes: 656..687)
-    private static final int OFFSET_FOLIAGE = OFFSET_PREV_WIND + Wind.SIZE_BYTES; // 688..691
-    // --- Milestone #7 end ---
-    private static final int SIZE_BYTES = 704;
+    /** {@code Feature} in {@code frame.slang}, in the same order. */
+    private enum Feature {
+        HISTORY, RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS, ENTITY_LIGHTS,
+        DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS, CLOUD_SHADOWS, STARS,
+        NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS, FOLIAGE_SUBSURFACE,
+        INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES, SPECIAL_PORTALS, PORTAL_EDGE_EFFECT;
 
-    // --- Milestone #4 ---
-    // Frame.materials, mirrored in frame.slang.
-    private static final int MATERIALS_INTEGRATED_PBR = 1;
-    private static final int MATERIALS_GLOWING_ORES = 2;
-    private static final int MATERIALS_PUDDLES = 4;
-    private static final int MATERIALS_RELIEF = 8;
-    // ---
+        int bitIf(boolean isOn) {
+            return isOn ? 1 << this.ordinal() : 0;
+        }
+    }
+
+    /** Of {@code Frame}. */
+    private static final int SIZE_BYTES = 608;
+
+    private static final Vector3fc NO_RADIANCE = new Vector3f();
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -95,7 +78,6 @@ final class FrameUniforms implements AutoCloseable {
      */
     FrameView write(int frame, Matrix4fc projection, LevelRenderState state, FrameTargets targets,
                     boolean imagesAreNew) {
-        ByteBuffer out = this.buffers[frame].mapped();
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         var camera = state.cameraRenderState;
 
@@ -105,111 +87,76 @@ final class FrameUniforms implements AutoCloseable {
         this.previousView = view;
         this.frameIndex++;
 
-        view.worldToClip().get(OFFSET_WORLD_TO_CLIP, out);
-        view.clipToWorld().get(OFFSET_CLIP_TO_WORLD, out);
-        previous.worldToClip().get(OFFSET_PREV_WORLD_TO_CLIP, out);
-        camera.pos.subtract(previous.camera()).toVector3f().get(OFFSET_CAMERA_DELTA, out);
-        // Width of one pixel at distance 1.
-        out.putFloat(OFFSET_CAMERA_DELTA + 12, 2 / (projection.m11() * targets.height()));
-
-        view.eye().get(OFFSET_EYE, out);
-        out.putInt(OFFSET_EYE + 12, hasHistory ? 1 : 0);
-        view.forward().get(OFFSET_FORWARD, out);
-        out.putInt(OFFSET_FORWARD + 12, this.frameIndex);
-        previous.eye().get(OFFSET_PREV_EYE, out);
-        out.putInt(OFFSET_PREV_EYE + 12, config.sunShadows ? 1 : 0);
-        previous.forward().get(OFFSET_PREV_FORWARD, out);
-        DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
-        out.putInt(OFFSET_PREV_FORWARD + 12, debugView.ordinal());
-
-        this.atmosphere.write(out, OFFSET_ATMOSPHERE, OFFSET_FOG, OFFSET_NIGHT_SKY, state, view);
-
-        out.putFloat(OFFSET_LIGHTING, config.sunIntensity)
-                .putFloat(OFFSET_LIGHTING + 4, config.ambientIntensity)
-                .putFloat(OFFSET_LIGHTING + 8, config.blockLightIntensity)
-                .putFloat(OFFSET_LIGHTING + 12, config.exposure);
-
-        // --- Milestone #4 ---
-        int materials = (config.integratedPbr ? MATERIALS_INTEGRATED_PBR : 0)
-                | (config.glowingOres ? MATERIALS_GLOWING_ORES : 0)
-                | (config.rainPuddles ? MATERIALS_PUDDLES : 0)
-                | (config.textureRelief ? MATERIALS_RELIEF : 0);
-        // ---
-        out.putInt(OFFSET_SIZE, targets.width())
-                .putInt(OFFSET_SIZE + 4, targets.height())
-                // Milestone #10: only an edited file can be outside of this range.
-                .putInt(OFFSET_SIZE + 8, Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY))
-                // Milestone #5
-                .putInt(OFFSET_SIZE + 12, config.distantLightBokeh ? 1 : 0);
-        // Milestone #4
-        out.putInt(OFFSET_MATERIALS, materials);
-
         // Vanilla's block light has to do until the grid of a new world is ready.
         BlockPos gridOrigin = this.lights.origin();
         boolean emissiveLights = config.emissiveLights && gridOrigin != null;
-        if (emissiveLights) {
-            Vec3.atLowerCornerOf(gridOrigin).subtract(camera.pos).toVector3f().get(OFFSET_LIGHT_GRID, out);
-            out.putInt(OFFSET_LIGHT_GRID + 12, LightGridBuilder.blockKey(gridOrigin));
-        }
-
-        out.putInt(OFFSET_FEATURES, emissiveLights ? 1 : 0)
-                .putInt(OFFSET_FEATURES + 4, config.diffuseGi ? 1 : 0)
-                .putInt(OFFSET_FEATURES + 8, config.specularReflections ? 1 : 0)
-                .putFloat(OFFSET_FEATURES + 12, config.defaultRoughness);
-        this.writeHeldLight(out, emissiveLights ? this.lights.heldLight() : null, camera.pos);
-        out.putInt(OFFSET_HELD_RADIANCE + 12, hasHistory && emissiveLights && this.hadEmissiveLights ? 1 : 0);
-        this.hadEmissiveLights = emissiveLights;
-
         boolean volumetricLight = config.volumetricLight && config.volumetricIntensity > 0;
         boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
-        out.putFloat(OFFSET_VOLUMETRICS, config.volumetricIntensity)
-                .putInt(OFFSET_VOLUMETRICS + 4, config.fog ? 1 : 0)
-                .putInt(OFFSET_VOLUMETRICS + 8, volumetricLight ? 1 : 0)
-                .putInt(OFFSET_VOLUMETRICS + 12, config.lightshaftSmoke ? 1 : 0)
-                .putInt(OFFSET_VOLUMETRICS + 16, coloredLightFog ? 1 : 0);
-
-        // --- Milestone #6 ---
         boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
-        out.putInt(OFFSET_CLOUDS, clouds ? 1 : 0)
-                .putFloat(OFFSET_CLOUDS + 4, config.cloudAltitude)
-                .putInt(OFFSET_CLOUDS + 8, clouds && config.cloudShadows ? 1 : 0);
-        this.atmosphere.writeCloudDrift(out, OFFSET_CLOUDS + 12, camera.pos);
-        // --- End of milestone #6 ---
+        boolean reservoirHistory = hasHistory && emissiveLights && this.hadEmissiveLights;
+        this.hadEmissiveLights = emissiveLights;
+        int features = Feature.HISTORY.bitIf(hasHistory)
+                | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
+                | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
+                | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
+                | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
+                | Feature.EMISSIVE_LIGHTS.bitIf(emissiveLights)
+                | Feature.ENTITY_LIGHTS.bitIf(config.entityDynamicLights)
+                | Feature.DISTANT_LIGHT_BOKEH.bitIf(config.distantLightBokeh)
+                | Feature.FOG.bitIf(config.fog)
+                | Feature.VOLUMETRIC_LIGHT.bitIf(volumetricLight)
+                | Feature.LIGHTSHAFT_SMOKE.bitIf(config.lightshaftSmoke)
+                | Feature.COLORED_LIGHT_FOG.bitIf(coloredLightFog)
+                | Feature.CLOUDS.bitIf(clouds)
+                | Feature.CLOUD_SHADOWS.bitIf(clouds && config.cloudShadows)
+                | Feature.STARS.bitIf(config.stars)
+                | Feature.NIGHT_NEBULAE.bitIf(config.nightNebulae)
+                | Feature.AURORA.bitIf(config.aurora)
+                | Feature.WATER_WAVES.bitIf(config.waterWaves)
+                | Feature.WATER_CAUSTICS.bitIf(config.waterCaustics)
+                | Feature.WATER_FOAM.bitIf(config.waterFoam)
+                | Feature.FANCY_GLASS.bitIf(config.fancyGlass)
+                | Feature.FOLIAGE_SUBSURFACE.bitIf(config.foliageSubsurface)
+                | Feature.INTEGRATED_PBR.bitIf(config.integratedPbr)
+                | Feature.GLOWING_ORES.bitIf(config.glowingOres)
+                | Feature.TEXTURE_RELIEF.bitIf(config.textureRelief)
+                | Feature.RAIN_PUDDLES.bitIf(config.rainPuddles)
+                | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
+                | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect);
 
-        // --- Milestone #8 ---
-        out.putInt(OFFSET_NIGHT_SKY + 8, config.stars ? 1 : 0)
-                .putInt(OFFSET_NIGHT_SKY + 12, config.nightNebulae ? 1 : 0)
-                .putInt(OFFSET_NIGHT_SKY + 16, config.aurora ? 1 : 0);
-        // --- End of milestone #8 ---
+        var out = new Std140Writer(this.buffers[frame].mapped());
+        out.put(view.worldToClip()).put(view.clipToWorld()).put(previous.worldToClip());
+        float pixelSpread = 2 / (projection.m11() * targets.height());
+        out.put(camera.pos.subtract(previous.camera())).put(pixelSpread);
+        out.put(view.eye()).put(this.frameIndex);
+        out.put(view.forward()).put(features);
+        out.put(previous.eye()).put((config.debugView != null ? config.debugView : DebugView.NONE).ordinal());
+        // Only an edited file can be outside of this range.
+        out.put(previous.forward()).put(Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY));
+        out.put(targets.width(), targets.height())
+                .put(config.exposure)
+                .put(config.defaultRoughness)
+                .put(config.sunIntensity)
+                .put(config.ambientIntensity)
+                .put(config.blockLightIntensity)
+                .put(config.volumetricIntensity);
 
-        // --- Milestone #3 ---
-        out.putInt(OFFSET_WATER_GLASS, config.waterWaves ? 1 : 0)
-                .putInt(OFFSET_WATER_GLASS + 4, config.waterCaustics ? 1 : 0)
-                .putInt(OFFSET_WATER_GLASS + 8, config.waterFoam ? 1 : 0)
-                .putInt(OFFSET_WATER_GLASS + 12, config.fancyGlass ? 1 : 0);
-        // --- End of milestone #3 ---
+        out.put(emissiveLights ? Vec3.atLowerCornerOf(gridOrigin).subtract(camera.pos) : Vec3.ZERO)
+                .put(emissiveLights ? LightGridBuilder.blockKey(gridOrigin) : 0);
+        var held = emissiveLights ? this.lights.heldLight() : null;
+        out.put(held != null ? held.position().subtract(camera.pos) : Vec3.ZERO).put(held != null ? held.range() : 0F);
+        out.put(held != null ? held.radiance() : NO_RADIANCE).put((float) config.cloudAltitude);
 
-        // --- Milestone #7 ---
+        this.atmosphere.write(out, state, view);
         Wind wind = this.atmosphere.wind(state, config);
-        (this.previousWind != null ? this.previousWind : wind).write(out, OFFSET_PREV_WIND);
+        (this.previousWind != null ? this.previousWind : wind).write(out);
         this.previousWind = wind;
-        out.putInt(OFFSET_FOLIAGE, config.foliageSubsurface ? 1 : 0);
-        // --- Milestone #7 end ---
-
-        boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
-        return new FrameView(emissiveLights, traceIndirect, volumetricLight || coloredLightFog, wind);
-    }
-
-    /** A range of 0 stands for no light. */
-    private void writeHeldLight(ByteBuffer out, LightGrid.@Nullable HeldLight light, Vec3 camera) {
-        if (light == null) {
-            out.putFloat(OFFSET_HELD_LIGHT + 12, 0);
-            return;
+        if (out.position() != SIZE_BYTES) {
+            throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
 
-        light.position().subtract(camera).toVector3f().get(OFFSET_HELD_LIGHT, out);
-        out.putFloat(OFFSET_HELD_LIGHT + 12, light.range());
-        light.radiance().get(OFFSET_HELD_RADIANCE, out);
+        boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
+        return new FrameView(view, emissiveLights, traceIndirect, volumetricLight || coloredLightFog, wind);
     }
 
     long sizeBytes() {

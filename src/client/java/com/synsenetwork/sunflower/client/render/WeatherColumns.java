@@ -1,7 +1,5 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
@@ -79,8 +77,8 @@ final class WeatherColumns implements AutoCloseable {
             return;
         }
 
-        int rainTexture = this.register(RAIN);
-        int snowTexture = this.register(SNOW);
+        int rainTexture = this.textures.register(RAIN);
+        int snowTexture = this.textures.register(SNOW);
         if (rainTexture == TextureTable.WHITE || snowTexture == TextureTable.WHITE) {
             return;
         }
@@ -101,12 +99,6 @@ final class WeatherColumns implements AutoCloseable {
         MemoryUtil.memSet(MemoryUtil.memSlice(out, OFFSET_COLUMNS, width * width * COLUMN_BYTES), 0);
         this.writeColumns(out, weather.rainColumns, KIND_RAIN, camera, radius);
         this.writeColumns(out, weather.snowColumns, KIND_SNOW, camera, radius);
-    }
-
-    private int register(Identifier id) {
-        var texture = Minecraft.getInstance().getTextureManager().getTexture(id);
-        return this.textures.register(((VulkanGpuTextureView) texture.getTextureView()).vkImageView(),
-                ((VulkanGpuSampler) texture.getSampler()).vkSampler());
     }
 
     /**
@@ -154,7 +146,7 @@ final class WeatherColumns implements AutoCloseable {
                 continue;
             }
 
-            // Vanilla draws the picture upside down, from the bottom's coordinate at the top to the top's at the bottom.
+            // Vanilla draws it upside down, from the bottom's coordinate at the top to the top's at the bottom.
             double atCamera = column.vOffset() + (column.bottomY() + column.topY() - camera.y) * REPEATS_PER_BLOCK;
             int offset = OFFSET_COLUMNS + (z * width + x) * COLUMN_BYTES;
             out.putFloat(offset, Mth.frac(column.uOffset()))

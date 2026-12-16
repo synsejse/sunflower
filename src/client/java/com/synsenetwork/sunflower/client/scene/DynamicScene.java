@@ -47,13 +47,11 @@ public final class DynamicScene implements AutoCloseable {
     private record TrackedObject(int firstVertex, int vertexCount, Vec3 origin) {
     }
 
-    // --- Milestone #9 ---
     /** What one model of the current object added to the mesh. */
     private record ModelPass(Model<?> model, int firstVertex, int endVertex) {
     }
 
     private final List<ModelPass> modelPasses = new ArrayList<>();
-    // --- End of Milestone #9 ---
 
     private final MaterialClassifier classifier;
     private final DynamicMaterials materials;
@@ -75,8 +73,8 @@ public final class DynamicScene implements AutoCloseable {
     private Vec3 objectOrigin = Vec3.ZERO;
     private int objectFirstVertex;
     private boolean shadowOnly;
-    /** What the current object is made of, see {@link MaterialClassifier}. */
-    private int objectSurface = MaterialClassifier.UNKNOWN;
+    /** What the current object is made of. */
+    private Material objectSurface = Material.UNKNOWN;
     private List<DynamicBlas> blases = List.of();
     private boolean closed;
 
@@ -101,9 +99,7 @@ public final class DynamicScene implements AutoCloseable {
         this.previousCamera = this.camera != null ? this.camera : camera;
         this.camera = camera;
         this.objectFirstVertex = 0;
-        // --- Milestone #9 ---
         this.modelPasses.clear();
-        // --- End of Milestone #9 ---
         this.materials.beginFrame();
     }
 
@@ -141,9 +137,7 @@ public final class DynamicScene implements AutoCloseable {
     /** Completes the current object's vertices with their previous positions. Geometry after it is untracked. */
     public void endObject() {
         this.consumer.end();
-        // --- Milestone #9 ---
         this.modelPasses.clear();
-        // --- End of Milestone #9 ---
         int firstVertex = this.objectFirstVertex;
         int vertexCount = this.mesh.vertexCount() - firstVertex;
         long key = this.objectKey;
@@ -151,7 +145,7 @@ public final class DynamicScene implements AutoCloseable {
         this.objectFirstVertex = this.mesh.vertexCount();
         this.objectKey = UNTRACKED;
         this.shadowOnly = false;
-        this.objectSurface = MaterialClassifier.UNKNOWN;
+        this.objectSurface = Material.UNKNOWN;
         if (vertexCount == 0) {
             return;
         }
@@ -174,7 +168,6 @@ public final class DynamicScene implements AutoCloseable {
                 (float) offset.x, (float) offset.y, (float) offset.z);
     }
 
-    // --- Milestone #9 ---
     /** How many vertices this frame has so far. What {@link #consumer} returned last is complete after this. */
     int completeVertices() {
         this.consumer.end();
@@ -194,7 +187,6 @@ public final class DynamicScene implements AutoCloseable {
             }
         }
     }
-    // --- End of Milestone #9 ---
 
     /** Whether the current object is invisible to the camera, overlays included. */
     boolean isShadowOnly() {
@@ -211,7 +203,7 @@ public final class DynamicScene implements AutoCloseable {
 
     /** The same for geometry that is made of what the current object is, unless its texture says otherwise. */
     VertexConsumer consumer(DynamicMaterial material, int layer) {
-        boolean isKnown = material != null && material.surface() != MaterialClassifier.UNKNOWN;
+        boolean isKnown = material != null && material.surface() != Material.UNKNOWN;
         return this.consumer(material, layer, isKnown ? material.surface() : this.objectSurface);
     }
 
@@ -220,9 +212,9 @@ public final class DynamicScene implements AutoCloseable {
      * the next call.
      *
      * @param layer   how many coplanar layers the geometry lies on top of
-     * @param surface what it is made of, see {@link MaterialClassifier}
+     * @param surface what it is made of
      */
-    VertexConsumer consumer(DynamicMaterial material, int layer, int surface) {
+    VertexConsumer consumer(DynamicMaterial material, int layer, Material surface) {
         if (material == null || this.shadowOnly && !material.castsShadow()) {
             return null;
         }

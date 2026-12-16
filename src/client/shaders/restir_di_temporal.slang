@@ -1,69 +1,41 @@
-// Picks an emitter for each surface: first one of a few random ones by how much light it would give, then either that or
-// what this surface had last frame. Many frames thus share the work of finding the lights that matter.
+// Picks an emitter for each surface: first one of a few random ones by how much light it would give, then either that
+// or what this surface had last frame. Many frames thus share the work of finding the lights that matter.
 import direct_light;
 import frame;
+import light_candidates;
 import lights;
 import noise;
 import reservoir;
 import surface;
-// --- Milestone #9 ---
-import scene_effects;
-// --- End of Milestone #9 ---
 
 [[vk::binding(5, 1)]] StructuredBuffer<PackedReservoir> prevReservoirs;
 [[vk::binding(6, 1)]] RWStructuredBuffer<PackedReservoir> reservoirs;
 
 static const uint RANDOM_STREAM = 0;
 static const uint CANDIDATES = 8;
-// --- Milestone #9 ---
 static const uint ENTITY_CANDIDATES = 4;
-// --- End of Milestone #9 ---
 // Frames that the past may count for. More would be smoother, but slower to notice changes.
 static const float MAX_CONFIDENCE = 20;
 
-// The best of this frame's candidates, which counts as one frame.
-Selection drawCandidates(VisibleSurface surface, inout Random random)
+struct PixelTarget : ILightTarget
 {
-    Selection selection = Selection();
-    LightCell cell = LightCell(surface.position);
-    for (uint i = 0; i < CANDIDATES && !cell.isEmpty(); i++)
+    VisibleSurface surface;
+
+    property float3 position
     {
-        uint key;
-        float probability;
-        Emitter emitter = cell.draw(random, key, probability);
-        float2 point = random.next2();
-        float value = importance(surface, emitter, emitter.samplePoint(point));
-        selection.add(random, key, point, value, value / (probability * CANDIDATES));
+        get { return surface.position; }
     }
 
-    // --- Milestone #9 ---
-    uint entityDraws = min(sceneEffects.entityLightCount, ENTITY_CANDIDATES);
-    for (uint draw = 0; draw < entityDraws; draw++)
+    float importanceOf(Emitter emitter, float3 point)
     {
-        uint key;
-        float probability;
-        Emitter emitter = drawEntityLight(draw, entityDraws, random, key, probability);
-        float2 point = random.next2();
-        float value = emitter.range > 0 ? importance(surface, emitter, emitter.samplePoint(point)) : 0;
-        selection.add(random, key, point, value, value / (probability * entityDraws));
+        return importance(surface, emitter, point);
     }
-    // --- End of Milestone #9 ---
-
-    // Not part of the grid, so it has to be drawn every time.
-    if (hasHeldLight())
-    {
-        Emitter emitter = heldEmitter();
-        float2 point = random.next2();
-        float value = importance(surface, emitter, emitter.samplePoint(point));
-        selection.add(random, HELD_KEY, point, value, value);
-    }
-    return selection;
-}
+};
 
 // What the surface had picked last frame, with a confidence of 0 if it wasn't visible then.
 Reservoir loadPrevious(uint2 pixel, VisibleSurface surface)
 {
-    if (frame.hasReservoirHistory == 0)
+    if (!frame.has(Feature::ReservoirHistory))
         return Reservoir.none();
 
     float4 motion = motionVectorImage[pixel];
@@ -87,7 +59,9 @@ Reservoir resample(uint2 pixel)
 
     VisibleSurface surface = loadVisibleSurface(pixel);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    Selection current = drawCandidates(surface, random);
+    // The best of this frame's candidates, which counts as one frame.
+    PixelTarget target = { surface };
+    Selection current = drawEmitters(target, CANDIDATES, ENTITY_CANDIDATES, random);
 
     // Lights that turn out to be hidden must not spread to other pixels and frames.
     float currentWeight = current.weight();

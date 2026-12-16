@@ -7,29 +7,38 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * A section's opaque, waving or translucent quads, one geometry per layer. Vertices are relative to the origin.
+ * A section's quads of one kind, one geometry per layer. Vertices are relative to the origin.
  *
  * @param materials {@code null} if the section was meshed without them
- * @param waving    whether these are the quads that move in the wind. They are at rest here, see {@link WavingFoliage}.
  */
 record SectionBlas(
         AccelerationStructure structure,
         BlockPos origin,
         List<SectionGeometry.Layer> layers,
-        boolean translucent,
-        boolean waving,
+        Kind kind,
         @Nullable MaterialBuffer materials,
         long uncompactedSizeBytes,
         boolean compacted) {
 
+    enum Kind {
+        /** All that is opaque and never moves. */
+        STILL,
+        /**
+         * What moves in the wind, at rest as vanilla uploaded it, see {@link WavingFoliage}. Apart from the others,
+         * which can then stay as they are.
+         */
+        WAVING,
+        TRANSLUCENT
+    }
+
     SectionBlas(AccelerationStructure structure, BlockPos origin, List<SectionGeometry.Layer> layers,
-                boolean translucent, boolean waving, @Nullable MaterialBuffer materials) {
-        this(structure, origin, layers, translucent, waving, materials, structure.sizeBytes, false);
+                Kind kind, @Nullable MaterialBuffer materials) {
+        this(structure, origin, layers, kind, materials, structure.sizeBytes, false);
     }
 
     SectionBlas withCompacted(AccelerationStructure compactedStructure) {
-        return new SectionBlas(compactedStructure, this.origin, this.layers, this.translucent, this.waving,
-                this.materials, this.uncompactedSizeBytes, true);
+        return new SectionBlas(compactedStructure, this.origin, this.layers, this.kind, this.materials,
+                this.uncompactedSizeBytes, true);
     }
 
     /** Frees everything it has on the GPU. Compaction only replaces the structure. */

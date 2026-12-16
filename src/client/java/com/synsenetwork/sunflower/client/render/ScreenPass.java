@@ -11,7 +11,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** A shader that traces rays for every pixel of its outputs and only differs from the others in the images it reads and writes. */
+/**
+ * A shader that traces rays for every pixel of its outputs and only differs from the others in the images it reads and
+ * writes.
+ */
 final class ScreenPass implements AutoCloseable {
     /** The shaders, in the order they run. */
     enum Shader {
@@ -22,7 +25,6 @@ final class ScreenPass implements AutoCloseable {
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("sun_shadow", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
                 List.of(Target.SUN_SHADOW), false),
-        // --- Milestone #3 ---
         /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
         TRANSLUCENCY("translucency", FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
                 false),

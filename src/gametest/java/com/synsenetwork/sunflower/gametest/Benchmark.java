@@ -1,0 +1,61 @@
+package com.synsenetwork.sunflower.gametest;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.function.Consumer;
+
+/** Measures instead of taking screenshots. */
+final class Benchmark extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+
+    Benchmark(ClientGameTestContext context, TestSingleplayerContext world) {
+        super(context, world);
+    }
+
+    /** Looks over the forest with everything on, then without each part. The log has the times, see GpuProfiler. */
+    void benchmark() {
+        this.run("gamemode spectator @a");
+        this.context.runOnClient(client -> {
+            client.options.framerateLimit().set(260);
+            client.options.enableVsync().set(false);
+            client.gui.hud.toggle();
+        });
+        this.goTo(MORNING, "14.823 87 58.499 -72.3 23", 400);
+
+        this.measure("everything", config -> {
+        });
+        this.measure("no clouds", config -> config.clouds = false);
+        this.measure("no volumetrics", config -> {
+            config.volumetricLight = false;
+            config.coloredLightFog = false;
+        });
+        this.measure("no reflections", config -> config.specularReflections = false);
+        this.measure("no diffuse GI", config -> config.diffuseGi = false);
+        this.measure("sun only", config -> config.emissiveLights = false);
+        SunflowerConfig defaults = new SunflowerConfig();
+        this.configure(config -> {
+            config.clouds = defaults.clouds;
+            config.volumetricLight = defaults.volumetricLight;
+            config.coloredLightFog = defaults.coloredLightFog;
+            config.specularReflections = defaults.specularReflections;
+            config.diffuseGi = defaults.diffuseGi;
+            config.emissiveLights = defaults.emissiveLights;
+        });
+        this.goTo(NIGHT, "14.823 87 58.499 -72.3 23", 40);
+        this.measure("everything at night", config -> {
+        });
+    }
+
+    private void measure(String name, Consumer<SunflowerConfig> change) {
+        // The game clears keyboard activity on its own after a while, and then draws fewer frames.
+        this.context.getInput().pressKey(InputConstants.KEY_LSHIFT);
+        this.configure(change);
+        LOGGER.info("Benchmark: {}. The first report still has frames from before in it.", name);
+        this.context.waitTicks(160);
+    }
+}

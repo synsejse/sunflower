@@ -1,4 +1,5 @@
 // Copies the waving vertices of a section out of vanilla's buffer, moved to where the wind has them this frame.
+import light_word;
 import waving;
 
 // Mirrored in WavingFoliage.displace, 64 bytes.
@@ -28,8 +29,7 @@ void main(uint vertex : SV_DispatchThreadID)
     uint* source = bit_cast<uint*>(push.source) + vertex * VERTEX_WORDS;
     uint* target = bit_cast<uint*>(push.target) + vertex * VERTEX_WORDS;
     float3 position = asfloat(uint3(source[0], source[1], source[2]));
-    uint light = source[LIGHT_WORD];
-    position += windOffset(push.wind, push.origin + position, light);
+    position += windOffset(push.wind, push.origin + position, LightWord(source[LIGHT_WORD]));
 
     target[0] = asuint(position.x);
     target[1] = asuint(position.y);

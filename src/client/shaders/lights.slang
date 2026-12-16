@@ -1,15 +1,13 @@
-// Light-emitting blocks, and the one in the player's hand. LightGridBuilder lays the buffer out: a grid of cells around the
-// camera, each with an alias table of the clusters of emitters that reach it, and a hash table to find the emitter in a
-// block.
+// Light-emitting blocks, and the one in the player's hand. LightGridBuilder lays the buffer out: a grid of cells around
+// the camera, each with an alias table of the clusters of emitters that reach it, and a hash table to find the emitter
+// in a block.
 module lights;
 import color;
 import frame;
 import noise;
+import scene_effects;
 import terrain;
 import tracing;
-// --- Milestone #9 ---
-import scene_effects;
-// --- End of Milestone #9 ---
 import translucent_rays;
 
 // Words: offsets of entries, clusters, emitters and hash table, and the hash table's size in bits. From CELLS on, two
@@ -34,10 +32,8 @@ static const uint NO_EMITTER = 0xFFFFFFFF;
 // reuse while a light is held.
 public static const uint HELD_KEY = 0xFFFFFFFF;
 static const float HELD_RADIUS = 0.1;
-// --- Milestone #9 ---
 // The keys right before the held light's stand for the slots of sceneEffects.entityLights.
 static const uint FIRST_ENTITY_KEY = HELD_KEY - ENTITY_LIGHT_SLOTS;
-// --- End of Milestone #9 ---
 // Lights are sampled on a sphere within the cube that shadow rays stop at.
 static const float SAMPLED_RADIUS = 0.85;
 // Keeps rays from ending on the surface of the emitter's block.
@@ -137,7 +133,6 @@ public Emitter heldEmitter()
     return { frame.heldLightPosition, HELD_RADIUS, frame.heldLightRadiance, frame.heldLightRange, 0 };
 }
 
-// --- Milestone #9 ---
 // One of several draws from the lights of entities, each from its own share of them. They are too few and move too much
 // for the grid. `probability` is that of exactly this light.
 public Emitter drawEntityLight(uint draw, uint drawCount, inout Random random, out uint key, out float probability)
@@ -149,7 +144,6 @@ public Emitter drawEntityLight(uint draw, uint drawCount, inout Random random, o
     EntityLight light = sceneEffects.entityLights[slot];
     return { light.position, light.radius, light.radiance, light.range, 0 };
 }
-// --- End of Milestone #9 ---
 
 // Finds what a key of this or an earlier frame stands for. False if it is gone.
 public bool emitterOf(uint key, out Emitter emitter)
@@ -161,14 +155,12 @@ public bool emitterOf(uint key, out Emitter emitter)
         return true;
     }
 
-    // --- Milestone #9 ---
     if (key >= FIRST_ENTITY_KEY && key != HELD_KEY)
     {
         EntityLight light = sceneEffects.entityLights[key - FIRST_ENTITY_KEY];
         emitter = { light.position, light.radius, light.radiance, light.range, 0 };
         return light.range > 0;
     }
-    // --- End of Milestone #9 ---
 
     uint index = findEmitter(key);
     if (index == NO_EMITTER)
@@ -236,7 +228,7 @@ public struct LightCell
 // 1 where the grid has all lights, falling to 0 towards its edge.
 public float lightGridCoverage(float3 position)
 {
-    if (frame.emissiveLights == 0)
+    if (!frame.has(Feature::EmissiveLights))
         return 0;
 
     float3 size = CELL_COUNT * CELL_BLOCKS;
@@ -245,7 +237,6 @@ public float lightGridCoverage(float3 position)
     return saturate(min(fromEdge.x, min(fromEdge.y, fromEdge.z)) / EDGE_FADE_BLOCKS);
 }
 
-// --- Milestone #5 ---
 // Finds the emitter that a terrain surface belongs to. False if there is none.
 public bool emitterBehind(float3 position, float3 geometricNormal, out Emitter emitter)
 {
@@ -257,7 +248,7 @@ public bool emitterBehind(float3 position, float3 geometricNormal, out Emitter e
 public float blockGlow(float3 position, float3 geometricNormal, float blockLight)
 {
     // Next to an emitter there always is block light, which settles it for nearly all surfaces.
-    if (frame.emissiveLights == 0 || blockLight <= 0)
+    if (!frame.has(Feature::EmissiveLights) || blockLight <= 0)
         return 0;
 
     int3 block = int3(floor(position - geometricNormal * 0.01 - frame.lightGridOrigin));
@@ -282,7 +273,6 @@ public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint ke
     return isOccluded(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }
 
-// --- Milestone #3 ---
 // The share of the emitter's light that arrives, linear: 0 where something opaque shades it, and colored behind stained
 // glass.
 public float3 emitterTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point)

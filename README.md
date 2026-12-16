@@ -25,6 +25,7 @@ Options for `runClient` and `runClientGameTest`:
 | `-Psunflower.mute` | no sound (always on for `runClientGameTest`) |
 | `-Psunflower.profile` | logs the GPU time of each pass |
 | `-Psunflower.benchmark` | `runClientGameTest` only measures GPU times, at 1920×1080 |
+| `-Psunflower.scenes=<a,b>` | `runClientGameTest` only renders these groups of scenes |
 | `-Psunflower.world=<name>` | `runClient` opens this save directly |
 
 `scripts/headless.sh <command>` runs a command without opening a window on the desktop. `./gradlew runClientGameTest`
@@ -35,7 +36,15 @@ renders a temporary world and saves screenshots to `build/sunflower-m1/`.
 - [Implemented features](docs/features.md)
 - [Architecture](docs/architecture.md)
 - [Current limitations](docs/limitations.md)
+- [Visual roadmap](docs/visual-todo.md)
 
 ## License
 
-Available under the CC0-1.0 license.
+Available under the CC0-1.0 license, except for these parts:
+
+- **Mozilla Public License 2.0**: `src/client/shaders/anisotropic.slang`, which follows the anisotropic filter of
+  Complementary Shaders. Its header has the notice.
+- **[Complementary Shaders](https://www.complementary.dev) by EminGT**: the images `noise.png` and `cloud-water.png`, the
+  lists in `materials/*.properties`, and the formulas and constants that the shaders name as Complementary's. These
+  belong to their author, are not under CC0, and **must not be redistributed**, neither by themselves nor in
+  builds of this mod.

@@ -12,6 +12,7 @@ import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
+import com.synsenetwork.sunflower.client.scene.BlockEmitters;
 import com.synsenetwork.sunflower.client.scene.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.EntityLights;
 import com.synsenetwork.sunflower.client.scene.FoliageClassifier;
@@ -46,30 +47,27 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private final VkContext ctx = new VkContext();
     private final SectionBlasManager sections = new SectionBlasManager(this.ctx);
-    // --- Milestone #7 ---
     private final FoliageClassifier foliageClassifier = new FoliageClassifier();
     private final WavingFoliage foliage = new WavingFoliage(this.ctx);
-    // --- Milestone #7 end ---
     private final TextureTable textures = new TextureTable(this.ctx);
     private final MaterialClassifier materials = new MaterialClassifier();
     private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures, this.materials);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
-    private final LightGrid lights = new LightGrid(this.ctx);
+    private final BlockEmitters blockEmitters = new BlockEmitters();
+    private final EntityLights entityLights = new EntityLights(this.blockEmitters);
+    private final LightGrid lights = new LightGrid(this.ctx, this.blockEmitters, this.entityLights);
     private final NoiseTexture noise = new NoiseTexture(this.ctx, NoiseTexture.NOISE);
     private final NoiseTexture waves = new NoiseTexture(this.ctx, NoiseTexture.WAVES);
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
-    // --- Milestone #9 ---
-    private final EntityLights entityLights = new EntityLights();
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
-    // --- End of Milestone #9 ---
     private final SceneBindings sceneBindings = new SceneBindings(
             this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise, this.waves, this.effects);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
-    private RenderPasses passes = RenderPasses.create(this.ctx, this.sceneBindings);
+    private RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
     private int frame;
     private boolean closed;
     private RendererStats cachedStats;
@@ -112,23 +110,19 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.sections;
     }
 
-    // --- Milestone #7 ---
     /** Which blocks are foliage. Safe to call from any thread. */
     public FoliageClassifier foliageClassifier() {
         return this.foliageClassifier;
     }
-    // --- Milestone #7 end ---
 
     public LightGrid lights() {
         return this.lights;
     }
 
-    // --- Milestone #9 ---
     /** The lights of entities and explosions. Render thread only. */
     public EntityLights entityLights() {
         return this.entityLights;
     }
-    // --- End of Milestone #9 ---
 
     /** Its blocks are safe to look up from any thread. */
     public MaterialClassifier materials() {
@@ -150,7 +144,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.dynamic.stats(),
                 this.tlas.stats(),
                 this.lights.stats(),
-                this.targets.imageBytes() + this.passes.post().imageBytes(),
+                this.targets.imageBytes() + this.passes.post.imageBytes(),
                 this.targets.reservoirBytes(),
                 this.uniforms.sizeBytes());
         this.lastStatsUpdateNs = now;
@@ -176,7 +170,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.beginFrame(state.cameraRenderState.pos);
     }
 
-    // --- Milestone #10 ---
     /**
      * Takes the outline of the targeted block out of vanilla's hands if the settings ask for another look.
      *
@@ -191,19 +184,16 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         if (style != SelectionOutlineStyle.OFF) {
-            this.passes.selectionOutline().capture(outline, state.cameraRenderState.pos);
+            this.passes.selectionOutline.capture(outline, state.cameraRenderState.pos);
         }
         return true;
     }
-    // --- Milestone #10 ---
 
     public void releaseScene() {
         this.sections.clear();
         this.foliage.clear();
         this.lights.clear();
-        // --- Milestone #9 ---
         this.entityLights.clear();
-        // --- End of Milestone #9 ---
         this.resetHistory();
     }
 
@@ -245,7 +235,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     public boolean reloadShaders() {
         RenderPasses reloaded;
         try {
-            reloaded = RenderPasses.create(this.ctx, this.sceneBindings);
+            reloaded = new RenderPasses(this.ctx, this.sceneBindings);
         } catch (RuntimeException e) {
             Sunflower.LOGGER.error("Keeping the current shaders", e);
             return false;
@@ -264,15 +254,16 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.frame = (this.frame + 1) % VkContext.FRAMES_IN_FLIGHT;
         boolean imagesAreNew = this.targets.resize(target.width, target.height);
-        this.passes.post().resize(target.width, target.height);
+        this.passes.post.resize(target.width, target.height);
         var minecraft = Minecraft.getInstance();
-        this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
-                state.cameraRenderState.pos, this.frame);
-        // --- Milestone #9 ---
-        this.entityLights.update(minecraft.level, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
-                state.cameraRenderState.pos);
+        float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos, this.frame);
+        if (SunflowerConfig.HANDLER.instance().entityDynamicLights) {
+            this.entityLights.update(minecraft.level, partialTicks, state.cameraRenderState.pos);
+        } else {
+            this.entityLights.clear();
+        }
         this.effects.write(this.frame, state.cameraRenderState.pos);
-        // --- End of Milestone #9 ---
         FrameView view = this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
         this.weather.write(this.frame, state);
 
@@ -280,43 +271,41 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.begin(cb, this.frame);
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
-            // --- Milestone #7 ---
-            this.foliage.update(cb, this.passes.wavingUpdate(), this.sections, view.wind(), camera);
-            // --- Milestone #7 end ---
+            this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
             this.dynamic.build(cb, this.frame);
             this.ctx.memoryBarrier(cb);
             this.tlas.build(cb, this.frame, this.sections, this.foliage, this.dynamic, camera);
+            this.sceneBindings.write(this.frame, this.targets);
+            this.passes.skyPalette.descriptors.buffer(this.frame, 0, this.sceneBindings.skyPalette);
+            this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
+            // Not computeBarrier: the TLAS has been built too, and shaders read the palette as a uniform buffer.
             this.ctx.memoryBarrier(cb);
             this.ctx.profiler.mark(cb, "acceleration structures");
 
-            this.sceneBindings.write(this.frame, this.targets);
             this.recordLight(cb, view);
-            this.passes.composite().record(cb, this.frame, this.targets, this.weather);
+            this.passes.composite.record(cb, this.frame, this.targets, this.weather);
 
-            // --- Milestone #5 ---
             // Debug views skip it, so that they show exact values.
             DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
             VkImageAlloc shown = this.targets.image(Target.DEBUG);
             if (debugView == null || debugView == DebugView.NONE) {
                 this.ctx.computeBarrier(cb);
-                shown = this.passes.post().record(cb, this.frame, this.targets);
+                shown = this.passes.post.record(cb, this.frame, this.targets);
             }
             this.ctx.memoryBarrier(cb);
             this.copyColor(cb, shown, ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-            this.passes.depthWriter().write(cb, this.frame, this.targets.image(Target.DEPTH),
+            this.passes.depthWriter.write(cb, this.frame, this.targets.image(Target.DEPTH),
                     ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView());
-            // --- Milestone #10 ---
-            this.passes.selectionOutline().write(cb, this.frame, shown,
+            this.passes.selectionOutline.write(cb, this.frame, shown,
                     ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView(),
                     ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView(),
-                    CameraView.of(this.projection, state.cameraRenderState).worldToClip(), camera);
-            // --- Milestone #10 ---
+                    view.camera().worldToClip(), camera);
         });
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them, which is still noisy then. */
     private void recordLight(VkCommandBuffer cb, FrameView view) {
-        var screen = this.passes.screen();
+        var screen = this.passes.screen;
         screen.get(Shader.GBUFFER).record(cb, this.frame, this.targets);
         this.ctx.computeBarrier(cb);
 
@@ -366,9 +355,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.passes.close();
         this.sceneBindings.close();
         this.lights.close();
-        // --- Milestone #9 ---
         this.effects.close();
-        // --- End of Milestone #9 ---
         this.targets.close();
         this.weather.close();
         this.uniforms.close();

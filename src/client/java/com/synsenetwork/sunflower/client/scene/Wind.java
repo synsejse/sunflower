@@ -1,8 +1,7 @@
 package com.synsenetwork.sunflower.client.scene;
 
+import com.synsenetwork.sunflower.client.vk.Std140Writer;
 import net.minecraft.world.phys.Vec3;
-
-import java.nio.ByteBuffer;
 
 /**
  * What moves the foliage of one frame.
@@ -31,15 +30,9 @@ public record Wind(Vec3 camera, float seconds, float leafStrength, float plantSt
         return this.leafStrength <= 0 && this.plantStrength <= 0;
     }
 
-    /** Writes {@link #SIZE_BYTES}. */
-    public void write(ByteBuffer out, int offset) {
-        out.putFloat(offset, (float) this.camera.x)
-                .putFloat(offset + 4, (float) this.camera.y)
-                .putFloat(offset + 8, (float) this.camera.z)
-                .putFloat(offset + 12, this.seconds)
-                .putFloat(offset + 16, this.leafStrength)
-                .putFloat(offset + 20, this.plantStrength)
-                .putInt(offset + 24, 0)
-                .putInt(offset + 28, 0);
+    /** Writes {@code Wind}, whose padding is up to whatever comes next. */
+    public void write(Std140Writer out) {
+        out.alignToStruct().put(this.camera).put(this.seconds).put(this.leafStrength).put(this.plantStrength)
+                .alignToStruct();
     }
 }

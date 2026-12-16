@@ -5,7 +5,7 @@ import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
 
-/** What to show in place of the finished frame. The order is that of {@code DEBUG_*} in {@code frame.slang}. */
+/** What to show in place of the finished frame. The order is that of {@code DebugView} in {@code frame.slang}. */
 public enum DebugView implements NameableEnum {
     NONE,
     ALBEDO,

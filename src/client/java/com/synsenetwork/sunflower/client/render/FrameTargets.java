@@ -33,11 +33,8 @@ final class FrameTargets implements AutoCloseable {
         MOTION_VECTORS("motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Octahedral geometric normal, sky light, block light. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        // --- Milestone #7 ---
         /** Where foliage starts its shadow ray, {@code packSunOffset} in {@code foliage.slang}. Undefined elsewhere. */
         FOLIAGE_SUN_OFFSET("foliage sun offset", VK12.VK_FORMAT_A2B10G10R10_UNORM_PACK32),
-        // --- Milestone #7 end ---
-        // --- Milestone #3 ---
         /**
          * How far refraction has moved the surface from where the camera ray would have met it, or in the sky how much
          * it has turned the ray. Then how far away the water is that did it, 0 without any.
@@ -47,12 +44,10 @@ final class FrameTargets implements AutoCloseable {
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** What they leave of the light in the air behind them, and of the gamma-encoded picture behind them. */
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        // --- Milestone #4 ---
         /** Light that the surface gives off by itself, linear RGB. */
         EMISSION("emission", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
         /** How the surface answers light, {@code MaterialResponse} in {@code material_response.slang}. */
         MATERIAL("material", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        // ---
         /**
          * 1 in the sun, 0 in shadow, and in between or even above behind water, glass and clouds, per color channel.
          * Multiplies linear light.
@@ -106,8 +101,8 @@ final class FrameTargets implements AutoCloseable {
     private final VkContext ctx;
     private final Map<Target, VkImageAlloc> images = new EnumMap<>(Target.class);
     /**
-     * The scene's linear light, before post-processing. Frames take turns, so the previous one is still there to compare
-     * to.
+     * The scene's linear light, before post-processing. Frames take turns, so the previous one is still there to
+     * compare to.
      */
     private final VkImageAlloc[] colors = new VkImageAlloc[VkContext.FRAMES_IN_FLIGHT];
     /** Which emissive block lights each pixel, also in turns. */

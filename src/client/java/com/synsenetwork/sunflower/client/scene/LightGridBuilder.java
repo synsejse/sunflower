@@ -10,9 +10,9 @@ import java.util.List;
 /**
  * Lays the emitters around the camera out for {@code lights.slang}, off the render thread and for one grid each.
  *
- * <p>Emitters are grouped into clusters of 4x4x4 blocks. Each grid cell of 8x8x8 blocks lists every cluster that reaches
- * into it, with a probability that follows the light it may give there. The list is an alias table, so drawing a light
- * costs the same for one torch as for a lake of lava, and no light is ever left out.
+ * <p>Emitters are grouped into clusters of 4x4x4 blocks. Each grid cell of 8x8x8 blocks lists every cluster that
+ * reaches into it, with a probability that follows the light it may give there. The list is an alias table, so drawing
+ * a light costs the same for one torch as for a lake of lava, and no light is ever left out.
  */
 public final class LightGridBuilder {
     // All mirrored in lights.slang.
@@ -34,7 +34,9 @@ public final class LightGridBuilder {
     private static final int CLUSTERS_X = CELLS_X * CELL_BLOCKS / CLUSTER_BLOCKS;
     private static final int CLUSTERS_Y = CELLS_Y * CELL_BLOCKS / CLUSTER_BLOCKS;
     private static final int CLUSTERS_Z = CELLS_Z * CELL_BLOCKS / CLUSTER_BLOCKS;
-    /** Softens the inverse square in probabilities: a light is anywhere in its cluster, a surface anywhere in the cell. */
+    /**
+     * Softens the inverse square in probabilities: a light is anywhere in its cluster, a surface anywhere in the cell.
+     */
     private static final float MIN_DISTANCE_SQUARED = 16;
 
     /** The emitters of one chunk section, with their blocks relative to its corner. Never changes. */

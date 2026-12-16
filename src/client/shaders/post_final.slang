@@ -13,8 +13,8 @@ float3 sharpened(float2 uv)
     if (post.sharpening <= 0)
         return color;
 
-    // The same part of the screen's height as of its width, so less than a pixel up and down. Complementary Shaders does
-    // so, and its strength is tuned to it.
+    // The same part of the screen's height as of its width, so less than a pixel up and down. Complementary Shaders
+    // does so, and its strength is tuned to it.
     float step = 1.0 / frame.size.x;
     float3 neighbours = gradedImage.SampleLevel(uv + float2(step, 0), 0).rgb
         + gradedImage.SampleLevel(uv - float2(step, 0), 0).rgb
@@ -23,8 +23,8 @@ float3 sharpened(float2 uv)
     return color * (1 + 0.05 * post.sharpening) - neighbours * 0.0125 * post.sharpening;
 }
 
-// The gradients of sky and fog are finer than 8 bits can show. Noise of up to one step either way hides the edges between
-// steps.
+// The gradients of sky and fog are finer than 8 bits can show. Noise of up to one step either way hides the edges
+// between steps.
 float dither(uint2 pixel)
 {
     float2 noise = spatiotemporalNoise(pixel, frame.frameIndex);

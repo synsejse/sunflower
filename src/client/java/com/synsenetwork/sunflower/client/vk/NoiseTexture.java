@@ -12,9 +12,9 @@ import java.io.UncheckedIOException;
 import java.nio.LongBuffer;
 
 /**
- * The repeating noise that Complementary Shaders' sky, smoke, storm and beams are made of, for {@code noise_texture.slang}:
- * white noise in red, soft clouds in green and blue noise in blue. And the waves of its water, for
- * {@code water_glass.slang}: their slopes in red and green and their height in alpha.
+ * The repeating noise that Complementary Shaders' sky, smoke, storm and beams are made of, for {@code
+ * noise_texture.slang}: white noise in red, soft clouds in green and blue noise in blue. And the waves of its water,
+ * for {@code water_glass.slang}: their slopes in red and green and their height in alpha.
  */
 public final class NoiseTexture implements AutoCloseable {
     public static final String NOISE = "noise.png";

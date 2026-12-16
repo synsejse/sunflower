@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.synsenetwork.sunflower.client.mixin.BufferBuilderAccessor;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
@@ -28,11 +27,10 @@ import java.util.Map;
  * Marks the foliage in a section's vertices while a mesh worker compiles it, and moves what waves to the end of each
  * layer. Works on the finished vertices because Fabric's renderers replace vanilla's way of making them.
  *
- * <p>The marks take up bits that are always 0 in vanilla's light, mirrored in {@code terrain.slang} and
- * {@code waving.slang}: 8 to 13 how far the vertex moves, 14 and 15 a {@link FoliageType.Wave}, and 24 to 26 a
- * {@link FoliageType.Shading}.
+ * <p>The marks take up bits that are always 0 in vanilla's light, mirrored in {@code light_word.slang}: 8 to 13 how far
+ * the vertex moves, 14 and 15 a {@link FoliageType.Wave}, and 24 to 26 a {@link FoliageType.Shading}.
  */
-public final class FoliageMesher {
+final class FoliageMesher {
     private static final List<ChunkSectionLayer> LAYERS = List.of(ChunkSectionLayer.SOLID, ChunkSectionLayer.CUTOUT);
     private static final int VERTICES_PER_QUAD = 4;
     private static final int QUAD_BYTES = VERTICES_PER_QUAD * SectionGeometry.VERTEX_BYTES;
@@ -58,6 +56,8 @@ public final class FoliageMesher {
     private static final float ROOT_RANGE = 0.26F;
     private static final float ANCHOR_REACH = 0.1F;
     private static final float BAMBOO_STALK_WIDTH = 0.5F;
+    /** Any that no edge of a plant is perpendicular to, so that rounding can't decide which corner is the lowest. */
+    private static final Vector3f SPLIT_DIRECTION = new Vector3f(0.37F, 1, 0.61F);
 
     private static final int CORNERS_PER_AXIS = SectionPos.SECTION_SIZE + 1;
     private static final byte UNKNOWN_WEIGHT = -1;
@@ -76,7 +76,7 @@ public final class FoliageMesher {
     private @Nullable FoliageType current;
     private byte @Nullable [] cornerWeights;
 
-    public FoliageMesher(FoliageClassifier classifier, BlockAndTintGetter region, SectionPos section) {
+    FoliageMesher(FoliageClassifier classifier, BlockAndTintGetter region, SectionPos section) {
         this.classifier = classifier;
         this.region = region;
         this.origin = section.origin();
@@ -85,7 +85,7 @@ public final class FoliageMesher {
     }
 
     /** Call before and {@link #endBlock} after a block adds its quads to {@code layers}. */
-    public void beginBlock(BlockState state, Map<ChunkSectionLayer, BufferBuilder> layers) {
+    void beginBlock(BlockState state, Map<ChunkSectionLayer, BufferBuilder> layers) {
         this.current = this.classifier.classify(state);
         if (this.current == null) {
             return;
@@ -96,7 +96,7 @@ public final class FoliageMesher {
         }
     }
 
-    public void endBlock(BlockPos pos, Map<ChunkSectionLayer, BufferBuilder> layers) {
+    void endBlock(BlockPos pos, Map<ChunkSectionLayer, BufferBuilder> layers) {
         if (this.current == null) {
             return;
         }
@@ -116,9 +116,9 @@ public final class FoliageMesher {
     }
 
     /** Marks and sorts the vertices of a compiled section before vanilla uploads them. */
-    public void finish(SectionCompiler.Results results) {
+    void finish(Map<ChunkSectionLayer, MeshData> renderedLayers, SectionMaterials materials) {
         this.runs.forEach((layer, layerRuns) -> {
-            MeshData mesh = results.renderedLayers.get(layer);
+            MeshData mesh = renderedLayers.get(layer);
             if (mesh == null) {
                 return;
             }
@@ -131,11 +131,7 @@ public final class FoliageMesher {
 
             int quadCount = mesh.drawState().vertexCount() / VERTICES_PER_QUAD;
             this.moveToEnd(vertices, waving, quadCount);
-            SectionMaterials materials = ((SectionMaterials.Holder) (Object) results).sunflower$materials();
-            if (materials != null) {
-                materials.moveToEnd(layer, waving, quadCount);
-            }
-            ((WavingQuads) (Object) results).sunflower$setWavingQuads(layer, waving.cardinality());
+            materials.moveToEnd(layer, waving, quadCount);
         });
     }
 
@@ -148,6 +144,8 @@ public final class FoliageMesher {
 
         for (int first = run.firstVertex; first < run.endVertex; first += VERTICES_PER_QUAD) {
             int quadOffset = first * SectionGeometry.VERTEX_BYTES;
+            this.alignSplit(vertices, quadOffset);
+
             int shading = this.takesFoliageLight(vertices, type, quadOffset) ? type.shading.ordinal() : 0;
             float middleV = 0;
             for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
@@ -177,6 +175,33 @@ public final class FoliageMesher {
                 }
             }
         }
+    }
+
+    /**
+     * Makes both sides of a plant, or of two leaves that touch, split into the same triangles: along the diagonal from
+     * their lowest corner. Wind bends quads, and sides that bend along different diagonals come apart in the middle,
+     * where one then keeps the light from the other.
+     */
+    private void alignSplit(ByteBuffer vertices, int quadOffset) {
+        int lowest = 0;
+        float lowestHeight = Float.POSITIVE_INFINITY;
+        for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
+            float height = this.position(vertices, quadOffset + vertex * SectionGeometry.VERTEX_BYTES)
+                    .dot(SPLIT_DIRECTION);
+            if (height < lowestHeight) {
+                lowest = vertex;
+                lowestHeight = height;
+            }
+        }
+        // QuadIndexBuffer splits between the first and the third vertex.
+        if (lowest % 2 == 0) {
+            return;
+        }
+
+        var quad = new byte[QUAD_BYTES];
+        vertices.get(quadOffset, quad);
+        vertices.put(quadOffset, quad, SectionGeometry.VERTEX_BYTES, QUAD_BYTES - SectionGeometry.VERTEX_BYTES);
+        vertices.put(quadOffset + QUAD_BYTES - SectionGeometry.VERTEX_BYTES, quad, 0, SectionGeometry.VERTEX_BYTES);
     }
 
     /** Whether a quad belongs to the plant, where a block has other parts too. */

@@ -5,6 +5,7 @@ module weather;
 import atmosphere;
 import color;
 import frame;
+import math;
 import tracing;
 
 static const int MAX_RADIUS = 10;
@@ -32,7 +33,8 @@ static const float3 BLOCK_LIGHT = float3(0.1775, 0.104, 0.077);
 // 16 bytes. WeatherColumns writes this and Weather, whose constants and layouts belong together with these.
 struct Column
 {
-    // What to add to the picture's coordinates at the height of the camera. First, as it has to start at a multiple of 8.
+    // What to add to the picture's coordinates at the height of the camera. First, as it has to start at a multiple of
+    // 8.
     float2 uv;
     // Relative to the camera.
     float bottom;
@@ -79,7 +81,7 @@ float dropAlpha(Column column, float2 uv, float2 middle)
     uint slot = isRain ? columnsBuffer[0].rainTexture : columnsBuffer[0].snowTexture;
     uv.x *= isRain ? RAIN_REPEATS : 1;
 
-    float farness = min(dot(middle, middle) / squared(float(columnsBuffer[0].radius)), 1);
+    float farness = min(dot(middle, middle) / pow2(float(columnsBuffer[0].radius)), 1);
     float alpha = lerp(isRain ? RAIN_NEAR_ALPHA : SNOW_NEAR_ALPHA, FAR_ALPHA, farness) * columnsBuffer[0].intensity;
     return textures[NonUniformResourceIndex(slot)].SampleLevel(uv, 0).a * alpha;
 }
@@ -150,17 +152,17 @@ Drop nearestDrop(float3 direction, float reach)
     return drop;
 }
 
-// Lays rain and snow over the gamma-encoded `color` of a camera ray that ends after `distance`. `translucentDistance` is
-// 0 without a surface that lets through `transmission`. `lightFog` is the glow of the air that `color` already has.
+// Lays rain and snow over the gamma-encoded `color` of a camera ray that ends after `distance`. `translucentDistance`
+// is 0 without a surface that lets through `transmission`. `lightFog` is the glow of the air that `color` already has.
 public float3 throughWeather(float3 color, float3 direction, float distance, float translucentDistance,
                              float3 transmission, float3 lightFog)
 {
     Drop drop = nearestDrop(direction, distance);
-    if (drop.opacity <= 0 || frame.cameraMedium == MEDIUM_POWDER_SNOW)
+    if (drop.opacity <= 0 || frame.cameraMedium == Medium::PowderSnow)
         return color;
 
     float3 light = BLOCK_LIGHT * 2 * drop.blockLight
-        + (ambientColor() + 0.2 * lightshaftColor()) * (0.6 + 0.3 * frame.sunFactor);
+        + (skyPalette.ambient + 0.2 * skyPalette.lightshaft) * (0.6 + 0.3 * frame.sunFactor);
     // Rain also shows some of what is behind it and catches more of the glow around lights.
     float3 dropColor = drop.isRain
         ? RAIN_TINT * light + lightFog * 9 + color * 0.25
@@ -168,6 +170,6 @@ public float3 throughWeather(float3 color, float3 direction, float distance, flo
 
     float3 opacity = drop.opacity;
     if (translucentDistance > 0 && drop.distance > translucentDistance)
-        opacity *= squared(transmission / lerp(luma(transmission), 1, 0.25));
+        opacity *= pow2(transmission / lerp(luma(transmission), 1, 0.25));
     return lerp(color, dropColor, opacity);
 }

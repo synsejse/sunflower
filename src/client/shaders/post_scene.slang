@@ -1,6 +1,5 @@
 // The scene's light as the composite pass left it, with the widened distant lights, for the passes that start from it.
 module post_scene;
-import atmosphere;
 import color;
 import distant_light_bokeh;
 import frame;

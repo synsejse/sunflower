@@ -1,9 +1,9 @@
 // Halves the scene into the first level of the bloom's pyramid. Level n of it is mip n + 1 of the scene.
 import bloom_fog;
 import color;
+import frame;
 import post_scene;
 import post_settings;
-import frame;
 
 [[vk::binding(4, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> levelOutput;
 

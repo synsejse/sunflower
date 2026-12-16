@@ -2,6 +2,7 @@
 import direct_light;
 import frame;
 import lights;
+import math;
 import noise;
 import reservoir;
 import surface;
@@ -47,7 +48,7 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular)
 
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     float neighborShare = lerp(1, MIN_NEIGHBOR_SHARE, saturate(candidates[0].reservoir.confidence / FULL_CONFIDENCE));
-    float turn = random.next() * 2 * PI;
+    float turn = random.next() * TWO_PI;
     for (uint i = 0; i < NEIGHBORS; i++)
     {
         float angle = turn + i * GOLDEN_ANGLE;

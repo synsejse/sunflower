@@ -3,6 +3,7 @@
 module celestial;
 import atmosphere;
 import frame;
+import math;
 import noise_texture;
 
 // The cosine of the angle at which a disc ends.
@@ -25,7 +26,7 @@ public struct Disc
 // Both discs sink into the haze before they reach the horizon.
 float horizonFade(float height)
 {
-    float share = squared(saturate((height + 0.1) * 10));
+    float share = pow2(saturate((height + 0.1) * 10));
     return smoothstep(0, 1, share);
 }
 
@@ -44,12 +45,12 @@ Disc moonDisc(float3 direction, float middleness)
     float3 color = MOON_COLOR * (1.2 - (0.2 + 0.2 * easeOut(frame.nightFactor, 2)) * moonSurface(direction));
     float opacity = max(middleness - 0.25, 0) / 0.75 * horizonFade(-frame.sunDirection.y);
     if (frame.moonPhase == FULL_MOON)
-        return { color * 4, opacity * (1 - 0.5 * caveFactor()) };
+        return { color * 4, opacity * (1 - 0.5 * skyPalette.caveShare) };
 
     // Something round lies over the moon, right in its middle when it is new.
     float cover = min(pow(abs(dot(direction, frame.moonCoverDirection)), 750) * 2.45, 1);
     return { color * (frame.moonPhase == NEW_MOON ? 10 : 8.5),
-        opacity * squared(1 - cover) * (1 - 0.5 * caveFactor()) };
+        opacity * pow2(1 - cover) * (1 - 0.5 * skyPalette.caveShare) };
 }
 
 // The Overworld's sun or moon, if either is in this direction.
@@ -59,10 +60,10 @@ public Disc celestialDisc(float3 direction)
     if (abs(cosSun) <= DISC_EDGE)
         return { 0, 0 };
 
-    float middleness = easeOut((abs(cosSun) - DISC_EDGE) / (1 - DISC_EDGE), 2) * (1 - 0.4 * rainFactorSquared());
+    float middleness = easeOut((abs(cosSun) - DISC_EDGE) / (1 - DISC_EDGE), 2) * (1 - 0.4 * pow2(frame.rainFactor));
     if (cosSun < 0)
         return moonDisc(direction, middleness);
-    return { SUN_COLOR, squared(middleness) * horizonFade(frame.sunDirection.y) * (1 - 0.65 * caveFactor()) };
+    return { SUN_COLOR, pow2(middleness) * horizonFade(frame.sunDirection.y) * (1 - 0.65 * skyPalette.caveShare) };
 }
 
 public float starNoise(float2 position)
@@ -78,16 +79,15 @@ public float3 endStars(float3 direction)
         position += 100;
     position = floor(position * STARS_PER_UNIT) / STARS_PER_UNIT;
     float star = starNoise(position) * starNoise(position + 0.1) * starNoise(position + 0.23);
-    float3 color = squared(max(star - 0.7, 0)) * END_SKY * 3000;
+    float3 color = pow2(max(star - 0.7, 0)) * END_SKY * 3000;
 
     float height = abs(direction.y);
-    color *= min(squared(1 - height) + 0.015, 0.05) + 0.015;
+    color *= min(pow2(1 - height) + 0.015, 0.05) + 0.015;
     // Only as far as there are beams before them.
     float beams = max(200 - abs(68 - frame.cameraWorldPosition.y), 0) / 200;
     return color * pow(smoothstep(0, 0.25, height), min(beams + 0.001, 1));
 }
 
-// --- Milestone #8 ---
 // Vanilla's flash sprite is this wide from its middle to its edge at distance 1, and fades like a bell curve.
 static const float FLASH_RADIUS = 0.6;
 static const float FLASH_FALLOFF = 5.5;
@@ -101,8 +101,7 @@ public float3 endFlash(float3 direction)
     if (frame.endFlashIntensity <= 0 || towards <= 0)
         return 0;
 
-    float tangentSquared = 1 / squared(towards) - 1;
-    float brightness = exp(-FLASH_FALLOFF * tangentSquared / squared(FLASH_RADIUS));
+    float tangentSquared = 1 / pow2(towards) - 1;
+    float brightness = exp(-FLASH_FALLOFF * tangentSquared / pow2(FLASH_RADIUS));
     return FLASH_COLOR * frame.endFlashIntensity * brightness;
 }
-// --- End of milestone #8 ---

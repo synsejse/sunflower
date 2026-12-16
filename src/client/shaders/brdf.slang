@@ -1,13 +1,14 @@
-// How surfaces reflect light: evenly in all directions, and as a GGX highlight on top. All of them are dielectric, as no
-// material says otherwise yet.
+// How surfaces reflect light: evenly in all directions, and as a GGX highlight on top. All of them are dielectric here;
+// material_response.slang has the metals of Integrated PBR+.
 module brdf;
+import math;
 
 static const float REFLECTANCE = 0.04;
 // Below this a highlight would be too small to hit and too bright to show.
 static const float MIN_ALPHA = 0.002;
 
-// The share of light from all around that the highlight reflects to the viewer. Multiplies the specular image, while the
-// rest of the light goes on to be reflected diffusely. The fit is _NRD_EnvironmentTerm_Rtg in NRD.hlsli, from
+// The share of light from all around that the highlight reflects to the viewer. Multiplies the specular image, while
+// the rest of the light goes on to be reflected diffusely. The fit is _NRD_EnvironmentTerm_Rtg in NRD.hlsli, from
 // "Accurate Real-Time Specular Reflections with Radiance Caching" in Ray Tracing Gems.
 public float specularReflectance(float cosView, float roughness)
 {
@@ -60,7 +61,7 @@ public float3 sampleMicrofacet(float3 view, float roughness, float2 noise)
 {
     float alpha = max(roughness * roughness, MIN_ALPHA);
     float3 stretched = normalize(float3(view.xy * alpha, view.z));
-    float angle = 2 * 3.14159265 * noise.x;
+    float angle = TWO_PI * noise.x;
     float z = (1 - noise.y) * (1 + stretched.z) - stretched.z;
     float3 cap = float3(sqrt(saturate(1 - z * z)) * float2(cos(angle), sin(angle)), z);
     float3 halfway = cap + stretched;

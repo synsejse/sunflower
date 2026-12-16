@@ -1,8 +1,9 @@
-// Rain on the ground: Complementary Shaders' puddles, which turn the ground dark and give it a smooth surface, and rings
-// around the drops that fall into them.
+// Rain on the ground: Complementary Shaders' puddles, which turn the ground dark and give it a smooth surface, and
+// rings around the drops that fall into them.
 module wet_puddles;
 import frame;
 import ipbr;
+import math;
 import noise_texture;
 import terrain;
 import tracing;
@@ -24,21 +25,23 @@ static const float RING_HEIGHT = 0.12;
 static const float RING_DISTANCE = 24;
 static const float NOISE_TEXELS = 128;
 
-static const float ROOF_BIAS = 1e-2;
-
 // Glass keeps the rain away too, its holes included. Entities don't: their puddles would come and go as they pass.
+struct RoofFilter : IHitFilter
+{
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        return !hit.hasFlag(FLAG_DYNAMIC);
+    }
+};
+
 bool isUnderRoof(inout RayQuery<RAY_FLAG_NONE> query, Surface surface)
 {
-    RayDesc ray = { surface.position + surface.geometricNormal * ROOF_BIAS, 0, float3(0, 1, 0), MAX_DISTANCE };
-    query.TraceRayInline(scene, RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
-        MASK_OPAQUE | MASK_TRANSLUCENT, ray);
-    while (query.Proceed())
-    {
-        uint record = query.CandidateInstanceID() + query.CandidateGeometryIndex();
-        if ((geometryRecords[record].flags & FLAG_DYNAMIC) == 0)
-            query.CommitNonOpaqueTriangleHit();
-    }
-    return query.CommittedStatus() != COMMITTED_NOTHING;
+    static const float3 UP = float3(0, 1, 0);
+    RayDesc ray = { surface.rayOrigin(UP), 0, UP, MAX_DISTANCE };
+    RoofFilter filter = {};
+    return traverse(query, ray, RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
+        MASK_OPAQUE | MASK_TRANSLUCENT, filter).exists();
 }
 
 // How much of a puddle there is at a place, from 0 to 1.
@@ -88,7 +91,7 @@ float2 dropRings(float2 position, float distance)
 public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout IpbrMaterial material,
                       inout float3 normal)
 {
-    if (!frame.hasMaterials(MATERIALS_PUDDLES) || frame.dimension != DIM_OVERWORLD)
+    if (!frame.has(Feature::RainPuddles) || frame.dimension != Dimension::Overworld)
         return;
 
     // Open to the sky, away from lamps, and level.

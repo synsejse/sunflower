@@ -1,29 +1,23 @@
 package com.synsenetwork.sunflower.client.scene;
 
+import com.synsenetwork.sunflower.client.scene.SectionBlas.Kind;
 import com.synsenetwork.sunflower.client.vk.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vk.AddressComputePipeline;
-import com.synsenetwork.sunflower.client.vk.ScratchBuffer;
+import com.synsenetwork.sunflower.client.vk.BlasBatch;
+import com.synsenetwork.sunflower.client.vk.Std140Writer;
 import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
 import com.synsenetwork.sunflower.client.vk.VkContext;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkAccelerationStructureBuildGeometryInfoKHR;
-import org.lwjgl.vulkan.VkAccelerationStructureBuildRangeInfoKHR;
-import org.lwjgl.vulkan.VkAccelerationStructureBuildSizesInfoKHR;
-import org.lwjgl.vulkan.VkAccelerationStructureGeometryKHR;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -37,9 +31,6 @@ import java.util.Map;
  * <p>Frames in flight share one copy, because the barriers around it order all of them on the same queue.
  */
 public final class WavingFoliage implements AutoCloseable {
-    /** {@code GeometryRecord.flags}, mirrored in {@code terrain.slang}. Follows those of {@link DynamicMaterial}. */
-    static final int FLAG_WAVING = 16;
-
     public static final String SHADER = "waving_update";
     /** Of {@code WavingUpdate} in {@code waving_update.slang}. */
     public static final int PUSH_CONSTANT_BYTES = Wind.SIZE_BYTES + 32;
@@ -62,7 +53,11 @@ public final class WavingFoliage implements AutoCloseable {
 
     /** A section's foliage in motion. {@code layers} are those of its {@link SectionBlas}, but in {@code vertices}. */
     record Moving(AccelerationStructure structure, VkBufferAlloc vertices, List<SectionGeometry.Layer> layers,
-                  long buildScratchBytes, long updateScratchBytes) {
+                  BlasBatch.Sizes sizes) {
+        private List<BlasBatch.Geometry> triangles(QuadIndexBuffer indices) {
+            return this.layers.stream().map(layer -> layer.triangles(indices)).toList();
+        }
+
         private void close() {
             this.structure.close();
             this.vertices.close();
@@ -74,29 +69,26 @@ public final class WavingFoliage implements AutoCloseable {
 
     /** @param starts whether the structure has never been built, so there is nothing to refit yet */
     private record Update(SectionBlas rest, Moving moving, boolean starts) {
-        private long scratchBytes() {
-            return this.starts ? this.moving.buildScratchBytes : this.moving.updateScratchBytes;
-        }
     }
 
     private final VkContext ctx;
-    private final ScratchBuffer scratch;
+    private final BlasBatch batch;
     /** By {@link SectionBlas#layers()}, the one part of it that compaction doesn't replace. */
     private Map<List<SectionGeometry.Layer>, Moving> moving = new IdentityHashMap<>();
 
     public WavingFoliage(VkContext ctx) {
         this.ctx = ctx;
-        this.scratch = new ScratchBuffer(ctx);
+        this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
     }
 
     /** What to trace in place of a section's BLAS this frame, or {@code null} if it is at rest. */
     @Nullable Moving moving(SectionBlas blas) {
-        return blas.waving() ? this.moving.get(blas.layers()) : null;
+        return blas.kind() == Kind.WAVING ? this.moving.get(blas.layers()) : null;
     }
 
     public Stats stats() {
         long triangleCount = 0;
-        long bytes = this.scratch.sizeBytes();
+        long bytes = this.batch.scratchBytes();
         for (Moving section : this.moving.values()) {
             bytes += section.structure.sizeBytes + section.vertices.sizeBytes;
             for (SectionGeometry.Layer layer : section.layers) {
@@ -127,7 +119,16 @@ public final class WavingFoliage implements AutoCloseable {
 
         this.displace(cb, pipeline, updates, wind, camera);
         this.ctx.memoryBarrier(cb);
-        this.refit(cb, sections, updates);
+        for (Update update : updates) {
+            Moving section = update.moving;
+            List<BlasBatch.Geometry> triangles = section.triangles(sections.indices());
+            if (update.starts) {
+                this.batch.build(section.structure, triangles, section.sizes);
+            } else {
+                this.batch.refit(section.structure, triangles, section.sizes);
+            }
+        }
+        this.batch.record(cb);
     }
 
     /** Picks the nearest foliage, preferring what moves already. */
@@ -135,7 +136,7 @@ public final class WavingFoliage implements AutoCloseable {
         List<Candidate> candidates = new ArrayList<>();
         for (List<SectionBlas> section : sections.sections()) {
             for (SectionBlas blas : section) {
-                if (!blas.waving()) {
+                if (blas.kind() != Kind.WAVING) {
                     continue;
                 }
 
@@ -193,26 +194,12 @@ public final class WavingFoliage implements AutoCloseable {
             firstVertex += layer.vertexCount();
         }
 
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            var geometries = VkAccelerationStructureGeometryKHR.calloc(layers.size(), stack);
-            IntBuffer triangles = stack.mallocInt(layers.size());
-            for (int i = 0; i < layers.size(); i++) {
-                this.describeGeometry(geometries.get(i), layers.get(i), sections);
-                triangles.put(i, layers.get(i).triangleCount());
-            }
-
-            var info = VkAccelerationStructureBuildGeometryInfoKHR.calloc(stack);
-            this.describeBuild(info, geometries, true);
-            var sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack).sType$Default();
-            KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.ctx.vkDevice(),
-                    KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info, triangles, sizes);
-
-            var structure = new AccelerationStructure(this.ctx, "waving BLAS",
-                    KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
-                    sizes.accelerationStructureSize());
-            return new Moving(structure, vertices, layers, this.ctx.alignScratch(sizes.buildScratchSize()),
-                    this.ctx.alignScratch(sizes.updateScratchSize()));
-        }
+        List<BlasBatch.Geometry> triangles =
+                layers.stream().map(layer -> layer.triangles(sections.indices())).toList();
+        BlasBatch.Sizes sizes = this.batch.measure(triangles);
+        var structure = new AccelerationStructure(this.ctx, "waving BLAS",
+                KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
+        return new Moving(structure, vertices, layers, sizes);
     }
 
     private void displace(VkCommandBuffer cb, AddressComputePipeline pipeline, List<Update> updates, Wind wind,
@@ -220,7 +207,7 @@ public final class WavingFoliage implements AutoCloseable {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             // Mirrored by WavingUpdate in waving_update.slang. The wind is the same for all.
             ByteBuffer push = stack.malloc(16, PUSH_CONSTANT_BYTES);
-            wind.write(push, 0);
+            wind.write(new Std140Writer(push));
 
             pipeline.bind(cb);
             for (Update update : updates) {
@@ -240,69 +227,6 @@ public final class WavingFoliage implements AutoCloseable {
         }
     }
 
-    /** Records all builds in one Vulkan call so the driver can run them side by side. */
-    private void refit(VkCommandBuffer cb, SectionBlasManager sections, List<Update> updates) {
-        long scratchAddress = this.scratch.address(updates.stream().mapToLong(Update::scratchBytes).sum());
-        int geometryCount = updates.stream().mapToInt(update -> update.moving.layers.size()).sum();
-
-        // Too large for LWJGL's thread stack.
-        PointerBuffer pRanges = MemoryUtil.memAllocPointer(updates.size());
-        try (var infos = VkAccelerationStructureBuildGeometryInfoKHR.calloc(updates.size());
-             var geometries = VkAccelerationStructureGeometryKHR.calloc(geometryCount);
-             var ranges = VkAccelerationStructureBuildRangeInfoKHR.calloc(geometryCount)) {
-            int next = 0;
-            for (int i = 0; i < updates.size(); i++) {
-                Update update = updates.get(i);
-                int first = next;
-                for (SectionGeometry.Layer layer : update.moving.layers) {
-                    this.describeGeometry(geometries.get(next), layer, sections);
-                    ranges.get(next).primitiveCount(layer.triangleCount());
-                    next++;
-                }
-
-                long structure = update.moving.structure.handle;
-                this.describeBuild(infos.get(i), geometries.slice(first, next - first), update.starts);
-                infos.get(i).srcAccelerationStructure(update.starts ? VK12.VK_NULL_HANDLE : structure)
-                        .dstAccelerationStructure(structure);
-                infos.get(i).scratchData().deviceAddress(scratchAddress);
-                pRanges.put(i, ranges.address(first));
-                scratchAddress += update.scratchBytes();
-            }
-
-            KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(cb, infos, pRanges);
-        } finally {
-            MemoryUtil.memFree(pRanges);
-        }
-    }
-
-    private void describeBuild(VkAccelerationStructureBuildGeometryInfoKHR info,
-                               VkAccelerationStructureGeometryKHR.Buffer geometries, boolean starts) {
-        info.sType$Default()
-                .type(KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR)
-                .flags(BUILD_FLAGS)
-                .mode(starts
-                        ? KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR
-                        : KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR)
-                .geometryCount(geometries.remaining())
-                .pGeometries(geometries);
-    }
-
-    private void describeGeometry(VkAccelerationStructureGeometryKHR geometry, SectionGeometry.Layer layer,
-                                  SectionBlasManager sections) {
-        geometry.sType$Default()
-                .geometryType(KHRAccelerationStructure.VK_GEOMETRY_TYPE_TRIANGLES_KHR)
-                .flags(layer.layer() == ChunkSectionLayer.SOLID
-                        ? KHRAccelerationStructure.VK_GEOMETRY_OPAQUE_BIT_KHR : 0);
-
-        var triangles = geometry.geometry().triangles().sType$Default()
-                .vertexFormat(VK12.VK_FORMAT_R32G32B32_SFLOAT)
-                .vertexStride(SectionGeometry.VERTEX_BYTES)
-                .maxVertex(layer.vertexCount() - 1)
-                .indexType(VK12.VK_INDEX_TYPE_UINT32);
-        triangles.vertexData().deviceAddress(layer.vertexAddress());
-        triangles.indexData().deviceAddress(sections.quadIndexAddress(layer.quadCount()));
-    }
-
     /** Lets everything come to rest, as {@link SectionBlasManager#clear} has to as well. */
     public void clear() {
         this.moving.values().forEach(Moving::close);
@@ -312,6 +236,6 @@ public final class WavingFoliage implements AutoCloseable {
     @Override
     public void close() {
         this.clear();
-        this.scratch.close();
+        this.batch.close();
     }
 }

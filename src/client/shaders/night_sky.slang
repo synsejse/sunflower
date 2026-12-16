@@ -1,12 +1,13 @@
 // What Complementary Unbound puts into the Overworld's sky on special occasions: stars and nebulae at night, aurora
-// borealis in snowy biomes at full moon, and rainbows after rain. All of it is gamma-encoded and added to the sky.
+// borealis in snowy biomes at full moon, and rainbows after rain. All of it is gamma-encoded and added to the sky: the
+// stars behind the moon, the rest before it.
 module night_sky;
 import atmosphere;
 import celestial;
 import frame;
+import math;
 import noise_texture;
 
-static const float TWO_PI = 6.28318531;
 // Too little to see, so not worth working out.
 static const float MIN_VISIBILITY = 1e-3;
 
@@ -52,22 +53,21 @@ float2 starPosition(float3 direction, float sphereness)
     return position;
 }
 
-// To add to the sky behind the moon.
 public float3 nightStars(float3 direction)
 {
-    if (frame.stars == 0 || direction.y <= 0)
+    if (!frame.has(Feature::Stars) || direction.y <= 0)
         return 0;
 
     float cosSun = dot(direction, frame.sunDirection);
     float visibility = min(direction.y * 3, 1) * max(1 - pow(abs(cosSun) * 1.002, 100), 0);
-    visibility *= (1 - frame.rainFactor) * squared(squared(invNoonFactorSquared())) * (1 - 0.5 * frame.sunVisibility);
-    visibility *= 1 - caveFactor();
+    visibility *= (1 - frame.rainFactor) * pow8(1 - frame.noonFactor) * (1 - 0.5 * frame.sunVisibility);
+    visibility *= 1 - skyPalette.caveShare;
     if (visibility < MIN_VISIBILITY)
         return 0;
 
     float2 cell = floor(starPosition(direction, 0.5) * 0.2 * STARS_PER_UNIT) / STARS_PER_UNIT;
     float star = starNoise(cell) * starNoise(cell + 0.1) * starNoise(cell + 0.23);
-    return squared(max(star - 0.7, 0)) * visibility * STAR_COLOR;
+    return pow2(max(star - 0.7, 0)) * visibility * STAR_COLOR;
 }
 
 float nebulaHash(float2 position)
@@ -101,12 +101,12 @@ float nebulaCloud(float2 position, float minimum)
 
 // Clouds of gas that drift and change so slowly that each night has its own. By flytrap,
 // https://godotshaders.com/shader/2d-nebula-shader/.
-float3 nightNebula(float3 direction)
+public float3 nightNebula(float3 direction)
 {
-    if (frame.nightNebulae == 0)
+    if (!frame.has(Feature::NightNebulae))
         return 0;
 
-    float visibility = squared(max(direction.y, 0) * min(frame.nightFactor * 2, 1)) * (1 - frame.rainFactor)
+    float visibility = pow2(max(direction.y, 0) * min(frame.nightFactor * 2, 1)) * (1 - frame.rainFactor)
         - blindnessOrDarkness();
     if (visibility < MIN_VISIBILITY)
         return 0;
@@ -127,19 +127,20 @@ float3 nightNebula(float3 direction)
         smoothstep(0, 1, nebulaCloud((scaled + 0.021 * whiteSwirl) * 0.9, 0.25 + whiteTide)));
 
     // Not next to the moon.
-    visibility *= 1 - squared(squared(squared(abs(dot(direction, frame.sunDirection)))));
-    nebula.a *= min(squared(squared(nebula.a)), 1) * visibility;
+    visibility *= 1 - pow8(abs(dot(direction, frame.sunDirection)));
+    nebula.a *= min(pow4(nebula.a), 1) * visibility;
 
     // It has stars of its own.
     float2 cell = floor(position * 0.25 * STARS_PER_UNIT) / STARS_PER_UNIT;
-    nebula.rgb *= 1.5 + 10 * squared(max(starNoise(cell) * starNoise(cell + 0.1) - 0.6, 0));
+    nebula.rgb *= 1.5 + 10 * pow2(max(starNoise(cell) * starNoise(cell + 0.1) - 0.6, 0));
     return max(nebula.rgb * nebula.a, 0);
 }
 
-// Curtains of light high above the camera. `noise` hides the gaps between the steps.
-float3 auroraBorealis(float3 direction, float noise, uint steps)
+// Curtains of light high above the camera. `noise` hides the gaps between the steps, of which there are AURORA_STEPS or
+// AURORA_STEPS_REFLECTED.
+public float3 auroraBorealis(float3 direction, float noise, uint steps)
 {
-    if (frame.aurora == 0)
+    if (!frame.has(Feature::Aurora) || frame.dimension != Dimension::Overworld)
         return 0;
 
     float visibility = easeOut(saturate(direction.y * 1.5 - 0.225), 2) - frame.sunVisibility - frame.rainFactor
@@ -156,23 +157,17 @@ float3 auroraBorealis(float3 direction, float noise, uint steps)
     float3 aurora = 0;
     for (uint i = 0; i < steps; i++)
     {
-        float height = squared((i + noise + 5) / lastStep);
+        float height = pow2((i + noise + 5) / lastStep);
         float2 position = (slope * (0.8 + height) * 11 + drift) * AURORA_NOISE_SCALE;
         float curtain = 1 - 2 * abs(sampleNoise(position).r - 0.5);
-        curtain = squared(squared(squared(squared(curtain))));
+        curtain = pow2(pow8(curtain));
         curtain *= sampleNoise(position * 3 + flicker).b * sampleNoise(position * 5 - flicker).b;
 
         float lowness = 1 - height;
         aurora += curtain * lowness
-            * lerp(float3(7.0, 2.2, 12.0), float3(6.0, 16.0, 12.0), squared(squared(lowness)));
+            * lerp(float3(7.0, 2.2, 12.0), float3(6.0, 16.0, 12.0), pow4(lowness));
     }
     return aurora * 1.8 * visibility / steps;
-}
-
-// To add to the sky in front of the moon. `noise` as in auroraBorealis, `auroraSteps` one of AURORA_STEPS*.
-public float3 nightGlow(float3 direction, float noise, uint auroraSteps)
-{
-    return auroraBorealis(direction, noise, auroraSteps) + nightNebula(direction);
 }
 
 // A rainbow's colors from its outside (0) to its inside (1).
@@ -191,19 +186,19 @@ public float3 rainbow(float3 direction, float distance, float translucentDistanc
 
     float share = saturate(1 - (dot(direction, frame.lightDirection) - RAINBOW_EDGE) / RAINBOW_WIDTH);
     float reach = frame.renderDistanceBlocks * RAINBOW_DISTANCE;
-    float visibility = squared(squared(share * (1 - share) * 3.7)) * squared(min(distance / reach, 1));
-    visibility *= frame.rainbow * (1 - caveFactor());
+    float visibility = pow4(share * (1 - share) * 3.7) * pow2(min(distance / reach, 1));
+    visibility *= frame.rainbow * (1 - skyPalette.caveShare);
     if (visibility <= 0)
         return 0;
 
     float hue = smoothstep(0, 1, pow(share, 1.4 + max(share - 0.5, 0) * 1.6)) * 0.85 + (noise - 0.5) * 0.1;
     float3 color = (spectrum(hue) + spectrum(hue + 0.1) + spectrum(hue - 0.1)) / 3;
-    color.r += squared(max(share - 0.5, 0)) * (1 - share) * 26;
+    color.r += pow2(max(share - 0.5, 0)) * (1 - share) * 26;
     color = pow(color, 2.2) * float3(0.25, 0.075, 0.25) * 3;
 
     if (translucentDistance > 0 && translucentDistance < reach)
         color *= lerp(transmission, 1, translucentDistance / reach);
-    if (frame.cameraMedium != MEDIUM_AIR)
+    if (frame.cameraMedium != Medium::Air)
         color *= easeOut(max(direction.y, 0), 2);
     return color * visibility;
 }

@@ -4,11 +4,13 @@
 //
 // The shapes and colors are those of Complementary Shaders, but rays find what is in the light where that looks into a
 // shadow map or a grid of flooded light.
+import air_layer;
 import atmosphere;
 import color;
 import dimension_volumes;
 import frame;
 import lights;
+import math;
 import noise;
 import noise_texture;
 import terrain;
@@ -113,35 +115,61 @@ float3 waterTint(float3 position, float3 waterColor)
         * (1 + frame.sunVisibility - frame.rainFactor);
 }
 
+// Stops at what is opaque and remembers the nearest glass or water.
+struct ShaftFilter : IHitFilter
+{
+    SceneHit translucent = SceneHit.none();
+
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        if (hit.hasFlag(FLAG_WATER_MASK))
+            return false;
+
+        float alpha = sampleSurface(hit, hit.surface(frame.lightDirection), 0).a;
+        if (!hit.isTranslucent())
+            return hit.isSolid(alpha);
+
+        if (alpha >= TRANSLUCENT_ALPHA && hit.distance < translucent.distance)
+            translucent = hit;
+        return false;
+    }
+};
+
 // Light of the sun, the moon or the End at a point of a camera ray, 1 where nothing is in its way. Glass and water tint
 // it, whose colors count less by `tintShare`.
 float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, View view, float distance, float3 tintShare)
 {
-    SceneHit translucent;
     float3 origin = frame.eye + view.direction * distance;
-    if (isOccluded(query, origin, frame.lightDirection, translucent))
+    RayDesc ray = { origin, 0, frame.lightDirection, MAX_DISTANCE };
+    ShaftFilter filter = {};
+    SceneHit blocker = traverse(query, ray,
+        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
+        MASK_OPAQUE | MASK_TRANSLUCENT | MASK_SHADOW_ONLY, filter);
+    if (blocker.exists())
         return 0;
 
-    if (translucent.distance < MAX_DISTANCE)
+    SceneHit translucent = filter.translucent;
+    if (translucent.exists())
     {
         Surface surface = translucent.surface(frame.lightDirection);
-        float3 tint = isWater(surface.material)
+        float3 tint = isWater(surface.translucentBlock)
             ? waterTint(surface.position, surface.tint.rgb)
             : normalize(sampleSurface(translucent, surface, 0).rgb + 1e-4) * 0.5;
-        return squared(tint * TINT_GAIN) * tintShare;
+        return pow2(tint * TINT_GAIN) * tintShare;
     }
 
     // All light under water has come through its surface, so this is where the map ends.
-    bool underwater = frame.cameraMedium == MEDIUM_WATER;
+    bool underwater = frame.cameraMedium == Medium::Water;
     if (underwater && !view.isTinted())
         return 0;
-    if (frame.dimension != DIM_OVERWORLD || !view.isTinted() || distance <= view.translucentDistance)
+    if (frame.dimension != Dimension::Overworld || !view.isTinted() || distance <= view.translucentDistance)
         return 1;
 
     // Shafts behind a water surface take on more of its color.
     float3 tint = underwater
         ? pow(view.transmission * 2.8, frame.sunVisibility * 3 * saturate(origin.y * 0.03))
-        : 0.1 + 0.9 * squared(squared(view.transmission * 1.7));
+        : 0.1 + 0.9 * pow4(view.transmission * 1.7);
     return lerp(1, tint, saturate(61.9 - frame.cameraWorldPosition.y));
 }
 
@@ -149,8 +177,8 @@ float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, View view, float distance
 float3 marchLight(inout RayQuery<RAY_FLAG_NONE> query, March march, View view, float end, float3 tintShare,
                   float jitter)
 {
-    bool isEnd = frame.dimension == DIM_END;
-    float smokePower = frame.lightshaftSmoke != 0 ? squared(1 - end / march.range) : 0;
+    bool isEnd = frame.dimension == Dimension::End;
+    float smokePower = frame.has(Feature::LightshaftSmoke) ? pow2(1 - end / march.range) : 0;
     uint lastStep = march.nearSteps + (end > march.nearRange ? march.farSteps : 0);
     float3 light = 0;
     float lastWeight = 0;
@@ -186,12 +214,12 @@ float3 marchLight(inout RayQuery<RAY_FLAG_NONE> query, March march, View view, f
 // Light of the sun or the moon that the Overworld's air scatters on its way past the camera.
 float3 lightshafts(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
 {
-    bool underwater = frame.cameraMedium == MEDIUM_WATER;
+    bool underwater = frame.cameraMedium == Medium::Water;
     bool isDay = frame.sunVisibility >= 0.5;
-    float rain = rainFactorSquared();
-    float lowSun = invNoonFactorSquared();
+    float rain = pow2(frame.rainFactor);
+    float lowSun = pow2(1 - frame.noonFactor);
     float far = frame.renderDistanceBlocks;
-    float3 color = lightshaftColor();
+    float3 color = skyPalette.lightshaft;
     float3 tintShare = 1;
     float strength = 1 - blindnessOrDarkness();
 
@@ -216,7 +244,7 @@ float3 lightshafts(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
     // Looking along the rays shows them best, and the sky overhead hardly at all.
     float rainyNight = (1 - frame.sunVisibility) * frame.rainFactor;
     float towardsLight = 0.5 + 0.5 * dot(view.direction, frame.lightDirection);
-    float lowness = lerp(squared(1 - max(view.direction.y, 0)), 1, 0.5 * sense);
+    float lowness = lerp(pow2(1 - max(view.direction.y, 0)), 1, 0.5 * sense);
     lowness = pow(smoothstep(0, 1, lowness), min(view.distance / far, 1) * (3 - 2 * sense));
     strength *= lerp(lowness * towardsLight, 1, 0.4 * rainyNight);
     strength *= min(abs(frame.sunDirection.y) - 0.05, 0.15) / 0.15;
@@ -288,7 +316,7 @@ float3 emitterGlow(Emitter emitter, float3 direction, float start, float end, fl
         float distance = closest + width * sinh(position);
         float3 offset = direction * distance;
         float nearness = max(1 - length(offset * float3(1, 2, 1)) / min(GLOW_RANGE, frame.renderDistanceBlocks), 0);
-        float value = exp(-GLOW_DECAY * width * cosh(position)) * nearness * squared(min(distance / 32, 1));
+        float value = exp(-GLOW_DECAY * width * cosh(position)) * nearness * pow2(min(distance / 32, 1));
         sum += value;
         if (random.next() * sum < value)
             along = distance;
@@ -364,25 +392,25 @@ float3 coloredLightFog(inout RayQuery<RAY_FLAG_NONE> query, View view, float2 no
         glow += part * (0.5 * (start + end) > view.translucentDistance ? view.transmission : 1);
         start = end;
     }
-    if (frame.dimension == DIM_NETHER)
+    if (frame.dimension == Dimension::Nether)
         glow *= frame.netherColor * 5;
     return glow * (1 - blindnessOrDarkness()) / min(GLOW_RANGE, frame.renderDistanceBlocks);
 }
 
-// Lightshafts or beams and 1, or the storm and what it lets through.
-float4 volumetrics(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
+// Lightshafts or beams, linear, or the storm.
+AirLayer volumetrics(inout RayQuery<RAY_FLAG_NONE> query, View view, float jitter)
 {
-    if (frame.volumetricLight == 0 || frame.cameraMedium == MEDIUM_LAVA)
-        return float4(0, 0, 0, 1);
+    if (!frame.has(Feature::VolumetricLight) || frame.cameraMedium == Medium::Lava)
+        return AirLayer();
 
     switch (frame.dimension)
     {
-    case DIM_NETHER:
+    case Dimension::Nether:
         return netherStorm(view.direction, view.distance, view.translucentDistance, view.transmission, jitter);
-    case DIM_END:
-        return float4(beamsOfTheEnd(query, view, jitter) * frame.volumetricIntensity, 1);
+    case Dimension::End:
+        return AirLayer(beamsOfTheEnd(query, view, jitter) * frame.volumetricIntensity, 1);
     default:
-        return float4(lightshafts(query, view, jitter) * frame.volumetricIntensity, 1);
+        return AirLayer(lightshafts(query, view, jitter) * frame.volumetricIntensity, 1);
     }
 }
 
@@ -405,8 +433,9 @@ void main(uint2 texel : SV_DispatchThreadID)
     float2 noise = spatiotemporalNoise(texel, frame.frameIndex);
     Random random = Random(texel, frame.frameIndex, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;
-    volumetricsOutput[texel] = max(volumetrics(query, view, noise.x), 0);
+    AirLayer air = volumetrics(query, view, noise.x);
+    volumetricsOutput[texel] = max(float4(air.light, air.transmittance.x), 0);
 
-    bool hasLightFog = frame.coloredLightFog != 0 && frame.cameraMedium != MEDIUM_LAVA;
+    bool hasLightFog = frame.has(Feature::ColoredLightFog) && frame.cameraMedium != Medium::Lava;
     lightFogOutput[texel] = float4(hasLightFog ? max(coloredLightFog(query, view, noise, random), 0) : 0, 1);
 }

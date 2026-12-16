@@ -8,8 +8,6 @@ import scene_effects;
 import terrain;
 import tracing;
 
-// TextureTable.BLOCK_ATLAS.
-static const uint BLOCK_ATLAS = 0;
 static const float EDGE_EMISSION = 5;
 // Lets edge rays reach the frame's surface in spite of rounding.
 static const float EDGE_BIAS = 1e-3;
@@ -68,7 +66,7 @@ bool touchesBlock(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 a
 // Terrain has no block ids, but only portals use their sprite.
 public bool isNetherPortal(SceneHit hit, Surface surface)
 {
-    if (sceneEffects.specialPortals == 0 || hit.hasFlag(FLAG_DYNAMIC))
+    if (!frame.has(Feature::SpecialPortals) || hit.hasFlag(FLAG_DYNAMIC))
         return false;
 
     float2 fromCorner = surface.uv - sceneEffects.netherPortalSprite.xy;
@@ -122,7 +120,7 @@ public float4 shadeNetherPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel
     }
 
     float edgeDistance = NETHER_EDGE_BLOCKS * dither;
-    if (sceneEffects.portalEdgeEffect != 0
+    if (frame.has(Feature::PortalEdgeEffect)
         && (touchesBlock(query, surface.position, right, local.x, edgeDistance)
             || touchesBlock(query, surface.position, float3(0, -1, 0), local.y, edgeDistance)))
     {
@@ -130,7 +128,8 @@ public float4 shadeNetherPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel
         emission = EDGE_EMISSION;
     }
 
-    float3 light = gammaToLinear(emission) + illumination(surface.normal, surface.skyLight, 0, surface.skyLight);
+    float3 light = gammaToLinear(emission) + directRadiance() * directCosine(surface.normal) * surface.skyLight
+        + illumination(surface.normal, surface.skyLight, 0);
     return float4(gammaToLinear(color.rgb) * light, color.a);
 }
 
@@ -185,11 +184,11 @@ float3 starfield(uint slot, float3 position, float3 normal, float dither)
 // Only where the portal lies flat in its frame. The fountain in the middle of the End goes without.
 bool isAtEndPortalEdge(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float dither)
 {
-    if (sceneEffects.portalEdgeEffect == 0 || abs(surface.geometricNormal.y) < 0.9)
+    if (!frame.has(Feature::PortalEdgeEffect) || abs(surface.geometricNormal.y) < 0.9)
         return false;
 
     float2 fromFountain = abs(surface.position.xz + frame.cameraWorldPosition.xz - 0.5);
-    if (frame.dimension == DIM_END && max(fromFountain.x, fromFountain.y) <= 1)
+    if (frame.dimension == Dimension::End && max(fromFountain.x, fromFountain.y) <= 1)
         return false;
 
     float2 local = frac(surface.position.xz + sceneEffects.cameraBlockFraction.xz);
@@ -201,7 +200,7 @@ bool isAtEndPortalEdge(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, flo
 // Linear light of an End portal or gateway.
 public float3 shadeEndPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit, Surface surface)
 {
-    if (sceneEffects.specialPortals == 0)
+    if (!frame.has(Feature::SpecialPortals))
         return srgbToLinear(surface.tint.rgb);
 
     float dither = bayer64(pixel);

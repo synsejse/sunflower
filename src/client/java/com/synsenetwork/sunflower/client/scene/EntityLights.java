@@ -57,7 +57,7 @@ public final class EntityLights {
     }
 
     /** What a kind of entity or item gives off, wherever it is. */
-    private record Glow(Vector3fc radiance, float range) {
+    record Glow(Vector3fc radiance, float range) {
     }
 
     private record Candidate(int id, Light light, double priority) {
@@ -88,7 +88,7 @@ public final class EntityLights {
     private static final float FIRE_GREEN = 0.83f * 3.7f;
     private static final float FIRE_BLUE = 0.27f * 3.7f;
 
-    private final BlockEmitters blockEmitters = new BlockEmitters();
+    private final BlockEmitters blockEmitters;
     private final Map<Item, Glow> itemGlows = new IdentityHashMap<>();
 
     // From Complementary's shadowEntityLightMaterials.glsl. What it makes too dim to see is left out.
@@ -106,7 +106,8 @@ public final class EntityLights {
     private int lastExplosionId = NO_OWNER;
     private @Nullable ClientLevel level;
 
-    public EntityLights() {
+    public EntityLights(BlockEmitters blockEmitters) {
+        this.blockEmitters = blockEmitters;
         Glow blaze = this.glow(FIRE_RED * 0.005f, FIRE_GREEN * 0.005f, FIRE_BLUE * 0.005f, 0.2f);
         this.itemGlows.put(Items.BLAZE_ROD, blaze);
         this.itemGlows.put(Items.BLAZE_POWDER, blaze);
@@ -278,7 +279,8 @@ public final class EntityLights {
         return null;
     }
 
-    private @Nullable Glow glowOf(ItemStack stack) {
+    /** {@code null} for items that don't glow. */
+    @Nullable Glow glowOf(ItemStack stack) {
         Glow glow = this.itemGlows.get(stack.getItem());
         if (glow != null || !(stack.getItem() instanceof BlockItem item)) {
             return glow;

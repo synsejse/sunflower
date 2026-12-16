@@ -2,6 +2,8 @@ package com.synsenetwork.sunflower.client.scene;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
+import com.synsenetwork.sunflower.client.scene.SectionBlas.Kind;
+import com.synsenetwork.sunflower.client.vk.BlasBatch;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
@@ -11,23 +13,30 @@ import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Where vanilla uploaded a section's vertices. Valid until vanilla releases the mesh.
  *
- * @param waving      the part of the opaque layers that moves in the wind, at rest
+ * @param layers      without entries for kinds that the section has none of
  * @param replacement whether the section already had a mesh, so deferring its rebuild would leave a hole
  */
-record SectionGeometry(BlockPos origin, List<Layer> opaque, List<Layer> waving, List<Layer> translucent,
-                       boolean replacement, @Nullable SectionMaterials materials) {
+record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, boolean replacement,
+                       @Nullable SectionMaterials materials) {
     static final int VERTEX_BYTES = DefaultVertexFormat.BLOCK.getVertexSize();
 
     private static final int INDICES_PER_QUAD = 6;
     private static final int TRIANGLES_PER_QUAD = 2;
     private static final int VERTICES_PER_QUAD = 4;
 
-    /** The quads of one chunk layer; {@code firstVertex} counts from the start of the buffer, {@code firstQuad} within the layer. */
+    /**
+     * Quads of one chunk layer.
+     *
+     * @param firstVertex counted from the start of the buffer
+     * @param firstQuad   counted within the layer
+     */
     record Layer(ChunkSectionLayer layer, long bufferAddress, int firstVertex, int firstQuad, int quadCount) {
         long vertexAddress() {
             return this.bufferAddress + (long) this.firstVertex * VERTEX_BYTES;
@@ -40,14 +49,18 @@ record SectionGeometry(BlockPos origin, List<Layer> opaque, List<Layer> waving, 
         int vertexCount() {
             return this.quadCount * VERTICES_PER_QUAD;
         }
+
+        BlasBatch.Geometry triangles(QuadIndexBuffer indices) {
+            return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(), this.triangleCount(),
+                    indices.address(this.quadCount));
+        }
     }
 
     /** Reads the slices of an uploaded mesh. Requires vanilla's upload lock, held when meshes are set. */
     static SectionGeometry of(VkContext ctx, SectionRenderDispatcher dispatcher, CompiledSectionMesh mesh,
                               BlockPos origin, boolean replacement) {
-        List<Layer> opaque = new ArrayList<>(2);
-        List<Layer> waving = new ArrayList<>(1);
-        List<Layer> translucent = new ArrayList<>(1);
+        SectionMaterials materials = ((SectionMaterials.Holder) mesh).sunflower$materials();
+        Map<Kind, List<Layer>> layers = new EnumMap<>(Kind.class);
 
         for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
             SectionMesh.SectionDraw draw = mesh.getSectionDraw(layer);
@@ -60,22 +73,20 @@ record SectionGeometry(BlockPos origin, List<Layer> opaque, List<Layer> waving, 
             int firstVertex = Math.toIntExact(slice.vertexBufferOffset() / VERTEX_BYTES);
             int quadCount = draw.indexCount() / INDICES_PER_QUAD;
 
-            // --- Milestone #7 ---
             // FoliageMesher has moved what waves to the end.
-            int wavingQuads = mesh instanceof WavingQuads counts ? counts.sunflower$wavingQuads(layer) : 0;
+            int wavingQuads = materials != null ? materials.wavingCount(layer) : 0;
             int stillQuads = quadCount - wavingQuads;
             if (wavingQuads > 0) {
-                waving.add(new Layer(layer, bufferAddress, firstVertex + stillQuads * VERTICES_PER_QUAD, stillQuads,
-                        wavingQuads));
+                layers.computeIfAbsent(Kind.WAVING, key -> new ArrayList<>())
+                        .add(new Layer(layer, bufferAddress, firstVertex + stillQuads * VERTICES_PER_QUAD, stillQuads,
+                                wavingQuads));
             }
             if (stillQuads > 0) {
-                (layer.translucent() ? translucent : opaque)
+                layers.computeIfAbsent(layer.translucent() ? Kind.TRANSLUCENT : Kind.STILL, key -> new ArrayList<>())
                         .add(new Layer(layer, bufferAddress, firstVertex, 0, stillQuads));
             }
-            // --- Milestone #7 end ---
         }
 
-        SectionMaterials materials = ((SectionMaterials.Holder) mesh).sunflower$materials();
-        return new SectionGeometry(origin.immutable(), opaque, waving, translucent, replacement, materials);
+        return new SectionGeometry(origin.immutable(), layers, replacement, materials);
     }
 }

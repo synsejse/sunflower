@@ -7,9 +7,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.synsenetwork.sunflower.client.render.SelectionOutlineWriter;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.DynamicCaptureCollector;
-import com.synsenetwork.sunflower.client.vk.SelectionOutlineWriter;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -32,8 +32,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Captures what vanilla submits for drawing and keeps it from drawing the world itself. What remains of its main pass goes on top of the traced image: block outline,
- * block breaking, gizmos and the world border. Order-independent transparency is off, see {@link GameRendererMixin}.
+ * Captures what vanilla submits for drawing and keeps it from drawing the world itself. What remains of its main pass
+ * goes on top of the traced image: block outline, block breaking, gizmos and the world border. Order-independent
+ * transparency is off, see {@link GameRendererMixin}.
  */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
@@ -136,7 +137,6 @@ public abstract class LevelRendererMixin {
         return this.sunflower$isTracing() ? CloudStatus.OFF : original;
     }
 
-    // --- Milestone #10 ---
     @Inject(method = "submitBlockOutline", at = @At("HEAD"), cancellable = true)
     private void sunflower$styleBlockOutline(PoseStack poseStack, SubmitNodeCollector collector,
                                              LevelRenderState state, CallbackInfo ci) {
@@ -152,7 +152,6 @@ public abstract class LevelRendererMixin {
                 ? SelectionOutlineWriter.LINE_WIDTH_PIXELS
                 : original;
     }
-    // --- Milestone #10 ---
 
     /** Nothing draws translucent terrain in order, so sorting it would be wasted. */
     @Inject(method = "scheduleResort", at = @At("HEAD"), cancellable = true)

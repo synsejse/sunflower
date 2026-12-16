@@ -17,15 +17,17 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-import java.awt.Color;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
-/** Builds Sunflower's YetAnotherConfigLib settings screen. */
+/** Builds Sunflower's YetAnotherConfigLib settings screen. Options are named after their translation keys. */
 public final class SunflowerConfigScreen {
     private static final float SLIDER_STEP = 0.05f;
+    private static final float BLOOM_STEP = 0.01f;
     private static final int BLAS_BUILD_STEP = 8;
     private static final int CLOUD_ALTITUDE_STEP = 4;
-    private static final float BLOOM_STEP = 0.01f;
 
     private final SunflowerConfig defaults;
     private final SunflowerConfig config;
@@ -36,596 +38,195 @@ public final class SunflowerConfigScreen {
     }
 
     public static Screen create(Screen parent) {
-        return YetAnotherConfigLib.create(SunflowerConfig.HANDLER, (defaults, config, builder) -> {
-            SunflowerConfigScreen screen = new SunflowerConfigScreen(defaults, config);
-            return builder
-                    .title(Component.translatable("sunflower.config.title"))
-                    .category(ConfigCategory.createBuilder()
-                            .name(Component.translatable("sunflower.config.category.general"))
-                            .group(screen.rendererGroup())
-                            .group(screen.lightingGroup())
-                            .group(screen.materialsGroup())
-                            .group(screen.atmosphereGroup())
-                            .group(screen.waterGlassGroup())
-                            .group(screen.foliageGroup())
-                            .group(screen.cloudGroup())
-                            .group(screen.skyAndWeatherGroup())
-                            .group(screen.postProcessingGroup())
-                            .group(screen.effectsGroup()) // Milestone #9
-                            .group(screen.detailGroup()) // Milestone #10
-                            .group(screen.sceneGroup())
-                            .group(screen.debugGroup())
-                            .build())
-                    .save(() -> {
-                        SunflowerConfig.HANDLER.save();
-                        SunflowerRenderer renderer = SunflowerRenderer.instance();
-                        if (renderer != null) {
-                            renderer.applyConfig(Minecraft.getInstance());
-                        }
-                    });
-        }).generateScreen(parent);
+        return YetAnotherConfigLib.create(SunflowerConfig.HANDLER, (defaults, config, builder) -> builder
+                .title(Component.translatable("sunflower.config.title"))
+                .category(ConfigCategory.createBuilder()
+                        .name(Component.translatable("sunflower.config.category.general"))
+                        .groups(new SunflowerConfigScreen(defaults, config).groups())
+                        .build())
+                .save(() -> {
+                    SunflowerConfig.HANDLER.save();
+                    SunflowerRenderer renderer = SunflowerRenderer.instance();
+                    if (renderer != null) {
+                        renderer.applyConfig(Minecraft.getInstance());
+                    }
+                })).generateScreen(parent);
     }
 
-    private OptionGroup rendererGroup() {
+    private List<OptionGroup> groups() {
+        return List.of(
+                this.group("renderer", this.enabled()),
+                this.group("lighting",
+                        this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
+                        this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
+                        this.toggle("specular_reflections", c -> c.specularReflections,
+                                (c, value) -> c.specularReflections = value),
+                        this.toggle("emissive_lights", c -> c.emissiveLights, (c, value) -> c.emissiveLights = value),
+                        this.slider("default_roughness", c -> c.defaultRoughness,
+                                (c, value) -> c.defaultRoughness = value, 0.05f, 1, SLIDER_STEP, this::decimals),
+                        this.slider("sun_intensity", c -> c.sunIntensity, (c, value) -> c.sunIntensity = value,
+                                0.2f, 2.5f, SLIDER_STEP, this::percent),
+                        this.slider("ambient_intensity", c -> c.ambientIntensity,
+                                (c, value) -> c.ambientIntensity = value, 0, 2.5f, SLIDER_STEP, this::percent),
+                        this.slider("block_light_intensity", c -> c.blockLightIntensity,
+                                (c, value) -> c.blockLightIntensity = value, 0, 2.5f, SLIDER_STEP, this::percent),
+                        this.slider("exposure", c -> c.exposure, (c, value) -> c.exposure = value,
+                                0.25f, 2.5f, SLIDER_STEP, this::decimals)),
+                this.group("materials",
+                        this.toggle("integrated_pbr", c -> c.integratedPbr, (c, value) -> c.integratedPbr = value),
+                        this.toggle("glowing_ores", c -> c.glowingOres, (c, value) -> c.glowingOres = value),
+                        this.toggle("rain_puddles", c -> c.rainPuddles, (c, value) -> c.rainPuddles = value),
+                        this.toggle("texture_relief", c -> c.textureRelief, (c, value) -> c.textureRelief = value)),
+                this.group("atmosphere",
+                        this.toggle("fog", c -> c.fog, (c, value) -> c.fog = value),
+                        this.toggle("volumetric_light", c -> c.volumetricLight,
+                                (c, value) -> c.volumetricLight = value),
+                        this.toggle("lightshaft_smoke", c -> c.lightshaftSmoke,
+                                (c, value) -> c.lightshaftSmoke = value),
+                        this.toggle("colored_light_fog", c -> c.coloredLightFog,
+                                (c, value) -> c.coloredLightFog = value),
+                        this.slider("volumetric_intensity", c -> c.volumetricIntensity,
+                                (c, value) -> c.volumetricIntensity = value, 0, 2, SLIDER_STEP, this::percent)),
+                this.group("water_glass",
+                        this.toggle("water_waves", c -> c.waterWaves, (c, value) -> c.waterWaves = value),
+                        this.toggle("water_caustics", c -> c.waterCaustics, (c, value) -> c.waterCaustics = value),
+                        this.toggle("water_foam", c -> c.waterFoam, (c, value) -> c.waterFoam = value),
+                        this.toggle("fancy_glass", c -> c.fancyGlass, (c, value) -> c.fancyGlass = value)),
+                this.group("foliage",
+                        this.toggle("foliage_subsurface", c -> c.foliageSubsurface,
+                                (c, value) -> c.foliageSubsurface = value),
+                        this.toggle("waving_foliage", c -> c.wavingFoliage, (c, value) -> c.wavingFoliage = value),
+                        this.toggle("waving_leaves", c -> c.wavingLeaves, (c, value) -> c.wavingLeaves = value)),
+                this.group("clouds",
+                        this.toggle("clouds", c -> c.clouds, (c, value) -> c.clouds = value),
+                        this.option("cloud_altitude", c -> c.cloudAltitude, (c, value) -> c.cloudAltitude = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(-96, 800).step(CLOUD_ALTITUDE_STEP))
+                                .build(),
+                        this.toggle("cloud_shadows", c -> c.cloudShadows, (c, value) -> c.cloudShadows = value)),
+                this.group("sky_and_weather",
+                        this.toggle("stars", c -> c.stars, (c, value) -> c.stars = value),
+                        this.toggle("night_nebulae", c -> c.nightNebulae, (c, value) -> c.nightNebulae = value),
+                        this.toggle("aurora", c -> c.aurora, (c, value) -> c.aurora = value),
+                        this.toggle("rainbows", c -> c.rainbows, (c, value) -> c.rainbows = value),
+                        this.toggle("weather_effects", c -> c.weatherEffects,
+                                (c, value) -> c.weatherEffects = value)),
+                this.group("post_processing",
+                        this.toggle("bloom", c -> c.bloom, (c, value) -> c.bloom = value),
+                        this.slider("bloom_strength", c -> c.bloomStrength, (c, value) -> c.bloomStrength = value,
+                                0, 0.32f, BLOOM_STEP, this::decimals),
+                        this.toggle("bloom_fog", c -> c.bloomFog, (c, value) -> c.bloomFog = value),
+                        this.toggle("distant_light_bokeh", c -> c.distantLightBokeh,
+                                (c, value) -> c.distantLightBokeh = value),
+                        this.slider("saturation", c -> c.saturation, (c, value) -> c.saturation = value,
+                                0, 2, SLIDER_STEP, this::percent),
+                        this.toggle("vignette", c -> c.vignette, (c, value) -> c.vignette = value),
+                        this.toggle("sharpening", c -> c.sharpening, (c, value) -> c.sharpening = value)),
+                this.group("effects",
+                        this.toggle("special_portals", c -> c.specialPortals, (c, value) -> c.specialPortals = value),
+                        this.toggle("portal_edge_effect", c -> c.portalEdgeEffect,
+                                (c, value) -> c.portalEdgeEffect = value),
+                        this.toggle("entity_dynamic_lights", c -> c.entityDynamicLights,
+                                (c, value) -> c.entityDynamicLights = value)),
+                this.group("detail",
+                        this.option("anisotropic_filter", c -> c.anisotropicFilter,
+                                        (c, value) -> c.anisotropicFilter = value)
+                                .controller(opt -> CyclingListControllerBuilder.create(opt)
+                                        .values(1, 2, 4, 8, SunflowerConfig.MAX_ANISOTROPY)
+                                        .formatValue(value -> value == 1
+                                                ? Component.translatable("options.off")
+                                                : Component.literal(value + "x")))
+                                .build(),
+                        this.option("selection_outline", c -> c.selectionOutline,
+                                        (c, value) -> c.selectionOutline = value)
+                                .description(style -> this.description("selection_outline", style.description()))
+                                .controller(opt -> EnumControllerBuilder.create(opt)
+                                        .enumClass(SelectionOutlineStyle.class))
+                                .build(),
+                        this.option("selection_outline_color", c -> c.selectionOutlineColor,
+                                        (c, value) -> c.selectionOutlineColor = value)
+                                .controller(ColorControllerBuilder::create)
+                                .build(),
+                        this.slider("selection_outline_brightness", c -> c.selectionOutlineBrightness,
+                                (c, value) -> c.selectionOutlineBrightness = value, 0, 5, SLIDER_STEP,
+                                this::percent)),
+                this.group("scene",
+                        this.option("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
+                                        (c, value) -> c.offscreenChunkRadius = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(0, 32).step(1)
+                                        .formatValue(value -> value == 0
+                                                ? Component.translatable("options.off")
+                                                : Component.translatable("sunflower.config.chunks", value)))
+                                .build(),
+                        this.option("blas_builds_per_frame", c -> c.blasBuildsPerFrame,
+                                        (c, value) -> c.blasBuildsPerFrame = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(8, 256).step(BLAS_BUILD_STEP))
+                                .build()),
+                this.group("debug",
+                        this.option("debug_view", c -> c.debugView, (c, value) -> c.debugView = value)
+                                .description(view -> this.description("debug_view", view.description()))
+                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(DebugView.class))
+                                .build()));
+    }
+
+    private OptionGroup group(String name, Option<?>... options) {
         return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.renderer"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.enabled"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.enabled.desc")))
-                        .binding(this.defaults.enabled, () -> this.config.enabled, value -> this.config.enabled = value)
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
+                .name(Component.translatable("sunflower.config.group." + name))
+                .options(List.of(options))
                 .build();
     }
 
-    private OptionGroup lightingGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.lighting"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.sun_shadows"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.sun_shadows.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.sunShadows, () -> this.config.sunShadows,
-                                value -> this.config.sunShadows = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.diffuse_gi"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.diffuse_gi.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.diffuseGi, () -> this.config.diffuseGi,
-                                value -> this.config.diffuseGi = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.specular_reflections"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.specular_reflections.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.specularReflections, () -> this.config.specularReflections,
-                                value -> this.config.specularReflections = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.emissive_lights"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.emissive_lights.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.emissiveLights, () -> this.config.emissiveLights,
-                                value -> this.config.emissiveLights = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.default_roughness"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.default_roughness.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.defaultRoughness, () -> this.config.defaultRoughness,
-                                value -> this.config.defaultRoughness = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.05f, 1.0f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(String.format(Locale.ROOT, "%.2f", value))))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.sun_intensity"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.sun_intensity.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.sunIntensity, () -> this.config.sunIntensity,
-                                value -> this.config.sunIntensity = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.2f, 2.5f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.ambient_intensity"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.ambient_intensity.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.ambientIntensity, () -> this.config.ambientIntensity,
-                                value -> this.config.ambientIntensity = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.0f, 2.5f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.block_light_intensity"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.block_light_intensity.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.blockLightIntensity, () -> this.config.blockLightIntensity,
-                                value -> this.config.blockLightIntensity = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.0f, 2.5f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.exposure"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.exposure.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.exposure, () -> this.config.exposure,
-                                value -> this.config.exposure = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.25f, 2.5f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(String.format(Locale.ROOT, "%.2f", value))))
-                        .build())
+    /** Not applied until saved, unlike all others, because it remeshes the whole world. */
+    private Option<Boolean> enabled() {
+        return Option.<Boolean>createBuilder()
+                .name(Component.translatable("sunflower.config.enabled"))
+                .description(this.description("enabled"))
+                .binding(this.defaults.enabled, () -> this.config.enabled, value -> this.config.enabled = value)
+                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                 .build();
     }
 
-    // --- Milestone #4 ---
-    private OptionGroup materialsGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.materials"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.integrated_pbr"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.integrated_pbr.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.integratedPbr, () -> this.config.integratedPbr,
-                                value -> this.config.integratedPbr = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.glowing_ores"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.glowing_ores.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.glowingOres, () -> this.config.glowingOres,
-                                value -> this.config.glowingOres = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.rain_puddles"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.rain_puddles.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.rainPuddles, () -> this.config.rainPuddles,
-                                value -> this.config.rainPuddles = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.texture_relief"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.texture_relief.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.textureRelief, () -> this.config.textureRelief,
-                                value -> this.config.textureRelief = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .build();
-    }
-    // ---
-
-    private OptionGroup atmosphereGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.atmosphere"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.fog"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.fog.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.fog, () -> this.config.fog,
-                                value -> this.config.fog = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.volumetric_light"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.volumetric_light.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.volumetricLight, () -> this.config.volumetricLight,
-                                value -> this.config.volumetricLight = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.lightshaft_smoke"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.lightshaft_smoke.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.lightshaftSmoke, () -> this.config.lightshaftSmoke,
-                                value -> this.config.lightshaftSmoke = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.colored_light_fog"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.colored_light_fog.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.coloredLightFog, () -> this.config.coloredLightFog,
-                                value -> this.config.coloredLightFog = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.volumetric_intensity"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.volumetric_intensity.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.volumetricIntensity, () -> this.config.volumetricIntensity,
-                                value -> this.config.volumetricIntensity = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.0f, 2.0f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
-                        .build())
+    private Option<Boolean> toggle(String name, Function<SunflowerConfig, Boolean> getter,
+                                   BiConsumer<SunflowerConfig, Boolean> setter) {
+        return this.option(name, getter, setter)
+                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                 .build();
     }
 
-    // --- Milestone #6 ---
-    private OptionGroup cloudGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.clouds"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.clouds"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.clouds.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.clouds, () -> this.config.clouds,
-                                value -> this.config.clouds = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Integer>createBuilder()
-                        .name(Component.translatable("sunflower.config.cloud_altitude"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.cloud_altitude.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.cloudAltitude, () -> this.config.cloudAltitude,
-                                value -> this.config.cloudAltitude = value))
-                        .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                .range(-96, 800)
-                                .step(CLOUD_ALTITUDE_STEP))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.cloud_shadows"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.cloud_shadows.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.cloudShadows, () -> this.config.cloudShadows,
-                                value -> this.config.cloudShadows = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .build();
-    }
-    // --- End of milestone #6 ---
-
-    // --- Milestone #7 ---
-    private OptionGroup foliageGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.foliage"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.foliage_subsurface"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.foliage_subsurface.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.foliageSubsurface, () -> this.config.foliageSubsurface,
-                                value -> this.config.foliageSubsurface = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.waving_foliage"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.waving_foliage.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.wavingFoliage, () -> this.config.wavingFoliage,
-                                value -> this.config.wavingFoliage = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.waving_leaves"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.waving_leaves.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.wavingLeaves, () -> this.config.wavingLeaves,
-                                value -> this.config.wavingLeaves = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .build();
-    }
-    // --- Milestone #7 end ---
-
-    // --- Milestone #3 ---
-    private OptionGroup waterGlassGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.water_glass"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.water_waves"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.water_waves.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.waterWaves, () -> this.config.waterWaves,
-                                value -> this.config.waterWaves = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.water_caustics"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.water_caustics.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.waterCaustics, () -> this.config.waterCaustics,
-                                value -> this.config.waterCaustics = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.water_foam"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.water_foam.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.waterFoam, () -> this.config.waterFoam,
-                                value -> this.config.waterFoam = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.fancy_glass"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.fancy_glass.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.fancyGlass, () -> this.config.fancyGlass,
-                                value -> this.config.fancyGlass = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .build();
-    }
-    // --- End of milestone #3 ---
-
-    // --- Milestone #9 ---
-    private OptionGroup effectsGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.effects"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.special_portals"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.special_portals.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.specialPortals, () -> this.config.specialPortals,
-                                value -> this.config.specialPortals = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.portal_edge_effect"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.portal_edge_effect.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.portalEdgeEffect, () -> this.config.portalEdgeEffect,
-                                value -> this.config.portalEdgeEffect = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.entity_dynamic_lights"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.entity_dynamic_lights.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.entityDynamicLights, () -> this.config.entityDynamicLights,
-                                value -> this.config.entityDynamicLights = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .build();
-    }
-    // --- End of Milestone #9 ---
-
-    // --- Milestone #8 ---
-    private OptionGroup skyAndWeatherGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.sky_and_weather"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.stars"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.stars.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.stars, () -> this.config.stars,
-                                value -> this.config.stars = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.night_nebulae"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.night_nebulae.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.nightNebulae, () -> this.config.nightNebulae,
-                                value -> this.config.nightNebulae = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.aurora"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.aurora.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.aurora, () -> this.config.aurora,
-                                value -> this.config.aurora = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.rainbows"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.rainbows.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.rainbows, () -> this.config.rainbows,
-                                value -> this.config.rainbows = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.weather_effects"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.weather_effects.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.weatherEffects, () -> this.config.weatherEffects,
-                                value -> this.config.weatherEffects = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .build();
-    }
-    // --- End of milestone #8 ---
-
-    // --- Milestone #10 ---
-    private OptionGroup detailGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.detail"))
-                .option(Option.<Integer>createBuilder()
-                        .name(Component.translatable("sunflower.config.anisotropic_filter"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.anisotropic_filter.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.anisotropicFilter, () -> this.config.anisotropicFilter,
-                                value -> this.config.anisotropicFilter = value))
-                        .controller(opt -> CyclingListControllerBuilder.create(opt)
-                                .values(1, 2, 4, 8, SunflowerConfig.MAX_ANISOTROPY)
-                                .formatValue(value -> value == 1
-                                        ? Component.translatable("options.off")
-                                        : Component.literal(value + "x")))
-                        .build())
-                .option(Option.<SelectionOutlineStyle>createBuilder()
-                        .name(Component.translatable("sunflower.config.selection_outline"))
-                        .description(style -> OptionDescription.of(
-                                Component.translatable("sunflower.config.selection_outline.desc"),
-                                style.description()))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.selectionOutline, () -> this.config.selectionOutline,
-                                value -> this.config.selectionOutline = value))
-                        .controller(opt -> EnumControllerBuilder.create(opt).enumClass(SelectionOutlineStyle.class))
-                        .build())
-                .option(Option.<Color>createBuilder()
-                        .name(Component.translatable("sunflower.config.selection_outline_color"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.selection_outline_color.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.selectionOutlineColor, () -> this.config.selectionOutlineColor,
-                                value -> this.config.selectionOutlineColor = value))
-                        .controller(ColorControllerBuilder::create)
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.selection_outline_brightness"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.selection_outline_brightness.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.selectionOutlineBrightness,
-                                () -> this.config.selectionOutlineBrightness,
-                                value -> this.config.selectionOutlineBrightness = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.0f, 5.0f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
-                        .build())
-                .build();
-    }
-    // --- Milestone #10 ---
-
-    // --- Milestone #5 ---
-    private OptionGroup postProcessingGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.post_processing"))
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.bloom"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.bloom.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.bloom, () -> this.config.bloom,
-                                value -> this.config.bloom = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.bloom_strength"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.bloom_strength.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.bloomStrength, () -> this.config.bloomStrength,
-                                value -> this.config.bloomStrength = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.0f, 0.32f)
-                                .step(BLOOM_STEP)
-                                .formatValue(value -> Component.literal(String.format(Locale.ROOT, "%.2f", value))))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.bloom_fog"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.bloom_fog.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.bloomFog, () -> this.config.bloomFog,
-                                value -> this.config.bloomFog = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.distant_light_bokeh"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.distant_light_bokeh.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.distantLightBokeh, () -> this.config.distantLightBokeh,
-                                value -> this.config.distantLightBokeh = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Float>createBuilder()
-                        .name(Component.translatable("sunflower.config.saturation"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.saturation.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.saturation, () -> this.config.saturation,
-                                value -> this.config.saturation = value))
-                        .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                .range(0.0f, 2.0f)
-                                .step(SLIDER_STEP)
-                                .formatValue(value -> Component.literal(Math.round(value * 100) + "%")))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.vignette"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.vignette.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.vignette, () -> this.config.vignette,
-                                value -> this.config.vignette = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .option(Option.<Boolean>createBuilder()
-                        .name(Component.translatable("sunflower.config.sharpening"))
-                        .description(OptionDescription.of(Component.translatable("sunflower.config.sharpening.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.sharpening, () -> this.config.sharpening,
-                                value -> this.config.sharpening = value))
-                        .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                        .build())
-                .build();
-    }
-    // --- End of milestone #5 ---
-
-    private OptionGroup sceneGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.scene"))
-                .option(Option.<Integer>createBuilder()
-                        .name(Component.translatable("sunflower.config.offscreen_chunk_radius"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.offscreen_chunk_radius.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.offscreenChunkRadius, () -> this.config.offscreenChunkRadius,
-                                value -> this.config.offscreenChunkRadius = value))
-                        .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                .range(0, 32)
-                                .step(1)
-                                .formatValue(value -> value == 0
-                                        ? Component.translatable("options.off")
-                                        : Component.translatable("sunflower.config.chunks", value)))
-                        .build())
-                .option(Option.<Integer>createBuilder()
-                        .name(Component.translatable("sunflower.config.blas_builds_per_frame"))
-                        .description(OptionDescription.of(
-                                Component.translatable("sunflower.config.blas_builds_per_frame.desc")))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.blasBuildsPerFrame, () -> this.config.blasBuildsPerFrame,
-                                value -> this.config.blasBuildsPerFrame = value))
-                        .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                .range(8, 256)
-                                .step(BLAS_BUILD_STEP))
-                        .build())
+    private Option<Float> slider(String name, Function<SunflowerConfig, Float> getter,
+                                 BiConsumer<SunflowerConfig, Float> setter, float min, float max, float step,
+                                 Function<Float, Component> format) {
+        return this.option(name, getter, setter)
+                .controller(opt -> FloatSliderControllerBuilder.create(opt)
+                        .range(min, max).step(step).formatValue(format::apply))
                 .build();
     }
 
-    private OptionGroup debugGroup() {
-        return OptionGroup.createBuilder()
-                .name(Component.translatable("sunflower.config.group.debug"))
-                .option(Option.<DebugView>createBuilder()
-                        .name(Component.translatable("sunflower.config.debug_view"))
-                        .description(view -> OptionDescription.of(
-                                Component.translatable("sunflower.config.debug_view.desc"), view.description()))
-                        .stateManager(StateManager.createInstant(
-                                this.defaults.debugView, () -> this.config.debugView,
-                                value -> this.config.debugView = value))
-                        .controller(opt -> EnumControllerBuilder.create(opt).enumClass(DebugView.class))
-                        .build())
+    /** Changes show at once, so that players can judge them behind the screen. */
+    private <T> Option.Builder<T> option(String name, Function<SunflowerConfig, T> getter,
+                                         BiConsumer<SunflowerConfig, T> setter) {
+        return Option.<T>createBuilder()
+                .name(Component.translatable("sunflower.config." + name))
+                .description(this.description(name))
+                .stateManager(StateManager.createInstant(getter.apply(this.defaults),
+                        () -> getter.apply(this.config), value -> setter.accept(this.config, value)));
+    }
+
+    /** @param more what to say after the option's own text */
+    private OptionDescription description(String name, Component... more) {
+        return OptionDescription.createBuilder()
+                .text(Component.translatable("sunflower.config." + name + ".desc"))
+                .text(more)
                 .build();
+    }
+
+    private Component percent(float value) {
+        return Component.literal(Math.round(value * 100) + "%");
+    }
+
+    private Component decimals(float value) {
+        return Component.literal(String.format(Locale.ROOT, "%.2f", value));
     }
 }

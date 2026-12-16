@@ -5,10 +5,6 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.mixin.RenderSetupAccessor;
 import com.synsenetwork.sunflower.client.mixin.RenderTypeAccessor;
 import com.synsenetwork.sunflower.client.mixin.TextureBindingAccessor;
@@ -34,16 +30,15 @@ final class DynamicMaterials {
     private static final Set<RenderPipeline> UNTRACED_PIPELINES = Set.of(
             RenderPipelines.GLINT, RenderPipelines.CRUMBLING, RenderPipelines.ENTITY_SHADOW);
 
-    // --- Milestone #9 ---
     private static final Set<RenderPipeline> END_PORTAL_PIPELINES =
             Set.of(RenderPipelines.END_PORTAL, RenderPipelines.END_GATEWAY);
     private static final Set<RenderPipeline> WATER_MASK_PIPELINES =
             Set.of(RenderPipelines.WATER_MASK, RenderPipelines.OIT_WATER_MASK);
     // GLINT_* in entity_effects.slang.
+    private static final int NO_GLINT = 0;
     private static final int GLINT_ITEM = 1;
     private static final int GLINT_ENTITY = 2;
     private static final int GLINT_ARMOR = 3;
-    // --- End of Milestone #9 ---
 
     /** The sampler's name in vanilla's shaders. */
     private static final String MAIN_TEXTURE = "Sampler0";
@@ -83,11 +78,11 @@ final class DynamicMaterials {
 
     DynamicMaterial of(SingleQuadParticle.Layer layer) {
         var texture = Minecraft.getInstance().getTextureManager().getTexture(layer.textureAtlasLocation());
-        int textureIndex = this.register(texture.getTextureView(), texture.getSampler());
+        int textureIndex = this.textures.register(texture.getTextureView(), texture.getSampler());
         return new DynamicMaterial(textureIndex,
                 layer.translucent() ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.CUTOUT,
-                DynamicMaterial.FLAG_DYNAMIC | DynamicMaterial.FLAG_TWO_SIDED, PrimitiveTopology.QUADS,
-                WHITE, FIXED_NORMAL_UP, 0, 0, MaterialClassifier.UNKNOWN);
+                GeometryFlags.DYNAMIC | GeometryFlags.TWO_SIDED, PrimitiveTopology.QUADS,
+                WHITE, FIXED_NORMAL_UP, 0, 0, Material.UNKNOWN, NO_GLINT, false);
     }
 
     private DynamicMaterial translate(RenderType renderType) {
@@ -102,15 +97,15 @@ final class DynamicMaterials {
 
         RenderSetup setup = ((RenderTypeAccessor) renderType).sunflower$setup();
         RenderSetupAccessor setupFields = (RenderSetupAccessor) (Object) setup;
-        int flags = DynamicMaterial.FLAG_DYNAMIC;
+        int flags = GeometryFlags.DYNAMIC;
         if (!pipeline.isCull()) {
-            flags |= DynamicMaterial.FLAG_TWO_SIDED;
+            flags |= GeometryFlags.TWO_SIDED;
         }
         if (!setupFields.sunflower$useLightmap()) {
-            flags |= DynamicMaterial.FLAG_UNLIT;
+            flags |= GeometryFlags.UNLIT;
         }
         if (this.isAdditive(pipeline)) {
-            flags |= DynamicMaterial.FLAG_ADDITIVE | DynamicMaterial.FLAG_UNLIT;
+            flags |= GeometryFlags.ADDITIVE | GeometryFlags.UNLIT;
         }
 
         ChunkSectionLayer layer = ChunkSectionLayer.SOLID;
@@ -120,22 +115,16 @@ final class DynamicMaterials {
             layer = ChunkSectionLayer.CUTOUT;
         }
 
-        // --- Milestone #9 ---
-        flags |= this.glintOf(renderType) << DynamicMaterial.GLINT_SHIFT;
-        if (pipeline.getShaderDefines().flags().contains("NO_OVERLAY")) {
-            flags |= DynamicMaterial.FLAG_IGNORES_OVERLAY;
-        }
         if (WATER_MASK_PIPELINES.contains(pipeline)) {
-            flags |= DynamicMaterial.FLAG_WATER_MASK | DynamicMaterial.FLAG_TWO_SIDED;
+            flags |= GeometryFlags.WATER_MASK | GeometryFlags.TWO_SIDED;
             layer = ChunkSectionLayer.TRANSLUCENT;
         }
         if (END_PORTAL_PIPELINES.contains(pipeline)) {
             // Vanilla's own sky texture comes first, the stars second.
             return new DynamicMaterial(this.registerTexture(setup, "Sampler1"), layer,
-                    flags | DynamicMaterial.FLAG_END_PORTAL, pipeline.getPrimitiveTopology(), PORTAL_COLOR, 0, 0, 0,
-                    MaterialClassifier.UNKNOWN);
+                    flags | GeometryFlags.END_PORTAL, pipeline.getPrimitiveTopology(), PORTAL_COLOR, 0, 0, 0,
+                    Material.UNKNOWN, NO_GLINT, true);
         }
-        // --- End of Milestone #9 ---
 
         float uOffset = 0;
         float vOffset = 0;
@@ -146,21 +135,19 @@ final class DynamicMaterials {
             vOffset = matrix.m31();
         }
 
-        // --- Milestone #4 ---
         var binding = setupFields.sunflower$textures().get(MAIN_TEXTURE);
-        int surface = binding != null
+        Material surface = binding != null
                 ? this.classifier.equipment(((TextureBindingAccessor) binding).sunflower$location())
-                : MaterialClassifier.UNKNOWN;
-        // ---
+                : Material.UNKNOWN;
 
         boolean hasTexture = renderType.format().contains("UV0");
         int textureIndex = hasTexture ? this.registerTexture(setup, MAIN_TEXTURE) : TextureTable.WHITE;
         return new DynamicMaterial(textureIndex, layer, flags, pipeline.getPrimitiveTopology(),
-                renderType.format().contains("Color") ? WHITE : PORTAL_COLOR, 0, uOffset, vOffset, surface);
+                renderType.format().contains("Color") ? WHITE : PORTAL_COLOR, 0, uOffset, vOffset, surface,
+                this.glintOf(renderType), pipeline.getShaderDefines().flags().contains("NO_OVERLAY"));
     }
 
-    // --- Milestone #9 ---
-    /** Which glint a type has or, for the passes that only add one, gives to what lies below. 0 for none. */
+    /** Which glint a type has or, for the passes that only add one, gives to what lies below. */
     int glintOf(RenderType renderType) {
         RenderSetup setup = ((RenderTypeAccessor) renderType).sunflower$setup();
         TextureTransform transform = ((RenderSetupAccessor) (Object) setup).sunflower$textureTransform();
@@ -170,9 +157,8 @@ final class DynamicMaterials {
         if (transform == TextureTransform.ENTITY_GLINT_TEXTURING) {
             return GLINT_ENTITY;
         }
-        return transform == TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING ? GLINT_ARMOR : 0;
+        return transform == TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING ? GLINT_ARMOR : NO_GLINT;
     }
-    // --- End of Milestone #9 ---
 
     private boolean isAdditive(RenderPipeline pipeline) {
         for (ColorTargetState target : pipeline.getColorTargetStates()) {
@@ -192,18 +178,9 @@ final class DynamicMaterials {
                 minecraft.gameRenderer.overlayTexture().getTextureView(), minecraft.gameRenderer.lightmap());
         for (PreparedRenderType.Texture texture : prepared) {
             if (texture.name().equals(sampler)) {
-                return this.register(texture.textureView(), texture.sampler());
+                return this.textures.register(texture.textureView(), texture.sampler());
             }
         }
         return TextureTable.WHITE;
-    }
-
-    private int register(GpuTextureView view, GpuSampler sampler) {
-        if (!(view instanceof VulkanGpuTextureView vulkanView)
-                || !(sampler instanceof VulkanGpuSampler vulkanSampler)) {
-            return TextureTable.WHITE;
-        }
-
-        return this.textures.register(vulkanView.vkImageView(), vulkanSampler.vkSampler());
     }
 }

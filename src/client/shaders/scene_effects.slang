@@ -15,25 +15,22 @@ public struct EntityLight
 // Mirrored in EntityLights.
 public static const uint ENTITY_LIGHT_SLOTS = 31;
 
-// SceneEffects.java writes this, 1056 bytes.
+// SceneEffects.java writes this member by member, 1056 bytes.
 public struct SceneEffects
 {
-    public uint specialPortals;
-    public uint portalEdgeEffect;
     // One more than the last used slot.
     public uint entityLightCount;
     // 0 without glint textures.
     public float glintStrength;
-    // The portal's sprite in the block atlas: its corner, then its size.
-    public float4 netherPortalSprite;
-    // How far the glint has moved over the texture.
-    public float2 glintOffset;
     // Into textures[].
     public uint itemGlintTexture;
     public uint armorGlintTexture;
+    // The portal's sprite in the block atlas: its corner, then its size.
+    public float4 netherPortalSprite;
     // Where in its block the camera is.
     public float3 cameraBlockFraction;
-    public uint entityDynamicLights;
+    // How far the glint has moved over the texture.
+    public float2 glintOffset;
     public EntityLight entityLights[ENTITY_LIGHT_SLOTS];
 };
 

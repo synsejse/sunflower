@@ -18,7 +18,7 @@ public struct DirectLight
 // surfaces, where drawing lights would find a point of them that shows up in the highlight only by chance.
 public float directSpecularShare(float roughness)
 {
-    return frame.specularReflections != 0 ? smoothstep(0.2, 0.4, roughness) : 1;
+    return frame.has(Feature::SpecularReflections) ? smoothstep(0.2, 0.4, roughness) : 1;
 }
 
 // Light of an emitter's point on a surface that nothing shades.

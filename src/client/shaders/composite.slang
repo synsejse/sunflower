@@ -1,5 +1,6 @@
 // Lights the G-buffer and blends fog, the translucent layer and the volumetrics over it. The result is linear light for
 // PostProcessPass. Debug views are already mapped to the display, as they skip that. Traces nothing.
+import air_layer;
 import atmosphere;
 import brdf;
 import clouds;
@@ -10,6 +11,7 @@ import frame;
 import lighting;
 import lights;
 import material_response;
+import math;
 import night_sky;
 import noise;
 import sky;
@@ -26,10 +28,8 @@ import weather;
 // Both at half resolution, see volumetric.slang. Only valid with one of its settings on.
 [[vk::binding(11, 1)]] Texture2D<float4> volumetricsImage;
 [[vk::binding(12, 1)]] Texture2D<float4> lightFogImage;
-// --- Milestone #4 ---
 [[vk::binding(13, 1)]] Texture2D<float4> emissionImage;
 [[vk::binding(14, 1)]] Texture2D<float4> materialImage;
-// ---
 // Last frame's colorOutput, bilinear.
 [[vk::binding(15, 1)]] Sampler2D<float4> prevColor;
 [[vk::binding(16, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> colorOutput;
@@ -50,115 +50,126 @@ static const float3 UNDERWATER_TINT = float3(0.80, 0.87, 0.97);
 static const float3 DEBUG_SKY = 0.05;
 static const float3 DEBUG_OUT_OF_BOUNDS = float3(1, 0, 1);
 
+struct Pixel
+{
+    uint2 texel;
+    // As in the image.
+    float4 albedo;
+    float3 direction;
+    // MAX_DISTANCE in the sky.
+    float distance;
+    float noise;
+
+    __init(uint2 texel)
+    {
+        this.texel = texel;
+        albedo = albedoImage[texel];
+        direction = cameraRay(texel);
+        distance = rayDistance(direction, viewZImage[texel]);
+        noise = spatiotemporalNoise(texel, frame.frameIndex).x;
+    }
+
+    bool isSky()
+    {
+        return ::isSky(albedo.a);
+    }
+};
+
+// What lies in the air in front of a pixel.
+struct Volumetrics
+{
+    // The Nether's.
+    AirLayer storm = AirLayer();
+    // Lightshafts or beams, linear.
+    float3 shafts = 0;
+    // The glow around emissive blocks, gamma-encoded.
+    float3 lightFog = 0;
+};
+
 float3 toDisplay(float3 color)
 {
     return tonemap(color * frame.exposure);
 }
 
-// --- Milestone #4 ---
 // Lays highlight and reflection over a surface with Integrated PBR+. `lit` is everything else it shows, linear.
 float3 glossyColor(uint2 pixel, VisibleSurface surface, float3 lit)
 {
     MaterialResponse material = MaterialResponse(materialImage[pixel]);
     float3 color = linearToGamma(lit);
-    if (frame.specularReflections != 0)
+    if (frame.has(Feature::SpecularReflections))
         color += material.highlight(surface.normal, surface.geometricNormal, surface.view) * sunShadowImage[pixel].rgb;
-    if ((frame.specularReflections | frame.emissiveLights) == 0)
+    if (!frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
         return gammaToLinear(color);
 
     float reflectance = material.reflectance(saturate(dot(surface.normal, surface.view)));
     float3 reflection = linearToGamma(specularImage[pixel].rgb) * material.reflectionTint();
     // Without reflection rays there are only the highlights of emissive blocks, which don't replace anything.
-    float remaining = frame.specularReflections != 0 ? 1 - reflectance : 1;
+    float remaining = frame.has(Feature::SpecularReflections) ? 1 - reflectance : 1;
     return gammaToLinear(color * remaining + reflection * reflectance);
 }
-// ---
-// `albedo` as in the image.
-float3 litColor(uint2 pixel, float4 albedo)
+
+// The same without it: every surface is as glossy as its roughness makes it.
+float3 plainColor(uint2 pixel, VisibleSurface surface, float3 lit, float3 sunVisibility)
+{
+    float3 color = lit;
+    if (frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
+    {
+        float reflectance = specularReflectance(saturate(dot(surface.normal, surface.view)), surface.roughness);
+        color = lit * (1 - reflectance) + specularImage[pixel].rgb * reflectance;
+    }
+    if (!frame.has(Feature::SpecularReflections))
+        return color;
+
+    // The End's light has no disc that reflection rays could show.
+    float share = frame.dimension == Dimension::Overworld ? 1 - mirrorShare(surface.roughness) : 1;
+    // As wide as the sun's disc at least.
+    float roughness = sqrt(surface.roughness * surface.roughness + SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ);
+    float response = specularResponse(surface.normal, surface.view, frame.lightDirection, roughness);
+    return color + directRadiance() * sunVisibility * share * highlightStrength() * min(response, MAX_SUN_HIGHLIGHT);
+}
+
+// `srgbAlbedo` is the surface's own color.
+float3 litColor(uint2 pixel, float3 srgbAlbedo)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
     float3 sunVisibility = sunShadowImage[pixel].rgb;
-    float3 sun = directRadiance() * sunVisibility;
-    // --- Milestone #7 ---
     float distance = length(surface.position);
-    bool isFoliage = surface.foliage != FOLIAGE_NONE;
-    // Plants are matte.
-    bool isMatte = isPlant(surface.foliage);
-    // --- Milestone #7 end ---
-    bool hasHighlights = !isMatte && (frame.specularReflections | frame.emissiveLights) != 0;
 
-    // --- Milestone #7 ---
-    float3 direct = isFoliage
-        ? foliageSunlight(surface.foliage, surface.normal, distance) * sunVisibility
-        : sun * directCosine(surface.normal);
-    // --- Milestone #7 end ---
-    float3 diffuse = direct + minLight(surface.skyLight)
+    float3 diffuse = sunlightOn(surface.foliage, surface.normal, distance) * sunVisibility + minLight(surface.skyLight)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
-    if (frame.diffuseGi == 0)
+    if (!frame.has(Feature::DiffuseGi))
         diffuse += ambientIllumination(surface.normal, surface.skyLight);
-    if ((frame.diffuseGi | frame.emissiveLights) != 0)
+    if (frame.has(Feature::DiffuseGi | Feature::EmissiveLights))
         diffuse += diffuseImage[pixel].rgb;
 
+    float3 lit = srgbToLinear(srgbAlbedo) * diffuse;
+    float3 emission = emissionImage[pixel].rgb;
     float3 color;
-    // --- Milestone #4 ---
-    if (frame.hasMaterials(MATERIALS_INTEGRATED_PBR) && !isMatte)
-    {
-        color = glossyColor(pixel, surface, srgbToLinear(albedo.rgb) * diffuse + emissionImage[pixel].rgb);
-    }
+    if (isPlant(surface.foliage))
+        color = lit + emission;
+    else if (frame.has(Feature::IntegratedPbr))
+        color = glossyColor(pixel, surface, lit + emission);
     else
-    {
-        float reflectance = 0;
-        float3 specular = 0;
-        if (hasHighlights)
-        {
-            reflectance = specularReflectance(saturate(dot(surface.normal, surface.view)), surface.roughness);
-            specular = specularImage[pixel].rgb * reflectance;
-        }
-        if (frame.specularReflections != 0 && !isMatte)
-        {
-            // The End's light has no disc that reflection rays could show.
-            float share = frame.dimension == DIM_OVERWORLD ? 1 - mirrorShare(surface.roughness) : 1;
-            // As wide as the sun's disc at least.
-            float roughness = sqrt(surface.roughness * surface.roughness + SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ);
-            specular += sun * share * highlightStrength()
-                * min(specularResponse(surface.normal, surface.view, frame.lightDirection, roughness), MAX_SUN_HIGHLIGHT);
-        }
-        color = srgbToLinear(albedo.rgb) * diffuse * (1 - reflectance) + specular + emissionImage[pixel].rgb;
-    }
-    // --- Milestone #7 ---
-    return isFoliage
-        ? addTransmittedLight(color, surface.foliage, surface.view, distance, sunVisibility)
-        : color;
-    // --- Milestone #7 end ---
+        color = plainColor(pixel, surface, lit, sunVisibility) + emission;
+    return addTransmittedLight(color, surface.foliage, surface.view, distance, sunVisibility);
 }
 
-float3 opaqueColor(uint2 pixel)
+// `aurora` is what the sky shows of it.
+float3 opaqueColor(Pixel pixel, float3 aurora)
 {
-    float4 albedo = albedoImage[pixel];
-    if (isSky(albedo.a))
-        return gammaToLinear(skyWithDisc(normalize(cameraRay(pixel) + refractionImage[pixel].xyz),
-            spatiotemporalNoise(pixel, frame.frameIndex).x));
+    if (pixel.isSky())
+        return gammaToLinear(skyWithDisc(normalize(pixel.direction + refractionImage[pixel.texel].xyz), aurora));
 
-    return isLit(albedo.a) ? litColor(pixel, albedo) : srgbToLinear(albedo.rgb);
+    return isLit(pixel.albedo.a) ? litColor(pixel.texel, pixel.albedo.rgb) : srgbToLinear(pixel.albedo.rgb);
 }
-
-// What lies in the air in front of a pixel.
-struct Volumetrics
-{
-    // Lightshafts or beams, linear. In the Nether the storm, gamma-encoded.
-    float3 light;
-    // How much the storm lets through, 1 without one.
-    float transmittance;
-    // The glow around emissive blocks, gamma-encoded.
-    float3 lightFog;
-};
 
 // The volumetrics at a pixel, from the texels around it. Only those at about the same depth count, so that they end
 // where a surface does. The four nearest ones would do, but each is the result of random samples.
 Volumetrics upsampledVolumetrics(uint2 pixel)
 {
-    if ((frame.volumetricLight | frame.coloredLightFog) == 0)
-        return { 0, 1, 0 };
+    Volumetrics result = {};
+    if (!frame.has(Feature::VolumetricLight | Feature::ColoredLightFog))
+        return result;
 
     float viewZ = viewZImage[pixel];
     int2 size = int2((frame.size + VOLUMETRIC_DIVISOR - 1) / VOLUMETRIC_DIVISOR);
@@ -194,97 +205,90 @@ Volumetrics upsampledVolumetrics(uint2 pixel)
     bool hasNeighbours = weightSum > 0.02;
     float4 volumetrics = hasNeighbours ? volumetricsSum / weightSum : volumetricsImage[nearest];
     float3 lightFog = hasNeighbours ? lightFogSum / weightSum : lightFogImage[nearest].rgb;
+    if (frame.dimension == Dimension::Nether)
+        result.storm = AirLayer(volumetrics.rgb, volumetrics.a);
+    else
+        result.shafts = volumetrics.rgb;
     // Only now, as the root of a noisy value would be too dark.
-    return { volumetrics.rgb, volumetrics.a, pow(max(lightFog, 0), 0.25) };
+    result.lightFog = pow(max(lightFog, 0), 0.25);
+    return result;
 }
 
 // Daylight outshines the glow around lights.
 float lightFogStrength()
 {
     float strength = LIGHT_FOG_STRENGTH * frame.volumetricIntensity;
-    if (frame.dimension == DIM_OVERWORLD)
+    if (frame.dimension == Dimension::Overworld)
         strength *= 0.2 + 0.6 * (1 - frame.cameraSkyLight * frame.sunFactor * (1 - frame.rainFactor));
     return strength;
 }
 
-// --- Milestone #6 ---
 // The clouds in front of a pixel's surface or sky. None show through what fogs up the whole view.
-Clouds cloudsBefore(uint2 pixel, float3 direction, float distance, bool hasTranslucent)
+CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
 {
-    bool seesOut = frame.cameraMedium == MEDIUM_AIR || frame.cameraMedium == MEDIUM_WATER && hasTranslucent;
-    if (frame.clouds == 0 || !seesOut)
-        return { 0, 1, 0 };
+    bool seesOut = frame.cameraMedium == Medium::Air || frame.cameraMedium == Medium::Water && hasTranslucent;
+    if (!frame.has(Feature::Clouds) || !seesOut)
+        return CloudLayer.none();
 
-    bool sky = isSky(albedoImage[pixel].a);
-    float border = frame.fog != 0 ? borderOpacity(direction * distance) : 0;
-    float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
-    Clouds clouds = evaluateClouds(direction, distance, sky ? 1 : border, noise);
+    float border = frame.has(Feature::Fog) ? borderOpacity(pixel.direction * pixel.distance) : 0;
+    float skyShare = pixel.isSky() ? 1 : border;
+    CloudLayer clouds = cloudsBefore(pixel.direction, pixel.distance, skyShare, pixel.noise, aurora);
 
     // Storms blow below them.
-    Fog storm = { 0, 1 };
-    if (frame.fog != 0)
-        addStormHaze(storm, direction, distance, sky);
-    clouds.light = clouds.light * storm.transmittance + storm.light * (1 - clouds.transmittance);
+    AirLayer storm = AirLayer();
+    if (frame.has(Feature::Fog))
+        addStormHaze(storm, pixel.direction, pixel.distance, pixel.isSky());
+    clouds.air.light = clouds.air.light * storm.transmittance + storm.light * (1 - clouds.air.transmittance);
     return clouds;
 }
-// --- End of milestone #6 ---
 
-// Everything between the camera and the surface, from back to front. `background` and the result are linear, but all of
-// this is mixed gamma-encoded, as Complementary Shaders does. Its fog would be far too bright otherwise.
-float3 throughAir(uint2 pixel, float3 background, Volumetrics volumetrics)
+// Everything between the camera and the surface, from back to front. `background` and the result are linear.
+float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float3 aurora)
 {
-    float3 direction = cameraRay(pixel);
-    float distance = rayDistance(direction, viewZImage[pixel]);
-    float4 translucent = translucentAddImage[pixel];
-    bool hasTranslucent = translucent.a > 0;
+    float3 direction = pixel.direction;
+    float distance = pixel.distance;
+    float4 translucentAdd = translucentAddImage[pixel.texel];
+    float4 translucentMul = translucentMulImage[pixel.texel];
+    float translucentDistance = translucentAdd.a;
+    float3 transmission = translucentMul.rgb;
+    bool hasTranslucent = translucentDistance > 0;
 
-    Fog all = isSky(albedoImage[pixel].a)
+    AirLayer fog = pixel.isSky()
         ? fogBeforeSky(direction, distance, hasTranslucent)
         : fogAlong(direction, distance);
-    float3 color = linearToGamma(background) * all.transmittance + all.light;
-    // Milestone #6
-    Clouds clouds = cloudsBefore(pixel, direction, distance, hasTranslucent);
-    bool cloudsInFront = hasTranslucent && clouds.distance < translucent.a;
-    if (!cloudsInFront)
-        color = color * clouds.transmittance + clouds.light;
-    // --- Milestone #3 ---
-    // Translucent surfaces come with the fog in front of them, which covers the surface behind them already.
-    color = color * translucentMulImage[pixel].a + translucent.rgb;
-    if (cloudsInFront)
-        color = color * clouds.transmittance + clouds.light;
+    // Comes with the fog in front of it, which covers the surface behind it already.
+    AirLayer translucent = AirLayer(translucentAdd.rgb, translucentMul.a);
+    CloudLayer clouds = cloudsIn(pixel, hasTranslucent, aurora);
+    bool cloudsInFront = hasTranslucent && clouds.distance < translucentDistance;
 
-    // --- Milestone #8 ---
-    float3 transmission = translucentMulImage[pixel].rgb;
-    color += rainbow(direction, distance, translucent.a, transmission,
-        spatiotemporalNoise(pixel, frame.frameIndex).x) * clouds.transmittance;
-    // --- End of milestone #8 ---
+    float3 color = fog.over(linearToGamma(background));
+    color = cloudsInFront
+        ? clouds.air.over(translucent.over(color))
+        : translucent.over(clouds.air.over(color));
+    color += rainbow(direction, distance, translucentDistance, transmission, pixel.noise) * clouds.air.transmittance;
+    color = volumetrics.storm.over(color);
 
-    bool isStorm = frame.dimension == DIM_NETHER;
-    if (isStorm)
-        color = color * volumetrics.transmittance + volumetrics.light;
-    float3 light = isStorm ? 0 : volumetrics.light;
+    float3 shafts = volumetrics.shafts;
     float3 lightFog = volumetrics.lightFog;
-    if (frame.cameraMedium == MEDIUM_WATER)
+    if (frame.cameraMedium == Medium::Water)
     {
         color *= UNDERWATER_TINT * 0.85;
-        light *= squared(UNDERWATER_TINT * 0.55);
+        shafts *= pow2(UNDERWATER_TINT * 0.55);
         lightFog *= UNDERWATER_TINT;
     }
 
     float strength = lightFogStrength();
-    color /= 1 + squared(luma(lightFog)) * strength * 2;
+    color /= 1 + pow2(luma(lightFog)) * strength * 2;
     lightFog *= strength * 0.5;
     color += lightFog;
-    // --- Milestone #8 ---
-    color = throughWeather(color, direction, distance, translucent.a, transmission, lightFog);
-    // --- End of milestone #8 ---
-    return gammaToLinear(color) + light;
+    color = throughWeather(color, direction, distance, translucentDistance, transmission, lightFog);
+    return gammaToLinear(color) + shafts;
 }
 
 // Black where last frame's image, moved along the motion vectors, matches this one.
 float3 reprojectionError(uint2 pixel, float3 finalColor)
 {
-    if (frame.hasHistory == 0)
+    if (!frame.has(Feature::History))
         return 0;
 
     float2 prevUv = pixelUv(pixel) + motionVectorImage[pixel].xy;
@@ -294,38 +298,40 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
     return abs(toDisplay(prevColor.SampleLevel(prevUv, 0).rgb) - finalColor) * 4;
 }
 
-float3 debugColor(uint2 pixel, float3 finalColor, Volumetrics volumetrics)
+float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
 {
-    bool sky = isSky(albedoImage[pixel].a);
+    uint2 texel = pixel.texel;
+    bool sky = pixel.isSky();
     switch (frame.debugView)
     {
-    case DEBUG_ALBEDO:
-        return sky ? DEBUG_SKY : albedoImage[pixel].rgb;
-    case DEBUG_NORMALS:
-        return sky ? DEBUG_SKY : normalRoughnessImage[pixel].xyz * 0.5 + 0.5;
-    case DEBUG_VIEW_Z:
-        return sky ? 0 : 1 / (1 + abs(viewZImage[pixel]) * 0.04);
-    case DEBUG_MOTION_VECTORS:
+    case DebugView::Albedo:
+        return sky ? DEBUG_SKY : pixel.albedo.rgb;
+    case DebugView::Normals:
+        return sky ? DEBUG_SKY : normalRoughnessImage[texel].xyz * 0.5 + 0.5;
+    case DebugView::ViewZ:
+        return sky ? 0 : 1 / (1 + abs(viewZImage[texel]) * 0.04);
+    case DebugView::MotionVectors:
     {
-        float4 motion = motionVectorImage[pixel];
+        float4 motion = motionVectorImage[texel];
         return float3(abs(motion.xy) * 40, motion.w > 0.5 ? 0.35 : 0);
     }
-    case DEBUG_MOTION_REPROJECTION:
-        return reprojectionError(pixel, finalColor);
-    case DEBUG_SUN_SHADOW:
-        return sky ? 0.2 : sunShadowImage[pixel].rgb;
-    case DEBUG_RESTIR_DI:
-        return frame.emissiveLights != 0 ? toDisplay(emissiveDiffuseImage[pixel].rgb) : 0;
-    case DEBUG_DIFFUSE_GI:
-        return (frame.diffuseGi | frame.emissiveLights) != 0 ? toDisplay(diffuseImage[pixel].rgb) : 0;
-    case DEBUG_SPECULAR_GI:
-        return (frame.specularReflections | frame.emissiveLights) != 0
-            ? toDisplay(specularImage[pixel].rgb)
+    case DebugView::MotionReprojection:
+        return reprojectionError(texel, finalColor);
+    case DebugView::SunShadow:
+        return sky ? 0.2 : sunShadowImage[texel].rgb;
+    case DebugView::RestirDi:
+        return frame.has(Feature::EmissiveLights) ? toDisplay(emissiveDiffuseImage[texel].rgb) : 0;
+    case DebugView::DiffuseGi:
+        return frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? toDisplay(diffuseImage[texel].rgb) : 0;
+    case DebugView::SpecularGi:
+        return frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
+            ? toDisplay(specularImage[texel].rgb)
             : 0;
-    case DEBUG_VOLUMETRICS:
-        return frame.dimension == DIM_NETHER
-            ? volumetrics.light + volumetrics.lightFog * lightFogStrength() * 0.5
-            : toDisplay(volumetrics.light + gammaToLinear(volumetrics.lightFog * lightFogStrength() * 0.5));
+    case DebugView::Volumetrics:
+        float3 lightFog = volumetrics.lightFog * lightFogStrength() * 0.5;
+        return frame.dimension == Dimension::Nether
+            ? volumetrics.storm.light + lightFog
+            : toDisplay(volumetrics.shafts + gammaToLinear(lightFog));
     default:
         return finalColor;
     }
@@ -333,15 +339,17 @@ float3 debugColor(uint2 pixel, float3 finalColor, Volumetrics volumetrics)
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint2 pixel : SV_DispatchThreadID)
+void main(uint2 texel : SV_DispatchThreadID)
 {
-    if (any(pixel >= frame.size))
+    if (any(texel >= frame.size))
         return;
 
-    Volumetrics volumetrics = upsampledVolumetrics(pixel);
-    float3 color = storableLight(throughAir(pixel, opaqueColor(pixel), volumetrics));
-    colorOutput[pixel] = float4(color, 1);
+    Pixel pixel = Pixel(texel);
+    Volumetrics volumetrics = upsampledVolumetrics(texel);
+    float3 aurora = pixel.isSky() ? auroraBorealis(pixel.direction, pixel.noise, AURORA_STEPS) : 0;
+    float3 color = storableLight(throughAir(pixel, opaqueColor(pixel, aurora), volumetrics, aurora));
+    colorOutput[texel] = float4(color, 1);
 
-    if (frame.debugView != DEBUG_NONE)
-        debugOutput[pixel] = float4(debugColor(pixel, toDisplay(color), volumetrics), 1);
+    if (frame.debugView != DebugView::None)
+        debugOutput[texel] = float4(debugColor(pixel, toDisplay(color), volumetrics), 1);
 }

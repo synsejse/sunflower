@@ -2,6 +2,7 @@
 // and the enchantment glint.
 module entity_effects;
 import frame;
+import math;
 import scene_effects;
 import terrain;
 import tracing;
@@ -37,8 +38,7 @@ float3 glint(float2 uv, uint kind)
         GLINT_ROTATION.x * scaled.x + GLINT_ROTATION.y * scaled.y);
     uint slot = kind == GLINT_ARMOR ? sceneEffects.armorGlintTexture : sceneEffects.itemGlintTexture;
     float3 texel = textures[NonUniformResourceIndex(slot)].SampleLevel(rotated + sceneEffects.glintOffset, 0).rgb;
-    float3 light = texel * sceneEffects.glintStrength;
-    return light * light;
+    return pow2(texel * sceneEffects.glintStrength);
 }
 
 // Both go onto the texture's color, sRGB-encoded as vanilla blends it, and before any light.
@@ -60,7 +60,7 @@ public float3 withEntityEffects(Surface surface, float3 color)
 // themselves.
 public float selfLitGlow(Surface surface)
 {
-    bool glows = frame.emissiveLights != 0 && sceneEffects.entityDynamicLights != 0
+    bool glows = frame.has(Feature::EmissiveLights) && frame.has(Feature::EntityLights)
         && surface.blockLight >= FULL_BLOCK_LIGHT;
     return glows ? SELF_LIT_GLOW : 0;
 }

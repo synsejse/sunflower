@@ -144,7 +144,7 @@ final class PostProcessPass implements AutoCloseable {
                 (int) Math.ceil(Math.min(height, MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
         this.graded = new VkImageAlloc(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
         this.display = new VkImageAlloc(this.ctx, "finished picture", VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height,
-                VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     }
 
     /** Returns the finished picture. The caller has to order what it does with it after this. */

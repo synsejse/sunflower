@@ -22,12 +22,8 @@ final class DynamicMesh {
 
     private static final int INITIAL_VERTICES = 1 << 14;
 
-    /**
-     * Triangles that share one BLAS geometry and one {@code GeometryRecord}.
-     *
-     * @param material see {@link MaterialClassifier}
-     */
-    record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, int material) {
+    /** Triangles that share one BLAS geometry and one {@code GeometryRecord}. */
+    record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, Material material) {
     }
 
     private final Object2IntOpenHashMap<Bucket> bucketIndices = new Object2IntOpenHashMap<>();

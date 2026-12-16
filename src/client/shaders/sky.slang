@@ -4,6 +4,7 @@ import atmosphere;
 import celestial;
 import color;
 import frame;
+import math;
 import night_sky;
 import noise;
 
@@ -12,19 +13,17 @@ static const float MAX_REFLECTED_DISC = 12;
 // How much the light of the Overworld's sky depends on where it comes from. The rest is the same from everywhere, as in
 // Complementary Shaders.
 static const float DIRECTIONALITY = 0.5;
-// The weight of the sky overhead in what it looks like on average.
-static const float UP_SHARE = 0.5;
 
 // The Overworld's sky without any light source or fog in it. Darker below the horizon if there is `ground`.
 float3 clearSky(float3 direction, bool ground)
 {
-    SkyGradient day = daySky();
-    SkyGradient night = nightSky();
+    SkyGradient day = skyPalette.day;
+    SkyGradient night = skyPalette.night;
     float height = direction.y;
     float cosSun = dot(direction, frame.sunDirection);
-    float towardsSun = squared(max(cosSun, 0));
-    float nearSun = squared(towardsSun);
-    float nearMoon = squared(squared(max(-cosSun, 0)));
+    float towardsSun = pow2(max(cosSun, 0));
+    float nearSun = pow2(towardsSun);
+    float nearMoon = pow4(max(-cosSun, 0));
     float darkness = easeOut(frame.nightFactor, 4);
     float moonGlow = easeOut(darkness, 4) * 0.4;
 
@@ -32,18 +31,18 @@ float3 clearSky(float3 direction, bool ground)
     float3 middle = lerp(night.middle * (3 - 2 * darkness), day.middle * (1 + nearSun * 0.3), frame.sunFactor);
     float3 down = lerp(night.down, day.down, (frame.sunFactor + frame.sunVisibility) * 0.5);
 
-    float rain = rainFactorSquared();
-    float toMiddle = pow(squared(1 - max(height, 0)), (1 - nearSun * 0.4) * (1.15 - 0.15 * rain));
+    float rain = pow2(frame.rainFactor);
+    float toMiddle = pow(pow2(1 - max(height, 0)), (1 - nearSun * 0.4) * (1.15 - 0.15 * rain));
     float3 sky = lerp(up, middle, lerp(toMiddle, 1, rain * 0.15));
 
-    float sunset = smoothstep(0, 1, squared(1 - abs(height)));
+    float sunset = smoothstep(0, 1, pow2(1 - abs(height)));
     sunset *= (0.7 - moonGlow + towardsSun * (0.3 + moonGlow)) * (1 - frame.noonFactor) * frame.sunFactor;
-    sky = lerp(sky, sunsetColor() * (1 + towardsSun * 0.3), sunset * (1 - frame.rainFactor));
+    sky = lerp(sky, skyPalette.sunset * (1 + towardsSun * 0.3), sunset * (1 - frame.rainFactor));
 
     float below = smoothstep(0, 1, saturate((0.08 - height) / 0.35));
     float3 scattered = float3(below * below, easeOut(below, 2), easeOut(below, 8));
     sky = lerp(sky, down, lerp(below, scattered, 0.75 - 0.5 * frame.rainFactor));
-    return ground ? sky * smoothstep(0, 1, squared(1 + min(height, 0))) : sky;
+    return ground ? sky * smoothstep(0, 1, pow2(1 + min(height, 0))) : sky;
 }
 
 // The glow around the sun or the moon.
@@ -61,7 +60,7 @@ float3 celestialGlare(float3 direction)
 
     float3 color = lerp(float3(0.114, 0.12, 0.15), float3(1.5, 0.7, 0.3) + float3(0, 0.5, 0.5) * frame.noonFactor,
         frame.sunVisibility);
-    if (frame.cameraMedium == MEDIUM_WATER)
+    if (frame.cameraMedium == Medium::Water)
         color += 7 * frame.sunVisibility;
     color = lerp(color, luma(color), 0.5 * frame.rainFactor);
     return color * glare * frame.lightStrength;
@@ -70,45 +69,45 @@ float3 celestialGlare(float3 direction)
 // The sky as it looks from the camera, gamma-encoded and without the discs of sun and moon and the stars.
 public float3 skyGamma(float3 direction, bool ground)
 {
-    if (frame.dimension == DIM_NETHER)
+    if (frame.dimension == Dimension::Nether)
         return frame.netherColor;
-    if (frame.dimension == DIM_END)
+    if (frame.dimension == Dimension::End)
         return END_SKY;
 
-    float lowness = 1 - squared(max(direction.y, 0));
+    float lowness = 1 - pow2(max(direction.y, 0));
     float3 sky = clearSky(direction, ground);
-    if (frame.cameraMedium == MEDIUM_WATER)
-        sky = lerp(sky * 3, waterFogColor(), lowness);
+    if (frame.cameraMedium == Medium::Water)
+        sky = lerp(sky * 3, skyPalette.waterFog, lowness);
     sky += celestialGlare(direction);
-    return max(lerp(sky, caveFogColor(), caveFactor() * lowness), 0);
+    return max(lerp(sky, skyPalette.caveFog, skyPalette.caveShare * lowness), 0);
 }
 
-// As it looks, gamma-encoded. `noise` is for what nightGlow has to sample.
-public float3 skyWithDisc(float3 direction, float noise = 0.5)
+// As it looks, gamma-encoded. `aurora` is that of night_sky.slang.
+public float3 skyWithDisc(float3 direction, float3 aurora)
 {
     float3 sky = skyGamma(direction, false);
-    if (frame.dimension == DIM_END)
+    if (frame.dimension == Dimension::End)
         return sky + endStars(direction) + endFlash(direction);
-    if (frame.dimension == DIM_NETHER)
+    if (frame.dimension == Dimension::Nether)
         return sky;
 
-    // --- Milestone #8 --- Stars behind the moon, aurora and nebulae before it, as in Complementary.
+    // Stars behind the moon, aurora and nebulae before it, as in Complementary.
     Disc disc = celestialDisc(direction);
-    return lerp(sky + nightStars(direction), disc.color, disc.opacity) + nightGlow(direction, noise, AURORA_STEPS);
+    return lerp(sky + nightStars(direction), disc.color, disc.opacity) + aurora + nightNebula(direction);
 }
 
-// What a reflection shows of it, linear. `discShare` is how much of the discs, the stars and all else that stands out it
-// should show. `noise` as in skyWithDisc.
-public float3 reflectedSky(float3 direction, float discShare, float noise = 0.5)
+// What a reflection shows of it, linear. `discShare` is how much of the discs, the stars and all else that stands out
+// it should show. `noise` as for auroraBorealis.
+public float3 reflectedSky(float3 direction, float discShare, float noise)
 {
     float3 sky = skyGamma(direction, true);
-    if (discShare <= 0 || frame.dimension == DIM_NETHER)
+    if (discShare <= 0 || frame.dimension == Dimension::Nether)
         return gammaToLinear(sky);
-    if (frame.dimension == DIM_END)
+    if (frame.dimension == Dimension::End)
         return gammaToLinear(sky + (endStars(direction) + endFlash(direction)) * discShare);
 
-    // --- Milestone #8 ---
-    sky += (nightStars(direction) + nightGlow(direction, noise, AURORA_STEPS_REFLECTED)) * discShare;
+    sky += (nightStars(direction) + auroraBorealis(direction, noise, AURORA_STEPS_REFLECTED)
+        + nightNebula(direction)) * discShare;
     Disc disc = celestialDisc(direction);
     return lerp(gammaToLinear(sky), min(gammaToLinear(disc.color), MAX_REFLECTED_DISC), disc.opacity * discShare);
 }
@@ -118,15 +117,11 @@ public float3 reflectedSky(float3 direction, float discShare, float noise = 0.5)
 public float3 skyLightFrom(float3 direction)
 {
     float3 ambient = gammaToLinear(ambientColorFrom(direction));
-    if (frame.dimension != DIM_OVERWORLD)
+    if (frame.dimension != Dimension::Overworld)
         return ambient;
 
-    SkyGradient day = daySky();
-    SkyGradient night = nightSky();
-    float3 up = lerp(night.up, day.up, frame.sunFactor);
-    float3 middle = lerp(night.middle, day.middle, frame.sunFactor);
-    float average = luminance(gammaToLinear(lerp(middle, up, UP_SHARE)));
-    float3 directional = gammaToLinear(clearSky(direction, true)) * luminance(ambient) / max(average, 1e-4);
+    float3 directional = gammaToLinear(clearSky(direction, true)) * luminance(ambient)
+        / max(skyPalette.averageLuminance, 1e-4);
     return lerp(ambient, directional, DIRECTIONALITY);
 }
 
@@ -134,7 +129,7 @@ public float3 skyLightFrom(float3 direction)
 // either side of its normal stand for all of them.
 public float3 skyAmbient(float3 normal)
 {
-    if (frame.dimension != DIM_OVERWORLD)
+    if (frame.dimension != Dimension::Overworld)
         return skyLightFrom(normal);
 
     float3 tangent = mul(basisAround(normal), float3(1, 0, 0));

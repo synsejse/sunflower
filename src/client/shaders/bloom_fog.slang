@@ -1,8 +1,9 @@
-// Complementary Shaders' bloom fog: distant things glow more where the air is thick, as if it scattered their light. Only
-// the light that goes into the bloom is scaled, not the picture itself.
+// Complementary Shaders' bloom fog: distant things glow more where the air is thick, as if it scattered their light.
+// Only the light that goes into the bloom is scaled, not the picture itself.
 module bloom_fog;
 import atmosphere;
 import frame;
+import math;
 
 static const float RAIN_GAIN = 8;
 static const float NIGHT_GAIN = 3;
@@ -20,17 +21,17 @@ public float bloomFogGain(float distance, float bloomStrength)
     float gain;
     switch (frame.dimension)
     {
-    case DIM_OVERWORLD:
+    case Dimension::Overworld:
     {
-        bool underWater = frame.cameraMedium == MEDIUM_WATER;
-        opacity = squared(squared(1 - exp(-distance * (underWater ? 0.06 : 0.02))));
-        float openAir = rainFactorSquared() * RAIN_GAIN + (1 - frame.sunFactor) * NIGHT_GAIN;
-        gain = underWater ? WATER_GAIN : openAir * frame.cameraSkyLight + caveFactor() * CAVE_GAIN;
+        bool underWater = frame.cameraMedium == Medium::Water;
+        opacity = pow4(1 - exp(-distance * (underWater ? 0.06 : 0.02)));
+        float openAir = pow2(frame.rainFactor) * RAIN_GAIN + (1 - frame.sunFactor) * NIGHT_GAIN;
+        gain = underWater ? WATER_GAIN : openAir * frame.cameraSkyLight + skyPalette.caveShare * CAVE_GAIN;
         break;
     }
-    case DIM_NETHER:
+    case Dimension::Nether:
     {
-        if (frame.cameraMedium != MEDIUM_AIR)
+        if (frame.cameraMedium != Medium::Air)
             return 1;
 
         float share = distance / clamp(min(frame.renderDistanceBlocks, NETHER_MAX_VIEW), 96, 512);
@@ -48,10 +49,10 @@ public float bloomFogGain(float distance, float bloomStrength)
 // far away.
 public float bloomFogShare(float distance)
 {
-    if (frame.dimension != DIM_NETHER)
+    if (frame.dimension != Dimension::Nether)
         return 1;
 
     float share = distance / clamp(min(frame.renderDistanceBlocks, NETHER_MAX_VIEW), 96, 256);
-    float opacity = (1 - exp(-8 * squared(squared(share)))) * (1 - blindnessOrDarkness());
+    float opacity = (1 - exp(-8 * pow4(share))) * (1 - blindnessOrDarkness());
     return lerp(0.7, 1.8, opacity);
 }

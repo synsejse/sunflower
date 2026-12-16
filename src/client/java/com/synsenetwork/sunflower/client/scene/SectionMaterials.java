@@ -10,8 +10,9 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Which material each quad of a section has, in the order of its vertices. Vanilla's vertices have no room for it.
- * Filled by the worker that meshes the section, and read-only from then on.
+ * Which {@link Material} each quad of a section has, in the order of its vertices, and how many quads at the end of
+ * each layer move in the wind. Vanilla's vertices have no room for it. Filled by the worker that meshes the section,
+ * and read-only from then on.
  */
 public final class SectionMaterials {
     /** Vanilla's results of meshing a section and the mesh they end up in, both of which implement it. */
@@ -30,12 +31,13 @@ public final class SectionMaterials {
     private static final class Layer {
         private char[] ids = new char[INITIAL_QUADS];
         private int quadCount;
+        private int wavingCount;
     }
 
     private final Map<ChunkSectionLayer, Layer> layers = new EnumMap<>(ChunkSectionLayer.class);
 
     /** Gives a material to all quads that were added to the builders since the last call. */
-    public void assign(Map<ChunkSectionLayer, BufferBuilder> builders, int material) {
+    void assign(Map<ChunkSectionLayer, BufferBuilder> builders, Material material) {
         for (var entry : builders.entrySet()) {
             int quadCount = ((BufferBuilderAccessor) entry.getValue()).sunflower$vertexCount() / VERTICES_PER_QUAD;
             Layer layer = this.layers.computeIfAbsent(entry.getKey(), key -> new Layer());
@@ -46,16 +48,17 @@ public final class SectionMaterials {
             if (quadCount > layer.ids.length) {
                 layer.ids = Arrays.copyOf(layer.ids, Math.max(quadCount, layer.ids.length * 2));
             }
-            Arrays.fill(layer.ids, layer.quadCount, quadCount, (char) material);
+            Arrays.fill(layer.ids, layer.quadCount, quadCount, (char) material.ordinal());
             layer.quadCount = quadCount;
         }
     }
 
-    /** Keeps quad material IDs aligned when {@link FoliageMesher} moves waving quads to the end of a layer. */
+    /** Follows {@link FoliageMesher} in moving waving quads to the end of a layer. */
     void moveToEnd(ChunkSectionLayer layerKey, BitSet waving, int quadCount) {
         Layer layer = this.layers.get(layerKey);
         int wavingCount = waving.cardinality();
-        if (layer == null || wavingCount == 0 || wavingCount == quadCount) {
+        layer.wavingCount = wavingCount;
+        if (wavingCount == 0 || wavingCount == quadCount) {
             return;
         }
 
@@ -73,8 +76,14 @@ public final class SectionMaterials {
         System.arraycopy(moved, 0, layer.ids, nextStill, nextMoved);
     }
 
+    int wavingCount(ChunkSectionLayer layerKey) {
+        Layer layer = this.layers.get(layerKey);
+        return layer != null ? layer.wavingCount : 0;
+    }
+
+    /** Its {@link Material}'s ordinal. */
     int id(ChunkSectionLayer layer, int quad) {
         Layer ids = this.layers.get(layer);
-        return ids != null && quad < ids.quadCount ? ids.ids[quad] : MaterialClassifier.UNKNOWN;
+        return ids != null && quad < ids.quadCount ? ids.ids[quad] : Material.UNKNOWN.ordinal();
     }
 }

@@ -1,5 +1,6 @@
 // Random numbers whose error is spread evenly over neighbouring pixels and frames, where a denoiser removes it best.
 module noise;
+import math;
 
 static const uint TILE_SIZE = 64;
 static const uint SEQUENCE_FRAMES = 64;
@@ -8,7 +9,6 @@ static const uint FRAME_STRIDE = 288;
 // The R2 sequence's steps of 1/p and 1/p^2, p being the plastic number, as fractions of 2^32. Integers wrap around
 // without the rounding errors that floats would have so far into the sequence.
 static const uint2 R2_STEP = uint2(3242174889, 2447445414);
-public static const float PI = 3.14159265;
 
 // Position along a Hilbert curve through a tile, on which neighbours in the sequence are neighbours on screen.
 uint hilbertIndex(uint2 position)
@@ -74,33 +74,8 @@ public struct Random
     }
 };
 
-// Three numbers in 0..1 that always belong to this cell of a grid.
-public float3 cellNoise(int3 cell)
-{
-    uint x = Random.hash(uint(cell.x) + Random.hash(uint(cell.y) + Random.hash(uint(cell.z))));
-    uint y = Random.hash(x);
-    return float3(uint3(x, y, Random.hash(y)) >> 8) * exp2(-24.0);
-}
-
-// Smooth noise in 0..1 whose features are about one unit apart.
-public float valueNoise(float3 position)
-{
-    int3 cell = int3(floor(position));
-    float3 weights = smoothstep(0, 1, position - cell);
-    float4 near, far;
-    for (int corner = 0; corner < 4; corner++)
-    {
-        int3 offset = int3(corner & 1, corner >> 1, 0);
-        near[corner] = cellNoise(cell + offset).x;
-        far[corner] = cellNoise(cell + offset + int3(0, 0, 1)).x;
-    }
-    float4 layers = lerp(near, far, weights.z);
-    float2 rows = lerp(layers.xz, layers.yw, weights.x);
-    return lerp(rows.x, rows.y, weights.y);
-}
-
 // Maps the unit square to the unit disc with little distortion, so that evenly spread noise stays evenly spread.
-public float2 concentricDisc(float2 noise)
+float2 concentricDisc(float2 noise)
 {
     float2 offset = noise * 2 - 1;
     if (all(offset == 0))
@@ -120,12 +95,6 @@ public float3x3 basisAround(float3 axis)
     return transpose(float3x3(tangent, cross(axis, tangent), axis));
 }
 
-// A direction to a random point of a disc around `axis`, uniform over the disc that has this radius at distance 1.
-public float3 sampleDisc(float3 axis, float tanHalfAngle, float2 noise)
-{
-    return normalize(mul(basisAround(axis), float3(concentricDisc(noise) * tanHalfAngle, 1)));
-}
-
 // A direction above a surface, more often the more its light counts there.
 public float3 sampleCosine(float3 normal, float2 noise)
 {
@@ -136,6 +105,6 @@ public float3 sampleCosine(float3 normal, float2 noise)
 public float3 sampleSphere(float2 noise)
 {
     float z = noise.x * 2 - 1;
-    float angle = noise.y * 2 * PI;
+    float angle = noise.y * TWO_PI;
     return float3(sqrt(saturate(1 - z * z)) * float2(cos(angle), sin(angle)), z);
 }

@@ -113,12 +113,10 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             }
         }
 
-        // --- Milestone #9 ---
         if (renderType.pipeline() == RenderPipelines.GLINT) {
             this.scene.addGlint(model, this.scene.materials().glintOf(renderType));
             return;
         }
-        // --- End of Milestone #9 ---
 
         DynamicMaterial material = this.scene.materials().of(renderType);
         // Player skins are drawn with blending for the sake of teammates that can see the invisible.
@@ -132,15 +130,11 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             return;
         }
 
-        // --- Milestone #9 ---
         int firstVertex = this.scene.completeVertices();
-        // --- End of Milestone #9 ---
         model.setupAnim(state);
         model.renderToBuffer(poseStack, uvMapping != null ? uvMapping.wrap(consumer) : consumer,
                 lightCoords, overlayCoords, tintedColor);
-        // --- Milestone #9 ---
         this.scene.endModel(model, firstVertex);
-        // --- End of Milestone #9 ---
     }
 
     @Override
@@ -157,13 +151,11 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         this.quadInstance.setLightCoords(lightCoords);
         this.quadInstance.setOverlayCoords(overlayCoords);
         for (BakedQuad quad : quads.all()) {
-            // --- Milestone #9 ---
             RenderType renderType = switch (foilType) {
                 case NONE -> quad.materialInfo().itemRenderType();
                 case STANDARD -> quad.materialInfo().itemGlintRenderType();
                 case SPECIAL -> quad.materialInfo().itemGlintSpecialRenderType();
             };
-            // --- End of Milestone #9 ---
             this.putTintedQuad(poseStack.last(), quad, renderType, tintLayers);
         }
     }
@@ -182,7 +174,6 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
                     ItemStackRenderState.FoilType.NONE));
         }
 
-        // --- Milestone #9 ---
         this.putMesh(poseStack.last(), mesh, quad -> {
             // A quad can have its own glint, or none.
             ItemStackRenderState.FoilType quadFoil = quad.foilType() != null ? quad.foilType() : foilType;
@@ -192,7 +183,6 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
                 case SPECIAL -> quad.itemGlintSpecialRenderType();
             };
         }, tintLayers, lightCoords, overlayCoords);
-        // --- End of Milestone #9 ---
     }
 
     @Override
@@ -250,7 +240,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
 
         Minecraft minecraft = Minecraft.getInstance();
         boolean cutoutLeaves = minecraft.gameRenderer.gameRenderState().optionsRenderState.cutoutLeaves;
-        int surface = this.scene.classifier().block(state.blockState);
+        Material surface = this.scene.classifier().block(state.blockState);
         boolean forceOpaque = ModelBlockRenderer.forceOpaque(cutoutLeaves, state.blockState);
         BlockQuadOutput output = (x, y, z, quad, instance) -> {
             RenderType renderType = switch (forceOpaque ? ChunkSectionLayer.SOLID : quad.materialInfo().layer()) {
@@ -304,12 +294,12 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         });
     }
 
-    private int surfaceOf(TextureAtlasSprite sprite) {
+    private Material surfaceOf(TextureAtlasSprite sprite) {
         return this.scene.classifier().sprite(sprite.contents().name());
     }
 
     private void putQuad(PoseStack.Pose pose, BakedQuad quad, RenderType renderType, QuadInstance instance,
-                         int surface) {
+                         Material surface) {
         // Flat item models stack their texture layers in one plane, as grass blocks do with their tinted sides.
         int layer = this.order + quad.materialInfo().tintIndex() + 1;
         VertexConsumer consumer = this.scene.consumer(this.scene.materials().of(renderType), layer, surface);

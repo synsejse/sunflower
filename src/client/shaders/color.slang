@@ -32,7 +32,6 @@ public float luma(float3 color)
     return dot(color, float3(0.299, 0.587, 0.114));
 }
 
-// --- Milestone #5 ---
 // A color that a half-float image can hold. A single NaN or infinity would spread over the screen with the bloom.
 public float3 storableLight(float3 color)
 {

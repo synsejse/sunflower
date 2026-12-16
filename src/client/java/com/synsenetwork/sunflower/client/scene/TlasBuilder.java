@@ -202,7 +202,6 @@ public final class TlasBuilder implements AutoCloseable {
                 float y = (float) (blas.origin().getY() - camera.y);
                 float z = (float) (blas.origin().getZ() - camera.z);
 
-                // --- Milestone #7 ---
                 WavingFoliage.Moving moving = foliage.moving(blas);
                 if (moving != null) {
                     this.putInstance(instances, x, y, z, recordIndex, MASK_OPAQUE, 0, moving.structure());
@@ -210,22 +209,24 @@ public final class TlasBuilder implements AutoCloseable {
                         SectionGeometry.Layer layer = moving.layers().get(i);
                         this.putRecord(records, layer.bufferAddress(), blas.layers().get(i).vertexAddress(), x, y, z,
                                 layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
-                                WavingFoliage.FLAG_WAVING, MaterialClassifier.UNKNOWN, blas.materialAddress(i));
+                                GeometryFlags.WAVING, Material.UNKNOWN, blas.materialAddress(i));
                         recordIndex++;
                     }
                 }
 
-                // Foliage still takes its shadows from how it is at rest, see foliageSunOrigin in foliage.slang.
-                int mask = moving != null ? MASK_FOLIAGE_SHADOW
-                        : blas.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
-                // --- Milestone #7 end ---
+                int mask = switch (blas.kind()) {
+                    case STILL -> MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
+                    // Foliage still takes its shadows from how it is at rest, see foliage.slang.
+                    case WAVING -> moving != null ? MASK_FOLIAGE_SHADOW : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
+                    case TRANSLUCENT -> MASK_TRANSLUCENT;
+                };
                 // No flags: vanilla's winding already matches Vulkan front-facing.
                 this.putInstance(instances, x, y, z, recordIndex, mask, 0, blas.structure());
                 for (int i = 0; i < blas.layers().size(); i++) {
                     SectionGeometry.Layer layer = blas.layers().get(i);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
                             layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0,
-                            MaterialClassifier.UNKNOWN, blas.materialAddress(i));
+                            Material.UNKNOWN, blas.materialAddress(i));
                     recordIndex++;
                 }
             }
@@ -261,10 +262,10 @@ public final class TlasBuilder implements AutoCloseable {
     /** Writes a {@code GeometryRecord}, mirrored in {@code terrain.slang}. */
     private void putRecord(ByteBuffer records, long vertexAddress, long previousPositionAddress, float x, float y,
                            float z, int firstVertex, ChunkSectionLayer layer, int textureIndex, int flags,
-                           int material, long materialAddress) {
+                           Material material, long materialAddress) {
         records.putLong(vertexAddress).putLong(previousPositionAddress);
         records.putFloat(x).putFloat(y).putFloat(z).putInt(firstVertex);
-        records.putInt(layer.ordinal()).putInt(textureIndex).putInt(flags).putInt(material);
+        records.putInt(layer.ordinal()).putInt(textureIndex).putInt(flags).putInt(material.ordinal());
         records.putLong(materialAddress).putLong(0);
     }
 

@@ -3,9 +3,13 @@
 module hit_material;
 import anisotropic;
 import color;
+import entity_effects;
+import foliage;
 import frame;
 import ipbr;
 import lights;
+import material;
+import math;
 import noise_texture;
 import terrain;
 import tracing;
@@ -17,14 +21,16 @@ static const float RELIEF_CLAMP = 0.2;
 static const float RELIEF_HEIGHT = 2.5;
 static const float GRAIN_STRENGTH = 0.27;
 
-IpbrMaterial buildMaterial(SceneHit hit, Surface surface, float3 direction, float4 texel)
+// What IpbrMaterial.evaluate needs to know. Without Integrated PBR+ it has nothing to do then.
+IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
 {
+    float4 texel = sampleSurface(hit, surface, direction, footprint);
     GeometryRecord record = geometryRecords[hit.record];
     uint width, height, levels;
     textures[NonUniformResourceIndex(record.textureIndex)].GetDimensions(0, width, height, levels);
 
     IpbrMaterial material = IpbrMaterial();
-    material.id = 0;
+    material.id = Material::Unknown;
     material.color = texel.rgb;
     material.alpha = texel.a;
     material.tint = surface.tint.rgb;
@@ -38,27 +44,14 @@ IpbrMaterial buildMaterial(SceneHit hit, Surface surface, float3 direction, floa
     material.grazing = saturate(1 + dot(surface.normal, direction));
     material.blockLight = surface.blockLight;
     material.skyLight = surface.skyLight;
-    if (frame.hasMaterials(MATERIALS_INTEGRATED_PBR) && !hit.hasFlag(FLAG_UNLIT))
+    if (frame.has(Feature::IntegratedPbr) && !hit.hasFlag(FLAG_UNLIT))
         material.id = loadMaterial(record, hit.triangle);
     return material;
 }
 
-// What IpbrMaterial.evaluate needs to know. Without Integrated PBR+ it has nothing to do then. `footprint` as for
-// sampleSurface.
-public IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, float footprint)
+float3 emittedRadiance(IpbrMaterial material, float blockGlow)
 {
-    return buildMaterial(hit, surface, direction, sampleSurface(hit, surface, footprint));
-}
-
-public IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
-{
-    return buildMaterial(hit, surface, direction, sampleSurface(hit, surface, direction, footprint));
-}
-
-// Light that a surface gives off by itself, linear. `blockGlow` as in lights.slang.
-public float3 emittedRadiance(IpbrMaterial material, float blockGlow)
-{
-    if (material.id == 0)
+    if (material.id == Material::Unknown)
         return emittedLight(material.color, blockGlow);
     if (material.emission <= 0)
         return 0;
@@ -67,6 +60,33 @@ public float3 emittedRadiance(IpbrMaterial material, float blockGlow)
     float emission = material.emission * (1 - 0.25 * daylight);
     return gammaToLinear(material.color * emission + material.addedGlow) * frame.blockLightIntensity;
 }
+
+// What a ray finds where it ends, before any light falls on it.
+public struct ShadedHit
+{
+    // Ready for the functions in foliage.slang.
+    public Surface surface;
+    public IpbrMaterial material;
+    // How much the block or the entity glows by itself, as opposed to its material, from 0 to 1.
+    public float glow;
+
+    public __init(SceneHit hit, float3 direction, RayFootprint footprint)
+    {
+        surface = foliageSurface(hit.surface(direction));
+        material = materialOf(hit, surface, direction, footprint);
+        material.evaluate();
+        material.color = withEntityEffects(surface, material.color * foliageTint(surface));
+        glow = hit.hasFlag(FLAG_DYNAMIC)
+            ? selfLitGlow(surface)
+            : blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+    }
+
+    // Light that it gives off, linear.
+    public float3 emission()
+    {
+        return emittedRadiance(material, glow);
+    }
+};
 
 float reliefStep(float brightness, uint slot, float2 uv)
 {
@@ -78,7 +98,7 @@ float reliefStep(float brightness, uint slot, float2 uv)
 // Makes the texture of a block look less flat, up close: noise over it, and edges between its texels.
 public void addRelief(Surface surface, float footprint, inout IpbrMaterial material, inout float3 normal)
 {
-    if (!frame.hasMaterials(MATERIALS_RELIEF) || material.id < FIRST_BLOCK || material.id >= FIRST_ITEM)
+    if (!frame.has(Feature::TextureRelief) || !material.isBlock())
         return;
 
     uint slot = NonUniformResourceIndex(material.textureIndex);

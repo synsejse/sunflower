@@ -1,5 +1,5 @@
-// Draws the outline of the targeted block over the finished frame, in the styles of Complementary Shaders that vanilla's
-// lines can't show (see SelectionOutlineWriter).
+// Draws the outline of the targeted block over the finished frame, in the styles of Complementary Shaders that
+// vanilla's lines can't show (see SelectionOutlineWriter).
 
 // SelectionOutlineStyle, whose other values never get here.
 static const uint STYLE_RAINBOW = 2;

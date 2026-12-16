@@ -38,7 +38,6 @@ public final class SunflowerConfig {
             + "vanilla's block light does.")
     public boolean emissiveLights = true;
 
-    // --- Milestone #4 ---
     @SerialEntry(comment = "Give every block, mob and item its own shine and glow, as Complementary's Integrated PBR+.")
     public boolean integratedPbr = true;
 
@@ -50,7 +49,6 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Add fine noise and raised edges to block textures. Needs integratedPbr.")
     public boolean textureRelief = false;
-    // ---
 
     @SerialEntry(comment = "Roughness of all surfaces without integratedPbr (0.05 for polished, to 1.0 for matte).")
     public float defaultRoughness = 0.85f;
@@ -82,7 +80,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
     public float volumetricIntensity = 1.0f;
 
-    // --- Milestone #6 ---
     @SerialEntry(comment = "Show volumetric clouds in the Overworld's sky and in reflections of it.")
     public boolean clouds = true;
 
@@ -91,9 +88,7 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Dim the light of sun and moon on the ground with drifting cloud shadows. Needs clouds.")
     public boolean cloudShadows = false;
-    // --- End of milestone #6 ---
 
-    // --- Milestone #8 ---
     @SerialEntry(comment = "Show stars in the Overworld's night sky.")
     public boolean stars = true;
 
@@ -108,9 +103,7 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Show falling rain and snow.")
     public boolean weatherEffects = true;
-    // --- End of milestone #8 ---
 
-    // --- Milestone #10 ---
     @SerialEntry(comment = "How many times to sample terrain textures that are seen at an angle (1 for plain mip levels, "
             + "2, 4, 8 or 16).")
     public int anisotropicFilter = 4;
@@ -124,9 +117,7 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Brightness multiplier for the outline with RAINBOW, CUSTOM_COLOR or VERSATILE (0.0 to 5.0).")
     public float selectionOutlineBrightness = 1.0f;
-    // --- Milestone #10 ---
 
-    // --- Milestone #5 ---
     @SerialEntry(comment = "Let bright things glow softly on screen.")
     public boolean bloom = true;
 
@@ -148,9 +139,7 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Sharpen the picture a little.")
     public boolean sharpening = true;
-    // --- End of milestone #5 ---
 
-    // --- Milestone #9 ---
     @SerialEntry(comment = "Show moving depths inside of Nether portals, End portals, and End gateways.")
     public boolean specialPortals = true;
 
@@ -160,9 +149,7 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let burning and glowing entities, dropped or carried light sources, and explosions light "
             + "their surroundings and cast shadows. Needs emissiveLights.")
     public boolean entityDynamicLights = true;
-    // --- End of Milestone #9 ---
 
-    // --- Milestone #3 ---
     @SerialEntry(comment = "Let waves move over water, which bend what is reflected and what is seen through it.")
     public boolean waterWaves = true;
 
@@ -174,9 +161,7 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Let clear glass shine, and leave out the frames between blocks of the same glass.")
     public boolean fancyGlass = true;
-    // --- End of Milestone #3 ---
 
-    // --- Milestone #7 ---
     @SerialEntry(comment = "Let the light of sun and moon shine through grass, flowers, crops, vines and leaves.")
     public boolean foliageSubsurface = true;
 
@@ -185,7 +170,6 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Let leaves and vines near the camera wave in the wind.")
     public boolean wavingLeaves = true;
-    // --- Milestone #7 end ---
 
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
     public int offscreenChunkRadius = 16;

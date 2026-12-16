@@ -6,59 +6,78 @@ Sunflower is a Java 25, Vulkan 1.2 + Slang ray-traced renderer built directly on
 
 ```mermaid
 flowchart TD
-    X["LevelExtractorMixin (tag entities, add unseen shadow casters)"] --> Y["DynamicCaptureCollector in submitFeatures"]
-    Y --> Z["DynamicMesh (vertices + previous positions)"]
-    Y --> I
-    Z --> E2
-    A["Vanilla LevelExtractor + SectionCompileScheduler"] --> B["Mesh workers upload to UberGpuBuffer"]
-    B --> C["SectionBlasManager receives meshSet / meshReleased events"]
-    C --> D["LevelRenderEvents.BEFORE_RENDER_PASS"]
-    D --> E["SectionBlasManager.update (build queued BLASes)"]
-    E --> E2["DynamicScene.build (rebuild dynamic BLASes)"]
-    E2 --> F["TlasBuilder.build (camera-relative TLAS + GeometryRecords)"]
-    B --> L["LightGrid (emissive blocks of changed sections, grid built in the background)"]
+    A["Mesh workers, with SectionRecorder (materials, foliage, kinds of glass)"] --> B["Vanilla uploads to UberGpuBuffer"]
+    B --> C["SectionBlasManager (builds queued BLASes)"]
+    B --> L["LightGrid (emissive blocks, grid built in the background)"]
+    X["LevelExtractorMixin (tags entities, adds unseen shadow casters)"] --> Y["DynamicCaptureCollector in submitFeatures"]
+    Y --> Z["DynamicScene (vertices, previous positions, BLASes)"]
+    C --> W["waving_update.slang + WavingFoliage (moves and refits foliage near the camera)"]
+    W --> F["TlasBuilder (camera-relative TLAS + GeometryRecords)"]
+    Z --> F
+    P["FrameUniforms, SceneEffects, WeatherColumns"] --> SP["sky_palette.slang (colors of this moment)"]
+    F --> G["gbuffer.slang (camera rays, refraction, materials, motion vectors)"]
+    SP --> G
     L --> G
-    F --> G["gbuffer.slang (camera rays, motion vectors, glow)"]
-    P["FrameUniforms (this and the previous view)"] --> G
-    G --> S["sun_shadow.slang (one sharp shadow ray per lit surface, to the sun, the moon or the End's light)"]
-    G --> T["restir_di_temporal.slang (a light from 8 candidates or last frame, 1 ray)"]
+    G --> S["sun_shadow.slang (1 tinted shadow ray)"]
+    G --> TR["translucency.slang (up to 8 layers, 3 reflected rays)"]
+    G --> T["restir_di_temporal.slang (a light from random ones or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
-    T -- "reservoirs" --> U["restir_di_spatial.slang (a light from 4 neighbours, 1 ray)"]
-    U -- "EMISSIVE_DIFFUSE / SPECULAR" --> V["gi_trace.slang (1 diffuse and 1 reflected ray, each with a shadow ray)"]
-    G --> M["volumetric.slang (half resolution: lightshafts, glow around lights, Nether storm, End beams)"]
-    M -- "VOLUMETRICS / LIGHT_FOG" --> K
-    S -- "SUN_SHADOW" --> K["CompositePass: composite.slang (lighting, fog, translucency, volumetrics, tonemap, debug views)"]
-    V -- "DIFFUSE / SPECULAR" --> K
-    Q["Previous frame's color"] -. "reprojection debug view" .-> K
-    K --> H["vkCmdCopyImage (color or debug view) + DepthWriter (reverse-Z depth)"]
+    T --> U["restir_di_spatial.slang (a light from 4 neighbours, 1 ray)"]
+    U --> V["gi_trace.slang (1 diffuse and 1 reflected ray, each with a shadow ray)"]
+    G --> M["volumetric.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
+    S --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
+    TR --> K
+    V --> K
+    M --> K
+    K --> PP["PostProcessPass (bloom, tonemap and grading, sharpening, vignette)"]
+    K -. "debug view" .-> H
+    PP --> H["vkCmdCopyImage + DepthWriter (reverse-Z depth) + SelectionOutlineWriter"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. A full memory barrier separates acceleration structure builds, transfers, and graphics from everything else. Between compute passes, `VkContext.computeBarrier` only orders compute shader writes before later compute shader accesses. The sun shadow and first ReSTIR passes have no barrier between them, as neither needs the other, and nor do the indirect light and volumetric passes.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), submitted right after vanilla clears its main render target and before any render pass opens. A full memory barrier separates acceleration structure builds, transfers, uniform buffers that shaders write, and graphics from everything else. Between compute passes, `VkContext.computeBarrier` only orders compute shader writes before later compute shader accesses. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the indirect light and volumetric passes.
 
 ### G-Buffer
 
-`FrameTargets` owns every image between the passes and the reservoirs. They are as large as the screen, except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 93 bytes per pixel, and the reservoirs another 40.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the screen, except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 136 bytes per pixel, the reservoirs another 40, and the images of `PostProcessPass` about 15.
 
 | Image | Format | Contents |
 | --- | --- | --- |
-| `ALBEDO` | `R8G8B8A8_UNORM` | sRGB texture × tint; alpha is the surface kind (`0` sky, `0.3`–`0.7` lit, `1` unlit), and for lit surfaces how much their block glows |
-| `NORMAL_ROUGHNESS` | `R16G16B16A16_SFLOAT` | world-space shading normal, linear roughness (the same for all surfaces, `0` in the sky) |
+| `ALBEDO` | `R8G8B8A8_UNORM` | sRGB texture × tint; alpha is the kind of surface (`KIND_*` in `frame.slang`) |
+| `NORMAL_ROUGHNESS` | `R16G16B16A16_SFLOAT` | world-space shading normal, linear roughness (`0` in the sky) |
 | `VIEW_Z` | `R32_SFLOAT` | linear view depth, negative in front of the camera, `-1e6` in the sky |
-| `MOTION_VECTORS` | `R16G16B16A16_SFLOAT` | previous − current UV, previous − current view depth, `1` on dynamic geometry |
+| `MOTION_VECTORS` | `R16G16B16A16_SFLOAT` | previous − current UV, previous − current view depth, `1` on dynamic geometry or the kind of foliage (`encodeFoliage`) |
 | `SURFACE_META` | `R8G8B8A8_UNORM` | octahedral geometric normal, sky light, block light |
-| `FOLIAGE_SUN_OFFSET` | `A2B10G10R10_UNORM_PACK32` | from foliage to where its sun shadow ray starts, which is where it would be without wind (`packSunOffset` in `foliage.slang`); undefined for all other surfaces |
-| `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of the nearest translucent surface × alpha, distance to it along the camera ray (`0` without one) |
-| `TRANSLUCENT_MUL` | `R8G8B8A8_UNORM` | what that surface lets through of the light behind it |
-| `SUN_SHADOW` | `R8_UNORM` | `1` in the light of `Frame.lightDirection`, `0` in shadow |
-| `EMISSIVE_DIFFUSE`, `EMISSIVE_SPECULAR` | `R16G16B16A16_SFLOAT` | light straight from emissive blocks before the surface's color or reflectance, distance to the block |
-| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | raw linear RGB radiance for all light except that of sun and moon, plus bounce hit distance |
+| `FOLIAGE_SUN_OFFSET` | `A2B10G10R10_UNORM_PACK32` | from foliage to where its sun shadow ray starts, which is where it would be without wind (`packSunOffset`); undefined for all other surfaces |
+| `REFRACTION` | `R32G32B32A32_SFLOAT` | how far water has moved the surface, or in the sky turned the ray, and the distance to that water (`0` without any) |
+| `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of all translucent surfaces, gamma-encoded, and the distance to the nearest (`0` without one) |
+| `TRANSLUCENT_MUL` | `R8G8B8A8_UNORM` | what they leave of the light in the air behind them (RGB) and of the picture behind them (alpha) |
+| `EMISSION` | `B10G11R11_UFLOAT_PACK32` | light that the surface gives off, linear |
+| `MATERIAL` | `R8G8B8A8_UNORM` | how the surface answers light (`MaterialResponse` in `material_response.slang`) |
+| `SUN_SHADOW` | `R16G16B16A16_SFLOAT` | how much of the light from `Frame.lightDirection` arrives per color, through water, glass, and clouds; more than 1 in caustics |
+| `EMISSIVE_DIFFUSE`, `EMISSIVE_SPECULAR` | `R16G16B16A16_SFLOAT` | light straight from emitters before the surface's color or reflectance, distance to the emitter |
+| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | raw linear radiance of all light except that of sun and moon, distance that the ray went |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
 | `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
 | `DEPTH` | `R32_SFLOAT` | reverse-Z depth for `DepthWriter` |
-| `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the color |
-| reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emissive block, its weight and confidence, and the surface they are for (`reservoir.slang`); last frame's and this one's |
-| color × 2 | `R8G8B8A8_UNORM` | the finished frame without debug views; the two take turns, so the previous one can be compared to |
+| `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
+| scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
+| reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`reservoir.slang`); last frame's and this one's |
+
+### Materials
+
+Vanilla's vertices don't say which block they belong to, and its textures hold nothing but colors. Three things fill the gap while a mesh worker compiles a section; `SectionRecorder` drives them by watching how far vanilla's vertex builders have come.
+
+| What | Where it goes | Written by → read by |
+| --- | --- | --- |
+| the `Material` of each quad | a buffer of 16 bits per quad next to the section's BLAS (`MaterialBuffer`) | `SectionMaterials` → `loadMaterial` in `terrain.slang` |
+| how foliage takes light and waves | bits of the light word that vanilla leaves at 0 | `FoliageMesher` → `LightWord` |
+| water, kinds of glass, ice, and which neighbours are the same glass | the same bits of translucent quads | `TranslucentMaterials` → `LightWord` |
+
+- `Material` is a dense enum that exists twice, in `material.slang` and `Material.java`. The Gradle task `checkMaterials` fails the build if they differ. Its groups (`isBlock()`, entities, items) are ranges, so the order matters.
+- `MaterialClassifier` reads `materials/{block,entity,item}.properties`, which list the names in the game for each `Material`. Everything else is `Unknown` and looks matte.
+- `ipbr.slang` turns a `Material` and the color of a texel into smoothness, reflectance, emission, and relief. The functions for each group of materials are in `ipbr_ground`, `ipbr_plants`, `ipbr_metals`, `ipbr_crafted`, and `ipbr_entities`, which implement the same module. Their numbers are Complementary's.
+- `ShadedHit` in `hit_material.slang` is what any ray makes of a hit, with entity effects and foliage, for the G-buffer, indirect light, and reflections in water alike.
 
 ### History
 
@@ -75,18 +94,25 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 The grid has 32×16×32 cells of 8³ blocks. Emitters are grouped into clusters of 4³ blocks, and each cell lists all clusters that reach into it as an alias table, weighted by power over squared distance. Drawing a light therefore takes constant time and knows its exact probability, no matter whether there is one torch or a lake of lava. A hash table finds the emitter of a block, for glow and for lights picked in earlier frames: these are remembered by a key made from the block's world position, which survives a new grid.
 
-1. **Temporal pass**: draws 8 lights, keeps one in proportion to the light it would give, and drops it if a shadow ray finds it hidden. Then picks between that one and last frame's, whose confidence is capped at 20 frames.
+1. **Temporal pass**: draws 8 lights from the grid and 4 of entities (`drawEmitters` in `light_candidates.slang`), keeps one in proportion to the light it would give, and drops it if a shadow ray finds it hidden. Then picks between that one and last frame's, whose confidence is capped at 20 frames.
 2. **Spatial pass**: picks between the pixel's own light and those of up to 4 neighbours within 24 pixels on the same plane, weighted by the balance heuristic over all their surfaces, and traces a last shadow ray. Its result isn't fed back into the history. Neighbours count for less the longer a pixel's own history is.
 
-Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`).
+Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`). Nor are the up to 31 lights of `EntityLights`, which keep their slots for as long as they exist so that reservoirs can refer to them.
 
 ### Indirect Light
 
-`gi_trace.slang` traces a diffuse ray (cosine distribution) and a reflected ray (visible GGX normals), and adds ReSTIR's result to both. At each hit it picks the sun (or moon) or one of 4 drawn emitters by brightness for a single shadow ray. Light is divided by π throughout, so that `color × light` is what leaves a surface.
+`gi_trace.slang` traces a diffuse ray (cosine distribution) and a reflected ray (visible GGX normals), and adds ReSTIR's result to both. At each hit it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
 
 - Diffuse rays ignore the glow of emissive blocks, because ReSTIR already has their light. Reflected rays see it on smooth surfaces, while ReSTIR provides the highlights on rough ones (`directSpecularShare` fades between roughness 0.2 and 0.4).
-- Both images hold linear RGB light without the surface's color or reflectance, keeping albedo demodulated for later denoising. `composite.slang` multiplies them by `color × (1 − F)` and `F` (`specularReflectance`).
+- Both images hold linear RGB light without the surface's color or reflectance, keeping albedo demodulated for later denoising. `composite.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
 - Rays that leave the world count as sky only on surfaces that have some sky light. Underground they have only found a chunk that isn't loaded.
+- These rays see no translucent surfaces and no fog. Their shadow rays do, so that light through stained glass is tinted here too.
+
+### Translucency
+
+`translucency.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by the sun and vanilla's light levels, and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
+
+The G-buffer pass bends camera rays at the first water surface and traces on from there, so what lies in `VIEW_Z` is the refracted surface, with the offset in `REFRACTION`. Shadow rays go on through translucent surfaces and collect their tint, those towards the sun also caustics under water. Only those of the first ReSTIR pass and of the glow in the air meet nothing but opaque ones, and lightshafts make do with the nearest translucent one.
 
 ### Sky
 
@@ -102,10 +128,12 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 
 - **Gamma space**: the colors and formulas in `atmosphere.slang`, `sky.slang`, `fog.slang`, and `celestial.slang` are Complementary Unbound's, which mixes colors gamma-encoded (2.2). They stay in that encoding until the end of a formula. `celestialLight`, `skyLightFrom`, and `reflectedSky` return linear light for the rays.
 - **Calibration**: direct light is `(light + ambient)^2.2 − ambient^2.2` and ambient light `ambient^2.2`, so that a sunlit surface is as bright as in Complementary. `skyLightFrom` is half that ambient light and half the visible sky, scaled to the same average.
+- **Once per frame**: whatever depends on nothing but the time, the weather, and the place is worked out by `sky_palette.slang`, a dispatch of one thread that writes the uniform buffer `SkyPalette` (256 bytes).
 - **Biome and weather inputs**: `Atmosphere` computes what Iris' custom uniforms hold (`noonFactor`, `rainFactor`, `inDry`, …) and smooths them with the same half-lives.
 - **Handover**: `Atmosphere` switches `lightDirection` from sun to moon when the sun has just set, where `lightStrength` is 0 for both.
 - **Tilted path**: sun and moon circle around an axis 40° off the north–south one (`Atmosphere.ORBIT_TILT`).
-- **Highlights**: `mirrorShare` hands the sun's highlight from the composite pass over to reflected rays below a roughness of 0.2, where these see the disc itself.
+- **Clouds and night sky**: `clouds.slang` marches through the clouds for camera rays and reflections, up to 8 times with 24 samples in all. `night_sky.slang` adds stars, nebulae, aurora, and rainbows.
+- **Highlights**: with Integrated PBR+, `celestial_highlight.slang` draws those of sun and moon on everything, also on water. Without it, `mirrorShare` hands the sun's highlight from the composite pass over to reflected rays below a roughness of 0.2, where these see the disc itself.
 - **Nether**: without a sky, its haze lights surfaces along the diffuse rays (`throughHaze`), more the farther they get. This leaves corners darker.
 
 ### Fog and Volumetrics
@@ -125,10 +153,18 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 
 - **An emitter's glow** follows the steady state of Complementary's flooded light, `exp(−0.648 r) × 0.396 / r`. It is integrated over a piece of the camera ray at 4 points that are evenly spaced in `asinh`, and the point for the shadow ray is drawn in proportion to it.
 - **Upsampling**: `composite.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
-- **Order, back to front** (`throughAir` in `composite.slang`): the lit surface is gamma-encoded, then come the fog, the translucent layer with the fog in front of it, the Nether's storm, and the light fog, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
-- **World-anchored noise** comes from Complementary's own noise image (`NoiseTexture`, `noise_texture.slang`), as its shapes depend on it. **It belongs to Complementary and must not be redistributed, unlike the rest of this repository.** It uses `Frame.cameraWorldPosition`, which repeats every 64,000 blocks to stay exact in floats.
+- **Order, back to front** (`throughAir` in `composite.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, the light fog, and rain or snow, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
+- **World-anchored noise** comes from Complementary's own noise image (`NoiseTexture`, `noise_texture.slang`), and the waves of water from its `cloud-water.png`, as their shapes depend on them. **Both belong to Complementary and must not be redistributed**, see the README. The noise uses `Frame.cameraWorldPosition`, which repeats every 64,000 blocks to stay exact in floats.
 - **Scene-aware shafts**: `LightshaftSense` samples the heightmap where Complementary samples its shadow map, 15 times a second, and moves `Frame.lightshaftSense` by the same small steps.
-- **Lightshaft tint**: `isOccluded` in `tracing.slang` has a variant that also returns the nearest translucent surface on the way to the light.
+
+### Post-Processing
+
+`PostProcessPass` turns the scene's linear light into the finished picture and owns every image from there on. Debug views skip it, so that they show exact values.
+
+1. `bloom_extract.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample.slang` halves the result further, down to a pyramid of mips.
+2. `bloom_blur.slang` blurs six of them into tiles of one image.
+3. `post_grade.slang` mixes the bloom in, and applies Complementary's tonemapping and color grading.
+4. `post_final.slang` sharpens, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline.
 
 ## Package Layout
 
@@ -142,9 +178,9 @@ src/
 │   ├── mixin/                            # Vanilla RenderPearl & LevelRenderer hooks
 │   ├── vk/                               # Thin Vulkan 1.2 + VMA wrappers on vanilla's device
 │   ├── scene/                            # Terrain BLASes, dynamic scene capture, TLAS, light grid, and off-screen scheduler
-│   └── render/                           # Frame orchestration, G-buffer, compute passes, and uniforms
+│   └── render/                           # Frame orchestration, G-buffer, passes, and uniforms
 ├── client/shaders/                       # Slang modules compiled to SPIR-V 1.5
-└── gametest/java/.../SunflowerGameTest.java
+└── gametest/java/.../gametest/               # SunflowerGameTest, a class per group of scenes & Benchmark
 ```
 
 ### `mixin/` — Vanilla Integration Points
@@ -158,11 +194,15 @@ src/
 - **Scene capture & meshing**:
   - `RenderSectionMixin` / `SectionRenderDispatcherMixin` — notify `SectionBlasManager` when section meshes are uploaded, replaced, or released, and `LightGrid` when a section may have changed.
   - `LevelExtractorMixin` — invokes `SectionCompileScheduler` after vanilla schedules visible sections so off-screen sections compile too, tags each entity render state with its entity id (`EntityRenderStateMixin` / `DynamicEntityTag`), and extracts shadow-only entities that vanilla culls.
-  - `SectionCompilerMixin` / `CardinalLightingMixin` — disable vanilla AO and set cardinal lighting to `1.0` while ray tracing is enabled.
+  - `SectionCompilerMixin` — disables vanilla AO while ray tracing is enabled and takes a `SectionRecorder` along through each section, see [Materials](#materials). It only watches calls, because Fabric's renderer API redirects them.
+  - `CardinalLightingMixin` — sets cardinal lighting to `1.0`.
+  - `SectionMaterialsHolderMixin` / `CompiledSectionMeshMixin` — let a section's materials travel with its vertices.
+  - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
+  - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
   - `RenderTypeAccessor`, `RenderSetupAccessor`, `FlameFeatureRendererInvoker`, `LeashFeatureRendererInvoker` — open up what `DynamicMaterials` and the collector need to know about vanilla's feature rendering.
 - **Render bypass, UI & camera**:
-  - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`.
+  - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction.
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
   - `DebugEntrySystemSpecsMixin` — appends VRAM, BLAS compaction, and RT buffer telemetry directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
@@ -170,31 +210,40 @@ src/
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — YACL settings screen grouped into Renderer, Shadows & Lighting and Atmosphere & Fog (instant live preview), Scene budgets, and Debug.
-- `DebugView` — which internal image to show instead of the finished frame, mirrored by `DEBUG_*` in `frame.slang`.
+- `SunflowerConfigScreen` — YACL settings screen with all 51 options, most of which apply at once.
+- `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`.
+- `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
 
 ### `vk/` — Vulkan 1.2 Layer
 
 - `VkContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V shader modules (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), executes transient command buffers, records full and compute-only memory barriers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
 - `VkBufferAlloc`, `VkImageAlloc`, `AccelerationStructure`, `ScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
+- `BlasBatch` — collects BLAS builds and refits with their scratch memory to record them in one call, for terrain, foliage, and dynamic geometry.
+- `Std140Writer` — writes uniform buffers one member after the other, aligned as Slang has them.
 - `ComputePipeline`, `DescriptorSets` — creates compute pipelines and manages `FRAMES_IN_FLIGHT` (`2`) descriptor sets, with partially bound arrays. Set 0 is shared between pipelines, set 1 is each one's own.
-- `NoiseTexture` — Complementary's noise image with a repeating, linear sampler.
+- `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update.slang`).
+- `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthWriter` and `SelectionOutlineWriter`.
+- `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler.
 - `GpuProfiler` — timestamps between passes with `-Psunflower.profile`, otherwise does nothing.
 - `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
 - `DepthWriter` — single fullscreen triangle graphics pass (`depth_writer.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 
 ### `scene/` — Geometry & Acceleration Structures
 
-- `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`).
+- `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`, whose upper bytes hold what `light_word.slang` describes).
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
 - `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
-- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`48` bytes/record: `uint64 vertexBuffer`, `uint64 prevPositionBuffer`, `float3 origin`, `uint32 firstVertex`, `uint32 layer`, `uint32 textureIndex`, `uint32 flags`, padding). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
+- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `Material` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
+- `SectionRecorder`, `SectionMaterials`, `FoliageMesher`, `TranslucentMaterials`, `MaterialBuffer`, `MaterialClassifier`, `Material` — see [Materials](#materials).
+- `FoliageClassifier`, `FoliageType` — which blocks are foliage, how they take light, and how they wave.
+- `WavingFoliage`, `Wind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.
+- `EntityLights` — the lights of burning and glowing entities, items on the ground and in hands, and explosions.
 - `BlockEmitters` — color, range, position, and size of the light of each block state, and the color of its glow in the air.
 - `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `lights.slang`.
 - `DynamicScene` — owns the capture. Groups vertices into objects keyed by entity id or block position and works out their previous positions: copied from last frame where the vertex count is unchanged, otherwise moved rigidly with the object.
 - `DynamicCaptureCollector` — a `SubmitNodeCollector` that turns submissions into triangles right away and forwards text, outlines, cracks, and gizmos to vanilla's collector. Overrides Fabric's mesh variants too, which all block models take. Layers that vanilla draws over each other in one plane are lifted 0.5 mm apart.
-- `DynamicMaterials` / `DynamicMaterial` — translate a `RenderType` or particle layer into texture slot, layer, and `FLAG_*` bits (dynamic, two-sided, unlit, additive).
+- `DynamicMaterials` / `DynamicMaterial` — translate a `RenderType` or particle layer into texture slot, layer, and `FLAG_*` bits (`GeometryFlags`).
 - `DynamicVertexConsumer` / `DynamicMesh` — assemble quads, strips, and fans into an unindexed triangle list (`32` bytes/vertex: the 28 terrain bytes plus a `snorm8x4` normal), relative to the camera.
 - `DynamicBlasBuilder` — per frame in flight, uploads the mesh sorted into `(mask, texture, layer, flags)` buckets and builds one BLAS per mask with `PREFER_FAST_BUILD`, one geometry per bucket. Unlit geometry lives under the translucent mask so that it casts no shadow. Dynamic instances disable facing culling; the shader culls one-sided candidates by flag.
 - `SectionCompileScheduler` — walks chunk columns around the camera nearest-first (radius capped at 16, budgeted at 32 sections/frame and 128 total queued) to compile dirty off-screen sections.
@@ -204,11 +253,15 @@ src/
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
 - `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `Smoothed` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
-- `FrameUniforms` — the `Frame` uniform buffer (592 bytes) and the previous frame's view. Returns a `FrameView` with what the CPU side of later passes needs.
+- `FrameUniforms` — the `Frame` uniform buffer (608 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders.
-- `SceneBindings` — descriptor set 0 (uniforms, TLAS, geometry records, textures, light grid, noise), written once per frame for all passes.
-- `ScreenPass` — a shader that traces rays for every pixel. `ScreenPass.Shader` lists all six with the images they read and write, in the order of their bindings.
-- `CompositePass` — the last compute pass, which also needs the previous frame's color.
+- `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
+- `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
+- `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`.
+- `ScreenPass` — a shader that traces rays for every pixel. `ScreenPass.Shader` lists all seven with the images they read and write, in the order of their bindings.
+- `CompositePass` — lights the scene, and also needs the previous frame's light and the weather.
+- `PostProcessPass` — see [Post-Processing](#post-processing).
+- `SelectionOutlineWriter` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
 - `RendererStats` — the F3 lines.
 
@@ -216,35 +269,34 @@ src/
 
 `build.gradle` compiles every `.slang` file containing a `[shader("compute"|"vertex"|"fragment")]` attribute into `build/generated/shaders/assets/sunflower/shaders/*.spv` (SPIR-V 1.5, column-major matrices, `spvRayQueryKHR` + `sm_5_1` for non-uniform indexing, `-O2`).
 
-Passes (compute, `8×8` workgroups):
+Passes (compute, `8×8` workgroups unless noted):
 
-- `gbuffer.slang` — traces the camera ray and writes the G-buffer, including motion vectors and the pre-lit translucent layer.
-- `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emissive block for each surface and light it, see [Emissive Lights](#emissive-lights).
+- `waving_update.slang` — moves the foliage near the camera in the wind.
+- `sky_palette.slang` — works out the colors of this moment, see [Sky](#sky). A single thread.
+- `gbuffer.slang` — traces the camera ray, refracts it at water, and writes the G-buffer.
+- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`, tinted by water and glass. Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
+- `translucency.slang` — see [Translucency](#translucency).
+- `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `gi_trace.slang` — see [Indirect Light](#indirect-light).
-- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`. Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
 - `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
-- `composite.slang` — lights the G-buffer, blends fog, the translucent layer, and the volumetrics, tonemaps, and draws the debug views. Traces nothing.
+- `composite.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
+- `bloom_extract.slang`, `bloom_downsample.slang`, `bloom_blur.slang`, `post_grade.slang`, `post_final.slang` — see [Post-Processing](#post-processing).
+
+Graphics: `depth_writer.slang` writes reverse-Z `SV_Depth`, `selection_outline.slang` draws the block outline.
 
 Shared modules:
 
-- `frame.slang` — the `Frame` uniforms, camera rays, view depth, octahedral normals, and the constants of the G-buffer and debug views.
-- `surface.slang` — reads the G-buffer back into a `VisibleSurface`, for all passes after it.
-- `tracing.slang` — scene bindings, texture sampling, and the alpha-tested loops of `trace` (nearest hit) and `isOccluded` (any hit). Each tracing shader passes them a single `RayQuery<RAY_FLAG_NONE>`.
-- `lights.slang` — draws, finds, and shades emitters of the light grid, and the glow of their blocks.
-- `direct_light.slang` — what a `VisibleSurface` makes of an emitter's light.
-- `reservoir.slang` — ReSTIR's reservoirs and weighted random selection.
-- `brdf.slang` — GGX: response to one light, reflectance for light from all around, and microfacet sampling.
-- `lighting.slang` — sky and block light on a surface from vanilla's light levels, direct light, and the Nether's haze.
-- `noise.slang` — spatiotemporal low-discrepancy noise (R2 sequence along a Hilbert curve), independent random numbers, smooth value noise, and sampling of discs, spheres, and hemispheres.
-- `terrain.slang` — decodes `DefaultVertexFormat.BLOCK` and `DynamicMesh` vertices and previous positions through 64-bit buffer device addresses (`uint*`), interpolates attributes, computes geometric and shading normals (turned towards the viewer on two-sided surfaces), and estimates `uvDensity` for mip selection.
-- `sky.slang` — the sky of each dimension and the light that comes from it, see [Sky](#sky).
-- `atmosphere.slang` — the colors of sky, sun, moon, ambient light, and fog for every time of day, weather, and dimension.
-- `noise_texture.slang` — samples the noise image in two and three dimensions.
-- `fog.slang` — all fog between the camera and a surface that needs no marching.
-- `dimension_volumes.slang` — the Nether's storm and the shape and color of the End's beams.
-- `celestial.slang` — the discs of sun and moon, and the End's stars.
-- `color.slang` — conversions between sRGB, gamma 2.2, and linear light, and tonemapping.
-- `depth_writer.slang` — fullscreen triangle vertex + fragment shader writing reverse-Z `SV_Depth`.
+| About | Modules |
+| --- | --- |
+| the frame | `frame` (uniforms, camera rays, encodings of the G-buffer), `surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects` |
+| rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
+| materials | `material`, `ipbr` and its parts, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `foliage`, `waving`, `water_glass`, `wet_puddles`, `portals`, `entity_effects` |
+| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir` |
+| sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `fog`, `dimension_volumes`, `weather`, `air_layer` |
+| the finished picture | `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh`, `post_scene`, `post_settings` |
+| tools | `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
+
+Each tracing shader declares a single `RayQuery<RAY_FLAG_NONE>` and passes it to everything that traces. What a ray does with the surfaces on its way is up to an `IHitFilter`, so a new kind of ray needs a new filter instead of a new loop.
 
 Structs with members that aren't public need an explicit `__init()`: in other modules, Slang leaves those members undefined for `{}` and doesn't warn.
 
@@ -263,6 +315,6 @@ Sunflower is intentionally growing in small, visually verified milestones:
 1. **Foundation + raw RT sun shadows + BLAS compaction & F3 telemetry** *(done)*
 2. **Dynamic geometry** — entities, block entities, particles, and player shadows, with previous positions *(done)*.
 3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
-4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and one bounce of diffuse and reflected light *(current)*.
-5. **Visuals & materials** — realistic atmosphere, water reflections/refraction/absorption, foliage transmittance, and sprite-based / LabPBR material lookup.
-6. **Denoising, upscaling, frame generation & optimization** — NVIDIA NRD (soft shadows + diffuse/specular denoising), upscaling/framegen, and performance tuning once the core visuals are dialed in.
+4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and one bounce of diffuse and reflected light *(done)*.
+5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
+6. **Denoising, upscaling, frame generation & optimization** — NVIDIA NRD (soft shadows + diffuse/specular denoising), upscaling/framegen, and performance tuning *(next)*.

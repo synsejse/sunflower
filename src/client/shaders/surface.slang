@@ -2,6 +2,8 @@
 module surface;
 import foliage;
 import frame;
+import light_word;
+import terrain;
 
 // FrameTargets.SURFACE, the first bindings of these passes.
 [[vk::binding(0, 1)]] public Texture2D<float4> albedoImage;
@@ -10,11 +12,8 @@ import frame;
 [[vk::binding(3, 1)]] public Texture2D<float4> surfaceMetaImage;
 [[vk::binding(4, 1)]] public Texture2D<float4> motionVectorImage;
 
-// --- Milestone #3 ---
 // Target.REFRACTION. In set 0, as nearly all of these passes need it.
 [[vk::binding(7, 0)]] public Texture2D<float4> refractionImage;
-
-static const float ORIGIN_BIAS = 1e-3;
 
 public struct VisibleSurface
 {
@@ -27,16 +26,12 @@ public struct VisibleSurface
     public float viewZ;
     public float skyLight;
     public float blockLight;
-    // --- Milestone #7 ---
-    // One of FOLIAGE_*, FOLIAGE_NONE with that setting off.
-    public uint foliage;
-    // --- Milestone #7 end ---
+    // None with that setting off.
+    public Foliage foliage;
 
-    // Where rays in this direction start without hitting the surface itself. Vertex normals and fixed ones may face a
-    // light when the triangle doesn't, so this can be either side.
     public float3 rayOrigin(float3 direction)
     {
-        return position + geometricNormal * (dot(geometricNormal, direction) >= 0 ? ORIGIN_BIAS : -ORIGIN_BIAS);
+        return rayOriginOn(position, geometricNormal, direction);
     }
 
     // Whether lighting found for the other surface is worth anything on this one.
@@ -62,8 +57,6 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
     surface.roughness = normalRoughness.w;
     surface.skyLight = meta.b;
     surface.blockLight = meta.a;
-    // --- Milestone #7 ---
     surface.foliage = decodeFoliage(motionVectorImage[pixel].w);
-    // --- Milestone #7 end ---
     return surface;
 }

@@ -27,7 +27,7 @@ public struct BloomTile
     public float3 encode(float3 color)
     {
         // Everything is hazy in the Nether.
-        float strength = frame.dimension == DIM_NETHER ? 1 : weight;
+        float strength = frame.dimension == Dimension::Nether ? 1 : weight;
         return saturate(pow(color / MAX_BLOOM, 0.25) * strength);
     }
 };

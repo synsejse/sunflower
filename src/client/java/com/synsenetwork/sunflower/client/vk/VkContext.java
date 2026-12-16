@@ -14,11 +14,14 @@ import org.lwjgl.util.vma.VmaBudget;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkBufferDeviceAddressInfo;
 import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkComputePipelineCreateInfo;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkMemoryBarrier;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructurePropertiesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceMemoryProperties;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
+import org.lwjgl.vulkan.VkPipelineLayoutCreateInfo;
+import org.lwjgl.vulkan.VkPushConstantRange;
 import org.lwjgl.vulkan.VkShaderModuleCreateInfo;
 
 import java.io.IOException;
@@ -107,7 +110,10 @@ public final class VkContext {
         return this.maxSampledTextures;
     }
 
-    /** Rounds an unsigned size or GPU device address up to {@link #scratchAlignment()}. Uses bitmasks because bit 63 can be set. */
+    /**
+     * Rounds an unsigned size or GPU device address up to {@link #scratchAlignment()}. Uses bitmasks because bit 63 can
+     * be set.
+     */
     public long alignScratch(long value) {
         long alignment = this.scratchAlignment;
         return (value + alignment - 1) & -alignment;
@@ -139,6 +145,45 @@ public final class VkContext {
         } finally {
             MemoryUtil.memFree(code);
         }
+    }
+
+    /** @param pushConstantBytes 0 for none, and at most 128, which is all that Vulkan guarantees */
+    long createPipelineLayout(String label, int stages, int pushConstantBytes, long... setLayouts) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var info = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default().pSetLayouts(stack.longs(setLayouts));
+            if (pushConstantBytes > 0) {
+                info.pPushConstantRanges(
+                        VkPushConstantRange.calloc(1, stack).stageFlags(stages).size(pushConstantBytes));
+            }
+
+            LongBuffer pLayout = stack.mallocLong(1);
+            this.check(VK12.vkCreatePipelineLayout(this.vkDevice(), info, null, pLayout),
+                    "Failed to create pipeline layout of " + label);
+            return pLayout.get(0);
+        }
+    }
+
+    /** The shader's entry point is {@code main}. */
+    long createComputePipeline(String label, long module, long layout) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var info = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(layout);
+            info.stage().sType$Default()
+                    .stage(VK12.VK_SHADER_STAGE_COMPUTE_BIT)
+                    .module(module)
+                    .pName(stack.UTF8("main"));
+
+            LongBuffer pPipeline = stack.mallocLong(1);
+            this.check(VK12.vkCreateComputePipelines(this.vkDevice(), VK12.VK_NULL_HANDLE, info, null, pPipeline),
+                    "Failed to create compute pipeline " + label);
+            return pPipeline.get(0);
+        }
+    }
+
+    void queuePipelineForDestroy(long pipeline, long layout) {
+        this.queueForDestroy(() -> {
+            VK12.vkDestroyPipeline(this.vkDevice(), pipeline, null);
+            VK12.vkDestroyPipelineLayout(this.vkDevice(), layout, null);
+        });
     }
 
     /** Records commands into the current frame, ordered after everything vanilla recorded so far. */

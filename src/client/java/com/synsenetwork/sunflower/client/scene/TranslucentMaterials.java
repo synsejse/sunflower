@@ -22,8 +22,8 @@ import java.nio.ByteBuffer;
  * only the lower byte of their 16 bits each; {@code loadSurface} in {@code terrain.slang} reads the upper ones.
  * Used by one mesh worker at a time.
  */
-public final class TranslucentMaterials {
-    // MATERIAL_* in water_glass.slang.
+final class TranslucentMaterials {
+    // TranslucentBlock in light_word.slang.
     private static final int NONE = 0;
     private static final int WATER = 1;
     /** A water surface seen from within the water. */
@@ -55,13 +55,13 @@ public final class TranslucentMaterials {
     private final BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
     private final float[] normal = new float[3];
 
-    public TranslucentMaterials(RenderSectionRegion region, SectionPos section) {
+    TranslucentMaterials(RenderSectionRegion region, SectionPos section) {
         this.region = region;
         this.origin = section.origin();
     }
 
     /** Marks all quads of the translucent layer. They must not have been uploaded yet. */
-    public void mark(MeshData mesh) {
+    void mark(MeshData mesh) {
         ByteBuffer vertices = mesh.vertexBuffer();
         int quadCount = mesh.drawState().vertexCount() / QUAD_VERTICES;
 

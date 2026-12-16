@@ -121,7 +121,25 @@ abstract class CompileShaders extends DefaultTask {
 	}
 }
 
+// Shaders get a material as its ordinal, so both enums have to name the same ones in the same order.
+def checkMaterials = tasks.register("checkMaterials") {
+	def enums = files("src/client/java/com/synsenetwork/sunflower/client/scene/Material.java",
+		"src/client/shaders/material.slang")
+	inputs.files(enums)
+
+	doLast {
+		def names = enums.collect { file ->
+			def constants = (file.text =~ /(?s)public enum Material[^{]*\{(.*?)[;}]/)[0][1]
+			constants.replaceAll("//.*|_", "").toLowerCase().findAll(/\w+/)
+		}
+		if (names[0].empty || names[0] != names[1]) {
+			throw new GradleException("Material.java and material.slang don't match")
+		}
+	}
+}
+
 def compileShaders = tasks.register("compileShaders", CompileShaders) {
+	dependsOn(checkMaterials)
 	group = "build"
 	description = "Compiles the Slang shaders to SPIR-V (needs slangc on the PATH, see shell.nix)."
 	sourceDir = layout.projectDirectory.dir("src/client/shaders")

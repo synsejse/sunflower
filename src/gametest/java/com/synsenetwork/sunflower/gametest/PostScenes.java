@@ -1,0 +1,131 @@
+package com.synsenetwork.sunflower.gametest;
+
+import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+
+/** What happens to the finished picture. */
+final class PostScenes extends SceneGroup {
+    PostScenes(ClientGameTestContext context, TestSingleplayerContext world) {
+        super(context, world);
+    }
+
+    /** Bloom, bloom fog, distant lights and color grading, each with and without, then bloom in other surroundings. */
+    void postProcessing() {
+        SunflowerConfig defaults = new SunflowerConfig();
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+
+        // Lights on a platform close by, and more on pillars in a row that leads away over 110 blocks.
+        this.goTo(NIGHT, "0 141 60 -90 8", 400);
+        this.run("fill 5 139 50 14 139 70 polished_blackstone");
+        this.run("setblock 8 140 54 torch");
+        this.run("setblock 8 140 56 lantern");
+        this.run("setblock 9 140 58 glowstone");
+        this.run("setblock 8 140 60 soul_lantern");
+        this.run("setblock 9 140 62 sea_lantern");
+        this.run("setblock 8 140 64 redstone_torch");
+        this.run("setblock 9 140 66 crying_obsidian");
+        this.run("fill 11 139 56 12 139 64 lava");
+        for (int distance = 40; distance <= 110; distance += 10) {
+            this.run("fill %1$d 139 48 %1$d 139 74 polished_blackstone".formatted(distance));
+            this.run("setblock %d 140 50 torch".formatted(distance));
+            this.run("setblock %d 140 54 soul_torch".formatted(distance));
+            this.run("setblock %d 140 66 lantern".formatted(distance));
+            this.run("setblock %d 140 70 redstone_torch".formatted(distance));
+        }
+
+        this.goTo(NIGHT, "0 142 60 -90 12", 60);
+        this.screenshot("post_lights");
+        this.configure(config -> config.bloomStrength = 0.32f);
+        this.screenshot("post_lights_strong_bloom");
+        this.configure(config -> {
+            config.bloomStrength = defaults.bloomStrength;
+            config.bloom = false;
+        });
+        this.screenshot("post_lights_no_bloom");
+        this.configure(config -> config.bloom = true);
+        this.reloadShaders();
+        this.screenshot("post_lights_reloaded");
+
+        int fov = this.context.computeOnClient(client -> client.options.fov().get());
+        this.context.runOnClient(client -> client.options.fov().set(30));
+        this.goTo(NIGHT, "0 146 60 -90 4", 20);
+        this.screenshot("post_distant_lights");
+        this.configure(config -> config.distantLightBokeh = false);
+        this.screenshot("post_distant_lights_no_bokeh");
+        this.configure(config -> {
+            config.distantLightBokeh = true;
+            config.bloomFog = false;
+        });
+        this.screenshot("post_distant_lights_no_bloom_fog");
+        this.configure(config -> config.bloomFog = true);
+        this.context.runOnClient(client -> client.options.fov().set(fov));
+
+        String overForest = "14.823 87 58.499 -72.3 10";
+        this.goTo(NOON, overForest, 60);
+        this.screenshot("post_grading");
+        this.configure(config -> config.saturation = 1);
+        this.screenshot("post_grading_saturation_100");
+        this.configure(config -> config.saturation = 0);
+        this.screenshot("post_grading_saturation_0");
+        this.configure(config -> {
+            config.saturation = defaults.saturation;
+            config.vignette = false;
+        });
+        this.screenshot("post_grading_no_vignette");
+        this.configure(config -> {
+            config.vignette = true;
+            config.sharpening = false;
+        });
+        this.screenshot("post_grading_no_sharpening");
+        this.configure(config -> {
+            config.sharpening = true;
+            config.debugView = DebugView.ALBEDO;
+        });
+
+        // Debug views must look the same whatever the settings are.
+        this.screenshot("post_debug_albedo");
+        this.configure(config -> config.saturation = 0);
+        this.screenshot("post_debug_albedo_saturation_0");
+        this.configure(config -> {
+            config.saturation = defaults.saturation;
+            config.debugView = DebugView.NONE;
+        });
+
+        // The smallest tiles of the bloom need another level on a larger screen.
+        this.context.takeScreenshot(TestScreenshotOptions.of("post_grading_1440p").withDestinationDir(SCREENSHOTS)
+                .withSize(2560, 1440));
+
+        this.goTo(NOON, "14.823 100 58.499 0 -35", 40);
+        this.screenshot("post_noon_sun");
+        // West of the lights, whose lava falls to the ground.
+        this.goTo(SUNSET, "-10 135 58.499 90 0", 40);
+        this.screenshot("post_sunset");
+        this.configure(config -> config.bloomFog = false);
+        this.screenshot("post_sunset_no_bloom_fog");
+        this.configure(config -> config.bloomFog = true);
+
+        this.run("weather rain 1000000");
+        this.goTo(NIGHT, "0 142 60 -90 12", 160);
+        this.screenshot("post_lights_rain");
+        this.run("weather clear 1000000");
+
+        this.goToDimension("the_nether", "-96 94 -96 315 4");
+        this.screenshot("post_nether");
+        this.configure(config -> config.bloomFog = false);
+        this.screenshot("post_nether_no_bloom_fog");
+        this.configure(config -> config.bloom = false);
+        this.screenshot("post_nether_no_bloom");
+        this.configure(config -> {
+            config.bloom = true;
+            config.bloomFog = true;
+        });
+
+        this.run("time set " + NOON);
+        this.goToDimension("overworld", overForest);
+        this.toggleHud();
+    }
+}

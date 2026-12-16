@@ -1,10 +1,10 @@
 // Finds the surface behind a ray hit: terrain in vanilla's own vertex buffers, everything else in DynamicMesh's.
 module terrain;
+import light_word;
+import material;
 import waving;
 
-// The order of ChunkSectionLayer.
-public static const uint LAYER_SOLID = 0;
-public static const uint LAYER_CUTOUT = 1;
+// In the order of ChunkSectionLayer, whose others are opaque.
 public static const uint LAYER_TRANSLUCENT = 2;
 
 // Instance masks, mirrored in TlasBuilder.
@@ -14,34 +14,27 @@ public static const uint MASK_SHADOW_ONLY = 4;
 // All that casts shadows, but waving foliage at rest. Only for rays from foliageSunOrigin.
 public static const uint MASK_FOLIAGE_SHADOW = 8;
 
-// GeometryRecord.flags, mirrored in DynamicMaterial. Terrain has none but FLAG_WAVING.
+// GeometryRecord.flags, mirrored in GeometryFlags.java. Terrain has none but FLAG_WAVING.
 public static const uint FLAG_DYNAMIC = 1;
 public static const uint FLAG_TWO_SIDED = 2;
 public static const uint FLAG_UNLIT = 4;
 public static const uint FLAG_ADDITIVE = 8;
-// --- Milestone #7 ---
-// Mirrored in WavingFoliage: foliage that wind moves, with the resting vertices as prevPositionBuffer.
+// Foliage that wind moves, with the resting vertices as prevPositionBuffer.
 public static const uint FLAG_WAVING = 16;
-// --- Milestone #7 end ---
-// --- Milestone #9 ---
 public static const uint FLAG_END_PORTAL = 1 << 16;
 // Invisible itself, but hides translucent surfaces behind it: the water inside of a boat.
 public static const uint FLAG_WATER_MASK = 1 << 17;
-// --- End of Milestone #9 ---
 
-// DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, 2x int16 block and sky light. The upper bytes of
-// those two are free: FoliageMesher marks solid/cutout foliage there, TranslucentMaterials marks translucent blocks.
+// Off the surface, for rays that start on it.
+static const float ORIGIN_BIAS = 1e-3;
+
+// DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, and what light_word.slang describes.
 public static const uint TERRAIN_VERTEX_WORDS = 7;
 // The same plus a snorm8x4 normal, written by DynamicVertexConsumer. All zero means the triangle's own normal; a
 // nonzero w means it is already right for any viewer.
 static const uint DYNAMIC_VERTEX_WORDS = 8;
 static const uint DYNAMIC_NORMAL_WORD = 7;
-// --- Milestone #9 ---
-// Vanilla leaves the upper half of the block light at 0, so that of dynamic vertices holds Surface.effects.
 static const uint LIGHT_WORD = 6;
-static const uint EFFECTS_SHIFT = 8;
-static const uint LIGHT_LEVEL_MASK = 0xFF;
-// --- End of Milestone #9 ---
 
 // One per BLAS geometry, 64 bytes, written by TlasBuilder.putRecord.
 public struct GeometryRecord
@@ -57,14 +50,24 @@ public struct GeometryRecord
     // Into textures[].
     public uint textureIndex;
     public uint flags;
-    // --- Milestone #4 ---
-    // MaterialClassifier's ID of dynamic geometry, 0 if it has none. Terrain has one per quad instead: 16 bits each,
+    // What MaterialClassifier takes dynamic geometry for. Terrain has one material per quad instead: 16 bits each,
     // from this address on, which is 0 if there are none.
-    uint material;
+    Material material;
     uint2 materialBuffer;
     uint2 padding;
-    // ---
+
+    public bool hasFlag(uint flag)
+    {
+        return (flags & flag) != 0;
+    }
 };
+
+// Where a ray in this direction has to start to not hit the surface itself. Vertex normals and fixed ones may face a
+// light when the triangle doesn't, so this can be either side of it.
+public float3 rayOriginOn(float3 position, float3 geometricNormal, float3 direction)
+{
+    return position + geometricNormal * (dot(geometricNormal, direction) >= 0 ? ORIGIN_BIAS : -ORIGIN_BIAS);
+}
 
 public struct Surface
 {
@@ -80,51 +83,37 @@ public struct Surface
     public float skyLight;
     // UV distance per block, to pick a mip level.
     public float uvDensity;
-    // --- Milestone #9 ---
     // What vanilla draws over the texture, see entity_effects.slang. Terrain has none.
     public uint effects;
-    // --- End of Milestone #9 ---
-    // --- Milestone #4 ---
     // The middle of the quad's part of the texture, and how far that reaches from there.
     public float2 uvMiddle;
     public float2 uvExtent;
     // Where u and v grow on the surface.
     public float3 tangent;
     public float3 bitangent;
-    // ---
-    // --- Milestone #3 ---
-    // MATERIAL_* in water_glass.slang, 0 for everything that isn't a translucent block.
-    public uint material;
-    // Which neighbours of a glass block are the same glass, see connectedUv in water_glass.slang.
+    // These are for translucent terrain only, see LightWord.
+    public TranslucentBlock translucentBlock;
     public uint connections;
-    // The end of a glass pane that another pane continues.
     public bool isCovered;
     // Relative to the section's corner.
     public float3 sectionPosition;
-    // The middle of the part of the texture that the quad shows.
-    public float2 spriteMiddle;
-    // --- Milestone #7 ---
-    // One of FOLIAGE_* in foliage.slang.
-    public uint foliage;
+    // None for anything but solid and cutout terrain.
+    public Foliage foliage;
     // Which side of a foliage quad this is, from -1 at the left edge of its texture to 1 at the right.
     public float foliageSide;
-    // --- Milestone #7 end ---
-};
 
-// --- Milestone #3 ---
-// The upper bytes of a light word, mirrored in TranslucentMaterials.
-static const uint TAG_MATERIAL_SHIFT = 8;
-static const uint TAG_MATERIAL_MASK = 0xF;
-static const uint TAG_COVERED_SHIFT = 12;
-static const uint TAG_CONNECTIONS_SHIFT = 24;
+    public float3 rayOrigin(float3 direction)
+    {
+        return rayOriginOn(position, geometricNormal, direction);
+    }
+};
 
 public struct Vertex
 {
     public float3 position;
     float4 tint;
     public float2 uv;
-    float2 light;
-    uint foliage;
+    LightWord word;
 };
 
 public Vertex loadVertex(uint* words)
@@ -133,16 +122,13 @@ public Vertex loadVertex(uint* words)
     vertex.position = asfloat(uint3(words[0], words[1], words[2]));
     vertex.tint = unpackUnorm4x8ToFloat(words[3]);
     vertex.uv = asfloat(uint2(words[4], words[5]));
-    // Levels times 16, so 240 is full light. Upper bytes carry dynamic effects, foliage tags (solid/cutout) or
-    // translucent tags (translucent layer).
-    vertex.light = float2(words[LIGHT_WORD] & LIGHT_LEVEL_MASK, words[LIGHT_WORD] >> 16 & LIGHT_LEVEL_MASK) / 240;
-    vertex.foliage = words[LIGHT_WORD] >> 24 & 7;
+    vertex.word = LightWord(words[LIGHT_WORD]);
     return vertex;
 }
 
 public uint3 vertexIndices(GeometryRecord record, uint triangle)
 {
-    if ((record.flags & FLAG_DYNAMIC) != 0)
+    if (record.hasFlag(FLAG_DYNAMIC))
         return record.firstVertex + triangle * 3 + uint3(0, 1, 2);
 
     // The same order as QuadIndexBuffer.
@@ -150,21 +136,19 @@ public uint3 vertexIndices(GeometryRecord record, uint triangle)
     return record.firstVertex + triangle / 2 * 4 + corners;
 }
 
-// --- Milestone #3 ---
-// Surface.material without the rest of it.
-public uint loadTranslucentMaterial(GeometryRecord record, uint triangle)
+// Surface.translucentBlock without the rest of it.
+public TranslucentBlock loadTranslucentBlock(GeometryRecord record, uint triangle)
 {
-    if ((record.flags & FLAG_DYNAMIC) != 0)
-        return 0;
+    if (record.hasFlag(FLAG_DYNAMIC))
+        return TranslucentBlock::None;
 
     uint* words = bit_cast<uint*>(record.vertexBuffer);
-    uint word = words[vertexIndices(record, triangle).x * TERRAIN_VERTEX_WORDS + LIGHT_WORD];
-    return word >> TAG_MATERIAL_SHIFT & TAG_MATERIAL_MASK;
+    return LightWord(words[vertexIndices(record, triangle).x * TERRAIN_VERTEX_WORDS + LIGHT_WORD]).translucentBlock;
 }
 
 public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycentrics, float3 rayDirection)
 {
-    bool isDynamic = (record.flags & FLAG_DYNAMIC) != 0;
+    bool isDynamic = record.hasFlag(FLAG_DYNAMIC);
     uint3 offsets = vertexIndices(record, triangle) * (isDynamic ? DYNAMIC_VERTEX_WORDS : TERRAIN_VERTEX_WORDS);
     uint* words = bit_cast<uint*>(record.vertexBuffer);
     Vertex a = loadVertex(words + offsets.x);
@@ -185,40 +169,26 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.uv = a.uv * weights.x + b.uv * weights.y + c.uv * weights.z;
     surface.tint = a.tint * weights.x + b.tint * weights.y + c.tint * weights.z;
     // Rounding can take the sum past full light, which powers of the rest of it don't survive.
-    float2 light = saturate(a.light * weights.x + b.light * weights.y + c.light * weights.z);
+    float2 light = saturate(a.word.light * weights.x + b.word.light * weights.y + c.word.light * weights.z);
     surface.blockLight = light.x;
     surface.skyLight = light.y;
     surface.uvDensity = sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));
-    // --- Milestone #9 ---
-    surface.effects = isDynamic ? words[offsets.x + LIGHT_WORD] >> EFFECTS_SHIFT & LIGHT_LEVEL_MASK : 0;
-    // --- End of Milestone #9 ---
-    // --- Milestone #4 ---
+    surface.effects = isDynamic ? a.word.effects : 0;
     // The first and the last corner of either triangle lie across the quad from each other.
     surface.uvMiddle = (a.uv + c.uv) * 0.5;
     surface.uvExtent = abs(uvAc) * 0.5;
     float winding = uvAb.x * uvAc.y - uvAb.y * uvAc.x >= 0 ? 1 : -1;
     surface.tangent = normalize((ab * uvAc.y - ac * uvAb.y) * winding);
     surface.bitangent = normalize((ac * uvAb.x - ab * uvAc.x) * winding);
-    // ---
-    // --- Milestone #3 ---
-    // Translucent tags live in the translucent layer; foliage tags live in solid/cutout.
-    bool isTranslucentTerrain = !isDynamic && record.layer == LAYER_TRANSLUCENT;
-    uint tags = isTranslucentTerrain ? words[offsets.x + LIGHT_WORD] : 0;
-    surface.material = tags >> TAG_MATERIAL_SHIFT & TAG_MATERIAL_MASK;
-    surface.connections = tags >> TAG_CONNECTIONS_SHIFT;
-    surface.isCovered = (tags >> TAG_COVERED_SHIFT & 1) != 0;
     surface.sectionPosition = surface.position - record.origin;
-    surface.spriteMiddle = surface.uvMiddle;
-    // --- Milestone #7 ---
-    surface.foliage = (!isDynamic && !isTranslucentTerrain) ? a.foliage : 0;
-    surface.foliageSide = 0;
-    if (surface.foliage != 0)
-    {
-        // Opposite corners of the quad in either of its triangles.
-        float middle = (a.uv.x + c.uv.x) * 0.5;
-        surface.foliageSide = dot(sign(float3(a.uv.x, b.uv.x, c.uv.x) - middle), weights);
-    }
-    // --- Milestone #7 end ---
+    bool isTranslucentTerrain = !isDynamic && record.layer == LAYER_TRANSLUCENT;
+    surface.translucentBlock = isTranslucentTerrain ? a.word.translucentBlock : TranslucentBlock::None;
+    surface.connections = isTranslucentTerrain ? a.word.connections : 0;
+    surface.isCovered = isTranslucentTerrain && a.word.isCovered;
+    surface.foliage = isDynamic || isTranslucentTerrain ? Foliage::None : a.word.foliage;
+    surface.foliageSide = surface.foliage != Foliage::None
+        ? dot(sign(float3(a.uv.x, b.uv.x, c.uv.x) - surface.uvMiddle.x), weights)
+        : 0;
     if (!isDynamic)
         return surface;
 
@@ -228,7 +198,7 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     if (dot(vertexNormal.xyz, vertexNormal.xyz) > 1e-4)
         surface.normal = normalize(vertexNormal.xyz);
 
-    if ((record.flags & FLAG_TWO_SIDED) != 0 && dot(surface.geometricNormal, rayDirection) > 0)
+    if (record.hasFlag(FLAG_TWO_SIDED) && dot(surface.geometricNormal, rayDirection) > 0)
     {
         surface.geometricNormal = -surface.geometricNormal;
         if (vertexNormal.w == 0)
@@ -237,25 +207,22 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     return surface;
 }
 
-// --- Milestone #4 ---
-// MaterialClassifier's ID of what was hit, 0 if it has none.
-public uint loadMaterial(GeometryRecord record, uint triangle)
+// What MaterialClassifier takes the surface that was hit for.
+public Material loadMaterial(GeometryRecord record, uint triangle)
 {
     if (all(record.materialBuffer == 0))
         return record.material;
 
     uint quad = triangle / 2;
     uint* pairs = bit_cast<uint*>(record.materialBuffer);
-    return pairs[quad / 2] >> (quad % 2 * 16) & 0xFFFF;
+    return Material(pairs[quad / 2] >> (quad % 2 * 16) & 0xFFFF);
 }
-// ---
 
-// --- Milestone #7 ---
 // Where a surface point is while the wind is still, and its triangle's normal then.
 public void loadResting(GeometryRecord record, uint triangle, float2 barycentrics, inout float3 position,
                         inout float3 geometricNormal)
 {
-    if ((record.flags & FLAG_WAVING) == 0)
+    if (!record.hasFlag(FLAG_WAVING))
         return;
 
     uint3 offsets = (vertexIndices(record, triangle) - record.firstVertex) * TERRAIN_VERTEX_WORDS;
@@ -270,9 +237,8 @@ public void loadResting(GeometryRecord record, uint triangle, float2 barycentric
 float3 loadWavingPosition(uint* words, float3 origin, Wind wind)
 {
     float3 position = origin + asfloat(uint3(words[0], words[1], words[2]));
-    return position + windOffset(wind, position, words[LIGHT_WORD]);
+    return position + windOffset(wind, position, LightWord(words[LIGHT_WORD]));
 }
-// --- Milestone #7 end ---
 
 // Where the surface point at `position` was last frame, relative to last frame's camera. `cameraDelta` is how far the
 // camera has moved since, `prevWind` what moved foliage then.
@@ -282,8 +248,7 @@ public float3 loadPrevPosition(GeometryRecord record, uint triangle, float2 bary
     if (all(record.prevPositionBuffer == 0))
         return position + cameraDelta;
 
-    // --- Milestone #7 ---
-    if ((record.flags & FLAG_WAVING) != 0)
+    if (record.hasFlag(FLAG_WAVING))
     {
         uint3 restOffsets = (vertexIndices(record, triangle) - record.firstVertex) * TERRAIN_VERTEX_WORDS;
         uint* words = bit_cast<uint*>(record.prevPositionBuffer);
@@ -293,7 +258,6 @@ public float3 loadPrevPosition(GeometryRecord record, uint triangle, float2 bary
         float3 waving2 = loadWavingPosition(words + restOffsets.z, prevOrigin, prevWind);
         return waving0 + (waving1 - waving0) * barycentrics.x + (waving2 - waving0) * barycentrics.y;
     }
-    // --- Milestone #7 end ---
 
     uint3 offsets = vertexIndices(record, triangle) * 3;
     float* positions = bit_cast<float*>(record.prevPositionBuffer);
