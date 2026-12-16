@@ -11,6 +11,7 @@ import gi_bounce;
 import lighting;
 import material_response;
 import noise;
+import radiance_cache;
 import sky;
 import surface;
 import terrain;
@@ -31,6 +32,34 @@ bool isGlossy(uint2 pixel)
         && !isPlant(decodeFoliage(motionVectorImage[pixel].w));
 }
 
+// What the surface that a ray hit sends back along it.
+float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread, float emission,
+                 inout Random random)
+{
+    Reflector reflector = Reflector(hit, direction, spread, emission);
+    Surface surface = reflector.surface;
+    float3 indirect = reflector.vanillaIndirectLight();
+    if (reflector.isCacheable())
+    {
+        // Anywhere within half a cell, or mirrors would show the edges between them.
+        CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
+        float3 offset = (float3(random.next2(), random.next()) - 0.5) * cell.size;
+        offset -= dot(offset, surface.geometricNormal) * surface.geometricNormal;
+        CachedLight cached =
+            CacheCell(surface.position + offset, surface.geometricNormal, surface.foliage).load();
+        if (!cached.isWarm())
+            cached = cell.load();
+
+        // Only blurry reflections hide that the cache knows no edges of shadows.
+        if (cached.isWarm() && hit.distance * spread > cell.size)
+            return reflector.cachedRadiance(cached.total());
+        if (cached.isWarm())
+            indirect = cached.indirect;
+    }
+
+    return reflector.radiance(reflector.directLight(query, random) + indirect);
+}
+
 Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
 {
     float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex);
@@ -38,7 +67,8 @@ Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
     float3 localView = mul(surface.view, basis);
     localView.z = max(localView.z, 1e-3);
     float3 facet = mul(basis, sampleMicrofacet(normalize(localView), surface.roughness, noise));
-    float3 direction = aboveSurface(normalize(reflect(-surface.view, facet)), surface);
+    float3 direction = aboveSurface(normalize(reflect(-surface.view, facet)), surface.normal, surface.geometricNormal,
+        surface.foliage);
 
     float spread = frame.pixelSpread + surface.roughness * surface.roughness * 0.5;
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);

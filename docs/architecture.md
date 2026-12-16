@@ -23,8 +23,13 @@ flowchart TD
     G --> T["restir_di_temporal.slang (a light from random ones or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
     T --> U["restir_di_spatial.slang (a light from 4 neighbours, 1 ray)"]
-    U --> V["gi_diffuse.slang (1 ray and a shadow ray)"]
-    U --> VS["gi_specular.slang (1 reflected ray and a shadow ray, glossy surfaces only)"]
+    U --> V["gi_diffuse.slang (1 ray, and a shadow ray where the radiance cache knows nothing)"]
+    U --> VS["gi_specular.slang (1 reflected ray and mostly a shadow ray, glossy surfaces only)"]
+    U --> RU["radiance_cache_update.slang (a path from every 25th pixel)"]
+    RS["radiance_cache_resolve.slang (last frame's light, by place)"] --> V
+    RS --> VS
+    RS --> RU
+    RU -. "next frame" .-> RS
     G --> M["volumetric.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
     G --> CC["camera_clouds.slang (a march for every 4th pixel)"]
     CH["Previous frame's clouds"] -.-> CC
@@ -90,11 +95,12 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 ### History
 
 - UV `(0, 0)` is the corner of pixel `(0, 0)`, which is at the bottom left. `prevUV = uv + motion.xy`.
-- Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`.
+- Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`. The radiance cache starts over with them.
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
 - A resize only invalidates the images: `hasHistory` is `0` for one frame, while motion vectors stay valid because they don't depend on the resolution.
 - Reservoirs are only reused if the previous frame wrote any (`hasReservoirHistory`), and only where the previous surface is the same one by depth (5 %) and normal (0.9).
 - Clouds have a history of their own, see [Clouds](#clouds). It also ends when the altitude of the clouds changes, when someone sets the clock, and with a teleport over 32 blocks. Rain and changes of the sky's color shorten it (`Frame.cloudLightChange`).
+- The [radiance cache](#radiance-cache) remembers light by place, so that neither the camera nor a teleport or a resize matters to it. It starts over when someone sets the clock (`FrameView.timeJumped`), or after a frame without it.
 - The sky moves as if infinitely far away. What was behind the previous camera points outside of the image.
 
 ### Emissive Lights
@@ -110,14 +116,27 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 
 ### Indirect Light
 
-`gi_diffuse.slang` traces a diffuse ray (cosine distribution) and `gi_specular.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR's result, and runs if `composite.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
+`gi_diffuse.slang` traces a diffuse ray (cosine distribution) and `gi_specular.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR's result, and runs if `composite.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. All light that reached the hit on longer ways comes from the [radiance cache](#radiance-cache), or from vanilla's sky light level without it. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
 
-- They are two passes because of their registers. A shader that can also reflect the sky and its clouds needs 120 vector registers on an RX 9060 XT, which leaves room for 12 waves per SIMD, while `gi_diffuse.slang` gets by with 96 and has the full 16. That alone makes it 15 % faster. For the same reason `lightFrom` works out a surface's own light before it traces the shadow ray: until then, color, emission, and added glow take 7 registers instead of 3.
+- They are two passes because of their registers. A shader that can also reflect the sky and its clouds needs 120 vector registers on an RX 9060 XT, which leaves room for 12 waves per SIMD, while `gi_diffuse.slang` gets by with 96 and has the full 16. That alone makes it 15 % faster. For the same reason `Reflector` works out a surface's own light before it traces the shadow ray: until then, color, emission, and added glow take 7 registers instead of 3.
 - Hits get their whole Integrated PBR+ material, although only its color and glow count. The driver drops all that is only about smoothness and reflectance: removing it from the source gives the same machine code statistics.
 - Diffuse rays ignore the glow of emissive blocks, because ReSTIR already has their light. Reflected rays see it on smooth surfaces, while ReSTIR provides the highlights on rough ones (`directSpecularShare` fades between roughness 0.2 and 0.4).
 - Both images hold linear RGB light without the surface's color or reflectance, keeping albedo demodulated for later denoising. `composite.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
 - Rays that leave the world count as sky only on surfaces that have some sky light. Underground they have only found a chunk that isn't loaded.
 - These rays see no translucent surfaces and no fog. Their shadow rays do, so that light through stained glass is tinted here too.
+
+### Radiance Cache
+
+The light that falls on the surfaces around the camera, remembered by place (`RadianceCache`, `radiance_cache.slang`). A ray that ends on a surface finds it lit already, by everything that has reached it on any number of bounces, and needs no shadow ray of its own. Cells hold light before it meets the surface's color, the direct part apart from the indirect one.
+
+- **Cells** are cubes of half a block, 1 block from a distance of 32 on and 2 from 96, for each of the six sides a surface may face, and foliage apart from the rest. They lie on a grid of the world, so they stay where they are when the camera moves. Positions are moved 0.01 blocks into the surface first: both sides of a wall one block thick are in different cells and face different ways, and no light gets through.
+- **Table**: 2¹⁶ buckets of 8 cells. The 41 bits of a key are split into the bucket (hashed, but reversibly) and the tag, so a match is certain and needs one look at 8 neighbouring tags. A cell that finds its bucket full stays without a place and counts as unknown. `cacheEntries` (10 MB) only changes in the resolve pass, so everything else reads it without barriers. `cacheSamples` (16 MB) collects what `radiance_cache_update.slang` finds in fixed point with 32-bit atomics, at most 32 samples per cell and frame.
+- **Update** (`radiance_cache_update.slang`): one path for every 5×5 pixels, along a diffuse ray from the visible surface to a hit with a shadow ray, and one more ray from there. The hit's cell gets both parts of its light. The visible surface's cell gets what the path brought back, along with the sun shadow and ReSTIR's light that earlier passes have found, up to about 16 times a frame. The last ray relies on the cell it meets, which is how light gets another bounce further each frame. A cell never gets its own light back as if it were new, and colors count as 0.9 at most, so the sum always ends.
+- **Resolve** (`radiance_cache_resolve.slang`): averages the samples into the entries at the start of the next frame, next to the G-buffer pass. A cell's history counts as at most 48 samples or 12 frames. Cells without a sample for 100 frames make room for others.
+- **Light that goes out**: surfaces that light each other would keep a lamp's light for seconds. Each cell therefore also has the brightness of its direct light over the last 3 frames. Once that falls below a third of the average, the cell starts over and counts as unknown for 16 frames, by when its neighbours have done the same.
+- **Reading it**: `gi_diffuse.slang` takes the whole light of cells with at least 16 samples and traces the shadow ray for all others, which fall back on vanilla's sky light level. `gi_specular.slang` would show the cells in what it reflects. So it only takes the whole light where the reflection is blurrier than a cell, and otherwise traces direct light and takes just the indirect part, from a randomly shifted place to blend neighbouring cells.
+- Entities and block entities only read it, as they would leave their light behind when they move.
+- The update is a pass of its own because of its registers: together with `gi_diffuse.slang` they would need 144 instead of 96, which costs that pass 6 of its 16 waves per SIMD.
 
 ### Translucency
 
@@ -303,12 +322,13 @@ src/
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
 - `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `Smoothed` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
-- `FrameUniforms` — the `Frame` uniform buffer (608 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
+- `FrameUniforms` — the `Frame` uniform buffer (624 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
-- `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`.
-- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all eight with the images they read, also from last frame, and write, in the order of their bindings.
+- `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
+- `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
+- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all nine with the images they read, also from last frame, and write, in the order of their bindings.
 - `CompositePass` — lights the scene, and also needs the previous frame's light and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
@@ -329,6 +349,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `translucency.slang` — see [Translucency](#translucency).
 - `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `gi_diffuse.slang`, `gi_specular.slang` — see [Indirect Light](#indirect-light).
+- `radiance_cache_update.slang`, `radiance_cache_resolve.slang` — see [Radiance Cache](#radiance-cache).
 - `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `camera_clouds.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
@@ -344,7 +365,7 @@ Shared modules:
 | the frame | `frame` (uniforms, camera rays, encodings of the G-buffer), `surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects` |
 | rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
 | materials | `material`, `ipbr` and its parts, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `foliage`, `waving`, `water_glass`, `wet_puddles`, `portals`, `entity_effects` |
-| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends) |
+| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends), `radiance_cache` |
 | sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind), `fog`, `dimension_volumes`, `weather`, `air_layer` |
 | the finished picture | `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh`, `post_scene`, `post_settings` |
 | tools | `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
@@ -372,7 +393,7 @@ Sunflower is intentionally growing in small, visually verified milestones:
 1. **Foundation + raw RT sun shadows + BLAS compaction & F3 telemetry** *(done)*
 2. **Dynamic geometry** — entities, block entities, particles, and player shadows, with previous positions *(done)*.
 3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
-4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and one bounce of diffuse and reflected light *(done)*.
+4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
-6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, world-space voxel radiance cache, temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split and clouds are temporal *(done)*.
+6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split, clouds are temporal, and rays end in a world-space radiance cache *(done)*.
 7. **Denoising, upscaling & frame generation** *(deferred)* — NVIDIA NRD (soft shadows + diffuse/specular denoising) and TAA / upscaling / framegen.

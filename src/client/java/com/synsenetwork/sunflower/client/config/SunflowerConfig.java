@@ -48,6 +48,10 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
     public boolean diffuseGi = true;
 
+    @SerialEntry(comment = "Remember the light on each place in the world, so that indirect light bounces any number of "
+            + "times and takes fewer rays. Needs diffuseGi.")
+    public boolean radianceCache = true;
+
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
 
@@ -196,6 +200,6 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
             + "NORMALS, VIEW_Z, MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW, RESTIR_DI, "
-            + "DIFFUSE_GI, SPECULAR_GI, VOLUMETRICS).")
+            + "DIFFUSE_GI, SPECULAR_GI, VOLUMETRICS, RADIANCE_CACHE).")
     public DebugView debugView = DebugView.NONE;
 }

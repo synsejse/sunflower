@@ -21,6 +21,7 @@ final class RenderPasses implements AutoCloseable {
 
     final AddressComputePipeline wavingUpdate;
     final ComputePipeline skyPalette;
+    final ComputePipeline radianceCacheResolve;
     final Map<Shader, ScreenPass> screen = new EnumMap<>(Shader.class);
     final CompositePass composite;
     final PostProcessPass post;
@@ -37,6 +38,10 @@ final class RenderPasses implements AutoCloseable {
             this.skyPalette = new ComputePipeline(ctx, "sky_palette", scene.descriptors,
                     Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
             this.closers.add(this.skyPalette::close);
+            this.radianceCacheResolve = new ComputePipeline(ctx, RadianceCache.RESOLVE_SHADER, scene.descriptors,
+                    Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
+                    Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
+            this.closers.add(this.radianceCacheResolve::close);
             for (Shader shader : Shader.values()) {
                 ScreenPass pass = new ScreenPass(ctx, scene, shader);
                 this.closers.add(pass::close);

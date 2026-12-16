@@ -22,6 +22,7 @@ public record RendererStats(
         LightGrid.Stats lights,
         long targetBytes,
         long reservoirBytes,
+        long radianceCacheBytes,
         long uniformBytes,
         FrameWarp.Stats warp) {
 
@@ -43,6 +44,7 @@ public record RendererStats(
                 + this.lights.bufferBytes()
                 + this.targetBytes
                 + this.reservoirBytes
+                + this.radianceCacheBytes
                 + this.uniformBytes;
     }
 
@@ -98,8 +100,9 @@ public record RendererStats(
                 this.reservoirBytes / BYTES_PER_MB);
 
         String imagesLine = String.format(Locale.ROOT,
-                "RT: %.1f MB",
-                (this.targetBytes + this.uniformBytes) / BYTES_PER_MB);
+                "RT: %.1f | Cache: %.1f MB",
+                (this.targetBytes + this.uniformBytes) / BYTES_PER_MB,
+                this.radianceCacheBytes / BYTES_PER_MB);
 
         var lines = new ArrayList<>(List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine,
                 lightsLine, imagesLine));

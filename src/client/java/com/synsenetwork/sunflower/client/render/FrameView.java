@@ -9,10 +9,13 @@ import com.synsenetwork.sunflower.client.scene.Wind;
  * @param emissiveLights whether emissive blocks light surfaces directly
  * @param diffuseLight   whether {@code composite.slang} reads {@code Target.DIFFUSE}
  * @param specularLight  whether it reads {@code Target.SPECULAR}
+ * @param radianceCache  whether indirect light comes from and goes to the {@link RadianceCache}
  * @param volumetrics    whether anything in the air gives or scatters light
  * @param clouds         whether {@code composite.slang} reads {@code Target.CLOUDS}
+ * @param timeJumped     whether light from previous frames belongs to another time of day
  * @param wind           what moves the foliage
  */
 record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
-                 boolean volumetrics, boolean clouds, Wind wind) {
+                 boolean radianceCache, boolean volumetrics, boolean clouds, boolean timeJumped,
+                 Wind wind) {
 }

@@ -34,6 +34,8 @@
 	"sunflower.config.sun_shadows.desc": "Trace hardware ray-traced shadow rays toward the sun, the moon, or the End's light.",
 	"sunflower.config.diffuse_gi": "Indirect Light",
 	"sunflower.config.diffuse_gi.desc": "Trace the light that other surfaces and the sky cast on each surface. Without it, vanilla's sky light stands in.",
+	"sunflower.config.radiance_cache": "Radiance Cache",
+	"sunflower.config.radiance_cache.desc": "Remember the light on each place in the world, so that it bounces on any number of times, around corners and deep into caves. Also saves most shadow rays of indirect light. Without it, vanilla's sky light stands in after one bounce. Needs indirect light.",
 	"sunflower.config.specular_reflections": "Reflections",
 	"sunflower.config.specular_reflections.desc": "Trace what surfaces reflect. How clear reflections are depends on the roughness.",
 	"sunflower.config.emissive_lights": "Emissive Lights",
@@ -167,5 +169,7 @@
 	"sunflower.config.debug_view.specular_gi.desc": "What surfaces reflect, before it is weakened by how little of it most surfaces send back.",
 	"sunflower.config.debug_view.volumetrics": "Volumetrics",
 	"sunflower.config.debug_view.volumetrics.desc": "What the air scatters and gives off: lightshafts, the glow around lights, the Nether's storm, and the End's beams.",
+	"sunflower.config.debug_view.radiance_cache": "Radiance Cache",
+	"sunflower.config.debug_view.radiance_cache.desc": "The light that the radiance cache has for each place, without surface colors. Magenta where it has none yet, and on everything that moves.",
 	"sunflower.config.chunks": "%s chunks"
 }

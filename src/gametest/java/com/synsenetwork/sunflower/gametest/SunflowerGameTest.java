@@ -130,6 +130,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 var group = new LightScenes(context, world);
                 group.coloredLights();
                 group.lightMotion();
+                group.bouncingLight();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

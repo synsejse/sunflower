@@ -27,9 +27,9 @@ import java.util.Objects;
 final class FrameUniforms implements AutoCloseable {
     /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
-        HISTORY, RESERVOIR_HISTORY, CLOUD_HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
-        ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
-        CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
+        HISTORY, RESERVOIR_HISTORY, CLOUD_HISTORY, SUN_SHADOWS, DIFFUSE_GI, RADIANCE_CACHE, SPECULAR_REFLECTIONS,
+        EMISSIVE_LIGHTS, ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE,
+        COLORED_LIGHT_FOG, CLOUDS, CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES, SPECIAL_PORTALS,
         PORTAL_EDGE_EFFECT;
 
@@ -39,7 +39,7 @@ final class FrameUniforms implements AutoCloseable {
     }
 
     /** Of {@code Frame}. */
-    private static final int SIZE_BYTES = 608;
+    private static final int SIZE_BYTES = 624;
 
     private static final Vector3fc NO_RADIANCE = new Vector3f();
 
@@ -95,6 +95,7 @@ final class FrameUniforms implements AutoCloseable {
         // Vanilla's block light has to do until the grid of a new world is ready.
         BlockPos gridOrigin = this.lights.origin();
         boolean emissiveLights = config.emissiveLights && gridOrigin != null;
+        boolean radianceCache = config.radianceCache && config.diffuseGi;
         boolean volumetricLight = config.volumetricLight && config.volumetricIntensity > 0;
         boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
         boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
@@ -110,6 +111,7 @@ final class FrameUniforms implements AutoCloseable {
                 | Feature.CLOUD_HISTORY.bitIf(cloudHistory)
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
                 | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
+                | Feature.RADIANCE_CACHE.bitIf(radianceCache)
                 | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
                 | Feature.EMISSIVE_LIGHTS.bitIf(emissiveLights)
                 | Feature.ENTITY_LIGHTS.bitIf(config.entityDynamicLights)
@@ -156,8 +158,10 @@ final class FrameUniforms implements AutoCloseable {
         var held = emissiveLights ? this.lights.heldLight() : null;
         out.put(held != null ? held.position().subtract(camera.pos) : Vec3.ZERO).put(held != null ? held.range() : 0F);
         out.put(held != null ? held.radiance() : NO_RADIANCE).put((float) config.cloudAltitude);
+        BlockPos cameraBlock = BlockPos.containing(camera.pos);
+        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.blockKey(cameraBlock));
 
-        this.atmosphere.write(out, state, view);
+        boolean timeJumped = this.atmosphere.write(out, state, view);
         Wind wind = this.atmosphere.wind(state, config);
         (this.previousWind != null ? this.previousWind : wind).write(out);
         this.previousWind = wind;
@@ -166,7 +170,8 @@ final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, emissiveLights || config.diffuseGi,
-                emissiveLights || config.specularReflections, volumetricLight || coloredLightFog, clouds, wind);
+                emissiveLights || config.specularReflections, radianceCache, volumetricLight || coloredLightFog,
+                clouds, timeJumped, wind);
     }
 
     long sizeBytes() {

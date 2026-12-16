@@ -15,6 +15,7 @@ import material_response;
 import math;
 import night_sky;
 import noise;
+import radiance_cache;
 import sky;
 import surface;
 import weather;
@@ -52,7 +53,7 @@ static const float LIGHT_FOG_STRENGTH = 0.65;
 // What water takes out of everything that is seen through it.
 static const float3 UNDERWATER_TINT = float3(0.80, 0.87, 0.97);
 static const float3 DEBUG_SKY = 0.05;
-static const float3 DEBUG_OUT_OF_BOUNDS = float3(1, 0, 1);
+static const float3 DEBUG_UNKNOWN = float3(1, 0, 1);
 
 struct Pixel
 {
@@ -297,9 +298,20 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
 
     float2 prevUv = pixelUv(pixel) + motionVectorImage[pixel].xy;
     if (any(prevUv < 0) || any(prevUv > 1))
-        return DEBUG_OUT_OF_BOUNDS;
+        return DEBUG_UNKNOWN;
 
     return abs(toDisplay(prevColor.SampleLevel(prevUv, 0).rgb) - finalColor) * 4;
+}
+
+// The light that the radiance cache knows of at a pixel. Magenta where rays would still have to find it.
+float3 cachedLightAt(uint2 pixel)
+{
+    if (!frame.has(Feature::RadianceCache))
+        return 0;
+
+    VisibleSurface surface = loadVisibleSurface(pixel);
+    CachedLight cached = CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
+    return cached.isWarm() ? toDisplay(cached.total()) : DEBUG_UNKNOWN;
 }
 
 float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
@@ -336,6 +348,8 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
         return frame.dimension == Dimension::Nether
             ? volumetrics.storm.light + lightFog
             : toDisplay(volumetrics.shafts + gammaToLinear(lightFog));
+    case DebugView::RadianceCache:
+        return sky ? DEBUG_SKY : cachedLightAt(texel);
     default:
         return finalColor;
     }

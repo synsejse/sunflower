@@ -60,7 +60,8 @@ final class LightScenes extends SceneGroup {
         this.reloadShaders();
         this.screenshot("lights_reloaded");
 
-        for (DebugView view : new DebugView[]{DebugView.RESTIR_DI, DebugView.DIFFUSE_GI, DebugView.SPECULAR_GI}) {
+        for (DebugView view : new DebugView[]{DebugView.RESTIR_DI, DebugView.DIFFUSE_GI, DebugView.SPECULAR_GI,
+                DebugView.RADIANCE_CACHE}) {
             this.configure(config -> config.debugView = view);
             this.screenshot("lights_debug_" + view.name().toLowerCase(Locale.ROOT));
         }
@@ -85,6 +86,48 @@ final class LightScenes extends SceneGroup {
         this.goTo(NOON, "200.5 -59 -6.5 0 12", 30);
         this.screenshot("lights_f3");
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
+    }
+
+    /**
+     * A passage that daylight only gets into around two corners, and next to it a sealed room that none may get into,
+     * not even through the radiance cache. All walls are one block thick. In the end a lamp in there must leave no light
+     * behind. Each view with the radiance cache, with a single bounce, and what the cache
+     * knows.
+     */
+    void bouncingLight() {
+        this.run("fill 270 -61 0 282 -55 12 white_concrete");
+        this.run("fill 271 -60 1 273 -56 11 air");
+        this.run("fill 274 -60 9 277 -56 11 air");
+        this.run("fill 275 -60 1 277 -56 8 air");
+        this.run("fill 271 -60 0 273 -56 0 air");
+        this.run("fill 279 -60 1 281 -56 11 air");
+        this.run("fill 274 -60 5 274 -56 7 red_concrete");
+        this.run("setblock 276 -60 3 polished_andesite");
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+
+        this.bouncingLightShots("around_corner", "276.5 -58.5 10.5 180 10");
+        this.bouncingLightShots("sealed_room", "280.5 -58.5 10.5 180 10");
+        this.bouncingLightShots("entrance", "272.5 -58 -6.5 0 5");
+        this.run("setblock 280 -59 4 glowstone");
+        this.context.waitTicks(20);
+        this.run("setblock 280 -59 4 air");
+        this.bouncingLightShots("lamp_taken_away", "280.5 -58.5 10.5 180 10");
+        this.toggleHud();
+        this.run("gamemode creative @a");
+    }
+
+    private void bouncingLightShots(String name, String pose) {
+        this.goTo(NOON, pose, 40);
+        this.screenshot("bounces_" + name);
+        this.configure(config -> config.debugView = DebugView.RADIANCE_CACHE);
+        this.screenshot("bounces_" + name + "_cache");
+        this.configure(config -> {
+            config.debugView = DebugView.NONE;
+            config.radianceCache = false;
+        });
+        this.screenshot("bounces_" + name + "_single");
+        this.configure(config -> config.radianceCache = true);
     }
 
     /** The same hall with everything moving, then broken lights, a light in the hand, and the open night. */

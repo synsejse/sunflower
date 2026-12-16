@@ -14,8 +14,8 @@ import org.lwjgl.vulkan.VK12;
 
 /**
  * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code tracing.slang}, {@code lights.slang},
- * {@code noise_texture.slang}, {@code water_glass.slang}, {@code surface.slang}, {@code scene_effects.slang} and
- * {@code atmosphere.slang}. It outlives the pipelines, which reloading the shaders replaces.
+ * {@code noise_texture.slang}, {@code water_glass.slang}, {@code surface.slang}, {@code scene_effects.slang},
+ * {@code atmosphere.slang} and {@code radiance_cache.slang}. It outlives the pipelines, which reloading the shaders replaces.
  */
 final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
@@ -28,12 +28,13 @@ final class SceneBindings implements AutoCloseable {
     private final NoiseTexture noise;
     private final NoiseTexture waves;
     private final SceneEffects effects;
+    private final RadianceCache radianceCache;
     /** Written anew each frame by {@code sky_palette.slang}. Frames run one after the other, so one has to do. */
     final VkBufferAlloc skyPalette;
     final DescriptorSets descriptors;
 
     SceneBindings(VkContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures, LightGrid lights,
-                  NoiseTexture noise, NoiseTexture waves, SceneEffects effects) {
+                  NoiseTexture noise, NoiseTexture waves, SceneEffects effects, RadianceCache radianceCache) {
         this.uniforms = uniforms;
         this.tlas = tlas;
         this.textures = textures;
@@ -41,6 +42,7 @@ final class SceneBindings implements AutoCloseable {
         this.noise = noise;
         this.waves = waves;
         this.effects = effects;
+        this.radianceCache = radianceCache;
         this.skyPalette = VkBufferAlloc.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
@@ -53,7 +55,9 @@ final class SceneBindings implements AutoCloseable {
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER));
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
+                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
     }
 
     /** Needed every frame because all of it but the uniforms may have been recreated. */
@@ -68,6 +72,8 @@ final class SceneBindings implements AutoCloseable {
         this.descriptors.image(frame, 7, targets.image(Target.REFRACTION).view, 0);
         this.descriptors.buffer(frame, 8, this.effects.buffer(frame));
         this.descriptors.buffer(frame, 9, this.skyPalette);
+        this.descriptors.buffer(frame, 10, this.radianceCache.entries());
+        this.descriptors.buffer(frame, 11, this.radianceCache.samples());
     }
 
     @Override

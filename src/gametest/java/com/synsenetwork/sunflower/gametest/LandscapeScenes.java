@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
@@ -37,17 +38,28 @@ final class LandscapeScenes extends SceneGroup {
         this.toggleHud();
         this.goTo(MORNING, "14.823 87 58.499 -72.3 23", 60);
         this.screenshot("forest_morning");
+        this.forestWithoutCache("forest_morning");
+        this.configure(config -> config.debugView = DebugView.RADIANCE_CACHE);
+        this.screenshot("forest_morning_cache");
+        this.configure(config -> config.debugView = DebugView.NONE);
         this.goTo(NOON, "14.823 87 58.499 -72.3 23", 20);
         this.screenshot("forest_noon");
         this.goTo(SUNSET, "14.823 110 58.499 90 5", 40);
         this.screenshot("sunset");
         this.goTo(NIGHT, "14.823 87 58.499 -72.3 23", 20);
         this.screenshot("forest_night");
+        this.forestWithoutCache("forest_night");
 
         // Another size, which needs new images.
         this.goTo(MORNING, "14.823 87 58.499 -72.3 23", 20);
         this.context.takeScreenshot(TestScreenshotOptions.of("forest_resized").withDestinationDir(SCREENSHOTS)
                 .withSize(1600, 900));
         this.toggleHud();
+    }
+
+    private void forestWithoutCache(String name) {
+        this.configure(config -> config.radianceCache = false);
+        this.screenshot(name + "_single_bounce");
+        this.configure(config -> config.radianceCache = true);
     }
 }

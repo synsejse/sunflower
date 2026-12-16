@@ -71,6 +71,7 @@ public final class SunflowerConfigScreen {
                 this.group("lighting",
                         this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
+                        this.toggle("radiance_cache", c -> c.radianceCache, (c, value) -> c.radianceCache = value),
                         this.toggle("specular_reflections", c -> c.specularReflections,
                                 (c, value) -> c.specularReflections = value),
                         this.toggle("emissive_lights", c -> c.emissiveLights, (c, value) -> c.emissiveLights = value),

@@ -86,6 +86,8 @@ final class Atmosphere {
     private static final int CLOUD_START_TICKS = 120_000;
     /** How much the light on clouds changes by radian of the sun's way. Near the horizon it is about that. */
     private static final float LIGHT_CHANGE_PER_RADIAN = 4;
+    /** How far the sun moves in a frame only if someone has set the clock or slept, in radians. */
+    private static final float SUN_JUMP = 0.05F;
     /** A camera that moves further than this in a frame has been teleported. */
     static final double TELEPORT_BLOCKS = 32;
 
@@ -117,8 +119,12 @@ final class Atmosphere {
         this.lastCamera = null;
     }
 
-    /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
-    void write(Std140Writer out, LevelRenderState state, CameraView view) {
+    /**
+     * Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}.
+     *
+     * @return whether the time of day has jumped, so that light from before says nothing about this frame
+     */
+    boolean write(Std140Writer out, LevelRenderState state, CameraView view) {
         var minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
@@ -203,8 +209,9 @@ final class Atmosphere {
                 .put(rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - rainFactor) * rainy : 0F);
 
         // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
+        float sunMovement = sun.distance(this.lastSun);
         float lightChange = Math.max(Math.abs(rainFactor - this.lastRainFactor), Math.max(
-                sun.distance(this.lastSun) * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
+                sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
         long cloudTicks = level.getOverworldClockTime() + CLOUD_START_TICKS;
         out.put(Math.floorMod(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND)
                 .put((float) Math.IEEEremainder(view.camera().x, CLOUD_PERIOD),
@@ -215,6 +222,7 @@ final class Atmosphere {
         this.lastRainFactor = rainFactor;
         this.lastSun = sun;
         this.lastSkyColor = skyColor;
+        return sunMovement > SUN_JUMP;
     }
 
     /** How strong a rainbow would be without clouds. There is none at noon, when it would lie below the horizon. */

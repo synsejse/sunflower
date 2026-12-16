@@ -63,8 +63,9 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
-    private final SceneBindings sceneBindings = new SceneBindings(
-            this.ctx, this.uniforms, this.tlas, this.textures, this.lights, this.noise, this.waves, this.effects);
+    private final RadianceCache radianceCache = new RadianceCache(this.ctx);
+    private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
+            this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final Matrix4f projection = new Matrix4f();
 
@@ -160,6 +161,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.lights.stats(),
                 this.targets.imageBytes() + this.passes.post.imageBytes() + this.passes.warp.imageBytes(),
                 this.targets.reservoirBytes(),
+                this.radianceCache.sizeBytes(),
                 this.uniforms.sizeBytes(),
                 this.frameWarp.stats());
         this.lastStatsUpdateNs = now;
@@ -219,6 +221,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     public void resetHistory() {
         this.dynamic.clear();
         this.uniforms.resetHistory();
+        this.radianceCache.reset();
         this.frameWarp.resetHistory();
         this.previousPicture = null;
     }
@@ -376,6 +379,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     /** Finds the surfaces on screen and all light on them and in the air before them, which is still noisy then. */
     private void recordLight(VkCommandBuffer cb, FrameView view) {
         var screen = this.passes.screen;
+        if (view.timeJumped()) {
+            this.radianceCache.reset();
+        }
+        // The G-buffer doesn't need the cache, so the GPU may overlap them.
+        this.radianceCache.update(cb, this.frame, this.passes.radianceCacheResolve, view.radianceCache());
         screen.get(Shader.GBUFFER).record(cb, this.frame, this.targets);
         this.ctx.barriers.computeToCompute(cb);
 
@@ -392,6 +400,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         // These don't depend on each other either.
         if (view.diffuseLight()) {
             screen.get(Shader.GI_DIFFUSE).record(cb, this.frame, this.targets);
+        }
+        if (view.radianceCache()) {
+            screen.get(Shader.RADIANCE_CACHE_UPDATE).record(cb, this.frame, this.targets);
         }
         if (view.specularLight()) {
             screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);
@@ -432,6 +443,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.sceneBindings.close();
         this.lights.close();
         this.effects.close();
+        this.radianceCache.close();
         this.targets.close();
         this.weather.close();
         this.frameWarp.close();

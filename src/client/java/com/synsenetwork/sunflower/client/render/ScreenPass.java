@@ -42,6 +42,10 @@ final class ScreenPass implements AutoCloseable {
         /** The same for the reflections on glossy surfaces. */
         GI_SPECULAR("gi_specular", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
                 List.of(Target.SPECULAR), false),
+        /** Follows light from one of 25 pixels to the next, for the {@link RadianceCache}. */
+        RADIANCE_CACHE_UPDATE("radiance_cache_update",
+                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(), List.of(),
+                false, 5),
         /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
         VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
                 List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), false),
@@ -58,7 +62,7 @@ final class ScreenPass implements AutoCloseable {
         private final List<Target> outputs;
         /** Whether last frame's and this frame's reservoirs follow the outputs. */
         private final boolean usesReservoirs;
-        /** How many texels of its outputs a thread writes in each direction. */
+        /** How many texels, of its outputs if there are any, each thread stands for in each direction. */
         private final int blockSize;
 
         Shader(String file, List<Target> inputs, List<Target> outputs, boolean usesReservoirs) {

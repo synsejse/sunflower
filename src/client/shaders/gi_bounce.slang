@@ -1,5 +1,4 @@
-// What the rays for indirect light have in common, whichever way they leave a surface: the light that arrives from
-// wherever they end.
+// What the rays for indirect light have in common, whichever way they leave a surface: what they find where they end.
 module gi_bounce;
 import anisotropic;
 import clouds;
@@ -8,11 +7,13 @@ import foliage;
 import frame;
 import hit_material;
 import light_candidates;
+import light_word;
 import lighting;
 import lights;
 import noise;
+import radiance_cache;
 import reservoir;
-import surface;
+import sky;
 import terrain;
 import tracing;
 import translucent_rays;
@@ -21,6 +22,12 @@ static const uint HIT_LIGHT_CANDIDATES = 4;
 static const uint HIT_ENTITY_CANDIDATES = 2;
 // Brighter samples than this are too rare for the denoiser to average out.
 static const float MAX_RADIANCE = 12;
+// Less than it may be, so that light from the radiance cache fades with every bounce.
+public static const float MAX_CACHED_ALBEDO = 0.9;
+
+// Width of what a diffuse ray stands for at distance 1. Less than it really is, as blurry textures close the gaps
+// between leaves.
+public static const float DIFFUSE_SPREAD = 0.1;
 
 public struct Bounce
 {
@@ -78,38 +85,91 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, Surface 
         * lightGridCoverage(surface.position);
 }
 
-// Light that arrives from a direction by way of the surface there. `emission` is how much of its own glow to count if
-// it is an emissive block, whose light the ReSTIR passes have already found.
-public float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread,
-                        float emission, inout Random random)
+// A surface that a ray hit, with what it makes of the light on it.
+public struct Reflector
 {
-    ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(spread));
-    Surface surface = shaded.surface;
-    float3 albedo = srgbToLinear(shaded.material.color);
-    if (hit.hasFlag(FLAG_UNLIT))
-        return albedo;
+    public SceneHit hit;
+    public Surface surface;
+    float3 albedo;
+    float3 ownLight;
 
-    // Vanilla's block light stands in for the ReSTIR passes without them. Ores and mobs have neither.
-    bool isEmitter = frame.has(Feature::EmissiveLights) ? shaded.glow > 0 : surface.blockLight > 0;
-    // Before the shadow ray, whose registers would otherwise also have to hold what this is made from. That many leave
-    // room for fewer threads at a time.
-    float3 ownLight = shaded.emission() * (isEmitter ? emission : 1);
+    // `emission` is how much of its own glow to count if it is an emissive block, whose light the ReSTIR passes have
+    // already found.
+    public __init(SceneHit hit, float3 direction, float spread, float emission)
+    {
+        ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(spread));
+        this.hit = hit;
+        surface = shaded.surface;
+        albedo = srgbToLinear(shaded.material.color);
 
-    // Vanilla's light levels stand in for all further bounces.
-    float3 light = directLightAt(query, hit, surface, random)
-        + illumination(surface.normal, surface.skyLight, 0)
-        + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
-    return albedo * light + ownLight;
+        // Vanilla's block light stands in for the ReSTIR passes without them. Ores and mobs have neither.
+        bool isEmitter = frame.has(Feature::EmissiveLights) ? shaded.glow > 0 : surface.blockLight > 0;
+        // Before any shadow ray, whose registers would otherwise also have to hold what this is made from. That many
+        // leave room for fewer threads at a time.
+        ownLight = shaded.emission() * (isEmitter ? emission : 1);
+    }
+
+    // What leaves it, always the same if vanilla doesn't light it either.
+    public float3 radiance(float3 light)
+    {
+        return hit.hasFlag(FLAG_UNLIT) ? albedo : albedo * light + ownLight;
+    }
+
+    // The same for light from the radiance cache.
+    public float3 cachedRadiance(float3 light)
+    {
+        return min(albedo, MAX_CACHED_ALBEDO) * light + ownLight;
+    }
+
+    // Whether the radiance cache has a place for it. What moves would leave its light behind.
+    public bool isCacheable()
+    {
+        return frame.has(Feature::RadianceCache) && !hit.hasFlag(FLAG_DYNAMIC | FLAG_UNLIT);
+    }
+
+    public CachedLight cachedLight()
+    {
+        if (!isCacheable())
+            return CachedLight.none();
+
+        return CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
+    }
+
+    // The sun and emitters, with a shadow ray.
+    public float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
+    {
+        if (hit.hasFlag(FLAG_UNLIT))
+            return 0;
+
+        return directLightAt(query, hit, surface, random)
+            + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
+    }
+
+    // Vanilla's sky light stands in for all further bounces.
+    public float3 vanillaIndirectLight()
+    {
+        return illumination(surface.normal, surface.skyLight, 0);
+    }
+};
+
+// Light of the sky along a ray that has hit nothing, from a surface with this much sky light.
+public float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
+{
+    if (!seesSky(skyLight))
+        return 0;
+
+    // Windows and deep water color it too.
+    return skyLightFrom(direction) * skyShare(query, origin, direction) * frame.ambientIntensity;
 }
 
 // Rays that get below the surface through its vertex normals come out again on top.
-public float3 aboveSurface(float3 direction, VisibleSurface surface)
+public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNormal, Foliage foliage)
 {
     // A plant's normal has nothing to do with its quads, and both sides of them are open.
-    if (isPlant(surface.foliage))
+    if (isPlant(foliage))
         return direction;
 
-    float3 up = surface.geometricNormal * (dot(surface.geometricNormal, surface.normal) >= 0 ? 1 : -1);
+    float3 up = geometricNormal * (dot(geometricNormal, normal) >= 0 ? 1 : -1);
     return direction - 2 * min(dot(direction, up), 0) * up;
 }
 
