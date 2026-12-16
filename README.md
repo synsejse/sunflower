@@ -16,7 +16,7 @@ outlines, first-person hand, and HUD draw on top. See [docs/features.md](docs/fe
 
 ## Setup
 
-Run inside `nix-shell` (or `nix develop`), then `./gradlew build` or `./gradlew runClient`.
+Run inside `nix-shell` (or `nix develop`), then `./gradlew build` or `./gradlew runClient`. The shell also builds NVIDIA NRD, which takes the noise out of the light.
 
 Options for `runClient` and `runClientGameTest`:
 

@@ -165,7 +165,7 @@ public final class VkContext {
     }
 
     /** @param pushConstantBytes 0 for none, and at most 128, which is all that Vulkan guarantees */
-    long createPipelineLayout(String label, int stages, int pushConstantBytes, long... setLayouts) {
+    public long createPipelineLayout(String label, int stages, int pushConstantBytes, long... setLayouts) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var info = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default().pSetLayouts(stack.longs(setLayouts));
             if (pushConstantBytes > 0) {
@@ -181,7 +181,7 @@ public final class VkContext {
     }
 
     /** The shader's entry point is {@code main}. */
-    long createComputePipeline(String label, ShaderCode code, long layout) {
+    public long createComputePipeline(String label, ShaderCode code, long layout) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var info = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(layout);
             info.stage().sType$Default()

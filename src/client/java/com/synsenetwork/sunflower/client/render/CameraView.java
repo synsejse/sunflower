@@ -33,6 +33,33 @@ record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld, Vecto
         return new CameraView(this.camera, widened, widened.invert(new Matrix4f()), this.eye, this.forward);
     }
 
+    /**
+     * The rigid part of {@link #worldToClip}, right-handed and looking along -z, from positions relative to
+     * {@code origin}. Vanilla mixes bobbing and tilt into its projection; here they move and turn the view instead.
+     */
+    Matrix4f worldToView(Vec3 origin) {
+        Vector3f up = new Vector3f(this.worldToClip.m01(), this.worldToClip.m11(), this.worldToClip.m21());
+        up.sub(this.forward.mul(up.dot(this.forward), new Vector3f())).normalize();
+        Vector3f right = this.forward.cross(up, new Vector3f());
+
+        Matrix4f rotation = new Matrix4f(
+                right.x, up.x, -this.forward.x, 0,
+                right.y, up.y, -this.forward.y, 0,
+                right.z, up.z, -this.forward.z, 0,
+                0, 0, 0, 1);
+        Vector3f eyeFromOrigin = this.camera.subtract(origin).toVector3f().add(this.eye);
+        return rotation.translate(eyeFromOrigin.negate());
+    }
+
+    /**
+     * What remains of {@link #worldToClip} without {@link #worldToView}: a plain perspective projection, except that
+     * nausea also skews it. Its y row is negated, because NRD takes row 0 of an image for the top one.
+     */
+    Matrix4f viewToNrdClip() {
+        Matrix4f viewToWorld = this.worldToView(this.camera).invertAffine();
+        return new Matrix4f().scaling(1, -1, 1).mul(this.worldToClip).mul(viewToWorld);
+    }
+
     static CameraView of(Matrix4fc projection, CameraRenderState state) {
         Matrix4f worldToClip = projection.mul(state.viewRotationMatrix, new Matrix4f());
         Matrix4f clipToWorld = worldToClip.invert(new Matrix4f());

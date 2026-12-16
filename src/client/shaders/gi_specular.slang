@@ -114,5 +114,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
         bounce = traceSpecular(pixel, loadVisibleSurface(pixel));
     if (frame.has(Feature::EmissiveLights))
         bounce.radiance += clampRadiance(emissiveSpecularImage[pixel].rgb);
-    specularOutput[pixel] = float4(bounce.radiance, bounce.distance);
+    specularOutput[pixel] = float4(denoisableLight(bounce.radiance), bounce.distance);
 }

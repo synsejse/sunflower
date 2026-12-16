@@ -39,6 +39,13 @@ public float3 storableLight(float3 color)
     return select(color > 0, min(color, MAX_HALF), 0);
 }
 
+// The same for the inputs of the denoiser. It squares them, and would keep a NaN in its history for good.
+public float3 denoisableLight(float3 color)
+{
+    static const float MAX_SQUARABLE = 250;
+    return select(color > 0, min(color, MAX_SQUARABLE), 0);
+}
+
 // Maps linear light to what the display shows, encoded for it: Lottes' curve with Complementary Shaders' settings, and
 // its lift of the darkest colors.
 public float3 tonemap(float3 color)

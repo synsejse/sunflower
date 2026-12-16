@@ -39,6 +39,9 @@ fabricApi {
 def shaderRoot = layout.buildDirectory.dir("generated/shaders")
 def shaderDir = shaderRoot.map { it.dir("assets/sunflower/shaders") }
 
+// NVIDIA NRD, built by shell.nix. Without it the game runs too, with noisy light.
+def nrdLib = providers.environmentVariable("SUNFLOWER_NRD_LIB")
+
 // Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
 // -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas).
@@ -49,6 +52,9 @@ def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").pre
 		programArguments.addAll("--graphicsBackend", "vulkan")
 		jvmArguments.add("-Dsunflower.shaderDir=${shaderDir.get().asFile.absolutePath}")
 		jvmArguments.add("--enable-native-access=ALL-UNNAMED")
+		if (nrdLib.present) {
+			jvmArguments.add("-Dsunflower.nrdLib=${nrdLib.get()}")
+		}
 
 		if (hasSwitch("profile") || hasSwitch("benchmark")) {
 			jvmArguments.add("-Dsunflower.profile=true")

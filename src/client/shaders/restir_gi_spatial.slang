@@ -196,8 +196,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
     }
 
-    float4 light = gather(pixel);
-    if (frame.has(Feature::EmissiveLights))
-        light.rgb += emissiveDiffuseImage[pixel].rgb;
-    diffuseOutput[pixel] = light;
+    float4 emissive = frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0;
+    diffuseOutput[pixel] = withEmissiveLight(gather(pixel), emissive);
 }

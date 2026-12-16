@@ -198,6 +198,17 @@ public float diffuseDensity(float3 direction, float3 normal, float3 geometricNor
     return (max(cosLight, 0) + max(cosTurned, 0)) / PI;
 }
 
+// Adds the light of emissive blocks from the ReSTIR DI passes to indirect light, each with the distance that it came
+// from in alpha. The denoiser blurs light from nearby less, so a part of the distance to the block keeps its shadows
+// sharp. It is at most half, as indirect light needs the blur.
+public float4 withEmissiveLight(float4 indirect, float4 emissive)
+{
+    static const float MAX_EMISSIVE_SHARE = 0.5;
+    float emissiveLight = luminance(emissive.rgb);
+    float share = min(emissiveLight / max(emissiveLight + luminance(indirect.rgb), 1e-6), MAX_EMISSIVE_SHARE);
+    return float4(denoisableLight(indirect.rgb + emissive.rgb), lerp(indirect.a, emissive.a, share));
+}
+
 public float3 clampRadiance(float3 radiance)
 {
     return radiance * min(1, MAX_RADIANCE / max(luminance(radiance), 1e-4));

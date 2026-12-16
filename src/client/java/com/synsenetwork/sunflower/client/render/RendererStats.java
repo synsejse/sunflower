@@ -23,6 +23,7 @@ public record RendererStats(
         long targetBytes,
         long reservoirBytes,
         long radianceCacheBytes,
+        LightDenoiser.Stats denoiser,
         long uniformBytes,
         FrameWarp.Stats warp) {
 
@@ -45,6 +46,7 @@ public record RendererStats(
                 + this.targetBytes
                 + this.reservoirBytes
                 + this.radianceCacheBytes
+                + this.denoiser.bytes()
                 + this.uniformBytes;
     }
 
@@ -106,6 +108,11 @@ public record RendererStats(
 
         var lines = new ArrayList<>(List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine,
                 lightsLine, imagesLine));
+        if (!this.denoiser.isAvailable()) {
+            lines.add("NRD: missing, see the log");
+        } else if (this.denoiser.bytes() > 0) {
+            lines.add("NRD: " + this.formatMb(this.denoiser.bytes()));
+        }
         if (this.warp.enabled()) {
             lines.add(this.warp.active()
                     ? String.format(Locale.ROOT, "Warp: ON (+%d%%) | wait %.1f ms | lead %.1f° -> Δ %.1f°",

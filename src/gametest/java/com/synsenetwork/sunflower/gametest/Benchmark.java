@@ -36,6 +36,14 @@ final class Benchmark extends SceneGroup {
         this.configure(config -> config.radianceCache = true);
         this.measure("no ReSTIR GI", config -> config.restirGi = false);
         this.configure(config -> config.restirGi = true);
+        this.measure("no denoiser", config -> {
+            config.denoiseDiffuse = false;
+            config.denoiseSpecular = false;
+        });
+        this.configure(config -> {
+            config.denoiseDiffuse = true;
+            config.denoiseSpecular = true;
+        });
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
                 .setTestTurn(CameraTurn.NONE, new CameraTurn(8, -4)));
         this.measure("turned by the frame warp", config -> {

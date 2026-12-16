@@ -176,8 +176,10 @@ final class FrameUniforms implements AutoCloseable {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
 
-        return new FrameView(view, emissiveLights, emissiveLights || config.diffuseGi,
-                emissiveLights || config.specularReflections, radianceCache, restirGi,
+        boolean diffuseLight = emissiveLights || config.diffuseGi;
+        boolean specularLight = emissiveLights || config.specularReflections;
+        return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, restirGi,
+                diffuseLight && config.denoiseDiffuse, specularLight && config.denoiseSpecular,
                 volumetricLight || coloredLightFog, clouds, timeJumped, wind);
     }
 

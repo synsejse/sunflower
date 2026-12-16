@@ -64,6 +64,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final RadianceCache radianceCache = new RadianceCache(this.ctx);
+    private final LightDenoiser denoiser = new LightDenoiser(this.ctx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
@@ -162,6 +163,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.targets.imageBytes() + this.passes.post.imageBytes() + this.passes.warp.imageBytes(),
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
+                this.denoiser.stats(),
                 this.uniforms.sizeBytes(),
                 this.frameWarp.stats());
         this.lastStatsUpdateNs = now;
@@ -222,6 +224,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.clear();
         this.uniforms.resetHistory();
         this.radianceCache.reset();
+        this.denoiser.resetHistory();
         this.frameWarp.resetHistory();
         this.previousPicture = null;
     }
@@ -313,6 +316,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         float pixelSpread = 2 / (this.projection.m11() * target.height);
         FrameView view = this.uniforms.write(
                 this.frame, tracedView, pixelSpread, state, this.targets, imagesAreNew);
+        this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 
         var traced = new Picture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
@@ -333,7 +337,8 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.mark(cb, "acceleration structures");
 
             this.recordLight(cb, view);
-            this.passes.composite.record(cb, this.frame, this.targets, this.weather);
+            this.passes.composite.record(
+                    cb, this.frame, this.targets, this.denoiser.outputs(), this.weather);
 
             if (!showsDebugView) {
                 this.ctx.barriers.computeToCompute(cb);
@@ -376,7 +381,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 picture.view().worldToClip(), picture.view().camera());
     }
 
-    /** Finds the surfaces on screen and all light on them and in the air before them, which is still noisy then. */
+    /** Finds the surfaces on screen and all light on them and in the air before them, and denoises what it can. */
     private void recordLight(VkCommandBuffer cb, FrameView view) {
         var screen = this.passes.screen;
         if (view.timeJumped()) {
@@ -418,6 +423,10 @@ public final class SunflowerRenderer implements AutoCloseable {
             screen.get(Shader.CLOUDS).record(cb, this.frame, this.targets);
         }
         this.ctx.barriers.computeToCompute(cb);
+
+        if (this.denoiser.record(cb, this.frame, view, this.targets)) {
+            this.ctx.barriers.computeToCompute(cb);
+        }
     }
 
     private void copyColor(VkCommandBuffer cb, VkImageAlloc source, long targetImage) {
@@ -448,6 +457,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.lights.close();
         this.effects.close();
         this.radianceCache.close();
+        this.denoiser.close();
         this.targets.close();
         this.weather.close();
         this.frameWarp.close();

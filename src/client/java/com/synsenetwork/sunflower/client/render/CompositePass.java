@@ -7,12 +7,14 @@ import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.vk.ComputePipeline;
 import com.synsenetwork.sunflower.client.vk.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vk.VkContext;
+import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Lights the G-buffer, lays fog over it and writes the scene's linear light and the debug view, see {@code
@@ -46,7 +48,9 @@ final class CompositePass implements AutoCloseable {
         this.pipeline = new ComputePipeline(ctx, "composite", scene.descriptors, bindings.toArray(Binding[]::new));
     }
 
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, WeatherColumns weather) {
+    /** @param denoised what to read in place of some targets */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, VkImageAlloc> denoised,
+                WeatherColumns weather) {
         var descriptors = this.pipeline.descriptors;
         var linear = (VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 
@@ -54,7 +58,8 @@ final class CompositePass implements AutoCloseable {
             descriptors.image(i, targets.image(FrameTargets.SURFACE.get(i)).view, 0);
         }
         for (int i = 0; i < INPUTS.size(); i++) {
-            descriptors.image(FIRST_INPUT_BINDING + i, targets.image(INPUTS.get(i)).view, 0);
+            Target input = INPUTS.get(i);
+            descriptors.image(FIRST_INPUT_BINDING + i, denoised.getOrDefault(input, targets.image(input)).view, 0);
         }
         descriptors.image(PREVIOUS_COLOR_BINDING, targets.previousColor(frame).view, linear.vkSampler());
         descriptors.image(COLOR_BINDING, targets.color(frame).view, 0);

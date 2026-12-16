@@ -175,8 +175,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
     }
 
-    float3 light = sample.radiance * tint;
-    if (frame.has(Feature::EmissiveLights))
-        light += emissiveDiffuseImage[pixel].rgb;
-    diffuseOutput[pixel] = float4(light, sample.isSky ? MAX_DISTANCE : length(point));
+    float4 light = float4(sample.radiance * tint, sample.isSky ? MAX_DISTANCE : length(point));
+    float4 emissive = frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0;
+    diffuseOutput[pixel] = withEmissiveLight(light, emissive);
 }

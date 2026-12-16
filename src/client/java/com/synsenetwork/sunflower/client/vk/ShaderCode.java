@@ -7,11 +7,11 @@ import org.lwjgl.vulkan.VkShaderModuleCreateInfo;
 import java.nio.ByteBuffer;
 
 /** A shader's SPIR-V, which pipelines take directly, without a {@code VkShaderModule}. */
-final class ShaderCode implements AutoCloseable {
+public final class ShaderCode implements AutoCloseable {
     private final ByteBuffer code;
     private final VkShaderModuleCreateInfo info;
 
-    ShaderCode(byte[] spirv) {
+    public ShaderCode(byte[] spirv) {
         this.code = MemoryUtil.memAlloc(spirv.length).put(spirv).flip();
         this.info = VkShaderModuleCreateInfo.calloc().sType$Default().pCode(this.code);
     }

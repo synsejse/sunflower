@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 /** Scenes that share a theme, each in its own part of the world, with the means to set them up and look at them. */
@@ -59,12 +60,13 @@ abstract class SceneGroup {
 
     /**
      * The diffuse light alone with and without ReSTIR GI, which must be as bright but less noisy, and the whole picture
-     * without. Darker than usual, so that bright dots aren't cut off.
+     * without. Darker than usual, so that bright dots aren't cut off, and not denoised, which would hide the noise.
      */
     final void restirGiShots(String name) {
         this.configure(config -> {
             config.debugView = DebugView.DIFFUSE_GI;
             config.exposure = 0.5F;
+            config.denoiseDiffuse = false;
         });
         this.screenshot(name + "_restir_gi");
         this.configure(config -> config.restirGi = false);
@@ -74,7 +76,27 @@ abstract class SceneGroup {
             config.exposure = new SunflowerConfig().exposure;
         });
         this.screenshot(name + "_raw_gi_lit");
-        this.configure(config -> config.restirGi = true);
+        this.configure(config -> {
+            config.restirGi = true;
+            config.denoiseDiffuse = true;
+        });
+    }
+
+    /** The picture and both kinds of light without the denoiser, and the light with it, which must be as bright. */
+    final void denoiserShots(String name) {
+        for (boolean denoises : new boolean[]{false, true}) {
+            this.configure(config -> {
+                config.denoiseDiffuse = denoises;
+                config.denoiseSpecular = denoises;
+            });
+            String suffix = denoises ? "_denoised" : "_noisy";
+            this.screenshot(name + suffix);
+            for (DebugView view : new DebugView[]{DebugView.DIFFUSE_GI, DebugView.SPECULAR_GI}) {
+                this.configure(config -> config.debugView = view);
+                this.screenshot(name + suffix + "_" + view.name().toLowerCase(Locale.ROOT));
+            }
+            this.configure(config -> config.debugView = DebugView.NONE);
+        }
     }
 
     final void goTo(int time, String pose, int ticks) {

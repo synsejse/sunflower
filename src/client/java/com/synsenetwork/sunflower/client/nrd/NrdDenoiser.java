@@ -1,0 +1,282 @@
+package com.synsenetwork.sunflower.client.nrd;
+
+import com.synsenetwork.sunflower.client.vk.ShaderCode;
+import com.synsenetwork.sunflower.client.vk.VkBufferAlloc;
+import com.synsenetwork.sunflower.client.vk.VkContext;
+import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.vulkan.VK14;
+import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkDescriptorBufferInfo;
+import org.lwjgl.vulkan.VkDescriptorImageInfo;
+import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
+import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
+import org.lwjgl.vulkan.VkSamplerCreateInfo;
+import org.lwjgl.vulkan.VkWriteDescriptorSet;
+
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.nio.LongBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+/**
+ * Runs one of NRD's denoisers: owns its pipelines, the images it keeps and its constants. Their only descriptor set
+ * has room for what any dispatch binds, and is pushed. Render thread only.
+ */
+public final class NrdDenoiser implements AutoCloseable {
+    private static final int IMAGE_USAGE = VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT;
+    /** The most that a device may ask for. */
+    private static final int CONSTANTS_ALIGNMENT = 256;
+    /** What every device with Vulkan 1.4 can push. */
+    private static final int MAX_PUSH_DESCRIPTORS = 32;
+    /** {@code nrd::Sampler::NEAREST_CLAMP}; the only other one is {@code LINEAR_CLAMP}. */
+    private static final int SAMPLER_NEAREST = 0;
+
+    private final VkContext ctx;
+    private final NrdInstance instance;
+    private final NrdLibrary.BindingOffsets bindings;
+    private final long[] samplers;
+    private final long setLayout;
+    private final long pipelineLayout;
+    private final long[] pipelines;
+    private final int constantsStride;
+    /** A slice for each dispatch of each frame in flight. */
+    private final VkBufferAlloc constants;
+    private final List<VkImageAlloc> permanentPool = new ArrayList<>();
+    private final List<VkImageAlloc> transientPool = new ArrayList<>();
+    private int width;
+    private int height;
+    private boolean closed;
+
+    public NrdDenoiser(VkContext ctx, NrdLibrary library, NrdMethod method) {
+        this.ctx = ctx;
+        this.instance = new NrdInstance(library, method);
+        this.bindings = library.bindingOffsets;
+
+        this.samplers = new long[this.instance.samplers.length];
+        for (int i = 0; i < this.samplers.length; i++) {
+            this.samplers[i] = this.createSampler(this.instance.samplers[i] == SAMPLER_NEAREST
+                    ? VK14.VK_FILTER_NEAREST
+                    : VK14.VK_FILTER_LINEAR);
+        }
+        this.setLayout = this.createSetLayout();
+        this.pipelineLayout = ctx.createPipelineLayout(
+                method.name(), VK14.VK_SHADER_STAGE_COMPUTE_BIT, 0, this.setLayout);
+        this.pipelines = this.instance.pipelines.stream().mapToLong(pipeline -> {
+            try (ShaderCode code = new ShaderCode(pipeline.spirv().toArray(ValueLayout.JAVA_BYTE))) {
+                return ctx.createComputePipeline(pipeline.name(), code, this.pipelineLayout);
+            }
+        }).toArray();
+
+        this.constantsStride = (this.instance.maxConstantBytes + CONSTANTS_ALIGNMENT - 1) & -CONSTANTS_ALIGNMENT;
+        this.constants = VkBufferAlloc.hostVisible(ctx, "NRD constants",
+                (long) this.constantsStride * this.instance.maxDispatches * VkContext.FRAMES_IN_FLIGHT,
+                VK14.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+    }
+
+    /**
+     * Sets how large the inputs and outputs are. Allocates images, so it has to come before the frame's command buffer.
+     *
+     * @return whether the images are new, in which case {@link #record} has to restart
+     */
+    public boolean resize(int newWidth, int newHeight) {
+        if (this.width == newWidth && this.height == newHeight) {
+            return false;
+        }
+
+        this.closeImages();
+        this.width = newWidth;
+        this.height = newHeight;
+        this.allocatePool(this.permanentPool, this.instance.permanentPool, "NRD permanent ");
+        this.allocatePool(this.transientPool, this.instance.transientPool, "NRD transient ");
+        return true;
+    }
+
+    /**
+     * Records the denoiser, once per frame. The caller puts barriers before and after it.
+     *
+     * @param frame  the frame in flight
+     * @param images every input and output that the method has, all in {@code VK_IMAGE_LAYOUT_GENERAL}. Nothing else
+     *               may write the outputs meanwhile, which also hold what is in between
+     */
+    public void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, RelaxSettings settings,
+                       Map<NrdResource, VkImageAlloc> images) {
+        var dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
+        MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
+
+        for (int i = 0; i < dispatches.size(); i++) {
+            var dispatch = dispatches.get(i);
+            long constantsOffset = (long) (frame * this.instance.maxDispatches + i) * this.constantsStride;
+            mapped.asSlice(constantsOffset).copyFrom(dispatch.constants());
+
+            if (i > 0) {
+                this.ctx.barriers.computeToCompute(cb);
+            }
+            VK14.vkCmdBindPipeline(
+                    cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelines[dispatch.pipeline()]);
+            this.pushDescriptors(cb, dispatch, constantsOffset, images);
+            VK14.vkCmdDispatch(cb, dispatch.groupsX(), dispatch.groupsY(), 1);
+        }
+    }
+
+    /** The memory of the images and constants. */
+    public long sizeBytes() {
+        return this.constants.sizeBytes
+                + Stream.concat(this.permanentPool.stream(), this.transientPool.stream())
+                        .mapToLong(image -> image.sizeBytes).sum();
+    }
+
+    private void pushDescriptors(VkCommandBuffer cb, NrdInstance.Dispatch dispatch, long constantsOffset,
+                                 Map<NrdResource, VkImageAlloc> images) {
+        var resources = dispatch.resources();
+        int textureBinding = this.bindings.textures();
+        int storageBinding = this.bindings.storageTextures();
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var writes = VkWriteDescriptorSet.calloc(resources.size() + 1, stack);
+            for (int i = 0; i < resources.size(); i++) {
+                var resource = resources.get(i);
+                VkImageAlloc image = switch (resource.type()) {
+                    case PERMANENT_POOL -> this.permanentPool.get(resource.poolIndex());
+                    case TRANSIENT_POOL -> this.transientPool.get(resource.poolIndex());
+                    default -> images.get(resource.type());
+                };
+                if (image == null) {
+                    throw new IllegalArgumentException("NRD needs " + resource.type());
+                }
+
+                writes.get(i).sType$Default()
+                        .dstBinding(resource.isStorage() ? storageBinding++ : textureBinding++)
+                        .descriptorType(resource.isStorage()
+                                ? VK14.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                                : VK14.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)
+                        .descriptorCount(1)
+                        .pImageInfo(VkDescriptorImageInfo.calloc(1, stack)
+                                .imageView(image.view)
+                                .imageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL));
+            }
+            writes.get(resources.size()).sType$Default()
+                    .dstBinding(this.bindings.constants())
+                    .descriptorType(VK14.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER)
+                    .descriptorCount(1)
+                    .pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack)
+                            .buffer(this.constants.handle)
+                            .offset(constantsOffset)
+                            .range(this.instance.maxConstantBytes));
+            VK14.vkCmdPushDescriptorSet(
+                    cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelineLayout, 0, writes);
+        }
+    }
+
+    private long createSampler(int filter) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var info = VkSamplerCreateInfo.calloc(stack).sType$Default()
+                    .magFilter(filter)
+                    .minFilter(filter)
+                    .addressModeU(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeV(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeW(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
+
+            LongBuffer pSampler = stack.mallocLong(1);
+            this.ctx.check(VK14.vkCreateSampler(this.ctx.vkDevice(), info, null, pSampler),
+                    "Failed to create NRD's sampler");
+            return pSampler.get(0);
+        }
+    }
+
+    private long createSetLayout() {
+        int textureCount = this.instance.maxTextures;
+        int storageCount = this.instance.maxStorageTextures;
+        int count = textureCount + storageCount + this.samplers.length + 1;
+        if (count > MAX_PUSH_DESCRIPTORS) {
+            throw new IllegalStateException("NRD needs " + count + " descriptors at once");
+        }
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var layoutBindings = VkDescriptorSetLayoutBinding.calloc(count, stack);
+            for (int i = 0; i < textureCount; i++) {
+                layoutBindings.get()
+                        .binding(this.bindings.textures() + i)
+                        .descriptorType(VK14.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+            }
+            for (int i = 0; i < storageCount; i++) {
+                layoutBindings.get()
+                        .binding(this.bindings.storageTextures() + i)
+                        .descriptorType(VK14.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
+            }
+            for (int i = 0; i < this.samplers.length; i++) {
+                layoutBindings.get()
+                        .binding(this.bindings.samplers() + i)
+                        .descriptorType(VK14.VK_DESCRIPTOR_TYPE_SAMPLER)
+                        .pImmutableSamplers(stack.longs(this.samplers[i]));
+            }
+            layoutBindings.get()
+                    .binding(this.bindings.constants())
+                    .descriptorType(VK14.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
+            layoutBindings.flip();
+            layoutBindings.forEach(
+                    binding -> binding.descriptorCount(1).stageFlags(VK14.VK_SHADER_STAGE_COMPUTE_BIT));
+
+            LongBuffer pLayout = stack.mallocLong(1);
+            this.ctx.check(VK14.vkCreateDescriptorSetLayout(this.ctx.vkDevice(),
+                    VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
+                            .flags(VK14.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT)
+                            .pBindings(layoutBindings), null, pLayout),
+                    "Failed to create NRD's descriptor set layout");
+            return pLayout.get(0);
+        }
+    }
+
+    private void allocatePool(List<VkImageAlloc> pool, List<NrdInstance.PoolTexture> textures, String label) {
+        for (var texture : textures) {
+            int factor = texture.downsampleFactor();
+            pool.add(new VkImageAlloc(this.ctx, label + pool.size(), this.vkFormat(texture.format()),
+                    Math.ceilDiv(this.width, factor), Math.ceilDiv(this.height, factor), IMAGE_USAGE));
+        }
+    }
+
+    /** @param format an {@code nrd::Format}, of which RELAX uses these */
+    private int vkFormat(int format) {
+        return switch (format) {
+            case 0 -> VK14.VK_FORMAT_R8_UNORM;
+            case 8 -> VK14.VK_FORMAT_R8G8B8A8_UNORM;
+            case 17 -> VK14.VK_FORMAT_R16_SFLOAT;
+            case 27 -> VK14.VK_FORMAT_R16G16B16A16_SFLOAT;
+            case 30 -> VK14.VK_FORMAT_R32_SFLOAT;
+            default -> throw new IllegalStateException("NRD needs images of its format " + format);
+        };
+    }
+
+    private void closeImages() {
+        this.permanentPool.forEach(VkImageAlloc::close);
+        this.transientPool.forEach(VkImageAlloc::close);
+        this.permanentPool.clear();
+        this.transientPool.clear();
+    }
+
+    @Override
+    public void close() {
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
+        this.closeImages();
+        this.constants.close();
+        this.ctx.queueForDestroy(() -> {
+            var device = this.ctx.vkDevice();
+            for (long pipeline : this.pipelines) {
+                VK14.vkDestroyPipeline(device, pipeline, null);
+            }
+            VK14.vkDestroyPipelineLayout(device, this.pipelineLayout, null);
+            VK14.vkDestroyDescriptorSetLayout(device, this.setLayout, null);
+            for (long sampler : this.samplers) {
+                VK14.vkDestroySampler(device, sampler, null);
+            }
+        });
+        this.instance.close();
+    }
+}

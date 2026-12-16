@@ -67,6 +67,16 @@ final class LightScenes extends SceneGroup {
         }
         this.configure(config -> config.debugView = DebugView.NONE);
         this.restirGiShots("lights");
+        this.denoiserShots("lights");
+        // One without the other runs another method of NRD's.
+        this.configure(config -> config.denoiseSpecular = false);
+        this.screenshot("lights_denoised_diffuse_only");
+        this.configure(config -> {
+            config.denoiseSpecular = true;
+            config.denoiseDiffuse = false;
+        });
+        this.screenshot("lights_denoised_specular_only");
+        this.configure(config -> config.denoiseDiffuse = true);
 
         this.configure(config -> config.defaultRoughness = 0.15f);
         this.screenshot("lights_glossy");

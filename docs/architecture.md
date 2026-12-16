@@ -37,8 +37,9 @@ flowchart TD
     CH["Previous frame's clouds"] -.-> CC
     S --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
-    RG --> K
-    VS --> K
+    RG --> D["LightDenoiser (NRD's RELAX, averages over time and neighbours)"]
+    VS --> D
+    D --> K
     M --> K
     CC --> K
     K --> PP["PostProcessPass (bloom, tonemap and grading, sharpening, vignette)"]
@@ -69,7 +70,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `MATERIAL` | `R8G8B8A8_UNORM` | how the surface answers light (`MaterialResponse` in `material_response.slang`) |
 | `SUN_SHADOW` | `R16G16B16A16_SFLOAT` | how much of the light from `Frame.lightDirection` arrives per color, through water, glass, and clouds; more than 1 in caustics |
 | `EMISSIVE_DIFFUSE`, `EMISSIVE_SPECULAR` | `R16G16B16A16_SFLOAT` | light straight from emitters before the surface's color or reflectance, distance to the emitter |
-| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | raw linear radiance of all light except that of sun and moon, distance that the ray went |
+| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | noisy linear radiance of all light except that of sun and moon, and how far away it comes from, for the [denoiser](#denoising) |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
 | `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
 | `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
@@ -125,7 +126,7 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 - They are two passes because of their registers. A shader that can also reflect the sky and its clouds needs 120 vector registers on an RX 9060 XT, which leaves room for 12 waves per SIMD, while `gi_diffuse.slang` gets by with 96 and has the full 16. That alone makes it 15 % faster. For the same reason `Reflector` works out a surface's own light before it traces the shadow ray: until then, color, emission, and added glow take 7 registers instead of 3.
 - Hits get their whole Integrated PBR+ material, although only its color and glow count. The driver drops all that is only about smoothness and reflectance: removing it from the source gives the same machine code statistics.
 - Diffuse rays ignore the glow of emissive blocks, because ReSTIR already has their light. Reflected rays see it on smooth surfaces, while ReSTIR provides the highlights on rough ones (`directSpecularShare` fades between roughness 0.2 and 0.4).
-- Both images hold linear RGB light without the surface's color or reflectance, keeping albedo demodulated for later denoising. `composite.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
+- Both images hold linear RGB light without the surface's color or reflectance, so that the [denoiser](#denoising) doesn't blur textures. `composite.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
 - Rays that leave the world count as sky only on surfaces that have some sky light. Underground they have only found a chunk that isn't loaded.
 - These rays see no translucent surfaces and no fog. Their shadow rays do, so that light through stained glass is tinted here too.
 
@@ -158,6 +159,16 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 - **Reading it**: `gi_diffuse.slang` takes the whole light of cells with at least 16 samples and traces the shadow ray for all others, which fall back on vanilla's sky light level. `gi_specular.slang` would show the cells in what it reflects. So it only takes the whole light where the reflection is blurrier than a cell, and otherwise traces direct light and takes just the indirect part, from a randomly shifted place to blend neighbouring cells.
 - Entities and block entities only read it, as they would leave their light behind when they move.
 - The update is a pass of its own because of its registers: together with `gi_diffuse.slang` they would need 144 instead of 96, which costs that pass 6 of its 16 waves per SIMD.
+
+### Denoising
+
+`LightDenoiser` gives `DIFFUSE` and `SPECULAR` to RELAX from NVIDIA's NRD after all passes that light the scene, and `composite.slang` reads its images instead. RELAX is the one of NRD's denoisers that is made for light from ReSTIR. It averages over time, then over neighbours with a similar depth, normal, and roughness. Each of the two kinds of light can be switched off, and takes neither time nor memory then (`RELAX_DIFFUSE`, `RELAX_SPECULAR`, or `RELAX_DIFFUSE_SPECULAR`).
+
+- **Inputs**: `VIEW_Z`, `NORMAL_ROUGHNESS`, and `MOTION_VECTORS` as they are in the G-buffer. NRD wants a camera that only turns and moves, and a plain projection. `CameraView` therefore splits its matrix into `worldToView` and `viewToNrdClip`, whose second row is negated because row 0 is at the bottom.
+- **Light**: `denoisableLight` in `color.slang` keeps NaN and extreme values out, which would spread. `withEmissiveLight` in `gi_bounce.slang` adds the light of emitters to the indirect light and mixes their distances by brightness, at most half from the emitter. The distance tells RELAX how sharp the light may be.
+- **No blur before the average** for diffuse light (`RelaxSettings`). RELAX's default of 30 pixels blurred the shadows of lamps away, and ReSTIR's light is clean enough without it.
+- **History** is half a second, and 0.1 s for the fast one that limits it when light changes. NRD counts frames, so both follow the frame rate. It starts over wherever ReSTIR's does: on a resize, a new world, a teleport, and when the clock jumps.
+- **Binding**: one push descriptor set per dispatch, as `nix/nrd.nix` merges NRD's register spaces into one. That takes up to 28 of the 32 descriptors that Vulkan 1.4 guarantees.
 
 ### Translucency
 
@@ -257,6 +268,7 @@ src/
 │   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
 │   ├── mixin/                            # Vanilla RenderPearl & LevelRenderer hooks
 │   ├── vk/                               # Thin Vulkan 1.4 + VMA wrappers on vanilla's device
+│   ├── nrd/                              # NVIDIA NRD through Java's foreign function API
 │   ├── scene/                            # Terrain BLASes, dynamic scene capture, TLAS, light grid, and off-screen scheduler
 │   └── render/                           # Frame orchestration, G-buffer, passes, and uniforms
 ├── client/shaders/                       # Slang modules compiled to SPIR-V 1.5
@@ -319,6 +331,16 @@ src/
 - `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
 - `DepthWriter` — single fullscreen triangle graphics pass (`depth_writer.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 
+### `nrd/` — NVIDIA Real-time Denoisers
+
+Knows NRD and Vulkan, but nothing about the renderer.
+
+- `NrdLibrary` — loads `libNRD.so` from `-Dsunflower.nrdLib` or `SUNFLOWER_NRD_LIB` and calls its C functions. Checks version, encodings, and register spaces against those of `nix/nrd.nix`. Without the library, the renderer logs an error and shows the noisy light.
+- `NrdInstance` — one denoiser: which pipelines and images it needs, and which dispatches a frame takes.
+- `NrdDenoiser` — creates those pipelines and images, and records the dispatches.
+- `NrdFrame`, `RelaxSettings` — write NRD's `CommonSettings` and `RelaxSettings` structs byte by byte.
+- `NrdMethod`, `NrdResource` — NRD's numbers for the denoisers and images in use.
+
 ### `scene/` — Geometry & Acceleration Structures
 
 - `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`, whose upper bytes hold what `light_word.slang` describes).
@@ -344,13 +366,14 @@ src/
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
 - `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `Smoothed` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
 - `FrameUniforms` — the `Frame` uniform buffer (624 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
-- `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders.
+- `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders, and the view and projection apart for NRD.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
 - `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
 - `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all nine with the images they read, also from last frame, and write, in the order of their bindings.
-- `CompositePass` — lights the scene, and also needs the previous frame's light and the weather.
+- `LightDenoiser` — see [Denoising](#denoising).
+- `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
 - `SelectionOutlineWriter` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
@@ -418,4 +441,4 @@ Sunflower is intentionally growing in small, visually verified milestones:
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
 6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split, clouds are temporal, rays end in a world-space radiance cache, and ReSTIR GI shares them between pixels and frames *(done)*.
-7. **Denoising, upscaling & frame generation** *(deferred)* — NVIDIA NRD (soft shadows + diffuse/specular denoising) and TAA / upscaling / framegen.
+7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light and reflections *(done)*; soft sun shadows with NRD's SIGMA, and TAA / upscaling / framegen *(deferred)*.

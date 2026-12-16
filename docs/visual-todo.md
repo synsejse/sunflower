@@ -71,7 +71,7 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 
 ## Optimization Roadmap (TBD)
 
-Zero-quality-loss performance work planned next. Denoising (NRD) and upscaling remain deferred until after these land.
+Zero-quality-loss performance work planned next. Soft sun shadows and upscaling remain deferred until after these land.
 
 - [x] **ReSTIR GI**: Diffuse indirect light reuses what the rays of the last 20 frames and of up to 3 neighbours have found. It has 3–11 times less noise at the brightness of the raw light (within 5 %), for 63 MB more at 1280×720. It doesn't save any time: at 1920×1080 over the forest, a frame takes 12.7 instead of 10.7 ms by day and 11.5 instead of 10.1 ms at night.
 - [x] **Faster spatial pass for ReSTIR GI**: `restir_gi_spatial` takes 1.4 instead of 4.5 ms by day and 1.25 ms at night, as bright and as noisy as before. Most pixels pick their own sample, which now needs no ray but every 4th frame, and the others trace one instead of 2 to 4. Pairwise weights also got rid of 16 KB of scratch memory per wave, while the registers (96) were never the problem.
@@ -84,5 +84,6 @@ Zero-quality-loss performance work planned next. Denoising (NRD) and upscaling r
 
 ## Final Phase (Deferred)
 
-- [ ] **NVIDIA NRD denoising** (SIGMA soft sun shadows + REBLUR diffuse/specular) — *deferred until after optimization roadmap*.
+- [x] **NVIDIA NRD denoising of diffuse light and reflections** with RELAX, which is made for ReSTIR. Its GPU time is still to be measured.
+- [ ] **Soft sun shadows** with NRD's SIGMA: rays to all of the sun's disc instead of its center.
 - [ ] **Anti-aliasing, upscaling & frame generation** (TAA / FSR / DLSS / XeSS).

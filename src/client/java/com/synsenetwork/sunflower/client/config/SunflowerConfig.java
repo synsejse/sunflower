@@ -56,6 +56,12 @@ public final class SunflowerConfig {
             + "away most of the noise. Needs diffuseGi.")
     public boolean restirGi = true;
 
+    @SerialEntry(comment = "Smooth indirect light and the light of emissive blocks with NVIDIA's denoiser.")
+    public boolean denoiseDiffuse = true;
+
+    @SerialEntry(comment = "Smooth reflections and the highlights of emissive blocks with NVIDIA's denoiser.")
+    public boolean denoiseSpecular = true;
+
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
 
