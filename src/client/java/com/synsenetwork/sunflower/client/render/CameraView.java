@@ -4,6 +4,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /**
@@ -14,6 +15,15 @@ import org.joml.Vector3f;
  * @param forward     the axis that depth is linear along
  */
 record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld, Vector3f eye, Vector3f forward) {
+    /** The same place, looking elsewhere: {@code turn} rotates the world around the eye, against the camera. */
+    CameraView turned(Quaternionfc turn) {
+        Matrix4f turnedToClip = this.worldToClip.translate(this.eye, new Matrix4f())
+                .rotate(turn)
+                .translate(-this.eye.x, -this.eye.y, -this.eye.z);
+        return new CameraView(this.camera, turnedToClip, turnedToClip.invert(new Matrix4f()), this.eye,
+                turn.transformInverse(this.forward, new Vector3f()));
+    }
+
     static CameraView of(Matrix4fc projection, CameraRenderState state) {
         Matrix4f worldToClip = projection.mul(state.viewRotationMatrix, new Matrix4f());
         Matrix4f clipToWorld = worldToClip.invert(new Matrix4f());

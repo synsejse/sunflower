@@ -11,6 +11,7 @@ outlines, first-person hand, and HUD draw on top. See [docs/features.md](docs/fe
 | Key | Action |
 | --- | --- |
 | F7 | switch between ray tracing and vanilla's renderer |
+| F8 | switch the experimental frame warp on and off |
 | F10 | reload the shaders after `./gradlew compileShaders` |
 
 ## Setup

@@ -25,6 +25,13 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Enable Sunflower hardware ray tracing. Also toggled in-game with F7.")
     public boolean enabled = true;
 
+    @SerialEntry(comment = "Turn each finished frame to where the mouse points by then, for less delay. Costs some frames "
+            + "per second, as the next frame isn't prepared in the meantime. Also toggled in-game with F8.")
+    public boolean frameWarp = true;
+
+    @SerialEntry(comment = "Tint what the frame warp fills in at the edges: cyan from the last frame, magenta made up.")
+    public boolean frameWarpDebug = false;
+
     @SerialEntry(comment = "Trace shadow rays toward the sun, the moon, or the End's light.")
     public boolean sunShadows = true;
 

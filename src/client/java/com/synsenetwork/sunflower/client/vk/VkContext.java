@@ -22,6 +22,7 @@ import org.lwjgl.vulkan.VkPhysicalDeviceMemoryProperties;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
 import org.lwjgl.vulkan.VkPipelineLayoutCreateInfo;
 import org.lwjgl.vulkan.VkPushConstantRange;
+import org.lwjgl.vulkan.VkSamplerCreateInfo;
 import org.lwjgl.vulkan.VkShaderModuleCreateInfo;
 
 import java.io.IOException;
@@ -179,6 +180,22 @@ public final class VkContext {
         }
     }
 
+    /** Filters linearly, also between mip levels, and repeats the edges. The caller destroys it. */
+    public long createLinearSampler(String label) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer pSampler = stack.mallocLong(1);
+            this.check(VK12.vkCreateSampler(this.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
+                    .magFilter(VK12.VK_FILTER_LINEAR)
+                    .minFilter(VK12.VK_FILTER_LINEAR)
+                    .mipmapMode(VK12.VK_SAMPLER_MIPMAP_MODE_LINEAR)
+                    .addressModeU(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeV(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeW(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .maxLod(VK12.VK_LOD_CLAMP_NONE), null, pSampler), "Failed to create sampler of " + label);
+            return pSampler.get(0);
+        }
+    }
+
     void queuePipelineForDestroy(long pipeline, long layout) {
         this.queueForDestroy(() -> {
             VK12.vkDestroyPipeline(this.vkDevice(), pipeline, null);
@@ -196,6 +213,11 @@ public final class VkContext {
 
         this.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
         encoder.execute(cb);
+    }
+
+    /** See {@link EarlySubmit}. */
+    void submitEarly(long timelineSemaphore, long value) {
+        ((EarlySubmit.Encoder) this.device.createCommandEncoder()).sunflower$submitEarly(timelineSemaphore, value);
     }
 
     /** Orders all prior writes before subsequent reads and writes, matching vanilla's pass barriers. */

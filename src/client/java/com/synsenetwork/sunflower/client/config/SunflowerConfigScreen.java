@@ -55,7 +55,11 @@ public final class SunflowerConfigScreen {
 
     private List<OptionGroup> groups() {
         return List.of(
-                this.group("renderer", this.enabled()),
+                this.group("renderer",
+                        this.enabled(),
+                        this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value),
+                        this.toggle("frame_warp_debug", c -> c.frameWarpDebug,
+                                (c, value) -> c.frameWarpDebug = value)),
                 this.group("lighting",
                         this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),

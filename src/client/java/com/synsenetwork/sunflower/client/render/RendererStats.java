@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.WavingFoliage;
 import com.synsenetwork.sunflower.client.vk.VramStats;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -21,7 +22,8 @@ public record RendererStats(
         LightGrid.Stats lights,
         long targetBytes,
         long reservoirBytes,
-        long uniformBytes) {
+        long uniformBytes,
+        FrameWarp.Stats warp) {
 
     private static final double BYTES_PER_MB = 1024.0 * 1024.0;
     private static final double TRIS_PER_MILLION = 1_000_000.0;
@@ -99,8 +101,15 @@ public record RendererStats(
                 "RT: %.1f MB",
                 (this.targetBytes + this.uniformBytes) / BYTES_PER_MB);
 
-        return List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine, lightsLine,
-                imagesLine);
+        var lines = new ArrayList<>(List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine,
+                lightsLine, imagesLine));
+        if (this.warp.enabled()) {
+            lines.add(this.warp.active()
+                    ? String.format(Locale.ROOT, "Warp: ON | wait %.1f ms | Δ %.1f°",
+                            this.warp.waitMs(), this.warp.turnDegrees())
+                    : "Warp: idle");
+        }
+        return lines;
     }
 
     private String formatVramLine() {

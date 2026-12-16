@@ -16,6 +16,7 @@
 		"LeashFeatureRendererInvoker",
 		"LevelExtractorMixin",
 		"LevelRendererMixin",
+		"MouseHandlerAccessor",
 		"PreferredGraphicsApiMixin",
 		"RenderSectionMixin",
 		"RenderSetupAccessor",
@@ -26,8 +27,10 @@
 		"TextureBindingAccessor",
 		"VideoSettingsScreenMixin",
 		"VulkanBackendMixin",
+		"VulkanCommandEncoderMixin",
 		"VulkanConstMixin",
-		"VulkanFeatureSetsMixin"
+		"VulkanFeatureSetsMixin",
+		"VulkanTransientMemoryMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

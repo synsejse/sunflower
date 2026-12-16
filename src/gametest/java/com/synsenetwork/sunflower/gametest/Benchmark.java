@@ -2,8 +2,12 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.render.CameraTurn;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +33,12 @@ final class Benchmark extends SceneGroup {
 
         this.measure("everything", config -> {
         });
+        this.turnBy(new CameraTurn(8, -4));
+        this.measure("turned by the frame warp", config -> {
+        });
+        this.turnBy(null);
+        this.measure("no frame warp", config -> config.frameWarp = false);
+        this.configure(config -> config.frameWarp = true);
         this.measure("no clouds", config -> config.clouds = false);
         this.measure("no volumetrics", config -> {
             config.volumetricLight = false;
@@ -51,11 +61,16 @@ final class Benchmark extends SceneGroup {
         });
     }
 
+    private void turnBy(@Nullable CameraTurn turn) {
+        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().setTestTurn(turn));
+    }
+
     private void measure(String name, Consumer<SunflowerConfig> change) {
         // The game clears keyboard activity on its own after a while, and then draws fewer frames.
         this.context.getInput().pressKey(InputConstants.KEY_LSHIFT);
         this.configure(change);
         LOGGER.info("Benchmark: {}. The first report still has frames from before in it.", name);
         this.context.waitTicks(160);
+        LOGGER.info("Benchmark: {} at {} fps", name, this.context.computeOnClient(Minecraft::getFps));
     }
 }

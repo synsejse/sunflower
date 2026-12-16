@@ -24,6 +24,7 @@ final class RenderPasses implements AutoCloseable {
     final Map<Shader, ScreenPass> screen = new EnumMap<>(Shader.class);
     final CompositePass composite;
     final PostProcessPass post;
+    final FrameWarpPass warp;
     final DepthWriter depthWriter;
     final SelectionOutlineWriter selectionOutline;
 
@@ -45,6 +46,8 @@ final class RenderPasses implements AutoCloseable {
             this.closers.add(this.composite::close);
             this.post = new PostProcessPass(ctx, scene);
             this.closers.add(this.post::close);
+            this.warp = new FrameWarpPass(ctx, scene);
+            this.closers.add(this.warp::close);
             this.depthWriter = new DepthWriter(ctx);
             this.closers.add(this.depthWriter::close);
             this.selectionOutline = new SelectionOutlineWriter(ctx);

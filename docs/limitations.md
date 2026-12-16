@@ -41,10 +41,18 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Shadows on foliage ignore the wind**: Plants and leaves in the shadow of a waving tree are shaded as if it stood still, while its shadow on the ground around them sways by up to a texel.
 - **Translucent and glowing entities**: Slimes' outer layer, smoke, flames, and beacon beams cast no shadows. Particles are lit as if facing up, whichever way they are seen.
 
+## Frame Warp (experimental)
+
+- **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 49 instead of 52 fps (RX 9060 XT). The warp itself takes 0.13 ms. How much sooner a mouse movement reaches the display hasn't been measured.
+- **Made-up edges**: Turning fast shows up to a frame's worth of blurred, guessed picture at the edge that comes into view. The last picture only helps when turning back.
+- **Only looking around is faster**: Walking, jumping, and clicking have the delay that they had. Third person, spectated entities, and the cinematic camera aren't turned at all.
+- **Screen-space effects turn along**: The vignette and the sharpening belong to the traced picture, so the dark corners shift for a frame.
+- **Finest detail softens a little** while turning, as the picture is filtered once more.
+
 ## Memory & Performance
 
 - **Dynamic geometry is rebuilt every frame**: Its CPU capture, upload, and BLAS builds scale with the number of visible triangles and have not been measured in crowded scenes such as mob farms. Past 512 distinct textures in a frame, further ones render white.
-- **Screen-sized memory**: At 1280×720, the images take about 142 MB and the reservoirs 35 MB; at 1920×1080 it is 2.25 times as much (~400 MB). All of it stays allocated with the features turned off, the debug image included.
+- **Screen-sized memory**: At 1280×720, the images take about 157 MB and the reservoirs 35 MB; at 1920×1080 it is 2.25 times as much (~430 MB). All of it stays allocated with the features turned off, the debug image included.
 - **GPU cost (unoptimized)**: At 1920×1080 a frame over a forest takes about 10 ms by day and by night (RX 9060 XT): 3.7 ms for indirect light and reflections, 1.6 ms for translucent surfaces, 1.4 ms for the G-buffer, 1 ms for ReSTIR DI, 0.6 ms each for sun shadows and the composite pass, and 0.5 ms each for the volumetrics and the acceleration structures. Caves, the Nether, and the End haven't been measured at that size. ReSTIR DI and indirect light run at full resolution; optimizing them comes after the visuals.
 - **CPU cost of the TLAS**: Writing every section's instance and records takes 0.4–1.1 ms per frame at 12 chunks, by far the largest part of recording a frame. All passes together take under 0.1 ms.
 - **Light grid in lava lands**: A grid over large lava lakes may take several MB, built anew and uploaded whenever the camera has moved 8 blocks. This hasn't been measured in the Nether.

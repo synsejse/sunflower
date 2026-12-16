@@ -22,12 +22,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
      * both worlds.
      */
     private enum Scene {
-        LANDSCAPE, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, NETHER, END, YARD, MOTION, LIGHTS, FILTERING,
+        LANDSCAPE, WARP, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, NETHER, END, YARD, MOTION, LIGHTS, FILTERING,
         PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
-            Scene.LANDSCAPE, Scene.SKIES, Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.POST,
+            Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.POST,
             Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MATERIALS,
@@ -83,6 +83,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
             if (SCENES.contains(Scene.LANDSCAPE)) {
                 new LandscapeScenes(context, world).landscape();
+            }
+            if (SCENES.contains(Scene.WARP)) {
+                new WarpScenes(context, world).frameWarp();
             }
             if (SCENES.contains(Scene.SKIES)) {
                 new SkyScenes(context, world).overworldSkies();
