@@ -74,6 +74,12 @@ void writeSurface(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit
     float3 normal = surface.normal;
     if (!hit.hasFlag(FLAG_DYNAMIC))
     {
+        // Relief has a shade for each block. The faces of leaves lie right between two of them, so wherever the wind
+        // bends them, parts would change to the other one's.
+        float3 restingPosition = surface.position;
+        float3 restingNormal = surface.geometricNormal;
+        loadResting(geometryRecords[hit.record], hit.triangle, hit.barycentrics, restingPosition, restingNormal);
+        material.worldPosition = restingPosition + frame.cameraWorldPosition;
         addRelief(surface, hit.distance * frame.pixelSpread, material, normal);
         addPuddle(query, surface, material, normal);
     }

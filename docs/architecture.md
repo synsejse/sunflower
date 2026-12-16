@@ -343,7 +343,7 @@ src/
 
 Passes (compute, `8×8` workgroups unless noted):
 
-- `waving_update.slang` — moves the foliage near the camera in the wind.
+- `waving_update.slang` — moves the foliage near the camera in the wind. Whatever looks up the block that a surface belongs to, like the noise of `addRelief`, needs its resting position (`loadResting`), as leaves bend across the border to the next block.
 - `sky_palette.slang` — works out the colors of this moment, see [Sky](#sky). A single thread.
 - `gbuffer.slang` — traces the camera ray, refracts it at water, and writes the G-buffer.
 - `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`, tinted by water and glass. Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.

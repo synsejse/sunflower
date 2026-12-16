@@ -142,7 +142,19 @@ final class FoliageScenes extends SceneGroup {
             this.context.waitTicks(10);
             this.screenshot("foliage_grazing_shadow_" + step);
         }
-        this.configure(config -> config.debugView = DebugView.NONE);
+        // Every block of leaves has to keep its shade.
+        this.configure(config -> {
+            config.textureRelief = true;
+            config.debugView = DebugView.ALBEDO;
+        });
+        for (int step = 0; step < 3; step++) {
+            this.context.waitTicks(10);
+            this.screenshot("foliage_wind_relief_" + step);
+        }
+        this.configure(config -> {
+            config.textureRelief = false;
+            config.debugView = DebugView.NONE;
+        });
 
         this.goTo(DUSK + 1000, "993.5 -59.5 0.5 -90 -4", 40);
         this.screenshot("foliage_moonlit");
