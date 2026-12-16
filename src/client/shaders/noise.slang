@@ -35,15 +35,18 @@ public float2 spatiotemporalNoise(uint2 pixel, uint frameIndex)
     return float2(index * R2_STEP + 0x80000000u) * exp2(-32.0);
 }
 
+// How many passes have random numbers of their own. With fewer, one would repeat those of another's last frame.
+static const uint RANDOM_STREAMS = 5;
+
 // Independent random numbers, for choices that have no place among neighbours to be spread over.
 public struct Random
 {
     uint state;
 
-    // `stream` tells apart the passes that use it.
+    // `stream` tells apart the passes that use it, below RANDOM_STREAMS.
     public __init(uint2 pixel, uint frameIndex, uint stream)
     {
-        state = hash(pixel.x + hash(pixel.y + hash(frameIndex * 4 + stream)));
+        state = hash(pixel.x + hash(pixel.y + hash(frameIndex * RANDOM_STREAMS + stream)));
     }
 
     [mutating]

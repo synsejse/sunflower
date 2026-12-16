@@ -77,7 +77,7 @@ Zero-quality-loss performance work planned next. **ReSTIR GI** is chosen for ind
 - [ ] **World-Space Voxel Radiance Cache** *(TBD)*: Spatial hash grid keyed by block cell + cardinal normal so secondary bounces and reflections terminate into cached multi-bounce radiance instead of falling back to vanilla light levels.
 - [ ] **Temporal 3D Froxel Grid for Volumetrics** *(TBD)*: View-frustum-aligned 3D froxel grid with temporal accumulation and ray integration, replacing per-pixel half-res raymarching for lightshafts, colored light fog, Nether storm, and End beams.
 - [ ] **Temporal / Checkerboard Clouds** *(TBD)*: Temporally reprojected / checkerboarded volumetric cloud layer instead of full-resolution multi-march in `composite.slang`.
-- [ ] **Split `gi_diffuse` / `gi_specular` + lightweight `candidateAlpha`** *(TBD)*: Split diffuse and specular GI into separate passes for higher wave occupancy, skip full `ipbr` evaluation on diffuse bounces, and use a minimal UV/alpha decode inside cutout traversal loops.
+- [x] **Split `gi_diffuse` / `gi_specular` + lightweight `candidateAlpha`**: Diffuse and specular GI are separate passes, and cutout tests only decode UVs and the vertex alpha. Both together take 3.66 instead of 4.26 ms at 1920×1080, all of it from the higher wave occupancy of `gi_diffuse`. The lighter cutout test made no measurable difference, and neither would a separate material for bounces, as the driver already drops what they don't use.
 - [ ] **Hi-Z Screen-Space Ray Tracing (SSRT) before BVH fallback** *(TBD)*: Trace short reflections and GI rays against a hierarchical depth pyramid first, falling back to hardware BVH traversal only on misses or disocclusions.
 
 ## Final Phase (Deferred)

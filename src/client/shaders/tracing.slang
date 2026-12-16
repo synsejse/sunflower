@@ -66,23 +66,57 @@ public struct SceneHit
     {
         return alpha >= (hasFlag(FLAG_DYNAMIC) ? DYNAMIC_CUTOUT_ALPHA : CUTOUT_ALPHA);
     }
+
+    // For rays without a width.
+    public bool isSolid()
+    {
+        GeometryRecord geometry = geometryRecords[record];
+        return isSolid(candidateAlpha(geometry, CutoutPoint(geometry, triangle, barycentrics), 0));
+    }
+
+    // For rays that cover as much as `footprint` says, so that the holes blur with the distance.
+    public bool isSolid(float3 direction, RayFootprint footprint)
+    {
+        GeometryRecord geometry = geometryRecords[record];
+        CutoutPoint point = CutoutPoint(geometry, triangle, barycentrics);
+        // Has to see the same as sampleSurface. With a single tap, grass would be thinner from afar.
+        if (footprint.isAnisotropicOn(geometry))
+            return isSolid(point.alpha * sampleAnisotropic(
+                textures[BLOCK_ATLAS], geometry, triangle, point.uv, direction, distance, footprint).a);
+
+        return isSolid(candidateAlpha(geometry, point, distance * footprint.spread * point.uvDensity()));
+    }
 };
+
+// The mip level at which a texel is as wide as this much of the texture.
+float mipLevelFor(uint slot, float uvWidth)
+{
+    uint width, height, levels;
+    textures[slot].GetDimensions(0, width, height, levels);
+    return log2(max(uvWidth * sqrt(float(width) * float(height)), 1));
+}
+
+// The alpha of sampleSurface for opaque surfaces. `uvWidth` is how much of the texture one sample has to cover.
+float candidateAlpha(GeometryRecord geometry, CutoutPoint point, float uvWidth)
+{
+    uint slot = NonUniformResourceIndex(geometry.textureIndex);
+    float mipLevel = uvWidth > 0 ? mipLevelFor(slot, uvWidth) : 0;
+    return textures[slot].SampleLevel(point.uv, mipLevel).a * point.alpha;
+}
 
 // Texture times vertex colour. `footprint` is the width of what one sample has to cover, 0 for the sharpest mip level.
 public float4 sampleSurface(SceneHit hit, Surface surface, float footprint)
 {
     uint slot = NonUniformResourceIndex(geometryRecords[hit.record].textureIndex);
-    uint width, height, levels;
-    textures[slot].GetDimensions(0, width, height, levels);
-    float texels = footprint * surface.uvDensity * sqrt(float(width) * float(height));
-    return textures[slot].SampleLevel(connectedUv(surface), log2(max(texels, 1))) * surface.tint;
+    float mipLevel = mipLevelFor(slot, footprint * surface.uvDensity);
+    return textures[slot].SampleLevel(connectedUv(surface), mipLevel) * surface.tint;
 }
 
-// The same for a ray that knows its exact footprint. Like Complementary Shaders, only opaque terrain makes use of it.
+// The same for a ray that knows its exact footprint.
 public float4 sampleSurface(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
 {
     GeometryRecord record = geometryRecords[hit.record];
-    if (footprint.maxAnisotropy <= 1 || record.hasFlag(FLAG_DYNAMIC) || record.layer == LAYER_TRANSLUCENT)
+    if (!footprint.isAnisotropicOn(record))
         return sampleSurface(hit, surface, hit.distance * footprint.spread);
 
     return surface.tint * sampleAnisotropic(textures[BLOCK_ATLAS], record, hit.triangle, surface.uv, direction,
@@ -134,7 +168,17 @@ struct CutoutFilter : IHitFilter
     [mutating]
     bool stopsAt(SceneHit hit)
     {
-        return hit.isSolid(sampleSurface(hit, hit.surface(direction), direction, footprint).a);
+        return hit.isSolid(direction, footprint);
+    }
+};
+
+// The same for rays without a width. They know the mip level beforehand, which spares them the corners' positions.
+struct SharpCutoutFilter : IHitFilter
+{
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        return hit.isSolid();
     }
 };
 
@@ -190,7 +234,7 @@ public bool isOccluded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float
         return false;
 
     RayDesc ray = { origin, 0, direction, distance };
-    CutoutFilter filter = { direction, RayFootprint.cone(0) };
+    SharpCutoutFilter filter = {};
     return traverse(query, ray,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter).exists();
 }

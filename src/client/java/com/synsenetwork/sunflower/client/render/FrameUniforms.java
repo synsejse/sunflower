@@ -154,8 +154,8 @@ final class FrameUniforms implements AutoCloseable {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
 
-        boolean traceIndirect = emissiveLights || config.diffuseGi || config.specularReflections;
-        return new FrameView(view, emissiveLights, traceIndirect, volumetricLight || coloredLightFog, wind);
+        return new FrameView(view, emissiveLights, emissiveLights || config.diffuseGi,
+                emissiveLights || config.specularReflections, volumetricLight || coloredLightFog, wind);
     }
 
     long sizeBytes() {

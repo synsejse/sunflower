@@ -33,9 +33,15 @@ final class ScreenPass implements AutoCloseable {
         /** Picks again among the neighbours' picks, and lights the surface with the result. */
         RESTIR_DI_SPATIAL("restir_di_spatial", FrameTargets.SURFACE,
                 List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR), true),
-        /** Traces light that comes by way of another surface or from the sky, and adds that of emissive blocks. */
-        GI_TRACE("gi_trace", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR)),
-                List.of(Target.DIFFUSE, Target.SPECULAR), false),
+        /**
+         * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
+         * adds that of emissive blocks.
+         */
+        GI_DIFFUSE("gi_diffuse", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
+                List.of(Target.DIFFUSE), false),
+        /** The same for the reflections on glossy surfaces. */
+        GI_SPECULAR("gi_specular", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
+                List.of(Target.SPECULAR), false),
         /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
         VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
                 List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), false);

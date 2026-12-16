@@ -389,9 +389,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.ctx.barriers.computeToCompute(cb);
 
-        // These two don't depend on each other either.
-        if (view.traceIndirect()) {
-            screen.get(Shader.GI_TRACE).record(cb, this.frame, this.targets);
+        // These don't depend on each other either.
+        if (view.diffuseLight()) {
+            screen.get(Shader.GI_DIFFUSE).record(cb, this.frame, this.targets);
+        }
+        if (view.specularLight()) {
+            screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);
         }
         if (view.volumetrics()) {
             screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);

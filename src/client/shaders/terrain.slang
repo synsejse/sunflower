@@ -34,6 +34,8 @@ public static const uint TERRAIN_VERTEX_WORDS = 7;
 // nonzero w means it is already right for any viewer.
 static const uint DYNAMIC_VERTEX_WORDS = 8;
 static const uint DYNAMIC_NORMAL_WORD = 7;
+static const uint TINT_WORD = 3;
+static const uint UV_WORD = 4;
 static const uint LIGHT_WORD = 6;
 
 // One per BLAS geometry, 64 bytes, written by TlasBuilder.putRecord.
@@ -116,12 +118,27 @@ public struct Vertex
     LightWord word;
 };
 
+float3 loadPosition(uint* words)
+{
+    return asfloat(uint3(words[0], words[1], words[2]));
+}
+
+float4 loadTint(uint* words)
+{
+    return unpackUnorm4x8ToFloat(words[TINT_WORD]);
+}
+
+float2 loadUv(uint* words)
+{
+    return asfloat(uint2(words[UV_WORD], words[UV_WORD + 1]));
+}
+
 public Vertex loadVertex(uint* words)
 {
     Vertex vertex;
-    vertex.position = asfloat(uint3(words[0], words[1], words[2]));
-    vertex.tint = unpackUnorm4x8ToFloat(words[3]);
-    vertex.uv = asfloat(uint2(words[4], words[5]));
+    vertex.position = loadPosition(words);
+    vertex.tint = loadTint(words);
+    vertex.uv = loadUv(words);
     vertex.word = LightWord(words[LIGHT_WORD]);
     return vertex;
 }
@@ -145,6 +162,43 @@ public TranslucentBlock loadTranslucentBlock(GeometryRecord record, uint triangl
     uint* words = bit_cast<uint*>(record.vertexBuffer);
     return LightWord(words[vertexIndices(record, triangle).x * TERRAIN_VERTEX_WORDS + LIGHT_WORD]).translucentBlock;
 }
+
+// What it takes to tell whether a ray hits a triangle's texture or a hole in it. Rays ask that of many more triangles
+// than they need a whole Surface of.
+public struct CutoutPoint
+{
+    public float2 uv;
+    // Of the vertex color.
+    public float alpha;
+
+    uint* a;
+    uint* b;
+    uint* c;
+
+    public __init(GeometryRecord record, uint triangle, float2 barycentrics)
+    {
+        uint vertexWords = record.hasFlag(FLAG_DYNAMIC) ? DYNAMIC_VERTEX_WORDS : TERRAIN_VERTEX_WORDS;
+        uint3 offsets = vertexIndices(record, triangle) * vertexWords;
+        uint* words = bit_cast<uint*>(record.vertexBuffer);
+        a = words + offsets.x;
+        b = words + offsets.y;
+        c = words + offsets.z;
+
+        float3 weights = float3(1 - barycentrics.x - barycentrics.y, barycentrics);
+        uv = loadUv(a) * weights.x + loadUv(b) * weights.y + loadUv(c) * weights.z;
+        alpha = loadTint(a).a * weights.x + loadTint(b).a * weights.y + loadTint(c).a * weights.z;
+    }
+
+    // Surface.uvDensity. Only this takes the positions of the corners.
+    public float uvDensity()
+    {
+        float3 position = loadPosition(a);
+        float3 areaNormal = cross(loadPosition(b) - position, loadPosition(c) - position);
+        float2 uvAb = loadUv(b) - loadUv(a);
+        float2 uvAc = loadUv(c) - loadUv(a);
+        return sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));
+    }
+};
 
 public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycentrics, float3 rayDirection)
 {

@@ -125,11 +125,10 @@ struct ShaftFilter : IHitFilter
     {
         if (hit.hasFlag(FLAG_WATER_MASK))
             return false;
+        if (!hit.isTranslucent())
+            return hit.isSolid();
 
         float alpha = sampleSurface(hit, hit.surface(frame.lightDirection), 0).a;
-        if (!hit.isTranslucent())
-            return hit.isSolid(alpha);
-
         if (alpha >= TRANSLUCENT_ALPHA && hit.distance < translucent.distance)
             translucent = hit;
         return false;

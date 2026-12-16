@@ -105,6 +105,7 @@ struct TintFilter : IHitFilter
         if (isTranslucent && (hit.hasFlag(FLAG_DYNAMIC) || hit.hasFlag(FLAG_WATER_MASK)))
             return false;
 
+        // Not worth a shortcut for opaque surfaces: the driver drops what they don't need, and a branch takes longer.
         Surface surface = hit.surface(direction);
         if (surface.foliage != Foliage::None && hit.distance < foliageGap)
             return false;

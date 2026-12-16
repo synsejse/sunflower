@@ -23,11 +23,13 @@ flowchart TD
     G --> T["restir_di_temporal.slang (a light from random ones or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
     T --> U["restir_di_spatial.slang (a light from 4 neighbours, 1 ray)"]
-    U --> V["gi_trace.slang (1 diffuse and 1 reflected ray, each with a shadow ray)"]
+    U --> V["gi_diffuse.slang (1 ray and a shadow ray)"]
+    U --> VS["gi_specular.slang (1 reflected ray and a shadow ray, glossy surfaces only)"]
     G --> M["volumetric.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
     S --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
     V --> K
+    VS --> K
     M --> K
     K --> PP["PostProcessPass (bloom, tonemap and grading, sharpening, vignette)"]
     K -. "debug view" .-> H
@@ -36,7 +38,7 @@ flowchart TD
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the indirect light and volumetric passes.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, reflections, and volumetrics.
 
 ### G-Buffer
 
@@ -102,8 +104,10 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 
 ### Indirect Light
 
-`gi_trace.slang` traces a diffuse ray (cosine distribution) and a reflected ray (visible GGX normals), and adds ReSTIR's result to both. At each hit it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
+`gi_diffuse.slang` traces a diffuse ray (cosine distribution) and `gi_specular.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR's result, and runs if `composite.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
 
+- They are two passes because of their registers. A shader that can also reflect the sky and its clouds needs 120 vector registers on an RX 9060 XT, which leaves room for 12 waves per SIMD, while `gi_diffuse.slang` gets by with 96 and has the full 16. That alone makes it 15 % faster. For the same reason `lightFrom` works out a surface's own light before it traces the shadow ray: until then, color, emission, and added glow take 7 registers instead of 3.
+- Hits get their whole Integrated PBR+ material, although only its color and glow count. The driver drops all that is only about smoothness and reflectance: removing it from the source gives the same machine code statistics.
 - Diffuse rays ignore the glow of emissive blocks, because ReSTIR already has their light. Reflected rays see it on smooth surfaces, while ReSTIR provides the highlights on rough ones (`directSpecularShare` fades between roughness 0.2 and 0.4).
 - Both images hold linear RGB light without the surface's color or reflectance, keeping albedo demodulated for later denoising. `composite.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
 - Rays that leave the world count as sky only on surfaces that have some sky light. Underground they have only found a chunk that isn't loaded.
@@ -306,7 +310,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`, tinted by water and glass. Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
 - `translucency.slang` — see [Translucency](#translucency).
 - `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
-- `gi_trace.slang` — see [Indirect Light](#indirect-light).
+- `gi_diffuse.slang`, `gi_specular.slang` — see [Indirect Light](#indirect-light).
 - `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `composite.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
 - `bloom_extract.slang`, `bloom_downsample.slang`, `bloom_blur.slang`, `post_grade.slang`, `post_final.slang` — see [Post-Processing](#post-processing).
@@ -321,12 +325,14 @@ Shared modules:
 | the frame | `frame` (uniforms, camera rays, encodings of the G-buffer), `surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects` |
 | rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
 | materials | `material`, `ipbr` and its parts, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `foliage`, `waving`, `water_glass`, `wet_puddles`, `portals`, `entity_effects` |
-| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir` |
+| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends) |
 | sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `fog`, `dimension_volumes`, `weather`, `air_layer` |
 | the finished picture | `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh`, `post_scene`, `post_settings` |
 | tools | `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
 
 Each tracing shader declares a single `RayQuery<RAY_FLAG_NONE>` and passes it to everything that traces. What a ray does with the surfaces on its way is up to an `IHitFilter`, so a new kind of ray needs a new filter instead of a new loop.
+
+Filters test opaque surfaces for holes with `SceneHit.isSolid`, which only reads texture coordinates and the vertex alpha (`CutoutPoint`), and the corners' positions if the ray has a width. It has to agree with `sampleSurface`, so camera rays take all their anisotropic taps here too: with a single one, 2–3 % of the pixels over a forest change and distant grass gets thinner.
 
 Structs with members that aren't public need an explicit `__init()`: in other modules, Slang leaves those members undefined for `{}` and doesn't warn.
 
@@ -349,5 +355,5 @@ Sunflower is intentionally growing in small, visually verified milestones:
 3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and one bounce of diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
-6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, world-space voxel radiance cache, temporal 3D froxel volumetrics, temporal/checkerboard clouds, split `gi_diffuse`/`gi_specular` + lightweight `candidateAlpha`, and Hi-Z SSRT before BVH fallback.
+6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — ReSTIR GI, world-space voxel radiance cache, temporal 3D froxel volumetrics, temporal/checkerboard clouds, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split *(done)*.
 7. **Denoising, upscaling & frame generation** *(deferred)* — NVIDIA NRD (soft shadows + diffuse/specular denoising) and TAA / upscaling / framegen.

@@ -7,10 +7,11 @@ import com.synsenetwork.sunflower.client.scene.Wind;
  *
  * @param camera         where it is seen from
  * @param emissiveLights whether emissive blocks light surfaces directly
- * @param traceIndirect  whether any light but the sun's is traced
+ * @param diffuseLight   whether {@code composite.slang} reads {@code Target.DIFFUSE}
+ * @param specularLight  whether it reads {@code Target.SPECULAR}
  * @param volumetrics    whether anything in the air gives or scatters light
  * @param wind           what moves the foliage
  */
-record FrameView(CameraView camera, boolean emissiveLights, boolean traceIndirect, boolean volumetrics,
-                 Wind wind) {
+record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
+                 boolean volumetrics, Wind wind) {
 }
