@@ -105,8 +105,9 @@ public record RendererStats(
                 lightsLine, imagesLine));
         if (this.warp.enabled()) {
             lines.add(this.warp.active()
-                    ? String.format(Locale.ROOT, "Warp: ON | wait %.1f ms | Δ %.1f°",
-                            this.warp.waitMs(), this.warp.turnDegrees())
+                    ? String.format(Locale.ROOT, "Warp: ON (+%d%%) | wait %.1f ms | lead %.1f° -> Δ %.1f°",
+                            this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
+                            this.warp.turnDegrees())
                     : "Warp: idle");
         }
         return lines;

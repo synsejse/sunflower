@@ -10,7 +10,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.Minecraft;
-import org.jspecify.annotations.Nullable;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import org.lwjgl.sdl.SDLEvents;
 import org.lwjgl.sdl.SDLVideo;
 import org.lwjgl.sdl.SDL_Event;
@@ -32,6 +33,11 @@ final class WarpScenes extends SceneGroup {
     private static final float YAW = -25;
     private static final float PITCH = 23;
     private static final CameraTurn SMALL_TURN = new CameraTurn(5, -3);
+    private static final CameraTurn RIGHT_TURN = new CameraTurn(5, 0);
+    /** What a lead of 60 % makes of {@link #RIGHT_TURN} if the guess is right. */
+    private static final CameraTurn RIGHT_LEAD = new CameraTurn(3, 0);
+    private static final CameraTurn LONG_TURN = new CameraTurn(10, 0);
+    private static final CameraTurn WRONG_LEAD = new CameraTurn(8, -5);
 
     /** Of 255, how much dither can change a channel between two frames. */
     private static final int DITHER = 4;
@@ -40,6 +46,16 @@ final class WarpScenes extends SceneGroup {
     /** Leaves are finer than a pixel, so that the turned picture can't match a traced one everywhere. */
     private static final double MIN_IMPROVEMENT = 4;
     private static final double MAX_ANGLE_ERROR = 1e-3;
+
+    /** What {@code frame_warp.slang} tints made up edges with, and how much. */
+    private static final int MADE_UP_TINT = 0xFF00FF;
+    private static final double TINT_SHARE = 0.45;
+    private static final int TINT_TOLERANCE = 8;
+
+    private static final int STEADY_FRAMES = 8;
+    private static final float DEGREES_PER_FRAME = 2;
+    /** From {@code Entity.turn}. */
+    private static final float DEGREES_PER_MOUSE_UNIT = 0.15F;
 
     WarpScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -56,6 +72,8 @@ final class WarpScenes extends SceneGroup {
         this.goTo(MORNING, "14.823 64 58.499 -72.3 35", 100);
         this.showEdges();
         this.followMouse();
+        this.predictTurns();
+        this.openScreens();
         this.toggleByKey();
     }
 
@@ -73,32 +91,41 @@ final class WarpScenes extends SceneGroup {
             config.waterCaustics = false;
             config.wavingFoliage = false;
             config.wavingLeaves = false;
-            config.vignette = false;
             config.frameWarp = false;
         });
         BufferedImage traced = this.picture("warp_traced");
         BufferedImage again = this.picture("warp_traced_again");
 
         this.configure(config -> config.frameWarp = true);
-        this.turnBy(CameraTurn.NONE);
+        this.turnBy(CameraTurn.NONE, CameraTurn.NONE);
         BufferedImage unturned = this.picture("warp_turned_by_nothing");
-        this.turnBy(SMALL_TURN);
+        // It turns with the picture, so it can't be where it is in a traced one.
+        this.configure(config -> config.vignette = false);
+        this.turnBy(CameraTurn.NONE, SMALL_TURN);
         BufferedImage turned = this.picture("warp_turned");
-        this.turnBy(null);
+        this.turnBy(WRONG_LEAD, CameraTurn.NONE);
+        BufferedImage turnedBack = this.picture("warp_turned_back_from_lead");
+        this.measureEdges();
+        this.showHiddenEntity();
+        this.stopTurning();
 
         this.configure(config -> config.frameWarp = false);
+        BufferedImage still = this.picture("warp_traced_without_vignette");
         this.goTo(NOON, PLACE + (YAW + SMALL_TURN.yawDegrees()) + " " + (PITCH + SMALL_TURN.pitchDegrees()), 20);
         BufferedImage truth = this.picture("warp_truth");
 
         double changed = this.changedShare(traced, unturned);
         double turnedError = this.difference(truth, turned);
-        double tracedError = this.difference(truth, traced);
+        double tracedError = this.difference(truth, still);
+        double turnedBackError = this.difference(still, turnedBack);
         LOGGER.info("Frame warp: {} of the pixels change between two frames, {} if one is turned by nothing",
                 this.changedShare(traced, again), changed);
         LOGGER.info("Frame warp: the turned picture is off by {} from a traced one, the original by {}",
                 turnedError, tracedError);
+        LOGGER.info("Frame warp: a picture that was traced ahead and turned back is off by {}", turnedBackError);
         this.check(changed < MAX_CHANGED_SHARE, "A turn by nothing changes pixels");
         this.check(turnedError * MIN_IMPROVEMENT < tracedError, "The turned picture is misplaced");
+        this.check(turnedBackError * MIN_IMPROVEMENT < tracedError, "The picture doesn't come back from its lead");
 
         this.configure(config -> {
             config.diffuseGi = defaults.diffuseGi;
@@ -116,10 +143,68 @@ final class WarpScenes extends SceneGroup {
         });
     }
 
+    /** How much of the picture has to be made up with a margin around it, and when it is traced ahead. */
+    private void measureEdges() {
+        double bare = this.madeUpShare("warp_edges_bare", 0, CameraTurn.NONE);
+        double led = this.madeUpShare("warp_edges_led", 0, RIGHT_LEAD);
+        double margin = this.madeUpShare("warp_edges_margin", 8, CameraTurn.NONE);
+        double both = this.madeUpShare("warp_edges_margin_and_led", 8, RIGHT_LEAD);
+        double wide = this.madeUpShare("warp_edges_wide_margin", 20, CameraTurn.NONE);
+        this.configure(config -> config.frameWarpOverscan = new SunflowerConfig().frameWarpOverscan);
+
+        LOGGER.info("Frame warp: turning by {} degrees, this share is made up: {} without a margin, {} traced ahead, "
+                        + "{} with a margin of 8 %, {} with both, {} with a margin of 20 %",
+                RIGHT_TURN.yawDegrees(), bare, led, margin, both, wide);
+        this.check(bare > 0.02, "The tint of the edges isn't recognized");
+        this.check(both == 0, "Edges are made up despite the margin and the lead");
+    }
+
+    /** A pig so far to the right that vanilla would leave it out, as its camera hasn't turned yet. */
+    private void showHiddenEntity() {
+        this.run("summon pig 2.15 83.2 73.18 {NoAI:1b,NoGravity:1b,Tags:[\"hidden\"]}");
+        this.turnBy(CameraTurn.NONE, CameraTurn.NONE);
+        this.context.waitTicks(20);
+        this.screenshot("warp_entity_out_of_view");
+        this.turnBy(LONG_TURN, LONG_TURN);
+        this.screenshot("warp_entity_traced_ahead");
+        this.run("kill @e[tag=hidden]");
+    }
+
+    private double madeUpShare(String name, int overscanPercent, CameraTurn lead) {
+        this.configure(config -> config.frameWarpOverscan = overscanPercent);
+        this.turnBy(lead, RIGHT_TURN);
+        BufferedImage plain = this.picture(name);
+        this.configure(config -> config.frameWarpDebug = true);
+        BufferedImage tinted = this.picture(name + "_tinted");
+        this.configure(config -> config.frameWarpDebug = false);
+
+        int madeUp = 0;
+        for (int y = 0; y < plain.getHeight(); y++) {
+            for (int x = 0; x < plain.getWidth(); x++) {
+                madeUp += this.isMadeUp(plain.getRGB(x, y), tinted.getRGB(x, y)) ? 1 : 0;
+            }
+        }
+        return (double) madeUp / plain.getWidth() / plain.getHeight();
+    }
+
+    private boolean isMadeUp(int plain, int tinted) {
+        int change = 0;
+        for (int shift = 0; shift < 24; shift += 8) {
+            int before = plain >> shift & 0xFF;
+            int after = tinted >> shift & 0xFF;
+            double expected = before + ((MADE_UP_TINT >> shift & 0xFF) - before) * TINT_SHARE;
+            if (Math.abs(after - expected) > TINT_TOLERANCE) {
+                return false;
+            }
+            change = Math.max(change, Math.abs(after - before));
+        }
+        return change > 2 * TINT_TOLERANCE;
+    }
+
     /** With vanilla's block outline, the hand and the HUD, which have to stay on the block and on the screen. */
     private void showEdges() {
         this.screenshot("warp_outline_traced");
-        this.turnBy(new CameraTurn(12, -8));
+        this.turnBy(CameraTurn.NONE, new CameraTurn(12, -8));
         this.screenshot("warp_outline_turned");
         this.configure(config -> config.frameWarpDebug = true);
         this.screenshot("warp_outline_turned_tinted");
@@ -136,7 +221,7 @@ final class WarpScenes extends SceneGroup {
         });
 
         // As if the player first looks to the right and then back left, past where the last frame was seen from.
-        this.turnBy(new CameraTurn(-16, 0));
+        this.turnBy(CameraTurn.NONE, new CameraTurn(-16, 0));
         this.lookRight(10);
         this.screenshot("warp_back_tinted");
         this.configure(config -> config.frameWarpDebug = false);
@@ -145,7 +230,7 @@ final class WarpScenes extends SceneGroup {
         this.lookRight(10);
         this.screenshot("warp_back");
         this.lookRight(-10);
-        this.turnBy(null);
+        this.stopTurning();
     }
 
     /** Between two frames, so that the next one to be traced has the last one as its history. */
@@ -184,10 +269,7 @@ final class WarpScenes extends SceneGroup {
                 this.check(SDLEvents.SDL_PushEvent(event), "SDL doesn't take mouse events");
             }
         }
-        client.gameRenderer.update(client.getDeltaTracker());
-        client.gameRenderer.extract(client.getDeltaTracker(), true);
-        client.gameRenderer.render();
-        RenderSystem.getDevice().createCommandEncoder().submit();
+        this.renderFrame(client);
 
         CameraTurn latched = SunflowerRenderer.instance().frameWarp().lastTurn();
         int left = SDLEvents.SDL_PeepEvents(null, SDLEvents.SDL_PEEKEVENT,
@@ -208,11 +290,68 @@ final class WarpScenes extends SceneGroup {
                 && Math.abs(latched.pitchDegrees() - pitch) < MAX_ANGLE_ERROR, "The frame warp foresaw another turn");
     }
 
+    private void renderFrame(Minecraft client) {
+        client.gameRenderer.update(client.getDeltaTracker());
+        client.gameRenderer.extract(client.getDeltaTracker(), true);
+        client.gameRenderer.render();
+        RenderSystem.getDevice().createCommandEncoder().submit();
+    }
+
+    /** A steady turn has to be led, and neither a stop nor the way back may be. */
+    private void predictTurns() {
+        this.context.runOnClient(client -> {
+            client.player.setXRot(20);
+            CameraTurn steady = this.leadAfterTurning(client, STEADY_FRAMES, DEGREES_PER_FRAME);
+            CameraTurn stopped = this.leadAfterTurning(client, 1, 0);
+            this.leadAfterTurning(client, STEADY_FRAMES, DEGREES_PER_FRAME);
+            CameraTurn reversed = this.leadAfterTurning(client, 1, -DEGREES_PER_FRAME);
+            CameraTurn back = this.leadAfterTurning(client, STEADY_FRAMES, -DEGREES_PER_FRAME);
+
+            LOGGER.info("Frame warp: turning by {} degrees per frame leads by {}, stopping by {}, turning around by {} "
+                            + "and then {}",
+                    DEGREES_PER_FRAME, steady.yawDegrees(), stopped.yawDegrees(), reversed.yawDegrees(),
+                    back.yawDegrees());
+            this.check(steady.yawDegrees() > 0 && steady.yawDegrees() < DEGREES_PER_FRAME, "A steady turn isn't led");
+            this.check(back.yawDegrees() < 0 && back.yawDegrees() > -DEGREES_PER_FRAME, "The way back isn't led");
+            this.check(stopped.degrees() == 0 && reversed.degrees() == 0, "The lead goes on without the hand");
+        });
+    }
+
+    private CameraTurn leadAfterTurning(Minecraft client, int frames, float degrees) {
+        for (int i = 0; i < frames; i++) {
+            client.player.turn(degrees / DEGREES_PER_MOUSE_UNIT, 0);
+            this.renderFrame(client);
+        }
+        return SunflowerRenderer.instance().frameWarp().lastLead();
+    }
+
+    /** Frames aren't turned then, but still have their margin, as new images would cost more than that. */
+    private void openScreens() {
+        this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2", 20);
+        int generation = this.imageGeneration();
+        this.context.setScreen(() -> new PauseScreen(true));
+        this.context.waitTicks(10);
+        this.screenshot("warp_paused");
+        this.context.setScreen(() -> new InventoryScreen(Minecraft.getInstance().player));
+        this.context.waitTicks(10);
+        this.screenshot("warp_inventory");
+        this.context.setScreen(() -> null);
+        this.context.waitTicks(10);
+        this.screenshot("warp_screens_closed");
+        this.check(this.imageGeneration() == generation, "Opening a screen makes new images");
+    }
+
+    private int imageGeneration() {
+        return this.context.computeOnClient(client -> SunflowerRenderer.instance().imageGeneration());
+    }
+
     private void toggleByKey() {
         this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2", 20);
+        this.turnBy(RIGHT_LEAD, RIGHT_TURN);
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
         this.context.waitTicks(20);
         this.screenshot("warp_f3");
+        this.stopTurning();
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
 
         this.context.getInput().pressKey(InputConstants.KEY_F8);
@@ -223,19 +362,24 @@ final class WarpScenes extends SceneGroup {
         this.context.waitTicks(5);
         this.check(this.isOn(), "F8 doesn't switch the frame warp on again");
         this.reloadShaders();
-        this.turnBy(SMALL_TURN);
+        this.turnBy(CameraTurn.NONE, SMALL_TURN);
         this.screenshot("warp_after_reload");
         this.context.takeScreenshot(TestScreenshotOptions.of("warp_resized").withDestinationDir(SCREENSHOTS)
                 .withSize(1600, 900));
-        this.turnBy(null);
+        this.stopTurning();
     }
 
     private boolean isOn() {
         return this.context.computeOnClient(client -> SunflowerConfig.HANDLER.instance().frameWarp);
     }
 
-    private void turnBy(@Nullable CameraTurn turn) {
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().setTestTurn(turn));
+    private void turnBy(CameraTurn lead, CameraTurn turn) {
+        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().setTestTurn(lead, turn));
+        this.context.waitTicks(2);
+    }
+
+    private void stopTurning() {
+        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
         this.context.waitTicks(2);
     }
 

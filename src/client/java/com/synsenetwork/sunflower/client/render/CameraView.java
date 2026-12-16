@@ -24,6 +24,15 @@ record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld, Vecto
                 turn.transformInverse(this.forward, new Vector3f()));
     }
 
+    /**
+     * The same view with more around it. Each scale is the larger picture's size over the old one's in pixels, so that
+     * one pixel still covers the same angle.
+     */
+    CameraView widened(float scaleX, float scaleY) {
+        Matrix4f widened = new Matrix4f().scaling(1 / scaleX, 1 / scaleY, 1).mul(this.worldToClip);
+        return new CameraView(this.camera, widened, widened.invert(new Matrix4f()), this.eye, this.forward);
+    }
+
     static CameraView of(Matrix4fc projection, CameraRenderState state) {
         Matrix4f worldToClip = projection.mul(state.viewRotationMatrix, new Matrix4f());
         Matrix4f clipToWorld = worldToClip.invert(new Matrix4f());

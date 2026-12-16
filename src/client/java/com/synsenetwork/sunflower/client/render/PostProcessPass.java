@@ -50,7 +50,7 @@ final class PostProcessPass implements AutoCloseable {
         }
     }
 
-    /** {@code PostSettings} in {@code post_settings.slang}, rounded up as uniform buffers are. */
+    /** {@code PostSettings} in {@code post_settings.slang}. */
     private static final int SETTINGS_BYTES = 32;
 
     // Mirrored in bloom_tiles.slang: the screen size that larger ones count as, the part of it that all tiles together
@@ -149,10 +149,15 @@ final class PostProcessPass implements AutoCloseable {
         return this.display;
     }
 
-    /** The caller has to order what it does with the finished picture after this. */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
+    /**
+     * The caller has to order what it does with the finished picture after this.
+     *
+     * @param shownWidth  how much of the middle the display shows, in pixels. It gets the dark corners.
+     * @param shownHeight the same upwards
+     */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.writeSettings(frame, config);
+        this.writeSettings(frame, config, shownWidth, shownHeight);
         if (config.bloom) {
             this.recordBloom(cb, frame, targets);
         }
@@ -197,14 +202,16 @@ final class PostProcessPass implements AutoCloseable {
         this.ctx.profiler.mark(cb, "bloom");
     }
 
-    private void writeSettings(int frame, SunflowerConfig config) {
+    private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {
         this.settings[frame].mapped()
                 .putFloat(config.bloomStrength)
                 .putFloat(config.saturation)
                 .putFloat(config.sharpening ? SHARPENING : 0)
                 .putInt(config.bloom ? 1 : 0)
                 .putInt(config.bloom && config.bloomFog ? 1 : 0)
-                .putInt(config.vignette ? 1 : 0);
+                .putInt(config.vignette ? 1 : 0)
+                .putFloat((float) this.display.width / shownWidth)
+                .putFloat((float) this.display.height / shownHeight);
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */

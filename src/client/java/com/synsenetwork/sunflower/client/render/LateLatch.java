@@ -77,13 +77,18 @@ final class LateLatch implements AutoCloseable {
         double unitsX = movedX * sensitivity * (minecraft.options.invertMouseX().get() ? -1 : 1);
         double unitsY = movedY * sensitivity * (minecraft.options.invertMouseY().get() ? -1 : 1);
 
-        float yaw = (float) unitsX * DEGREES_PER_UNIT;
+        return this.withinLimits(player, (float) unitsX * DEGREES_PER_UNIT, (float) unitsY * DEGREES_PER_UNIT);
+    }
+
+    /** As far as vanilla lets the player turn: neither past straight up or down, nor all the way around in a boat. */
+    CameraTurn withinLimits(LocalPlayer player, float yaw, float pitch) {
+        float allowedYaw = yaw;
         if (player.getVehicle() instanceof AbstractBoat boat) {
             float fromBow = Mth.wrapDegrees(player.getYRot() - boat.getYRot());
-            yaw = Mth.clamp(fromBow + yaw, -MAX_YAW_IN_BOAT, MAX_YAW_IN_BOAT) - fromBow;
+            allowedYaw = Mth.clamp(fromBow + yaw, -MAX_YAW_IN_BOAT, MAX_YAW_IN_BOAT) - fromBow;
         }
-        float pitch = player.getXRot() + (float) unitsY * DEGREES_PER_UNIT;
-        return new CameraTurn(yaw, Mth.clamp(pitch, -MAX_PITCH, MAX_PITCH) - player.getXRot());
+        float allowedPitch = Mth.clamp(player.getXRot() + pitch, -MAX_PITCH, MAX_PITCH) - player.getXRot();
+        return new CameraTurn(allowedYaw, allowedPitch);
     }
 
     /** How the world turns around the eye of {@code camera} if the camera makes this turn. */

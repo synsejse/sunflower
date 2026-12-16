@@ -43,8 +43,10 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## Frame Warp (experimental)
 
-- **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 49 instead of 52 fps (RX 9060 XT). The warp itself takes 0.13 ms. How much sooner a mouse movement reaches the display hasn't been measured.
-- **Made-up edges**: Turning fast shows up to a frame's worth of blurred, guessed picture at the edge that comes into view. The last picture only helps when turning back.
+- **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 51 instead of 55 fps (RX 9060 XT), and 43 with the margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The warp itself takes 0.12 ms. How much sooner a mouse movement reaches the display hasn't been measured.
+- **Made-up edges**: Fast turns still show some blurred, guessed picture at the edge that comes into view. With a field of view of 70, a margin of 8 % covers 2° sideways; turning by 5° within a frame makes up 9.5 % of the screen without it, 4.8 % with it, and nothing if 3° of them were traced ahead. The wider the field of view, the less a margin covers. The last picture only helps when turning back.
+- **The lead is a guess**: It is missing from the first frame of a turn and wrong in the one where the mouse stops, which the warp then has to turn back.
+- **The margin is traced even if nothing can turn**, as in third person or with a screen open.
 - **Only looking around is faster**: Walking, jumping, and clicking have the delay that they had. Third person, spectated entities, and the cinematic camera aren't turned at all.
 - **Screen-space effects turn along**: The vignette and the sharpening belong to the traced picture, so the dark corners shift for a frame.
 - **Finest detail softens a little** while turning, as the picture is filtered once more.
@@ -52,7 +54,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 ## Memory & Performance
 
 - **Dynamic geometry is rebuilt every frame**: Its CPU capture, upload, and BLAS builds scale with the number of visible triangles and have not been measured in crowded scenes such as mob farms. Past 512 distinct textures in a frame, further ones render white.
-- **Screen-sized memory**: At 1280×720, the images take about 157 MB and the reservoirs 35 MB; at 1920×1080 it is 2.25 times as much (~430 MB). All of it stays allocated with the features turned off, the debug image included.
+- **Screen-sized memory**: At 1280×720, the images take about 157 MB and the reservoirs 35 MB; at 1920×1080 it is 2.25 times as much (~430 MB). The frame warp's margin of 8 % makes that 191 and 41 MB (~520 MB). All of it stays allocated with the features turned off, the debug image included.
 - **GPU cost (unoptimized)**: At 1920×1080 a frame over a forest takes about 10 ms by day and by night (RX 9060 XT): 3.7 ms for indirect light and reflections, 1.6 ms for translucent surfaces, 1.4 ms for the G-buffer, 1 ms for ReSTIR DI, 0.6 ms each for sun shadows and the composite pass, and 0.5 ms each for the volumetrics and the acceleration structures. Caves, the Nether, and the End haven't been measured at that size. ReSTIR DI and indirect light run at full resolution; optimizing them comes after the visuals.
 - **CPU cost of the TLAS**: Writing every section's instance and records takes 0.4–1.1 ms per frame at 12 chunks, by far the largest part of recording a frame. All passes together take under 0.1 ms.
 - **Light grid in lava lands**: A grid over large lava lakes may take several MB, built anew and uploaded whenever the camera has moved 8 blocks. This hasn't been measured in the Nether.

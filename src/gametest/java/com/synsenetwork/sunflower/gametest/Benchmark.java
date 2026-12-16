@@ -7,7 +7,6 @@ import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,10 +32,13 @@ final class Benchmark extends SceneGroup {
 
         this.measure("everything", config -> {
         });
-        this.turnBy(new CameraTurn(8, -4));
+        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
+                .setTestTurn(CameraTurn.NONE, new CameraTurn(8, -4)));
         this.measure("turned by the frame warp", config -> {
         });
-        this.turnBy(null);
+        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
+        this.measure("no margin around the frame warp", config -> config.frameWarpOverscan = 0);
+        this.configure(config -> config.frameWarpOverscan = new SunflowerConfig().frameWarpOverscan);
         this.measure("no frame warp", config -> config.frameWarp = false);
         this.configure(config -> config.frameWarp = true);
         this.measure("no clouds", config -> config.clouds = false);
@@ -59,10 +61,6 @@ final class Benchmark extends SceneGroup {
         this.goTo(NIGHT, "14.823 87 58.499 -72.3 23", 40);
         this.measure("everything at night", config -> {
         });
-    }
-
-    private void turnBy(@Nullable CameraTurn turn) {
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().setTestTurn(turn));
     }
 
     private void measure(String name, Consumer<SunflowerConfig> change) {

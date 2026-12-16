@@ -16,10 +16,11 @@ import java.util.Arrays;
 
 /**
  * Shows a finished picture as a camera that has turned since would see it, and fills what comes into view at the edges
- * from the previous picture or from what is next to it, see {@code frame_warp.slang}.
+ * from the previous picture or from what is next to it, see {@code frame_warp.slang}. The traced pictures may be larger
+ * than what it shows of them.
  */
 final class FrameWarpPass implements AutoCloseable {
-    /** {@code Warp} in {@code frame_warp.slang}, rounded up as uniform buffers are. */
+    /** {@code Warp} in {@code frame_warp.slang}. */
     private static final int SETTINGS_BYTES = 272;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
@@ -50,7 +51,7 @@ final class FrameWarpPass implements AutoCloseable {
         }
     }
 
-    /** Outside of {@link #record}, as new images need commands of their own. */
+    /** To the size of the display. Outside of {@link #record}, as new images need commands of their own. */
     void resize(int width, int height) {
         if (this.color != null && this.color.width == width && this.color.height == height) {
             return;
@@ -85,7 +86,8 @@ final class FrameWarpPass implements AutoCloseable {
         var out = new Std140Writer(this.settings[frame].mapped());
         out.put(new Matrix4f(turnedToTraced)).put(new Matrix4f(turnedToTraced.invert()));
         out.put(new Matrix4f(turnedToPrevious)).put(new Matrix4f(turnedToPrevious.invert()));
-        out.put(previous != null ? 1 : 0).put(tintsEdges ? 1 : 0);
+        out.put(previous != null ? 1 : 0).put(tintsEdges ? 1 : 0)
+                .put(this.color.width, this.color.height);
 
         Picture edges = previous != null ? previous : traced;
         var descriptors = this.pipeline.descriptors;

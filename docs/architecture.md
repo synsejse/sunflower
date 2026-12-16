@@ -31,7 +31,7 @@ flowchart TD
     M --> K
     K --> PP["PostProcessPass (bloom, tonemap and grading, sharpening, vignette)"]
     K -. "debug view" .-> H
-    PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp.slang, if the camera has turned"]
+    PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp.slang (turns the picture, cuts off the margin)"]
     FW --> H["vkCmdCopyImage + DepthWriter (reverse-Z depth) + SelectionOutlineWriter"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
@@ -40,7 +40,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the screen, except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 140 bytes per pixel, the reservoirs another 40, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs. All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 140 bytes per pixel, the reservoirs another 40, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -173,8 +173,12 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 
 1. **First submit**: everything up to the finished picture. `EarlySubmit` ends vanilla's open command buffers, submits them with a timeline semaphore of its own, and waits for it (5 s at most). Vanilla's rings of command pools, transient memory, and deferred destruction don't move on, because this is still the same frame to them. The semaphore for acquiring the swapchain image isn't involved, as vanilla only waits for it when it presents.
 2. **Late latch**: `LateLatch` adds what `MouseHandler` has accumulated to the mouse events that still wait in SDL's queue, and applies vanilla's sensitivity and its limits of pitch and yaw. It only *peeks* at the events. Vanilla applies the same movement to the player before the next frame, so nothing is turned twice or lost.
-3. **Second submit**, part of vanilla's normal one: `frame_warp.slang`, the copy to vanilla's main target, `DepthWriter`, and `SelectionOutlineWriter`, all for the turned view. Without any movement the traced picture is copied as it is.
+3. **Second submit**, part of vanilla's normal one: `frame_warp.slang`, the copy to vanilla's main target, `DepthWriter`, and `SelectionOutlineWriter`, all for the turned view. The traced picture is only copied as it is if there is no margin, lead, or movement.
 
+- **Margin**: `FrameWarp.tracedPixels` adds the same whole number of pixels on both sides, and `CameraView.widened` shortens the focal length by as much. A pixel covers the same angle as without, so mip levels and everything else measured in pixels stay the same, and a picture that isn't turned is cut out pixel by pixel. The vignette is drawn around the part that shows.
+- **The margin only depends on settings.** With a screen open, in third person, or with the cinematic camera, there is a single submit and no lead, but the images stay as large as they are and the same shader cuts out the middle. New images every time that someone opens their inventory would cost far more. They are only made anew for another window size, margin, or debug view, and with `F8`.
+- **Lead**: `TurnPredictor` follows how fast vanilla's camera turns, and `FrameWarp.begin` traces ahead by that speed times how long the last frame took from there to its late latch, times the setting, at most 12° sideways and 8° up or down. It drops to nothing as soon as the mouse stops or turns around. Only the traced `CameraView` gets it, never the player. `FrameUniforms` remembers that view as the previous one, so motion vectors are exact, and the warp turns from it to the latched one, so a wrong guess leaves no trace but the edge that it missed.
+- **Culling**: vanilla leaves out entities, block entities, and particles that its camera doesn't see. `CameraMixin` widens that to everything that may be traced.
 - **Only rotation**: the eye stays where it was, so a pixel's ray alone decides where it lands, and no surface gets in front of another. Depth is only needed to write the turned one and to find things in the last picture.
 - **Edges, in this order**: the traced picture with a Catmull-Rom filter; the last picture as it was traced, found by stepping through its depth as the camera may have moved; what is inside of the edge, mirrored, stretched, and blurred along it. Each fades into the next over 12 pixels.
 - **Vanilla's overlays** have uploaded their vertices and view rotation long before, so `FrameWarp.turnVanilla` replaces the projection matrix instead. The hand and the HUD set their own afterwards.
@@ -218,6 +222,7 @@ src/
 - **Render bypass, UI & camera**:
   - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction.
+  - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp.
   - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
@@ -226,7 +231,7 @@ src/
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — YACL settings screen with all 53 options, most of which apply at once.
+- `SunflowerConfigScreen` — YACL settings screen with all 55 options, most of which apply at once.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`.
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
@@ -278,7 +283,7 @@ src/
 - `ScreenPass` — a shader that traces rays for every pixel. `ScreenPass.Shader` lists all seven with the images they read and write, in the order of their bindings.
 - `CompositePass` — lights the scene, and also needs the previous frame's light and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
-- `FrameWarp`, `LateLatch`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
+- `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
 - `SelectionOutlineWriter` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
 - `RendererStats` — the F3 lines.

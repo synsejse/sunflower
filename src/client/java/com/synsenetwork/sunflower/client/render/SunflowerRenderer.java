@@ -138,6 +138,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.frameWarp;
     }
 
+    /** How many times the images that frames are traced into have been made anew. For automated tests. */
+    public int imageGeneration() {
+        return this.targets.generation();
+    }
+
     /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */
     public RendererStats stats() {
         long now = System.nanoTime();
@@ -214,6 +219,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     public void resetHistory() {
         this.dynamic.clear();
         this.uniforms.resetHistory();
+        this.frameWarp.resetHistory();
         this.previousPicture = null;
     }
 
@@ -271,11 +277,25 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
+        // Debug views skip post-processing and the warp, so that they show exact values.
+        DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
+        boolean showsDebugView = debugView != null && debugView != DebugView.NONE;
+        int tracedWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
+        int tracedHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
+
         this.frame = (this.frame + 1) % VkContext.FRAMES_IN_FLIGHT;
-        boolean imagesAreNew = this.targets.beginFrame(target.width, target.height);
-        if (this.passes.post.beginFrame(target.width, target.height) || imagesAreNew) {
+        boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight);
+        if (this.passes.post.beginFrame(tracedWidth, tracedHeight) || imagesAreNew) {
             this.previousPicture = null;
         }
+        this.passes.warp.resize(target.width, target.height);
+
+        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
+        CameraView shown = CameraView.of(this.projection, state.cameraRenderState);
+        CameraView ahead = this.frameWarp.ahead(shown, state.cameraRenderState);
+        CameraView tracedView = tracedWidth == target.width && tracedHeight == target.height
+                ? ahead
+                : ahead.widened((float) tracedWidth / target.width, (float) tracedHeight / target.height);
 
         var minecraft = Minecraft.getInstance();
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
@@ -286,15 +306,14 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.entityLights.clear();
         }
         this.effects.write(this.frame, state.cameraRenderState.pos);
-        FrameView view = this.uniforms.write(this.frame, this.projection, state, this.targets, imagesAreNew);
+        // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
+        float pixelSpread = 2 / (this.projection.m11() * target.height);
+        FrameView view = this.uniforms.write(
+                this.frame, tracedView, pixelSpread, state, this.targets, imagesAreNew);
         this.weather.write(this.frame, state);
 
-        // Debug views skip post-processing and the warp, so that they show exact values.
-        DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
-        boolean showsDebugView = debugView != null && debugView != DebugView.NONE;
         var traced = new Picture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
-                this.targets.image(Target.DEPTH), view.camera());
-        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
+                this.targets.image(Target.DEPTH), tracedView);
 
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame);
@@ -316,43 +335,38 @@ public final class SunflowerRenderer implements AutoCloseable {
 
             if (!showsDebugView) {
                 this.ctx.computeBarrier(cb);
-                this.passes.post.record(cb, this.frame, this.targets);
+                this.passes.post.record(cb, this.frame, this.targets, target.width, target.height);
             }
             if (!warps) {
-                this.show(cb, target, traced);
+                this.show(cb, target, traced, shown);
             }
         });
 
         if (warps) {
-            this.warpAndShow(target, traced, state);
+            CameraView turned = this.frameWarp.latch(shown, state.cameraRenderState);
+            this.ctx.runTransient(cb -> {
+                // The GPU has nothing to do in between, unlike with a queue of frames.
+                this.ctx.profiler.mark(cb, "idle for late latch");
+                this.show(cb, target, traced, turned);
+            });
         }
         this.previousPicture = showsDebugView ? null : traced;
     }
 
-    /** Waits for the GPU, then shows the traced picture as the camera sees it after all mouse movement until now. */
-    private void warpAndShow(RenderTarget target, Picture traced, LevelRenderState state) {
-        this.passes.warp.resize(target.width, target.height);
-        CameraView turned = this.frameWarp.latch(traced.view(), state.cameraRenderState);
-
-        this.ctx.runTransient(cb -> {
-            // The GPU has nothing to do in between, unlike with a queue of frames.
-            this.ctx.profiler.mark(cb, "idle for late latch");
-            if (turned == traced.view()) {
-                this.show(cb, target, traced);
-                return;
-            }
-
+    /**
+     * Puts what {@code view} sees of the traced picture where vanilla draws everything else on top. That goes through
+     * the warp even without a turn if the picture is larger than the display, and cuts out its middle.
+     */
+    private void show(VkCommandBuffer cb, RenderTarget target, Picture traced, CameraView view) {
+        Picture picture = traced;
+        if (view != traced.view()) {
             boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
-            this.show(cb, target, this.passes.warp.record(
-                    cb, this.frame, traced, this.previousPicture, turned, tintsEdges));
-        });
-    }
+            this.ctx.computeBarrier(cb);
+            picture = this.passes.warp.record(cb, this.frame, traced, this.previousPicture, view, tintsEdges);
+        }
 
-    /** Puts a picture and its depth where vanilla draws everything else on top. */
-    private void show(VkCommandBuffer cb, RenderTarget target, Picture picture) {
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
-
         this.ctx.memoryBarrier(cb);
         this.copyColor(cb, picture.color(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
         this.passes.depthWriter.write(cb, this.frame, picture.depth(), targetDepth);

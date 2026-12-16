@@ -5,6 +5,7 @@
 	"client": [
 		"BlockEntityRenderStateAccessor",
 		"BufferBuilderAccessor",
+		"CameraMixin",
 		"CardinalLightingMixin",
 		"ClientPacketListenerMixin",
 		"CompiledSectionMeshMixin",

@@ -8,64 +8,156 @@ import com.synsenetwork.sunflower.client.vk.VkContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Turns the finished picture to where the mouse points by then, as NVIDIA's Reflex 2 does. Ray tracing takes most of a
  * frame, so waiting for it and then reading the mouse again takes that time out of the delay between hand and eye.
+ * So that little is missing at the edges, more is traced than the display shows, and ahead of where the camera turns.
  * This part decides when and how far; {@link FrameWarpPass} does it on the GPU.
  */
 public final class FrameWarp implements AutoCloseable {
     /** Beyond it, as after a long hitch, hardly anything on screen would still be traced. */
     private static final float MAX_TURN_DEGREES = 45;
+    /** So that a wrong guess leaves most of the screen traced. */
+    private static final float MAX_YAW_LEAD = 12;
+    private static final float MAX_PITCH_LEAD = 8;
+    private static final double MAX_LEAD_SECONDS = 0.1;
+    private static final float MAX_CULLING_HALF_ANGLE = 85 * Mth.DEG_TO_RAD;
     /** The share that each frame has in the averages. */
     private static final double AVERAGE_WEIGHT = 0.1;
     private static final double NS_PER_MS = 1_000_000;
+    private static final double NS_PER_SECOND = 1_000_000_000;
 
-    /** For F3. {@code waitMs} and {@code turnDegrees} are averages over the last frames. */
-    public record Stats(boolean enabled, boolean active, double waitMs, double turnDegrees) {
+    /**
+     * For F3, with averages over the last frames.
+     *
+     * @param leadDegrees how far ahead of the camera the frames were traced
+     * @param turnDegrees how far the finished pictures then had to be turned
+     */
+    public record Stats(boolean enabled, boolean active, int overscanPercent, double waitMs, double leadDegrees,
+                        double turnDegrees) {
     }
 
     private final LateLatch latch = new LateLatch();
+    private final TurnPredictor predictor = new TurnPredictor();
     private final EarlySubmit earlySubmit;
     private final ProjectionMatrixBuffer vanillaProjection = new ProjectionMatrixBuffer("sunflower frame warp");
+    private @Nullable CameraTurn testLead;
     private @Nullable CameraTurn testTurn;
+    private CameraTurn lead = CameraTurn.NONE;
     private CameraTurn lastTurn = CameraTurn.NONE;
     private boolean active;
+    private long beganNs;
+    /** From there to the last late latch. */
+    private double lastTraceSeconds;
     private double averageWaitMs;
+    private double averageLeadDegrees;
     private double averageTurnDegrees;
 
     FrameWarp(VkContext ctx) {
         this.earlySubmit = new EarlySubmit(ctx);
     }
 
-    /** Decides whether this frame is submitted in two parts, with {@link #latch} in between. */
-    boolean begin(CameraRenderState camera, boolean showsDebugView) {
-        this.active = SunflowerConfig.HANDLER.instance().frameWarp && !showsDebugView
-                && (this.testTurn != null || this.latch.isPossible(Minecraft.getInstance(), camera));
-        if (!this.active) {
-            this.lastTurn = CameraTurn.NONE;
+    /**
+     * How many pixels to trace for those that the display shows in one direction. The same number is added on both
+     * sides, so without a turn each traced pixel lies exactly on one of the display's. This only depends on settings:
+     * new images for every opened screen would cost far more than the margin does.
+     */
+    int tracedPixels(int shownPixels, boolean showsDebugView) {
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        return config.frameWarp && !showsDebugView
+                ? shownPixels + 2 * Math.round(shownPixels * this.overscanPercent(config) / 200F)
+                : shownPixels;
+    }
+
+    /** Only an edited file can be outside of this range. */
+    private int overscanPercent(SunflowerConfig config) {
+        return Math.clamp(config.frameWarpOverscan, 0, SunflowerConfig.MAX_FRAME_WARP_OVERSCAN);
+    }
+
+    /**
+     * Widens what vanilla culls entities, block entities and particles by, to all that a frame may be traced for. The
+     * lead isn't known yet, so there is room for the longest.
+     */
+    public void widenForCulling(Matrix4f projection) {
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        if (!config.frameWarp) {
+            return;
         }
-        return this.active;
+
+        float scale = 1 + this.overscanPercent(config) / 100F;
+        boolean leads = config.frameWarpRenderAhead > 0;
+        projection.m00(this.widened(projection.m00(), scale, leads ? MAX_YAW_LEAD : 0));
+        projection.m11(this.widened(projection.m11(), scale, leads ? MAX_PITCH_LEAD : 0));
+    }
+
+    private float widened(float focalLength, float scale, float leadDegrees) {
+        double halfAngle = Math.atan(scale / focalLength) + leadDegrees * Mth.DEG_TO_RAD;
+        return (float) (1 / Math.tan(Math.min(halfAngle, MAX_CULLING_HALF_ANGLE)));
+    }
+
+    /**
+     * Once per frame. Decides whether it is submitted in two parts, with {@link #latch} in between, and how far ahead
+     * of the camera it is traced.
+     */
+    boolean begin(CameraRenderState camera, boolean showsDebugView) {
+        var minecraft = Minecraft.getInstance();
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        this.active = config.frameWarp && !showsDebugView
+                && (this.testTurn != null || this.latch.isPossible(minecraft, camera));
+        this.lead = CameraTurn.NONE;
+        this.lastTurn = CameraTurn.NONE;
+        if (!this.active) {
+            this.predictor.reset();
+            return false;
+        }
+
+        this.beganNs = System.nanoTime();
+        if (this.testTurn != null) {
+            this.lead = this.testLead;
+            return true;
+        }
+
+        this.predictor.follow(camera.yRot, camera.xRot, this.beganNs);
+        CameraTurn guess = this.predictor.after(
+                this.lastTraceSeconds * Math.clamp(config.frameWarpRenderAhead, 0F, 1F));
+        this.lead = this.latch.withinLimits(minecraft.player,
+                Math.clamp(guess.yawDegrees(), -MAX_YAW_LEAD, MAX_YAW_LEAD),
+                Math.clamp(guess.pitchDegrees(), -MAX_PITCH_LEAD, MAX_PITCH_LEAD));
+        return true;
+    }
+
+    /** {@code view} from where the frame is traced, which is ahead of vanilla's camera while that turns. */
+    CameraView ahead(CameraView view, CameraRenderState camera) {
+        return this.lead.degrees() == 0 ? view : view.turned(this.latch.worldRotation(camera, this.lead));
     }
 
     /**
      * Waits until the GPU has traced the frame, and returns the view that the camera has turned to since, or
-     * {@code traced} itself if it hasn't.
+     * {@code shown} itself if it hasn't.
+     *
+     * @param shown what vanilla's camera saw when the frame began, whatever has been traced
      */
-    CameraView latch(CameraView traced, CameraRenderState camera) {
+    CameraView latch(CameraView shown, CameraRenderState camera) {
         double waitMs = this.earlySubmit.submitAndWait() / NS_PER_MS;
+        this.lastTraceSeconds = Math.min((System.nanoTime() - this.beganNs) / NS_PER_SECOND, MAX_LEAD_SECONDS);
         this.lastTurn = this.testTurn != null
                 ? this.testTurn
                 : this.latch.pendingTurn(Minecraft.getInstance()).limitedTo(MAX_TURN_DEGREES);
+
+        double residual = Math.hypot(this.lastTurn.yawDegrees() - this.lead.yawDegrees(),
+                this.lastTurn.pitchDegrees() - this.lead.pitchDegrees());
         this.averageWaitMs += (waitMs - this.averageWaitMs) * AVERAGE_WEIGHT;
-        this.averageTurnDegrees += (this.lastTurn.degrees() - this.averageTurnDegrees) * AVERAGE_WEIGHT;
-        if (this.lastTurn.degrees() == 0 && this.testTurn == null) {
-            return traced;
+        this.averageLeadDegrees += (this.lead.degrees() - this.averageLeadDegrees) * AVERAGE_WEIGHT;
+        this.averageTurnDegrees += (residual - this.averageTurnDegrees) * AVERAGE_WEIGHT;
+        if (this.lastTurn.degrees() == 0) {
+            return shown;
         }
 
-        CameraView turned = traced.turned(this.latch.worldRotation(camera, this.lastTurn));
+        CameraView turned = shown.turned(this.latch.worldRotation(camera, this.lastTurn));
         this.turnVanilla(turned, camera);
         return turned;
     }
@@ -80,19 +172,36 @@ public final class FrameWarp implements AutoCloseable {
         RenderSystem.setProjectionMatrix(this.vanillaProjection.getBuffer(projection), ProjectionType.PERSPECTIVE);
     }
 
-    Stats stats() {
-        return new Stats(SunflowerConfig.HANDLER.instance().frameWarp, this.active, this.averageWaitMs,
-                this.averageTurnDegrees);
+    /** Forgets how the camera has turned, as after a change of world. */
+    void resetHistory() {
+        this.predictor.reset();
     }
 
-    /** How far the last frame has been turned. */
+    Stats stats() {
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        return new Stats(config.frameWarp, this.active, this.overscanPercent(config), this.averageWaitMs,
+                this.averageLeadDegrees, this.averageTurnDegrees);
+    }
+
+    /** How far ahead of the camera the last frame has been traced. */
+    public CameraTurn lastLead() {
+        return this.lead;
+    }
+
+    /** How far the camera has turned while the last frame was traced. */
     public CameraTurn lastTurn() {
         return this.lastTurn;
     }
 
-    /** Takes the place of the mouse until it is set back to {@code null}. For automated tests. */
-    public void setTestTurn(@Nullable CameraTurn turn) {
+    /** Takes the place of the mouse and of the guess ahead until {@link #clearTestTurn}. For automated tests. */
+    public void setTestTurn(CameraTurn lead, CameraTurn turn) {
+        this.testLead = lead;
         this.testTurn = turn;
+    }
+
+    public void clearTestTurn() {
+        this.testLead = null;
+        this.testTurn = null;
     }
 
     @Override

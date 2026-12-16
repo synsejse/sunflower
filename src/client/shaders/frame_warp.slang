@@ -2,9 +2,10 @@
 // ray that the turned camera sends into the traced picture comes from there, and no surface gets in front of another.
 // What comes into view at the edges was not traced. Most of it is in the last picture if the camera turns back, and
 // the rest is made up from what is next to it.
+// frame.size is that of the traced pictures, which may be larger than the display. A pixel covers the same angle in both.
 import frame;
 
-// FrameWarpPass.record writes this, 264 bytes. All matrices go from clip space to clip space.
+// FrameWarpPass.record writes this, 272 bytes. All matrices go from clip space to clip space.
 struct Warp
 {
     float4x4 turnedToTraced;
@@ -14,6 +15,8 @@ struct Warp
     float4x4 previousToTurned;
     uint hasPrevious;
     uint tintsEdges;
+    // Of the turned picture, which is what the display shows.
+    uint2 shownSize;
 };
 
 [[vk::binding(0, 1)]] ConstantBuffer<Warp> warp;
@@ -132,13 +135,14 @@ PreviousSample findInPrevious(float2 ndc)
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
 {
-    if (any(pixel >= frame.size))
+    if (any(pixel >= warp.shownSize))
         return;
 
-    float2 ndc = pixelUv(pixel) * 2 - 1;
+    float2 ndc = (pixel + 0.5) / warp.shownSize * 2 - 1;
     float2 uv = projectedUv(warp.turnedToTraced, ndc, NEAR_PLANE);
     float2 edgeUv = saturate(uv);
     float2 size = frame.size;
+    // In traced pixels, like all lengths here.
     float2 beyond = (uv - edgeUv) * size;
     float outside = length(beyond);
     if (outside == 0)

@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * The images between the passes of a frame, as large as the screen or half as wide and high, all in
+ * The images between the passes of a frame, as large as the traced picture or half as wide and high, all in
  * {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs.
  * Encodings that shaders share are in {@code frame.slang}; normals, view depth and motion vectors are laid out in
  * standard denoiser-ready conventions for later denoising and upscaling.
@@ -111,6 +111,7 @@ final class FrameTargets implements AutoCloseable {
     private final VkBufferAlloc[] reservoirs = new VkBufferAlloc[VkContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
+    private int generation;
     private boolean closed;
 
     FrameTargets(VkContext ctx) {
@@ -127,6 +128,7 @@ final class FrameTargets implements AutoCloseable {
         this.closeImages();
         this.width = newWidth;
         this.height = newHeight;
+        this.generation++;
 
         for (Target target : Target.values()) {
             this.images.put(target, new VkImageAlloc(this.ctx, target.label, target.format,
@@ -170,6 +172,11 @@ final class FrameTargets implements AutoCloseable {
 
     int height() {
         return this.height;
+    }
+
+    /** How many times the images have been made anew. */
+    int generation() {
+        return this.generation;
     }
 
     long imageBytes() {

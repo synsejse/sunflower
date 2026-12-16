@@ -42,7 +42,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 color = sharpened(uv);
     if (post.vignette != 0)
     {
-        float2 fromCenter = uv - 0.5;
+        float2 fromCenter = (uv - 0.5) * post.overscan;
         // Bright colors stay as they are.
         color *= 1 - dot(fromCenter, fromCenter) * (1 - luma(color));
     }

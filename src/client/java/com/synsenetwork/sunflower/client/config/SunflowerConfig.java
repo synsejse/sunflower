@@ -12,6 +12,8 @@ import java.awt.Color;
 public final class SunflowerConfig {
     /** Of {@link #anisotropicFilter}. */
     public static final int MAX_ANISOTROPY = 16;
+    /** Of {@link #frameWarpOverscan}. */
+    public static final int MAX_FRAME_WARP_OVERSCAN = 20;
 
     public static final ConfigClassHandler<SunflowerConfig> HANDLER = ConfigClassHandler
             .createBuilder(SunflowerConfig.class)
@@ -28,6 +30,14 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Turn each finished frame to where the mouse points by then, for less delay. Costs some frames "
             + "per second, as the next frame isn't prepared in the meantime. Also toggled in-game with F8.")
     public boolean frameWarp = true;
+
+    @SerialEntry(comment = "How much wider and higher than the screen to trace for the frame warp, in percent (0 to 20). "
+            + "More keeps its edges intact in faster turns, but costs as much as that many more pixels.")
+    public int frameWarpOverscan = 8;
+
+    @SerialEntry(comment = "How far ahead of the camera to trace while it turns, for the frame warp (0.0 for not at all, "
+            + "to 1.0 for as far as it will probably get).")
+    public float frameWarpRenderAhead = 0.6f;
 
     @SerialEntry(comment = "Tint what the frame warp fills in at the edges: cyan from the last frame, magenta made up.")
     public boolean frameWarpDebug = false;
