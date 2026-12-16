@@ -56,7 +56,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **The denoiser only comes with the Nix shell**: `nix/nrd.nix` has only been built for x86-64 Linux, and the library isn't part of the jar. Without it, an error is logged, F3 says `NRD: missing`, light stays noisy, and sun shadows stay sharp.
 - **Denoising is expensive**: RELAX takes 3.0 ms and SIGMA 0.9 ms of a frame at 1920×1080 with the frame warp's margin of 8 % (RX 9060 XT), and they take about 109 and 34 MB at 1280×720.
 - **Wind**: Foliage further away than 48 blocks stands still, as does what exceeds 262,144 quads. Lava doesn't wave.
-- **Puddles**: Entities don't keep the rain off the ground below them, and drops only make rings within 24 blocks.
+- **Puddles**: Entities don't keep the rain off the ground below them, and drops only make rings within 24 blocks. Their rays take up to 2 ms at 2560×1440 when wet ground fills the picture.
 - **Nebulae don't color the clouds**, only the aurora does.
 - **Shadows on foliage ignore the wind**: Plants and leaves in the shadow of a waving tree are shaded as if it stood still, while its shadow on the ground around them sways by up to a texel.
 - **Translucent and glowing entities**: Slimes' outer layer, smoke, flames, and beacon beams cast no shadows. Particles are lit as if facing up, whichever way they are seen.

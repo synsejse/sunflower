@@ -102,8 +102,9 @@ void writeSurface(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit
         float3 restingNormal = surface.geometricNormal;
         loadResting(geometryRecords[hit.record], hit.triangle, hit.barycentrics, restingPosition, restingNormal);
         material.worldPosition = restingPosition + frame.cameraWorldPosition;
-        addRelief(surface, hit.distance * frame.pixelSpread, material, normal);
-        addPuddle(query, surface, material, normal);
+        float footprint = hit.distance * frame.pixelSpread;
+        addRelief(surface, footprint, material, normal);
+        addPuddle(query, surface, footprint, material, normal);
     }
     materialOutput[pixel] = MaterialResponse(material.highlightSmoothness, material.smoothness, material.fresnel,
         material.highlightStrength).packed();
