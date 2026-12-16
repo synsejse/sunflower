@@ -18,7 +18,7 @@ import java.nio.ByteBuffer;
 
 /**
  * Draws the outline of the targeted block into vanilla's main target in the styles that depend on the pixel, see
- * {@code selection_outline.slang}. Vanilla's own lines have one colour.
+ * {@code selection_outline_pass.slang}. Vanilla's own lines have one colour.
  */
 public final class SelectionOutlineWriter implements AutoCloseable {
     /** Of Complementary Shaders' lines. Vanilla's are at least 2.5 pixels wide. */
@@ -26,11 +26,11 @@ public final class SelectionOutlineWriter implements AutoCloseable {
 
     /** Far more than any block of vanilla's has; what exceeds it isn't drawn. */
     private static final int MAX_EDGES = 512;
-    /** {@code Edge} in {@code selection_outline.slang} */
+    /** {@code Edge} in {@code selection_outline_pass.slang} */
     private static final int EDGE_FLOATS = 8;
     private static final int VERTICES_PER_EDGE = 6;
 
-    /** {@code Outline} in {@code selection_outline.slang} */
+    /** {@code Outline} in {@code selection_outline_pass.slang} */
     private static final int PUSH_CONSTANT_BYTES = 96;
     private static final int OFFSET_COLOR = 64;
     private static final int OFFSET_SCREEN_SIZE = 80;
@@ -53,7 +53,7 @@ public final class SelectionOutlineWriter implements AutoCloseable {
 
     public SelectionOutlineWriter(VkContext ctx) {
         this.ctx = ctx;
-        this.pipeline = new GraphicsPipeline(ctx, "selection_outline", GraphicsPipeline.Output.COLOR,
+        this.pipeline = new GraphicsPipeline(ctx, "post/selection_outline_pass", GraphicsPipeline.Output.COLOR,
                 PUSH_CONSTANT_BYTES, DescriptorSets.Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
                 DescriptorSets.Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
         for (int i = 0; i < this.edgeBuffers.length; i++) {

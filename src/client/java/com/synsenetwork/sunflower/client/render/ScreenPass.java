@@ -10,6 +10,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * A shader that looks along the camera ray of every pixel of its outputs and only differs from the others in the images
@@ -24,47 +25,50 @@ final class ScreenPass implements AutoCloseable {
     /** The shaders, in the order they run. */
     enum Shader {
         /** Traces the camera rays. */
-        GBUFFER("gbuffer", List.of(), List.of(
+        GBUFFER("geometry/gbuffer_pass", List.of(), List.of(
                 Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
                 Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL, Target.FOLIAGE_SUN_OFFSET),
                 Reservoirs.NONE),
         /** Traces a shadow ray from each surface to the sun. */
-        SUN_SHADOW("sun_shadow", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
+        SUN_SHADOW("lighting/sun/sun_shadow_pass", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
                 List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),
         /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
-        TRANSLUCENCY("translucency", FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
+        TRANSLUCENCY("translucency/translucency_pass", FrameTargets.SURFACE,
+                List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
                 Reservoirs.NONE),
         /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
-        RESTIR_DI_TEMPORAL("restir_di_temporal", FrameTargets.SURFACE, List.of(), Reservoirs.DI),
+        RESTIR_DI_TEMPORAL("lighting/emissive/restir_di_temporal_pass", FrameTargets.SURFACE, List.of(), Reservoirs.DI),
         /** Picks again among the neighbours' picks, and lights the surface with the result. */
-        RESTIR_DI_SPATIAL("restir_di_spatial", FrameTargets.SURFACE,
+        RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass", FrameTargets.SURFACE,
                 List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR), Reservoirs.DI),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
          * adds that of emissive blocks. With ReSTIR GI it instead picks between that light and last frame's pick.
          */
-        GI_DIFFUSE("gi_diffuse", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
+        GI_DIFFUSE("lighting/indirect/gi_diffuse_pass", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
                 List.of(Target.DIFFUSE), Reservoirs.GI),
         /** Picks again among the neighbours' picks, and lights the surface with the result and with emissive blocks. */
-        RESTIR_GI_SPATIAL("restir_gi_spatial", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
+        RESTIR_GI_SPATIAL("lighting/indirect/restir_gi_spatial_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
                 List.of(Target.DIFFUSE), Reservoirs.GI),
         /** The same for the reflections on glossy surfaces. */
-        GI_SPECULAR("gi_specular", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
+        GI_SPECULAR("lighting/indirect/gi_specular_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
                 List.of(Target.SPECULAR), Reservoirs.NONE),
         /** Follows light from one of 25 pixels to the next, for the {@link RadianceCache}. */
-        RADIANCE_CACHE_UPDATE("radiance_cache_update",
+        RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(), List.of(),
                 Reservoirs.NONE, 5),
         /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
-        VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
+        VOLUMETRIC("air/volumetric_pass", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
                 List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
         /** Averages what that has found over time. Traces nothing. */
-        VOLUMETRIC_HISTORY("volumetric_history", List.of(Target.VIEW_Z, Target.VOLUMETRICS, Target.LIGHT_FOG),
+        VOLUMETRIC_HISTORY("air/volumetric_history_pass", List.of(Target.VIEW_Z, Target.VOLUMETRICS, Target.LIGHT_FOG),
                 List.of(Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD),
                 List.of(Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD),
                 Reservoirs.NONE, 1),
         /** Marches through the clouds in front of each surface, a quarter of them a frame. Traces nothing. */
-        CLOUDS("camera_clouds", List.of(Target.VIEW_Z), List.of(Target.CLOUDS, Target.CLOUD_RECORD),
+        CAMERA_CLOUDS("sky/camera_clouds_pass", List.of(Target.VIEW_Z), List.of(Target.CLOUDS, Target.CLOUD_RECORD),
                 List.of(Target.CLOUDS, Target.CLOUD_RECORD), Reservoirs.NONE, 2);
 
         private final String file;
@@ -150,7 +154,7 @@ final class ScreenPass implements AutoCloseable {
         int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
         this.pipeline.dispatch(cb, frame,
                 Math.ceilDiv(width, this.shader.blockSize), Math.ceilDiv(height, this.shader.blockSize));
-        this.ctx.profiler.mark(cb, this.shader.file);
+        this.ctx.profiler.mark(cb, this.shader.name().toLowerCase(Locale.ROOT));
     }
 
     @Override

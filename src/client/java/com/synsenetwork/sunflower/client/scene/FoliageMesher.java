@@ -27,8 +27,8 @@ import java.util.Map;
  * Marks the foliage in a section's vertices while a mesh worker compiles it, and moves what waves to the end of each
  * layer. Works on the finished vertices because Fabric's renderers replace vanilla's way of making them.
  *
- * <p>The marks take up bits that are always 0 in vanilla's light, mirrored in {@code light_word.slang}: 8 to 13 how far
- * the vertex moves, 14 and 15 a {@link FoliageType.Wave}, and 24 to 26 a {@link FoliageType.Shading}.
+ * <p>The marks take up bits that are always 0 in vanilla's light, mirrored in {@code vertex_light_word.slang}: 8 to 13
+ * how far the vertex moves, 14 and 15 a {@link FoliageType.Wave}, and 24 to 26 a {@link FoliageType.Shading}.
  */
 final class FoliageMesher {
     private static final List<ChunkSectionLayer> LAYERS = List.of(ChunkSectionLayer.SOLID, ChunkSectionLayer.CUTOUT);

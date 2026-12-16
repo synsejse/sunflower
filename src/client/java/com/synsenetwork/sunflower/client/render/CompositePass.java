@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Lights the G-buffer, lays fog over it and writes the scene's linear light and the debug view, see {@code
- * composite.slang}.
+ * composite_pass.slang}.
  */
 final class CompositePass implements AutoCloseable {
     /** In the order of the shader's bindings, after {@link FrameTargets#SURFACE}. */
@@ -45,7 +45,8 @@ final class CompositePass implements AutoCloseable {
         bindings.add(Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
         bindings.add(Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
         bindings.add(Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
-        this.pipeline = new ComputePipeline(ctx, "composite", scene.descriptors, bindings.toArray(Binding[]::new));
+        this.pipeline = new ComputePipeline(ctx, "post/composite_pass", scene.descriptors,
+                bindings.toArray(Binding[]::new));
     }
 
     /** @param smooth what to read in place of some targets */

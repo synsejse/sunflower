@@ -15,7 +15,7 @@ import org.lwjgl.vulkan.VkSamplerCreateInfo;
 import java.nio.LongBuffer;
 
 /**
- * The textures this frame's geometry uses, bound as {@code textures[]} in {@code tracing.slang} and indexed by
+ * The textures this frame's geometry uses, bound as {@code textures[]} in {@code ray_traversal.slang} and indexed by
  * {@code GeometryRecord.textureIndex}. It is refilled every frame because vanilla may recreate any texture.
  */
 public final class TextureTable implements AutoCloseable {

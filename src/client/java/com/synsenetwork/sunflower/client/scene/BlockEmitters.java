@@ -35,7 +35,7 @@ public final class BlockEmitters {
     record Emitter(Vector3fc radiance, Vector3fc haze, float range, Vec3 offset, float radius, boolean buriable) {
     }
 
-    /** {@code EMITTER_MAX_RANGE} in {@code lights.slang}. */
+    /** {@code EMITTER_MAX_RANGE} in {@code light_grid.slang}. */
     private static final float RANGE_PER_LEVEL = 1.25f;
     private static final float RADIANCE_OF_A_TORCH = 7;
     private static final float LEVEL_OF_A_TORCH = 14;

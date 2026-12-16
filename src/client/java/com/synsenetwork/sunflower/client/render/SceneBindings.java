@@ -13,9 +13,10 @@ import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 
 /**
- * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code tracing.slang}, {@code lights.slang},
- * {@code noise_texture.slang}, {@code water_glass.slang}, {@code surface.slang}, {@code scene_effects.slang},
- * {@code atmosphere.slang} and {@code radiance_cache.slang}. It outlives the pipelines, which reloading the shaders replaces.
+ * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code ray_traversal.slang},
+ * {@code light_grid.slang}, {@code noise_texture.slang}, {@code water_glass.slang}, {@code gbuffer_surface.slang},
+ * {@code scene_effects.slang}, {@code atmosphere.slang} and {@code radiance_cache.slang}. It outlives the pipelines,
+ * which reloading the shaders replaces.
  */
 final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
@@ -29,7 +30,7 @@ final class SceneBindings implements AutoCloseable {
     private final NoiseTexture waves;
     private final SceneEffects effects;
     private final RadianceCache radianceCache;
-    /** Written anew each frame by {@code sky_palette.slang}. Frames run one after the other, so one has to do. */
+    /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
     final VkBufferAlloc skyPalette;
     final DescriptorSets descriptors;
 

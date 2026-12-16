@@ -24,9 +24,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.Map;
 
 /**
- * What {@code atmosphere.slang}, {@code fog.slang} and {@code volumetric.slang} need to know about the world: the time
- * of day, the weather, and the air or water around the camera. The numbers are the uniforms that Complementary Shaders
- * computes its colors from, with the same curves and the same delays, so that its formulas work here unchanged.
+ * What {@code atmosphere.slang}, {@code fog.slang} and {@code volumetric_pass.slang} need to know about the world: the
+ * time of day, the weather, and the air or water around the camera. The numbers are the uniforms that Complementary
+ * Shaders computes its colors from, with the same curves and the same delays, so that its formulas work here unchanged.
  */
 final class Atmosphere {
     // Dimension in frame.slang.

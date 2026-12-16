@@ -8,14 +8,14 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Lays the emitters around the camera out for {@code lights.slang}, off the render thread and for one grid each.
+ * Lays the emitters around the camera out for {@code light_grid.slang}, off the render thread and for one grid each.
  *
  * <p>Emitters are grouped into clusters of 4x4x4 blocks. Each grid cell of 8x8x8 blocks lists every cluster that
  * reaches into it, with a probability that follows the light it may give there. The list is an alias table, so drawing
  * a light costs the same for one torch as for a lake of lava, and no light is ever left out.
  */
 public final class LightGridBuilder {
-    // All mirrored in lights.slang.
+    // All mirrored in light_grid.slang.
     static final int CELL_BLOCKS = 8;
     static final int CELLS_X = 32;
     static final int CELLS_Y = 16;
@@ -67,7 +67,7 @@ public final class LightGridBuilder {
         this.sections = sections;
     }
 
-    /** {@code blockKey} in {@code lights.slang}: unique among all blocks that can be loaded at once. */
+    /** {@code blockKey} in {@code light_grid.slang}: unique among all blocks that can be loaded at once. */
     public static int blockKey(BlockPos block) {
         return block.getX() & 0x7FF | (block.getZ() & 0x7FF) << 11 | (block.getY() & 0x3FF) << 22;
     }

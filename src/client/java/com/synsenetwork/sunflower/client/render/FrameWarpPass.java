@@ -16,11 +16,11 @@ import java.util.Arrays;
 
 /**
  * Shows a finished picture as a camera that has turned since would see it, and fills what comes into view at the edges
- * from the previous picture or from what is next to it, see {@code frame_warp.slang}. The traced pictures may be larger
- * than what it shows of them.
+ * from the previous picture or from what is next to it, see {@code frame_warp_pass.slang}. The traced pictures may be
+ * larger than what it shows of them.
  */
 final class FrameWarpPass implements AutoCloseable {
-    /** {@code Warp} in {@code frame_warp.slang}. */
+    /** {@code Warp} in {@code frame_warp_pass.slang}. */
     private static final int SETTINGS_BYTES = 272;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
@@ -36,7 +36,7 @@ final class FrameWarpPass implements AutoCloseable {
     /** @throws RuntimeException if the shader fails to load, with nothing left behind */
     FrameWarpPass(VkContext ctx, SceneBindings scene) {
         this.ctx = ctx;
-        this.pipeline = new ComputePipeline(ctx, "frame_warp", scene.descriptors,
+        this.pipeline = new ComputePipeline(ctx, "post/frame_warp_pass", scene.descriptors,
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),

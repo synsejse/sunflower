@@ -116,7 +116,10 @@ final class FrameTargets implements AutoCloseable {
         }
     }
 
-    /** What passes after the G-buffer read of it, the first bindings of their own set, see {@code surface.slang}. */
+    /**
+     * What passes after the G-buffer read of it, the first bindings of their own set, see
+     * {@code gbuffer_surface.slang}.
+     */
     static final List<Target> SURFACE = List.of(
             Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.SURFACE_META, Target.MOTION_VECTORS);
 
@@ -125,7 +128,7 @@ final class FrameTargets implements AutoCloseable {
             Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD, Target.CLOUDS,
             Target.CLOUD_RECORD, Target.ANTI_ALIASED, Target.DEPTH);
 
-    /** {@code PackedReservoir} in {@code reservoir.slang} */
+    /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
     /** {@code PackedGiReservoir} in {@code gi_reservoir.slang} */
     private static final int GI_RESERVOIR_BYTES = 36;

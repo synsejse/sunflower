@@ -13,7 +13,7 @@ public final class DepthWriter implements AutoCloseable {
     private final GraphicsPipeline pipeline;
 
     public DepthWriter(VkContext ctx) {
-        this.pipeline = new GraphicsPipeline(ctx, "depth_writer", GraphicsPipeline.Output.DEPTH, 0,
+        this.pipeline = new GraphicsPipeline(ctx, "post/depth_copy_pass", GraphicsPipeline.Output.DEPTH, 0,
                 DescriptorSets.Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
     }
 

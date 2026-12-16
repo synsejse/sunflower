@@ -9,7 +9,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * Averages the scene's linear light over the last frames, whose camera rays go through other points of the pixels each
- * time ({@link FrameView#jitter}), see {@code taa.slang}. Writes {@code Target.ANTI_ALIASED}.
+ * time ({@link FrameView#jitter}), see {@code taa_pass.slang}. Writes {@code Target.ANTI_ALIASED}.
  */
 final class TemporalAntiAliasing implements AutoCloseable {
     private final VkContext ctx;
@@ -20,7 +20,7 @@ final class TemporalAntiAliasing implements AutoCloseable {
     /** @throws RuntimeException if the shader fails to load */
     TemporalAntiAliasing(VkContext ctx, SceneBindings scene) {
         this.ctx = ctx;
-        this.pipeline = new ComputePipeline(ctx, "taa", scene.descriptors,
+        this.pipeline = new ComputePipeline(ctx, "post/taa_pass", scene.descriptors,
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),

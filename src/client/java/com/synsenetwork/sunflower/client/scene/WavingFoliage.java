@@ -31,8 +31,8 @@ import java.util.Map;
  * <p>Frames in flight share one copy, because the barriers around it order all of them on the same queue.
  */
 public final class WavingFoliage implements AutoCloseable {
-    public static final String SHADER = "waving_update";
-    /** Of {@code WavingUpdate} in {@code waving_update.slang}. */
+    public static final String SHADER = "foliage/waving_update_pass";
+    /** Of {@code WavingUpdate} in {@code waving_update_pass.slang}. */
     public static final int PUSH_CONSTANT_BYTES = Wind.SIZE_BYTES + 32;
 
     private static final int VERTICES_PER_GROUP = 64;
@@ -205,7 +205,7 @@ public final class WavingFoliage implements AutoCloseable {
     private void displace(VkCommandBuffer cb, AddressComputePipeline pipeline, List<Update> updates, Wind wind,
                           Vec3 camera) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            // Mirrored by WavingUpdate in waving_update.slang. The wind is the same for all.
+            // Mirrored by WavingUpdate in waving_update_pass.slang. The wind is the same for all.
             ByteBuffer push = stack.malloc(16, PUSH_CONSTANT_BYTES);
             wind.write(new Std140Writer(push));
 

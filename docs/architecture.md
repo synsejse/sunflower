@@ -11,48 +11,48 @@ flowchart TD
     B --> L["LightGrid (emissive blocks, grid built in the background)"]
     X["LevelExtractorMixin (tags entities, adds unseen shadow casters)"] --> Y["DynamicCaptureCollector in submitFeatures"]
     Y --> Z["DynamicScene (vertices, previous positions, BLASes)"]
-    C --> W["waving_update.slang + WavingFoliage (moves and refits foliage near the camera)"]
+    C --> W["waving_update_pass.slang + WavingFoliage (moves and refits foliage near the camera)"]
     W --> F["TlasBuilder (camera-relative TLAS + GeometryRecords)"]
     Z --> F
-    P["FrameUniforms, SceneEffects, WeatherColumns"] --> SP["sky_palette.slang (colors of this moment)"]
-    F --> G["gbuffer.slang (camera rays, refraction, materials, motion vectors)"]
+    P["FrameUniforms, SceneEffects, WeatherColumns"] --> SP["sky_palette_pass.slang (colors of this moment)"]
+    F --> G["gbuffer_pass.slang (camera rays, refraction, materials, motion vectors)"]
     SP --> G
     L --> G
-    G --> S["sun_shadow.slang (1 tinted shadow ray to the sun's disc)"]
-    G --> TR["translucency.slang (up to 8 layers, 3 reflected rays)"]
-    G --> T["restir_di_temporal.slang (a light from random ones or last frame, 1 ray)"]
+    G --> S["sun_shadow_pass.slang (1 tinted shadow ray to the sun's disc)"]
+    G --> TR["translucency_pass.slang (up to 8 layers, 3 reflected rays)"]
+    G --> T["restir_di_temporal_pass.slang (a light from random ones or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
-    T --> U["restir_di_spatial.slang (a light from 4 neighbours, 1 ray)"]
-    U --> V["gi_diffuse.slang (1 ray, and a shadow ray where the radiance cache knows nothing)"]
+    T --> U["restir_di_spatial_pass.slang (a light from 4 neighbours, 1 ray)"]
+    U --> V["gi_diffuse_pass.slang (1 ray, and a shadow ray where the radiance cache knows nothing)"]
     R -.-> V
-    V --> RG["restir_gi_spatial.slang (what 3 neighbours have found, at most 1 ray)"]
-    U --> VS["gi_specular.slang (1 reflected ray and mostly a shadow ray, glossy surfaces only)"]
-    U --> RU["radiance_cache_update.slang (a path from every 25th pixel)"]
-    RS["radiance_cache_resolve.slang (last frame's light, by place)"] --> V
+    V --> RG["restir_gi_spatial_pass.slang (what 3 neighbours have found, at most 1 ray)"]
+    U --> VS["gi_specular_pass.slang (1 reflected ray and mostly a shadow ray, glossy surfaces only)"]
+    U --> RU["radiance_cache_update_pass.slang (a path from every 25th pixel)"]
+    RS["radiance_cache_resolve_pass.slang (last frame's light, by place)"] --> V
     RS --> VS
     RS --> RU
     RU -. "next frame" .-> RS
-    G --> M["volumetric.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
-    G --> CC["camera_clouds.slang (a march for every 4th pixel)"]
+    G --> M["volumetric_pass.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
+    G --> CC["camera_clouds_pass.slang (a march for every 4th pixel)"]
     CH["Previous frame's clouds"] -.-> CC
-    M --> MH["volumetric_history.slang (averages over time)"]
+    M --> MH["volumetric_history_pass.slang (averages over time)"]
     S --> SD["LightDenoiser (NRD's SIGMA)"]
-    SD --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
+    SD --> K["CompositePass: composite_pass.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
     RG --> D["LightDenoiser (NRD's RELAX, averages over time and neighbours)"]
     VS --> D
     D --> K
     MH --> K
     CC --> K
-    K --> AA["TemporalAntiAliasing: taa.slang"]
+    K --> AA["TemporalAntiAliasing: taa_pass.slang"]
     AA --> PP["PostProcessPass (bloom, tonemap and grading, FXAA, sharpening, vignette)"]
     K -. "debug view" .-> H
-    PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp.slang (turns the picture, cuts off the margin)"]
+    PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
     FW --> H["vkCmdCopyImage + DepthWriter (reverse-Z depth) + SelectionOutlineWriter"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, volumetrics, and clouds. Only `restir_gi_spatial.slang` has to wait for `gi_diffuse.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`VkContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, volumetrics, and clouds. Only `restir_gi_spatial_pass.slang` has to wait for `gi_diffuse_pass.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one.
 
 ### G-Buffer
 
@@ -85,7 +85,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `DEPTH` × 2 | `R32_SFLOAT` | reverse-Z depth for `DepthWriter`; the two take turns, so the frame warp also has the previous one |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
 | scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
-| reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`reservoir.slang`); last frame's and this one's |
+| reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`di_reservoir.slang`); last frame's and this one's |
 | GI reservoirs × 2 | buffer, 36 bytes per pixel | what each pixel's rays have found: a point on a surface or a part of the sky, its normal and light, its weight and confidence, and the surface it is for (`gi_reservoir.slang`); last frame's and this one's |
 
 ### Materials
@@ -99,14 +99,14 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 | water, kinds of glass, ice, and which neighbours are the same glass | the same bits of translucent quads | `TranslucentMaterials` → `LightWord` |
 
 - **Overlays**: Vanilla draws the tinted grass on the sides of a grass block (cutout layer) as a second quad in the same place as the dirt (solid layer), and the later one wins. Both are equally far along a ray, so which one it met used to be up to the BVH. `OverlayMesher` compares the cutout quads of each block with those that the block added before, in both layers, and lifts any that has the same four corners and faces the same way by half a millimetre. The two sides of a plant share their corners too, but face away from each other and stay. Blocks that move and items are lifted by `DynamicScene` in the same way.
-- `Material` is a dense enum that exists twice, in `material.slang` and `Material.java`. The Gradle task `checkMaterials` fails the build if they differ. Its groups (`isBlock()`, entities, items) are ranges, so the order matters.
+- `Material` is a dense enum that exists twice, in `surface_material.slang` and `Material.java`. The Gradle task `checkMaterials` fails the build if they differ. Its groups (`isBlock()`, entities, items) are ranges, so the order matters.
 - `MaterialClassifier` reads `materials/{block,entity,item}.properties`, which list the names in the game for each `Material`. Everything else is `Unknown` and looks matte.
 - `ipbr.slang` turns a `Material` and the color of a texel into smoothness, reflectance, emission, and relief. The functions for each group of materials are in `ipbr_ground`, `ipbr_plants`, `ipbr_metals`, `ipbr_crafted`, and `ipbr_entities`, which implement the same module. Their numbers are Complementary's.
 - `ShadedHit` in `hit_material.slang` is what any ray makes of a hit, with entity effects and foliage, for the G-buffer, indirect light, and reflections in water alike.
 
 ### History
 
-- **Jitter** (`Frame.jitter`) only moves the camera rays (`cameraRay`). Matrices and motion vectors know nothing of it, and `steadyDepth` in `gbuffer.slang` gives vanilla the depth in the middle of each pixel, as its overlays would flicker otherwise. There is none without TAA or with a debug view.
+- **Jitter** (`Frame.jitter`) only moves the camera rays (`cameraRay`). Matrices and motion vectors know nothing of it, and `steadyDepth` in `gbuffer_pass.slang` gives vanilla the depth in the middle of each pixel, as its overlays would flicker otherwise. There is none without TAA or with a debug view.
 - What the last frame has left behind is told by `Frame.kept` (`Kept` in `frame.slang`), as `Feature` has no bits left.
 - UV `(0, 0)` is the corner of pixel `(0, 0)`, which is at the bottom left. `prevUV = uv + motion.xy`.
 - Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`. The radiance cache starts over with them.
@@ -130,12 +130,12 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 
 ### Indirect Light
 
-`gi_diffuse.slang` traces a diffuse ray (cosine distribution) and `gi_specular.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR DI's result, or leaves that to `restir_gi_spatial.slang`, and runs if `composite.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. All light that reached the hit on longer ways comes from the [radiance cache](#radiance-cache), or from vanilla's sky light level without it. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
+`gi_diffuse_pass.slang` traces a diffuse ray (cosine distribution) and `gi_specular_pass.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR DI's result, or leaves that to `restir_gi_spatial_pass.slang`, and runs if `composite_pass.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. All light that reached the hit on longer ways comes from the [radiance cache](#radiance-cache), or from vanilla's sky light level without it. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
 
-- They are two passes because of their registers. A shader that can also reflect the sky and its clouds needs 120 vector registers on an RX 9060 XT, which leaves room for 12 waves per SIMD, while `gi_diffuse.slang` gets by with 96 and has the full 16. That alone makes it 15 % faster. For the same reason `Reflector` works out a surface's own light before it traces the shadow ray: until then, color, emission, and added glow take 7 registers instead of 3.
+- They are two passes because of their registers. A shader that can also reflect the sky and its clouds needs 120 vector registers on an RX 9060 XT, which leaves room for 12 waves per SIMD, while `gi_diffuse_pass.slang` gets by with 96 and has the full 16. That alone makes it 15 % faster. For the same reason `Reflector` works out a surface's own light before it traces the shadow ray: until then, color, emission, and added glow take 7 registers instead of 3.
 - Hits get their whole Integrated PBR+ material, although only its color and glow count. The driver drops all that is only about smoothness and reflectance: removing it from the source gives the same machine code statistics.
 - Diffuse rays ignore the glow of emissive blocks, because ReSTIR already has their light. Reflected rays see it on smooth surfaces, while ReSTIR provides the highlights on rough ones (`directSpecularShare` fades between roughness 0.2 and 0.4).
-- Both images hold linear RGB light without the surface's color or reflectance, so that the [denoiser](#denoising) doesn't blur textures. `composite.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
+- Both images hold linear RGB light without the surface's color or reflectance, so that the [denoiser](#denoising) doesn't blur textures. `composite_pass.slang` multiplies them by the surface's color and reflectance. With Integrated PBR+ that follows `material_response.slang`, otherwise `specularReflectance` in `brdf.slang`.
 - Rays that leave the world count as sky only on surfaces that have some sky light. Underground they have only found a chunk that isn't loaded.
 - These rays see no translucent surfaces and no fog. Their shadow rays do, so that light through stained glass is tinted here too.
 
@@ -143,8 +143,8 @@ Shadow rays end at the cube that encloses what glows in a block, so lamps don't 
 
 Instead of showing what its one ray of this frame has found, each pixel shows something picked from what its rays of about 20 frames and those of its neighbours have, in proportion to the light that it would give (`restirGi`, `gi_reservoir.slang`). Its brightness is the average of all of them, so only the color and the visibility of a single sample are left as noise. The steps are those of ReSTIR DI:
 
-1. **Temporal pass**, the end of `gi_diffuse.slang`: picks between the new sample and last frame's, whose confidence is capped at 20 frames. Points are relative to the camera, so `cameraDelta` moves them along; those in the sky are directions and stay. There is no ray for the old one. Where the new sample is of the sky and wins, a ray finds out how glass and water tint it.
-2. **Spatial pass** (`restir_gi_spatial.slang`): picks between the pixel's own sample and those of up to 3 neighbours within 20 pixels on the same plane. If it picks a neighbour's, one ray checks whether that can be seen from here, through glass and water if it is of the sky. If it can't, the pixel's own sample takes its place, without another ray.
+1. **Temporal pass**, the end of `gi_diffuse_pass.slang`: picks between the new sample and last frame's, whose confidence is capped at 20 frames. Points are relative to the camera, so `cameraDelta` moves them along; those in the sky are directions and stay. There is no ray for the old one. Where the new sample is of the sky and wins, a ray finds out how glass and water tint it.
+2. **Spatial pass** (`restir_gi_spatial_pass.slang`): picks between the pixel's own sample and those of up to 3 neighbours within 20 pixels on the same plane. If it picks a neighbour's, one ray checks whether that can be seen from here, through glass and water if it is of the sky. If it can't, the pixel's own sample takes its place, without another ray.
 
 - **No change in brightness**: `diffuseDensity` in `gi_bounce.slang` is exactly how likely a direction is to come out of `sampleCosine` and `aboveSurface`, and also how much its light counts over π. With nothing to reuse they cancel out, which leaves the light of the ray itself.
 - **Pairwise weights**: each neighbour is weighed against the pixel itself alone, as if it had the confidence of all neighbours, and counts by its share of that ("pairwise MIS", Lin et al.). Where all densities are the same, as for the sky, that is exactly the balance heuristic. It takes 3 densities per neighbour instead of one for each pair, and only one neighbour has to be in registers at a time. The acceptance of all three comes first, as the sum of their confidences goes into every weight.
@@ -152,8 +152,8 @@ Instead of showing what its one ray of this frame has found, each pixel shows so
 - **Weights are by area** around the point that a ray has met, or by solid angle in the sky. A point is worth the same area from everywhere, so the Jacobian of a shift to another surface, `(cos_x / cos_q) · (d_q² / d_x²)`, is part of `GiSample.densityOn` and never has to be multiplied by. It is only worked out to turn down samples where it is above 10 or below 0.1, as it is for points that are closer than 0.05 blocks or seen edge-on. The weights know about these limits, so what neighbours may not offer counts fully for the pixel itself.
 - **Neighbours count for a twentieth** once a pixel has 20 frames of its own, and fully where it has just come into view. Next to a block they see light that the pixel doesn't, and the other way round. No weight knows about that, as it would take a ray for each pair.
 - **Plants** only reuse their own samples: neighbouring pixels are rarely on the same blade.
-- **The sky's samples** are stored without the tint of glass and water, as neighbours see them through other parts of a window. The tint for the pixel itself takes the place of the normal (`GiSample.ownTint`), which the sky has none of. The ray to a neighbour's sample finds its own tint on the way (`wideShare`), and blurs cutout textures just like those of `gi_diffuse.slang`, or leaves would have their holes in other places.
-- **Registers**: both passes need 96 vector registers, which leaves room for all 16 waves per SIMD, and no scratch memory. `gi_diffuse.slang` only just does: the surface is loaded a second time after tracing rather than kept, and what is left of the hit while its shadow ray goes is a vector and a packed normal.
+- **The sky's samples** are stored without the tint of glass and water, as neighbours see them through other parts of a window. The tint for the pixel itself takes the place of the normal (`GiSample.ownTint`), which the sky has none of. The ray to a neighbour's sample finds its own tint on the way (`wideShare`), and blurs cutout textures just like those of `gi_diffuse_pass.slang`, or leaves would have their holes in other places.
+- **Registers**: both passes need 96 vector registers, which leaves room for all 16 waves per SIMD, and no scratch memory. `gi_diffuse_pass.slang` only just does: the surface is loaded a second time after tracing rather than kept, and what is left of the hit while its shadow ray goes is a vector and a packed normal.
 - The radiance cache neither reads nor writes any of this. It traces its own rays, so that the two can't feed each other.
 
 ### Radiance Cache
@@ -161,17 +161,17 @@ Instead of showing what its one ray of this frame has found, each pixel shows so
 The light that falls on the surfaces around the camera, remembered by place (`RadianceCache`, `radiance_cache.slang`). A ray that ends on a surface finds it lit already, by everything that has reached it on any number of bounces, and needs no shadow ray of its own. Cells hold light before it meets the surface's color, the direct part apart from the indirect one.
 
 - **Cells** are cubes of half a block, 1 block from a distance of 32 on and 2 from 96, for each of the six sides a surface may face, and foliage apart from the rest. They lie on a grid of the world, so they stay where they are when the camera moves. Positions are moved 0.01 blocks into the surface first: both sides of a wall one block thick are in different cells and face different ways, and no light gets through.
-- **Table**: 2¹⁶ buckets of 8 cells. The 41 bits of a key are split into the bucket (hashed, but reversibly) and the tag, so a match is certain and needs one look at 8 neighbouring tags. A cell that finds its bucket full stays without a place and counts as unknown. `cacheEntries` (10 MB) only changes in the resolve pass, so everything else reads it without barriers. `cacheSamples` (16 MB) collects what `radiance_cache_update.slang` finds in fixed point with 32-bit atomics, at most 32 samples per cell and frame.
-- **Update** (`radiance_cache_update.slang`): one path for every 5×5 pixels, along a diffuse ray from the visible surface to a hit with a shadow ray, and one more ray from there. The hit's cell gets both parts of its light. The visible surface's cell gets what the path brought back, along with the sun shadow and ReSTIR's light that earlier passes have found, up to about 16 times a frame. The last ray relies on the cell it meets, which is how light gets another bounce further each frame. A cell never gets its own light back as if it were new, and colors count as 0.9 at most, so the sum always ends.
-- **Resolve** (`radiance_cache_resolve.slang`): averages the samples into the entries at the start of the next frame, next to the G-buffer pass. A cell's history counts as at most 48 samples or 12 frames. Cells without a sample for 100 frames make room for others.
+- **Table**: 2¹⁶ buckets of 8 cells. The 41 bits of a key are split into the bucket (hashed, but reversibly) and the tag, so a match is certain and needs one look at 8 neighbouring tags. A cell that finds its bucket full stays without a place and counts as unknown. `cacheEntries` (10 MB) only changes in the resolve pass, so everything else reads it without barriers. `cacheSamples` (16 MB) collects what `radiance_cache_update_pass.slang` finds in fixed point with 32-bit atomics, at most 32 samples per cell and frame.
+- **Update** (`radiance_cache_update_pass.slang`): one path for every 5×5 pixels, along a diffuse ray from the visible surface to a hit with a shadow ray, and one more ray from there. The hit's cell gets both parts of its light. The visible surface's cell gets what the path brought back, along with the sun shadow and ReSTIR's light that earlier passes have found, up to about 16 times a frame. The last ray relies on the cell it meets, which is how light gets another bounce further each frame. A cell never gets its own light back as if it were new, and colors count as 0.9 at most, so the sum always ends.
+- **Resolve** (`radiance_cache_resolve_pass.slang`): averages the samples into the entries at the start of the next frame, next to the G-buffer pass. A cell's history counts as at most 48 samples or 12 frames. Cells without a sample for 100 frames make room for others.
 - **Light that goes out**: surfaces that light each other would keep a lamp's light for seconds. Each cell therefore also has the brightness of its direct light over the last 3 frames. Once that falls below a third of the average, the cell starts over and counts as unknown for 16 frames, by when its neighbours have done the same.
-- **Reading it**: `gi_diffuse.slang` takes the whole light of cells with at least 16 samples and traces the shadow ray for all others, which fall back on vanilla's sky light level. `gi_specular.slang` would show the cells in what it reflects. So it only takes the whole light where the reflection is blurrier than a cell, and otherwise traces direct light and takes just the indirect part, from a randomly shifted place to blend neighbouring cells.
+- **Reading it**: `gi_diffuse_pass.slang` takes the whole light of cells with at least 16 samples and traces the shadow ray for all others, which fall back on vanilla's sky light level. `gi_specular_pass.slang` would show the cells in what it reflects. So it only takes the whole light where the reflection is blurrier than a cell, and otherwise traces direct light and takes just the indirect part, from a randomly shifted place to blend neighbouring cells.
 - Entities and block entities only read it, as they would leave their light behind when they move.
-- The update is a pass of its own because of its registers: together with `gi_diffuse.slang` they would need 144 instead of 96, which costs that pass 6 of its 16 waves per SIMD.
+- The update is a pass of its own because of its registers: together with `gi_diffuse_pass.slang` they would need 144 instead of 96, which costs that pass 6 of its 16 waves per SIMD.
 
 ### Denoising
 
-`LightDenoiser` gives `DIFFUSE` and `SPECULAR` to RELAX from NVIDIA's NRD after all passes that light the scene, and `composite.slang` reads its images instead. RELAX is the one of NRD's denoisers that is made for light from ReSTIR. It averages over time, then over neighbours with a similar depth, normal, and roughness. Each of the two kinds of light can be switched off, and takes neither time nor memory then (`RELAX_DIFFUSE`, `RELAX_SPECULAR`, or `RELAX_DIFFUSE_SPECULAR`).
+`LightDenoiser` gives `DIFFUSE` and `SPECULAR` to RELAX from NVIDIA's NRD after all passes that light the scene, and `composite_pass.slang` reads its images instead. RELAX is the one of NRD's denoisers that is made for light from ReSTIR. It averages over time, then over neighbours with a similar depth, normal, and roughness. Each of the two kinds of light can be switched off, and takes neither time nor memory then (`RELAX_DIFFUSE`, `RELAX_SPECULAR`, or `RELAX_DIFFUSE_SPECULAR`).
 
 - **Inputs**: `VIEW_Z`, `NORMAL_ROUGHNESS`, and `MOTION_VECTORS` as they are in the G-buffer. NRD wants a camera that only turns and moves, and a plain projection. `CameraView` therefore splits its matrix into `worldToView` and `viewToNrdClip`, whose second row is negated because row 0 is at the bottom.
 - **Light**: `denoisableLight` in `color.slang` keeps NaN and extreme values out, which would spread. `withEmissiveLight` in `gi_bounce.slang` adds the light of emitters to the indirect light and mixes their distances by brightness, at most half from the emitter. The distance tells RELAX how sharp the light may be.
@@ -181,15 +181,15 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 ### Soft Sun Shadows
 
-`sun_shadow.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. `LightDenoiser` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
+`sun_shadow_pass.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. `LightDenoiser` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
 
 - **The nearest blocker counts**: the penumbra grows with the distance to it, so these rays look for the closest hit, unlike all other shadow rays.
 - **Tints** of water and glass go through SIGMA as a color (`SIGMA_SHADOW_TRANSLUCENCY`). It stores them with 8 bits per channel, so caustics are scaled down by `MAX_SHARE` and back up (`sun_visibility.slang`).
-- **Sharp again**: without `softSunShadows` or without NRD, the ray goes to the light's middle and `composite.slang` reads `SUN_SHADOW` itself.
+- **Sharp again**: without `softSunShadows` or without NRD, the ray goes to the light's middle and `composite_pass.slang` reads `SUN_SHADOW` itself.
 
 ### Translucency
 
-`translucency.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by the sun and vanilla's light levels, and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
+`translucency_pass.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by the sun and vanilla's light levels, and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
 
 The G-buffer pass bends camera rays at the first water surface and traces on from there, so what lies in `VIEW_Z` is the refracted surface, with the offset in `REFRACTION`. Shadow rays go on through translucent surfaces and collect their tint, those towards the sun also caustics under water. Only those of the first ReSTIR pass and of the glow in the air meet nothing but opaque ones, and lightshafts make do with the nearest translucent one.
 
@@ -207,7 +207,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 - **Gamma space**: the colors and formulas in `atmosphere.slang`, `sky.slang`, `fog.slang`, and `celestial.slang` are Complementary Unbound's, which mixes colors gamma-encoded (2.2). They stay in that encoding until the end of a formula. `celestialLight`, `skyLightFrom`, and `reflectedSky` return linear light for the rays.
 - **Calibration**: direct light is `(light + ambient)^2.2 − ambient^2.2` and ambient light `ambient^2.2`, so that a sunlit surface is as bright as in Complementary. `skyLightFrom` is half that ambient light and half the visible sky, scaled to the same average.
-- **Once per frame**: whatever depends on nothing but the time, the weather, and the place is worked out by `sky_palette.slang`, a dispatch of one thread that writes the uniform buffer `SkyPalette` (256 bytes).
+- **Once per frame**: whatever depends on nothing but the time, the weather, and the place is worked out by `sky_palette_pass.slang`, a dispatch of one thread that writes the uniform buffer `SkyPalette` (256 bytes).
 - **Biome and weather inputs**: `Atmosphere` computes what Iris' custom uniforms hold (`noonFactor`, `rainFactor`, `inDry`, …) and smooths them with the same half-lives.
 - **Handover**: `Atmosphere` switches `lightDirection` from sun to moon when the sun has just set, where `lightStrength` is 0 for both.
 - **Tilted path**: sun and moon circle around an axis 40° off the north–south one (`Atmosphere.ORBIT_TILT`).
@@ -217,7 +217,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 ### Clouds
 
-`clouds.slang` has the layer itself, Complementary's noise in 4 octaves, and marches through it in steps of 32 blocks, or 64 for reflections. Where the steps fall is random, so a single march is noisy. Complementary leaves that to its TAA. `camera_clouds.slang` averages up to 16 marches of a pixel over time instead, without touching the rest of the picture:
+`clouds.slang` has the layer itself, Complementary's noise in 4 octaves, and marches through it in steps of 32 blocks, or 64 for reflections. Where the steps fall is random, so a single march is noisy. Complementary leaves that to its TAA. `camera_clouds_pass.slang` averages up to 16 marches of a pixel over time instead, without touching the rest of the picture:
 
 - **A quarter of the pixels** takes a new march each frame, in turns within blocks of 2×2. A thread has a whole block: with one thread per pixel, three of four lanes would wait for the marching one, and nothing would be saved. The frame's noise moves on by 0.619 from one turn of a pixel to the next, so that its marches are spread evenly.
 - **All of them** take over last frame's average from where the clouds were then. `PreviousPlace` follows the camera, the wind (`Frame.cloudSecondsPassed`), and the fact that each ray samples the noise a step ahead of itself (`cloudOffset`), without which clouds would seem too near by a quarter.
@@ -225,11 +225,11 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 - **Near clouds** don't have a single distance: a step farther along the ray they move by fewer pixels. The larger that difference is, the fewer marches of the past count (`MAX_SPREAD`), or they would be drawn out into streaks while flying through them.
 - **Rounding**: a half-float image cuts off the bits it can't hold. As an average goes through it every frame, that would darken the clouds by 1 %, so `roundToHalf` rounds to the nearest value first.
 
-`composite.slang` applies blindness, the aurora's glow, and the haze of snowstorms and sandstorms, which need nothing but the average. Reflections take a single march without history (`reflectedClouds`).
+`composite_pass.slang` applies blindness, the aurora's glow, and the haze of snowstorms and sandstorms, which need nothing but the average. Reflections take a single march without history (`reflectedClouds`).
 
 ### Temporal Anti-Aliasing
 
-`TemporalAntiAliasing` (`taa.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
+`TemporalAntiAliasing` (`taa_pass.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
 
 - **This frame's color** is that of 3×3 pixels, weighed by how near their rays passed the middle of the pixel. The history is read with a Catmull-Rom filter, which doesn't blur it more with every frame.
 - **Motion** is that of the nearest surface within 3×3 pixels, so that edges move along with what they belong to.
@@ -238,7 +238,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 ### Fog and Volumetrics
 
-Whatever has a closed form is worked out per pixel in `fog.slang`; only what needs to be marched goes through the half-resolution `volumetric.slang`.
+Whatever has a closed form is worked out per pixel in `fog.slang`; only what needs to be marched goes through the half-resolution `volumetric_pass.slang`.
 
 | Part | Where | How |
 | --- | --- | --- |
@@ -246,15 +246,15 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 | Cave fog | `fog.slang` | `caveFactor` of the camera |
 | Border fog | `fog.slang` | into `skyGamma` of the same direction, so that it meets the sky without a seam |
 | Water, lava, powder snow, blindness | `fog.slang` | exponential, instead of the above or on top |
-| Lightshafts | `volumetric.slang` | 11–16 steps with a shadow ray each, and one beyond the reach of Complementary's shadow map without; smoke is three octaves of noise |
-| Colored light fog | `volumetric.slang` | walks the cells of the light grid up to 128 blocks; each has 4 drawn emitters and 2 shadow rays |
+| Lightshafts | `volumetric_pass.slang` | 11–16 steps with a shadow ray each, and one beyond the reach of Complementary's shadow map without; smoke is three octaves of noise |
+| Colored light fog | `volumetric_pass.slang` | walks the cells of the light grid up to 128 blocks; each has 4 drawn emitters and 2 shadow rays |
 | Nether storm | `dimension_volumes.slang` | a step every 8 blocks through noise, no rays |
-| End beams | `volumetric.slang`, shape in `dimension_volumes.slang` | 46 steps with a shadow ray each, 15 more without |
+| End beams | `volumetric_pass.slang`, shape in `dimension_volumes.slang` | 46 steps with a shadow ray each, 15 more without |
 
 - **An emitter's glow** follows the steady state of Complementary's flooded light, `exp(−0.648 r) × 0.396 / r`. It is integrated over a piece of the camera ray at 4 points that are evenly spaced in `asinh`, and the point for the shadow ray is drawn in proportion to it.
-- **Average over time**: `volumetric_history.slang` averages up to 32 frames. Air has no surface that motion vectors could follow, so the glow moves like something at the distance that most of it comes from, and shafts, storm, and beams like something 24 blocks away at most. A texel only counts where the air behind it reached about as far (10 %) last frame, so nothing leaks around edges.
-- **Upsampling**: `composite.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
-- **Order, back to front** (`throughAir` in `composite.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, the light fog, and rain or snow, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
+- **Average over time**: `volumetric_history_pass.slang` averages up to 32 frames. Air has no surface that motion vectors could follow, so the glow moves like something at the distance that most of it comes from, and shafts, storm, and beams like something 24 blocks away at most. A texel only counts where the air behind it reached about as far (10 %) last frame, so nothing leaks around edges.
+- **Upsampling**: `composite_pass.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
+- **Order, back to front** (`throughAir` in `composite_pass.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, the light fog, and rain or snow, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
 - **World-anchored noise** comes from Complementary's own noise image (`NoiseTexture`, `noise_texture.slang`), and the waves of water from its `cloud-water.png`, as their shapes depend on them. **Both belong to Complementary and must not be redistributed**, see the README. The noise uses `Frame.cameraWorldPosition`, which repeats every 64,000 blocks to stay exact in floats.
 - **Scene-aware shafts**: `LightshaftSense` samples the heightmap where Complementary samples its shadow map, 15 times a second, and moves `Frame.lightshaftSense` by the same small steps.
 
@@ -262,11 +262,11 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 
 `PostProcessPass` turns the scene's linear light into the finished picture and owns every image from there on. Debug views skip it, so that they show exact values.
 
-1. `bloom_extract.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample.slang` halves the result further, down to a pyramid of mips.
-2. `bloom_blur.slang` blurs six of them into tiles of one image.
-3. `post_grade.slang` mixes the bloom in, and applies Complementary's tonemapping and color grading. Alpha is the luma of the result.
-4. `fxaa.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur.
-5. `post_final.slang` sharpens, more so after TAA, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
+1. `bloom_extract_pass.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample_pass.slang` halves the result further, down to a pyramid of mips.
+2. `bloom_blur_pass.slang` blurs six of them into tiles of one image.
+3. `post_grade_pass.slang` mixes the bloom in, and applies Complementary's tonemapping and color grading. Alpha is the luma of the result.
+4. `fxaa_pass.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur.
+5. `post_final_pass.slang` sharpens, more so after TAA, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
 
 ### Frame Warp
 
@@ -274,7 +274,7 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 
 1. **First submit**: everything up to the finished picture. `EarlySubmit` ends vanilla's open command buffers, submits them with a timeline semaphore of its own, and waits for it (5 s at most). Vanilla's rings of command pools, transient memory, and deferred destruction don't move on, because this is still the same frame to them. The semaphore for acquiring the swapchain image isn't involved, as vanilla only waits for it when it presents.
 2. **Late latch**: `LateLatch` adds what `MouseHandler` has accumulated to the mouse events that still wait in SDL's queue, and applies vanilla's sensitivity and its limits of pitch and yaw. It only *peeks* at the events. Vanilla applies the same movement to the player before the next frame, so nothing is turned twice or lost.
-3. **Second submit**, part of vanilla's normal one: `frame_warp.slang`, the copy to vanilla's main target, `DepthWriter`, and `SelectionOutlineWriter`, all for the turned view. The traced picture is only copied as it is if there is no margin, lead, or movement.
+3. **Second submit**, part of vanilla's normal one: `frame_warp_pass.slang`, the copy to vanilla's main target, `DepthWriter`, and `SelectionOutlineWriter`, all for the turned view. The traced picture is only copied as it is if there is no margin, lead, or movement.
 
 - **Margin**: `FrameWarp.tracedPixels` adds the same whole number of pixels on both sides, and `CameraView.widened` shortens the focal length by as much. A pixel covers the same angle as without, so mip levels and everything else measured in pixels stay the same, and a picture that isn't turned is cut out pixel by pixel. The vignette is drawn around the part that shows.
 - **The margin only depends on settings.** With a screen open, in third person, or with the cinematic camera, there is a single submit and no lead, but the images stay as large as they are and the same shader cuts out the middle. New images every time that someone opens their inventory would cost far more. They are only made anew for another window size, margin, or debug view, and with `F8`.
@@ -299,7 +299,7 @@ src/
 │   ├── nrd/                              # NVIDIA NRD through Java's foreign function API
 │   ├── scene/                            # Terrain BLASes, dynamic scene capture, TLAS, light grid, and off-screen scheduler
 │   └── render/                           # Frame orchestration, G-buffer, passes, and uniforms
-├── client/shaders/                       # Slang modules compiled to SPIR-V 1.5
+├── client/shaders/                       # Slang passes and modules, in folders by topic
 └── gametest/java/.../gametest/               # SunflowerGameTest, a class per group of scenes & Benchmark
 ```
 
@@ -352,12 +352,12 @@ src/
 - `DescriptorSets` — `FRAMES_IN_FLIGHT` (`2`) sets from a pool, with partially bound arrays. Only set 0 uses them.
 - `PassDescriptors` — the images and buffers that only one pipeline uses, pushed into the command buffer at each dispatch or draw.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
-- `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update.slang`).
+- `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthWriter` and `SelectionOutlineWriter`.
 - `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
 - `GpuProfiler` — timestamps between passes with `-Psunflower.profile`, otherwise does nothing.
 - `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
-- `DepthWriter` — single fullscreen triangle graphics pass (`depth_writer.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
+- `DepthWriter` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 
 ### `nrd/` — NVIDIA Real-time Denoisers
 
@@ -371,16 +371,16 @@ Knows NRD and Vulkan, but nothing about the renderer.
 
 ### `scene/` — Geometry & Acceleration Structures
 
-- `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`, whose upper bytes hold what `light_word.slang` describes).
+- `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`, whose upper bytes hold what `vertex_light_word.slang` describes).
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
 - `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
 - `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `Material` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
 - `SectionRecorder`, `SectionMaterials`, `OverlayMesher`, `FoliageMesher`, `TranslucentMaterials`, `MaterialBuffer`, `MaterialClassifier`, `Material` — see [Materials](#materials).
 - `FoliageClassifier`, `FoliageType` — which blocks are foliage, how they take light, and how they wave.
-- `WavingFoliage`, `Wind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.
+- `WavingFoliage`, `Wind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update_pass.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.
 - `EntityLights` — the lights of burning and glowing entities, items on the ground and in hands, and explosions.
 - `BlockEmitters` — color, range, position, and size of the light of each block state, and the color of its glow in the air.
-- `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `lights.slang`.
+- `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `light_grid.slang`.
 - `DynamicScene` — owns the capture. Groups vertices into objects keyed by entity id or block position and works out their previous positions: copied from last frame where the vertex count is unchanged, otherwise moved rigidly with the object.
 - `DynamicCaptureCollector` — a `SubmitNodeCollector` that turns submissions into triangles right away and forwards text, outlines, cracks, and gizmos to vanilla's collector. Overrides Fabric's mesh variants too, which all block models take. Layers that vanilla draws over each other in one plane are lifted 0.5 mm apart.
 - `DynamicMaterials` / `DynamicMaterial` — translate a `RenderType` or particle layer into texture slot, layer, and `FLAG_*` bits (`GeometryFlags`).
@@ -415,35 +415,41 @@ Knows NRD and Vulkan, but nothing about the renderer.
 
 Passes (compute, `8×8` workgroups unless noted):
 
-- `waving_update.slang` — moves the foliage near the camera in the wind. Whatever looks up the block that a surface belongs to, like the noise of `addRelief`, needs its resting position (`loadResting`), as leaves bend across the border to the next block.
-- `sky_palette.slang` — works out the colors of this moment, see [Sky](#sky). A single thread.
-- `gbuffer.slang` — traces the camera ray, refracts it at water, and writes the G-buffer.
-- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one shadow ray to a point of the light's disc, tinted by water and glass, see [Soft Sun Shadows](#soft-sun-shadows). Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
-- `translucency.slang` — see [Translucency](#translucency).
-- `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
-- `gi_diffuse.slang`, `gi_specular.slang` — see [Indirect Light](#indirect-light).
-- `restir_gi_spatial.slang` — see [ReSTIR GI](#restir-gi).
-- `radiance_cache_update.slang`, `radiance_cache_resolve.slang` — see [Radiance Cache](#radiance-cache).
-- `volumetric.slang` — marches through the air at half resolution, and `volumetric_history.slang` averages that over time, see [Fog and Volumetrics](#fog-and-volumetrics).
-- `camera_clouds.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
-- `composite.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
-- `taa.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
-- `bloom_extract.slang`, `bloom_downsample.slang`, `bloom_blur.slang`, `post_grade.slang`, `fxaa.slang`, `post_final.slang` — see [Post-Processing](#post-processing).
-- `frame_warp.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
+- `waving_update_pass.slang` — moves the foliage near the camera in the wind. Whatever looks up the block that a surface belongs to, like the noise of `addRelief`, needs its resting position (`loadResting`), as leaves bend across the border to the next block.
+- `sky_palette_pass.slang` — works out the colors of this moment, see [Sky](#sky). A single thread.
+- `gbuffer_pass.slang` — traces the camera ray, refracts it at water, and writes the G-buffer.
+- `sun_shadow_pass.slang` — rebuilds each lit surface's position from `viewZ` and traces one shadow ray to a point of the light's disc, tinted by water and glass, see [Soft Sun Shadows](#soft-sun-shadows). Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
+- `translucency_pass.slang` — see [Translucency](#translucency).
+- `restir_di_temporal_pass.slang`, `restir_di_spatial_pass.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
+- `gi_diffuse_pass.slang`, `gi_specular_pass.slang` — see [Indirect Light](#indirect-light).
+- `restir_gi_spatial_pass.slang` — see [ReSTIR GI](#restir-gi).
+- `radiance_cache_update_pass.slang`, `radiance_cache_resolve_pass.slang` — see [Radiance Cache](#radiance-cache).
+- `volumetric_pass.slang` — marches through the air at half resolution, and `volumetric_history_pass.slang` averages that over time, see [Fog and Volumetrics](#fog-and-volumetrics).
+- `camera_clouds_pass.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
+- `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
+- `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
+- `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_grade_pass.slang`, `fxaa_pass.slang`, `post_final_pass.slang` — see [Post-Processing](#post-processing).
+- `frame_warp_pass.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
 
-Graphics: `depth_writer.slang` writes reverse-Z `SV_Depth`, `selection_outline.slang` draws the block outline.
+Graphics: `depth_copy_pass.slang` writes reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline.
 
-Shared modules:
+A shader with an entry point ends in `_pass`, and Java names it by its path without the extension (`"lighting/sun/sun_shadow_pass"`). Everything else is a module, which others import by its path (`import lighting.emissive.light_grid;`). Always use the whole path, even from the same folder, so that each module has only one name:
 
-| About | Modules |
+| Folder | Modules besides the passes |
 | --- | --- |
-| the frame | `frame` (uniforms, camera rays, encodings of the G-buffer), `surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects` |
-| rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `sun_visibility` (how the sun's shadow is stored, with and without SIGMA), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
-| materials | `material`, `ipbr` and its parts, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `foliage`, `waving`, `water_glass`, `wet_puddles`, `portals`, `entity_effects` |
-| light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends), `gi_reservoir`, `radiance_cache` |
-| sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind), `fog`, `dimension_volumes`, `weather`, `air_layer` |
-| the finished picture | `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh`, `post_scene`, `post_settings` |
-| tools | `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
+| `common/` | `frame` (uniforms, camera rays, encodings of the G-buffer), `gbuffer_surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects`, `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
+| `geometry/` | `ray_traversal` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `terrain` (decodes vertices into a `Surface`), `vertex_light_word`, `anisotropic` |
+| `material/` | `surface_material`, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `wet_puddles`, `portals`, `entity_effects`; `ipbr/` with `ipbr` and its parts |
+| `translucency/` | `translucent_rays` (rays that go on through water and glass), `water_glass` |
+| `foliage/` | `foliage`, `waving` |
+| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light` |
+| `lighting/emissive/` | `light_grid`, `light_candidates`, `di_reservoir` |
+| `lighting/indirect/` | `gi_bounce` (light from where a ray ends), `gi_reservoir` |
+| `lighting/radiance_cache/` | `radiance_cache` |
+| `lighting/sun/` | `sun_visibility` (how the sun's shadow is stored, with and without SIGMA) |
+| `sky/` | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind) |
+| `air/` | `fog`, `air_layer`, `weather`, `dimension_volumes` |
+| `post/` | `post_scene`, `post_settings`; `bloom/` with `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh` |
 
 Each tracing shader declares a single `RayQuery<RAY_FLAG_NONE>` and passes it to everything that traces. What a ray does with the surfaces on its way is up to an `IHitFilter`, so a new kind of ray needs a new filter instead of a new loop.
 

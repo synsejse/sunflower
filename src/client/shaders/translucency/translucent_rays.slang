@@ -1,0 +1,250 @@
+// Rays that go on through water and glass: some collect all such surfaces on their way, others what is left of the
+// light that they follow back to its source.
+module translucent_rays;
+import common.frame;
+import geometry.anisotropic;
+import geometry.ray_traversal;
+import geometry.terrain;
+import geometry.vertex_light_word;
+import translucency.water_glass;
+
+public static const uint MAX_LAYERS = 8;
+
+// What light a ray belongs to, as blocks tint each kind differently.
+enum LightKind
+{
+    Sun,
+    Emitter,
+    Sky,
+};
+
+// The nearest translucent surfaces along a ray, from near to far.
+public struct LayerStack
+{
+    public SceneHit hits[MAX_LAYERS];
+    public uint count;
+
+    [mutating]
+    public void insert(SceneHit hit)
+    {
+        if (count == MAX_LAYERS && hit.distance >= hits[MAX_LAYERS - 1].distance)
+            return;
+
+        uint slot = min(count, MAX_LAYERS - 1);
+        while (slot > 0 && hits[slot - 1].distance > hit.distance)
+        {
+            hits[slot] = hits[slot - 1];
+            slot--;
+        }
+        hits[slot] = hit;
+        count = min(count + 1, MAX_LAYERS);
+    }
+};
+
+struct LayerFilter : IHitFilter
+{
+    float3 direction;
+    float travelled;
+    LayerStack layers;
+    float waterMaskDistance;
+
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        hit.distance += travelled;
+        if (hit.hasFlag(FLAG_WATER_MASK))
+        {
+            waterMaskDistance = min(waterMaskDistance, hit.distance);
+            return false;
+        }
+
+        Surface surface = hit.surface(direction);
+        float alpha = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).a;
+        if (isLayerVisible(surface, alpha, TRANSLUCENT_ALPHA))
+            layers.insert(hit);
+        return false;
+    }
+};
+
+// Adds the translucent surfaces between two distances along a ray. `travelled` is how far the light has come before the
+// ray's origin, and counts towards the distances in `layers`.
+public void traceLayers(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float start, float end,
+                        float travelled, inout LayerStack layers)
+{
+    if (end <= start)
+        return;
+
+    RayDesc ray = { origin, start, direction, end };
+    LayerFilter filter = { direction, travelled, layers, MAX_DISTANCE };
+    traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_TRANSLUCENT, filter);
+
+    layers.count = 0;
+    for (uint i = 0; i < filter.layers.count; i++)
+    {
+        SceneHit hit = filter.layers.hits[i];
+        if (hit.distance <= filter.waterMaskDistance || !isWater(hit.translucentBlock()))
+            layers.hits[layers.count++] = hit;
+    }
+}
+
+// Multiplies what all blocks on the way leave of a light.
+struct TintFilter : IHitFilter
+{
+    LightKind light;
+    float3 direction;
+    // Of the surface that the light falls on.
+    float skyLight;
+    // Foliage closer than this casts no shadow, see foliageShadowGap.
+    float foliageGap;
+    float3 tint;
+    // The nearest of those that tint the sun's light, MAX_DISTANCE without one.
+    float tintDistance;
+
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        bool isTranslucent = hit.isTranslucent();
+        // Particles, boat water masks and translucent parts of entities cast no shadow.
+        if (isTranslucent && (hit.hasFlag(FLAG_DYNAMIC) || hit.hasFlag(FLAG_WATER_MASK)))
+            return false;
+
+        // Not worth a shortcut for opaque surfaces: the driver drops what they don't need, and a branch takes longer.
+        Surface surface = hit.surface(direction);
+        if (surface.foliage != Foliage::None && hit.distance < foliageGap)
+            return false;
+
+        // All of a glass block tints light like its middle, not only where it is connected.
+        if (surface.connections != 0 && frame.has(Feature::FancyGlass))
+            surface.uv = surface.uvMiddle;
+        float4 texel = sampleSurface(hit, surface, 0);
+        if (!isTranslucent)
+            return hit.isSolid(texel.a);
+        if (surface.isCovered && frame.has(Feature::FancyGlass))
+            return false;
+
+        switch (light)
+        {
+        case LightKind::Sun:
+            tint *= sunTintOf(surface, texel, skyLight);
+            tintDistance = min(tintDistance, hit.distance);
+            break;
+        case LightKind::Emitter:
+            tint *= emitterTintOf(surface, texel);
+            break;
+        case LightKind::Sky:
+            tint *= skyTintOf(surface, texel, hit.distance);
+            break;
+        }
+        return false;
+    }
+};
+
+// The share of light that gets through all blocks between a surface and its source, 0 if any is opaque.
+float3 tintAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float distance, uint mask, TintFilter filter)
+{
+    if (distance <= 0)
+        return 1;
+
+    RayDesc ray = { origin, 0, filter.direction, distance };
+    SceneHit blocker = traverse(query, ray,
+        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
+    return blocker.exists() ? 0 : filter.tint;
+}
+
+// What a ray to the sun, the moon or the End's light has met.
+public struct SunRay
+{
+    // How much of the light gets through, gamma-encoded. celestialShare makes a share of directRadiance of it.
+    public float3 tint;
+    // To what is opaque or else to the nearest glass or water, at least MAX_DISTANCE if there is nothing.
+    public float blockerDistance;
+};
+
+// `flags` may have RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH for those who don't need the distance to what is opaque.
+SunRay sunRayAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask,
+                   float skyLight, float foliageGap)
+{
+    if (frame.lightStrength <= 0)
+        return { 0, MAX_DISTANCE };
+    if (!frame.has(Feature::SunShadows))
+        return { 1, MAX_DISTANCE };
+
+    RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
+    TintFilter filter = { LightKind::Sun, direction, skyLight, foliageGap, 1, MAX_DISTANCE };
+    SceneHit blocker = traverse(query, ray, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
+    if (blocker.exists())
+        return { 0, blocker.distance };
+    return { filter.tint, filter.tintDistance };
+}
+
+static const uint SUN_MASK = MASK_OPAQUE | MASK_SHADOW_ONLY | MASK_TRANSLUCENT;
+static const uint FOLIAGE_SUN_MASK = MASK_FOLIAGE_SHADOW | MASK_TRANSLUCENT;
+
+// Follows light back from a point. `direction` is near frame.lightDirection, and `skyLight` is that of the surface at
+// the point.
+public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
+{
+    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, SUN_MASK, skyLight, 0);
+}
+
+// The same for foliage, seen from foliageSunOrigin.
+public SunRay foliageSunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
+                            float foliageGap)
+{
+    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, FOLIAGE_SUN_MASK, skyLight, foliageGap);
+}
+
+// The tint alone, from the middle of the light, which takes less time.
+public float3 sunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight)
+{
+    return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, SUN_MASK,
+        skyLight, 0).tint;
+}
+
+public float3 foliageSunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight, float foliageGap)
+{
+    return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, FOLIAGE_SUN_MASK,
+        skyLight, foliageGap).tint;
+}
+
+// For light of emissive blocks, linear. `mask` is for what is opaque.
+public float3 emitterShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance,
+                           uint mask)
+{
+    TintFilter filter = { LightKind::Emitter, direction, 0, 0, 1, MAX_DISTANCE };
+    return tintAlong(query, origin, distance, mask | MASK_TRANSLUCENT, filter);
+}
+
+// A ray with a width on its way to a light, which may meet both what stops it and what tints it.
+struct WideTintFilter : IHitFilter
+{
+    TintFilter tint;
+    RayFootprint footprint;
+
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        return hit.isTranslucent() ? tint.stopsAt(hit) : hit.isSolid(tint.direction, footprint);
+    }
+};
+
+// What is left of light from `distance` away, linear, 0 if anything in `mask` stops it: trace and skyShare in one. Only
+// tints that of the sky, and only with MASK_TRANSLUCENT.
+public float3 wideShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance,
+                        uint flags, uint mask, RayFootprint footprint)
+{
+    if (distance <= 0)
+        return 1;
+
+    RayDesc ray = { origin, 0, direction, distance };
+    WideTintFilter filter = { { LightKind::Sky, direction, 0, 0, 1, MAX_DISTANCE }, footprint };
+    flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
+    return traverse(query, ray, flags, mask, filter).exists() ? 0 : min(filter.tint.tint, 1);
+}
+
+// For light of the sky, linear, once a ray has found nothing opaque in its way.
+public float3 skyShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction)
+{
+    TintFilter filter = { LightKind::Sky, direction, 0, 0, 1, MAX_DISTANCE };
+    return min(tintAlong(query, origin, MAX_DISTANCE, MASK_TRANSLUCENT, filter), 1);
+}

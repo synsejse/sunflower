@@ -8,12 +8,12 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * The light on the surfaces around the camera, in a hash table of small cells of the world that outlives frames, so
- * that rays of the GI passes can look up what they hit. {@code radiance_cache_update.slang} finds that light, and {@code
- * radiance_cache_resolve.slang} averages it before the next frame. {@code radiance_cache.slang} has the layout of both
- * buffers.
+ * that rays of the GI passes can look up what they hit. {@code radiance_cache_update_pass.slang} finds that light, and
+ * {@code radiance_cache_resolve_pass.slang} averages it before the next frame. {@code radiance_cache.slang} has the
+ * layout of both buffers.
  */
 final class RadianceCache implements AutoCloseable {
-    static final String RESOLVE_SHADER = "radiance_cache_resolve";
+    static final String RESOLVE_SHADER = "lighting/radiance_cache/radiance_cache_resolve_pass";
 
     // Mirrored in radiance_cache.slang.
     private static final int BUCKETS = 1 << 16;

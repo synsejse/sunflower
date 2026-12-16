@@ -4,7 +4,7 @@ package com.synsenetwork.sunflower.client.scene;
  * What things are made of, as far as it matters to {@code ipbr.slang}. {@link MaterialClassifier} reads what belongs to
  * which of them from files that go by their names.
  *
- * <p>Mirrored in {@code material.slang}, which has to name them in the same order. At most 16 bits' worth.
+ * <p>Mirrored in {@code surface_material.slang}, which has to name them in the same order. At most 16 bits' worth.
  */
 public enum Material {
     // Glows if its block does.

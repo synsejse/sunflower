@@ -20,12 +20,12 @@ enum FoliageType {
     /** The Nether's vines, which hold on to the blocks at their ends. */
     NETHER_VINE(Shading.NONE, Wave.PLANT);
 
-    /** In vertices as the ordinal, mirrored by {@code Foliage} in {@code light_word.slang}. */
+    /** In vertices as the ordinal, mirrored by {@code Foliage} in {@code vertex_light_word.slang}. */
     enum Shading {
         NONE, PLANT, PLAIN_PLANT, LEAVES, VINE
     }
 
-    /** In vertices as the ordinal, mirrored by {@code FoliageWave} in {@code light_word.slang}. */
+    /** In vertices as the ordinal, mirrored by {@code FoliageWave} in {@code vertex_light_word.slang}. */
     enum Wave {
         NONE, PLANT, LEAVES, FIREFLY_BUSH
     }

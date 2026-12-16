@@ -43,7 +43,7 @@ renders a temporary world and saves screenshots to `build/sunflower-m1/`.
 
 Available under the CC0-1.0 license, except for these parts:
 
-- **Mozilla Public License 2.0**: `src/client/shaders/anisotropic.slang`, which follows the anisotropic filter of
+- **Mozilla Public License 2.0**: `src/client/shaders/geometry/anisotropic.slang`, which follows the anisotropic filter of
   Complementary Shaders. Its header has the notice.
 - **[Complementary Shaders](https://www.complementary.dev) by EminGT**: the images `noise.png` and `cloud-water.png`, the
   lists in `materials/*.properties`, and the formulas and constants that the shaders name as Complementary's. These

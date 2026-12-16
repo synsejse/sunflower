@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /**
  * How the outline of the targeted block looks while tracing. The order is that of Complementary Shaders'
- * {@code SELECT_OUTLINE}, and {@code STYLE_*} in {@code selection_outline.slang}.
+ * {@code SELECT_OUTLINE}, and {@code STYLE_*} in {@code selection_outline_pass.slang}.
  */
 public enum SelectionOutlineStyle implements NameableEnum {
     OFF,

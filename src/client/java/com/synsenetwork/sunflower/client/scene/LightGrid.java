@@ -29,8 +29,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * All light-emitting blocks around the camera, in a GPU buffer that {@code lights.slang} draws lights from. Blocks are
- * looked up again whenever vanilla replaces their section's mesh. Render thread only, except for
+ * All light-emitting blocks around the camera, in a GPU buffer that {@code light_grid.slang} draws lights from. Blocks
+ * are looked up again whenever vanilla replaces their section's mesh. Render thread only, except for
  * {@link #sectionChanged}.
  */
 public final class LightGrid implements AutoCloseable {

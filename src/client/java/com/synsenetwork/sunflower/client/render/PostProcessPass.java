@@ -29,17 +29,17 @@ final class PostProcessPass implements AutoCloseable {
     /** The shaders, in the order they run. */
     private enum Stage {
         /** Halves the scene into the pyramid's first level, with the bloom fog in it. */
-        EXTRACT("bloom_extract", UNIFORMS, IMAGE, IMAGE, IMAGE, OUTPUT),
+        EXTRACT("post/bloom/bloom_extract_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, OUTPUT),
         /** Halves one level of the pyramid into the next. */
-        DOWNSAMPLE("bloom_downsample", SAMPLED, OUTPUT),
+        DOWNSAMPLE("post/bloom/bloom_downsample_pass", SAMPLED, OUTPUT),
         /** Blurs six levels of the pyramid, side by side into one image. */
-        BLUR("bloom_blur", SAMPLED, OUTPUT),
+        BLUR("post/bloom/bloom_blur_pass", SAMPLED, OUTPUT),
         /** Mixes these into the scene and maps it to the display. */
-        GRADE("post_grade", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT),
+        GRADE("post/post_grade_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT),
         /** Smooths the edges in that. */
-        FXAA("fxaa", SAMPLED, OUTPUT),
+        FXAA("post/fxaa_pass", SAMPLED, OUTPUT),
         /** Sharpens, darkens the corners and dithers. */
-        FINAL("post_final", UNIFORMS, SAMPLED, OUTPUT);
+        FINAL("post/post_final_pass", UNIFORMS, SAMPLED, OUTPUT);
 
         private final String file;
         private final Binding[] bindings;

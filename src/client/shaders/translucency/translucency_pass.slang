@@ -1,0 +1,272 @@
+// Finds all water, glass, particles and the like in front of each surface of the G-buffer, lights them, traces what
+// they reflect, and lays them over each other. composite_pass.slang then puts the result over the surface.
+//
+// They are mixed gamma-encoded, as Complementary Shaders does.
+import air.air_layer;
+import air.fog;
+import common.color;
+import common.frame;
+import common.gbuffer_surface;
+import common.math;
+import common.noise;
+import foliage.foliage;
+import geometry.anisotropic;
+import geometry.ray_traversal;
+import geometry.terrain;
+import geometry.vertex_light_word;
+import lighting.surface_lighting;
+import material.celestial_highlight;
+import material.entity_effects;
+import material.hit_material;
+import material.portals;
+import sky.atmosphere;
+import sky.celestial;
+import sky.clouds;
+import sky.night_sky;
+import sky.sky;
+import translucency.translucent_rays;
+import translucency.water_glass;
+
+[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
+[[vk::binding(6, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> translucentMulOutput;
+
+// Surfaces behind the first few get a reflection of the sky alone.
+static const uint MAX_REFLECTION_RAYS = 3;
+// Less than this of a pixel isn't worth a ray.
+static const float MIN_RAY_SHARE = 0.02;
+static const float MIN_TRANSMITTANCE = 0.01;
+// Keeps the ray behind a water surface from finding the same surface again.
+static const float TURN_BIAS = 1e-3;
+// Below the ground there is no foam.
+static const float NO_GROUND = -1e6;
+
+// The way from the camera to the opaque surface, which waves may bend once.
+struct ViewPath
+{
+    float3 direction;
+    // From `turnDistance` on.
+    float3 bentDirection;
+    // 0 for a straight path.
+    float turnDistance;
+    // MAX_DISTANCE in the sky.
+    float distance;
+    // Relative to the camera.
+    float groundHeight;
+
+    float3 directionAt(float position)
+    {
+        return turnDistance > 0 && position > turnDistance + TURN_BIAS * 0.5 ? bentDirection : direction;
+    }
+};
+
+ViewPath viewPathOf(uint2 pixel)
+{
+    bool sky = isSky(albedoImage[pixel].a);
+    float4 refraction = refractionImage[pixel];
+    float3 position = loadVisibleSurface(pixel).position;
+
+    ViewPath path;
+    path.direction = cameraRay(pixel);
+    path.turnDistance = refraction.a;
+    path.groundHeight = sky ? NO_GROUND : position.y;
+    float3 rest = position - (frame.eye + path.direction * refraction.a);
+    path.bentDirection = normalize(sky ? path.direction + refraction.xyz : rest);
+    path.distance = sky ? MAX_DISTANCE : refraction.a + length(rest);
+    return path;
+}
+
+LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path)
+{
+    LayerStack layers;
+    layers.count = 0;
+    if (path.turnDistance <= 0)
+    {
+        traceLayers(query, frame.eye, path.direction, 0, path.distance, 0, layers);
+        return layers;
+    }
+
+    traceLayers(query, frame.eye, path.direction, 0, path.turnDistance + TURN_BIAS * 0.5, 0, layers);
+    traceLayers(query, frame.eye + path.direction * path.turnDistance, path.bentDirection, TURN_BIAS,
+        path.distance - path.turnDistance, path.turnDistance, layers);
+    return layers;
+}
+
+// What a reflection shows of a surface, gamma-encoded. Vanilla's light levels stand in for all but the sun, as few rays
+// of their own would be too noisy on something so clear.
+float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction)
+{
+    ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(frame.pixelSpread));
+    Surface surface = shaded.surface;
+    float3 radiance = srgbToLinear(shaded.material.color);
+    if (!hit.hasFlag(FLAG_UNLIT))
+    {
+        float distance = length(surface.position);
+        float3 sun = sunlightOn(surface.foliage, surface.normal, distance);
+        float3 visibility = any(sun > 0) ? sunShareOn(query, hit, surface) * cloudShadow(surface.position) : 0;
+        float3 light = sun * visibility + illumination(surface.normal, surface.skyLight, surface.blockLight);
+        radiance = radiance * light + shaded.emission();
+        radiance = addTransmittedLight(radiance, surface.foliage, -direction, distance, visibility);
+    }
+
+    float3 offset = surface.position - frame.eye;
+    return fogAlong(normalize(offset), length(offset)).over(linearToGamma(radiance));
+}
+
+// What a reflection shows of the sky, gamma-encoded. Where little of it reaches, the layer's own `color` takes its
+// place.
+float3 reflectedSkyOn(Surface surface, LayerMaterial material, float3 color, float3 sun, float3 view, float3 direction,
+                      float noise)
+{
+    float openness = saturate(max(surface.skyLight, dot(sun, sun) / 3));
+    switch (frame.dimension)
+    {
+    case Dimension::Nether:
+        return frame.netherColor;
+    case Dimension::End:
+        return (END_SKY + endStars(direction)) * openness;
+    default:
+        float3 aurora = auroraBorealis(direction, noise, AURORA_STEPS_REFLECTED);
+        float3 sky = skyGamma(direction, frame.cameraMedium != Medium::Water) + nightStars(direction) + aurora
+            + nightNebula(direction);
+        if (frame.has(Feature::Clouds))
+            sky = reflectedClouds(surface.position, direction, noise, aurora).air.over(sky);
+        if (any(sun > 0))
+        {
+            float3 highlight = celestialHighlight(
+                material.normal, surface.geometricNormal, -view, material.smoothness);
+            sky += highlight * material.highlight * sun * (1 - frame.rainFactor);
+        }
+        return lerp(color * 0.5, sky, openness);
+    }
+}
+
+// The water that a camera ray is in behind the first surface of it, as long as that isn't the camera's own. It goes on
+// behind other layers.
+struct WaterBody
+{
+    bool exists = false;
+    float start = 0;
+    float3 color = 0;
+
+    // How much more of what lies behind the water is hidden at one distance than at another.
+    float opacityBetween(float near, float far)
+    {
+        return 1 - (1 - waterOpacity(far - start)) / (1 - waterOpacity(near - start));
+    }
+};
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void main(uint2 pixel : SV_DispatchThreadID)
+{
+    if (any(pixel >= frame.size))
+        return;
+
+    RayQuery<RAY_FLAG_NONE> query;
+    ViewPath path = viewPathOf(pixel);
+    LayerStack layers = layersAlong(query, path);
+
+    AirLayer result = AirLayer();
+    float3 airTint = 1;
+    uint reflectionRays = 0;
+    WaterBody waterBody = {};
+    for (uint i = 0; i < layers.count && result.transmittance.x > MIN_TRANSMITTANCE; i++)
+    {
+        SceneHit hit = layers.hits[i];
+        float3 direction = path.directionAt(hit.distance);
+        Surface surface = hit.surface(direction);
+        AirLayer fog = fogAlong(path.direction, hit.distance);
+        if (isNetherPortal(hit, surface))
+        {
+            float4 portal = shadeNetherPortal(query, pixel, hit, surface, direction);
+            result.append(fog.over(linearToGamma(portal.rgb)), portal.a);
+            continue;
+        }
+
+        float4 texel = sampleSurface(hit, surface, hit.distance * frame.pixelSpread);
+        texel.rgb = withEntityEffects(surface, texel.rgb);
+        // Blurred by the distance, the frame of clear glass would spread over all of it.
+        if (surface.translucentBlock == TranslucentBlock::Glass)
+            texel.a = min(texel.a, sampleSurface(hit, surface, 0).a);
+        bool hasNext = i + 1 < layers.count;
+        float nextDistance = hasNext ? layers.hits[i + 1].distance : path.distance;
+
+        // Water hides what is behind it as if it reached all the way to the ground. Only something in the water splits
+        // that in two, so that it isn't hidden by the water behind it.
+        bool entersWater = surface.translucentBlock == TranslucentBlock::Water;
+        float depth = path.distance - hit.distance;
+        if (entersWater && hasNext && !isWater(layers.hits[i + 1].translucentBlock()))
+            depth = nextDistance - hit.distance;
+        LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance, depth, path.groundHeight);
+
+        bool isPlain = surface.translucentBlock == TranslucentBlock::None;
+        float share = result.transmittance.x * material.opacity;
+        // Without a ray, particles are in the sun wherever the sky reaches.
+        float3 sun = isPlain || share < MIN_RAY_SHARE
+            ? surface.skyLight
+            : sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
+
+        float3 color = material.color;
+        if (!hit.hasFlag(FLAG_UNLIT))
+        {
+            float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
+            float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
+            float3 light = directRadiance() * cosLight * (isPlain ? sun : celestialShare(sun))
+                + illumination(normal, surface.skyLight, surface.blockLight);
+            color *= linearToGamma(light);
+        }
+        float3 bodyColor = fog.over(color);
+
+        if (material.reflectance > 0)
+        {
+            float3 reflected = reflect(direction, material.normal);
+            reflected = normalize(reflected - 2 * min(dot(reflected, surface.geometricNormal), 0)
+                * surface.geometricNormal);
+            SceneHit mirrored = SceneHit.none();
+            if (frame.has(Feature::SpecularReflections) && reflectionRays < MAX_REFLECTION_RAYS
+                && share * material.reflectance > MIN_RAY_SHARE)
+            {
+                mirrored = trace(query, surface.rayOrigin(reflected), reflected, MASK_OPAQUE | MASK_SHADOW_ONLY,
+                    RayFootprint.cone(frame.pixelSpread));
+                reflectionRays++;
+            }
+
+            float3 reflection;
+            if (mirrored.exists())
+            {
+                mirrored.distance += hit.distance;
+                reflection = reflectedSurface(query, mirrored, reflected);
+            }
+            else
+            {
+                float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
+                reflection = reflectedSkyOn(surface, material, color, sun, direction, reflected, noise);
+            }
+            color = lerp(color, reflection, material.reflectance);
+        }
+
+        // What only adds light leaves everything behind it as it is.
+        if (hit.hasFlag(FLAG_ADDITIVE))
+        {
+            result.light += share * color * fog.transmittance;
+            continue;
+        }
+
+        result.append(fog.over(color), material.opacity);
+        float fading = pow4(min(hit.distance / frame.renderDistanceBlocks, 1));
+        airTint *= lerp(material.airTint, 1, fading);
+
+        if (isWater(surface.translucentBlock))
+        {
+            bool exists = entersWater && frame.cameraMedium != Medium::Water;
+            waterBody = { exists, hit.distance, bodyColor };
+        }
+        else if (waterBody.exists)
+        {
+            result.append(waterBody.color, waterBody.opacityBetween(hit.distance, nextDistance));
+        }
+    }
+
+    translucentAddOutput[pixel] = float4(result.light, layers.count > 0 ? max(layers.hits[0].distance, 1e-3) : 0);
+    translucentMulOutput[pixel] = float4(airTint, result.transmittance.x);
+}

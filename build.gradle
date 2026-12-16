@@ -130,7 +130,7 @@ abstract class CompileShaders extends DefaultTask {
 // Shaders get a material as its ordinal, so both enums have to name the same ones in the same order.
 def checkMaterials = tasks.register("checkMaterials") {
 	def enums = files("src/client/java/com/synsenetwork/sunflower/client/scene/Material.java",
-		"src/client/shaders/material.slang")
+		"src/client/shaders/material/surface_material.slang")
 	inputs.files(enums)
 
 	doLast {
@@ -139,7 +139,7 @@ def checkMaterials = tasks.register("checkMaterials") {
 			constants.replaceAll("//.*|_", "").toLowerCase().findAll(/\w+/)
 		}
 		if (names[0].empty || names[0] != names[1]) {
-			throw new GradleException("Material.java and material.slang don't match")
+			throw new GradleException("Material.java and surface_material.slang don't match")
 		}
 	}
 }

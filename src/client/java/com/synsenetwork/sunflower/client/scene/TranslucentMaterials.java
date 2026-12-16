@@ -23,7 +23,7 @@ import java.nio.ByteBuffer;
  * Used by one mesh worker at a time.
  */
 final class TranslucentMaterials {
-    // TranslucentBlock in light_word.slang.
+    // TranslucentBlock in vertex_light_word.slang.
     private static final int NONE = 0;
     private static final int WATER = 1;
     /** A water surface seen from within the water. */

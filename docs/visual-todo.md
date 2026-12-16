@@ -64,7 +64,7 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
   - Custom animated **Nether Portal** swirl + **portal edge glow (`PORTAL_EDGE_EFFECT`)** and custom **End Portal** parallax starfield.
   - Entity effect parity: enchantment glint, creeper/TNT white flash, full hurt-red flash, boat water mask, glowing/burning entity lights.
 - [x] **10. Anisotropic Texture Filtering & Selection Outline**
-  - **4× Anisotropic filtering (`ANISOTROPIC_FILTER=4`)** in `tracing.slang` using ray-differential / elliptical footprints for crisp oblique terrain textures.
+  - **4× Anisotropic filtering (`ANISOTROPIC_FILTER=4`)** in `ray_traversal.slang` using ray-differential / elliptical footprints for crisp oblique terrain textures.
   - Optional styled block selection outline.
 
 ---
@@ -78,7 +78,7 @@ Zero-quality-loss performance work planned next. Upscaling remains deferred unti
 - [x] **Grass on the sides of grass blocks**: It lies on top of the dirt on all of them, where rays used to meet either of the two.
 - [x] **World-Space Voxel Radiance Cache**: A hash table of the light on every block side around the camera, where diffuse and reflected rays end instead of falling back to vanilla's light levels, for any number of bounces. At 1920×1080 over the forest, `gi_diffuse` takes 2.32 instead of 3.35 ms by day and 2.17 instead of 3.12 ms at night. Keeping the cache up to date takes 0.60 and 0.57 ms of that back, so the whole frame gets 0.4 and 0.6 ms faster, for 26 MB.
 - [ ] **Temporal 3D Froxel Grid for Volumetrics** *(TBD)*: View-frustum-aligned 3D froxel grid with temporal accumulation and ray integration, replacing per-pixel half-res raymarching for lightshafts, colored light fog, Nether storm, and End beams.
-- [x] **Temporal / Checkerboard Clouds**: `camera_clouds.slang` takes one march for every fourth pixel per frame and averages 16 of them over time, moved along with camera and wind, instead of up to 8 marches for every pixel in `composite.slang`. At 1920×1080, the clouds take 0.21 instead of 0.61 ms with half of the picture full of them, and 0.12 instead of 0.27 ms over the forest, with less grain and edges as sharp as before, for 27.5 MB more at 1280×720.
+- [x] **Temporal / Checkerboard Clouds**: `camera_clouds_pass.slang` takes one march for every fourth pixel per frame and averages 16 of them over time, moved along with camera and wind, instead of up to 8 marches for every pixel in `composite_pass.slang`. At 1920×1080, the clouds take 0.21 instead of 0.61 ms with half of the picture full of them, and 0.12 instead of 0.27 ms over the forest, with less grain and edges as sharp as before, for 27.5 MB more at 1280×720.
 - [x] **Split `gi_diffuse` / `gi_specular` + lightweight `candidateAlpha`**: Diffuse and specular GI are separate passes, and cutout tests only decode UVs and the vertex alpha. Both together take 3.66 instead of 4.26 ms at 1920×1080, all of it from the higher wave occupancy of `gi_diffuse`. The lighter cutout test made no measurable difference, and neither would a separate material for bounces, as the driver already drops what they don't use.
 - [ ] **Hi-Z Screen-Space Ray Tracing (SSRT) before BVH fallback** *(TBD)*: Trace short reflections and GI rays against a hierarchical depth pyramid first, falling back to hardware BVH traversal only on misses or disocclusions.
 
