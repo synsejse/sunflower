@@ -21,6 +21,9 @@ static const uint FOLIAGE_VINE = 4;
 static const float LEAF_SHADOW_GAP = 0.45;
 static const float PLANT_SHADOW_GAP = 0.26;
 static const float MIN_SHADOW_GAP = 0.02;
+// More than wind ever moves foliage, along each axis.
+static const float MAX_SUN_OFFSET = 0.125;
+static const float SUN_OFFSET_STEPS = 511;
 // How far light of nearby blocks reaches around plants, as a cosine.
 static const float EMITTER_WRAP = 0.5;
 // Above the last one the motion vector image's alpha means something else.
@@ -109,8 +112,31 @@ public float3 foliageRayOrigin(float3 position, float3 geometricNormal, float3 d
     return position + geometricNormal * (dot(geometricNormal, direction) >= 0 ? bias : -bias);
 }
 
-// Whether something keeps the light from frame.lightDirection off foliage. Indoors the gap closes, so that no light
-// leaks in.
+// Where the ray of isFoliageShaded starts. Foliage is shaded as if there was no wind: where light only grazes leaves,
+// the slightest wave would otherwise cover or uncover whole blocks of them, which looks like shadows that don't belong
+// to them.
+public float3 foliageSunOrigin(SceneHit hit, Surface surface, float bias)
+{
+    float3 position = surface.position;
+    float3 geometricNormal = surface.geometricNormal;
+    loadResting(geometryRecords[hit.record], hit.triangle, hit.barycentrics, position, geometricNormal);
+    return foliageRayOrigin(position, geometricNormal, frame.lightDirection, bias);
+}
+
+// For the 10 bit channels of an image: how far foliageSunOrigin is from the surface.
+public float4 packSunOffset(float3 offset)
+{
+    float3 steps = round(clamp(offset / MAX_SUN_OFFSET, -1, 1) * SUN_OFFSET_STEPS);
+    return float4((steps + SUN_OFFSET_STEPS) / 1023, 0);
+}
+
+public float3 unpackSunOffset(float4 packed)
+{
+    return (packed.xyz * 1023 - SUN_OFFSET_STEPS) / SUN_OFFSET_STEPS * MAX_SUN_OFFSET;
+}
+
+// Whether something keeps the light from frame.lightDirection off foliage, seen from foliageSunOrigin. Indoors the gap
+// closes, so that no light leaks in.
 public bool isFoliageShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint foliage, float3 geometricNormal,
                             float skyLight)
 {
@@ -123,7 +149,7 @@ public bool isFoliageShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, 
 
     RayDesc ray = { origin, 0, frame.lightDirection, MAX_DISTANCE };
     query.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
-        MASK_OPAQUE | MASK_SHADOW_ONLY, ray);
+        MASK_FOLIAGE_SHADOW, ray);
     while (query.Proceed())
     {
         SceneHit candidate = candidateHit(query);

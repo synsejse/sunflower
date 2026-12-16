@@ -33,6 +33,10 @@ final class FrameTargets implements AutoCloseable {
         MOTION_VECTORS("motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Octahedral geometric normal, sky light, block light. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        // --- Milestone #7 ---
+        /** Where foliage starts its shadow ray, {@code packSunOffset} in {@code foliage.slang}. Undefined elsewhere. */
+        FOLIAGE_SUN_OFFSET("foliage sun offset", VK12.VK_FORMAT_A2B10G10R10_UNORM_PACK32),
+        // --- Milestone #7 end ---
         // --- Milestone #3 ---
         /**
          * How far refraction has moved the surface from where the camera ray would have met it, or in the sky how much

@@ -29,9 +29,13 @@ import wet_puddles;
 [[vk::binding(7, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> emissionOutput;
 [[vk::binding(8, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> materialOutput;
 // ---
+// Milestone #7: only for foliage.
+[[vk::binding(9, 1)]] [[vk::image_format("rgb10_a2")]] RWTexture2D<float4> foliageSunOffsetOutput;
 
 // A previous UV outside of the image, for what was behind the camera: projecting it would mirror it into view.
 static const float2 OFFSCREEN_UV = -1;
+// As large as ORIGIN_BIAS in surface.slang.
+static const float SUN_ORIGIN_BIAS = 1e-3;
 
 float2 clipUv(float4 clip)
 {
@@ -52,6 +56,11 @@ void writeSurface(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit
 {
     // --- Milestone #7 ---
     Surface surface = foliageSurface(hit.surface(direction));
+    if (surface.foliage != FOLIAGE_NONE)
+    {
+        foliageSunOffsetOutput[pixel] =
+            packSunOffset(foliageSunOrigin(hit, surface, SUN_ORIGIN_BIAS) - surface.position);
+    }
     // --- Milestone #4 + #7 + #9 + #10 ---
     float spreadFootprint = hit.distance * frame.pixelSpread;
     IpbrMaterial material = materialOf(hit, surface, direction, footprint);

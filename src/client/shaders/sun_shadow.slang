@@ -9,7 +9,9 @@ import terrain;
 import tracing;
 import translucent_rays;
 
-[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> sunShadowOutput;
+// Milestone #7
+[[vk::binding(5, 1)]] Texture2D<float4> foliageSunOffsetImage;
+[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> sunShadowOutput;
 
 // The share of the light that arrives, 0 in shadow. Whatever the camera doesn't see of the world still casts one.
 float3 lightVisibility(uint2 pixel)
@@ -34,8 +36,8 @@ float3 lightVisibility(uint2 pixel)
     // --- Milestone #7 ---
     if (foliage != FOLIAGE_NONE)
     {
-        return isFoliageShaded(query, surface.rayOrigin(frame.lightDirection), foliage, surface.geometricNormal,
-            surface.skyLight) ? 0 : light;
+        float3 origin = surface.position + unpackSunOffset(foliageSunOffsetImage[pixel]);
+        return isFoliageShaded(query, origin, foliage, surface.geometricNormal, surface.skyLight) ? 0 : light;
     }
     // --- Milestone #7 end ---
 

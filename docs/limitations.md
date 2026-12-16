@@ -38,6 +38,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Emissive blocks need a mesh**: A section's lights appear once vanilla has meshed it, so those behind the camera may come in later than the ones in view while a world loads.
 - **No denoiser yet (raw 1-spp noise)**: Indirect diffuse light, rough reflections, and ReSTIR DI run at 1 ray per pixel without a denoiser, so they are visibly noisy. Sun shadows stay sharp (`RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH`) with no sun-disc jitter. Denoising (NVIDIA NRD), upscaling, frame generation, and performance tuning are intentionally deferred until the core visuals are in place.
 - **Dark back-lit foliage**: Grass, flowers, and cross-model plants shade purely from their geometric face normal, so faces turned away from the sun appear dark (no two-sided / subsurface transmittance yet).
+- **Shadows on foliage ignore the wind**: Plants and leaves in the shadow of a waving tree are shaded as if it stood still, while its shadow on the ground around them sways by up to a texel.
 - **Translucent shadows**: Translucent blocks do not cast shadows (no tinted stained-glass shadows) and use vanilla sky light instead of tracing their own sun shadow ray.
 - **Underwater brightness**: Water currently blends its surface texture over the underwater terrain without depth-based absorption or underwater caustics/attenuation, making shallow sand/clay beds appear overly bright. Only a camera under water sees underwater fog and beams.
 

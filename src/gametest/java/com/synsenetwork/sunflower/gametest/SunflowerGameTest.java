@@ -872,12 +872,23 @@ public class SunflowerGameTest implements FabricClientGameTest {
         }
         this.configure(context, config -> config.debugView = DebugView.NONE);
 
-        // Nothing but the wind moves here, so only foliage may show up, and the reprojection has to stay black.
+        // Nothing but the wind moves here, so only foliage may show up. Without the noise of traced light, the
+        // reprojection has to stay black but for the edges of texels and of shadows on the ground.
         this.configure(context, config -> config.debugView = DebugView.MOTION_VECTORS);
         this.screenshot(context, "foliage_wind_mv");
-        this.configure(context, config -> config.debugView = DebugView.MOTION_REPROJECTION);
+        this.configure(context, config -> {
+            config.debugView = DebugView.MOTION_REPROJECTION;
+            config.diffuseGi = false;
+            config.specularReflections = false;
+            config.emissiveLights = false;
+            config.volumetricLight = false;
+        });
         this.screenshot(context, "foliage_wind_reprojection");
         this.configure(context, config -> {
+            config.diffuseGi = true;
+            config.specularReflections = true;
+            config.emissiveLights = true;
+            config.volumetricLight = true;
             config.wavingFoliage = false;
             config.wavingLeaves = false;
             config.debugView = DebugView.MOTION_VECTORS;
@@ -897,6 +908,18 @@ public class SunflowerGameTest implements FabricClientGameTest {
         this.screenshot(context, "foliage_front_lit");
         this.goTo(context, world, NOON, "293.5 -57 0.5 -90 25", 40);
         this.screenshot(context, "foliage_noon");
+
+        // The sun only grazes this side of the crown. The shadows on it have to move with the leaves, not come and go.
+        server.runCommand("fill 324 -57 -2 328 -56 2 oak_leaves[persistent=true]");
+        server.runCommand("fill 325 -55 -1 327 -54 1 oak_leaves[persistent=true]");
+        this.goTo(context, world, NOON, "333 -57 0.5 90 0", 40);
+        this.configure(context, config -> config.debugView = DebugView.SUN_SHADOW);
+        for (int step = 0; step < 3; step++) {
+            context.waitTicks(10);
+            this.screenshot(context, "foliage_grazing_shadow_" + step);
+        }
+        this.configure(context, config -> config.debugView = DebugView.NONE);
+
         this.goTo(context, world, DUSK + 1000, "293.5 -59.5 0.5 -90 -4", 40);
         this.screenshot(context, "foliage_moonlit");
         server.runCommand("setblock 297 -60 0 torch");

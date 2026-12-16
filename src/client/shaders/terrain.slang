@@ -11,6 +11,8 @@ public static const uint LAYER_TRANSLUCENT = 2;
 public static const uint MASK_OPAQUE = 1;
 public static const uint MASK_TRANSLUCENT = 2;
 public static const uint MASK_SHADOW_ONLY = 4;
+// All that casts shadows, but waving foliage at rest. Only for rays from foliageSunOrigin.
+public static const uint MASK_FOLIAGE_SHADOW = 8;
 
 // GeometryRecord.flags, mirrored in DynamicMaterial. Terrain has none but FLAG_WAVING.
 public static const uint FLAG_DYNAMIC = 1;
@@ -249,6 +251,22 @@ public uint loadMaterial(GeometryRecord record, uint triangle)
 // ---
 
 // --- Milestone #7 ---
+// Where a surface point is while the wind is still, and its triangle's normal then.
+public void loadResting(GeometryRecord record, uint triangle, float2 barycentrics, inout float3 position,
+                        inout float3 geometricNormal)
+{
+    if ((record.flags & FLAG_WAVING) == 0)
+        return;
+
+    uint3 offsets = (vertexIndices(record, triangle) - record.firstVertex) * TERRAIN_VERTEX_WORDS;
+    uint* words = bit_cast<uint*>(record.prevPositionBuffer);
+    float3 a = loadVertex(words + offsets.x).position;
+    float3 ab = loadVertex(words + offsets.y).position - a;
+    float3 ac = loadVertex(words + offsets.z).position - a;
+    position = record.origin + a + ab * barycentrics.x + ac * barycentrics.y;
+    geometricNormal = normalize(cross(ab, ac));
+}
+
 float3 loadWavingPosition(uint* words, float3 origin, Wind wind)
 {
     float3 position = origin + asfloat(uint3(words[0], words[1], words[2]));

@@ -47,6 +47,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `VIEW_Z` | `R32_SFLOAT` | linear view depth, negative in front of the camera, `-1e6` in the sky |
 | `MOTION_VECTORS` | `R16G16B16A16_SFLOAT` | previous − current UV, previous − current view depth, `1` on dynamic geometry |
 | `SURFACE_META` | `R8G8B8A8_UNORM` | octahedral geometric normal, sky light, block light |
+| `FOLIAGE_SUN_OFFSET` | `A2B10G10R10_UNORM_PACK32` | from foliage to where its sun shadow ray starts, which is where it would be without wind (`packSunOffset` in `foliage.slang`); undefined for all other surfaces |
 | `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of the nearest translucent surface × alpha, distance to it along the camera ray (`0` without one) |
 | `TRANSLUCENT_MUL` | `R8G8B8A8_UNORM` | what that surface lets through of the light behind it |
 | `SUN_SHADOW` | `R8_UNORM` | `1` in the light of `Frame.lightDirection`, `0` in shadow |
@@ -188,7 +189,7 @@ src/
 - `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`).
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
 - `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
-- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`48` bytes/record: `uint64 vertexBuffer`, `uint64 prevPositionBuffer`, `float3 origin`, `uint32 firstVertex`, `uint32 layer`, `uint32 textureIndex`, `uint32 flags`, padding). Uses instance mask `1` for opaque, `2` for translucent, and `4` for shadow-only; primary rays use `1 | 2`, shadow rays `1 | 4`.
+- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`48` bytes/record: `uint64 vertexBuffer`, `uint64 prevPositionBuffer`, `float3 origin`, `uint32 firstVertex`, `uint32 layer`, `uint32 textureIndex`, `uint32 flags`, padding). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
 - `BlockEmitters` — color, range, position, and size of the light of each block state, and the color of its glow in the air.
 - `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `lights.slang`.
 - `DynamicScene` — owns the capture. Groups vertices into objects keyed by entity id or block position and works out their previous positions: copied from last frame where the vertex count is unchanged, otherwise moved rigidly with the object.
@@ -220,7 +221,7 @@ Passes (compute, `8×8` workgroups):
 - `gbuffer.slang` — traces the camera ray and writes the G-buffer, including motion vectors and the pre-lit translucent layer.
 - `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emissive block for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `gi_trace.slang` — see [Indirect Light](#indirect-light).
-- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`.
+- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`. Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
 - `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `composite.slang` — lights the G-buffer, blends fog, the translucent layer, and the volumetrics, tonemaps, and draws the debug views. Traces nothing.
 

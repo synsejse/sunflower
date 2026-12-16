@@ -28,6 +28,8 @@ public final class TlasBuilder implements AutoCloseable {
     static final int MASK_OPAQUE = 1;
     static final int MASK_TRANSLUCENT = 2;
     static final int MASK_SHADOW_ONLY = 4;
+    /** All that casts shadows, but waving foliage at rest. */
+    static final int MASK_FOLIAGE_SHADOW = 8;
 
     private static final int MIN_CAPACITY = 1024;
     private static final int INSTANCE_BYTES = 64;
@@ -117,7 +119,10 @@ public final class TlasBuilder implements AutoCloseable {
         for (List<SectionBlas> section : sections.sections()) {
             instanceCount += section.size();
             for (SectionBlas blas : section) {
-                recordCount += blas.layers().size();
+                // What moves is there twice, see write.
+                boolean moves = foliage.moving(blas) != null;
+                instanceCount += moves ? 1 : 0;
+                recordCount += blas.layers().size() * (moves ? 2 : 1);
             }
         }
         this.lastInstanceCount = instanceCount;
@@ -137,7 +142,8 @@ public final class TlasBuilder implements AutoCloseable {
 
             if (slot.structure == null || slot.instanceCapacity < instanceCount || slot.recordCapacity < recordCount) {
                 int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
-                // A section has three instances with five layers between them, dynamic BLASes any number of geometries.
+                // A section has up to four instances with seven layers between them, dynamic BLASes any number of
+                // geometries.
                 this.grow(slot, info.get(0), instanceCapacity,
                         Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2));
             }
@@ -207,13 +213,14 @@ public final class TlasBuilder implements AutoCloseable {
                                 WavingFoliage.FLAG_WAVING, MaterialClassifier.UNKNOWN, blas.materialAddress(i));
                         recordIndex++;
                     }
-                    continue;
                 }
-                // --- Milestone #7 end ---
 
+                // Foliage still takes its shadows from how it is at rest, see foliageSunOrigin in foliage.slang.
+                int mask = moving != null ? MASK_FOLIAGE_SHADOW
+                        : blas.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
+                // --- Milestone #7 end ---
                 // No flags: vanilla's winding already matches Vulkan front-facing.
-                this.putInstance(instances, x, y, z, recordIndex,
-                        blas.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE, 0, blas.structure());
+                this.putInstance(instances, x, y, z, recordIndex, mask, 0, blas.structure());
                 for (int i = 0; i < blas.layers().size(); i++) {
                     SectionGeometry.Layer layer = blas.layers().get(i);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
@@ -228,7 +235,8 @@ public final class TlasBuilder implements AutoCloseable {
             int instanceFlags = blas.twoSided()
                     ? KHRAccelerationStructure.VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR
                     : 0;
-            this.putInstance(instances, 0, 0, 0, recordIndex, blas.mask(), instanceFlags, blas.structure());
+            int mask = blas.mask() == MASK_TRANSLUCENT ? MASK_TRANSLUCENT : blas.mask() | MASK_FOLIAGE_SHADOW;
+            this.putInstance(instances, 0, 0, 0, recordIndex, mask, instanceFlags, blas.structure());
             for (DynamicBlas.Geometry geometry : blas.geometries()) {
                 DynamicMesh.Bucket bucket = geometry.bucket();
                 this.putRecord(records, blas.vertexAddress(), blas.previousPositionAddress(), 0, 0, 0,

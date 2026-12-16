@@ -52,7 +52,7 @@ struct Bounce
 
 // Direct light on a point that a ray hit, from the sun (or what takes its place) or one emitter. A single shadow ray
 // has to do, so the brighter one gets it more often.
-float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
+float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, Surface surface, inout Random random)
 {
     float3 position = surface.position + surface.geometricNormal * HIT_BIAS;
     // --- Milestone #6 + #7 ---
@@ -104,8 +104,7 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout
         if (surface.foliage != FOLIAGE_NONE)
         {
             bool shaded = frame.sunShadows != 0 && isFoliageShaded(query,
-                foliageRayOrigin(surface.position, surface.geometricNormal, frame.lightDirection, HIT_BIAS),
-                surface.foliage, surface.geometricNormal, surface.skyLight);
+                foliageSunOrigin(hit, surface, HIT_BIAS), surface.foliage, surface.geometricNormal, surface.skyLight);
             return shaded ? 0 : sun * total / sunImportance;
         }
         return sun * sunShare(query, position, surface.skyLight) * total / sunImportance;
@@ -147,7 +146,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
         return srgbToLinear(albedo);
 
     // Vanilla's light levels stand in for all further bounces.
-    float3 light = directLightAt(query, surface, random) + ambientIllumination(surface.normal, surface.skyLight)
+    float3 light = directLightAt(query, hit, surface, random) + ambientIllumination(surface.normal, surface.skyLight)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position)) + minLight(surface.skyLight);
     float3 radiance = srgbToLinear(albedo) * light;
     // --- Milestone #4 + #9 ---
