@@ -48,8 +48,8 @@ final class CompositePass implements AutoCloseable {
         this.pipeline = new ComputePipeline(ctx, "composite", scene.descriptors, bindings.toArray(Binding[]::new));
     }
 
-    /** @param denoised what to read in place of some targets */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, VkImageAlloc> denoised,
+    /** @param smooth what to read in place of some targets */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, VkImageAlloc> smooth,
                 WeatherColumns weather) {
         var descriptors = this.pipeline.descriptors;
         var linear = (VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
@@ -59,7 +59,7 @@ final class CompositePass implements AutoCloseable {
         }
         for (int i = 0; i < INPUTS.size(); i++) {
             Target input = INPUTS.get(i);
-            descriptors.image(FIRST_INPUT_BINDING + i, denoised.getOrDefault(input, targets.image(input)).view, 0);
+            descriptors.image(FIRST_INPUT_BINDING + i, smooth.getOrDefault(input, targets.image(input)).view, 0);
         }
         descriptors.image(PREVIOUS_COLOR_BINDING, targets.previousColor(frame).view, linear.vkSampler());
         descriptors.image(COLOR_BINDING, targets.color(frame).view, 0);

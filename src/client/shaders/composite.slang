@@ -17,6 +17,7 @@ import night_sky;
 import noise;
 import radiance_cache;
 import sky;
+import sun_visibility;
 import surface;
 import weather;
 
@@ -102,7 +103,7 @@ float3 glossyColor(uint2 pixel, VisibleSurface surface, float3 lit)
     MaterialResponse material = MaterialResponse(materialImage[pixel]);
     float3 color = linearToGamma(lit);
     if (frame.has(Feature::SpecularReflections))
-        color += material.highlight(surface.normal, surface.geometricNormal, surface.view) * sunShadowImage[pixel].rgb;
+        color += material.highlight(surface.normal, surface.geometricNormal, surface.view) * shownSunVisibility(sunShadowImage[pixel]);
     if (!frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
         return gammaToLinear(color);
 
@@ -137,7 +138,7 @@ float3 plainColor(uint2 pixel, VisibleSurface surface, float3 lit, float3 sunVis
 float3 litColor(uint2 pixel, float3 srgbAlbedo)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
-    float3 sunVisibility = sunShadowImage[pixel].rgb;
+    float3 sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
     float distance = length(surface.position);
 
     float3 diffuse = sunlightOn(surface.foliage, surface.normal, distance) * sunVisibility + minLight(surface.skyLight)
@@ -334,7 +335,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::MotionReprojection:
         return reprojectionError(texel, finalColor);
     case DebugView::SunShadow:
-        return sky ? 0.2 : sunShadowImage[texel].rgb;
+        return sky ? 0.2 : shownSunVisibility(sunShadowImage[texel]);
     case DebugView::RestirDi:
         return frame.has(Feature::EmissiveLights) ? toDisplay(emissiveDiffuseImage[texel].rgb) : 0;
     case DebugView::DiffuseGi:

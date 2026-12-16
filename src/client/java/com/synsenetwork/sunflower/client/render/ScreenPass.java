@@ -30,7 +30,7 @@ final class ScreenPass implements AutoCloseable {
                 Reservoirs.NONE),
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("sun_shadow", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
-                List.of(Target.SUN_SHADOW), Reservoirs.NONE),
+                List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),
         /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
         TRANSLUCENCY("translucency", FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
                 Reservoirs.NONE),
@@ -58,6 +58,11 @@ final class ScreenPass implements AutoCloseable {
         /** Marches through the air for lightshafts, the glow around lights, the Nether's storm and the End's beams. */
         VOLUMETRIC("volumetric", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL),
                 List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
+        /** Averages what that has found over time. Traces nothing. */
+        VOLUMETRIC_HISTORY("volumetric_history", List.of(Target.VIEW_Z, Target.VOLUMETRICS, Target.LIGHT_FOG),
+                List.of(Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD),
+                List.of(Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD),
+                Reservoirs.NONE, 1),
         /** Marches through the clouds in front of each surface, a quarter of them a frame. Traces nothing. */
         CLOUDS("camera_clouds", List.of(Target.VIEW_Z), List.of(Target.CLOUDS, Target.CLOUD_RECORD),
                 List.of(Target.CLOUDS, Target.CLOUD_RECORD), Reservoirs.NONE, 2);

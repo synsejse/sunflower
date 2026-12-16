@@ -91,6 +91,8 @@ final class WarpScenes extends SceneGroup {
             config.waterCaustics = false;
             config.wavingFoliage = false;
             config.wavingLeaves = false;
+            config.softSunShadows = false;
+            config.taa = false;
             config.frameWarp = false;
         });
         BufferedImage traced = this.picture("warp_traced");
@@ -138,6 +140,8 @@ final class WarpScenes extends SceneGroup {
             config.waterCaustics = defaults.waterCaustics;
             config.wavingFoliage = defaults.wavingFoliage;
             config.wavingLeaves = defaults.wavingLeaves;
+            config.softSunShadows = defaults.softSunShadows;
+            config.taa = defaults.taa;
             config.vignette = defaults.vignette;
             config.frameWarp = true;
         });

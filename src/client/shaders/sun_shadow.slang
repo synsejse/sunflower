@@ -1,35 +1,76 @@
-// Traces one sharp shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light. Water and
-// glass on its way tint the light, foliage ignores very near self-hits, and clouds may dim it.
+// Traces one shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light. Water and glass on
+// its way tint the light, foliage ignores very near self-hits, and clouds may dim it. For soft shadows, each ray goes to
+// another point of the light's disc, and LightDenoiser smooths the result.
 import atmosphere;
 import clouds;
 import foliage;
 import frame;
 import light_word;
 import lighting;
+import noise;
+import sun_visibility;
 import surface;
+import tracing;
 import translucent_rays;
 
 [[vk::binding(5, 1)]] Texture2D<float4> foliageSunOffsetImage;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> sunShadowOutput;
+[[vk::binding(7, 1)]] [[vk::image_format("r16f")]] RWTexture2D<float> penumbraOutput;
 
-// The share of the light that arrives, 0 in shadow. Whatever the camera doesn't see of the world still casts one.
-float3 lightVisibility(uint2 pixel)
+// SIGMA's words for a pixel whose light nothing blocks, and for one that the light doesn't fall on.
+static const float CLEAR_PENUMBRA = 65504;
+static const float NO_PENUMBRA = 0;
+// SIGMA is steadier with noise that soon repeats.
+static const uint NOISE_FRAMES = 8;
+// Keeps the rays apart from others with the same noise.
+static const uint2 NOISE_OFFSET = uint2(23, 41);
+
+struct SunLight
+{
+    // 0 in shadow.
+    float3 share;
+    // In blocks, how far SIGMA may blur the shadow of whatever is in the way.
+    float penumbra;
+};
+
+// A point on the light's disc.
+float3 sampleLightDirection(uint2 pixel)
+{
+    if (frame.sunRadius <= 0)
+        return frame.lightDirection;
+
+    float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex % NOISE_FRAMES);
+    float2 offset = concentricDisc(noise) * frame.sunRadius;
+    return normalize(mul(basisAround(frame.lightDirection), float3(offset, 1)));
+}
+
+// Whatever the camera doesn't see of the world still casts a shadow.
+SunLight sunLightOn(uint2 pixel)
 {
     if (!isLit(albedoImage[pixel].a) || frame.lightStrength <= 0)
-        return 0;
+        return { 0, NO_PENUMBRA };
 
     // Foliage takes light from behind too.
     Foliage foliage = decodeFoliage(motionVectorImage[pixel].w);
     if (foliage == Foliage::None && directCosine(normalRoughnessImage[pixel].xyz) <= 0)
-        return 0;
+        return { 0, NO_PENUMBRA };
 
     VisibleSurface surface = loadVisibleSurface(pixel);
+    float3 direction = sampleLightDirection(pixel);
+    // At the horizon of a surface, rays to the lower part of the disc would start below it, where nothing stops them.
+    if (dot(direction, surface.geometricNormal) * dot(frame.lightDirection, surface.geometricNormal) <= 0)
+        direction = frame.lightDirection;
     RayQuery<RAY_FLAG_NONE> query;
-    float3 tint = foliage != Foliage::None
-        ? foliageSunTint(query, surface.position + unpackSunOffset(foliageSunOffsetImage[pixel]), surface.skyLight,
-            foliageShadowGap(foliage, surface.geometricNormal, surface.skyLight))
-        : sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
-    return celestialShare(tint) * cloudShadow(surface.position);
+    SunRay ray = foliage != Foliage::None
+        ? foliageSunRay(query, surface.position + unpackSunOffset(foliageSunOffsetImage[pixel]), direction,
+            surface.skyLight, foliageShadowGap(foliage, surface.geometricNormal, surface.skyLight))
+        : sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight);
+
+    // SIGMA_FrontEnd_PackPenumbra
+    float penumbra = ray.blockerDistance < MAX_DISTANCE
+        ? 0.5 * ray.blockerDistance * frame.sunRadius
+        : CLEAR_PENUMBRA;
+    return { celestialShare(ray.tint) * cloudShadow(surface.position), penumbra };
 }
 
 [shader("compute")]
@@ -39,5 +80,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= frame.size))
         return;
 
-    sunShadowOutput[pixel] = float4(lightVisibility(pixel), 1);
+    SunLight light = sunLightOn(pixel);
+    sunShadowOutput[pixel] = packSunVisibility(light.penumbra == CLEAR_PENUMBRA, light.share);
+    penumbraOutput[pixel] = light.penumbra;
 }

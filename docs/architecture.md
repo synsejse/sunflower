@@ -18,7 +18,7 @@ flowchart TD
     F --> G["gbuffer.slang (camera rays, refraction, materials, motion vectors)"]
     SP --> G
     L --> G
-    G --> S["sun_shadow.slang (1 tinted shadow ray)"]
+    G --> S["sun_shadow.slang (1 tinted shadow ray to the sun's disc)"]
     G --> TR["translucency.slang (up to 8 layers, 3 reflected rays)"]
     G --> T["restir_di_temporal.slang (a light from random ones or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
@@ -35,14 +35,17 @@ flowchart TD
     G --> M["volumetric.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
     G --> CC["camera_clouds.slang (a march for every 4th pixel)"]
     CH["Previous frame's clouds"] -.-> CC
-    S --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
+    M --> MH["volumetric_history.slang (averages over time)"]
+    S --> SD["LightDenoiser (NRD's SIGMA)"]
+    SD --> K["CompositePass: composite.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
     RG --> D["LightDenoiser (NRD's RELAX, averages over time and neighbours)"]
     VS --> D
     D --> K
-    M --> K
+    MH --> K
     CC --> K
-    K --> PP["PostProcessPass (bloom, tonemap and grading, sharpening, vignette)"]
+    K --> AA["TemporalAntiAliasing: taa.slang"]
+    AA --> PP["PostProcessPass (bloom, tonemap and grading, FXAA, sharpening, vignette)"]
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp.slang (turns the picture, cuts off the margin)"]
     FW --> H["vkCmdCopyImage + DepthWriter (reverse-Z depth) + SelectionOutlineWriter"]
@@ -53,7 +56,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for `VOLUMETRICS` and `LIGHT_FOG` with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 164 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 19, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics and their averages with half its width and height, rounded up (`Target.divisor`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 192 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -68,13 +71,17 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `TRANSLUCENT_MUL` | `R8G8B8A8_UNORM` | what they leave of the light in the air behind them (RGB) and of the picture behind them (alpha) |
 | `EMISSION` | `B10G11R11_UFLOAT_PACK32` | light that the surface gives off, linear |
 | `MATERIAL` | `R8G8B8A8_UNORM` | how the surface answers light (`MaterialResponse` in `material_response.slang`) |
-| `SUN_SHADOW` | `R16G16B16A16_SFLOAT` | how much of the light from `Frame.lightDirection` arrives per color, through water, glass, and clouds; more than 1 in caustics |
+| `SUN_SHADOW` | `R16G16B16A16_SFLOAT` | whether nothing solid is in the way of the light from `Frame.lightDirection`, and how much of it arrives per color, through water, glass, and clouds, also above 1 in caustics (`sun_visibility.slang`) |
+| `SUN_PENUMBRA` | `R16_SFLOAT` | how wide the shadow's edge is in blocks, for [SIGMA](#soft-sun-shadows) |
 | `EMISSIVE_DIFFUSE`, `EMISSIVE_SPECULAR` | `R16G16B16A16_SFLOAT` | light straight from emitters before the surface's color or reflectance, distance to the emitter |
 | `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | noisy linear radiance of all light except that of sun and moon, and how far away it comes from, for the [denoiser](#denoising) |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
-| `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
+| `LIGHT_FOG` | `R16G16B16A16_SFLOAT`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root, and how far away most of it is |
+| `SMOOTH_VOLUMETRICS`, `SMOOTH_LIGHT_FOG` × 2 | `R16G16B16A16_SFLOAT`, half size | averages of those two over time; in turns |
+| `VOLUMETRICS_RECORD` × 2 | `R16G16_SFLOAT`, half size | how far the air reaches that these show, up to 128 blocks, and how many frames they are made of; in turns |
 | `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
 | `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
+| `ANTI_ALIASED` × 2 | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
 | `DEPTH` × 2 | `R32_SFLOAT` | reverse-Z depth for `DepthWriter`; the two take turns, so the frame warp also has the previous one |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
 | scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
@@ -99,6 +106,8 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 
 ### History
 
+- **Jitter** (`Frame.jitter`) only moves the camera rays (`cameraRay`). Matrices and motion vectors know nothing of it, and `steadyDepth` in `gbuffer.slang` gives vanilla the depth in the middle of each pixel, as its overlays would flicker otherwise. There is none without TAA or with a debug view.
+- What the last frame has left behind is told by `Frame.kept` (`Kept` in `frame.slang`), as `Feature` has no bits left.
 - UV `(0, 0)` is the corner of pixel `(0, 0)`, which is at the bottom left. `prevUV = uv + motion.xy`.
 - Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`. The radiance cache starts over with them.
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
@@ -170,6 +179,14 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 - **History** is half a second, and 0.1 s for the fast one that limits it when light changes. NRD counts frames, so both follow the frame rate. It starts over wherever ReSTIR's does: on a resize, a new world, a teleport, and when the clock jumps.
 - **Binding**: one push descriptor set per dispatch, as `nix/nrd.nix` merges NRD's register spaces into one. That takes up to 28 of the 32 descriptors that Vulkan 1.4 guarantees.
 
+### Soft Sun Shadows
+
+`sun_shadow.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. `LightDenoiser` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
+
+- **The nearest blocker counts**: the penumbra grows with the distance to it, so these rays look for the closest hit, unlike all other shadow rays.
+- **Tints** of water and glass go through SIGMA as a color (`SIGMA_SHADOW_TRANSLUCENCY`). It stores them with 8 bits per channel, so caustics are scaled down by `MAX_SHARE` and back up (`sun_visibility.slang`).
+- **Sharp again**: without `softSunShadows` or without NRD, the ray goes to the light's middle and `composite.slang` reads `SUN_SHADOW` itself.
+
 ### Translucency
 
 `translucency.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by the sun and vanilla's light levels, and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
@@ -210,6 +227,15 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 `composite.slang` applies blindness, the aurora's glow, and the haze of snowstorms and sandstorms, which need nothing but the average. Reflections take a single march without history (`reflectedClouds`).
 
+### Temporal Anti-Aliasing
+
+`TemporalAntiAliasing` (`taa.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
+
+- **This frame's color** is that of 3×3 pixels, weighed by how near their rays passed the middle of the pixel. The history is read with a Catmull-Rom filter, which doesn't blur it more with every frame.
+- **Motion** is that of the nearest surface within 3×3 pixels, so that edges move along with what they belong to.
+- **What has changed** is told by the mean and deviation of the 3×3 pixels, in YCoCg. An average that is off by more than 2.5 deviations is pulled back, or 1.25 from 8 pixels of motion per frame on, and then counts as fewer frames. The wide limit keeps leaves from shimmering, the narrow one keeps moving things from leaving a trail.
+- **Light is compressed** by `1 / (1 + luma)` while it is averaged, as a single bright sample would outweigh all others.
+
 ### Fog and Volumetrics
 
 Whatever has a closed form is worked out per pixel in `fog.slang`; only what needs to be marched goes through the half-resolution `volumetric.slang`.
@@ -226,6 +252,7 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 | End beams | `volumetric.slang`, shape in `dimension_volumes.slang` | 46 steps with a shadow ray each, 15 more without |
 
 - **An emitter's glow** follows the steady state of Complementary's flooded light, `exp(−0.648 r) × 0.396 / r`. It is integrated over a piece of the camera ray at 4 points that are evenly spaced in `asinh`, and the point for the shadow ray is drawn in proportion to it.
+- **Average over time**: `volumetric_history.slang` averages up to 32 frames. Air has no surface that motion vectors could follow, so the glow moves like something at the distance that most of it comes from, and shafts, storm, and beams like something 24 blocks away at most. A texel only counts where the air behind it reached about as far (10 %) last frame, so nothing leaks around edges.
 - **Upsampling**: `composite.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
 - **Order, back to front** (`throughAir` in `composite.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, the light fog, and rain or snow, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
 - **World-anchored noise** comes from Complementary's own noise image (`NoiseTexture`, `noise_texture.slang`), and the waves of water from its `cloud-water.png`, as their shapes depend on them. **Both belong to Complementary and must not be redistributed**, see the README. The noise uses `Frame.cameraWorldPosition`, which repeats every 64,000 blocks to stay exact in floats.
@@ -237,8 +264,9 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 
 1. `bloom_extract.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample.slang` halves the result further, down to a pyramid of mips.
 2. `bloom_blur.slang` blurs six of them into tiles of one image.
-3. `post_grade.slang` mixes the bloom in, and applies Complementary's tonemapping and color grading.
-4. `post_final.slang` sharpens, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
+3. `post_grade.slang` mixes the bloom in, and applies Complementary's tonemapping and color grading. Alpha is the luma of the result.
+4. `fxaa.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur.
+5. `post_final.slang` sharpens, more so after TAA, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
 
 ### Frame Warp
 
@@ -338,7 +366,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `NrdLibrary` — loads `libNRD.so` from `-Dsunflower.nrdLib` or `SUNFLOWER_NRD_LIB` and calls its C functions. Checks version, encodings, and register spaces against those of `nix/nrd.nix`. Without the library, the renderer logs an error and shows the noisy light.
 - `NrdInstance` — one denoiser: which pipelines and images it needs, and which dispatches a frame takes.
 - `NrdDenoiser` — creates those pipelines and images, and records the dispatches.
-- `NrdFrame`, `RelaxSettings` — write NRD's `CommonSettings` and `RelaxSettings` structs byte by byte.
+- `NrdFrame`, `RelaxSettings`, `SigmaSettings` — write NRD's structs of those names (`CommonSettings` for the first) byte by byte. `NrdSettings` stands for the settings of any denoiser.
 - `NrdMethod`, `NrdResource` — NRD's numbers for the denoisers and images in use.
 
 ### `scene/` — Geometry & Acceleration Structures
@@ -365,14 +393,15 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
 - `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `Smoothed` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
-- `FrameUniforms` — the `Frame` uniform buffer (624 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
+- `FrameUniforms` — the `Frame` uniform buffer (640 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders, and the view and projection apart for NRD.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
 - `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
 - `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
-- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all nine with the images they read, also from last frame, and write, in the order of their bindings.
-- `LightDenoiser` — see [Denoising](#denoising).
+- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all twelve with the images they read, also from last frame, and write, in the order of their bindings.
+- `LightDenoiser` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
+- `TemporalAntiAliasing` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `Picture` is a finished picture with its depth and the view it was seen from.
@@ -389,16 +418,17 @@ Passes (compute, `8×8` workgroups unless noted):
 - `waving_update.slang` — moves the foliage near the camera in the wind. Whatever looks up the block that a surface belongs to, like the noise of `addRelief`, needs its resting position (`loadResting`), as leaves bend across the border to the next block.
 - `sky_palette.slang` — works out the colors of this moment, see [Sky](#sky). A single thread.
 - `gbuffer.slang` — traces the camera ray, refracts it at water, and writes the G-buffer.
-- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one sharp shadow ray along `Frame.lightDirection`, tinted by water and glass. Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
+- `sun_shadow.slang` — rebuilds each lit surface's position from `viewZ` and traces one shadow ray to a point of the light's disc, tinted by water and glass, see [Soft Sun Shadows](#soft-sun-shadows). Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
 - `translucency.slang` — see [Translucency](#translucency).
 - `restir_di_temporal.slang`, `restir_di_spatial.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `gi_diffuse.slang`, `gi_specular.slang` — see [Indirect Light](#indirect-light).
 - `restir_gi_spatial.slang` — see [ReSTIR GI](#restir-gi).
 - `radiance_cache_update.slang`, `radiance_cache_resolve.slang` — see [Radiance Cache](#radiance-cache).
-- `volumetric.slang` — marches through the air at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
+- `volumetric.slang` — marches through the air at half resolution, and `volumetric_history.slang` averages that over time, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `camera_clouds.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
-- `bloom_extract.slang`, `bloom_downsample.slang`, `bloom_blur.slang`, `post_grade.slang`, `post_final.slang` — see [Post-Processing](#post-processing).
+- `taa.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
+- `bloom_extract.slang`, `bloom_downsample.slang`, `bloom_blur.slang`, `post_grade.slang`, `fxaa.slang`, `post_final.slang` — see [Post-Processing](#post-processing).
 - `frame_warp.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
 
 Graphics: `depth_writer.slang` writes reverse-Z `SV_Depth`, `selection_outline.slang` draws the block outline.
@@ -408,7 +438,7 @@ Shared modules:
 | About | Modules |
 | --- | --- |
 | the frame | `frame` (uniforms, camera rays, encodings of the G-buffer), `surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects` |
-| rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
+| rays | `tracing` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `translucent_rays` (rays that go on through water and glass), `sun_visibility` (how the sun's shadow is stored, with and without SIGMA), `terrain` (decodes vertices into a `Surface`), `light_word`, `anisotropic` |
 | materials | `material`, `ipbr` and its parts, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `foliage`, `waving`, `water_glass`, `wet_puddles`, `portals`, `entity_effects` |
 | light | `lighting` (vanilla's light levels, direct light, the Nether's haze), `lights` (the light grid), `light_candidates`, `direct_light`, `reservoir`, `gi_bounce` (light from where a ray ends), `gi_reservoir`, `radiance_cache` |
 | sky and air | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind), `fog`, `dimension_volumes`, `weather`, `air_layer` |
@@ -441,4 +471,4 @@ Sunflower is intentionally growing in small, visually verified milestones:
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
 6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — temporal 3D froxel volumetrics, and Hi-Z SSRT before BVH fallback. `gi_diffuse`/`gi_specular` are split, clouds are temporal, rays end in a world-space radiance cache, and ReSTIR GI shares them between pixels and frames *(done)*.
-7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light and reflections *(done)*; soft sun shadows with NRD's SIGMA, and TAA / upscaling / framegen *(deferred)*.
+7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; upscaling and frame generation *(deferred)*.

@@ -86,7 +86,10 @@ final class VolumeScenes extends SceneGroup {
         this.screenshot("fog_cave");
         this.configure(config -> config.debugView = DebugView.VOLUMETRICS);
         this.screenshot("fog_cave_debug");
+        this.configure(config -> config.denoiseVolumetrics = false);
+        this.screenshot("fog_cave_debug_noisy");
         this.configure(config -> {
+            config.denoiseVolumetrics = true;
             config.debugView = DebugView.NONE;
             config.coloredLightFog = false;
         });

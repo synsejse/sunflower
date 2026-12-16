@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
@@ -38,6 +39,7 @@ final class LandscapeScenes extends SceneGroup {
         this.toggleHud();
         this.goTo(MORNING, "14.823 87 58.499 -72.3 23", 60);
         this.screenshot("forest_morning");
+        this.shadowAndEdgeShots("forest_morning");
         this.forestWithoutCache("forest_morning");
         this.restirGiShots("forest_morning");
         this.configure(config -> config.debugView = DebugView.RADIANCE_CACHE);
@@ -57,6 +59,28 @@ final class LandscapeScenes extends SceneGroup {
         this.context.takeScreenshot(TestScreenshotOptions.of("forest_resized").withDestinationDir(SCREENSHOTS)
                 .withSize(1600, 900));
         this.toggleHud();
+    }
+
+    private void shadowAndEdgeShots(String name) {
+        SunflowerConfig defaults = new SunflowerConfig();
+        this.configure(config -> config.softSunShadows = false);
+        this.screenshot(name + "_sharp_shadows");
+        this.configure(config -> {
+            config.softSunShadows = true;
+            config.sunDiameter = 5;
+        });
+        this.screenshot(name + "_wide_sun");
+        this.configure(config -> {
+            config.sunDiameter = defaults.sunDiameter;
+            config.taa = false;
+        });
+        this.screenshot(name + "_fxaa_only");
+        this.configure(config -> config.fxaa = false);
+        this.screenshot(name + "_jagged");
+        this.configure(config -> {
+            config.taa = true;
+            config.fxaa = true;
+        });
     }
 
     private void forestWithoutCache(String name) {

@@ -6,7 +6,9 @@ import com.synsenetwork.sunflower.client.nrd.NrdFrame;
 import com.synsenetwork.sunflower.client.nrd.NrdLibrary;
 import com.synsenetwork.sunflower.client.nrd.NrdMethod;
 import com.synsenetwork.sunflower.client.nrd.NrdResource;
+import com.synsenetwork.sunflower.client.nrd.NrdSettings;
 import com.synsenetwork.sunflower.client.nrd.RelaxSettings;
+import com.synsenetwork.sunflower.client.nrd.SigmaSettings;
 import com.synsenetwork.sunflower.client.render.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import com.synsenetwork.sunflower.client.vk.VkImageAlloc;
@@ -14,13 +16,15 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * Turns the noisy {@code DIFFUSE} and {@code SPECULAR} light into smooth images of its own, with NRD's RELAX. Only
- * takes memory for what is switched on.
+ * Turns noisy light into smooth images of its own, with NVIDIA's NRD: {@code DIFFUSE} and {@code SPECULAR} with RELAX,
+ * and {@code SUN_SHADOW} with SIGMA. Only takes memory for what is switched on.
  */
 final class LightDenoiser implements AutoCloseable {
     /** @param bytes 0 while it is off */
@@ -30,10 +34,12 @@ final class LightDenoiser implements AutoCloseable {
     /** What each smooth image is made from, and what NRD calls both. */
     private static final Map<Target, NrdResource> INPUTS = Map.of(
             Target.DIFFUSE, NrdResource.IN_DIFF_RADIANCE_HITDIST,
-            Target.SPECULAR, NrdResource.IN_SPEC_RADIANCE_HITDIST);
+            Target.SPECULAR, NrdResource.IN_SPEC_RADIANCE_HITDIST,
+            Target.SUN_SHADOW, NrdResource.IN_TRANSLUCENCY);
     private static final Map<Target, NrdResource> OUTPUTS = Map.of(
             Target.DIFFUSE, NrdResource.OUT_DIFF_RADIANCE_HITDIST,
-            Target.SPECULAR, NrdResource.OUT_SPEC_RADIANCE_HITDIST);
+            Target.SPECULAR, NrdResource.OUT_SPEC_RADIANCE_HITDIST,
+            Target.SUN_SHADOW, NrdResource.OUT_SHADOW_TRANSLUCENCY);
 
     /** How far back the averages reach. NRD counts frames, which would be more or less time at other frame rates. */
     private static final float HISTORY_SECONDS = 0.5f;
@@ -49,12 +55,10 @@ final class LightDenoiser implements AutoCloseable {
 
     private final VkContext ctx;
     private final @Nullable NrdLibrary library;
-    /** {@code null} while there is nothing to denoise, as is the method. */
-    private @Nullable NrdDenoiser nrd;
-    private @Nullable NrdMethod method;
-    private final Map<Target, VkImageAlloc> outputs = new EnumMap<>(Target.class);
+    private final Denoiser light = new Denoiser();
+    private final Denoiser sunShadow = new Denoiser();
     /** {@code null} if the next frame has nothing to go on. */
-    private @Nullable CameraView previousView;
+    private @Nullable FrameView previousView;
     private int frameIndex;
     private long lastFrameNs;
     private float smoothedFrameMs = INITIAL_FRAME_MS;
@@ -72,6 +76,11 @@ final class LightDenoiser implements AutoCloseable {
         this.library = loaded;
     }
 
+    /** Whether there is anything to denoise with. */
+    boolean isAvailable() {
+        return this.library != null;
+    }
+
     /** Forgets the previous frames, as after a change of world. */
     void resetHistory() {
         this.previousView = null;
@@ -79,82 +88,78 @@ final class LightDenoiser implements AutoCloseable {
 
     /** Readies pipelines and images for what a frame needs. Has to come before the frame's command buffer. */
     void beginFrame(FrameView view, int width, int height) {
-        NrdMethod needed = this.method(view);
-        if (needed != this.method) {
-            this.closeDenoiser();
-            this.method = needed;
-            this.nrd = needed != null ? new NrdDenoiser(this.ctx, this.library, needed) : null;
-        }
-        if (this.nrd == null || !this.nrd.resize(width, height)) {
+        if (this.library == null) {
             return;
         }
 
-        this.resetHistory();
-        this.closeOutputs();
-        for (Target target : INPUTS.keySet()) {
-            if (target == Target.DIFFUSE ? view.denoisesDiffuse() : view.denoisesSpecular()) {
-                String label = "denoised " + target.name().toLowerCase(Locale.ROOT);
-                this.outputs.put(target, new VkImageAlloc(this.ctx, label,
-                        VK14.VK_FORMAT_R16G16B16A16_SFLOAT, width, height,
-                        VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT));
-            }
+        List<Target> lightTargets = new ArrayList<>();
+        if (view.denoisesDiffuse()) {
+            lightTargets.add(Target.DIFFUSE);
         }
-    }
-
-    private @Nullable NrdMethod method(FrameView view) {
-        if (this.library == null || !view.denoisesDiffuse() && !view.denoisesSpecular()) {
-            return null;
+        if (view.denoisesSpecular()) {
+            lightTargets.add(Target.SPECULAR);
         }
-        if (view.denoisesDiffuse() && view.denoisesSpecular()) {
-            return NrdMethod.RELAX_DIFFUSE_SPECULAR;
-        }
-        return view.denoisesDiffuse() ? NrdMethod.RELAX_DIFFUSE : NrdMethod.RELAX_SPECULAR;
+        NrdMethod lightMethod = switch (lightTargets.size()) {
+            case 0 -> null;
+            case 1 -> view.denoisesDiffuse() ? NrdMethod.RELAX_DIFFUSE : NrdMethod.RELAX_SPECULAR;
+            default -> NrdMethod.RELAX_DIFFUSE_SPECULAR;
+        };
+        this.light.prepare(lightMethod, lightTargets, width, height);
+        this.sunShadow.prepare(view.softSunShadow() ? NrdMethod.SIGMA_SHADOW_TRANSLUCENCY : null,
+                List.of(Target.SUN_SHADOW), width, height);
     }
 
     /**
-     * Records the denoiser if there is one, and returns whether there was. The caller puts barriers before and after
-     * it.
+     * Records the denoisers if there are any, and returns whether there were. The caller puts barriers before and after
+     * them.
      */
     boolean record(VkCommandBuffer cb, int frame, FrameView view, FrameTargets targets) {
-        if (this.nrd == null) {
+        if (this.light.nrd == null && this.sunShadow.nrd == null) {
             return false;
         }
 
-        CameraView camera = view.camera();
         boolean restarts = this.previousView == null || view.timeJumped();
-        CameraView previous = restarts ? camera : this.previousView;
-        this.previousView = camera;
+        FrameView previous = restarts ? view : this.previousView;
+        this.previousView = view;
         this.frameIndex++;
-
-        var images = new EnumMap<>(Map.of(
-                NrdResource.IN_MV, targets.image(Target.MOTION_VECTORS),
-                NrdResource.IN_NORMAL_ROUGHNESS, targets.image(Target.NORMAL_ROUGHNESS),
-                NrdResource.IN_VIEWZ, targets.image(Target.VIEW_Z)));
-        this.outputs.forEach((target, output) -> {
-            images.put(INPUTS.get(target), targets.image(target));
-            images.put(OUTPUTS.get(target), output);
-        });
-
-        var nrdFrame = new NrdFrame(
-                camera.viewToNrdClip(), camera.worldToView(camera.camera()),
-                previous.viewToNrdClip(), previous.worldToView(camera.camera()),
-                this.frameIndex, this.frameMs(), restarts);
+        float frameMs = this.frameMs();
         float fps = MS_PER_SECOND / this.smoothedFrameMs;
-        int fastFrames = Math.max(Math.round(FAST_HISTORY_SECONDS * fps), MIN_FAST_HISTORY_FRAMES);
-        int frames = Math.clamp(Math.round(HISTORY_SECONDS * fps), fastFrames + 1, RelaxSettings.MAX_HISTORY_FRAMES);
-        this.nrd.record(cb, frame, nrdFrame, new RelaxSettings(frames, fastFrames), images);
-        this.ctx.profiler.mark(cb, "denoiser");
+
+        // They don't depend on each other, so the GPU may overlap them.
+        if (this.sunShadow.nrd != null) {
+            NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.sunShadow.isNew);
+            this.sunShadow.record(cb, frame, nrdFrame, new SigmaSettings(SigmaSettings.MAX_HISTORY_FRAMES), targets);
+            this.ctx.profiler.mark(cb, "shadow denoiser");
+        }
+        if (this.light.nrd != null) {
+            int fastFrames = Math.max(Math.round(FAST_HISTORY_SECONDS * fps), MIN_FAST_HISTORY_FRAMES);
+            int frames = Math.clamp(
+                    Math.round(HISTORY_SECONDS * fps), fastFrames + 1, RelaxSettings.MAX_HISTORY_FRAMES);
+            NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.light.isNew);
+            this.light.record(cb, frame, nrdFrame, new RelaxSettings(frames, fastFrames), targets);
+            this.ctx.profiler.mark(cb, "denoiser");
+        }
         return true;
+    }
+
+    private NrdFrame nrdFrame(FrameView view, FrameView previous, float frameMs, boolean restarts) {
+        CameraView camera = view.camera();
+        CameraView previousCamera = previous.camera();
+        return new NrdFrame(
+                camera.viewToNrdClip(), camera.worldToView(camera.camera()),
+                previousCamera.viewToNrdClip(), previousCamera.worldToView(camera.camera()),
+                view.jitter(), previous.jitter(), this.frameIndex, frameMs, restarts);
     }
 
     /** What the rest of the frame has to read in place of some targets. */
     Map<Target, VkImageAlloc> outputs() {
-        return this.outputs;
+        Map<Target, VkImageAlloc> all = new EnumMap<>(this.light.outputs);
+        all.putAll(this.sunShadow.outputs);
+        return all;
     }
 
     Stats stats() {
-        long outputBytes = this.outputs.values().stream().mapToLong(image -> image.sizeBytes).sum();
-        return new Stats(this.library != null, outputBytes + (this.nrd != null ? this.nrd.sizeBytes() : 0));
+        return new Stats(this.isAvailable(), this.light.sizeBytes() + this.sunShadow.sizeBytes());
     }
 
     /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */
@@ -168,20 +173,6 @@ final class LightDenoiser implements AutoCloseable {
         return frameMs;
     }
 
-    private void closeOutputs() {
-        this.outputs.values().forEach(VkImageAlloc::close);
-        this.outputs.clear();
-    }
-
-    private void closeDenoiser() {
-        this.closeOutputs();
-        if (this.nrd != null) {
-            this.nrd.close();
-        }
-        this.nrd = null;
-        this.method = null;
-    }
-
     @Override
     public void close() {
         if (this.closed) {
@@ -189,6 +180,79 @@ final class LightDenoiser implements AutoCloseable {
         }
 
         this.closed = true;
-        this.closeDenoiser();
+        this.light.close();
+        this.sunShadow.close();
+    }
+
+    /** One of NRD's denoisers with the images it returns, or neither while there is nothing for it to do. */
+    private final class Denoiser implements AutoCloseable {
+        private final Map<Target, VkImageAlloc> outputs = new EnumMap<>(Target.class);
+        private @Nullable NrdMethod method;
+        /** {@code null} together with the method. */
+        private @Nullable NrdDenoiser nrd;
+        /** Whether its images hold nothing yet. */
+        private boolean isNew;
+
+        void prepare(@Nullable NrdMethod needed, List<Target> targets, int width, int height) {
+            if (needed != this.method) {
+                this.close();
+                this.method = needed;
+                this.nrd = needed != null
+                        ? new NrdDenoiser(LightDenoiser.this.ctx, LightDenoiser.this.library, needed)
+                        : null;
+            }
+            if (this.nrd == null || !this.nrd.resize(width, height)) {
+                return;
+            }
+
+            this.isNew = true;
+            this.closeOutputs();
+            for (Target target : targets) {
+                String label = "denoised " + target.name().toLowerCase(Locale.ROOT);
+                // SIGMA keeps square roots of shares, for which 8 bits are enough.
+                int format = target == Target.SUN_SHADOW
+                        ? VK14.VK_FORMAT_R8G8B8A8_UNORM
+                        : VK14.VK_FORMAT_R16G16B16A16_SFLOAT;
+                this.outputs.put(target, new VkImageAlloc(LightDenoiser.this.ctx, label, format, width, height,
+                        VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT));
+            }
+        }
+
+        void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings, FrameTargets targets) {
+            // Each method takes from these what it needs.
+            var images = new EnumMap<>(Map.of(
+                    NrdResource.IN_MV, targets.image(Target.MOTION_VECTORS),
+                    NrdResource.IN_NORMAL_ROUGHNESS, targets.image(Target.NORMAL_ROUGHNESS),
+                    NrdResource.IN_VIEWZ, targets.image(Target.VIEW_Z),
+                    NrdResource.IN_PENUMBRA, targets.image(Target.SUN_PENUMBRA)));
+            this.outputs.forEach((target, output) -> {
+                images.put(INPUTS.get(target), targets.image(target));
+                images.put(OUTPUTS.get(target), output);
+            });
+
+            this.nrd.record(cb, frame, nrdFrame, settings, images);
+            this.isNew = false;
+        }
+
+        long sizeBytes() {
+            long outputBytes = this.outputs.values().stream().mapToLong(image -> image.sizeBytes).sum();
+            return outputBytes + (this.nrd != null ? this.nrd.sizeBytes() : 0);
+        }
+
+        private void closeOutputs() {
+            this.outputs.values().forEach(VkImageAlloc::close);
+            this.outputs.clear();
+        }
+
+        /** Can be {@link #prepare}d again. */
+        @Override
+        public void close() {
+            this.closeOutputs();
+            if (this.nrd != null) {
+                this.nrd.close();
+            }
+            this.nrd = null;
+            this.method = null;
+        }
     }
 }

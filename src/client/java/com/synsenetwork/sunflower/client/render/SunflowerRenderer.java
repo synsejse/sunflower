@@ -315,7 +315,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
         FrameView view = this.uniforms.write(
-                this.frame, tracedView, pixelSpread, state, this.targets, imagesAreNew);
+                this.frame, tracedView, pixelSpread, state, this.targets, imagesAreNew,
+                this.denoiser.isAvailable());
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 
@@ -337,12 +338,22 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.mark(cb, "acceleration structures");
 
             this.recordLight(cb, view);
-            this.passes.composite.record(
-                    cb, this.frame, this.targets, this.denoiser.outputs(), this.weather);
+            var smooth = this.denoiser.outputs();
+            if (view.denoisesVolumetrics()) {
+                smooth.put(Target.VOLUMETRICS, this.targets.image(Target.SMOOTH_VOLUMETRICS));
+                smooth.put(Target.LIGHT_FOG, this.targets.image(Target.SMOOTH_LIGHT_FOG));
+            }
+            this.passes.composite.record(cb, this.frame, this.targets, smooth, this.weather);
+            VkImageAlloc scene = this.targets.color(this.frame);
+            if (view.antiAliases()) {
+                this.ctx.barriers.computeToCompute(cb);
+                this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
+                scene = this.targets.image(Target.ANTI_ALIASED);
+            }
 
             if (!showsDebugView) {
                 this.ctx.barriers.computeToCompute(cb);
-                this.passes.post.record(cb, this.frame, this.targets, target.width, target.height);
+                this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
             }
             if (!warps) {
                 this.show(cb, target, traced, shown);
@@ -424,7 +435,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.ctx.barriers.computeToCompute(cb);
 
-        if (this.denoiser.record(cb, this.frame, view, this.targets)) {
+        // Once more, nothing here depends on the rest.
+        if (view.denoisesVolumetrics()) {
+            screen.get(Shader.VOLUMETRIC_HISTORY).record(cb, this.frame, this.targets);
+        }
+        if (this.denoiser.record(cb, this.frame, view, this.targets) || view.denoisesVolumetrics()) {
             this.ctx.barriers.computeToCompute(cb);
         }
     }

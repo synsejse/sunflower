@@ -26,6 +26,7 @@ import java.util.function.Function;
 public final class SunflowerConfigScreen {
     private static final float SLIDER_STEP = 0.05f;
     private static final float BLOOM_STEP = 0.01f;
+    private static final float SUN_DIAMETER_STEP = 0.1f;
     private static final int BLAS_BUILD_STEP = 8;
     private static final int CLOUD_ALTITUDE_STEP = 4;
 
@@ -70,6 +71,11 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.frameWarpDebug = value)),
                 this.group("lighting",
                         this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
+                        this.toggle("soft_sun_shadows", c -> c.softSunShadows,
+                                (c, value) -> c.softSunShadows = value),
+                        this.slider("sun_diameter", c -> c.sunDiameter, (c, value) -> c.sunDiameter = value,
+                                0.5f, 5, SUN_DIAMETER_STEP, value -> Component.literal(
+                                        String.format(Locale.ROOT, "%.1f°", value))),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
                         this.toggle("radiance_cache", c -> c.radianceCache, (c, value) -> c.radianceCache = value),
                         this.toggle("restir_gi", c -> c.restirGi, (c, value) -> c.restirGi = value),
@@ -103,6 +109,8 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.lightshaftSmoke = value),
                         this.toggle("colored_light_fog", c -> c.coloredLightFog,
                                 (c, value) -> c.coloredLightFog = value),
+                        this.toggle("denoise_volumetrics", c -> c.denoiseVolumetrics,
+                                (c, value) -> c.denoiseVolumetrics = value),
                         this.slider("volumetric_intensity", c -> c.volumetricIntensity,
                                 (c, value) -> c.volumetricIntensity = value, 0, 2, SLIDER_STEP, this::percent)),
                 this.group("water_glass",
@@ -130,6 +138,8 @@ public final class SunflowerConfigScreen {
                         this.toggle("weather_effects", c -> c.weatherEffects,
                                 (c, value) -> c.weatherEffects = value)),
                 this.group("post_processing",
+                        this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value),
+                        this.toggle("fxaa", c -> c.fxaa, (c, value) -> c.fxaa = value),
                         this.toggle("bloom", c -> c.bloom, (c, value) -> c.bloom = value),
                         this.slider("bloom_strength", c -> c.bloomStrength, (c, value) -> c.bloomStrength = value,
                                 0, 0.32f, BLOOM_STEP, this::decimals),

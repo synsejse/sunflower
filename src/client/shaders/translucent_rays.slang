@@ -97,6 +97,8 @@ struct TintFilter : IHitFilter
     // Foliage closer than this casts no shadow, see foliageShadowGap.
     float foliageGap;
     float3 tint;
+    // The nearest of those that tint the sun's light, MAX_DISTANCE without one.
+    float tintDistance;
 
     [mutating]
     bool stopsAt(SceneHit hit)
@@ -124,6 +126,7 @@ struct TintFilter : IHitFilter
         {
         case LightKind::Sun:
             tint *= sunTintOf(surface, texel, skyLight);
+            tintDistance = min(tintDistance, hit.distance);
             break;
         case LightKind::Emitter:
             tint *= emitterTintOf(surface, texel);
@@ -148,35 +151,67 @@ float3 tintAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float dista
     return blocker.exists() ? 0 : filter.tint;
 }
 
-float3 sunTintAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint mask, float skyLight, float foliageGap)
+// What a ray to the sun, the moon or the End's light has met.
+public struct SunRay
+{
+    // How much of the light gets through, gamma-encoded. celestialShare makes a share of directRadiance of it.
+    public float3 tint;
+    // To what is opaque or else to the nearest glass or water, at least MAX_DISTANCE if there is nothing.
+    public float blockerDistance;
+};
+
+// `flags` may have RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH for those who don't need the distance to what is opaque.
+SunRay sunRayAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask,
+                   float skyLight, float foliageGap)
 {
     if (frame.lightStrength <= 0)
-        return 0;
+        return { 0, MAX_DISTANCE };
     if (!frame.has(Feature::SunShadows))
-        return 1;
+        return { 1, MAX_DISTANCE };
 
-    TintFilter filter = { LightKind::Sun, frame.lightDirection, skyLight, foliageGap, 1 };
-    return tintAlong(query, origin, MAX_DISTANCE, mask, filter);
+    RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
+    TintFilter filter = { LightKind::Sun, direction, skyLight, foliageGap, 1, MAX_DISTANCE };
+    SceneHit blocker = traverse(query, ray, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
+    if (blocker.exists())
+        return { 0, blocker.distance };
+    return { filter.tint, filter.tintDistance };
 }
 
-// How much light of the sun, the moon or the End reaches a point, gamma-encoded. `skyLight` is that of the surface
-// there. celestialShare makes a share of directRadiance of it.
-public float3 sunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight)
+static const uint SUN_MASK = MASK_OPAQUE | MASK_SHADOW_ONLY | MASK_TRANSLUCENT;
+static const uint FOLIAGE_SUN_MASK = MASK_FOLIAGE_SHADOW | MASK_TRANSLUCENT;
+
+// Follows light back from a point. `direction` is near frame.lightDirection, and `skyLight` is that of the surface at
+// the point.
+public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
 {
-    return sunTintAlong(query, origin, MASK_OPAQUE | MASK_SHADOW_ONLY | MASK_TRANSLUCENT, skyLight, 0);
+    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, SUN_MASK, skyLight, 0);
 }
 
 // The same for foliage, seen from foliageSunOrigin.
+public SunRay foliageSunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
+                            float foliageGap)
+{
+    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, FOLIAGE_SUN_MASK, skyLight, foliageGap);
+}
+
+// The tint alone, from the middle of the light, which takes less time.
+public float3 sunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight)
+{
+    return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, SUN_MASK,
+        skyLight, 0).tint;
+}
+
 public float3 foliageSunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight, float foliageGap)
 {
-    return sunTintAlong(query, origin, MASK_FOLIAGE_SHADOW | MASK_TRANSLUCENT, skyLight, foliageGap);
+    return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, FOLIAGE_SUN_MASK,
+        skyLight, foliageGap).tint;
 }
 
 // For light of emissive blocks, linear. `mask` is for what is opaque.
 public float3 emitterShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance,
                            uint mask)
 {
-    TintFilter filter = { LightKind::Emitter, direction, 0, 0, 1 };
+    TintFilter filter = { LightKind::Emitter, direction, 0, 0, 1, MAX_DISTANCE };
     return tintAlong(query, origin, distance, mask | MASK_TRANSLUCENT, filter);
 }
 
@@ -202,7 +237,7 @@ public float3 wideShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, floa
         return 1;
 
     RayDesc ray = { origin, 0, direction, distance };
-    WideTintFilter filter = { { LightKind::Sky, direction, 0, 0, 1 }, footprint };
+    WideTintFilter filter = { { LightKind::Sky, direction, 0, 0, 1, MAX_DISTANCE }, footprint };
     flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
     return traverse(query, ray, flags, mask, filter).exists() ? 0 : min(filter.tint.tint, 1);
 }
@@ -210,6 +245,6 @@ public float3 wideShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, floa
 // For light of the sky, linear, once a ray has found nothing opaque in its way.
 public float3 skyShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction)
 {
-    TintFilter filter = { LightKind::Sky, direction, 0, 0, 1 };
+    TintFilter filter = { LightKind::Sky, direction, 0, 0, 1, MAX_DISTANCE };
     return min(tintAlong(query, origin, MAX_DISTANCE, MASK_TRANSLUCENT, filter), 1);
 }

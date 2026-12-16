@@ -25,11 +25,33 @@ import wet_puddles;
 // Only for foliage.
 [[vk::binding(9, 1)]] [[vk::image_format("rgb10_a2")]] RWTexture2D<float4> foliageSunOffsetOutput;
 
+// How much farther or nearer than this frame's camera ray has met it a surface may be in the middle of the pixel.
+static const float MAX_STEADY_SHIFT = 0.1;
+
 // Waves show a surface in other pixels than its own, and move on by the next frame. The motion is that of the surface.
 float2 screenMotion(float4 prevClip, float4 clip, uint2 pixel, float waterDistance)
 {
     bool isBent = waterDistance > 0 || frame.cameraMedium == Medium::Water;
-    return clipUv(prevClip) - (isBent ? clipUv(clip) : pixelUv(pixel));
+    return clipUv(prevClip) - (isBent ? clipUv(clip) : pixelUv(pixel) + frame.jitter);
+}
+
+// The reverse-Z depth that a surface has in the middle of a pixel. What vanilla draws on it is compared to that, and
+// would flicker with the jitter otherwise.
+float steadyDepth(uint2 pixel, Surface surface, float4 clip, float waterDistance)
+{
+    float depth = clip.z / clip.w;
+    if (all(frame.jitter == 0) || waterDistance > 0)
+        return depth;
+
+    float3 direction = steadyCameraRay(pixel);
+    float3 offset = surface.position - frame.eye;
+    float distance = dot(offset, surface.geometricNormal) / dot(direction, surface.geometricNormal);
+    // Almost from the side, the middle of the pixel may miss the surface.
+    if (!(abs(distance / length(offset) - 1) < MAX_STEADY_SHIFT))
+        return depth;
+
+    float4 steadyClip = mul(frame.worldToClip, float4(frame.eye + direction * distance, 1));
+    return steadyClip.z / steadyClip.w;
 }
 
 // Where a surface is and how it moves, whatever it looks like. `waterDistance` is how far away the water is whose waves
@@ -41,7 +63,7 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
     float viewZ = viewDepth(surface.position);
     float4 clip = mul(frame.worldToClip, float4(surface.position, 1));
     viewZOutput[pixel] = viewZ;
-    depthOutput[pixel] = clip.z / clip.w;
+    depthOutput[pixel] = steadyDepth(pixel, surface, clip, waterDistance);
 
     float3 prevPosition = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
         surface.position, frame.cameraDelta, frame.prevWind);

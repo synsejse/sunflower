@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
@@ -38,8 +39,19 @@ final class FrameUniforms implements AutoCloseable {
         }
     }
 
+    /** {@code Kept} in {@code frame.slang}, in the same order. */
+    private enum Kept {
+        VOLUMETRICS, PICTURE;
+
+        int bitIf(boolean isKept) {
+            return isKept ? 1 << this.ordinal() : 0;
+        }
+    }
+
     /** Of {@code Frame}. */
-    private static final int SIZE_BYTES = 624;
+    private static final int SIZE_BYTES = 640;
+    /** After as many frames, the camera rays go through the same points of the pixels again. */
+    private static final int JITTER_FRAMES = 16;
 
     private static final Vector3fc NO_RADIANCE = new Vector3f();
 
@@ -57,6 +69,9 @@ final class FrameUniforms implements AutoCloseable {
     private boolean hadRestirGi;
     /** Of the clouds that the previous frame left behind, {@code null} if there were none. */
     private @Nullable Integer previousCloudAltitude;
+    /** Whether the previous frame left averages over time behind, of what is in the air and of the picture. */
+    private boolean hadSmoothVolumetrics;
+    private boolean hadAntiAliasing;
     private boolean closed;
 
     FrameUniforms(VkContext ctx, LightGrid lights) {
@@ -83,10 +98,12 @@ final class FrameUniforms implements AutoCloseable {
      * @param pixelSpread  how much wider a pixel gets per block of distance
      * @param imagesAreNew whether {@code targets} holds no previous frame. Motion vectors don't depend on the size of
      *                     the images, so they stay valid even then.
+     * @param hasDenoiser  whether noisy shadows of the sun can be smoothed
      */
     FrameView write(int frame, CameraView view, float pixelSpread, LevelRenderState state, FrameTargets targets,
-                    boolean imagesAreNew) {
+                    boolean imagesAreNew, boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         var camera = state.cameraRenderState;
 
         CameraView previous = this.previousView != null ? this.previousView : view;
@@ -107,9 +124,10 @@ final class FrameUniforms implements AutoCloseable {
         boolean giReservoirHistory = hasHistory && restirGi && this.hadRestirGi;
         this.hadRestirGi = restirGi;
         // A teleport may lead to other weather and light.
-        boolean cloudHistory = hasHistory && clouds
-                && Objects.equals(this.previousCloudAltitude, config.cloudAltitude)
+        boolean sameSurroundings = hasHistory
                 && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS);
+        boolean cloudHistory = sameSurroundings && clouds
+                && Objects.equals(this.previousCloudAltitude, config.cloudAltitude);
         this.previousCloudAltitude = clouds ? config.cloudAltitude : null;
         int features = Feature.HISTORY.bitIf(hasHistory)
                 | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
@@ -149,7 +167,7 @@ final class FrameUniforms implements AutoCloseable {
         out.put(camera.pos.subtract(previous.camera())).put(pixelSpread);
         out.put(view.eye()).put(this.frameIndex);
         out.put(view.forward()).put(features);
-        out.put(previous.eye()).put((config.debugView != null ? config.debugView : DebugView.NONE).ordinal());
+        out.put(previous.eye()).put(debugView.ordinal());
         // Only an edited file can be outside of this range.
         out.put(previous.forward()).put(Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY));
         out.put(targets.width(), targets.height())
@@ -172,6 +190,20 @@ final class FrameUniforms implements AutoCloseable {
         Wind wind = this.atmosphere.wind(state, config);
         (this.previousWind != null ? this.previousWind : wind).write(out);
         this.previousWind = wind;
+
+        // Debug views show exact values, each from the middle of its pixel.
+        boolean antiAliases = config.taa && debugView == DebugView.NONE;
+        Vector2f jitter = antiAliases ? this.jitter() : new Vector2f();
+        out.put(jitter.x / targets.width(), jitter.y / targets.height());
+        boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser;
+        out.put(softSunShadow ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
+        boolean volumetrics = volumetricLight || coloredLightFog;
+        boolean smoothVolumetrics = volumetrics && config.denoiseVolumetrics;
+        out.put(Kept.VOLUMETRICS.bitIf(
+                        smoothVolumetrics && this.hadSmoothVolumetrics && sameSurroundings && !timeJumped)
+                | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings));
+        this.hadSmoothVolumetrics = smoothVolumetrics;
+        this.hadAntiAliasing = antiAliases;
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
@@ -180,7 +212,24 @@ final class FrameUniforms implements AutoCloseable {
         boolean specularLight = emissiveLights || config.specularReflections;
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, restirGi,
                 diffuseLight && config.denoiseDiffuse, specularLight && config.denoiseSpecular,
-                volumetricLight || coloredLightFog, clouds, timeJumped, wind);
+                softSunShadow, volumetrics, smoothVolumetrics, clouds, timeJumped, wind, jitter, antiAliases);
+    }
+
+    /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */
+    private Vector2f jitter() {
+        int index = this.frameIndex % JITTER_FRAMES + 1;
+        return new Vector2f(this.radicalInverse(index, 2) - 0.5f, this.radicalInverse(index, 3) - 0.5f);
+    }
+
+    /** The digits of {@code index} behind the decimal point, the other way round. */
+    private float radicalInverse(int index, int base) {
+        float result = 0;
+        float digitValue = 1;
+        for (int rest = index; rest > 0; rest /= base) {
+            digitValue /= base;
+            result += rest % base * digitValue;
+        }
+        return result;
     }
 
     long sizeBytes() {

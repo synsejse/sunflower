@@ -14,6 +14,7 @@ import lighting;
 import lights;
 import noise;
 import radiance_cache;
+import sun_visibility;
 import surface;
 import terrain;
 import tracing;
@@ -79,7 +80,7 @@ void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Rand
     if (isDynamic || random.next() * cell.pixels(distance) > VISIBLE_SAMPLES * BLOCK_SIZE * BLOCK_SIZE)
         return;
 
-    float3 direct = sunlightOn(surface.foliage, surface.normal, distance) * sunShadowImage[pixel].rgb
+    float3 direct = sunlightOn(surface.foliage, surface.normal, distance) * tracedSunVisibility(sunShadowImage[pixel])
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (frame.has(Feature::EmissiveLights))
         direct += emissiveDiffuseImage[pixel].rgb;

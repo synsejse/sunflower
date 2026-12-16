@@ -18,7 +18,7 @@ import java.util.stream.Stream;
 
 /**
  * Turns the scene's linear light into the finished picture: adds bloom, maps it to the display, grades its colors,
- * sharpens it and darkens its corners. Owns every image from the scene's light on.
+ * smooths its edges, sharpens it and darkens its corners. Owns every image from the scene's light on.
  */
 final class PostProcessPass implements AutoCloseable {
     private static final Binding UNIFORMS = Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
@@ -36,6 +36,8 @@ final class PostProcessPass implements AutoCloseable {
         BLUR("bloom_blur", SAMPLED, OUTPUT),
         /** Mixes these into the scene and maps it to the display. */
         GRADE("post_grade", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT),
+        /** Smooths the edges in that. */
+        FXAA("fxaa", SAMPLED, OUTPUT),
         /** Sharpens, darkens the corners and dithers. */
         FINAL("post_final", UNIFORMS, SAMPLED, OUTPUT);
 
@@ -59,8 +61,10 @@ final class PostProcessPass implements AutoCloseable {
     private static final double TILES_HEIGHT = 0.39;
     private static final int LAST_TILE_LOD = 7;
 
-    /** Complementary's default of 5, halved as it does without temporal anti-aliasing. */
-    private static final float SHARPENING = 2.5f;
+    /** Complementary's default, which makes up for what its temporal anti-aliasing softens. */
+    private static final float SHARPENING = 5;
+    /** Halved as Complementary does, as more would bring out jagged edges. */
+    private static final float SHARPENING_WITHOUT_TAA = 2.5f;
 
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
     private static final int LIGHT_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -73,6 +77,7 @@ final class PostProcessPass implements AutoCloseable {
     private VkImageAlloc pyramid;
     private VkImageAlloc tiles;
     private VkImageAlloc graded;
+    private VkImageAlloc antiAliased;
     private VkImageAlloc display;
     /** The two take turns, so that the last frame's picture outlives the next one. */
     private VkImageAlloc previousDisplay;
@@ -127,6 +132,7 @@ final class PostProcessPass implements AutoCloseable {
                 (int) Math.ceil(Math.min(width, MAX_REFERENCE_WIDTH) * TILES_WIDTH),
                 (int) Math.ceil(Math.min(height, MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
         this.graded = new VkImageAlloc(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
+        this.antiAliased = new VkImageAlloc(this.ctx, "anti-aliased picture", LIGHT_FORMAT, width, height, USAGE);
         this.display = this.createDisplay(0, width, height);
         this.previousDisplay = this.createDisplay(1, width, height);
         return true;
@@ -145,34 +151,46 @@ final class PostProcessPass implements AutoCloseable {
     /**
      * The caller has to order what it does with the finished picture after this.
      *
+     * @param scene       the linear light to start from
      * @param shownWidth  how much of the middle the display shows, in pixels. It gets the dark corners.
      * @param shownHeight the same upwards
      */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, int shownWidth, int shownHeight) {
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, VkImageAlloc scene, int shownWidth,
+                int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.writeSettings(frame, config, shownWidth, shownHeight);
         if (config.bloom) {
-            this.recordBloom(cb, frame, targets);
+            this.recordBloom(cb, frame, targets, scene);
         }
 
         ComputePipeline grade = this.pipelines.get(Stage.GRADE);
-        this.bindScene(grade.descriptors, frame, targets);
+        this.bindScene(grade.descriptors, frame, targets, scene);
         grade.descriptors.image(4, this.tiles.view, this.sampler);
         grade.descriptors.image(5, this.graded.view, 0);
         grade.dispatch(cb, frame, this.graded.width, this.graded.height);
         this.ctx.barriers.computeToCompute(cb);
 
+        VkImageAlloc finished = this.graded;
+        if (config.fxaa) {
+            ComputePipeline fxaa = this.pipelines.get(Stage.FXAA);
+            fxaa.descriptors.image(0, this.graded.view, this.sampler);
+            fxaa.descriptors.image(1, this.antiAliased.view, 0);
+            fxaa.dispatch(cb, frame, this.antiAliased.width, this.antiAliased.height);
+            this.ctx.barriers.computeToCompute(cb);
+            finished = this.antiAliased;
+        }
+
         ComputePipeline last = this.pipelines.get(Stage.FINAL);
         last.descriptors.buffer(0, this.settings[frame]);
-        last.descriptors.image(1, this.graded.view, this.sampler);
+        last.descriptors.image(1, finished.view, this.sampler);
         last.descriptors.image(2, this.display.view, 0);
         last.dispatch(cb, frame, this.display.width, this.display.height);
         this.ctx.profiler.mark(cb, "color grading");
     }
 
-    private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets) {
+    private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets, VkImageAlloc scene) {
         ComputePipeline extract = this.pipelines.get(Stage.EXTRACT);
-        this.bindScene(extract.descriptors, frame, targets);
+        this.bindScene(extract.descriptors, frame, targets, scene);
         extract.descriptors.image(4, this.pyramid.levelView(0), 0);
         extract.dispatch(cb, frame, this.pyramid.width, this.pyramid.height);
         this.ctx.barriers.computeToCompute(cb);
@@ -195,10 +213,11 @@ final class PostProcessPass implements AutoCloseable {
     }
 
     private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {
+        float sharpening = config.taa ? SHARPENING : SHARPENING_WITHOUT_TAA;
         this.settings[frame].mapped()
                 .putFloat(config.bloomStrength)
                 .putFloat(config.saturation)
-                .putFloat(config.sharpening ? SHARPENING : 0)
+                .putFloat(config.sharpening ? sharpening : 0)
                 .putInt(config.bloom ? 1 : 0)
                 .putInt(config.bloom && config.bloomFog ? 1 : 0)
                 .putInt(config.vignette ? 1 : 0)
@@ -207,9 +226,9 @@ final class PostProcessPass implements AutoCloseable {
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */
-    private void bindScene(PassDescriptors descriptors, int frame, FrameTargets targets) {
+    private void bindScene(PassDescriptors descriptors, int frame, FrameTargets targets, VkImageAlloc scene) {
         descriptors.buffer(0, this.settings[frame]);
-        descriptors.image(1, targets.color(frame).view, 0);
+        descriptors.image(1, scene.view, 0);
         descriptors.image(2, targets.image(Target.VIEW_Z).view, 0);
         descriptors.image(3, targets.image(Target.TRANSLUCENT_ADD).view, 0);
     }
@@ -221,7 +240,8 @@ final class PostProcessPass implements AutoCloseable {
     private Stream<VkImageAlloc> images() {
         return this.display == null
                 ? Stream.empty()
-                : Stream.of(this.pyramid, this.tiles, this.graded, this.display, this.previousDisplay);
+                : Stream.of(this.pyramid, this.tiles, this.graded, this.antiAliased, this.display,
+                        this.previousDisplay);
     }
 
     private void closeImages() {

@@ -8,6 +8,7 @@
 import air_layer;
 import cloud_history;
 import clouds;
+import color;
 import fog;
 import frame;
 import math;
@@ -66,14 +67,6 @@ struct View
         return CloudView(ray.surfaceDistance, span.end, ray.skyShare);
     }
 };
-
-// To the nearest value that a half can hold. Images cut off the rest of the bits instead, which adds up over many frames
-// and darkens the clouds.
-float4 roundToHalf(float4 value)
-{
-    const uint droppedBits = 13;
-    return asfloat((asuint(value) + (1u << (droppedBits - 1))) & ~((1u << droppedBits) - 1));
-}
 
 struct PixelClouds
 {

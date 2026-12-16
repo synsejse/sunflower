@@ -115,7 +115,7 @@ final class NrdInstance implements AutoCloseable {
     }
 
     /** What to run this frame, in order. */
-    List<Dispatch> dispatches(NrdFrame frame, RelaxSettings settings, int width, int height) {
+    List<Dispatch> dispatches(NrdFrame frame, NrdSettings settings, int width, int height) {
         NrdLibrary.Dispatches dispatches;
         try (Arena arena = Arena.ofConfined()) {
             dispatches = this.library.dispatches(

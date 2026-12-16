@@ -24,6 +24,7 @@ final class RenderPasses implements AutoCloseable {
     final ComputePipeline radianceCacheResolve;
     final Map<Shader, ScreenPass> screen = new EnumMap<>(Shader.class);
     final CompositePass composite;
+    final TemporalAntiAliasing temporalAntiAliasing;
     final PostProcessPass post;
     final FrameWarpPass warp;
     final DepthWriter depthWriter;
@@ -49,6 +50,8 @@ final class RenderPasses implements AutoCloseable {
             }
             this.composite = new CompositePass(ctx, scene);
             this.closers.add(this.composite::close);
+            this.temporalAntiAliasing = new TemporalAntiAliasing(ctx, scene);
+            this.closers.add(this.temporalAntiAliasing::close);
             this.post = new PostProcessPass(ctx, scene);
             this.closers.add(this.post::close);
             this.warp = new FrameWarpPass(ctx, scene);

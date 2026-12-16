@@ -78,7 +78,7 @@ public struct Random
 };
 
 // Maps the unit square to the unit disc with little distortion, so that evenly spread noise stays evenly spread.
-float2 concentricDisc(float2 noise)
+public float2 concentricDisc(float2 noise)
 {
     float2 offset = noise * 2 - 1;
     if (all(offset == 0))

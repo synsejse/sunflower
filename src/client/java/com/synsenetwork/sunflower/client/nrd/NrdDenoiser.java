@@ -102,7 +102,7 @@ public final class NrdDenoiser implements AutoCloseable {
      * @param images every input and output that the method has, all in {@code VK_IMAGE_LAYOUT_GENERAL}. Nothing else
      *               may write the outputs meanwhile, which also hold what is in between
      */
-    public void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, RelaxSettings settings,
+    public void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings,
                        Map<NrdResource, VkImageAlloc> images) {
         var dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
         MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
@@ -238,13 +238,15 @@ public final class NrdDenoiser implements AutoCloseable {
         }
     }
 
-    /** @param format an {@code nrd::Format}, of which RELAX uses these */
+    /** @param format an {@code nrd::Format}, of which the methods in use need these */
     private int vkFormat(int format) {
         return switch (format) {
             case 0 -> VK14.VK_FORMAT_R8_UNORM;
+            case 4 -> VK14.VK_FORMAT_R8G8_UNORM;
             case 8 -> VK14.VK_FORMAT_R8G8B8A8_UNORM;
             case 17 -> VK14.VK_FORMAT_R16_SFLOAT;
             case 27 -> VK14.VK_FORMAT_R16G16B16A16_SFLOAT;
+            case 28 -> VK14.VK_FORMAT_R32_UINT;
             case 30 -> VK14.VK_FORMAT_R32_SFLOAT;
             default -> throw new IllegalStateException("NRD needs images of its format " + format);
         };

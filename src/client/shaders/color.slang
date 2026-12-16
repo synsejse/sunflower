@@ -39,7 +39,15 @@ public float3 storableLight(float3 color)
     return select(color > 0, min(color, MAX_HALF), 0);
 }
 
-// The same for the inputs of the denoiser. It squares them, and would keep a NaN in its history for good.
+// To the nearest value that a half can hold. Images cut off the rest of the bits instead, which adds up over many frames
+// and darkens whatever is averaged over time.
+public float4 roundToHalf(float4 value)
+{
+    const uint droppedBits = 13;
+    return asfloat((asuint(value) + (1u << (droppedBits - 1))) & ~((1u << droppedBits) - 1));
+}
+
+// storableLight for the inputs of the denoiser. It squares them, and would keep a NaN in its history for good.
 public float3 denoisableLight(float3 color)
 {
     static const float MAX_SQUARABLE = 250;

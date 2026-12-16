@@ -51,10 +51,12 @@ final class FrameTargets implements AutoCloseable {
         /** How the surface answers light, {@code MaterialResponse} in {@code material_response.slang}. */
         MATERIAL("material", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /**
-         * 1 in the sun, 0 in shadow, and in between or even above behind water, glass and clouds, per color channel.
-         * Multiplies linear light.
+         * Whether nothing is between the surface and the sun, and how much of its light arrives per color channel,
+         * {@code packSunVisibility} in {@code sun_visibility.slang}.
          */
         SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /** How far that shadow has to be blurred in blocks, for {@link LightDenoiser}. */
+        SUN_PENUMBRA("sun penumbra", VK12.VK_FORMAT_R16_SFLOAT),
         /** Light straight from emissive blocks, before it meets the surface's color, and the distance it came from. */
         EMISSIVE_DIFFUSE("emissive diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** The same for the highlight. What its reflectance takes away is still missing. */
@@ -68,8 +70,16 @@ final class FrameTargets implements AutoCloseable {
          * and how much it lets through of what is behind.
          */
         VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        /** How much light from emissive blocks there is in the air, to the fourth power of how bright it looks. */
+        /**
+         * How much light from emissive blocks there is in the air, to the fourth power of how bright it looks, and how
+         * far away most of it is.
+         */
         LIGHT_FOG("colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        /** Averages of the last two over time, to which the next frame adds. */
+        SMOOTH_VOLUMETRICS("smooth volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        SMOOTH_LIGHT_FOG("smooth colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        /** How far the air reaches that they show, and how many frames they are made of. */
+        VOLUMETRICS_RECORD("volumetrics record", VK12.VK_FORMAT_R16G16_SFLOAT, 2),
         /**
          * The clouds before everything else, gamma-encoded and without the aurora's glow and blindness, and how much
          * they let through of what is behind. The next frame adds to them.
@@ -80,6 +90,11 @@ final class FrameTargets implements AutoCloseable {
          * {@code CloudRecord} in {@code cloud_history.slang}.
          */
         CLOUD_RECORD("cloud record", VK12.VK_FORMAT_R32_UINT),
+        /**
+         * The scene's linear light after temporal anti-aliasing, and how many frames it is made of. The next frame adds
+         * to it.
+         */
+        ANTI_ALIASED("anti-aliased scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Reverse-Z depth for {@code DepthWriter}, 0 in the sky. Stays for the next frame, for {@code FrameWarpPass}. */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */
@@ -106,7 +121,9 @@ final class FrameTargets implements AutoCloseable {
             Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.SURFACE_META, Target.MOTION_VECTORS);
 
     /** What the next frame reads once more. There are two of each, which take turns. */
-    private static final Set<Target> KEPT = EnumSet.of(Target.CLOUDS, Target.CLOUD_RECORD, Target.DEPTH);
+    private static final Set<Target> KEPT = EnumSet.of(
+            Target.SMOOTH_VOLUMETRICS, Target.SMOOTH_LIGHT_FOG, Target.VOLUMETRICS_RECORD, Target.CLOUDS,
+            Target.CLOUD_RECORD, Target.ANTI_ALIASED, Target.DEPTH);
 
     /** {@code PackedReservoir} in {@code reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;

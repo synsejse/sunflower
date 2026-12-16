@@ -8,6 +8,7 @@ import post_settings;
 
 // Not valid without bloom.
 [[vk::binding(4, 1)]] Sampler2D<float4> bloomTiles;
+// With its brightness in the last component, for fxaa.slang.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> gradedOutput;
 
 static const float DARKNESS_BLOOM = 0.2;
@@ -49,5 +50,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 color = sceneColor(pixel);
     if (post.bloom != 0)
         color = withBloom(pixel, color);
-    gradedOutput[pixel] = float4(graded(color * frame.exposure), 1);
+    float3 shown = graded(color * frame.exposure);
+    gradedOutput[pixel] = float4(shown, luma(shown));
 }

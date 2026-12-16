@@ -45,6 +45,13 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace shadow rays toward the sun, the moon, or the End's light.")
     public boolean sunShadows = true;
 
+    @SerialEntry(comment = "Let shadows of the sun, the moon, and the End's light get softer with the distance from what "
+            + "casts them. Needs sunShadows and NVIDIA's denoiser.")
+    public boolean softSunShadows = true;
+
+    @SerialEntry(comment = "How large the sun is for that, in degrees (0.5 as the real one, to 5.0 for very soft shadows).")
+    public float sunDiameter = 1.5f;
+
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
     public boolean diffuseGi = true;
 
@@ -108,6 +115,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let light-emitting blocks glow in the air around them. Needs emissiveLights.")
     public boolean coloredLightFog = true;
 
+    @SerialEntry(comment = "Average volumetric light and colored light fog over time, which takes away their grain.")
+    public boolean denoiseVolumetrics = true;
+
     @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
     public float volumetricIntensity = 1.0f;
 
@@ -148,6 +158,13 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Brightness multiplier for the outline with RAINBOW, CUSTOM_COLOR or VERSATILE (0.0 to 5.0).")
     public float selectionOutlineBrightness = 1.0f;
+
+    @SerialEntry(comment = "Smooth edges and keep fine detail from shimmering by averaging frames over time (TAA). "
+            + "Softens the picture a little.")
+    public boolean taa = true;
+
+    @SerialEntry(comment = "Smooth the edges that are left in each finished frame (FXAA).")
+    public boolean fxaa = true;
 
     @SerialEntry(comment = "Let bright things glow softly on screen.")
     public boolean bloom = true;

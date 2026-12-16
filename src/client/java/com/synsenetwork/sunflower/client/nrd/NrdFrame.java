@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.nrd;
 
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector2fc;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -11,17 +12,19 @@ import java.nio.ByteOrder;
 /**
  * The camera and the state of the history, {@code nrd::CommonSettings}. Both views are of the same world space.
  *
- * @param viewToClip      perspective projection without any offset or roll. NRD takes images to be stored top-down, so
+ * @param viewToClip      perspective projection without any offset or roll, and without the jitter. NRD takes images to be stored top-down, so
  *                        the y row is negated for images whose row 0 is at the bottom
  * @param worldToView     rigid: NRD inverts it as an orthonormal matrix
  * @param prevViewToClip  the previous frame's, like {@code viewToClip}
  * @param prevWorldToView the previous frame's, from this frame's world space
+ * @param jitter          how far off the middle of their pixels this frame's camera rays go, in pixels
+ * @param prevJitter      the previous frame's
  * @param index           one more than in the previous frame, unless {@code restarts}
  * @param frameMs         since the previous frame
  * @param restarts        whether to forget all history, and clear the images that hold it
  */
 public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc prevViewToClip, Matrix4fc prevWorldToView,
-                       int index, float frameMs, boolean restarts) {
+                       Vector2fc jitter, Vector2fc prevJitter, int index, float frameMs, boolean restarts) {
     private static final int SIZE_BYTES = 452;
     private static final int MATRIX_BYTES = 64;
 
@@ -54,7 +57,8 @@ public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc pr
         }
         out.putFloat(1).putFloat(1).putFloat(MOTION_Z_SCALE);
         out.putFloat(0).putFloat(0).putFloat(0); // motionVectorBias
-        out.putFloat(0).putFloat(0).putFloat(0).putFloat(0); // cameraJitter, cameraJitterPrev
+        out.putFloat(this.jitter.x()).putFloat(this.jitter.y());
+        out.putFloat(this.prevJitter.x()).putFloat(this.prevJitter.y());
         // resourceSize, resourceSizePrev, rectSize, rectSizePrev: new images restart, so the size never differs.
         for (int i = 0; i < 4; i++) {
             out.putShort((short) width).putShort((short) height);

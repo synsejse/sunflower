@@ -1,6 +1,6 @@
 // Marches through the air in front of each surface, at half resolution, and adds up the light that it scatters towards
 // the camera or gives off: rays of sun and moon, the Nether's storm, the End's beams, and the glow around emissive
-// blocks. composite.slang lays the result over the picture.
+// blocks. volumetric_history.slang averages the result over time.
 //
 // The shapes and colors are those of Complementary Shaders, but rays find what is in the light where that looks into a
 // shadow map or a grid of flooded light.
@@ -325,8 +325,10 @@ float3 emitterGlow(Emitter emitter, float3 direction, float start, float end, fl
 
 // The glow of all emitters along the part of a camera ray that lies in one cell of the light grid. `noise` should be
 // spread evenly over neighbouring pixels.
+//
+// `distanceSum` grows by the distance of what glows times its brightness.
 float3 cellGlow(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, float start, float end, float2 noise,
-                inout Random random)
+                inout Random random, inout float distanceSum)
 {
     float3 middle = frame.eye + direction * 0.5 * (start + end);
     LightCell cell = LightCell(middle);
@@ -365,15 +367,18 @@ float3 cellGlow(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, float sta
 
         // The ray speaks for all candidates, whose colors would be noisier if only one of them was left.
         float3 origin = frame.eye + direction * chosenAlong;
-        if (!isShaded(query, origin, chosenKey, chosen, chosen.samplePoint(random.next2())))
-            cellSum += glowSum;
+        if (isShaded(query, origin, chosenKey, chosen, chosen.samplePoint(random.next2())))
+            continue;
+
+        cellSum += glowSum;
+        distanceSum += weightSum * chosenAlong;
     }
     return cellSum * lightGridCoverage(middle);
 }
 
 // The colored glow of the air around emissive blocks, on average along GLOW_RANGE. Goes from cell to cell of the light
-// grid, so that each light is only looked for where it reaches.
-float3 coloredLightFog(inout RayQuery<RAY_FLAG_NONE> query, View view, float2 noise, inout Random random)
+// grid, so that each light is only looked for where it reaches. The last component is how far away it is, or 0.
+float4 coloredLightFog(inout RayQuery<RAY_FLAG_NONE> query, View view, float2 noise, inout Random random)
 {
     float range = min(view.distance, min(GLOW_RANGE, frame.renderDistanceBlocks));
     // Never parallel to the sides of a cell.
@@ -381,19 +386,24 @@ float3 coloredLightFog(inout RayQuery<RAY_FLAG_NONE> query, View view, float2 no
     float3 fromCorner = frame.eye - frame.lightGridOrigin;
 
     float3 glow = 0;
+    float weightSum = 0;
+    float distanceSum = 0;
     float start = 0;
     for (uint i = 0; i < GLOW_MAX_CELLS && start < range; i++)
     {
         float3 cell = floor((fromCorner + slope * (start + 1e-2)) / CELL_BLOCKS);
         float3 exits = ((cell + step(0, slope)) * CELL_BLOCKS - fromCorner) / slope;
         float end = min(max(min3(exits.x, exits.y, exits.z), start + 1e-2), range);
-        float3 part = cellGlow(query, view.direction, start, end, frac(noise + i * GOLDEN), random);
+        float3 part = cellGlow(query, view.direction, start, end, frac(noise + i * GOLDEN), random,
+            distanceSum);
+        weightSum += luminance(part);
         glow += part * (0.5 * (start + end) > view.translucentDistance ? view.transmission : 1);
         start = end;
     }
     if (frame.dimension == Dimension::Nether)
         glow *= frame.netherColor * 5;
-    return glow * (1 - blindnessOrDarkness()) / min(GLOW_RANGE, frame.renderDistanceBlocks);
+    glow *= (1 - blindnessOrDarkness()) / min(GLOW_RANGE, frame.renderDistanceBlocks);
+    return float4(glow, weightSum > 0 ? min(distanceSum / weightSum, range) : 0);
 }
 
 // Lightshafts or beams, linear, or the storm.
@@ -436,5 +446,5 @@ void main(uint2 texel : SV_DispatchThreadID)
     volumetricsOutput[texel] = max(float4(air.light, air.transmittance.x), 0);
 
     bool hasLightFog = frame.has(Feature::ColoredLightFog) && frame.cameraMedium != Medium::Lava;
-    lightFogOutput[texel] = float4(hasLightFog ? max(coloredLightFog(query, view, noise, random), 0) : 0, 1);
+    lightFogOutput[texel] = hasLightFog ? max(coloredLightFog(query, view, noise, random), 0) : 0;
 }

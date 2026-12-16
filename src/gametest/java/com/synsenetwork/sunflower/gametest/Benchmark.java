@@ -44,6 +44,18 @@ final class Benchmark extends SceneGroup {
             config.denoiseDiffuse = true;
             config.denoiseSpecular = true;
         });
+        this.measure("sharp sun shadows", config -> config.softSunShadows = false);
+        this.configure(config -> config.softSunShadows = true);
+        this.measure("no averaged volumetrics", config -> config.denoiseVolumetrics = false);
+        this.configure(config -> config.denoiseVolumetrics = true);
+        this.measure("no anti-aliasing", config -> {
+            config.taa = false;
+            config.fxaa = false;
+        });
+        this.configure(config -> {
+            config.taa = true;
+            config.fxaa = true;
+        });
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
                 .setTestTurn(CameraTurn.NONE, new CameraTurn(8, -4)));
         this.measure("turned by the frame warp", config -> {

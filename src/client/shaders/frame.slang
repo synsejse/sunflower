@@ -53,6 +53,16 @@ public enum Feature : uint
     PortalEdgeEffect,
 };
 
+// What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept. Feature has no bits left.
+[Flags]
+public enum Kept : uint
+{
+    // volumetric_history.slang's.
+    Volumetrics,
+    // taa.slang's.
+    Picture,
+};
+
 // Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.
 public enum Dimension : uint
 {
@@ -87,7 +97,7 @@ public enum DebugView : uint
     RadianceCache,
 };
 
-// FrameUniforms writes this member by member, 624 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 640 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -204,11 +214,22 @@ public struct Frame
 
     // What moved foliage last frame. This frame's wind is in the vertices already.
     public Wind prevWind;
+    // How far off their middle the camera rays go through pixels, in UV. Different each frame, for temporal
+    // anti-aliasing, and 0 without it. The matrices and motion vectors know nothing of it.
+    public float2 jitter;
+    // Of the disc that sun shadow rays go to, at distance 1. 0 for sharp shadows.
+    public float sunRadius;
+    Kept kept;
 
     // Whether this, or any of these, is on.
     public bool has(Feature anyOf)
     {
         return (uint(features) & uint(anyOf)) != 0;
+    }
+
+    public bool has(Kept anyOf)
+    {
+        return (uint(kept) & uint(anyOf)) != 0;
     }
 };
 
@@ -251,16 +272,26 @@ public float2 clipUv(float4 clip)
     return clip.w > 1e-6 ? clip.xy / clip.w * 0.5 + 0.5 : OFFSCREEN_UV;
 }
 
-// Direction of the camera ray through the middle of a pixel. It starts at frame.eye.
+float3 rayThrough(float2 uv)
+{
+    float4 farPoint = mul(frame.clipToWorld, float4(uv * 2 - 1, 0, 1));
+    return normalize(farPoint.xyz - frame.eye * farPoint.w);
+}
+
+// Direction of the camera ray through the middle of a pixel, which is not quite what this frame sees there.
+public float3 steadyCameraRay(uint2 pixel)
+{
+    return rayThrough(pixelUv(pixel));
+}
+
+// Direction of the camera ray that this frame sends through a pixel. It starts at frame.eye.
 public float3 cameraRay(uint2 pixel)
 {
-    float2 uv = pixelUv(pixel);
+    float2 uv = pixelUv(pixel) + frame.jitter;
     // Under water, everything sways a little.
     if (frame.cameraMedium == Medium::Water && frame.has(Feature::WaterWaves))
         uv += 0.0007 * sin((uv.x + uv.y) * 25 + frame.seconds * 3);
-
-    float4 farPoint = mul(frame.clipToWorld, float4(uv * 2 - 1, 0, 1));
-    return normalize(farPoint.xyz - frame.eye * farPoint.w);
+    return rayThrough(uv);
 }
 
 // Linear depth, negative in front of the camera as in a right-handed view space.

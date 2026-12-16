@@ -12,9 +12,16 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Modded dimensions**: Those without a skybox count as the Nether, whatever they look like. Night vision, the void's darkness, and the fog of the wither and the dragon fight have no effect.
 - **Eight translucent layers**: Whatever lies behind the eighth translucent surface of a pixel, such as in dense smoke, is drawn without those farther away. Only the nearest 3 get a traced reflection, the others reflect the sky alone.
 
+## Anti-Aliasing
+
+- **A softer picture**: TAA and FXAA together take some sharpness from distant textures. Sharpening is twice as strong with TAA to make up for part of that.
+- **Fast things are rougher**: What moves by 8 pixels per frame or more keeps less of its average, so that it leaves no trail. Surfaces that have just come into view have the edges of a single frame, which only FXAA smooths.
+- **Water and glass move with what lies behind them**: They have no motion of their own, so waves and reflections in them are softened while the camera moves.
+- **What vanilla draws isn't smoothed**: Text, outlines, the hand, and the HUD come after the traced picture.
+
 ## Fog & Volumetrics
 
-- **Grain**: The volumetrics use random samples without a denoiser. Blending 6×6 half-resolution texels hides most of the grain, but some remains around groups of lights and in the Nether.
+- **Light in the air lags**: The average over time hides the grain of the volumetrics, but light that changes, such as of a lamp that breaks, takes up to 32 frames to fade. What comes into view at the edges of the screen starts out grainy. Moving the camera sideways may smear shafts a little, as they have no single distance that the average could follow.
 - **Reflections of opaque surfaces have no fog**: They and indirect light see distant terrain without haze and without any translucent surface, so a polished floor doesn't show the water or glass above it. Reflections in water and glass have haze, but no lightshafts, storm, or beams.
 - **One medium per view**: Fog depends on what the camera is in. From below, the air behind a water surface has none.
 - **Volumetrics know one depth per pixel**: They are marched for every other pixel of every other row, so thin things like distant grass may take the volumetrics of the nearest depth nearby.
@@ -41,10 +48,11 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Vanilla light beyond the grid**: Emissive blocks farther than 128 blocks away, or 64 up or down, light their surroundings through vanilla's block light levels, with a fade over the last 16 blocks, and don't glow.
 - **Lights of entities**: At most 31 within 64 blocks at a time, the strongest near the camera. Fireworks and modded entities that don't burn give none. Vanilla draws the player's own hand with its own light level.
 - **Emissive blocks need a mesh**: A section's lights appear once vanilla has meshed it, so those behind the camera may come in later than the ones in view while a world loads.
-- **Only diffuse light and reflections are denoised**: Volumetrics and what water and glass reflect are not. Sun shadows need no denoiser, as they stay sharp (`RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH`) with no sun-disc jitter. Soft ones would take NRD's SIGMA.
+- **Reflections in water and glass aren't denoised**: They are sharp, so only what little noise their light has remains, which TAA averages.
+- **Soft shadows on leaves and grass are grainier**: SIGMA blurs across one surface at a time, and those of foliage are a few pixels large. TAA takes most of that grain away. Behind several things at different distances, a shadow has the softness of the nearest one. Shadows in the air, on translucent surfaces, and in reflections stay sharp.
 - **Denoised light softens and lags**: Edges of the shadows of lamps get slightly softer. Light that changes without the clock, such as of something that moves past a lamp, fades over up to half a second, on top of ReSTIR's own delay. While the screen wobbles from nausea, the denoiser assumes a straight picture.
-- **The denoiser only comes with the Nix shell**: `nix/nrd.nix` has only been built for x86-64 Linux, and the library isn't part of the jar. Without it, an error is logged, F3 says `NRD: missing`, and light stays noisy.
-- **The cost of denoising isn't measured yet**: It takes about 109 MB at 1280×720 with the frame warp's margin of 8 %, and an unknown amount of GPU time.
+- **The denoiser only comes with the Nix shell**: `nix/nrd.nix` has only been built for x86-64 Linux, and the library isn't part of the jar. Without it, an error is logged, F3 says `NRD: missing`, light stays noisy, and sun shadows stay sharp.
+- **Denoising is expensive**: RELAX takes 3.0 ms and SIGMA 0.9 ms of a frame at 1920×1080 with the frame warp's margin of 8 % (RX 9060 XT), and they take about 109 and 34 MB at 1280×720.
 - **Wind**: Foliage further away than 48 blocks stands still, as does what exceeds 262,144 quads. Lava doesn't wave.
 - **Puddles**: Entities don't keep the rain off the ground below them, and drops only make rings within 24 blocks.
 - **Nebulae don't color the clouds**, only the aurora does.
@@ -64,9 +72,9 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 ## Memory & Performance
 
 - **Dynamic geometry is rebuilt every frame**: Its CPU capture, upload, and BLAS builds scale with the number of visible triangles and have not been measured in crowded scenes such as mob farms. Past 512 distinct textures in a frame, further ones render white.
-- **Screen-sized memory**: At 1280×720, the images take about 178 MB and the reservoirs 98 MB, 63 MB of them for ReSTIR GI; at 1920×1080 it is 2.25 times as much (~620 MB). The frame warp's margin of 8 % makes that 218 and 115 MB (~750 MB). All of it stays allocated with the features turned off, the debug image included.
+- **Screen-sized memory**: At 1280×720 with the frame warp's margin of 8 %, the images take about 260 MB, the reservoirs 115 MB, and the denoisers 143 MB; at 1920×1080 it is 2.25 times as much (~1.2 GB). All but the memory of the denoisers stays allocated with the features turned off, the debug image included.
 - **Radiance cache memory**: 26 MB at every size, also while it is turned off.
-- **GPU cost (unoptimized)**: At 1920×1080 a frame over a forest takes about 12.7 ms by day, and 11.5 ms at night (RX 9060 XT, with the frame warp's margin): 2.5 ms for the rays of diffuse indirect light and 1.4 ms for the spatial pass of ReSTIR GI, 0.6 ms for the radiance cache and 0.3 ms for reflections, 1.8 ms for translucent surfaces, 1.5 ms for the G-buffer, 1.2 ms for ReSTIR DI, 0.6 ms each for sun shadows and the volumetrics, 0.5 ms for the composite pass, 0.1 ms for the clouds (0.2 ms with half of the picture full of them, 0.3 ms in their midst), and 0.4 ms for the acceleration structures. The passes that trace rays vary by 20 % and more between runs and even within one, so only compare shaders that take turns within a run. Caves, the Nether, and the End haven't been measured at that size. ReSTIR DI and indirect light run at full resolution; optimizing them comes after the visuals.
+- **GPU cost (unoptimized)**: At 1920×1080 a frame over a forest takes about 16–17 ms by day and at night (RX 9060 XT, with the frame warp's margin), 3.9 ms of it for the denoisers and 0.2 ms each for TAA and for color grading with FXAA. Averaging the volumetrics takes 0.06 ms. Before those came, it was 12.7 and 11.5 ms: 2.5 ms for the rays of diffuse indirect light and 1.4 ms for the spatial pass of ReSTIR GI, 0.6 ms for the radiance cache and 0.3 ms for reflections, 1.8 ms for translucent surfaces, 1.5 ms for the G-buffer, 1.2 ms for ReSTIR DI, 0.6 ms each for sun shadows and the volumetrics, 0.5 ms for the composite pass, 0.1 ms for the clouds (0.2 ms with half of the picture full of them, 0.3 ms in their midst), and 0.4 ms for the acceleration structures. The passes that trace rays vary by 20 % and more between runs and even within one, so only compare shaders that take turns within a run. Caves, the Nether, and the End haven't been measured at that size. ReSTIR DI and indirect light run at full resolution; optimizing them comes after the visuals.
 - **ReSTIR GI costs more than it saves**: Without it, the same frames take 10.7 and 10.1 ms, so it makes them 2.0 and 1.4 ms longer (58 instead of 74 fps, and 71 instead of 80). Turning it off brings back that time, but not the memory.
 - **The radiance cache takes back part of what it saves**: `gi_diffuse` gets 1 ms faster over the forest, but finding the light takes 0.46 ms and averaging it 0.13 ms, more than the 0.1 ms it was meant to.
 - **CPU cost of the TLAS**: Writing every section's instance and records takes 0.4–1.1 ms per frame at 12 chunks, by far the largest part of recording a frame. All passes together take under 0.1 ms.
