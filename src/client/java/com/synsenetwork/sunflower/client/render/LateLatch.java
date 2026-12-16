@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.synsenetwork.sunflower.client.mixin.MouseHandlerAccessor;
+import com.synsenetwork.sunflower.client.mixin.client.MouseHandlerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;

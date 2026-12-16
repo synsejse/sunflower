@@ -2,7 +2,7 @@ package com.synsenetwork.sunflower.client.scene;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.mixin.BufferBuilderAccessor;
+import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;

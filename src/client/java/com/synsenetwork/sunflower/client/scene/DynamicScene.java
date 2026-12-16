@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.scene;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.synsenetwork.sunflower.client.mixin.BlockEntityRenderStateAccessor;
+import com.synsenetwork.sunflower.client.mixin.client.renderer.blockentity.state.BlockEntityRenderStateAccessor;
 import com.synsenetwork.sunflower.client.vk.TextureTable;
 import com.synsenetwork.sunflower.client.vk.VkContext;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;

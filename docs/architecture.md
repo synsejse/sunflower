@@ -294,7 +294,7 @@ src/
 ├── client/java/com/synsenetwork/sunflower/client/
 │   ├── SunflowerClient.java              # Lifecycle hooks, F7/F8/F10 keys, BEFORE_RENDER_PASS hook
 │   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
-│   ├── mixin/                            # Vanilla RenderPearl & LevelRenderer hooks
+│   ├── mixin/                            # Hooks into vanilla, in folders like its packages
 │   ├── vk/                               # Thin Vulkan 1.4 + VMA wrappers on vanilla's device
 │   ├── nrd/                              # NVIDIA NRD through Java's foreign function API
 │   ├── scene/                            # Terrain BLASes, dynamic scene capture, TLAS, light grid, and off-screen scheduler
@@ -304,6 +304,8 @@ src/
 ```
 
 ### `mixin/` — Vanilla Integration Points
+
+Each lies in the package of the class that it changes, without the leading `net.minecraft` or `com.mojang`: `LevelRendererMixin` is in `mixin/client/renderer/`, `VulkanBackendMixin` in `mixin/renderpearl/backend/vulkan/`. Those with two targets (`CardinalLightingMixin`, `SectionMaterialsHolderMixin`) go by the first, and are named after what they do.
 
 - **Device & backend setup**:
   - `PreferredGraphicsApiMixin` — returns only `VulkanBackend`.
