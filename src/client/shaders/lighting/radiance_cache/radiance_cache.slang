@@ -192,18 +192,23 @@ void addToSum(uint address, float3 light)
 }
 
 // What the table keeps of a cell, 16 bytes: both lights as half floats, how many samples they are worth in 9 bits, the
-// frame of the latest one in 7, and recentDirect as another half float.
+// frame of the latest one in 7, and recentShare and scatter in 8 each.
 public struct CacheEntry
 {
     static const uint SAMPLES_BITS = 9;
     public static const uint MAX_SAMPLES = (1u << SAMPLES_BITS) - 1;
     static const uint FRAME_MASK = 0x7F;
+    static const float MAX_RECENT_SHARE = 4;
+    // Stored as a logarithm.
+    static const float2 SCATTER_OCTAVES = float2(-4, 8);
 
     public float3 direct;
     public float3 indirect;
     public uint samples;
-    // The luminance of `direct` over the last few frames only.
-    public float recentDirect;
+    // The luminance of `direct` over the last few frames only, as a share of that of `direct`.
+    public float recentShare;
+    // How far single samples of direct light are from each other: their variance over the square of the average.
+    public float scatter;
     uint latestFrame;
 
     public __init(uint4 words)
@@ -213,23 +218,30 @@ public struct CacheEntry
         indirect = float3(middle.y, unpackHalf2x16ToFloat(words.z));
         samples = words.w & MAX_SAMPLES;
         latestFrame = words.w >> SAMPLES_BITS & FRAME_MASK;
-        recentDirect = unpackHalf2x16ToFloat(words.w).y;
+        float2 packedStatistics = unpackUnorm4x8ToFloat(words.w).zw;
+        recentShare = pow2(packedStatistics.x) * MAX_RECENT_SHARE;
+        scatter = exp2(lerp(SCATTER_OCTAVES.x, SCATTER_OCTAVES.y, packedStatistics.y));
     }
 
     // As of this frame.
-    public __init(float3 direct, float3 indirect, float recentDirect, uint samples)
+    public __init(float3 direct, float3 indirect, float recentShare, float scatter, uint samples)
     {
         this.direct = direct;
         this.indirect = indirect;
-        this.recentDirect = recentDirect;
+        this.recentShare = recentShare;
+        this.scatter = scatter;
         this.samples = samples;
         this.latestFrame = frame.frameIndex & FRAME_MASK;
     }
 
-    public uint4 packed()
+    // Rounds up or down by `random`, as a single sample moves averages by less than a step.
+    public uint4 packed(float2 random)
     {
+        float2 statistics = float2(sqrt(recentShare / MAX_RECENT_SHARE),
+            (log2(max(scatter, 1e-6)) - SCATTER_OCTAVES.x) / (SCATTER_OCTAVES.y - SCATTER_OCTAVES.x));
+        uint2 steps = uint2(saturate(statistics) * 255 + random);
         return uint4(packHalf2x16(direct.xy), packHalf2x16(float2(direct.z, indirect.x)), packHalf2x16(indirect.yz),
-            samples | latestFrame << SAMPLES_BITS | packHalf2x16(float2(0, recentDirect)));
+            samples | latestFrame << SAMPLES_BITS | min(steps.x, 255) << 16 | min(steps.y, 255) << 24);
     }
 
     // How many frames ago something was added. Has to be checked more often than every 128 frames.

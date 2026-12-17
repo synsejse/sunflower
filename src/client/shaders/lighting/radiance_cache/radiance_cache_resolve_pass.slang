@@ -2,6 +2,8 @@
 // and drops those that no ray has met for a while.
 import common.color;
 import common.frame;
+import common.math;
+import common.noise;
 import lighting.radiance_cache.radiance_cache;
 
 [[vk::binding(0, 1)]] RWByteAddressBuffer entries;
@@ -11,13 +13,21 @@ import lighting.radiance_cache.radiance_cache;
 // on screen get many samples a frame, so they follow a change of light within a fraction of a second.
 static const uint HISTORY_SAMPLES = 48;
 static const uint HISTORY_FRAMES = 12;
-// The same for CacheEntry.recentDirect.
+// The same for CacheEntry.recentShare.
 static const uint RECENT_SAMPLES = 12;
 static const uint RECENT_FRAMES = 3;
+// And times CacheEntry.scatter. Some cells see a lamp with one sample in many, and miss it for a few frames every now
+// and then. That doesn't mean that it is gone.
+static const float RECENT_SCATTER = 8;
+// Of a cell that has just been found.
+static const float INITIAL_SCATTER = 4;
+static const uint RANDOM_STREAM = 6;
 // A cell whose direct light has fallen to less than this share of its average has lost a lamp or the sun.
 static const float LOST_LIGHT = 1.0 / 3;
 // Direct light below this share of the indirect light hardly matters to a cell, whether it is lost or not.
 static const float MIN_DIRECT_SHARE = 0.1;
+// Keeps divisions finite. There is nothing to lose in cells that are this dark.
+static const float MIN_AVERAGE = 1e-5;
 // Frames without a sample. CacheEntry.age can't count further than 127.
 static const uint EVICTION_AGE = 100;
 // A thread for each bucket. Dispatched as an image of 256 x 256.
@@ -47,21 +57,30 @@ void resolve(uint slot, uint tag, uint count)
     samples.Store3(sumsAddress + 12, uint3(0));
 
     uint total = 1;
-    float recentDirect = luminance(direct);
+    float recentShare = 1;
+    float scatter = INITIAL_SCATTER;
     if (tag != 0)
     {
         CacheEntry previous = CacheEntry(entries.Load4(entryAddress));
         uint history = min(previous.samples, max(HISTORY_SAMPLES, HISTORY_FRAMES * count));
-        uint recentHistory = min(previous.samples, max(RECENT_SAMPLES, RECENT_FRAMES * count));
+        uint recentHistory = max(RECENT_SAMPLES, RECENT_FRAMES * count);
+        recentHistory = min(previous.samples, max(recentHistory, uint(RECENT_SCATTER * previous.scatter)));
+
+        float previousAverage = luminance(previous.direct);
+        float recentDirect = previous.recentShare * previousAverage;
+        // From the recent light and not the average, or light that goes out would pass for scatter.
+        float frameScatter = pow2((luminance(direct) - recentDirect) / max(previousAverage, MIN_AVERAGE)) * count;
+        scatter = lerp(previous.scatter, frameScatter, float(count) / (history + count));
+        recentDirect = lerp(recentDirect, luminance(direct), float(count) / (recentHistory + count));
         direct = lerp(previous.direct, direct, float(count) / (history + count));
         indirect = lerp(previous.indirect, indirect, float(count) / (history + count));
-        recentDirect = lerp(previous.recentDirect, recentDirect, float(count) / (recentHistory + count));
 
         // Surfaces that light each other would keep the light of a lamp for seconds after it is gone. So they start
         // over and stay cold for long enough that all of them forget it, for which each frame counts as one sample.
         total = history + (previous.samples < WARM_SAMPLES ? 1 : count);
         float average = luminance(direct);
-        if (recentDirect < LOST_LIGHT * average && average > MIN_DIRECT_SHARE * luminance(indirect))
+        recentShare = recentDirect / max(average, MIN_AVERAGE);
+        if (recentShare < LOST_LIGHT && average > max(MIN_DIRECT_SHARE * luminance(indirect), MIN_AVERAGE))
             total = 0;
     }
     else
@@ -70,8 +89,9 @@ void resolve(uint slot, uint tag, uint count)
         samples.Store(CLAIMS + slot * 4, 0u);
     }
 
-    CacheEntry entry = CacheEntry(direct, indirect, recentDirect, min(total, CacheEntry.MAX_SAMPLES));
-    entries.Store4(entryAddress, entry.packed());
+    CacheEntry entry = CacheEntry(direct, indirect, recentShare, scatter, min(total, CacheEntry.MAX_SAMPLES));
+    Random random = Random(uint2(slot % BUCKETS_PER_ROW, slot / BUCKETS_PER_ROW), frame.frameIndex, RANDOM_STREAM);
+    entries.Store4(entryAddress, entry.packed(random.next2()));
 }
 
 [shader("compute")]
