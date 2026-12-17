@@ -10,6 +10,8 @@ import post.post_settings;
 [[vk::binding(4, 1)]] Sampler2D<float4> bloomTiles;
 // With its brightness in the last component, for fxaa_pass.slang.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> gradedOutput;
+// What eye_adaptation_pass.slang leaves, a power of 2. Not valid without PostSettings.eyeAdaptation.
+[[vk::binding(6, 1)]] StructuredBuffer<float> adaptation;
 
 static const float DARKNESS_BLOOM = 0.2;
 // From 0 up to here, bright colors turn white.
@@ -50,6 +52,9 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 color = sceneColor(pixel);
     if (post.bloom != 0)
         color = withBloom(pixel, color);
-    float3 shown = graded(color * frame.exposure);
+    float exposure = frame.exposure;
+    if (post.eyeAdaptation > 0)
+        exposure *= exp2(adaptation[0]);
+    float3 shown = graded(color * exposure);
     gradedOutput[pixel] = float4(shown, luma(shown));
 }

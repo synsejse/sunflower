@@ -19,14 +19,16 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * Turns the scene's linear light into the finished picture: adds bloom, maps it to the display, grades its colors,
- * smooths its edges, sharpens it and darkens its corners. Owns every image from the scene's light on.
+ * Turns the scene's linear light into the finished picture: adapts to its brightness, adds bloom, maps it to the
+ * display, grades its colors, smooths its edges, sharpens it and darkens its corners. Owns every image from the scene's
+ * light on.
  */
 public final class PostProcessPass implements AutoCloseable {
     private static final Binding UNIFORMS = Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
     private static final Binding IMAGE = Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
     private static final Binding SAMPLED = Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
     private static final Binding OUTPUT = Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
+    private static final Binding BUFFER = Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 
     /** The shaders, in the order they run. */
     private enum Stage {
@@ -37,7 +39,7 @@ public final class PostProcessPass implements AutoCloseable {
         /** Blurs six levels of the pyramid, side by side into one image. */
         BLUR("post/bloom/bloom_blur_pass", SAMPLED, OUTPUT),
         /** Mixes these into the scene and maps it to the display. */
-        GRADE("post/post_grade_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT),
+        GRADE("post/post_grade_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER),
         /** Smooths the edges in that. */
         FXAA("post/fxaa_pass", SAMPLED, OUTPUT),
         /** Sharpens, darkens the corners and dithers. */
@@ -53,7 +55,7 @@ public final class PostProcessPass implements AutoCloseable {
     }
 
     /** {@code PostSettings} in {@code post_settings.slang}. */
-    private static final int SETTINGS_BYTES = 32;
+    private static final int SETTINGS_BYTES = 48;
 
     // Mirrored in bloom_tiles.slang: the screen size that larger ones count as, the part of it that all tiles together
     // take up, and how often the smallest tile halves the screen.
@@ -75,6 +77,8 @@ public final class PostProcessPass implements AutoCloseable {
     private final long sampler;
     private final SunflowerBuffer[] settings = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
+    /** Only {@code null} if it has failed to load. */
+    private EyeAdaptation eyeAdaptation;
     /** The scene in half its size, in a quarter, and so on. All images are {@code null} until the first resize. */
     private SunflowerImage pyramid;
     private SunflowerImage tiles;
@@ -96,6 +100,7 @@ public final class PostProcessPass implements AutoCloseable {
         }
 
         try {
+            this.eyeAdaptation = new EyeAdaptation(ctx, scene);
             for (Stage stage : Stage.values()) {
                 this.pipelines.put(stage, new ComputePipeline(ctx, stage.file, scene.descriptors, stage.bindings));
             }
@@ -161,6 +166,11 @@ public final class PostProcessPass implements AutoCloseable {
                        int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.writeSettings(frame, config, shownWidth, shownHeight);
+        if (config.eyeAdaptation) {
+            this.eyeAdaptation.record(cb, frame, this.settings[frame], scene);
+            this.ctx.barriers.computeToCompute(cb);
+            this.ctx.profiler.mark(cb, "eye adaptation");
+        }
         if (config.bloom) {
             this.recordBloom(cb, frame, targets, scene);
         }
@@ -169,6 +179,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.bindScene(grade.descriptors, frame, targets, scene);
         grade.descriptors.image(4, this.tiles.view, this.sampler);
         grade.descriptors.image(5, this.graded.view, 0);
+        grade.descriptors.buffer(6, this.eyeAdaptation.exposure());
         grade.dispatch(cb, frame, this.graded.width, this.graded.height);
         this.ctx.barriers.computeToCompute(cb);
 
@@ -224,7 +235,9 @@ public final class PostProcessPass implements AutoCloseable {
                 .putInt(config.bloom && config.bloomFog ? 1 : 0)
                 .putInt(config.vignette ? 1 : 0)
                 .putFloat((float) this.display.width / shownWidth)
-                .putFloat((float) this.display.height / shownHeight);
+                .putFloat((float) this.display.height / shownHeight)
+                .putFloat(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
+                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation));
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */
@@ -259,6 +272,9 @@ public final class PostProcessPass implements AutoCloseable {
         this.closed = true;
         this.closeImages();
         this.pipelines.values().forEach(ComputePipeline::close);
+        if (this.eyeAdaptation != null) {
+            this.eyeAdaptation.close();
+        }
         Arrays.stream(this.settings).forEach(SunflowerBuffer::close);
         this.ctx.queueForDestroy(() -> VK12.vkDestroySampler(this.ctx.vkDevice(), this.sampler, null));
     }

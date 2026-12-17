@@ -49,7 +49,7 @@ flowchart TD
     M --> K
     CC --> K
     K --> AA["TemporalAntiAliasingPass: taa_pass.slang"]
-    AA --> PP["PostProcessPass (bloom, tonemap and grading, FXAA, sharpening, vignette)"]
+    AA --> PP["PostProcessPass (eye adaptation, bloom, tonemap and grading, FXAA, sharpening, vignette)"]
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
     FW --> H["vkCmdCopyImage + DepthCopyPass (reverse-Z depth) + SelectionOutlinePass"]
@@ -301,11 +301,12 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 
 `PostProcessPass` turns the scene's linear light into the finished picture and owns every image from there on. Debug views skip it, so that they show exact values.
 
-1. `bloom_extract_pass.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample_pass.slang` halves the result further, down to a pyramid of mips.
-2. `bloom_blur_pass.slang` blurs six of them into tiles of one image.
-3. `post_grade_pass.slang` mixes the bloom in, and applies Complementary's tonemapping and color grading. Alpha is the luma of the result.
-4. `fxaa_pass.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur.
-5. `post_final_pass.slang` sharpens, more so after TAA, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
+1. `eye_adaptation_pass.slang` sorts the brightness of 64 × 64 places into a histogram, and averages it without its darkest 30 % and brightest 5 %. The exposure moves towards the one that would make this as bright as such surroundings usually are, as far as the strength in the settings allows. These usual values (`usualBrightness`) depend on the sun, rain, the sky light at the camera, and the dimension, and were measured in pictures that looked right. Without them, nights would turn gray. The exposure stays in a buffer on the GPU (`EyeAdaptation`), and covers half of the way in 0.35 s when it gets darker and in 1.1 s when it gets brighter. A single group, 0.01 ms.
+2. `bloom_extract_pass.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample_pass.slang` halves the result further, down to a pyramid of mips.
+3. `bloom_blur_pass.slang` blurs six of them into tiles of one image.
+4. `post_grade_pass.slang` mixes the bloom in, applies the exposure, and then Complementary's tonemapping and color grading. Alpha is the luma of the result.
+5. `fxaa_pass.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur.
+6. `post_final_pass.slang` sharpens, more so after TAA, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
 
 ### Frame Warp
 
@@ -484,7 +485,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `camera_clouds_pass.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
-- `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_grade_pass.slang`, `fxaa_pass.slang`, `post_final_pass.slang` — see [Post-Processing](#post-processing).
+- `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_grade_pass.slang`, `fxaa_pass.slang`, `post_final_pass.slang` — see [Post-Processing](#post-processing).
 - `frame_warp_pass.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
 
 Graphics: `depth_copy_pass.slang` writes reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline.

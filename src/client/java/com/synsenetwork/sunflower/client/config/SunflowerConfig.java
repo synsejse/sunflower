@@ -103,6 +103,12 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Filmic tonemapping exposure multiplier (0.25 to 2.5).")
     public float exposure = 1.0f;
 
+    @SerialEntry(comment = "Let the exposure follow the brightness of the picture, as eyes get used to light and dark.")
+    public boolean eyeAdaptation = true;
+
+    @SerialEntry(comment = "How far it does so (0.0 for not at all, to 1.0 for making everything equally bright).")
+    public float eyeAdaptationStrength = 0.6f;
+
     @SerialEntry(comment = "Let distant terrain fade into haze, caves into darkness, and the world's edge into the sky.")
     public boolean fog = true;
 

@@ -12,7 +12,7 @@ final class PostScenes extends SceneGroup {
         super(context, world);
     }
 
-    /** Bloom, bloom fog, distant lights and color grading, each with and without, then bloom in other surroundings. */
+    /** Every effect with and without it, then bloom in other surroundings. */
     void postProcessing() {
         SunflowerConfig defaults = new SunflowerConfig();
         this.run("gamemode spectator @a");
@@ -108,6 +108,8 @@ final class PostScenes extends SceneGroup {
         this.screenshot("post_sunset_no_bloom_fog");
         this.configure(config -> config.bloomFog = true);
 
+        this.eyeAdaptation();
+
         this.run("weather rain 1000000");
         this.goTo(NIGHT, "0 142 60 -90 12", 160);
         this.screenshot("post_lights_rain");
@@ -127,5 +129,24 @@ final class PostScenes extends SceneGroup {
         this.run("time set " + NOON);
         this.goToDimension("overworld", overForest);
         this.toggleHud();
+    }
+
+    /** A dark room with a window must get brighter, snow in the sun must stay white. */
+    private void eyeAdaptation() {
+        this.run("fill -46 139 54 -34 146 66 oak_planks hollow");
+        this.run("fill -46 141 59 -46 143 61 glass");
+        this.run("fill -80 139 40 -60 139 80 snow_block");
+
+        this.goTo(NOON, "-36 140 60.5 90 5", 100);
+        this.screenshot("post_dark_room");
+        this.configure(config -> config.eyeAdaptation = false);
+        this.screenshot("post_dark_room_no_eye_adaptation");
+        this.configure(config -> config.eyeAdaptation = true);
+
+        this.goTo(NOON, "-60.5 140 60.5 90 25", 60);
+        this.screenshot("post_snow");
+        this.configure(config -> config.eyeAdaptation = false);
+        this.screenshot("post_snow_no_eye_adaptation");
+        this.configure(config -> config.eyeAdaptation = true);
     }
 }

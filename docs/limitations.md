@@ -59,6 +59,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Denoising is expensive**: RELAX takes 3.0 ms and SIGMA 0.9 ms of a frame at 1920×1080 with the frame warp's margin of 8 % (RX 9060 XT), and they take about 109 and 34 MB at 1280×720.
 - **Wind**: Foliage further away than 48 blocks stands still, as does what exceeds 262,144 quads. Lava doesn't wave.
 - **Puddles**: Entities don't keep the rain off the ground below them, and drops only make rings within 24 blocks. Their rays take up to 2 ms at 2560×1440 when wet ground fills the picture.
+- **Eye adaptation goes by fixed values**: What counts as usual brightness is one number each for day, night, rain, caves, the Nether, and the End, not for every biome. A picture full of snow gets a little darker, and one full of dark leaves a little brighter. It changes all of the picture at once, so a window in a dark room gets brighter along with the walls.
 - **Nebulae don't color the clouds**, only the aurora does.
 - **Shadows on foliage ignore the wind**: Plants and leaves in the shadow of a waving tree are shaded as if it stood still, while its shadow on the ground around them sways by up to a texel.
 - **Translucent and glowing entities**: Slimes' outer layer, smoke, flames, and beacon beams cast no shadows. Particles are lit as if facing up, whichever way they are seen.
