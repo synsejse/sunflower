@@ -145,11 +145,12 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (!frame.has(Feature::DiffuseGi))
         diffuse += ambientIllumination(surface.normal, surface.skyLight);
-    if (frame.has(Feature::DiffuseGi | Feature::EmissiveLights))
-        diffuse += diffuseImage[pixel].rgb;
-
-    float3 lit = srgbToLinear(srgbAlbedo) * diffuse;
+    float3 albedo = srgbToLinear(srgbAlbedo);
     float3 emission = emissionImage[pixel].rgb;
+    if (frame.has(Feature::DiffuseGi | Feature::EmissiveLights))
+        diffuse += diffuseImage[pixel].rgb * shareBesideGlow(emission, albedo);
+
+    float3 lit = albedo * diffuse;
     float3 color;
     if (isPlant(surface.foliage))
         color = lit + emission;

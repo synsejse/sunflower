@@ -58,6 +58,13 @@ public float3 throughHaze(float3 radiance, float3 direction, float distance)
     return lerp(skyLightFrom(direction) * frame.ambientIntensity, radiance, visibility);
 }
 
+// How much of the light of lamps shows on a surface that gives off light itself, linear as its color. The light of a
+// torch comes from within its flame, which would turn white if it got that on top of its glow.
+public float shareBesideGlow(float3 emission, float3 albedo)
+{
+    return saturate(1 - max3(emission.r, emission.g, emission.b) / max(max3(albedo.r, albedo.g, albedo.b), 1e-4));
+}
+
 public float3 blockIllumination(float blockLight)
 {
     return float3(1.0, 0.62, 0.32) * 0.8 * frame.blockLightIntensity * pow(blockLight, 3);

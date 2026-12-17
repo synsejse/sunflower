@@ -38,6 +38,8 @@ static const uint FIRST_ENTITY_KEY = HELD_KEY - ENTITY_LIGHT_SLOTS;
 static const float SAMPLED_RADIUS = 0.85;
 // Keeps rays from ending on the surface of the emitter's block.
 static const float EMITTER_BIAS = 5e-3;
+// From here on inwards light gets no brighter, or lamps would outshine everything on their own frames and posts.
+static const float FULL_LIGHT_DISTANCE = 0.5;
 // Blocks over which the grid gives way to vanilla's block light at its edge.
 static const float EDGE_FADE_BLOCKS = 16;
 
@@ -74,7 +76,8 @@ public struct Emitter
         float relative = dot(toCenter, toCenter) / (range * range);
         float window = saturate(1 - relative * relative);
         float3 toPoint = point - surfacePosition;
-        return radiance * frame.blockLightIntensity * window * window / (dot(toPoint, toPoint) + radius * radius);
+        float falloff = max(dot(toPoint, toPoint) + radius * radius, FULL_LIGHT_DISTANCE * FULL_LIGHT_DISTANCE);
+        return radiance * frame.blockLightIntensity * window * window / falloff;
     }
 
     // How far a ray to this emitter goes until it reaches the cube, 0 or less from within.

@@ -130,6 +130,8 @@ The grid has 32×16×32 cells of 8³ blocks. Emitters are grouped into clusters 
 
 Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`). Nor are the up to 31 lights of `EntityLights`, which keep their slots for as long as they exist so that reservoirs can refer to them.
 
+The light of a torch comes from within its flame, so texels that glow get no light of lamps on top of that (`shareBesideGlow`). For what else is that close, such as the frame of a lantern, light grows no brighter within half a block (`FULL_LIGHT_DISTANCE`).
+
 ### Indirect Light
 
 `gi_diffuse_pass.slang` traces a diffuse ray (cosine distribution) and `gi_specular_pass.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR DI's result, or leaves that to `restir_gi_spatial_pass.slang`, and runs if `composite_pass.slang` reads its image. `gi_bounce.slang` lights what either of them hits: it picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray. All light that reached the hit on longer ways comes from the [radiance cache](#radiance-cache), or from vanilla's sky light level without it. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.

@@ -101,13 +101,15 @@ public struct Reflector
         ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(spread));
         this.hit = hit;
         surface = shaded.surface;
+        float3 glow = shaded.emission();
         albedo = srgbToLinear(shaded.material.color);
+        albedo *= shareBesideGlow(glow, albedo);
 
         // Vanilla's block light stands in for the ReSTIR passes without them. Ores and mobs have neither.
         bool isEmitter = frame.has(Feature::EmissiveLights) ? shaded.glow > 0 : surface.blockLight > 0;
         // Before any shadow ray, whose registers would otherwise also have to hold what this is made from. That many
         // leave room for fewer threads at a time.
-        ownLight = shaded.emission() * (isEmitter ? emission : 1);
+        ownLight = glow * (isEmitter ? emission : 1);
     }
 
     // What leaves it, always the same if vanilla doesn't light it either.
