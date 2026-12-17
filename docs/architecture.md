@@ -32,6 +32,9 @@ flowchart TD
     RS --> VS
     RS --> RU
     RU -. "next frame" .-> RS
+    G --> TL["translucent_light_pass.slang (lamps and bounced light on water and glass, a layer of every 25th pixel)"]
+    TL -. "next frame" .-> RS
+    RS --> TR
     G --> AL["air_reach_pass.slang, air_light_pass.slang (sun and lamps in a grid of the air, 2 rays per visible cell)"]
     PA["Previous frame's air"] -.-> AL
     AL --> M["volumetric_pass.slang (half resolution: lightshafts, glow, Nether storm, End beams)"]
@@ -164,11 +167,13 @@ Instead of showing what its one ray of this frame has found, each pixel shows so
 
 The light that falls on the surfaces around the camera, remembered by place (`RadianceCache`, `radiance_cache.slang`). A ray that ends on a surface finds it lit already, by everything that has reached it on any number of bounces, and needs no shadow ray of its own. Cells hold light before it meets the surface's color, the direct part apart from the indirect one.
 
-- **Cells** are cubes of half a block, 1 block from a distance of 32 on and 2 from 96, for each of the six sides a surface may face, and foliage apart from the rest. They lie on a grid of the world, so they stay where they are when the camera moves. Positions are moved 0.01 blocks into the surface first: both sides of a wall one block thick are in different cells and face different ways, and no light gets through.
-- **Table**: 2¹⁶ buckets of 8 cells. The 41 bits of a key are split into the bucket (hashed, but reversibly) and the tag, so a match is certain and needs one look at 8 neighbouring tags. A cell that finds its bucket full stays without a place and counts as unknown. `cacheEntries` (10 MB) only changes in the resolve pass, so everything else reads it without barriers. `cacheSamples` (16 MB) collects what `radiance_cache_update_pass.slang` finds in fixed point with 32-bit atomics, at most 32 samples per cell and frame.
-- **Update** (`radiance_cache_update_pass.slang`): one path for every 5×5 pixels, along a diffuse ray from the visible surface to a hit with a shadow ray, and one more ray from there. The hit's cell gets both parts of its light. The visible surface's cell gets what the path brought back, along with the sun shadow and ReSTIR's light that earlier passes have found, up to about 16 times a frame. The last ray relies on the cell it meets, which is how light gets another bounce further each frame. A cell never gets its own light back as if it were new, and colors count as 0.9 at most, so the sum always ends.
+- **Cells** are cubes of half a block, 1 block from a distance of 32 on and 2 from 96, for each of the six sides a surface may face, and foliage and translucent blocks apart from the rest. They lie on a grid of the world, so they stay where they are when the camera moves. Positions are moved 0.01 blocks into the surface first: both sides of a wall one block thick are in different cells and face different ways, and no light gets through.
+- **Table**: 2¹⁶ buckets of 8 cells. The 42 bits of a key are split into the bucket (hashed, but reversibly) and the tag, so a match is certain and needs one look at 8 neighbouring tags. A cell that finds its bucket full stays without a place and counts as unknown. `cacheEntries` (13 MB) only changes in the resolve pass, so everything else reads it without barriers. `cacheSamples` (19 MB) collects what `radiance_cache_update_pass.slang` and `translucent_light_pass.slang` find in fixed point with 32-bit atomics, at most 32 samples per cell and frame.
+- **Update** (`radiance_cache_update_pass.slang`): one path for every 5×5 pixels, along a diffuse ray from the visible surface to a hit with a shadow ray, and one more ray from there (`light_path.slang`). The hit's cell gets both parts of its light. The visible surface's cell gets what the path brought back, along with the sun shadow and ReSTIR's light that earlier passes have found, up to about 16 times a frame. The last ray relies on the cell it meets, which is how light gets another bounce further each frame. A cell never gets its own light back as if it were new, and colors count as 0.9 at most, so the sum always ends.
 - **Resolve** (`radiance_cache_resolve_pass.slang`): averages the samples into the entries at the start of the next frame, next to the G-buffer pass. A cell's history counts as at most 48 samples or 12 frames. Cells without a sample for 100 frames make room for others.
 - **Light that goes out**: surfaces that light each other would keep a lamp's light for seconds. Each cell therefore also has the brightness of its direct light over the last 3 frames (`CacheEntry.recentShare`). Once that falls below a third of the average, the cell starts over and counts as unknown for 16 frames, by when its neighbours have done the same. Cells that few samples find a lamp from miss it for some frames all the time. So each one also knows how far its samples are apart (`CacheEntry.scatter`), and the more that is, the more samples count as recent. Without that, cells would start over at random, which shows as black flashes in reflections.
+- **Water and glass**: `translucent_light_pass.slang` adds to the cells of translucent blocks, see [Translucency](#translucency).
+- **The sun apart**: Each cell also has the luminance of the sun's part of its direct light. Reflections in water and glass trace the sun themselves, for sharp shadows, and take the rest from here (`CachedLight.besideSun`).
 - **Reading it**: `gi_diffuse_pass.slang` takes the whole light of cells with at least 16 samples and traces the shadow ray for all others, which fall back on vanilla's sky light level. `gi_specular_pass.slang` would show the cells in what it reflects. So it only takes the whole light where the reflection is blurrier than a cell, and otherwise traces direct light and takes just the indirect part, from a randomly shifted place to blend neighbouring cells.
 - Entities and block entities only read it, as they would leave their light behind when they move.
 - The update is a pass of its own because of its registers: together with `gi_diffuse_pass.slang` they would need 144 instead of 96, which costs that pass 6 of its 16 waves per SIMD.
@@ -193,7 +198,15 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 ### Translucency
 
-`translucency_pass.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by the sun and vanilla's light levels, and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
+`translucency_pass.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by a ray to the sun and by the [radiance cache](#radiance-cache), and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
+
+A few rays per pixel for lamps and bounced light would be too noisy on something this clear, and another denoiser too slow. So water, glass, ice, slime, and honey have cells of their own in the radiance cache:
+
+- **Finding it** (`translucent_light_pass.slang`): one of the layers in front of one of 5×5 pixels traces a shadow ray to a lamp, picked from 8 of the light grid and 2 of entities, and a path to a random side for bounced light. It also follows its reflection, for cells that only show there. That takes 0.15 ms at 2560×1440.
+- **Both sides count** (`translucent_light.slang`): light from behind shows at half its strength, except through tinted glass. So a lamp makes the glass before it glow, and the lake above it.
+- **Reading it** (`lightBesideSun` in `radiance_cache.slang`): `translucency_pass.slang` blends the four nearest cells, for what it looks at and for what is reflected, so neither noise nor edges are left. Cells with less than 16 samples fade to vanilla's light levels.
+- **The light in the player's hand** moves too fast for the cache and is worked out per pixel, without a shadow (`heldLightThrough`).
+- **Vanilla's light levels** still light particles, whatever is held, and mobs in reflections.
 
 The G-buffer pass bends camera rays at the first water surface and traces on from there, so what lies in `VIEW_Z` is the refracted surface, with the offset in `REFRACTION`. Shadow rays go on through translucent surfaces and collect their tint, those towards the sun also caustics under water. Only those of the first ReSTIR pass and of the glow in the air meet nothing but opaque ones, and lightshafts make do with the nearest translucent one.
 
@@ -466,6 +479,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `gi_diffuse_pass.slang`, `gi_specular_pass.slang` — see [Indirect Light](#indirect-light).
 - `restir_gi_spatial_pass.slang` — see [ReSTIR GI](#restir-gi).
 - `radiance_cache_update_pass.slang`, `radiance_cache_resolve_pass.slang` — see [Radiance Cache](#radiance-cache).
+- `translucent_light_pass.slang` — finds light on water and glass for the same cache, see [Translucency](#translucency).
 - `air_reach_pass.slang`, `air_light_pass.slang` — find the light in the air before the camera, and `volumetric_pass.slang` marches through that at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `camera_clouds_pass.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views. Traces nothing.
@@ -482,12 +496,12 @@ A shader with an entry point ends in `_pass`, and Java names it by its path with
 | `common/` | `frame` (uniforms, camera rays, encodings of the G-buffer), `gbuffer_surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects`, `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
 | `geometry/` | `ray_traversal` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `terrain` (decodes vertices into a `Surface`), `vertex_light_word`, `anisotropic` |
 | `material/` | `surface_material`, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `wet_puddles`, `portals`, `entity_effects`; `ipbr/` with `ipbr` and its parts |
-| `translucency/` | `translucent_rays` (rays that go on through water and glass), `water_glass` |
+| `translucency/` | `translucent_rays` (rays that go on through water and glass), `translucent_light` (what they make of light from either side), `view_path` (a camera ray's way through them), `water_glass` |
 | `foliage/` | `foliage`, `waving` |
 | `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light` |
 | `lighting/emissive/` | `light_grid`, `light_candidates`, `di_reservoir` |
 | `lighting/indirect/` | `gi_bounce` (light from where a ray ends), `gi_reservoir` |
-| `lighting/radiance_cache/` | `radiance_cache` |
+| `lighting/radiance_cache/` | `radiance_cache`, `light_path` (what a ray finds, and leaves there) |
 | `lighting/sun/` | `sun_visibility` (how the sun's shadow is stored, with and without SIGMA) |
 | `sky/` | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind) |
 | `air/` | `fog`, `air_layer`, `weather`, `dimension_volumes` |

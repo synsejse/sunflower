@@ -149,6 +149,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.WATER)) {
                 new WaterScenes(context, world).waterAndGlass();
+                new WaterScenes(context, world).lampsOnWaterAndGlass();
             }
             if (SCENES.contains(Scene.FOLIAGE)) {
                 var group = new FoliageScenes(context, world);

@@ -30,11 +30,11 @@ import java.util.Objects;
 public final class FrameUniforms implements AutoCloseable {
     /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
-        HISTORY, RESERVOIR_HISTORY, GI_RESERVOIR_HISTORY, CLOUD_HISTORY, SUN_SHADOWS, DIFFUSE_GI, RADIANCE_CACHE,
-        RESTIR_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS, ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT,
+        HISTORY, RESERVOIR_HISTORY, GI_RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, RADIANCE_CACHE, RESTIR_GI,
+        SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS, ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT,
         LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS, CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES,
-        WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF,
-        RAIN_PUDDLES, SPECIAL_PORTALS, PORTAL_EDGE_EFFECT;
+        WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS, TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES,
+        TEXTURE_RELIEF, RAIN_PUDDLES, SPECIAL_PORTALS, PORTAL_EDGE_EFFECT;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -43,7 +43,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE;
+        VOLUMETRICS, PICTURE, CLOUDS;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -119,6 +119,7 @@ public final class FrameUniforms implements AutoCloseable {
         BlockPos gridOrigin = this.lights.origin();
         boolean emissiveLights = config.emissiveLights && gridOrigin != null;
         boolean radianceCache = config.radianceCache && config.diffuseGi;
+        boolean translucentLight = config.translucentLight && radianceCache;
         boolean restirGi = config.restirGi && config.diffuseGi;
         boolean volumetricLight = config.volumetricLight && config.volumetricIntensity > 0;
         boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
@@ -140,7 +141,6 @@ public final class FrameUniforms implements AutoCloseable {
         int features = Feature.HISTORY.bitIf(hasHistory)
                 | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
                 | Feature.GI_RESERVOIR_HISTORY.bitIf(giReservoirHistory)
-                | Feature.CLOUD_HISTORY.bitIf(cloudHistory)
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
                 | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
                 | Feature.RADIANCE_CACHE.bitIf(radianceCache)
@@ -162,6 +162,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.WATER_CAUSTICS.bitIf(config.waterCaustics)
                 | Feature.WATER_FOAM.bitIf(config.waterFoam)
                 | Feature.FANCY_GLASS.bitIf(config.fancyGlass)
+                | Feature.TRANSLUCENT_LIGHT.bitIf(translucentLight)
                 | Feature.FOLIAGE_SUBSURFACE.bitIf(config.foliageSubsurface)
                 | Feature.INTEGRATED_PBR.bitIf(config.integratedPbr)
                 | Feature.GLOWING_ORES.bitIf(config.glowingOres)
@@ -210,7 +211,8 @@ public final class FrameUniforms implements AutoCloseable {
         boolean keepsVolumetrics = smoothVolumetrics && this.hadSmoothVolumetrics
                 && sameSurroundings && !timeJumped;
         out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
-                | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings && sameMedium));
+                | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings && sameMedium)
+                | Kept.CLOUDS.bitIf(cloudHistory));
         this.hadSmoothVolumetrics = smoothVolumetrics;
         this.hadAntiAliasing = antiAliases;
         if (out.position() != SIZE_BYTES) {
@@ -219,7 +221,8 @@ public final class FrameUniforms implements AutoCloseable {
 
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
-        return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, restirGi,
+        return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, translucentLight,
+                restirGi,
                 diffuseLight && config.denoiseDiffuse, specularLight && config.denoiseSpecular,
                 softSunShadow, volumetrics, clouds, timeJumped, wind, jitter, antiAliases);
     }

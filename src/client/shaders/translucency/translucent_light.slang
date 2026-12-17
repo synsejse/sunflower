@@ -1,0 +1,42 @@
+// How water, glass, ice and the like take light from everything but the sun. They scatter it, so some of what falls on
+// one side shows on the other: a lamp makes the stained glass before it glow, and the lake above it too.
+module translucent_light;
+import common.frame;
+import geometry.terrain;
+import geometry.vertex_light_word;
+import lighting.emissive.light_grid;
+
+static const float TRANSMITTED_SHARE = 0.5;
+
+// Out of the block. Water's is the same from within it, as it has only one surface.
+public float3 lightNormalOf(Surface surface)
+{
+    return surface.translucentBlock == TranslucentBlock::WaterInside
+        ? -surface.geometricNormal
+        : surface.geometricNormal;
+}
+
+// How much of the light from behind a surface shows on it, compared to light from the front.
+public float transmittedShareOf(Surface surface)
+{
+    return surface.translucentBlock == TranslucentBlock::TintedGlass ? 0 : TRANSMITTED_SHARE;
+}
+
+// Light over pi on the surface from a point of an emitter, on whichever side that is.
+public float3 emitterLightThrough(Surface surface, Emitter emitter, float3 point)
+{
+    float cosLight = dot(lightNormalOf(surface), normalize(point - surface.position));
+    float share = cosLight >= 0 ? cosLight : -cosLight * transmittedShareOf(surface);
+    return emitter.radianceAt(surface.position, point) * share;
+}
+
+// The light in the player's hand moves too fast for the radiance cache, and shades next to nothing that the player
+// sees, so it goes without a ray.
+public float3 heldLightThrough(Surface surface)
+{
+    if (!hasHeldLight())
+        return 0;
+
+    Emitter emitter = heldEmitter();
+    return emitterLightThrough(surface, emitter, emitter.position);
+}

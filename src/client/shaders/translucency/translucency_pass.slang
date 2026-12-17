@@ -14,6 +14,7 @@ import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.vertex_light_word;
+import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
 import material.celestial_highlight;
 import material.entity_effects;
@@ -24,7 +25,9 @@ import sky.celestial;
 import sky.clouds;
 import sky.night_sky;
 import sky.sky;
+import translucency.translucent_light;
 import translucency.translucent_rays;
+import translucency.view_path;
 import translucency.water_glass;
 
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
@@ -37,64 +40,33 @@ static const uint MAX_REFLECTION_RAYS = 3;
 // Less than this of a pixel isn't worth a ray.
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
-// Keeps the ray behind a water surface from finding the same surface again.
-static const float TURN_BIAS = 1e-3;
-// Below the ground there is no foam.
-static const float NO_GROUND = -1e6;
 
-// The way from the camera to the opaque surface, which waves may bend once.
-struct ViewPath
+// Light on a translucent surface from everything but the sun.
+float3 lightBesideSunOn(Surface surface, float3 normal, bool isHand)
 {
-    float3 direction;
-    // From `turnDistance` on.
-    float3 bentDirection;
-    // 0 for a straight path.
-    float turnDistance;
-    // MAX_DISTANCE in the sky.
-    float distance;
-    // Relative to the camera.
-    float groundHeight;
+    float3 light = illumination(normal, surface.skyLight, surface.blockLight);
+    if (!frame.has(Feature::TranslucentLight) || surface.translucentBlock == TranslucentBlock::None || isHand)
+        return light;
 
-    float3 directionAt(float position)
-    {
-        return turnDistance > 0 && position > turnDistance + TURN_BIAS * 0.5 ? bentDirection : direction;
-    }
-};
-
-ViewPath viewPathOf(uint2 pixel)
-{
-    bool sky = isSky(albedoImage[pixel].a);
-    float4 refraction = refractionImage[pixel];
-    float3 position = loadVisibleSurface(pixel).position;
-
-    ViewPath path;
-    path.direction = cameraRay(pixel);
-    path.turnDistance = refraction.a;
-    path.groundHeight = sky ? NO_GROUND : position.y;
-    float3 rest = position - (frame.eye + path.direction * refraction.a);
-    path.bentDirection = normalize(sky ? path.direction + refraction.xyz : rest);
-    path.distance = sky ? MAX_DISTANCE : refraction.a + length(rest);
-    return path;
+    SmoothLight found = lightBesideSun(surface.position, lightNormalOf(surface), CellContent::Translucent);
+    return lerp(light, found.light, found.share) + heldLightThrough(surface);
 }
 
-LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path)
+// The same for an opaque surface that is seen in a reflection. A few rays would be too noisy on something so clear, so
+// the radiance cache has to know it.
+float3 lightBesideSunOn(SceneHit hit, Surface surface)
 {
-    LayerStack layers;
-    layers.count = 0;
-    if (path.turnDistance <= 0)
-    {
-        traceLayers(query, frame.eye, path.direction, 0, path.distance, 0, layers);
-        return layers;
-    }
+    float3 light = illumination(surface.normal, surface.skyLight, surface.blockLight);
+    if (!frame.has(Feature::TranslucentLight) || hit.hasFlag(FLAG_DYNAMIC))
+        return light;
 
-    traceLayers(query, frame.eye, path.direction, 0, path.turnDistance + TURN_BIAS * 0.5, 0, layers);
-    traceLayers(query, frame.eye + path.direction * path.turnDistance, path.bentDirection, TURN_BIAS,
-        path.distance - path.turnDistance, path.turnDistance, layers);
-    return layers;
+    bool isPlanted = isPlant(surface.foliage);
+    SmoothLight found = lightBesideSun(surface.position, isPlanted ? float3(0, 1, 0) : surface.geometricNormal,
+        surface.foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid);
+    return lerp(light, found.light, found.share);
 }
 
-// What a reflection shows of a surface, gamma-encoded. Vanilla's light levels stand in for all but the sun, as few rays
-// of their own would be too noisy on something so clear.
+// What a reflection shows of a surface, gamma-encoded.
 float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction)
 {
     ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(frame.pixelSpread));
@@ -105,8 +77,9 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
         float distance = length(surface.position);
         float3 sun = sunlightOn(surface.foliage, surface.normal, distance);
         float3 visibility = any(sun > 0) ? sunShareOn(query, hit, surface) * cloudShadow(surface.position) : 0;
-        float3 light = sun * visibility + illumination(surface.normal, surface.skyLight, surface.blockLight);
-        radiance = radiance * light + shaded.emission();
+        float3 emission = shaded.emission();
+        float3 light = sun * visibility + lightBesideSunOn(hit, surface);
+        radiance = radiance * shareBesideGlow(emission, radiance) * light + emission;
         radiance = addTransmittedLight(radiance, surface.foliage, -direction, distance, visibility);
     }
 
@@ -215,7 +188,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
             float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
             float3 light = directRadiance() * cosLight * (isPlain ? sun : celestialShare(sun))
-                + illumination(normal, surface.skyLight, surface.blockLight);
+                + lightBesideSunOn(surface, normal, isHand);
             color *= linearToGamma(light);
         }
         float3 bodyColor = fog.over(color);

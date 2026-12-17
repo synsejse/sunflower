@@ -53,8 +53,9 @@ void resolve(uint slot, uint tag, uint count)
     count = min(count, MAX_FRAME_SAMPLES);
     float3 direct = averageAt(sumsAddress, count);
     float3 indirect = averageAt(sumsAddress + 12, count);
+    float sunlight = samples.Load(sumsAddress + 24) / (SUM_SCALE * count);
     samples.Store3(sumsAddress, uint3(0));
-    samples.Store3(sumsAddress + 12, uint3(0));
+    samples.Store4(sumsAddress + 12, uint4(0));
 
     uint total = 1;
     float recentShare = 1;
@@ -74,6 +75,7 @@ void resolve(uint slot, uint tag, uint count)
         recentDirect = lerp(recentDirect, luminance(direct), float(count) / (recentHistory + count));
         direct = lerp(previous.direct, direct, float(count) / (history + count));
         indirect = lerp(previous.indirect, indirect, float(count) / (history + count));
+        sunlight = lerp(asfloat(entries.Load(SUNLIGHT + slot * 4)), sunlight, float(count) / (history + count));
 
         // Surfaces that light each other would keep the light of a lamp for seconds after it is gone. So they start
         // over and stay cold for long enough that all of them forget it, for which each frame counts as one sample.
@@ -92,6 +94,7 @@ void resolve(uint slot, uint tag, uint count)
     CacheEntry entry = CacheEntry(direct, indirect, recentShare, scatter, min(total, CacheEntry.MAX_SAMPLES));
     Random random = Random(uint2(slot % BUCKETS_PER_ROW, slot / BUCKETS_PER_ROW), frame.frameIndex, RANDOM_STREAM);
     entries.Store4(entryAddress, entry.packed(random.next2()));
+    entries.Store(SUNLIGHT + slot * 4, asuint(sunlight));
 }
 
 [shader("compute")]

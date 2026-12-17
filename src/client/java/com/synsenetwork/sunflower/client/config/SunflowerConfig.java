@@ -214,6 +214,10 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let clear glass shine, and leave out the frames between blocks of the same glass.")
     public boolean fancyGlass = true;
 
+    @SerialEntry(comment = "Let lamps and the light of other surfaces fall on water, glass, ice, slime and honey, and "
+            + "on what they reflect, instead of vanilla's light. Needs radianceCache.")
+    public boolean translucentLight = true;
+
     @SerialEntry(comment = "Let the light of sun and moon shine through grass, flowers, crops, vines and leaves.")
     public boolean foliageSubsurface = true;
 

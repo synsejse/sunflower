@@ -214,7 +214,7 @@ void main(uint2 block : SV_DispatchThreadID)
     // None show through what fogs up the whole view. Under water they may only show through its surface, which the
     // composite pass knows about.
     bool seesOut = frame.cameraMedium == Medium::Air || frame.cameraMedium == Medium::Water;
-    bool hasHistory = frame.has(Feature::CloudHistory) && abs(frame.cloudSecondsPassed) <= MAX_SECONDS_PASSED
+    bool hasHistory = frame.has(Kept::Clouds) && abs(frame.cloudSecondsPassed) <= MAX_SECONDS_PASSED
         && frame.cloudLightChange <= MAX_LIGHT_CHANGE;
     uint turn = TURNS[frame.frameIndex % BLOCK_PIXELS];
 

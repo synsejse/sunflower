@@ -86,4 +86,46 @@ final class WaterScenes extends SceneGroup {
         });
         this.run("gamemode creative @a");
     }
+
+    /** Lamps over, in and beside a lake, behind coloured windows that it reflects, and next to ice and slime. */
+    void lampsOnWaterAndGlass() {
+        this.run("gamemode spectator @a");
+        this.run("tp @a 500.5 -50 0");
+        this.context.waitTicks(20);
+        this.run("fill 480 -61 0 520 -61 30 grass_block");
+        this.run("fill 484 -64 4 516 -61 26 water");
+        this.run("setblock 508 -64 10 glowstone");
+        this.run("fill 498 -64 12 498 -61 12 oak_fence[waterlogged=true]");
+        this.run("setblock 498 -60 12 lantern");
+        this.run("setblock 488 -60 3 soul_lantern");
+        // A house with lamps behind its windows.
+        this.run("fill 492 -60 28 504 -55 36 spruce_planks hollow");
+        this.run("fill 494 -59 28 496 -57 28 red_stained_glass");
+        this.run("fill 500 -59 28 502 -57 28 light_blue_stained_glass");
+        this.run("setblock 495 -60 31 lantern");
+        this.run("setblock 501 -60 31 lantern");
+        // Clear blocks between walls of different colors.
+        this.run("fill 524 -61 0 540 -61 12 white_concrete");
+        this.run("fill 524 -60 12 531 -55 12 red_concrete");
+        this.run("fill 532 -60 12 540 -55 12 lime_concrete");
+        this.run("fill 524 -54 0 540 -54 12 stone");
+        this.run("fill 526 -60 8 528 -58 10 blue_ice");
+        this.run("fill 526 -60 6 527 -59 7 packed_ice");
+        this.run("fill 531 -60 8 532 -59 9 slime_block");
+        this.run("fill 535 -60 8 536 -59 9 honey_block");
+        this.run("fill 538 -60 8 538 -58 10 red_stained_glass");
+        this.run("setblock 530 -60 6 lantern");
+        this.run("setblock 534 -60 6 lantern");
+
+        this.goTo(NIGHT, "500.5 -58 -2.5 0 12", 100);
+        this.screenshot("lake_lanterns_night");
+        this.goTo(NIGHT, "508.5 -57 4.5 0 45", 80);
+        this.screenshot("lake_glowstone_night");
+        this.goTo(NIGHT, "532.5 -58.5 1.5 0 8", 80);
+        this.screenshot("clear_blocks_lanterns");
+        this.configure(config -> config.translucentLight = false);
+        this.screenshot("clear_blocks_vanilla_light");
+        this.configure(config -> config.translucentLight = true);
+        this.run("gamemode creative @a");
+    }
 }

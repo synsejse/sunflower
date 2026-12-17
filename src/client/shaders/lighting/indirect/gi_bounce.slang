@@ -64,8 +64,9 @@ struct HitTarget : ILightTarget
 };
 
 // Direct light on a point that a ray hit, from the sun (or what takes its place) or one emitter. A single shadow ray
-// has to do, so the brighter one gets it more often.
-float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, Surface surface, inout Random random)
+// has to do, so the brighter one gets it more often. `isSunlight` tells which one it was.
+float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, Surface surface, inout Random random,
+                     out bool isSunlight)
 {
     HitTarget target = { surface };
     float3 sun = sunlightOn(surface.foliage, surface.normal, length(surface.position)) * cloudShadow(surface.position);
@@ -76,9 +77,10 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, Surface 
     float sunImportance = luminance(sun);
     float emitterImportance = selection.weight() * selection.importance;
     float total = sunImportance + emitterImportance;
+    isSunlight = total > 0 && random.next() * total < sunImportance;
     if (total <= 0)
         return 0;
-    if (random.next() * total < sunImportance)
+    if (isSunlight)
         return sun * sunShareOn(query, hit, surface) * total / sunImportance;
 
     Emitter emitter;
@@ -143,14 +145,24 @@ public struct Reflector
         return CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
     }
 
-    // The sun and emitters, with a shadow ray.
-    public float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
+    // The sun and emitters, with a shadow ray. `sunlight` is the luminance of the sun's part.
+    public float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random, out float sunlight)
     {
+        sunlight = 0;
         if (hit.hasFlag(FLAG_UNLIT))
             return 0;
 
-        return directLightAt(query, hit, surface, random)
-            + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
+        bool isSunlight;
+        float3 light = directLightAt(query, hit, surface, random, isSunlight);
+        if (isSunlight)
+            sunlight = luminance(light);
+        return light + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
+    }
+
+    public float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
+    {
+        float sunlight;
+        return directLight(query, random, sunlight);
     }
 
     // Vanilla's sky light stands in for all further bounces.

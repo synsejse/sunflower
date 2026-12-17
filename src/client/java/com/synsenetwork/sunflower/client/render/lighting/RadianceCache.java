@@ -9,8 +9,8 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 /**
  * The light on the surfaces around the camera, in a hash table of small cells of the world that outlives frames, so
  * that rays of the GI passes can look up what they hit. {@code radiance_cache_update_pass.slang} finds that light, and
- * {@code radiance_cache_resolve_pass.slang} averages it before the next frame. {@code radiance_cache.slang} has the
- * layout of both buffers.
+ * {@code translucent_light_pass.slang} that of water and glass. {@code radiance_cache_resolve_pass.slang} averages it
+ * before the next frame. {@code radiance_cache.slang} has the layout of both buffers.
  */
 public final class RadianceCache implements AutoCloseable {
     public static final String RESOLVE_SHADER = "lighting/radiance_cache/radiance_cache_resolve_pass";
@@ -18,10 +18,10 @@ public final class RadianceCache implements AutoCloseable {
     // Mirrored in radiance_cache.slang.
     private static final int BUCKETS = 1 << 16;
     private static final int SLOTS = BUCKETS * 8;
-    /** A tag and an entry. */
-    private static final int ENTRY_BYTES_PER_SLOT = 4 + 16;
+    /** A tag, an entry, and how much of it is the sun's. */
+    private static final int ENTRY_BYTES_PER_SLOT = 4 + 16 + 4;
     /** The tag of a new cell, how many samples it got, and their sums. */
-    private static final int SAMPLE_BYTES_PER_SLOT = 4 + 4 + 24;
+    private static final int SAMPLE_BYTES_PER_SLOT = 4 + 4 + 28;
 
     /** The resolve shader takes a bucket per thread, in rows of so many. */
     private static final int BUCKETS_PER_ROW = 256;

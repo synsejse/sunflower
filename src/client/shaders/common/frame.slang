@@ -12,8 +12,6 @@ public enum Feature : uint
     ReservoirHistory,
     // The same for the reservoirs of ReSTIR GI.
     GiReservoirHistory,
-    // Last frame's clouds are still there, and the layer hasn't been moved.
-    CloudHistory,
     SunShadows,
     DiffuseGi,
     // Only with DiffuseGi. See radiance_cache.slang.
@@ -42,6 +40,8 @@ public enum Feature : uint
     WaterCaustics,
     WaterFoam,
     FancyGlass,
+    // Only with RadianceCache. See translucent_light_pass.slang.
+    TranslucentLight,
     // Light shines through foliage, see foliage.slang.
     FoliageSubsurface,
     IntegratedPbr,
@@ -61,6 +61,8 @@ public enum Kept : uint
     Volumetrics,
     // taa_pass.slang's.
     Picture,
+    // camera_clouds_pass.slang's, and the layer hasn't been moved.
+    Clouds,
 };
 
 // Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.

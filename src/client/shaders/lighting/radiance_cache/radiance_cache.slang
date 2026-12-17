@@ -2,9 +2,11 @@
 // surface find it lit already, by the sun, by emitters and by all bounces so far.
 //
 // A hash table of cells, each for one side of the blocks in a small cube of the world. RadianceCache.java owns it.
-// radiance_cache_update_pass.slang finds light for cacheSamples, and radiance_cache_resolve_pass.slang turns that into
-// entries before the next frame. Everything else only reads cacheEntries.
+// radiance_cache_update_pass.slang and translucent_light_pass.slang find light for cacheSamples, and
+// radiance_cache_resolve_pass.slang turns that into entries before the next frame. Everything else only reads
+// cacheEntries.
 module radiance_cache;
+import common.color;
 import common.frame;
 import common.math;
 import foliage.foliage;
@@ -15,14 +17,17 @@ public static const uint BUCKET_SLOTS = 8;
 static const uint BUCKET_BITS = 16;
 public static const uint SLOT_COUNT = BUCKET_SLOTS << BUCKET_BITS;
 
-// cacheEntries: the tag of each slot, 0 if it is free, then its entry.
+// cacheEntries: the tag of each slot, 0 if it is free, then its entry, then how much of its direct light is the sun's.
+// Few need the last of these, so it lies apart.
 public static const uint ENTRIES = SLOT_COUNT * 4;
 public static const uint ENTRY_BYTES = 16;
-// cacheSamples: the tags that new cells ask for, how many samples each slot got, then their sums.
+public static const uint SUNLIGHT = ENTRIES + SLOT_COUNT * ENTRY_BYTES;
+// cacheSamples: the tags that new cells ask for, how many samples each slot got, then their sums of direct light,
+// indirect light, and the luminance of the sun's.
 public static const uint CLAIMS = 0;
 public static const uint COUNTS = SLOT_COUNT * 4;
 public static const uint SUMS = SLOT_COUNT * 8;
-public static const uint SUMS_BYTES = 24;
+public static const uint SUMS_BYTES = 28;
 
 // Of one slot and frame. Further ones would only queue up for the same words. With this many of the brightest the sums
 // still fit into 32 bits.
@@ -37,6 +42,8 @@ static const float2 LEVEL_DISTANCES = float2(32, 96);
 static const float SMALLEST_CELL = 0.5;
 // Moves positions from the surface into the block behind it, whose cell then belongs to nothing on the other side.
 static const float INTO_BLOCK = 0.01;
+
+static const uint3 HALF_BLOCK_MASK = uint3(0xFFF, 0x7FF, 0xFFF);
 
 static const uint TAG_OCCUPIED = 1u << 31;
 static const uint NO_SLOT = 0xFFFFFFFF;
@@ -70,6 +77,25 @@ public struct CachedLight
     {
         return direct + indirect;
     }
+
+    // The same without the sun's.
+    public float3 besideSun()
+    {
+        if (slot == NO_SLOT)
+            return 0;
+
+        float sunlight = asfloat(cacheEntries.Load(SUNLIGHT + slot * 4));
+        return direct * saturate(1 - sunlight / max(luminance(direct), 1e-6)) + indirect;
+    }
+};
+
+// What a cell holds the light of. Each takes light in ways of its own, even in the same place.
+public enum CellContent : uint
+{
+    Solid,
+    Foliage,
+    // Of water, glass and the like, see translucent_light.slang. The sun isn't part of their light.
+    Translucent,
 };
 
 // Which of the six directions a normal is closest to.
@@ -87,6 +113,30 @@ uint scramble(uint value)
     return value ^ value >> 16;
 }
 
+uint levelAt(float3 position)
+{
+    float distance = length(position);
+    return distance < LEVEL_DISTANCES.x ? 0 : distance < LEVEL_DISTANCES.y ? 1 : 2;
+}
+
+// Where a surface lies on the grid of the smallest cells, the same for a place wherever the camera is. With
+// HALF_BLOCK_MASK it repeats after 2048 blocks to the sides and 1024 up, by when cells have long been evicted.
+// `inCell` is how far into the cell that is, from 0 to 1.
+uint3 halfBlocksAt(float3 position, float3 normal, out float3 inCell)
+{
+    float3 fromCameraBlock = (position - normal * INTO_BLOCK - frame.cameraBlockOrigin) / SMALLEST_CELL;
+    float3 halfBlocks = floor(fromCameraBlock);
+    inCell = fromCameraBlock - halfBlocks;
+    uint key = frame.cameraBlockKey;
+    return uint3(key & 0x7FF, key >> 22, key >> 11 & 0x7FF) * 2 + uint3(int3(halfBlocks));
+}
+
+uint3 halfBlocksAt(float3 position, float3 normal)
+{
+    float3 inCell;
+    return halfBlocksAt(position, normal, inCell);
+}
+
 // The cell that a surface is in. Bucket and tag hold its whole key between them, so different cells never get mixed up.
 public struct CacheCell
 {
@@ -98,24 +148,24 @@ public struct CacheCell
     // `position` is relative to the camera.
     public __init(float3 position, float3 geometricNormal, Foliage foliage)
     {
-        float distance = length(position);
-        uint level = distance < LEVEL_DISTANCES.x ? 0 : distance < LEVEL_DISTANCES.y ? 1 : 2;
-        size = SMALLEST_CELL * (1u << level);
-
         // Crossed quads have no sides, and are lit as if they faced up.
         float3 normal = isPlant(foliage) ? float3(0, 1, 0) : geometricNormal;
-        float3 fromCameraBlock = position - normal * INTO_BLOCK - frame.cameraBlockOrigin;
-        int3 halfBlocks = int3(floor(fromCameraBlock / SMALLEST_CELL));
-        // The same for a place wherever the camera is. It repeats after 2048 blocks to the sides and 1024 up, by when
-        // cells have long been evicted.
-        uint key = frame.cameraBlockKey;
-        uint x = ((key & 0x7FF) * 2 + halfBlocks.x & 0xFFF) >> level;
-        uint z = ((key >> 11 & 0x7FF) * 2 + halfBlocks.z & 0xFFF) >> level;
-        uint y = ((key >> 22) * 2 + halfBlocks.y & 0x7FF) >> level;
+        CellContent content = foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid;
+        this = CacheCell(halfBlocksAt(position, normal), levelAt(position), normal, content);
+    }
 
-        uint low = x | z << 12 | (y & 0x7F) << 24;
-        // Foliage takes light in ways of its own.
-        uint high = y >> 7 | level << 4 | facing(normal) << 6 | (foliage != Foliage::None ? 1 << 9 : 0);
+    // For CellContent::Translucent.
+    public __init(float3 position, float3 normal)
+    {
+        this = CacheCell(halfBlocksAt(position, normal), levelAt(position), normal, CellContent::Translucent);
+    }
+
+    __init(uint3 halfBlocks, uint level, float3 normal, CellContent content)
+    {
+        size = SMALLEST_CELL * (1u << level);
+        uint3 cell = (halfBlocks & HALF_BLOCK_MASK) >> level;
+        uint low = cell.x | cell.z << 12 | (cell.y & 0x7F) << 24;
+        uint high = cell.y >> 7 | level << 4 | facing(normal) << 6 | uint(content) << 9;
         tag = low | TAG_OCCUPIED;
         bucket = scramble(low) >> (32 - BUCKET_BITS) ^ high;
     }
@@ -156,8 +206,9 @@ public struct CacheCell
         return NO_SLOT;
     }
 
-    // Adds light that was just found here, which must not be the cell's own. `cached` is what load() returned.
-    public void add(CachedLight cached, float3 direct, float3 indirect)
+    // Adds light that was just found here, which must not be the cell's own. `cached` is what load() returned, and
+    // `sunlight` the luminance of the sun's part of `direct`.
+    public void add(CachedLight cached, float3 direct, float sunlight, float3 indirect)
     {
         uint slot = cached.slot != NO_SLOT ? cached.slot : claimSlot();
         if (slot == NO_SLOT)
@@ -171,6 +222,9 @@ public struct CacheCell
 
         addToSum(SUMS + slot * SUMS_BYTES, direct);
         addToSum(SUMS + slot * SUMS_BYTES + 12, indirect);
+        if (sunlight > 0)
+            cacheSamples.InterlockedAdd(
+                SUMS + slot * SUMS_BYTES + 24, uint(min(sunlight, MAX_LIGHT) * SUM_SCALE + 0.5));
     }
 
     // How many pixels it covers, for a surface this far away that faces the camera.
@@ -189,6 +243,49 @@ void addToSum(uint address, float3 light)
     cacheSamples.InterlockedAdd(address, sum.x);
     cacheSamples.InterlockedAdd(address + 4, sum.y);
     cacheSamples.InterlockedAdd(address + 8, sum.z);
+}
+
+// Light of everything but the sun around a place, without the edges between cells.
+public struct SmoothLight
+{
+    public float3 light;
+    // How much of it the cache knows, from 0 to 1.
+    public float share;
+};
+
+// Blends the four cells of a surface that are closest to a point of it.
+public SmoothLight lightBesideSun(float3 position, float3 normal, CellContent content)
+{
+    uint level = levelAt(position);
+    float3 inCell;
+    uint3 halfBlocks = halfBlocksAt(position, normal, inCell);
+    uint cellSize = 1u << level;
+    inCell = (float3(halfBlocks & (cellSize - 1)) + inCell) / cellSize;
+
+    uint axis = facing(normal) / 2;
+    uint2 sides = uint2((axis + 1) % 3, (axis + 2) % 3);
+    float2 fromMiddle = float2(inCell[sides.x], inCell[sides.y]) - 0.5;
+    SmoothLight result = { 0, 0 };
+    float weightSum = 0;
+    for (uint i = 0; i < 4; i++)
+    {
+        bool2 isBeside = bool2((i & 1) != 0, (i & 2) != 0);
+        float2 weights = select(isBeside, abs(fromMiddle), 1 - abs(fromMiddle));
+        int2 steps = select(isBeside, select(fromMiddle < 0, int2(-1), int2(1)), int2(0)) * int(cellSize);
+        uint3 place = halfBlocks;
+        place[sides.x] += steps.x;
+        place[sides.y] += steps.y;
+
+        CachedLight cached = CacheCell(place, level, normal, content).load();
+        float weight = weights.x * weights.y * min(float(cached.samples) / WARM_SAMPLES, 1);
+        result.light += (content == CellContent::Translucent ? cached.total() : cached.besideSun()) * weight;
+        weightSum += weight;
+        // Those beside it may not exist, where the surface ends.
+        if (i == 0)
+            result.share = min(float(cached.samples) / WARM_SAMPLES, 1);
+    }
+    result.light /= max(weightSum, 1e-6);
+    return result;
 }
 
 // What the table keeps of a cell, 16 bytes: both lights as half floats, how many samples they are worth in 9 bits, the
