@@ -1,6 +1,6 @@
 # Architecture
 
-Sunflower is a Java 25, Vulkan 1.4 + Slang ray-traced renderer built directly on Minecraft 26.3's native Vulkan backend (`com.mojang.renderpearl.backend.vulkan`). It replaces vanilla world rendering with compute ray queries while keeping vanilla's terrain meshing, texture atlases, overlays, first-person hand, and HUD.
+Sunflower is a Java 25, Vulkan 1.4 + Slang ray-traced renderer built directly on Minecraft 26.3's native Vulkan backend (`com.mojang.renderpearl.backend.vulkan`). It replaces vanilla world rendering with compute ray queries while keeping vanilla's terrain meshing, texture atlases, overlays, and HUD.
 
 ## Frame Flow
 
@@ -50,7 +50,7 @@ flowchart TD
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
     FW --> H["vkCmdCopyImage + DepthCopyPass (reverse-Z depth) + SelectionOutlinePass"]
-    H --> I["Vanilla draws text, outlines, breaking, gizmos, hand, HUD"]
+    H --> I["Vanilla draws text, outlines, breaking, gizmos, text on held maps, HUD"]
 ```
 
 Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, light in the air, and clouds. Only `restir_gi_spatial_pass.slang` has to wait for `gi_diffuse_pass.slang`, so there is a barrier between them, and all but the radiance cache's pass overlap with the second one. `volumetric_pass.slang` waits for the light in the air and overlaps with the denoiser.
@@ -128,7 +128,7 @@ The grid has 32×16×32 cells of 8³ blocks. Emitters are grouped into clusters 
 1. **Temporal pass**: draws 8 lights from the grid and 4 of entities (`drawEmitters` in `light_candidates.slang`), keeps one in proportion to the light it would give, and drops it if a shadow ray finds it hidden. Then picks between that one and last frame's, whose confidence is capped at 20 frames.
 2. **Spatial pass**: picks between the pixel's own light and those of up to 4 neighbours within 24 pixels on the same plane, weighted by the balance heuristic over all their surfaces, and traces a last shadow ray. Its result isn't fed back into the history. Neighbours count for less the longer a pixel's own history is.
 
-Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`). Nor are the up to 31 lights of `EntityLights`, which keep their slots for as long as they exist so that reservoirs can refer to them.
+Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`) except for those of [hands](#hands), which are too close to it. Nor are the up to 31 lights of `EntityLights`, which keep their slots for as long as they exist so that reservoirs can refer to them.
 
 The light of a torch comes from within its flame, so texels that glow get no light of lamps on top of that (`shareBesideGlow`). For what else is that close, such as the frame of a lantern, light grows no brighter within half a block (`FULL_LIGHT_DISTANCE`).
 
@@ -231,6 +231,17 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 `composite_pass.slang` applies blindness, the aurora's glow, and the haze of snowstorms and sandstorms, which need nothing but the average. Reflections take a single march without history (`reflectedClouds`).
 
+### Hands
+
+Vanilla draws the player's hands over the finished picture with a single light level. Here they are part of the scene instead (`tracedHands`):
+
+- **Capture**: As soon as the traced view is known, `SunflowerRenderer.captureHands` has vanilla submit them once more, through `GameRendererMixin` (`HandSubmitter`), into the `DynamicScene`.
+- **Placement**: Shrunk to 0.3 around the eye, they look the same but reach no farther than the distance that the player keeps from walls, so they are never in one. Vanilla's field of view for them is a fixed one; `CameraView.fromOverlay` moves the finished vertices so that they land on the same pixels, and leaves the normals alone.
+- **Own instance masks** (`MASK_HAND`, `MASK_HAND_TRANSLUCENT`), which only camera rays meet. They are inside of the player's body, so their own rays skip `MASK_SHADOW_ONLY`, which has that body.
+- **Marks**: The G-buffer gives them `MOTION_HAND` in the alpha of the motion vectors (`VisibleSurface.isHand`) and a depth of 1 (`NEAR_PLANE_DEPTH`), so that no outline shows through them and the frame warp leaves them in place. `translucency_pass.slang` sets that depth where they hold glass.
+- **Held light**: Its place in the world has nothing to do with where the torch is on screen, so `heldLightOnHand` lights hands without any rays, and ReSTIR DI leaves it out for them.
+- **What vanilla still draws**: Its own pass runs as before, but into `DynamicScene.overlayCollector`, which only lets text through, such as the names on maps.
+
 ### Temporal Anti-Aliasing
 
 `TemporalAntiAliasingPass` (`taa_pass.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
@@ -297,7 +308,8 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 - **Culling**: vanilla leaves out entities, block entities, and particles that its camera doesn't see. `CameraMixin` widens that to everything that may be traced.
 - **Only rotation**: the eye stays where it was, so a pixel's ray alone decides where it lands, and no surface gets in front of another. Depth is only needed to write the turned one and to find things in the last picture.
 - **Edges, in this order**: the traced picture with a Catmull-Rom filter; the last picture as it was traced, found by stepping through its depth as the camera may have moved; what is inside of the edge, mirrored, stretched, and blurred along it. Each fades into the next over 12 pixels.
-- **Vanilla's overlays** have uploaded their vertices and view rotation long before, so `FrameWarp.turnVanilla` replaces the projection matrix instead. The hand and the HUD set their own afterwards.
+- **Vanilla's overlays** have uploaded their vertices and view rotation long before, so `FrameWarp.turnVanilla` replaces the projection matrix instead. The HUD sets its own afterwards.
+- **The player's hands** are traced with everything else but must not turn. The warp knows them by their depth of exactly 1, which no surface of the world has, and leaves them where they are. What they hid before the turn is made up from what is beside them (`besideHand`).
 - **History is untouched**: motion vectors, reservoirs, and the previous picture all belong to traced views, never to turned ones.
 
 ## Package Layout
@@ -354,7 +366,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `RenderTypeAccessor`, `RenderSetupAccessor`, `FlameFeatureRendererInvoker`, `LeashFeatureRendererInvoker` — open up what `DynamicMaterials` and the collector need to know about vanilla's feature rendering.
 - **Render bypass, UI & camera**:
   - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it.
-  - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction.
+  - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction, and submits the player's [hands](#hands) to the scene.
   - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp.
   - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
@@ -401,7 +413,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`, whose upper bytes hold what `vertex_light_word.slang` describes).
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
 - `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
-- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `SurfaceMaterial` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, and `8` for what shades foliage; primary rays use `1 | 2`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
+- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `SurfaceMaterial` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, `8` for what shades foliage, and `16` and `32` for the player's hands and what is see-through in them; camera rays use `1 | 2 | 16 | 32`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
 - `SectionMaterialRecorder`, `SectionMaterials`, `OverlayMesher`, `FoliageMesher`, `TranslucentMaterials`, `SectionMaterialBuffer`, `MaterialClassifier`, `SurfaceMaterial` — see [Materials](#materials).
 - `FoliageClassifier`, `FoliageType` — which blocks are foliage, how they take light, and how they wave.
 - `WavingFoliage`, `FoliageWind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update_pass.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.

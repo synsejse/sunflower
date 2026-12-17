@@ -150,6 +150,39 @@ final class LightScenes extends SceneGroup {
         this.restirGiShots("bounces_" + name);
     }
 
+    /** Hands and what they hold, by day and beside a fire at night. Vanilla's own hand comes last. */
+    void hands() {
+        this.run("tp @a 320.5 -60 0.5");
+        this.context.waitTicks(20);
+        this.run("fill 316 -60 5 325 -57 5 oak_planks");
+        this.run("setblock 322 -60 3 campfire");
+
+        this.handShots(MORNING, "morning");
+        this.handShots(NIGHT, "night");
+        this.configure(config -> config.tracedHands = false);
+        this.screenshot("hands_vanilla");
+        this.configure(config -> config.tracedHands = true);
+        this.hold("air", "air");
+    }
+
+    private void handShots(int time, String name) {
+        this.goTo(time, "320.5 -59 0.5 0 15", 60);
+        this.hold("air", "shield");
+        this.screenshot("hands_" + name + "_empty");
+        this.hold("red_stained_glass", "diamond_sword[enchantment_glint_override=true]");
+        this.screenshot("hands_" + name + "_glass_and_glint");
+        this.hold("filled_map[map_id=0]", "air");
+        this.screenshot("hands_" + name + "_map");
+        this.hold("torch", "stone");
+        this.screenshot("hands_" + name + "_torch");
+    }
+
+    private void hold(String mainHand, String offHand) {
+        this.run("item replace entity @a weapon.mainhand with " + mainHand);
+        this.run("item replace entity @a weapon.offhand with " + offHand);
+        this.context.waitTicks(20);
+    }
+
     /** The same hall with everything moving, then broken lights, a light in the hand, and the open night. */
     void lightMotion() {
         this.run("tag @e[type=cow,x=199,y=-60,z=6,distance=..3] add hall_walker");

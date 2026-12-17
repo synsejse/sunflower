@@ -155,7 +155,8 @@ public final class SunflowerConfigScreen {
                         this.toggle("portal_edge_effect", c -> c.portalEdgeEffect,
                                 (c, value) -> c.portalEdgeEffect = value),
                         this.toggle("entity_dynamic_lights", c -> c.entityDynamicLights,
-                                (c, value) -> c.entityDynamicLights = value)),
+                                (c, value) -> c.entityDynamicLights = value),
+                        this.toggle("traced_hands", c -> c.tracedHands, (c, value) -> c.tracedHands = value)),
                 this.group("detail",
                         this.option("anisotropic_filter", c -> c.anisotropicFilter,
                                         (c, value) -> c.anisotropicFilter = value)

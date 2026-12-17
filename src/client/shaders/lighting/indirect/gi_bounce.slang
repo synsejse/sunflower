@@ -46,6 +46,11 @@ struct HitTarget : ILightTarget
         get { return surface.position; }
     }
 
+    property bool takesHeldLight
+    {
+        get { return true; }
+    }
+
     float3 lightFrom(Emitter emitter, float3 point)
     {
         return emitter.radianceAt(position, point)

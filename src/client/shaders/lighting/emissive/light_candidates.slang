@@ -10,6 +10,9 @@ public interface ILightTarget
 {
     property float3 position { get; }
 
+    // False for what gets its light from heldLightOnHand.
+    property bool takesHeldLight { get; }
+
     // What emitters are drawn in proportion to. Must be above 0 wherever light of this point of one would show.
     float importanceOf(Emitter emitter, float3 point);
 }
@@ -41,7 +44,7 @@ public Selection drawEmitters<T : ILightTarget>(T target, uint gridDraws, uint e
         selection.add(random, key, point, importance, importance / (probability * entityDraws));
     }
 
-    if (hasHeldLight())
+    if (hasHeldLight() && target.takesHeldLight)
     {
         Emitter emitter = heldEmitter();
         float2 point = random.next2();

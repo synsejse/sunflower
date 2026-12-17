@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.blockentity.state.BlockEntityRenderStateAccessor;
+import com.synsenetwork.sunflower.client.scene.GeometryFlags;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
@@ -14,6 +15,8 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4fc;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
@@ -32,11 +35,15 @@ public final class DynamicScene implements AutoCloseable {
      * block 2^25 blocks west, beyond the world border, so no two blocks share a key either.
      */
     private static final long BLOCK_ENTITY_BIT = 1L << 63;
+    /** Beyond all entity ids, which have 32 bits. */
+    private static final long HAND_KEY = 1L << 32;
     /**
      * Distance in blocks between layers that vanilla draws over each other in the same place, where rays would hit an
      * arbitrary one. Enough for floats within entity distance and too little to see.
      */
     private static final float LAYER_SPACING = 1.5e-4f;
+    /** The same for hands, which are so close and small that this much would open gaps between the sides of an item. */
+    private static final float HAND_LAYER_SPACING = 1e-5f;
 
     /** Snapshot of the last frame's dynamic geometry and the GPU bytes behind it. */
     public record Stats(int objectCount, long triangleCount, long structureBytes, long geometryBytes,
@@ -76,6 +83,10 @@ public final class DynamicScene implements AutoCloseable {
     private Vec3 objectOrigin = Vec3.ZERO;
     private int objectFirstVertex;
     private boolean shadowOnly;
+    /** Where to move the hand after it was captured, {@code null} for anything else. */
+    private @Nullable Matrix4fc handPlacement;
+    /** Whether everything that rays see has been captured already. */
+    private boolean overlaysOnly;
     /** What the current object is made of. */
     private SurfaceMaterial objectSurface = SurfaceMaterial.UNKNOWN;
     private List<DynamicBlas> blases = List.of();
@@ -102,12 +113,19 @@ public final class DynamicScene implements AutoCloseable {
         this.previousCamera = this.camera != null ? this.camera : camera;
         this.camera = camera;
         this.objectFirstVertex = 0;
+        this.overlaysOnly = false;
         this.modelPasses.clear();
         this.materials.beginFrame();
     }
 
     /** Returns a collector that captures geometry and passes what isn't ray traced on to {@code vanilla}. */
     public DynamicCaptureCollector collector(SubmitNodeCollector vanilla) {
+        return new DynamicCaptureCollector(this, vanilla);
+    }
+
+    /** Returns a collector that only passes on what isn't ray traced, for the rest of this frame. */
+    public DynamicCaptureCollector overlayCollector(SubmitNodeCollector vanilla) {
+        this.overlaysOnly = true;
         return new DynamicCaptureCollector(this, vanilla);
     }
 
@@ -131,6 +149,17 @@ public final class DynamicScene implements AutoCloseable {
                 ((BlockEntityRenderStateAccessor) state).sunflower$blockState());
     }
 
+    /**
+     * All geometry up to {@link #endObject} is the player's own hands, as the camera sees them. Overlays are left out.
+     *
+     * @param placement takes the captured positions to where they belong
+     */
+    public void beginHand(Matrix4fc placement) {
+        // Wherever the camera goes, they go too.
+        this.beginObject(HAND_KEY, this.camera);
+        this.handPlacement = placement;
+    }
+
     private void beginObject(long key, Vec3 origin) {
         this.endObject();
         this.objectKey = key;
@@ -144,10 +173,14 @@ public final class DynamicScene implements AutoCloseable {
         int firstVertex = this.objectFirstVertex;
         int vertexCount = this.mesh.vertexCount() - firstVertex;
         long key = this.objectKey;
+        if (this.handPlacement != null) {
+            this.mesh.transformPositions(firstVertex, vertexCount, this.handPlacement);
+        }
 
         this.objectFirstVertex = this.mesh.vertexCount();
         this.objectKey = UNTRACKED;
         this.shadowOnly = false;
+        this.handPlacement = null;
         this.objectSurface = SurfaceMaterial.UNKNOWN;
         if (vertexCount == 0) {
             return;
@@ -191,9 +224,13 @@ public final class DynamicScene implements AutoCloseable {
         }
     }
 
-    /** Whether the current object is invisible to the camera, overlays included. */
-    boolean isShadowOnly() {
-        return this.shadowOnly;
+    /** Whether vanilla must not draw the overlays of the current object, or not yet. */
+    boolean skipsOverlays() {
+        return this.shadowOnly || this.handPlacement != null;
+    }
+
+    boolean isHand() {
+        return this.handPlacement != null;
     }
 
     DynamicMaterials materials() {
@@ -218,15 +255,23 @@ public final class DynamicScene implements AutoCloseable {
      * @param surface what it is made of
      */
     VertexConsumer consumer(DynamicMaterial material, int layer, SurfaceMaterial surface) {
-        if (material == null || this.shadowOnly && !material.castsShadow()) {
+        if (material == null || this.overlaysOnly || this.shadowOnly && !material.castsShadow()) {
             return null;
         }
 
-        this.consumer.begin(this.mesh, material, Math.max(layer, 0) * LAYER_SPACING);
+        float spacing = this.isHand() ? HAND_LAYER_SPACING : LAYER_SPACING;
+        this.consumer.begin(this.mesh, material, Math.max(layer, 0) * spacing);
 
         int mask = material.castsShadow() ? TlasBuilder.MASK_OPAQUE : TlasBuilder.MASK_TRANSLUCENT;
-        this.mesh.selectBucket(new DynamicMesh.Bucket(this.shadowOnly ? TlasBuilder.MASK_SHADOW_ONLY : mask,
-                material.textureIndex(), material.layer(), material.flags(), surface));
+        int flags = material.flags();
+        if (this.shadowOnly) {
+            mask = TlasBuilder.MASK_SHADOW_ONLY;
+        } else if (this.isHand()) {
+            mask = material.castsShadow() ? TlasBuilder.MASK_HAND : TlasBuilder.MASK_HAND_TRANSLUCENT;
+            flags |= GeometryFlags.HAND;
+        }
+        this.mesh.selectBucket(new DynamicMesh.Bucket(mask, material.textureIndex(), material.layer(), flags,
+                surface));
         return this.consumer;
     }
 

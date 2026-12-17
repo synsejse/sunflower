@@ -28,6 +28,8 @@ public struct VisibleSurface
     public float blockLight;
     // None with that setting off.
     public Foliage foliage;
+    // Of the player's own, or held by it. Inside of the player's head, so their rays mustn't meet MASK_SHADOW_ONLY.
+    public bool isHand;
 
     public float3 rayOrigin(float3 direction)
     {
@@ -57,6 +59,8 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
     surface.roughness = normalRoughness.w;
     surface.skyLight = meta.b;
     surface.blockLight = meta.a;
-    surface.foliage = decodeFoliage(motionVectorImage[pixel].w);
+    float motionKind = motionVectorImage[pixel].w;
+    surface.foliage = decodeFoliage(motionKind);
+    surface.isHand = motionKind >= MOTION_HAND;
     return surface;
 }

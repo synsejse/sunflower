@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
@@ -25,6 +26,7 @@ import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.dynamic.HandSubmitter;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
 import com.synsenetwork.sunflower.client.scene.light.BlockEmitters;
@@ -36,6 +38,9 @@ import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import org.joml.Matrix4f;
@@ -53,6 +58,13 @@ import org.lwjgl.vulkan.VkImageCopy;
  */
 public final class SunflowerRenderer implements AutoCloseable {
     private static final long STATS_REFRESH_INTERVAL_NS = 250_000_000L;
+    /**
+     * The player's hands are traced this much smaller and closer to the eye, which looks the same. As they are then
+     * within the 0.3 blocks that the player keeps from walls, they neither vanish into those nor get dark there.
+     */
+    private static final float HAND_SCALE = 0.3f;
+    /** Vanilla's, for the hands. */
+    private static final float HAND_NEAR_PLANE = 0.05f;
 
     private static SunflowerRenderer instance;
 
@@ -85,6 +97,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     /** As it was traced. {@code null} if there is none that the next frame could compare to. */
     private @Nullable TracedPicture previousPicture;
     private int frame;
+    private boolean tracesHands;
     private boolean closed;
     private RendererStats cachedStats;
     private long lastStatsUpdateNs;
@@ -120,6 +133,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     public boolean isActive() {
         return this.enabled && !Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState
                 .cameraRenderState.isPanoramicMode;
+    }
+
+    /** Whether the player's hands are part of the picture that was traced for this frame. */
+    public boolean tracesHands() {
+        return this.tracesHands && this.isActive();
     }
 
     public SectionBlasManager sections() {
@@ -321,6 +339,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         } else {
             this.entityLights.clear();
         }
+        this.tracesHands = SunflowerConfig.HANDLER.instance().tracedHands;
+        if (this.tracesHands) {
+            this.captureHands(ahead, state.cameraRenderState, target);
+        }
         this.effects.write(this.frame, state.cameraRenderState.pos);
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
@@ -374,6 +396,21 @@ public final class SunflowerRenderer implements AutoCloseable {
             });
         }
         this.previousPicture = showsDebugView ? null : traced;
+    }
+
+    /** Adds the player's hands to the dynamic scene, where {@code view} shows them as vanilla's own projection would. */
+    private void captureHands(CameraView view, CameraRenderState camera, RenderTarget target) {
+        var projection = new Projection();
+        projection.setupPerspective(HAND_NEAR_PLANE, camera.depthFar, camera.hudFov, target.width, target.height);
+
+        var poses = new PoseStack();
+        poses.mulPose(view.viewToWorld());
+        poses.scale(HAND_SCALE, HAND_SCALE, HAND_SCALE);
+        this.dynamic.beginHand(view.fromOverlay(projection.getMatrix(new Matrix4f())));
+        // Vanilla still draws the overlays later on. Those that get here regardless end with this storage.
+        ((HandSubmitter) Minecraft.getInstance().gameRenderer).sunflower$submitHands(
+                poses, this.dynamic.collector(new SubmitNodeStorage()));
+        this.dynamic.endObject();
     }
 
     /**

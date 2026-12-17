@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.frame;
 
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionfc;
@@ -56,8 +57,32 @@ public record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld
      * nausea also skews it. Its y row is negated, because NRD takes row 0 of an image for the top one.
      */
     public Matrix4f viewToNrdClip() {
-        Matrix4f viewToWorld = this.worldToView(this.camera).invertAffine();
-        return new Matrix4f().scaling(1, -1, 1).mul(this.worldToClip).mul(viewToWorld);
+        return new Matrix4f().scaling(1, -1, 1).mul(this.worldToClip).mul(this.viewToWorld());
+    }
+
+    /** From a view space as that of {@link #worldToView} to positions relative to {@link #camera}. */
+    public Matrix4f viewToWorld() {
+        return this.worldToView(this.camera).invertAffine();
+    }
+
+    /**
+     * Moves what {@link #viewToWorld} has put before the camera to where it shows up on screen at the same place as with
+     * a projection of its own. That stretches it as much as the two fields of view differ.
+     */
+    public Matrix4f fromOverlay(Matrix4fc overlayProjection) {
+        Matrix3f overlayToWorld = this.screenRows(this.worldToClip).invert().mul(this.screenRows(overlayProjection));
+        Matrix3f worldToView = this.worldToView(this.camera).get3x3(new Matrix3f());
+        return new Matrix4f().translation(this.eye)
+                .mul(new Matrix4f(overlayToWorld.mul(worldToView)))
+                .translate(-this.eye.x, -this.eye.y, -this.eye.z);
+    }
+
+    /** What decides where a direction ends up on screen: x, y and w of clip space. */
+    private Matrix3f screenRows(Matrix4fc toClip) {
+        return new Matrix3f(
+                toClip.m00(), toClip.m01(), toClip.m03(),
+                toClip.m10(), toClip.m11(), toClip.m13(),
+                toClip.m20(), toClip.m21(), toClip.m23());
     }
 
     public static CameraView of(Matrix4fc projection, CameraRenderState state) {

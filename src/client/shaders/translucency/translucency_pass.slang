@@ -29,6 +29,8 @@ import translucency.water_glass;
 
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> translucentMulOutput;
+// Only written where a hand holds something see-through, as gbuffer_pass.slang does for the rest of it.
+[[vk::binding(7, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
 
 // Surfaces behind the first few get a reflection of the sky alone.
 static const uint MAX_REFLECTION_RAYS = 3;
@@ -201,10 +203,11 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
         bool isPlain = surface.translucentBlock == TranslucentBlock::None;
         float share = result.transmittance.x * material.opacity;
+        bool isHand = hit.hasFlag(FLAG_HAND);
         // Without a ray, particles are in the sun wherever the sky reaches.
-        float3 sun = isPlain || share < MIN_RAY_SHARE
+        float3 sun = isPlain && !isHand || share < MIN_RAY_SHARE
             ? surface.skyLight
-            : sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
+            : sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight, isHand);
 
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT))
@@ -269,4 +272,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     translucentAddOutput[pixel] = float4(result.light, layers.count > 0 ? max(layers.hits[0].distance, 1e-3) : 0);
     translucentMulOutput[pixel] = float4(airTint, result.transmittance.x);
+    if (layers.count > 0 && layers.hits[0].hasFlag(FLAG_HAND))
+        depthOutput[pixel] = NEAR_PLANE_DEPTH;
 }

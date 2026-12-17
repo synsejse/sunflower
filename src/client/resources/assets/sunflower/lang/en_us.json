@@ -142,6 +142,8 @@
 	"sunflower.config.portal_edge_effect.desc": "Let portals glow where they meet their frame. Needs Special Portals.",
 	"sunflower.config.entity_dynamic_lights": "Entity Lights",
 	"sunflower.config.entity_dynamic_lights.desc": "Let burning and glowing entities, dropped or carried light sources, and explosions light their surroundings and cast shadows. Needs Emissive Lights.",
+	"sunflower.config.traced_hands": "Traced Hands",
+	"sunflower.config.traced_hands.desc": "Give your own hands and what they hold the light and shadows of where you are, and let torches and the like glow in them. Without it, vanilla draws them on top of the picture.",
 	"sunflower.config.water_waves": "Waves",
 	"sunflower.config.water_waves.desc": "Let waves move over water. They bend what it reflects and what is seen through it.",
 	"sunflower.config.water_caustics": "Caustics",

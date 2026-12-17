@@ -107,7 +107,7 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular)
     float3 point = emitter.samplePoint(selection.point);
     float3 origin = surface.rayOrigin(point - surface.position);
     RayQuery<RAY_FLAG_NONE> query;
-    float3 tint = emitterTint(query, origin, selection.key, emitter, point);
+    float3 tint = emitterTint(query, origin, selection.key, emitter, point, surface.isHand);
     if (all(tint <= 0))
         return;
 

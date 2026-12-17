@@ -38,6 +38,9 @@ public final class TlasBuilder implements AutoCloseable {
     public static final int MASK_SHADOW_ONLY = 4;
     /** All that casts shadows, but waving foliage at rest. */
     static final int MASK_FOLIAGE_SHADOW = 8;
+    /** The player's own hands, which only camera rays see: they aren't where the light on the world would meet them. */
+    public static final int MASK_HAND = 16;
+    public static final int MASK_HAND_TRANSLUCENT = 32;
 
     private static final int MIN_CAPACITY = 1024;
     private static final int INSTANCE_BYTES = 64;
@@ -244,7 +247,8 @@ public final class TlasBuilder implements AutoCloseable {
             int instanceFlags = blas.twoSided()
                     ? KHRAccelerationStructure.VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR
                     : 0;
-            int mask = blas.mask() == MASK_TRANSLUCENT ? MASK_TRANSLUCENT : blas.mask() | MASK_FOLIAGE_SHADOW;
+            boolean castsShadow = blas.mask() == MASK_OPAQUE || blas.mask() == MASK_SHADOW_ONLY;
+            int mask = castsShadow ? blas.mask() | MASK_FOLIAGE_SHADOW : blas.mask();
             this.putInstance(instances, 0, 0, 0, recordIndex, mask, instanceFlags, blas.structure());
             for (DynamicBlas.Geometry geometry : blas.geometries()) {
                 DynamicMesh.Bucket bucket = geometry.bucket();

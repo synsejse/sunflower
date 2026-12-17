@@ -66,8 +66,8 @@ struct LayerFilter : IHitFilter
     }
 };
 
-// Adds the translucent surfaces between two distances along a ray. `travelled` is how far the light has come before the
-// ray's origin, and counts towards the distances in `layers`.
+// Adds the translucent surfaces between two distances along a camera ray. `travelled` is how far the light has come
+// before the ray's origin, and counts towards the distances in `layers`.
 public void traceLayers(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float start, float end,
                         float travelled, inout LayerStack layers)
 {
@@ -76,7 +76,7 @@ public void traceLayers(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, floa
 
     RayDesc ray = { origin, start, direction, end };
     LayerFilter filter = { direction, travelled, layers, MAX_DISTANCE };
-    traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_TRANSLUCENT, filter);
+    traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_TRANSLUCENT | MASK_HAND_TRANSLUCENT, filter);
 
     layers.count = 0;
     for (uint i = 0; i < filter.layers.count; i++)
@@ -179,12 +179,15 @@ SunRay sunRayAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 di
 
 static const uint SUN_MASK = MASK_OPAQUE | MASK_SHADOW_ONLY | MASK_TRANSLUCENT;
 static const uint FOLIAGE_SUN_MASK = MASK_FOLIAGE_SHADOW | MASK_TRANSLUCENT;
+// See VisibleSurface.isHand.
+static const uint HAND_SUN_MASK = MASK_OPAQUE | MASK_TRANSLUCENT;
 
 // Follows light back from a point. `direction` is near frame.lightDirection, and `skyLight` is that of the surface at
 // the point.
-public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
+public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
+                     bool isHand = false)
 {
-    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, SUN_MASK, skyLight, 0);
+    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, isHand ? HAND_SUN_MASK : SUN_MASK, skyLight, 0);
 }
 
 // The same for foliage, seen from foliageSunOrigin.
@@ -195,10 +198,10 @@ public SunRay foliageSunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, 
 }
 
 // The tint alone, from the middle of the light, which takes less time.
-public float3 sunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight)
+public float3 sunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight, bool isHand = false)
 {
-    return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, SUN_MASK,
-        skyLight, 0).tint;
+    return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
+        isHand ? HAND_SUN_MASK : SUN_MASK, skyLight, 0).tint;
 }
 
 public float3 foliageSunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight, float foliageGap)

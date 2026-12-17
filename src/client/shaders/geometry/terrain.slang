@@ -13,6 +13,9 @@ public static const uint MASK_TRANSLUCENT = 2;
 public static const uint MASK_SHADOW_ONLY = 4;
 // All that casts shadows, but waving foliage at rest. Only for rays from foliageSunOrigin.
 public static const uint MASK_FOLIAGE_SHADOW = 8;
+// The player's own hands. Only for camera rays, as they are smaller and closer to the eye than they look.
+public static const uint MASK_HAND = 16;
+public static const uint MASK_HAND_TRANSLUCENT = 32;
 
 // GeometryRecord.flags, mirrored in GeometryFlags.java. Terrain has none but FLAG_WAVING.
 public static const uint FLAG_DYNAMIC = 1;
@@ -21,6 +24,8 @@ public static const uint FLAG_UNLIT = 4;
 public static const uint FLAG_ADDITIVE = 8;
 // Foliage that wind moves, with the resting vertices as prevPositionBuffer.
 public static const uint FLAG_WAVING = 16;
+// The player's own hands and what they hold.
+public static const uint FLAG_HAND = 32;
 public static const uint FLAG_END_PORTAL = 1 << 16;
 // Invisible itself, but hides translucent surfaces behind it: the water inside of a boat.
 public static const uint FLAG_WATER_MASK = 1 << 17;

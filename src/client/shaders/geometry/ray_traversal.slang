@@ -215,13 +215,14 @@ public SceneHit trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3
     return traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
 }
 
-// The same, and the nearest water on the way there or behind it.
+// The same for camera rays, with the nearest water on the way there or behind it.
 public SceneHit traceWithWater(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
                                RayFootprint footprint, out SceneHit water)
 {
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     WaterFilter filter = { { direction, footprint } };
-    SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
+    SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
+        MASK_OPAQUE | MASK_TRANSLUCENT | MASK_HAND, filter);
     water = filter.water.distance > filter.waterMaskDistance ? SceneHit.none() : filter.water;
     return hit;
 }

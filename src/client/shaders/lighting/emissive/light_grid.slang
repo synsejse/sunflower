@@ -32,6 +32,8 @@ static const uint NO_EMITTER = 0xFFFFFFFF;
 // reuse while a light is held.
 public static const uint HELD_KEY = 0xFFFFFFFF;
 static const float HELD_RADIUS = 0.1;
+// So that a torch doesn't outshine its flame on its own handle.
+static const float HAND_LIGHT_SHARE = 0.4;
 // The keys right before the held light's stand for the slots of sceneEffects.entityLights.
 static const uint FIRST_ENTITY_KEY = HELD_KEY - ENTITY_LIGHT_SLOTS;
 // Lights are sampled on a sphere within the cube that shadow rays stop at.
@@ -134,6 +136,17 @@ public bool hasHeldLight()
 public Emitter heldEmitter()
 {
     return { frame.heldLightPosition, HELD_RADIUS, frame.heldLightRadiance, frame.heldLightRange, 0 };
+}
+
+// The same light on the hands themselves, over pi. They aren't where they seem to be, and neither is it, so this takes
+// them for an arm's length apart, with the light on the side that the player sees.
+public float3 heldLightOnHand(float3 normal)
+{
+    if (!hasHeldLight())
+        return 0;
+
+    float facing = 0.5 - 0.5 * dot(normal, frame.cameraForward);
+    return frame.heldLightRadiance * frame.blockLightIntensity * facing * HAND_LIGHT_SHARE;
 }
 
 // One of several draws from the lights of entities, each from its own share of them. They are too few and move too much
@@ -267,20 +280,27 @@ public float3 emittedLight(float3 srgbAlbedo, float glow)
         * frame.blockLightIntensity;
 }
 
+// The player's own body would hide what its hand holds, and the light of everything else from its hand.
+uint shadowCasters(uint key, bool isHand)
+{
+    return key == HELD_KEY || isHand ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
+}
+
 // Whether something stands between a surface and this point of an emitter. `origin` is the ray's, off the surface.
-public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point)
+public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point,
+                     bool isHand = false)
 {
     float3 direction = normalize(point - origin);
-    // The player's own body would hide what its hand holds.
-    uint mask = key == HELD_KEY ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
+    uint mask = shadowCasters(key, isHand);
     return isOccluded(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }
 
 // The share of the emitter's light that arrives, linear: 0 where something opaque shades it, and colored behind stained
 // glass.
-public float3 emitterTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point)
+public float3 emitterTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point,
+                          bool isHand = false)
 {
     float3 direction = normalize(point - origin);
-    uint mask = key == HELD_KEY ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
+    uint mask = shadowCasters(key, isHand);
     return emitterShare(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }

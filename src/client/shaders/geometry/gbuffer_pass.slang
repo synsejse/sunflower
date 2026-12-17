@@ -63,13 +63,15 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
     float viewZ = viewDepth(surface.position);
     float4 clip = mul(frame.worldToClip, float4(surface.position, 1));
     viewZOutput[pixel] = viewZ;
-    depthOutput[pixel] = steadyDepth(pixel, surface, clip, waterDistance);
+    bool isHand = hit.hasFlag(FLAG_HAND);
+    // Hands are in front of everything, which is also how frame_warp_pass.slang knows them.
+    depthOutput[pixel] = isHand ? NEAR_PLANE_DEPTH : steadyDepth(pixel, surface, clip, waterDistance);
 
     float3 prevPosition = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
         surface.position, frame.cameraDelta, frame.prevWind);
     float2 motion = screenMotion(mul(frame.prevWorldToClip, float4(prevPosition, 1)), clip, pixel, waterDistance);
     motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ,
-        hit.hasFlag(FLAG_DYNAMIC) ? 1 : encodeFoliage(surface.foliage));
+        isHand ? MOTION_HAND : hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : encodeFoliage(surface.foliage));
 
     refractionOutput[pixel] = waterDistance > 0
         ? float4(surface.position - reconstructPosition(cameraRay(pixel), viewZ), waterDistance)

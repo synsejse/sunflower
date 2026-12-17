@@ -7,6 +7,8 @@ public final class GeometryFlags {
     public static final int UNLIT = 4;
     public static final int ADDITIVE = 8;
     static final int WAVING = 16;
+    /** The player's own hands and what they hold, see {@code CameraView.fromOverlay}. */
+    public static final int HAND = 32;
     public static final int END_PORTAL = 1 << 16;
     public static final int WATER_MASK = 1 << 17;
 

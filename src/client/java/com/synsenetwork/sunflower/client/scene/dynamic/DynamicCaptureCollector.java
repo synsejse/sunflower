@@ -105,7 +105,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     public <S> void submitModel(Model<? super S> model, S state, PoseStack poseStack, RenderType renderType,
                                 int lightCoords, int overlayCoords, int tintedColor, @Nullable UvMapping uvMapping,
                                 int outlineColor) {
-        if (outlineColor != 0 && !this.scene.isShadowOnly()) {
+        if (outlineColor != 0 && !this.scene.skipsOverlays()) {
             // A model with an outline type only goes to the pass for glowing entities.
             RenderType outlineType = renderType.isOutline() ? renderType : renderType.outline().orElse(null);
             if (outlineType != null) {
@@ -120,8 +120,10 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         }
 
         DynamicMaterial material = this.scene.materials().of(renderType);
-        // Player skins are drawn with blending for the sake of teammates that can see the invisible.
-        if (material != null && model instanceof PlayerModel && ARGB.alpha(tintedColor) == OPAQUE_ALPHA
+        // Player skins are drawn with blending for the sake of teammates that can see the invisible. The player's own
+        // arm comes without the rest of the model.
+        boolean isPlayer = model instanceof PlayerModel || this.scene.isHand() && model instanceof Model.Simple;
+        if (material != null && isPlayer && ARGB.alpha(tintedColor) == OPAQUE_ALPHA
                 && renderType.pipeline() == RenderPipelines.ENTITY_TRANSLUCENT) {
             material = material.withLayer(ChunkSectionLayer.CUTOUT);
         }
@@ -142,7 +144,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     public void submitItem(PoseStack poseStack, ItemDisplayContext displayContext, int lightCoords, int overlayCoords,
                            int outlineColor, int[] tintLayers, ItemQuads quads,
                            ItemStackRenderState.FoilType foilType) {
-        if (outlineColor != 0 && !this.scene.isShadowOnly()) {
+        if (outlineColor != 0 && !this.scene.skipsOverlays()) {
             this.overlays.submitCustom(SubmitRenderPhases.OUTLINE, new ItemFeatureRenderer.Submit(
                     poseStack.last().copy(), displayContext, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                     outlineColor, ItemStackRenderState.LayerRenderState.EMPTY_TINTS, quads.all(),
@@ -168,7 +170,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
                            ItemStackRenderState.FoilType foilType) {
         this.submitItem(poseStack, displayContext, lightCoords, overlayCoords, outlineColor, tintLayers, quads,
                 foilType);
-        if (outlineColor != 0 && !this.scene.isShadowOnly()) {
+        if (outlineColor != 0 && !this.scene.skipsOverlays()) {
             this.overlays.submitCustom(SubmitRenderPhases.OUTLINE, new ExtendedItemSubmit(
                     poseStack.last().copy(), displayContext, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                     outlineColor, ItemStackRenderState.LayerRenderState.EMPTY_TINTS, List.of(), mesh,
@@ -198,7 +200,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     public void submitBlockModel(PoseStack poseStack, Function<ChunkSectionLayer, RenderType> renderTypes,
                                  boolean translucent, List<BlockStateModelPart> parts, @Nullable Mesh mesh,
                                  int[] tintLayers, int lightCoords, int overlayCoords, int outlineColor) {
-        if (outlineColor != 0 && !this.scene.isShadowOnly()) {
+        if (outlineColor != 0 && !this.scene.skipsOverlays()) {
             // Given a type without an outline, vanilla would draw the model itself.
             Function<ChunkSectionLayer, RenderType> outlineTypes = layer -> {
                 RenderType renderType = renderTypes.apply(layer);
@@ -234,7 +236,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
 
     @Override
     public void submitMovingBlock(PoseStack poseStack, MovingBlockRenderState state, int outlineColor) {
-        if (outlineColor != 0 && !this.scene.isShadowOnly()) {
+        if (outlineColor != 0 && !this.scene.skipsOverlays()) {
             this.overlays.submitCustom(SubmitRenderPhases.OUTLINE, new MovingBlockFeatureRenderer.Submit(
                     new Matrix4f(poseStack.last().pose()), state, outlineColor, false));
         }
@@ -318,13 +320,19 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             default -> false;
         };
         if (isLine || renderType.isOutline()) {
-            if (!this.scene.isShadowOnly()) {
+            if (!this.scene.skipsOverlays()) {
                 this.overlays.submitCustomGeometry(poseStack, renderType, renderer);
             }
             return;
         }
 
-        VertexConsumer consumer = this.scene.consumer(this.scene.materials().of(renderType), this.order);
+        DynamicMaterial material = this.scene.materials().of(renderType);
+        // Maps are drawn like text, but nothing on them is see-through.
+        if (material != null && this.scene.isHand() && renderType.pipeline() == RenderPipelines.TEXT) {
+            material = material.withLayer(ChunkSectionLayer.CUTOUT);
+        }
+
+        VertexConsumer consumer = this.scene.consumer(material, this.order);
         if (consumer == null) {
             return;
         }
@@ -393,7 +401,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     @Override
     public void submitNameTag(PoseStack poseStack, @Nullable Vec3 nameTagAttachment, int offset, Component name,
                               boolean seeThrough, int lightCoords, CameraRenderState camera) {
-        if (this.scene.isShadowOnly()) {
+        if (this.scene.skipsOverlays()) {
             return;
         }
 
@@ -404,7 +412,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     public void submitText(PoseStack poseStack, float x, float y, FormattedCharSequence string, boolean dropShadow,
                            Font.DisplayMode displayMode, int lightCoords, int color, int backgroundColor,
                            int outlineColor) {
-        if (this.scene.isShadowOnly()) {
+        if (this.scene.skipsOverlays()) {
             return;
         }
 
@@ -415,7 +423,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     @Override
     public void submitTextBackground(PoseStack poseStack, float x0, float y0, float x1, float y1, int color,
                                      Font.DisplayMode displayMode, int lightCoords) {
-        if (this.scene.isShadowOnly()) {
+        if (this.scene.skipsOverlays()) {
             return;
         }
 
@@ -457,7 +465,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     /** Other mods' own feature renderers can only draw, so they do so over the traced image. */
     @Override
     public <T extends SubmitNode> void submitCustom(SubmitRenderPhase<T> phase, T node) {
-        if (this.scene.isShadowOnly()) {
+        if (this.scene.skipsOverlays()) {
             return;
         }
 

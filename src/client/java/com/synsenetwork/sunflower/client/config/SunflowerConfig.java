@@ -198,6 +198,10 @@ public final class SunflowerConfig {
             + "their surroundings and cast shadows. Needs emissiveLights.")
     public boolean entityDynamicLights = true;
 
+    @SerialEntry(comment = "Trace the player's own hands and what they hold like everything else, so that they get the "
+            + "light and shadows of where the player is, and glow. Without it, vanilla draws them on top.")
+    public boolean tracedHands = true;
+
     @SerialEntry(comment = "Let waves move over water, which bend what is reflected and what is seen through it.")
     public boolean waterWaves = true;
 

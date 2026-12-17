@@ -26,6 +26,11 @@ struct PixelTarget : ILightTarget
         get { return surface.position; }
     }
 
+    property bool takesHeldLight
+    {
+        get { return !surface.isHand; }
+    }
+
     float importanceOf(Emitter emitter, float3 point)
     {
         return importance(surface, emitter, point);
@@ -70,7 +75,8 @@ Reservoir resample(uint2 pixel)
     {
         RayQuery<RAY_FLAG_NONE> query;
         float3 point = emitter.samplePoint(current.point);
-        if (isShaded(query, surface.rayOrigin(point - surface.position), current.key, emitter, point))
+        if (isShaded(query, surface.rayOrigin(point - surface.position), current.key, emitter, point,
+            surface.isHand))
             currentWeight = 0;
     }
 

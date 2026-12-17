@@ -1,6 +1,7 @@
 // What vanilla draws over the textures of entities and items: the red of a hurt mob, the white of a lit creeper or TNT,
 // and the enchantment glint.
 module entity_effects;
+import common.color;
 import common.frame;
 import common.math;
 import common.scene_effects;
@@ -25,6 +26,9 @@ static const float ENTITY_GLINT_SCALE = 0.5;
 static const float ARMOR_GLINT_SCALE = 0.16;
 // The sine and cosine of 10 degrees.
 static const float2 GLINT_ROTATION = float2(0.17364818, 0.98480775);
+
+// Enough to see it in daylight's shade.
+static const float GLINT_LIGHT = 3;
 
 // How much an entity glows that vanilla lights fully whatever is around it. Like glow in emittedLight.
 static const float SELF_LIT_GLOW = 0.7;
@@ -54,6 +58,13 @@ public float3 withEntityEffects(Surface surface, float3 color)
 
     uint glintKind = surface.effects >> GLINT_SHIFT;
     return glintKind == 0 ? color : saturate(color + glint(surface.uv, glintKind));
+}
+
+// Vanilla adds the glint after all light. Held close to the eye, it would be missed without that in the dark.
+public float3 glintLight(Surface surface)
+{
+    uint glintKind = surface.effects >> GLINT_SHIFT;
+    return glintKind == 0 ? 0 : gammaToLinear(glint(surface.uv, glintKind)) * GLINT_LIGHT;
 }
 
 // The light grid takes the place of vanilla's block light, and with it what makes blazes and burning mobs bright

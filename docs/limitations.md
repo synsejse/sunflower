@@ -17,7 +17,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **A softer picture**: TAA and FXAA together take some sharpness from distant textures. Sharpening is twice as strong with TAA to make up for part of that.
 - **Fast things are rougher**: What moves by 8 pixels per frame or more keeps less of its average, so that it leaves no trail. Surfaces that have just come into view have the edges of a single frame, which only FXAA smooths.
 - **Water and glass move with what lies behind them**: They have no motion of their own, so waves and reflections in them are softened while the camera moves.
-- **What vanilla draws isn't smoothed**: Text, outlines, the hand, and the HUD come after the traced picture.
+- **What vanilla draws isn't smoothed**: Text, outlines, and the HUD come after the traced picture.
 
 ## Fog & Volumetrics
 
@@ -48,7 +48,8 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Indirect light next to blocks is a guess for a moment**: ReSTIR GI's neighbours see past a block that hides their light from a pixel right next to it. Surfaces that have just come into view may therefore be up to 20 % too bright there, and up to 5 % once they have been visible for 20 frames.
 - **Indirect light lags behind**: When something other than the clock changes the light, half of the old one is still there after about 14 frames. A solid block that comes in between is noticed within 4 frames, but mobs and leaves are not.
 - **Vanilla light beyond the grid**: Emissive blocks farther than 128 blocks away, or 64 up or down, light their surroundings through vanilla's block light levels, with a fade over the last 16 blocks, and don't glow.
-- **Lights of entities**: At most 31 within 64 blocks at a time, the strongest near the camera. Fireworks and modded entities that don't burn give none. Vanilla draws the player's own hand with its own light level.
+- **Lights of entities**: At most 31 within 64 blocks at a time, the strongest near the camera. Fireworks and modded entities that don't burn give none.
+- **Hands are only seen directly**: The player's hands and what they hold are missing from shadows and reflections, where the player's whole body takes their place, and they don't shade or light each other, apart from the glow of a held light. That one comes from a fixed side, whatever the item looks like. Names on held maps are still vanilla's.
 - **Emissive blocks need a mesh**: A section's lights appear once vanilla has meshed it, so those behind the camera may come in later than the ones in view while a world loads.
 - **Reflections in water and glass aren't denoised**: They are sharp, so only what little noise their light has remains, which TAA averages.
 - **Soft shadows on leaves and grass are grainier**: SIGMA blurs across one surface at a time, and those of foliage are a few pixels large. TAA takes most of that grain away. Behind several things at different distances, a shadow has the softness of the nearest one. Shadows in the air, on translucent surfaces, and in reflections stay sharp.
@@ -65,6 +66,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 - **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 51 instead of 55 fps (RX 9060 XT), and 43 with the margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The warp itself takes 0.12 ms. How much sooner a mouse movement reaches the display hasn't been measured.
 - **Made-up edges**: Fast turns still show some blurred, guessed picture at the edge that comes into view. With a field of view of 70, a margin of 8 % covers 2° sideways; turning by 5° within a frame makes up 9.5 % of the screen without it, 4.8 % with it, and nothing if 3° of them were traced ahead. The wider the field of view, the less a margin covers. The last picture only helps when turning back.
+- **Glow stays behind held lights**: The hands don't turn with the picture, but the bloom around a held torch is part of it. In a turn of more than about a degree per frame, a faint outline shows beside the torch.
 - **The lead is a guess**: It is missing from the first frame of a turn and wrong in the one where the mouse stops, which the warp then has to turn back.
 - **The margin is traced even if nothing can turn**, as in third person or with a screen open.
 - **Only looking around is faster**: Walking, jumping, and clicking have the delay that they had. Third person, spectated entities, and the cinematic camera aren't turned at all.

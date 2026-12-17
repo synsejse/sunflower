@@ -147,8 +147,10 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
         diffuse += ambientIllumination(surface.normal, surface.skyLight);
     float3 albedo = srgbToLinear(srgbAlbedo);
     float3 emission = emissionImage[pixel].rgb;
+    float3 tracedLight = surface.isHand ? heldLightOnHand(surface.normal) : 0;
     if (frame.has(Feature::DiffuseGi | Feature::EmissiveLights))
-        diffuse += diffuseImage[pixel].rgb * shareBesideGlow(emission, albedo);
+        tracedLight += diffuseImage[pixel].rgb;
+    diffuse += tracedLight * shareBesideGlow(emission, albedo);
 
     float3 lit = albedo * diffuse;
     float3 color;
