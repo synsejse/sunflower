@@ -72,7 +72,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## FSR 4 Upscaling (experimental)
 
-- **One GPU family, one system**: Only the network for Radeon RX 9000 is wired up, on Linux, with a library that is neither AMD's nor supported by AMD. Elsewhere the setting does nothing.
+- **One GPU family**: Only the network for Radeon RX 9000 is wired up. On Linux its library is neither AMD's nor supported by AMD; on Windows it is AMD's own DLL, which has never been loaded by the game. Elsewhere the setting does nothing.
 - **Tested on one scene**: Stills and one flight over a canal by day at 2560×1440. At 67 % the picture is as sharp as with TAA and thin lines are cleaner, at 50 % a little softer, at 33 % clearly soft. Night, rain, caves, fast turns, the player's hands, and water from close up haven't been looked at.
 - **No exposure for FSR**: It gets the scene's light as it is, before eye adaptation. Very dark or very bright scenes may suit its network less.
 - **Noise is upscaled too**: The denoisers work on fewer pixels, so their grain and lag cover more of the screen.
@@ -83,7 +83,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## FSR Frame Generation (experimental)
 
-- **One GPU family, one system**: As for FSR 4 upscaling, with a library that is neither AMD's nor supported by AMD. Elsewhere the setting does nothing.
+- **One GPU family**: As for FSR 4 upscaling, with a library that is neither AMD's nor supported by AMD on Linux, and AMD's own DLL, never run, on Windows. Elsewhere the setting does nothing.
 - **Half a frame of delay**: Each traced frame waits for the generated picture before it. With the frame warp the traced frame still shows where the mouse pointed when the GPU was done with it, and the generated one lies between two such pictures, so it is half a frame older. Reading the mouse again for each picture as it is shown would need a warp at that moment, which the GPU has no time for while it traces the next frame.
 - **Hands and the crosshair of F3 move at the traced rate**, like the HUD: they are taken from the traced frame and shown twice. The network finds them by how the finished frame differs from the world picture, so where a hand is as dark or as bright as the world behind it, a pixel of it may be moved with the world.
 - **Glowing outlines and vanilla's post effects count as HUD**: Vanilla adds them after the world picture is taken, so the outlines of glowing mobs stay where the traced frame has them, and with an effect over the whole screen (as when spectating a creeper) the generated picture is the traced frame again.
@@ -95,6 +95,21 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Four more swapchain images** while the setting is on. A surface that can't have them gets no generated frames (a line in the log says so).
 - **Validation**: Only run with the layer's SPIR-V check off, as for upscaling. FSR's passes share barriers where they write different parts of one scratch buffer, which synchronization validation reports as ten write-after-write hazards a frame; with a barrier after every pass (`FSR4FG_ALL_BARRIERS=1`) there are none.
 - **Device features for everyone**: A device that has what it needs gets 64-bit integers and 64-bit image atomics enabled even while it is off.
+
+## FSR 3.1 (experimental)
+
+- **Tested on one scene, on one GPU**: A still, a flight, strafing, and a turn over a canal by day at 2560×1440 on an RX 9060 XT under Linux, at 67 %, 59 % and 50 %, with and without frame generation and the warp. The pictures were right, sharp when still and a little softer than FSR 4's in motion, with thin lines blurrier. Its cost hasn't been timed, and no other GPU has run it, though other GPUs are what it is for.
+- **AMD's source, patched**: The Linux library is AMD's FidelityFX SDK 1.1.4 with `nix/fsr3/linux.patch`, which AMD doesn't support. The patch fixes five faults of its Vulkan backend that showed up here; there may be more on other drivers.
+- **Validation**: Clean with the layer's SPIR-V check on or off, no synchronization hazards. On Windows AMD's DLL keeps the fault that `nix/fsr3.nix` fixes for Linux: with frame generation it frees image views that the frame before may still use (`VUID-vkDestroyImageView-imageView-01026`).
+- **Everything said under FSR Frame Generation** about delay, hands, pacing, and swapchain images holds for FSR 3.1's too.
+- **Device features for everyone**: A device that has 16-bit shader types and subgroup size control gets them enabled even while FSR 3.1 is off.
+
+## Windows (never run)
+
+- **Nothing has run on Windows**: The libraries are built or fetched on Linux (`nix/windows-natives.nix`, `scripts/link-ngx-windows.sh`) and were only looked at: `NRD.dll` has NRD's nine functions and needs nothing but Windows' own DLLs, and the structs that Java fills have the same bytes on both systems. Whether the game finds and loads them, and whether NRD, FSR, or DLSS then work, is unknown.
+- **By hand**: The files go into the game's folder `sunflower/natives`; nothing ships or downloads them.
+- **AMD's DLLs want Microsoft's C++ runtime** (`MSVCP140.dll`, `VCRUNTIME140.dll`), which most machines have from the Visual C++ redistributable; without it they fail to load and the settings name the reason. `NRD.dll` and `nvsdk_ngx.dll` need nothing of the kind.
+- **No XeSS**: Intel's upscaler was left out.
 
 ## DLSS (experimental, never run)
 
