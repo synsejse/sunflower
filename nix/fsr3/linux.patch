@@ -14,6 +14,46 @@ index e136191..a0189fe 100644
  #include <stdint.h>
  
  enum FfxApiReturnCodes
+diff --git a/ffx-api/include/ffx_api/ffx_framegeneration.h b/ffx-api/include/ffx_api/ffx_framegeneration.h
+index 12f996d..32b77c6 100644
+--- a/ffx-api/include/ffx_api/ffx_framegeneration.h
++++ b/ffx-api/include/ffx_api/ffx_framegeneration.h
+@@ -174,6 +174,10 @@ struct ffxCreateContextDescFrameGenerationHudless
+     uint32_t hudlessBackBufferFormat;           ///< The surface format for the hudless back buffer. One of the values from FfxApiSurfaceFormat.
+ };
+ 
++// SDK 2's ffxDispatchDescFrameGenerationPrepareV2 is ffxDispatchDescFrameGenerationPrepare with the fields of
++// ffxDispatchDescFrameGenerationPrepareCameraInfo appended. Dispatch takes it in place of those two.
++#define FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2 0x0002000cu
++
+ #define FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO 0x0002000au
+ //Link this struct after ffxDispatchDescFrameGenerationPrepare. This is a required input to FSR3.1.4 and onwards for best quality.
+ struct ffxDispatchDescFrameGenerationPrepareCameraInfo
+diff --git a/ffx-api/include/ffx_api/vk/ffx_api_vk.h b/ffx-api/include/ffx_api/vk/ffx_api_vk.h
+index 1f56ea6..f8aa267 100644
+--- a/ffx-api/include/ffx_api/vk/ffx_api_vk.h
++++ b/ffx-api/include/ffx_api/vk/ffx_api_vk.h
+@@ -37,6 +37,8 @@ struct VkQueueInfoFFXAPI
+ };
+ 
+ #define FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK 0x0000003u
++// SDK 2 names the same struct FFX_API_MAKE_BACKEND_SUB_ID(FFX_API_BACKEND_ID_VK, 0x03).
++#define FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_SDK2 0x1000003u
+ struct ffxCreateBackendVKDesc
+ {
+     ffxCreateContextDescHeader header;
+diff --git a/ffx-api/src/backends.cpp b/ffx-api/src/backends.cpp
+index b532a2e..df69a65 100644
+--- a/ffx-api/src/backends.cpp
++++ b/ffx-api/src/backends.cpp
+@@ -55,6 +55,7 @@ ffxReturnCode_t CreateBackend(const ffxCreateContextDescHeader *desc, bool& back
+         }
+ #elif FFX_BACKEND_VK
+         case FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK:
++        case FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_SDK2:
+         {
+             // check for double backend just to make sure.
+             if (backendFound)
 diff --git a/ffx-api/src/backends.h b/ffx-api/src/backends.h
 index 4ac2a54..7c8c1b3 100644
 --- a/ffx-api/src/backends.h
@@ -110,7 +150,7 @@ index d501887..fb8b24c 100644
  #define VERIFY(_cond, _retcode) \
      if (!(_cond)) return _retcode
 diff --git a/ffx-api/src/ffx_provider_framegeneration.cpp b/ffx-api/src/ffx_provider_framegeneration.cpp
-index 5b6e9d7..8b53112 100644
+index 5b6e9d7..fbc470b 100644
 --- a/ffx-api/src/ffx_provider_framegeneration.cpp
 +++ b/ffx-api/src/ffx_provider_framegeneration.cpp
 @@ -77,7 +77,7 @@ struct InternalFgContext
@@ -149,6 +189,31 @@ index 5b6e9d7..8b53112 100644
                  recND.name = Name;
                  TRY2(internal_context->backendInterfaceShared.fpCreateResource(
                      &internal_context->backendInterfaceShared,
+@@ -521,6 +521,24 @@ ffxReturnCode_t ffxProvider_FrameGeneration::Dispatch(ffxContext* context, const
+ 
+         return FFX_API_RETURN_OK;
+     }
++    else if (header->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2)
++    {
++        ffxDispatchDescFrameGenerationPrepare prepare;
++        memcpy(&prepare, header, sizeof(prepare));
++        prepare.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE;
++
++        ffxDispatchDescFrameGenerationPrepareCameraInfo cameraInfo;
++        const float* camera = reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(header) + sizeof(prepare));
++        memcpy(cameraInfo.cameraPosition, camera, sizeof(cameraInfo.cameraPosition));
++        memcpy(cameraInfo.cameraUp, camera + 3, sizeof(cameraInfo.cameraUp));
++        memcpy(cameraInfo.cameraRight, camera + 6, sizeof(cameraInfo.cameraRight));
++        memcpy(cameraInfo.cameraForward, camera + 9, sizeof(cameraInfo.cameraForward));
++        cameraInfo.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO;
++        cameraInfo.header.pNext = header->pNext;
++        prepare.header.pNext = &cameraInfo.header;
++
++        return Dispatch(context, &prepare.header);
++    }
+     else if (auto desc = ffx::DynamicCast<ffxDispatchDescFrameGenerationPrepare>(header))
+     {
+         internal_context->prepareDescriptions[desc->frameID % MAX_QUEUED_FRAMES] = *desc;
 diff --git a/ffx-api/src/ffx_provider_fsr2.cpp b/ffx-api/src/ffx_provider_fsr2.cpp
 index 1c9e551..1637fe0 100644
 --- a/ffx-api/src/ffx_provider_fsr2.cpp
