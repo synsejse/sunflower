@@ -8,9 +8,13 @@ import org.lwjgl.vulkan.EXTMemoryBudget;
 import org.lwjgl.vulkan.EXTShaderFloat8;
 import org.lwjgl.vulkan.EXTShaderImageAtomicInt64;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
+import org.lwjgl.vulkan.KHRBufferDeviceAddress;
 import org.lwjgl.vulkan.KHRCooperativeMatrix;
 import org.lwjgl.vulkan.KHRDeferredHostOperations;
+import org.lwjgl.vulkan.KHRPushDescriptor;
 import org.lwjgl.vulkan.KHRRayQuery;
+import org.lwjgl.vulkan.NVXBinaryImport;
+import org.lwjgl.vulkan.NVXImageViewHandle;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructureFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceHostImageCopyFeatures;
@@ -115,6 +119,25 @@ public final class RayTracingFeatures {
                     features(VulkanFeatureSets.VK10_FEATURES_STRUCT, "shaderInt64"),
                     features(SHADER_IMAGE_ATOMIC_INT_64, "shaderImageInt64Atomics")
             ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
+    );
+
+    /**
+     * What NVIDIA's NGX runs DLSS and its frame generation with: the two NVX extensions launch its kernels on our
+     * command buffers, and it looks up the KHR names of two functions that are core by now. These are what the NGX SDK
+     * v310.9.16 asks for ({@code NVSDK_NGX_VULKAN_RequiredExtensions}, and the strings of its DLSS-G library); NGX can
+     * be asked at run time too, but only with its library loaded before vanilla creates the device. {@code Ngx} asks
+     * it afterwards and logs whatever else it wants. Only NVIDIA's drivers offer the NVX extensions.
+     */
+    public static final FeatureSet DLSS = new FeatureSet(
+            "DLSS",
+            Set.of(
+                    NVXBinaryImport.VK_NVX_BINARY_IMPORT_EXTENSION_NAME,
+                    NVXImageViewHandle.VK_NVX_IMAGE_VIEW_HANDLE_EXTENSION_NAME,
+                    KHRPushDescriptor.VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,
+                    // Never the EXT one, which Vulkan forbids next to the core feature.
+                    KHRBufferDeviceAddress.VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME
+            ),
+            Set.of()
     );
 
     private RayTracingFeatures() {

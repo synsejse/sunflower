@@ -25,6 +25,18 @@ public final class Barriers {
         }
     }
 
+    /**
+     * Before and after the commands that a vendor's library records into ours without telling which stages they run
+     * in or ordering them after anything (NVIDIA's NGX). Leaves the layouts alone.
+     */
+    public void aroundVendorCommands(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK14.VK_ACCESS_2_MEMORY_WRITE_BIT,
+                VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK14.VK_ACCESS_2_MEMORY_READ_BIT | VK14.VK_ACCESS_2_MEMORY_WRITE_BIT);
+    }
+
     /** From dispatches to later ones that read or overwrite their images and storage buffers. */
     public void computeToCompute(VkCommandBuffer cb) {
         this.record(cb,
