@@ -106,10 +106,16 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## Windows (never run)
 
-- **Nothing has run on Windows**: The libraries are built or fetched on Linux (`nix/windows-natives.nix`, `scripts/link-ngx-windows.sh`) and were only looked at: `NRD.dll` has NRD's nine functions and needs nothing but Windows' own DLLs, and the structs that Java fills have the same bytes on both systems. Whether the game finds and loads them, and whether NRD, FSR, or DLSS then work, is unknown.
-- **By hand**: The files go into the game's folder `sunflower/natives`; nothing ships or downloads them.
+- **Nothing has run on Windows**: The jar for Windows and its libraries are built or fetched on Linux (`nix/natives.nix`) and were only looked at: every library exports the functions that the Java looks up, `NRD.dll` needs nothing but Windows' own DLLs, and the structs that Java fills have the same bytes on both systems. Whether the game unpacks and loads them, and whether NRD, FSR, or DLSS then work, is unknown.
 - **AMD's DLLs want Microsoft's C++ runtime** (`MSVCP140.dll`, `VCRUNTIME140.dll`), which most machines have from the Visual C++ redistributable; without it they fail to load and the settings name the reason. `NRD.dll` and `nvsdk_ngx.dll` need nothing of the kind.
 - **No XeSS**: Intel's upscaler was left out.
+
+## Jars with libraries
+
+- **Not for passing on as they are**: The jars hold NVIDIA's DLSS libraries, AMD's signed DLLs, libraries made from AMD's (fsr4up-vk, fsr4fg-vk), and for Windows Microsoft's C runtime inside `nvsdk_ngx.dll`. Their licences are in the jar under `natives/<system>/licenses`; read them before giving a jar to anyone but yourself.
+- **The Linux jar is built against this system**: Its libraries want glibc 2.43 or newer and a recent libstdc++, and name Nix store paths to find them first. On another distribution they fall back to its own, so an older one fails to load them and the settings name the reason.
+- **About 80 MB each**, and as much again unpacked in the game's folder. An update of the mod replaces the unpacked files; nothing removes them when the mod goes.
+- **x86-64 only**, and nothing for macOS.
 
 ## DLSS (experimental, never run)
 
@@ -118,7 +124,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Frame generation needs an RTX 40 or newer**; older RTX cards get DLSS upscaling only, and the log says why.
 - **NGX's core comes from the driver**: the NGX library looks for `libnvidia-ngx.so.1` with `dlopen`. On NixOS it is in `/run/opengl-driver/lib`, which the dev shell doesn't put on `LD_LIBRARY_PATH`; add it there if the log says that NGX can't be initialised.
 - **Its own logs**: NGX writes into `sunflower/ngx`. `__NGX_LOG_LEVEL=2` makes it say more on Linux; NVIDIA's DLSS overlay is turned on with `__NGX_SHOW_INDICATOR=1` on Linux and the registry value `ShowDlssIndicator` (1024 for release libraries) on Windows.
-- **Windows needs the files by hand**: `scripts/link-ngx-windows.sh` links `nvsdk_ngx.dll` on Linux; players copy it with `nvngx_dlss.dll` and `nvngx_dlssg.dll` into `sunflower/natives`. The DLL has never been loaded on Windows.
+- **The Windows DLL has never been loaded**: `nix/ngx-windows.nix` links `nvsdk_ngx.dll` on Linux, and the jar for Windows carries it with `nvngx_dlss.dll` and `nvngx_dlssg.dll`.
 - **Device extensions for everyone**: A device that has NGX's extensions gets them enabled even while DLSS is off.
 
 ## Frame Warp (experimental)

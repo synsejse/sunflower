@@ -7,7 +7,7 @@ Sunflower is a Java 25, Vulkan 1.4 + Slang hardware ray-tracing mod for Minecraf
 - **Standalone on vanilla Vulkan (`RenderPearl`)**: Hooks directly into Minecraft 26.3's native Vulkan backend (`VK_KHR_ray_query` + `VK_KHR_acceleration_structure`).
 - **Primary ray tracing**: Bypasses vanilla world draws, traces primary rays into the TLAS, and copies color and reverse-Z depth back to vanilla's main target so vanilla overlays, block outline, hand, and HUD draw on top.
 - **Slang shaders**: Shaders live in folders by topic under `src/client/shaders/`, entry points end in `_pass.slang`, and they compile to SPIR-V 1.5 with `slangc` via Gradle.
-- **Denoising**: NVIDIA NRD's RELAX for diffuse light and reflections and SIGMA for soft sun shadows, called from Java through FFM (`client/nrd`, no C++ of ours). `shell.nix` builds the library from `nix/nrd.nix`. TAA and FXAA smooth edges. Upscaling and frame generation are experiments behind one interface per vendor (`Upscaling` in `client/render/upscale`, `FrameGeneration` in `client/render/framegen`, off by default): FSR 4 and FSR 3.1 (`client/fsr`, `nix/fsr4up.nix`, `nix/fsr4fg.nix`, `nix/fsr3.nix`), and DLSS, which has never run (`client/dlss`, `nix/ngx.nix`, `scripts/link-ngx-windows.sh`). `nix/windows-natives.nix` collects the libraries for Windows, where nothing has run yet.
+- **Denoising**: NVIDIA NRD's RELAX for diffuse light and reflections and SIGMA for soft sun shadows, called from Java through FFM (`client/nrd`, no C++ of ours). `shell.nix` builds the library from `nix/nrd.nix`. TAA and FXAA smooth edges. Upscaling and frame generation are experiments behind one interface per vendor (`Upscaling` in `client/render/upscale`, `FrameGeneration` in `client/render/framegen`, off by default): FSR 4 and FSR 3.1 (`client/fsr`, `nix/fsr4up.nix`, `nix/fsr4fg.nix`, `nix/fsr3.nix`), and DLSS, which has never run (`client/dlss`, `nix/ngx.nix`, `nix/ngx-windows.nix`). `nix/natives.nix` makes one folder of all vendors' libraries per system, which the dev shell uses and `linuxJar` and `windowsJar` pack into the mod (`client/natives`); nothing has run on Windows yet.
 
 ## Documentation
 
@@ -26,6 +26,8 @@ nix-shell --run "./gradlew build"
 nix-shell --run "./gradlew compileShaders"
 nix-shell --run "./gradlew runClient -Psunflower.validation -Psunflower.mute"
 nix-shell --run "./scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation"
+nix-shell --run "./gradlew linuxJar windowsJar"   # the mod with its libraries for one system each
+nix-shell --run "./gradlew runLinuxJar"           # that jar in build/run/jar, as a player would have it
 ```
 
 ### Runtime & Testing Rules

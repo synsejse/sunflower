@@ -373,7 +373,7 @@ With `frameGeneration` set, every traced frame is shown twice as two pictures: o
 
 `DlssUpscaling` and `DlssFrameGeneration` are NVIDIA's DLSS Super Resolution and DLSS Frame Generation of the DLSS SDK 310.9.16, called through NGX's own C API without Streamline, which NVIDIA recommends but doesn't require. Written on an AMD GPU, so nothing below has been run; `docs/limitations.md` lists what is assumed.
 
-- **The library**: NVIDIA ships NGX's entry points only as a static library. `nix/ngx.nix` links it, unchanged and with the linker alone, into `libnvsdk_ngx.so`, with NVIDIA's `libnvidia-ngx-dlss.so.310.9.16` and `libnvidia-ngx-dlssg.so.310.9.16` beside it. `scripts/link-ngx-windows.sh` does the same for Windows with lld-link and xwin's Microsoft libraries (`nvsdk_ngx.dll`, with the static C runtime), next to `nvngx_dlss.dll` and `nvngx_dlssg.dll`. NGX loads the feature libraries from the folder that the NGX library is in, and the NGX core from NVIDIA's driver.
+- **The library**: NVIDIA ships NGX's entry points only as a static library. `nix/ngx.nix` links it, unchanged and with the linker alone, into `libnvsdk_ngx.so`, with NVIDIA's `libnvidia-ngx-dlss.so.310.9.16` and `libnvidia-ngx-dlssg.so.310.9.16` beside it. `nix/ngx-windows.nix` does the same for Windows with lld-link and Microsoft's libraries from nixpkgs' `windows.sdk` (`nvsdk_ngx.dll`, with the static C runtime), next to `nvngx_dlss.dll` and `nvngx_dlssg.dll`. Its exports are every `NVSDK_NGX_*` function that NVIDIA's library defines, but for those of Direct3D and CUDA. NGX loads the feature libraries from the folder that the NGX library is in, and the NGX core from NVIDIA's driver.
 - **One NGX per device**: `Ngx`, owned by `SunflowerRenderer`, initialises NGX when DLSS is first chosen and only on an NVIDIA GPU, asks the driver whether a feature can run and why not, and shuts NGX down through `queueForDestroy` after the features have been released. Its log goes to the game's log (`NGX: …`) and to `sunflower/ngx`.
 - **The device** gets `RayTracingFeatures.DLSS` where it has it: `VK_NVX_binary_import`, `VK_NVX_image_view_handle`, `VK_KHR_push_descriptor`, and `VK_KHR_buffer_device_address`, the list that NGX's own library asks for. It is fixed rather than asked from NGX, as NGX can only be asked once vanilla has made the device; `Ngx` then logs what it would have wanted besides.
 - **Barriers**: NGX records its commands into the frame's command buffer without saying in which stages they run, so `Barriers.aroundVendorCommands` orders them against everything of ours, before and after, as for every vendor (`Upscaler`, `FramePresenter`). Images stay in `GENERAL`, as everywhere.
@@ -474,12 +474,12 @@ Each lies in the package of the class that it changes, without the leading `net.
 ### `fsr/` — AMD FSR 4 and FSR 3.1
 
 - `FfxApi` — loads one library that answers AMD's FSR API and calls `ffxCreateContext`, `ffxConfigure`, `ffxQuery`, `ffxDispatch`, and `ffxDestroyContext`. Each effect of FSR 4 is a library of its own with these entry points; FSR 3.1 for Linux has both in one. `versionId` picks the version of a generation (`FsrVersion`) that a library has for the device. Its byte offsets, and those of the two classes below, are those of the FidelityFX SDK 2.4 headers.
-- `FsrLibrary` — the upscaler: FSR 4 from `amd_fidelityfx_upscaler_vk.so` (`-Dsunflower.fsr4Lib` or `SUNFLOWER_FSR4_LIB`), FSR 3.1 from `amd_fidelityfx_vk.so` (`-Dsunflower.fsr3Lib` or `SUNFLOWER_FSR3_LIB`), and both from `amd_fidelityfx_upscaler_vk.dll` on Windows.
-- `FsrFrameGenerationLibrary` — frame generation: FSR 4 from `amd_fidelityfx_framegeneration_vk.so` (`-Dsunflower.fsr4FrameGenerationLib` or `SUNFLOWER_FSR4_FG_LIB`), FSR 3.1 from the upscaler's `amd_fidelityfx_vk.so`, and both from `amd_fidelityfx_framegeneration_vk.dll` on Windows.
+- `FsrLibrary` — the upscaler: FSR 4 from `amd_fidelityfx_upscaler_vk.so`, FSR 3.1 from `amd_fidelityfx_vk.so`, and both from `amd_fidelityfx_upscaler_vk.dll` on Windows.
+- `FsrFrameGenerationLibrary` — frame generation: FSR 4 from `amd_fidelityfx_framegeneration_vk.so`, FSR 3.1 from the upscaler's `amd_fidelityfx_vk.so`, and both from `amd_fidelityfx_framegeneration_vk.dll` on Windows.
 
 ### `dlss/` — NVIDIA NGX and DLSS
 
-- `NgxLibrary` — loads NGX (`libnvsdk_ngx.so` or `nvsdk_ngx.dll`, from `-Dsunflower.ngxLib`, `SUNFLOWER_NGX_LIB`, or `sunflower/natives`) and calls its Vulkan functions. Its byte offsets are those of the DLSS SDK 310.9.16 headers, checked with clang for Linux and Windows, where only `wchar_t` differs (4 and 2 bytes).
+- `NgxLibrary` — loads NGX (`libnvsdk_ngx.so` or `nvsdk_ngx.dll`) and calls its Vulkan functions. Its byte offsets are those of the DLSS SDK 310.9.16 headers, checked with clang for Linux and Windows, where only `wchar_t` differs (4 and 2 bytes).
 - `NgxParameters` — one of NGX's maps of named values, which is how every feature is set up and fed.
 - `Ngx` — NGX on the game's device, shared by both features: initialisation, the driver's answer whether a feature can run, logging, and shutdown.
 - `NgxFeature` — the two features and the names the driver files them under.
@@ -488,14 +488,17 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 ### `natives/` — vendor libraries
 
-- `NativeLibrary` — where a vendor's library is looked for: at the path of its system property, else at that of its environment variable (`shell.nix` sets these for what it builds), else as the file for this system in the game's folder `sunflower/natives`, where players put them. For Windows, `nix-build nix/windows-natives.nix` makes that folder's `NRD.dll` (cross-compiled with MinGW by `nix/nrd.nix`) and fetches AMD's two DLLs, and `scripts/link-ngx-windows.sh` adds NVIDIA's three.
+- `NativeLibrary` — where a vendor's library is looked for: as the file for this system in the folder that `-Dsunflower.natives` or `SUNFLOWER_NATIVES` names, and without either in the game's folder `sunflower/natives`.
+- `BundledNatives` — unpacks the libraries that a jar built for one system carries under `natives/<system>` into the game's folder, once per build of them (their `version` file), when the client starts.
+
+All libraries come from `nix/natives.nix`, which makes one folder per system (`-A linux`, `-A windows`, both built on Linux): NRD (`nix/nrd.nix`, cross-compiled with MinGW for Windows), FSR 4 (`nix/fsr4up.nix`, `nix/fsr4fg.nix`, and AMD's own DLLs for Windows), FSR 3.1 (`nix/fsr3.nix`; in AMD's DLLs on Windows), and NGX with DLSS (`nix/ngx.nix`, `nix/ngx-windows.nix`). It reads the names of the functions that the Java of `nrd/`, `fsr/`, and `dlss/` looks up (`findOrThrow`, `bind(symbols, …)`) and fails unless the library exports each. `shell.nix` sets `SUNFLOWER_NATIVES` to the folder for Linux, which `build.gradle` hands to the dev runs. `./gradlew linuxJar windowsJar` packs the mod with a folder into `build/libs/sunflower-<version>-<system>.jar`, and `./gradlew runLinuxJar` runs that jar in a game folder of its own, `build/run/jar`, as a player would have it.
 - `Choices` — the vendors' ways of doing one thing that a setting chooses between: loads each when it is first chosen, and gives it up for the session once the machine can't run it or it has failed.
 
 ### `nrd/` — NVIDIA Real-time Denoisers
 
 Knows NRD and Vulkan, but nothing about the renderer.
 
-- `NrdLibrary` — loads `libNRD.so` from `-Dsunflower.nrdLib` or `SUNFLOWER_NRD_LIB` and calls its C functions. Checks version, encodings, and register spaces against those of `nix/nrd.nix`. Without the library, the renderer logs an error and shows the noisy light.
+- `NrdLibrary` — loads `libNRD.so` or `NRD.dll` and calls its C functions. Checks version, encodings, and register spaces against those of `nix/nrd.nix`. Without the library, the renderer logs an error and shows the noisy light.
 - `NrdInstance` — one denoiser: which pipelines and images it needs, and which dispatches a frame takes.
 - `NrdDenoiser` — creates those pipelines and images, and records the dispatches.
 - `NrdFrame`, `NrdRelaxSettings`, `NrdSigmaSettings` — write NRD's `CommonSettings`, `RelaxSettings`, and `SigmaSettings` byte by byte. `NrdSettings` stands for the settings of any denoiser.
