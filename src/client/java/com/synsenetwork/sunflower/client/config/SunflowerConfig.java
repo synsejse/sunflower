@@ -55,19 +55,11 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
     public boolean diffuseGi = true;
 
-    @SerialEntry(comment = "Remember the light on each place in the world, so that indirect light bounces any number of "
-            + "times and takes fewer rays. Needs diffuseGi.")
-    public boolean radianceCache = true;
-
     @SerialEntry(comment = "Smooth indirect light and the light of emissive blocks with NVIDIA's denoiser.")
     public boolean denoiseDiffuse = true;
 
     @SerialEntry(comment = "Smooth reflections and the highlights of emissive blocks with NVIDIA's denoiser.")
     public boolean denoiseSpecular = true;
-
-    @SerialEntry(comment = "Tell the denoiser where the light of emissive blocks has changed, so that it starts over "
-            + "there instead of fading from the old light. Needs emissiveLights and one of the two above.")
-    public boolean lightChangeDetection = true;
 
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
@@ -221,7 +213,7 @@ public final class SunflowerConfig {
     public boolean fancyGlass = true;
 
     @SerialEntry(comment = "Let lamps and the light of other surfaces fall on water, glass, ice, slime and honey, and "
-            + "on what they reflect, instead of vanilla's light. Needs radianceCache.")
+            + "on what they reflect, instead of vanilla's light.")
     public boolean translucentLight = true;
 
     @SerialEntry(comment = "Let the light of sun and moon shine through grass, flowers, crops, vines and leaves.")

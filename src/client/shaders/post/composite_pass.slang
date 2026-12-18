@@ -312,9 +312,6 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
 // The light that the radiance cache knows of at a pixel. Magenta where rays would still have to find it.
 float3 cachedLightAt(uint2 pixel)
 {
-    if (!frame.has(Feature::RadianceCache))
-        return 0;
-
     VisibleSurface surface = loadVisibleSurface(pixel);
     CachedLight cached = CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
     return cached.isWarm() ? toDisplay(cached.total()) : DEBUG_UNKNOWN;

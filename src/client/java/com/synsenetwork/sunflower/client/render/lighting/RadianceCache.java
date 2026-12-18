@@ -60,12 +60,7 @@ public final class RadianceCache implements AutoCloseable {
      * Makes what the last frame has found available to this one. Passes that don't use the cache may run at the same
      * time; all others need a barrier before them.
      */
-    public void update(VkCommandBuffer cb, int frame, ComputePipeline resolve, boolean isUsed) {
-        if (!isUsed) {
-            this.isCurrent = false;
-            return;
-        }
-
+    public void update(VkCommandBuffer cb, int frame, ComputePipeline resolve) {
         if (!this.isCurrent) {
             VK12.vkCmdFillBuffer(cb, this.entries.handle, 0, VK12.VK_WHOLE_SIZE, 0);
             VK12.vkCmdFillBuffer(cb, this.samples.handle, 0, VK12.VK_WHOLE_SIZE, 0);

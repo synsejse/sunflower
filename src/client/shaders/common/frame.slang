@@ -12,8 +12,6 @@ public enum Feature : uint
     ReservoirHistory,
     SunShadows,
     DiffuseGi,
-    // Only with DiffuseGi. See radiance_cache.slang.
-    RadianceCache,
     SpecularReflections,
     // Emissive blocks light surfaces directly. Vanilla's block light does without it, and nothing about lights is
     // valid.
@@ -36,7 +34,7 @@ public enum Feature : uint
     WaterCaustics,
     WaterFoam,
     FancyGlass,
-    // Only with RadianceCache. See translucent_light_pass.slang.
+    // See translucent_light_pass.slang.
     TranslucentLight,
     // Light shines through foliage, see foliage.slang.
     FoliageSubsurface,

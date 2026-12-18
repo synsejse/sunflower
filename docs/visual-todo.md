@@ -74,6 +74,7 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 Zero-quality-loss performance work planned next. Upscaling remains deferred until after these land.
 
 - [x] **ReSTIR GI, removed again**: Diffuse indirect light reused what the rays of the last 20 frames and of up to 3 neighbours had found, which made the raw light 5 times less grainy. Once NRD's RELAX came after it, the picture had the same grain with and without it, standing and walking, while it took 4.2–4.6 ms at 2560×1440 and let light that was gone linger 2–3 times as long.
+- [x] **No switches for the radiance cache and for light changes**: Other effects stand on both, so they always run. The cache no longer needs `Indirect Light` either.
 - [x] **Shadows inside water instead of on it**: The water's color takes the sun from the radiance cache, as an average along the camera's way through the water. The hard outlines on the surface are gone, at the same cost.
 - [x] **Faster spatial pass for ReSTIR DI**: `restir_di_spatial` takes 2.6–3.0 instead of 9.4–9.9 ms at 2560×1440 where lamps light everything, as bright and as noisy as before. It weighs each neighbour against the pixel alone instead of all five surfaces against each other, which needs no scratch memory.
 - [x] **Grass on the sides of grass blocks**: It lies on top of the dirt on all of them, where rays used to meet either of the two.

@@ -139,12 +139,7 @@ final class LightScenes extends SceneGroup {
         this.screenshot("bounces_" + name);
         this.configure(config -> config.debugView = DebugView.RADIANCE_CACHE);
         this.screenshot("bounces_" + name + "_cache");
-        this.configure(config -> {
-            config.debugView = DebugView.NONE;
-            config.radianceCache = false;
-        });
-        this.screenshot("bounces_" + name + "_single");
-        this.configure(config -> config.radianceCache = true);
+        this.configure(config -> config.debugView = DebugView.NONE);
     }
 
     /** Hands and what they hold, by day and beside a fire at night. Vanilla's own hand comes last. */

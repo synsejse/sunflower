@@ -145,7 +145,7 @@ RELAX averages half a second and the reservoirs 20 frames, so a lamp that is bro
 
 `FrameDenoisers` gives `LIGHT_CONFIDENCE` to RELAX as both of its confidence inputs (`CommonSettings::isHistoryConfidenceAvailable`, for which `nix/nrd.nix` builds NRD with `NRD_SUPPORTS_HISTORY_CONFIDENCE`), which multiplies how many frames it may average. The temporal passes of ReSTIR DI and GI multiply their confidence with last frame's image (`lightConfidence` in `reservoir_history.slang`, valid with `Kept.LightConfidence`). Without that, a pick that says "nothing here" held a new lamp back for 20 frames, and the pick of a lamp that is gone dimmed all others.
 
-The setting `lightChangeDetection` switches all of it off except for the kept picks. `DebugView.LIGHT_CHANGE` shows the confidence.
+It has no setting of its own: it runs whenever emissive lights and one of the denoisers are on. `DebugView.LIGHT_CHANGE` shows the confidence.
 
 ### Indirect Light
 

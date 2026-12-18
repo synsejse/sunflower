@@ -134,7 +134,7 @@ public struct Reflector
     // Whether the radiance cache has a place for it. What moves would leave its light behind.
     public bool isCacheable()
     {
-        return frame.has(Feature::RadianceCache) && !hit.hasFlag(FLAG_DYNAMIC | FLAG_UNLIT);
+        return !hit.hasFlag(FLAG_DYNAMIC | FLAG_UNLIT);
     }
 
     public CachedLight cachedLight()

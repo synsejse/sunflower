@@ -30,7 +30,7 @@ import java.util.Objects;
 public final class FrameUniforms implements AutoCloseable {
     /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
-        HISTORY, RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, RADIANCE_CACHE, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
+        HISTORY, RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
@@ -118,8 +118,6 @@ public final class FrameUniforms implements AutoCloseable {
         // Vanilla's block light has to do until the grid of a new world is ready.
         BlockPos gridOrigin = this.lights.origin();
         boolean emissiveLights = config.emissiveLights && gridOrigin != null;
-        boolean radianceCache = config.radianceCache && config.diffuseGi;
-        boolean translucentLight = config.translucentLight && radianceCache;
         boolean volumetricLight = config.volumetricLight && config.volumetricIntensity > 0;
         boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
         boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
@@ -139,7 +137,6 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
                 | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
-                | Feature.RADIANCE_CACHE.bitIf(radianceCache)
                 | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
                 | Feature.EMISSIVE_LIGHTS.bitIf(emissiveLights)
                 | Feature.ENTITY_LIGHTS.bitIf(config.entityDynamicLights)
@@ -157,7 +154,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.WATER_CAUSTICS.bitIf(config.waterCaustics)
                 | Feature.WATER_FOAM.bitIf(config.waterFoam)
                 | Feature.FANCY_GLASS.bitIf(config.fancyGlass)
-                | Feature.TRANSLUCENT_LIGHT.bitIf(translucentLight)
+                | Feature.TRANSLUCENT_LIGHT.bitIf(config.translucentLight)
                 | Feature.FOLIAGE_SUBSURFACE.bitIf(config.foliageSubsurface)
                 | Feature.INTEGRATED_PBR.bitIf(config.integratedPbr)
                 | Feature.GLOWING_ORES.bitIf(config.glowingOres)
@@ -209,8 +206,7 @@ public final class FrameUniforms implements AutoCloseable {
         boolean specularLight = emissiveLights || config.specularReflections;
         boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular;
-        boolean lightChanges = config.lightChangeDetection && emissiveLights && hasDenoiser
-                && (denoisesDiffuse || denoisesSpecular);
+        boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
         out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
                 | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings && sameMedium)
                 | Kept.CLOUDS.bitIf(cloudHistory)
@@ -222,7 +218,7 @@ public final class FrameUniforms implements AutoCloseable {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
 
-        return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, translucentLight,
+        return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
                 denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, timeJumped, wind,
                 jitter, antiAliases);
     }

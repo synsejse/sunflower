@@ -10,8 +10,7 @@ import org.joml.Vector2fc;
  * @param emissiveLights whether emissive blocks light surfaces directly
  * @param diffuseLight   whether {@code composite_pass.slang} reads {@code Target.DIFFUSE}
  * @param specularLight  whether it reads {@code Target.SPECULAR}
- * @param radianceCache  whether indirect light comes from and goes to the {@code RadianceCache}
- * @param translucentLight whether water, glass and the like get their light from there too
+ * @param translucentLight whether water, glass and the like get their light from the {@code RadianceCache}
  * @param denoisesDiffuse  whether {@code FrameDenoisers} should smooth {@code Target.DIFFUSE}
  * @param denoisesSpecular the same for {@code Target.SPECULAR}
  * @param lightChanges   whether {@code Target.LIGHT_CONFIDENCE} tells the denoiser where to forget the past
@@ -24,7 +23,7 @@ import org.joml.Vector2fc;
  * @param antiAliases    whether {@code TemporalAntiAliasingPass} averages the frames, for which the jitter is
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
-                 boolean radianceCache, boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular,
-                 boolean lightChanges, boolean softSunShadow, boolean volumetrics, boolean clouds, boolean timeJumped,
-                 FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
+                 boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular, boolean lightChanges,
+                 boolean softSunShadow, boolean volumetrics, boolean clouds, boolean timeJumped, FoliageWind wind,
+                 Vector2fc jitter, boolean antiAliases) {
 }
