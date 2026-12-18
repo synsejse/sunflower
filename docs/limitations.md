@@ -96,6 +96,16 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Validation**: Only run with the layer's SPIR-V check off, as for upscaling. FSR's passes share barriers where they write different parts of one scratch buffer, which synchronization validation reports as ten write-after-write hazards a frame; with a barrier after every pass (`FSR4FG_ALL_BARRIERS=1`) there are none.
 - **Device features for everyone**: A device that has what it needs gets 64-bit integers and 64-bit image atomics enabled even while it is off.
 
+## DLSS (experimental, never run)
+
+- **Never run**: Everything was written and built on an AMD GPU under Linux. Only the byte layouts of NGX's structs (checked with clang for both systems), the links of the NGX library for Linux and Windows and their exported functions, and loading the Linux one were checked. Whether NGX initialises, whether a picture comes out, and how it looks are unknown.
+- **Guesses about NGX's conventions**, the likeliest wrong first: the sign of the jitter for upscaling (`-Dsunflower.dlssFlipJitter=true` gives the other one); whether frame generation's motion vector scale counts UV, as its header says, or pixels, as its guide says; the flipped y axis of frame generation's matrices; whether NGX takes images in `GENERAL` and motion vectors in RGBA16F; whether barriers over all stages are enough around its commands.
+- **Frame generation needs an RTX 40 or newer**; older RTX cards get DLSS upscaling only, and the log says why.
+- **NGX's core comes from the driver**: the NGX library looks for `libnvidia-ngx.so.1` with `dlopen`. On NixOS it is in `/run/opengl-driver/lib`, which the dev shell doesn't put on `LD_LIBRARY_PATH`; add it there if the log says that NGX can't be initialised.
+- **Its own logs**: NGX writes into `sunflower/ngx`. `__NGX_LOG_LEVEL=2` makes it say more on Linux; NVIDIA's DLSS overlay is turned on with `__NGX_SHOW_INDICATOR=1` on Linux and the registry value `ShowDlssIndicator` (1024 for release libraries) on Windows.
+- **Windows needs the files by hand**: `scripts/link-ngx-windows.sh` links `nvsdk_ngx.dll` on Linux; players copy it with `nvngx_dlss.dll` and `nvngx_dlssg.dll` into `sunflower/natives`. The DLL has never been loaded on Windows.
+- **Device extensions for everyone**: A device that has NGX's extensions gets them enabled even while DLSS is off.
+
 ## Frame Warp (experimental)
 
 - **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 51 instead of 55 fps (RX 9060 XT), and 43 with the margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The warp itself takes 0.12 ms. How much sooner a mouse movement reaches the display hasn't been measured.
