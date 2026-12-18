@@ -58,8 +58,9 @@ public final class Upscaler implements AutoCloseable {
         }
 
         // Rounded down, as the vendors do themselves.
-        int width = Math.max((int) (pictureWidth / mode.ratio), 1);
-        int height = Math.max((int) (pictureHeight / mode.ratio), 1);
+        float ratio = upscaling.ratio(mode);
+        int width = Math.max((int) (pictureWidth / ratio), 1);
+        int height = Math.max((int) (pictureHeight / ratio), 1);
         if (this.kind == kind && this.picture != null
                 && this.picture.width == pictureWidth && this.picture.height == pictureHeight
                 && this.tracedWidth == width && this.tracedHeight == height) {
@@ -68,7 +69,7 @@ public final class Upscaler implements AutoCloseable {
 
         this.release();
         try {
-            this.context = upscaling.createContext(width, height, pictureWidth, pictureHeight);
+            this.context = upscaling.createContext(mode, width, height, pictureWidth, pictureHeight);
         } catch (IllegalStateException e) {
             this.upscalings.giveUp(kind, e);
             return false;

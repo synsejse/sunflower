@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /**
  * How much smaller than the screen the world is traced before an upscaler makes the picture from it. The vendors all
- * have these steps, though not always with the same ratios ({@code Upscaling#ratio}).
+ * have these steps, though not always with the same ratios ({@code Upscaling.ratio}).
  */
 public enum UpscalingMode implements NameableEnum {
     OFF(1),

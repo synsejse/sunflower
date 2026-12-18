@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.upscale;
 
+import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.fsr.FsrLibrary;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -29,7 +30,8 @@ final class FsrUpscaling implements Upscaling {
     }
 
     @Override
-    public Context createContext(int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight) {
+    public Context createContext(UpscalingMode mode, int tracedWidth, int tracedHeight, int pictureWidth,
+                                 int pictureHeight) {
         MemorySegment context = this.library.createContext(
                 this.ctx.vkDevice(), tracedWidth, tracedHeight, pictureWidth, pictureHeight);
         return new Context() {

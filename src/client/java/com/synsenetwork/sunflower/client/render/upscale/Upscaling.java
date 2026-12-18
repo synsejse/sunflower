@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.upscale;
 
+import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.joml.Vector2fc;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -10,12 +11,18 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * the same images. {@link Upscaler} picks one and owns what they share.
  */
 public interface Upscaling {
+    /** The picture's width over the traced one in a mode, and the same upwards. AMD's unless the vendor has its own. */
+    default float ratio(UpscalingMode mode) {
+        return mode.ratio;
+    }
+
     /**
      * What it keeps from frame to frame for one pair of sizes.
      *
+     * @param mode what the sizes came from, for vendors that tune themselves by it
      * @throws IllegalStateException if the device can't run it, or was created without what it needs
      */
-    Context createContext(int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight);
+    Context createContext(UpscalingMode mode, int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight);
 
     /** Render thread only. */
     interface Context {
