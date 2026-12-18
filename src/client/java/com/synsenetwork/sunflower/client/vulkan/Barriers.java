@@ -26,8 +26,9 @@ public final class Barriers {
     }
 
     /**
-     * Before and after the commands that a vendor's library records into ours without telling which stages they run
-     * in or ordering them after anything (NVIDIA's NGX). Leaves the layouts alone.
+     * Before and after the commands that a vendor's library records into ours. None tells which stages its commands
+     * run in: NVIDIA's NGX orders them after nothing, and AMD's FSR 3.1 leaves its pictures at the compute stage.
+     * Leaves the layouts alone.
      */
     public void aroundVendorCommands(VkCommandBuffer cb) {
         this.record(cb,

@@ -69,11 +69,8 @@ final class DlssFrameGeneration implements FrameGeneration {
                 var camera = outer.camera(frame.view(), before, frame.anchor(), frame.between());
                 long finishedView = outer.viewOf(frame.finishedPicture());
 
-                // NGX orders its commands after nothing of ours, and says nothing of the stages they run in.
-                outer.ctx.barriers.aroundVendorCommands(cb);
                 outer.library.evaluate(feature, cb, frame.finishedPicture(), finishedView, worldPicture,
                         frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.resets());
-                outer.ctx.barriers.aroundVendorCommands(cb);
 
                 outer.ctx.queueForDestroy(() -> VK14.vkDestroyImageView(outer.ctx.vkDevice(), finishedView, null));
                 this.previousView = frame.view();
@@ -118,11 +115,8 @@ final class DlssFrameGeneration implements FrameGeneration {
         Vector3f down = worldToView.getRow(1, new Vector3f()).negate();
         Vector3f position = view.camera().subtract(anchor).toVector3f().add(view.eye());
 
-        // Vanilla's reverse-Z projection: depth is near * (far - z) / ((far - near) * z).
         Matrix4f viewToClip = view.worldToClip().mul(view.viewToWorld(), new Matrix4f());
-        float nearDistance = viewToClip.m32() / (viewToClip.m22() + 1);
-        float farDistance = viewToClip.m32() / viewToClip.m22();
-        float verticalAngle = 2 * (float) Math.atan(1 / viewToClip.m11());
+        CameraView.Lens lens = view.lens();
 
         // Both views count positions from their own camera: move the old one's to this one's.
         Matrix4f clipToPreviousClip = new Matrix4f();
@@ -136,8 +130,8 @@ final class DlssFrameGeneration implements FrameGeneration {
 
         // Flipped on both sides, so that the view space's y axis is the up given here too.
         Matrix4f flippedViewToClip = new Matrix4f(FLIP_Y).mul(viewToClip).mul(FLIP_Y);
-        return new DlssFrameGenerationLibrary.Camera(position, down, right, view.forward(), nearDistance,
-                farDistance, verticalAngle, (float) picture.width / picture.height, flippedViewToClip,
+        return new DlssFrameGenerationLibrary.Camera(position, down, right, view.forward(), lens.nearDistance(),
+                lens.farDistance(), lens.verticalAngle(), (float) picture.width / picture.height, flippedViewToClip,
                 clipToPreviousClip);
     }
 }

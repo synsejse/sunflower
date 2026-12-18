@@ -80,13 +80,9 @@ final class DlssUpscaling implements Upscaling {
         return new Context() {
             @Override
             public void record(VkCommandBuffer cb, Frame frame) {
-                var barriers = DlssUpscaling.this.ctx.barriers;
-                // NGX orders its commands after nothing of ours, and says nothing of the stages they run in.
-                barriers.aroundVendorCommands(cb);
                 DlssUpscaling.this.library.evaluate(feature, cb, frame.color(), frame.depth(), frame.motion(),
                         frame.picture(), JITTER_SIGN * frame.jitter().x(), JITTER_SIGN * frame.jitter().y(),
                         frame.resets());
-                barriers.aroundVendorCommands(cb);
             }
 
             @Override
