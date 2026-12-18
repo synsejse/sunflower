@@ -56,6 +56,9 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
+  # AMD's own library, which the game uses as it is on Windows (nix/windows-natives.nix).
+  passthru.amdLibrary = amdFrameGeneration;
+
   meta = {
     description = "Native Linux Vulkan implementation of AMD FSR Frame Generation 4.0.2";
     homepage = "https://github.com/auz466/fsr4fg-vk";

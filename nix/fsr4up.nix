@@ -52,6 +52,9 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
+  # AMD's own library, which the game uses as it is on Windows (nix/windows-natives.nix).
+  passthru.amdLibrary = amdUpscaler;
+
   meta = {
     description = "Native Linux Vulkan implementation of AMD FSR 4.1.2 upscaling";
     homepage = "https://github.com/auz466/fsr4up-vk";

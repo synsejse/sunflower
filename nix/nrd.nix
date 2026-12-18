@@ -1,14 +1,18 @@
 # NVIDIA Real-time Denoisers as a shared library with embedded SPIR-V, which the game loads through java.lang.foreign.
 # NrdLibrary checks the version, both encodings and the register spaces at startup, so change them together.
 #
+# For Windows it is cross-compiled with MinGW (`pkgsCross.mingwW64`, see nix/windows-natives.nix): NRD's interface is
+# plain C, so the DLL doesn't have to come from Microsoft's compiler.
+#
 # Distributed under the NVIDIA RTX SDKs license (installed next to the library). `meta.license` doesn't declare it,
 # because nixpkgs refuses to evaluate an unfree package without the user's `allowUnfree`.
 { lib
 , stdenv
 , fetchFromGitHub
+, buildPackages
 , cmake
 , ninja
-, directx-shader-compiler
+, windows
 }:
 
 let
@@ -26,7 +30,24 @@ let
     hash = "sha256-SDXZYaR7CfAPnYaYrh5d+QIav6OCcljwPNMyuquMbSM=";
   };
 
-  dxc = lib.getExe' directx-shader-compiler "dxc";
+  # Runs at build time, on the machine that builds.
+  dxc = lib.getExe' buildPackages.directx-shader-compiler "dxc";
+
+  isWindows = stdenv.hostPlatform.isWindows;
+
+  # NRD builds ShaderMake with its own compiler and then runs it, which a cross-compiler's output can't be.
+  shaderMakeTool = buildPackages.stdenv.mkDerivation {
+    pname = "shadermake";
+    version = "0-unstable-${lib.substring 0 7 shaderMake.rev}";
+    src = shaderMake;
+    sourceRoot = "${shaderMake.name}/ShaderMake";
+    nativeBuildInputs = [ buildPackages.cmake buildPackages.ninja ];
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 ShaderMake "$out/bin/ShaderMake"
+      runHook postInstall
+    '';
+  };
 in
 stdenv.mkDerivation {
   pname = "nrd";
@@ -51,9 +72,17 @@ stdenv.mkDerivation {
     done
     sed -i -E 's/^(#define NRD_CONSTANT_BUFFER_AND_SAMPLERS_SPACE_INDEX +)1/\10/' Shaders/NRD.hlsli
     grep -qE '^#define NRD_CONSTANT_BUFFER_AND_SAMPLERS_SPACE_INDEX +0' Shaders/NRD.hlsli
+  '' + lib.optionalString isWindows ''
+    substituteInPlace CMakeLists.txt --replace-fail \
+      "# ShaderMake general arguments" \
+      'set(SHADERMAKE_PATH "${shaderMakeTool}/bin/ShaderMake")'
+    # Written on a file system that doesn't tell upper case from lower.
+    substituteInPlace Resources/NRD.rc --replace-fail '"version.h"' '"Version.h"'
   '';
 
-  nativeBuildInputs = [ cmake ninja directx-shader-compiler ];
+  nativeBuildInputs = [ cmake ninja ];
+  # The copy of ShaderMake that NRD still builds, though it isn't run, wants pthreads.
+  buildInputs = lib.optionals isWindows [ windows.pthreads ];
 
   cmakeFlags = [
     (lib.cmakeFeature "CMAKE_BUILD_TYPE" "Release")
@@ -83,13 +112,21 @@ stdenv.mkDerivation {
     (lib.cmakeFeature "NRD_NORMAL_ENCODING" "4")
     # nrd::RoughnessEncoding::LINEAR
     (lib.cmakeFeature "NRD_ROUGHNESS_ENCODING" "1")
+  ] ++ lib.optionals isWindows [
+    # NRD's maths takes the abs of a float for the overloaded one, which MinGW's <cstdlib> only declares in std.
+    (lib.cmakeFeature "CMAKE_CXX_FLAGS" "-includestdlib.h")
+    # One file that needs nothing of MinGW beside it.
+    (lib.cmakeFeature "CMAKE_SHARED_LINKER_FLAGS" "-static")
   ];
 
   # NRD has no install target and links into its source directory.
   installPhase = ''
     runHook preInstall
 
-    install -Dm755 ../_Bin/libNRD.so "$out/lib/libNRD.so"
+    ${if isWindows
+      # Under the name that NRD has on Windows, where libraries have no prefix.
+      then ''install -Dm755 ../_Bin/libNRD.dll "$out/lib/NRD.dll"''
+      else ''install -Dm755 ../_Bin/libNRD.so "$out/lib/libNRD.so"''}
     install -Dm644 -t "$out/include" ../Include/*.h
     install -Dm644 ../LICENSE.txt "$out/share/licenses/nrd/LICENSE.txt"
 
@@ -99,6 +136,6 @@ stdenv.mkDerivation {
   meta = {
     description = "Spatio-temporal denoisers for ray-traced signals";
     homepage = "https://github.com/NVIDIA-RTX/NRD";
-    platforms = [ "x86_64-linux" ];
+    platforms = [ "x86_64-linux" "x86_64-windows" ];
   };
 }
