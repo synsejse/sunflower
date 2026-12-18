@@ -26,6 +26,7 @@ public abstract class VulkanFeatureSetsMixin {
         sets.add(RayTracingFeatures.FSR_3);
         sets.add(RayTracingFeatures.FSR_4);
         sets.add(RayTracingFeatures.FSR_4_FRAME_GENERATION);
+        sets.add(RayTracingFeatures.DLSS);
         return sets;
     }
 }

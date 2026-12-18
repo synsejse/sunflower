@@ -21,6 +21,8 @@ public final class SunflowerImage implements AutoCloseable {
     private final long allocation;
     public final long handle;
     public final long view;
+    /** {@code VkFormat} */
+    public final int format;
     public final int width;
     public final int height;
     /** 1 for a 2D image. */
@@ -48,6 +50,7 @@ public final class SunflowerImage implements AutoCloseable {
     private SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int depth,
                            int usage, int levels) {
         this.ctx = ctx;
+        this.format = format;
         this.width = width;
         this.height = height;
         this.depth = depth;

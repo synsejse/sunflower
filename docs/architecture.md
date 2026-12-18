@@ -275,7 +275,7 @@ Vanilla draws the player's hands over the finished picture with a single light l
 
 ### Upscaling (experimental)
 
-With `upscaling` set, `Upscaler` (`render/upscale/`) takes the place of `TemporalAntiAliasingPass` with the `Upscaling` that `upscaler` names. An `Upscaling` is one vendor's upscaler: it makes a context for a pair of sizes, which records the upscaling of a frame from the same images whoever's it is (`Upscaling.Frame`). `Upscaler` owns the picture and what the vendors share, and `Choices` loads each vendor's library when it is first chosen and gives it up for the session once it has failed. The only one so far is `FsrUpscaling`: `FrameTargets` and everything up to the composite pass are smaller than the picture by the mode's ratio (`UpscalingMode`), and AMD's FSR 4.1.2 makes the scene's linear light at the picture's size (`Frame.pictureSize`) from it.
+With `upscaling` set, `Upscaler` (`render/upscale/`) takes the place of `TemporalAntiAliasingPass` with the `Upscaling` that `upscaler` names. An `Upscaling` is one vendor's upscaler: it makes a context for a pair of sizes, which records the upscaling of a frame from the same images whoever's it is (`Upscaling.Frame`). `Upscaler` owns the picture and what the vendors share, and `Choices` loads each vendor's library when it is first chosen and gives it up for the session once it has failed. There are `FsrUpscaling` and `DlssUpscaling` (see [DLSS](#dlss-experimental-never-run)). With either, `FrameTargets` and everything up to the composite pass are smaller than the picture by the mode's ratio (`UpscalingMode`, or the vendor's own through `Upscaling.ratio`), and the vendor makes the scene's linear light at the picture's size (`Frame.pictureSize`) from it. The rest of this section is about AMD's FSR 4.1.2.
 
 - **The library** is [fsr4up-vk](https://github.com/auz466/fsr4up-vk), an independent Linux library that answers AMD's FSR API with the shaders and the network data of AMD's own Windows DLL, which its build only reads (`nix/fsr4up.nix`). `FsrLibrary` calls it through `java.lang.foreign`. It records its dispatches into the frame's command buffer, with barriers of its own before and after.
 - **The device** needs `RayTracingFeatures.FSR_4`, an optional feature set: cooperative matrices, 8-bit floats, 8- and 16-bit integers, 16-bit floats and storage, variable pointers, subgroup size control, and the Vulkan memory model. The last one changes what our own shaders' atomics need, hence `vulkanMemoryModelDeviceScope`.
@@ -348,7 +348,7 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 
 ### Frame Generation (experimental)
 
-With `frameGeneration` set, every traced frame is shown twice as two pictures: one that the `FrameGeneration` named by `frameGenerator` makes halfway between the last frame and this one, and half a frame later the frame itself. A `FrameGeneration` is one vendor's way of making that picture, as an `Upscaling` is one vendor's upscaler; the only one so far is `FsrFrameGeneration`, AMD's FSR Frame Generation 4.0.2. Vanilla owns the swapchain and shows one image of it per frame, so `VulkanGpuSurfaceMixin` calls `FramePresenter` where vanilla makes the swapchain and where it acquires, fills, and presents an image.
+With `frameGeneration` set, every traced frame is shown twice as two pictures: one that the `FrameGeneration` named by `frameGenerator` makes halfway between the last frame and this one, and half a frame later the frame itself. A `FrameGeneration` is one vendor's way of making that picture, as an `Upscaling` is one vendor's upscaler; there are `FsrFrameGeneration`, AMD's FSR Frame Generation 4.0.2, which the steps below name, and `DlssFrameGeneration` (see [DLSS](#dlss-experimental-never-run)), which takes the same inputs. Vanilla owns the swapchain and shows one image of it per frame, so `VulkanGpuSurfaceMixin` calls `FramePresenter` where vanilla makes the swapchain and where it acquires, fills, and presents an image.
 
 1. **`FrameGenerator.beginFrame`**, from `SunflowerRenderer.render()` once it is known what the display gets to see, which is after the late latch with the [frame warp](#frame-warp): one FSR context per size of the display.
 2. **`GenerationInputsPass.record`**, with the picture that goes to vanilla's main target: the depth and the motion vectors of that picture (`generation_world_pass.slang`).
@@ -366,6 +366,17 @@ With `frameGeneration` set, every traced frame is shown twice as two pictures: o
 - **Order of the pictures**: a frame without a generated picture (a screen without the world, a debug view, a failed acquire) is presented by vanilla, after `finishPresents` has waited for the pairs before it. `destroySwapchain` waits the same way. What presenting returns on the pacer's thread reaches vanilla before it acquires the next image.
 - **Resets**: the first frame after a context is made, after `resetHistory`, after a frame that wasn't generated or whose views are unknown, and after the anchor moves is not compared with the one before. `FrameGenerator.endWorld` runs every frame before the GUI, also without a world, and drops a scene whose world picture didn't come.
 
+### DLSS (experimental, never run)
+
+`DlssUpscaling` and `DlssFrameGeneration` are NVIDIA's DLSS Super Resolution and DLSS Frame Generation of the DLSS SDK 310.9.16, called through NGX's own C API without Streamline, which NVIDIA recommends but doesn't require. Written on an AMD GPU, so nothing below has been run; `docs/limitations.md` lists what is assumed.
+
+- **The library**: NVIDIA ships NGX's entry points only as a static library. `nix/ngx.nix` links it, unchanged and with the linker alone, into `libnvsdk_ngx.so`, with NVIDIA's `libnvidia-ngx-dlss.so.310.9.16` and `libnvidia-ngx-dlssg.so.310.9.16` beside it. `scripts/link-ngx-windows.sh` does the same for Windows with lld-link and xwin's Microsoft libraries (`nvsdk_ngx.dll`, with the static C runtime), next to `nvngx_dlss.dll` and `nvngx_dlssg.dll`. NGX loads the feature libraries from the folder that the NGX library is in, and the NGX core from NVIDIA's driver.
+- **One NGX per device**: `Ngx`, owned by `SunflowerRenderer`, initialises NGX when DLSS is first chosen and only on an NVIDIA GPU, asks the driver whether a feature can run and why not, and shuts NGX down through `queueForDestroy` after the features have been released. Its log goes to the game's log (`NGX: …`) and to `sunflower/ngx`.
+- **The device** gets `RayTracingFeatures.DLSS` where it has it: `VK_NVX_binary_import`, `VK_NVX_image_view_handle`, `VK_KHR_push_descriptor`, and `VK_KHR_buffer_device_address`, the list that NGX's own library asks for. It is fixed rather than asked from NGX, as NGX can only be asked once vanilla has made the device; `Ngx` then logs what it would have wanted besides.
+- **Barriers**: NGX records its commands into the frame's command buffer without saying in which stages they run, so `Barriers.aroundVendorCommands` orders them against everything of ours, before and after. Images stay in `GENERAL`, as everywhere.
+- **Upscaling** gets the same images as FSR, the motion vectors scaled to pixels, the jitter with the sign FSR takes (`-Dsunflower.dlssFlipJitter=true` turns it round), reverse-Z depth, HDR input, and NGX's own exposure. NATIVE is DLAA.
+- **Frame generation** gets the finished frame (through an image view of vanilla's main target made each frame), the world picture as the HUD-less color, the depth, the motion vectors in UV, the picture to write, and the camera: matrices from view to clip space and from this frame's clip space to the last one's, with the y axis flipped as NGX takes row 0 for the top, and the camera's position and axes as FSR gets them.
+
 ## Package Layout
 
 ```text
@@ -381,6 +392,9 @@ src/
 │   │   ├── pipeline/                     # Compute and graphics pipelines, descriptors, SPIR-V
 │   │   └── acceleration/                 # Acceleration structures and how they are built
 │   ├── nrd/                              # NVIDIA NRD through Java's foreign function API
+│   ├── fsr/                              # AMD FSR 4 the same way
+│   ├── dlss/                             # NVIDIA NGX and DLSS the same way
+│   ├── natives/                          # Where vendor libraries are found
 │   ├── scene/                            # What rays meet: the TLAS
 │   │   ├── section/                      # Terrain: BLASes, quads, materials, off-screen scheduler
 │   │   ├── dynamic/                      # Entities and all else that vanilla submits each frame
@@ -404,7 +418,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 - **Device & backend setup**:
   - `PreferredGraphicsApiMixin` — returns only `VulkanBackend`.
-  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`), `FSR_4`, and `FSR_4_FRAME_GENERATION` to `optionalFeatureSets()`.
+  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`), `FSR_4`, `FSR_4_FRAME_GENERATION`, and `DLSS` to `optionalFeatureSets()`.
   - `VulkanInstanceMixin` — creates the instance at Vulkan 1.4 instead of 1.2.
   - `VulkanBackendMixin` — rejects devices without Vulkan 1.4 where vanilla rejects those without 1.2, and adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` (and `VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT` when supported) to `vmaCreateAllocator`.
   - `VulkanConstMixin` — adds `STORAGE_BUFFER | SHADER_DEVICE_ADDRESS | ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY` whenever vanilla creates a `VERTEX` buffer.
@@ -441,7 +455,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 - `SunflowerVulkanContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), creates descriptor set and pipeline layouts, executes transient command buffers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
 - `RayTracingFeatures` — the device extensions and features the game can't start without, and the optional memory budget.
-- `Barriers` — the memory barriers within a frame, each named after the work it keeps apart.
+- `Barriers` — the memory barriers within a frame, each named after the work it keeps apart, and those around a vendor's commands (`aroundVendorCommands`).
 - `EarlySubmit` — submits the frame so far and waits for it with a timeline semaphore of its own.
 - `SunflowerBuffer`, `SunflowerImage`, `AccelerationStructure`, `AccelerationScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
 - `BlasBatch` — collects BLAS builds and refits with their scratch memory to record them in one call, for terrain, foliage, and dynamic geometry.
@@ -459,6 +473,15 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `FfxApi` — loads one library that answers AMD's FSR API and calls `ffxCreateContext`, `ffxConfigure`, `ffxDispatch`, and `ffxDestroyContext`. Each effect is a library of its own with these entry points. Its byte offsets, and those of the two classes below, are those of the FidelityFX SDK 2.4 headers.
 - `FsrLibrary` — the upscaler, `amd_fidelityfx_upscaler_vk.so` from `-Dsunflower.fsr4Lib` or `SUNFLOWER_FSR4_LIB`.
 - `FsrFrameGenerationLibrary` — frame generation, `amd_fidelityfx_framegeneration_vk.so` from `-Dsunflower.fsr4FrameGenerationLib` or `SUNFLOWER_FSR4_FG_LIB`.
+
+### `dlss/` — NVIDIA NGX and DLSS
+
+- `NgxLibrary` — loads NGX (`libnvsdk_ngx.so` or `nvsdk_ngx.dll`, from `-Dsunflower.ngxLib`, `SUNFLOWER_NGX_LIB`, or `sunflower/natives`) and calls its Vulkan functions. Its byte offsets are those of the DLSS SDK 310.9.16 headers, checked with clang for Linux and Windows, where only `wchar_t` differs (4 and 2 bytes).
+- `NgxParameters` — one of NGX's maps of named values, which is how every feature is set up and fed.
+- `Ngx` — NGX on the game's device, shared by both features: initialisation, the driver's answer whether a feature can run, logging, and shutdown.
+- `NgxFeature` — the two features and the names the driver files them under.
+- `DlssLibrary` — DLSS Super Resolution: its sizes per mode, and creating, evaluating, and releasing it.
+- `DlssFrameGenerationLibrary` — DLSS Frame Generation the same way.
 
 ### `natives/` — vendor libraries
 
@@ -593,4 +616,4 @@ Sunflower is intentionally growing in small, visually verified milestones:
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
 6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — Hi-Z SSRT before BVH fallback. Volumetrics have a temporal 3D grid, `gi_diffuse`/`gi_specular` are split, clouds are temporal, and rays end in a world-space radiance cache *(done)*.
-7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; FSR 4 upscaling and FSR frame generation *(experimental)*; other upscalers *(deferred)*.
+7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; FSR 4 upscaling and FSR frame generation *(experimental)*; DLSS upscaling and frame generation *(experimental, never run)*; other upscalers *(deferred)*.

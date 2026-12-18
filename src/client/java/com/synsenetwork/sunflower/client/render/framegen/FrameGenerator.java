@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.framegen;
 
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
+import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
@@ -59,11 +60,13 @@ public final class FrameGenerator implements AutoCloseable {
     private boolean restarts = true;
     private boolean closed;
 
-    public FrameGenerator(SunflowerVulkanContext ctx) {
+    /** @param ngx NVIDIA's, which its frame generation shares with DLSS */
+    public FrameGenerator(SunflowerVulkanContext ctx, Ngx ngx) {
         this.ctx = ctx;
         this.generations = new Choices<>(FrameGeneratorKind.class, "frame generation", kind -> switch (kind) {
             case FSR_4 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_4);
             case FSR_3 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_3);
+            case DLSS -> DlssFrameGeneration.load(ctx, ngx);
         });
     }
 

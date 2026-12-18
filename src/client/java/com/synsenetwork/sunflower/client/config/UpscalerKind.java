@@ -8,7 +8,8 @@ import java.util.Locale;
 /** Whose upscaling makes the picture from a frame that was traced smaller ({@code Upscaler}). */
 public enum UpscalerKind implements NameableEnum {
     FSR_4,
-    FSR_3;
+    FSR_3,
+    DLSS;
 
     private final String translationKey = "sunflower.config.upscaler." + this.name().toLowerCase(Locale.ROOT);
 

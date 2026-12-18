@@ -47,6 +47,8 @@ def fsr4Lib = providers.environmentVariable("SUNFLOWER_FSR4_LIB")
 def fsr4FrameGenerationLib = providers.environmentVariable("SUNFLOWER_FSR4_FG_LIB")
 // FSR 3.1, upscaling and frame generation in one library, for the GPUs that FSR 4 doesn't run on.
 def fsr3Lib = providers.environmentVariable("SUNFLOWER_FSR3_LIB")
+// NVIDIA NGX with the DLSS libraries next to it, the same way. Without it there is no DLSS.
+def ngxLib = providers.environmentVariable("SUNFLOWER_NGX_LIB")
 
 // Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
@@ -69,6 +71,9 @@ def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").pre
 		}
 		if (fsr3Lib.present) {
 			jvmArguments.add("-Dsunflower.fsr3Lib=${fsr3Lib.get()}")
+		}
+		if (ngxLib.present) {
+			jvmArguments.add("-Dsunflower.ngxLib=${ngxLib.get()}")
 		}
 
 		if (hasSwitch("profile") || hasSwitch("benchmark")) {

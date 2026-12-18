@@ -168,16 +168,17 @@ public final class SunflowerConfig {
             + "of TAA (OFF, NATIVE for the full size, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE).")
     public UpscalingMode upscaling = UpscalingMode.OFF;
 
-    @SerialEntry(comment = "Whose upscaler that is (FSR_4, FSR_3). Each needs a GPU that runs it and its library in "
-            + "the game's folder sunflower/natives, and upscaling stays off without either. FSR_3 runs on any GPU.")
+    @SerialEntry(comment = "Whose upscaler that is (FSR_4, FSR_3, DLSS). Each needs a GPU that runs it and its "
+            + "library in the game's folder sunflower/natives, and upscaling stays off without either. FSR_3 runs "
+            + "on any GPU. DLSS at NATIVE is DLAA.")
     public UpscalerKind upscaler = UpscalerKind.FSR_4;
 
     @SerialEntry(comment = "Experimental: show a generated picture between every two traced frames, which doubles the "
             + "frames on screen and delays them by half a frame.")
     public boolean frameGeneration = false;
 
-    @SerialEntry(comment = "Whose frame generation that is (FSR_4, FSR_3), under the same conditions as the "
-            + "upscaler.")
+    @SerialEntry(comment = "Whose frame generation that is (FSR_4, FSR_3, DLSS), under the same conditions as "
+            + "the upscaler. DLSS needs an NVIDIA RTX 40 or newer.")
     public FrameGeneratorKind frameGenerator = FrameGeneratorKind.FSR_4;
 
     @SerialEntry(comment = "Let bright things glow softly on screen.")
