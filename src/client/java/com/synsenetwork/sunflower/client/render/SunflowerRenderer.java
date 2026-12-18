@@ -11,6 +11,7 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
 import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
@@ -92,11 +93,12 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final RadianceCache radianceCache = new RadianceCache(this.ctx);
     private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
-    private final Upscaler upscaler = new Upscaler(this.ctx);
+    private final Ngx ngx = new Ngx(this.ctx);
+    private final Upscaler upscaler = new Upscaler(this.ctx, this.ngx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
-    private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx);
+    private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx);
     private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator);
     private final Matrix4f projection = new Matrix4f();
 
@@ -634,6 +636,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.upscaler.close();
         this.framePresenter.close();
         this.frameGenerator.close();
+        // After both, whose features NGX has to release before it shuts down.
+        this.ngx.close();
         this.targets.close();
         this.weather.close();
         this.frameWarp.close();

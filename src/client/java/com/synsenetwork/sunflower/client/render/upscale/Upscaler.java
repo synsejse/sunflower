@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.upscale;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
@@ -36,10 +37,12 @@ public final class Upscaler implements AutoCloseable {
     private boolean restarts;
     private boolean closed;
 
-    public Upscaler(SunflowerVulkanContext ctx) {
+    /** @param ngx NVIDIA's, which DLSS shares with its frame generation */
+    public Upscaler(SunflowerVulkanContext ctx, Ngx ngx) {
         this.ctx = ctx;
         this.upscalings = new Choices<>(UpscalerKind.class, "upscaling", kind -> switch (kind) {
             case FSR_4 -> FsrUpscaling.load(ctx);
+            case DLSS -> DlssUpscaling.load(ctx, ngx);
         });
     }
 
