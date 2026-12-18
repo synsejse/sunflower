@@ -1,5 +1,6 @@
-// How water, glass, ice and the like take light from everything but the sun. They scatter it, so some of what falls on
-// one side shows on the other: a lamp makes the stained glass before it glow, and the lake above it too.
+// How water, glass, ice and the like take light. They scatter it, so some of what falls on one side shows on the
+// other: a lamp makes the stained glass before it glow, and the lake above it too. Only water that is seen from the
+// air takes the sun's that way, the rest get it at their surface.
 module translucent_light;
 import common.frame;
 import geometry.terrain;
@@ -7,6 +8,13 @@ import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
 
 static const float TRANSMITTED_SHARE = 0.5;
+
+// Whether a surface is of water that scatters the sun's light towards the camera from all along the way through it.
+// A shadow then has no outline on that surface: it dims the water by as much of the way as it covers.
+public bool takesSunInDepth(Surface surface)
+{
+    return surface.translucentBlock == TranslucentBlock::Water && frame.cameraMedium != Medium::Water;
+}
 
 // Out of the block. Water's is the same from within it, as it has only one surface.
 public float3 lightNormalOf(Surface surface)

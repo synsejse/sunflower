@@ -206,6 +206,13 @@ public float waterOpacity(float depth)
     return 0.98 * (0.25 + 0.75 * (1 - exp(-WATER_DENSITY * max(depth, 0))));
 }
 
+// How far into `length` of water a ray has come when it has passed this share of all that colors it on the way.
+public float waterDepthAt(float share, float length)
+{
+    float all = 1 - exp(-WATER_DENSITY * min(length, MAX_WATER_DEPTH));
+    return -log(1 - share * all) / WATER_DENSITY;
+}
+
 // Foam where the ground is less than a bit below the surface. `groundHeight` is relative to the camera.
 float foamOn(Surface surface, float groundHeight)
 {

@@ -79,11 +79,16 @@ void resolve(uint slot, uint tag, uint count)
 
         // Surfaces that light each other would keep the light of a lamp for seconds after it is gone. So they start
         // over and stay cold for long enough that all of them forget it, for which each frame counts as one sample.
+        // Nothing takes its light from water and glass, and the sun's inside of water comes and goes with each sample.
         total = history + (previous.samples < WARM_SAMPLES ? 1 : count);
         float average = luminance(direct);
         recentShare = recentDirect / max(average, MIN_AVERAGE);
-        if (recentShare < LOST_LIGHT && average > max(MIN_DIRECT_SHARE * luminance(indirect), MIN_AVERAGE))
+        bool lightsOthers = contentOf(slot, tag) != CellContent::Translucent;
+        if (lightsOthers && recentShare < LOST_LIGHT
+            && average > max(MIN_DIRECT_SHARE * luminance(indirect), MIN_AVERAGE))
+        {
             total = 0;
+        }
     }
     else
     {

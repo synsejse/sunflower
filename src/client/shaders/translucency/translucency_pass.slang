@@ -41,15 +41,15 @@ static const uint MAX_REFLECTION_RAYS = 3;
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
 
-// Light on a translucent surface from everything but the sun.
-float3 lightBesideSunOn(Surface surface, float3 normal, bool isHand)
+// Light on a translucent surface from everything but the sun, and what the radiance cache knows of the sun's.
+SmoothLight lightOn(Surface surface, float3 normal, bool isHand)
 {
     float3 light = illumination(normal, surface.skyLight, surface.blockLight);
     if (!frame.has(Feature::TranslucentLight) || surface.translucentBlock == TranslucentBlock::None || isHand)
-        return light;
+        return { light, 0, 0 };
 
-    SmoothLight found = lightBesideSun(surface.position, lightNormalOf(surface), CellContent::Translucent);
-    return lerp(light, found.light, found.share) + heldLightThrough(surface);
+    SmoothLight found = smoothLight(surface.position, lightNormalOf(surface), CellContent::Translucent);
+    return { lerp(light, found.light, found.share) + heldLightThrough(surface), found.sun, found.share };
 }
 
 // The same for an opaque surface that is seen in a reflection. A few rays would be too noisy on something so clear, so
@@ -61,7 +61,7 @@ float3 lightBesideSunOn(SceneHit hit, Surface surface)
         return light;
 
     bool isPlanted = isPlant(surface.foliage);
-    SmoothLight found = lightBesideSun(surface.position, isPlanted ? float3(0, 1, 0) : surface.geometricNormal,
+    SmoothLight found = smoothLight(surface.position, isPlanted ? float3(0, 1, 0) : surface.geometricNormal,
         surface.foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid);
     return lerp(light, found.light, found.share);
 }
@@ -177,19 +177,24 @@ void main(uint2 pixel : SV_DispatchThreadID)
         bool isPlain = surface.translucentBlock == TranslucentBlock::None;
         float share = result.transmittance.x * material.opacity;
         bool isHand = hit.hasFlag(FLAG_HAND);
+        float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
+        SmoothLight known = lightOn(surface, normal, isHand);
         // Without a ray, particles are in the sun wherever the sky reaches.
-        float3 sun = isPlain && !isHand || share < MIN_RAY_SHARE
-            ? surface.skyLight
-            : sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight, isHand);
+        bool tracesSun = (!isPlain || isHand) && share >= MIN_RAY_SHARE;
+        // Where the radiance cache knows the sun's light in the water, only the glitter of the sun asks whether the
+        // surface is in it, and gets its ray then.
+        float knownSun = tracesSun && takesSunInDepth(surface) ? known.share : 0;
+        bool isSunPending = knownSun >= 1;
+        float3 sun = tracesSun && !isSunPending
+            ? sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight, isHand)
+            : surface.skyLight;
 
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT))
         {
-            float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
             float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
-            float3 light = directRadiance() * cosLight * (isPlain ? sun : celestialShare(sun))
-                + lightBesideSunOn(surface, normal, isHand);
-            color *= linearToGamma(light);
+            float3 sunLight = directRadiance() * (isPlain ? sun : celestialShare(sun));
+            color *= linearToGamma(lerp(sunLight, known.sun, knownSun) * cosLight + known.light);
         }
         float3 bodyColor = fog.over(color);
 
@@ -216,6 +221,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
             else
             {
                 float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
+                if (isSunPending)
+                    sun = sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
                 reflection = reflectedSkyOn(surface, material, color, sun, direction, reflected, noise);
             }
             color = lerp(color, reflection, material.reflectance);

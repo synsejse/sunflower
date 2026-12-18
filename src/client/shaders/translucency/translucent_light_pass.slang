@@ -1,5 +1,6 @@
 // Finds the light of lamps and other surfaces on water, glass, ice and the like for the radiance cache, on one of
-// several pixels. translucency_pass.slang blends its cells into an even light, so that nothing here needs a denoiser.
+// several pixels, and the sun's inside of water. translucency_pass.slang blends its cells into an even light, so that
+// nothing here needs a denoiser.
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
@@ -13,9 +14,11 @@ import lighting.emissive.light_grid;
 import lighting.radiance_cache.light_path;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
+import sky.atmosphere;
 import translucency.translucent_light;
 import translucency.translucent_rays;
 import translucency.view_path;
+import translucency.water_glass;
 
 static const uint RANDOM_STREAM = 8;
 // Pixels in each direction for one layer, as in ScreenPass.Shader.
@@ -24,6 +27,9 @@ static const uint BLOCK_SIZE = 5;
 static const float CELL_SAMPLES = 16;
 static const uint GRID_CANDIDATES = 8;
 static const uint ENTITY_CANDIDATES = 2;
+static const uint NO_LAYER = MAX_LAYERS;
+// Keeps a ray to the sun off the ground behind the water that it starts in.
+static const float WATER_END_GAP = 0.03;
 
 struct TranslucentTarget : ILightTarget
 {
@@ -46,10 +52,11 @@ struct TranslucentTarget : ILightTarget
     }
 };
 
-// Any one of the translucent blocks along a camera ray. Particles and what is held have no cells.
-SceneHit pickLayer(LayerStack layers, inout Random random)
+// Any one of the translucent blocks along a camera ray, NO_LAYER if there is none. Particles and what is held have no
+// cells.
+uint pickLayer(LayerStack layers, inout Random random)
 {
-    SceneHit picked = SceneHit.none();
+    uint picked = NO_LAYER;
     uint count = 0;
     for (uint i = 0; i < layers.count; i++)
     {
@@ -59,7 +66,7 @@ SceneHit pickLayer(LayerStack layers, inout Random random)
 
         count++;
         if (random.next() * count < 1)
-            picked = hit;
+            picked = i;
     }
     return picked;
 }
@@ -80,6 +87,18 @@ float3 emitterLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout 
     float3 point = emitter.samplePoint(selection.point);
     float3 tint = emitterTint(query, surface.rayOrigin(point - surface.position), selection.key, emitter, point);
     return vanilla + tint * emitterLightThrough(surface, emitter, point) * selection.weight() * coverage;
+}
+
+// The sun's light on a random point of the camera's way through water, which goes on for `length` in `direction`. In
+// their cell these add up to how much of that way is in the sun, see takesSunInDepth.
+float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 direction, float length,
+                  inout Random random)
+{
+    float depth = min(waterDepthAt(random.next(), length), max(length - WATER_END_GAP, 0));
+    float2 onDisc = concentricDisc(random.next2()) * frame.sunRadius;
+    float3 toLight = normalize(mul(basisAround(frame.lightDirection), float3(onDisc, 1)));
+    float3 tint = sunTintInWater(query, surface.position + direction * depth, toLight, surface.skyLight);
+    return directRadiance() * celestialShare(tint);
 }
 
 // What comes by way of other surfaces and from the sky, from a random direction on either side.
@@ -104,10 +123,12 @@ void main(uint2 block : SV_DispatchThreadID)
     RayQuery<RAY_FLAG_NONE> query;
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     ViewPath path = viewPathOf(pixel);
-    SceneHit hit = pickLayer(layersAlong(query, path), random);
-    if (!hit.exists())
+    LayerStack layers = layersAlong(query, path);
+    uint layer = pickLayer(layers, random);
+    if (layer == NO_LAYER)
         return;
 
+    SceneHit hit = layers.hits[layer];
     float3 direction = path.directionAt(hit.distance);
     Surface surface = hit.surface(direction);
     CacheCell cell = CacheCell(surface.position, lightNormalOf(surface));
@@ -115,7 +136,13 @@ void main(uint2 block : SV_DispatchThreadID)
         return;
 
     float3 lamps = emitterLight(query, surface, random);
-    cell.add(cell.load(), lamps, 0, bouncedLight(query, surface, random));
+    float3 sun = 0;
+    if (takesSunInDepth(surface))
+    {
+        float end = layer + 1 < layers.count ? layers.hits[layer + 1].distance : path.distance;
+        sun = sunInWater(query, surface, path.directionAt(end), end - hit.distance, random);
+    }
+    cell.add(cell.load(), lamps + sun, luminance(sun), bouncedLight(query, surface, random));
 
     // What the surface reflects may be out of the camera's sight. This is for the cells there.
     if (frame.has(Feature::SpecularReflections))

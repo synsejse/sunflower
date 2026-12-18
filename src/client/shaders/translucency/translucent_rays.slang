@@ -14,6 +14,8 @@ public static const uint MAX_LAYERS = 8;
 enum LightKind
 {
     Sun,
+    // The sun's on the way to a point inside water, which its own surface leaves as it is.
+    SunInWater,
     Emitter,
     Sky,
 };
@@ -107,6 +109,8 @@ struct TintFilter : IHitFilter
         // Particles, boat water masks and translucent parts of entities cast no shadow.
         if (isTranslucent && (hit.hasFlag(FLAG_DYNAMIC) || hit.hasFlag(FLAG_WATER_MASK)))
             return false;
+        if (light == LightKind::SunInWater && isWater(hit.translucentBlock()))
+            return false;
 
         // Not worth a shortcut for opaque surfaces: the driver drops what they don't need, and a branch takes longer.
         Surface surface = hit.surface(direction);
@@ -125,6 +129,7 @@ struct TintFilter : IHitFilter
         switch (light)
         {
         case LightKind::Sun:
+        case LightKind::SunInWater:
             tint *= sunTintOf(surface, texel, skyLight);
             tintDistance = min(tintDistance, hit.distance);
             break;
@@ -208,6 +213,19 @@ public float3 foliageSunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin,
 {
     return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, FOLIAGE_SUN_MASK,
         skyLight, foliageGap).tint;
+}
+
+// The same for a point inside water. Neither waves nor the water's color count, as translucency_pass.slang lights
+// the water with it and not what is in it.
+public float3 sunTintInWater(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
+{
+    if (frame.lightStrength <= 0)
+        return 0;
+    if (!frame.has(Feature::SunShadows))
+        return 1;
+
+    TintFilter filter = { LightKind::SunInWater, direction, skyLight, 0, 1, MAX_DISTANCE };
+    return tintAlong(query, origin, MAX_DISTANCE, SUN_MASK, filter);
 }
 
 // For light of emissive blocks, linear. `mask` is for what is opaque.

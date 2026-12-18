@@ -46,6 +46,8 @@ static const float INTO_BLOCK = 0.01;
 static const uint3 HALF_BLOCK_MASK = uint3(0xFFF, 0x7FF, 0xFFF);
 
 static const uint TAG_OCCUPIED = 1u << 31;
+// Where CellContent lies in the part of a key that only the bucket holds.
+static const uint CONTENT_SHIFT = 9;
 static const uint NO_SLOT = 0xFFFFFFFF;
 
 // SceneBindings binds these. The first is read-only, so that all passes after the resolve can overlap.
@@ -94,7 +96,7 @@ public enum CellContent : uint
 {
     Solid,
     Foliage,
-    // Of water, glass and the like, see translucent_light.slang. The sun isn't part of their light.
+    // Of water, glass and the like, see translucent_light.slang. Only water has the sun in its light.
     Translucent,
 };
 
@@ -165,7 +167,7 @@ public struct CacheCell
         size = SMALLEST_CELL * (1u << level);
         uint3 cell = (halfBlocks & HALF_BLOCK_MASK) >> level;
         uint low = cell.x | cell.z << 12 | (cell.y & 0x7F) << 24;
-        uint high = cell.y >> 7 | level << 4 | facing(normal) << 6 | uint(content) << 9;
+        uint high = cell.y >> 7 | level << 4 | facing(normal) << 6 | uint(content) << CONTENT_SHIFT;
         tag = low | TAG_OCCUPIED;
         bucket = scramble(low) >> (32 - BUCKET_BITS) ^ high;
     }
@@ -234,6 +236,13 @@ public struct CacheCell
     }
 };
 
+// What the cell in a slot holds. Its bucket and its tag tell that between them, as CacheCell has made them.
+public CellContent contentOf(uint slot, uint tag)
+{
+    uint high = slot / BUCKET_SLOTS ^ scramble(tag & ~TAG_OCCUPIED) >> (32 - BUCKET_BITS);
+    return (CellContent)(high >> CONTENT_SHIFT);
+}
+
 void addToSum(uint address, float3 light)
 {
     // Keeps its color where it is too bright.
@@ -245,16 +254,18 @@ void addToSum(uint address, float3 light)
     cacheSamples.InterlockedAdd(address + 8, sum.z);
 }
 
-// Light of everything but the sun around a place, without the edges between cells.
+// Light around a place, without the edges between cells.
 public struct SmoothLight
 {
+    // Of everything but the sun.
     public float3 light;
+    public float3 sun;
     // How much of it the cache knows, from 0 to 1.
     public float share;
 };
 
 // Blends the four cells of a surface that are closest to a point of it.
-public SmoothLight lightBesideSun(float3 position, float3 normal, CellContent content)
+public SmoothLight smoothLight(float3 position, float3 normal, CellContent content)
 {
     uint level = levelAt(position);
     float3 inCell;
@@ -265,7 +276,7 @@ public SmoothLight lightBesideSun(float3 position, float3 normal, CellContent co
     uint axis = facing(normal) / 2;
     uint2 sides = uint2((axis + 1) % 3, (axis + 2) % 3);
     float2 fromMiddle = float2(inCell[sides.x], inCell[sides.y]) - 0.5;
-    SmoothLight result = { 0, 0 };
+    SmoothLight result = { 0, 0, 0 };
     float weightSum = 0;
     for (uint i = 0; i < 4; i++)
     {
@@ -278,13 +289,44 @@ public SmoothLight lightBesideSun(float3 position, float3 normal, CellContent co
 
         CachedLight cached = CacheCell(place, level, normal, content).load();
         float weight = weights.x * weights.y * min(float(cached.samples) / WARM_SAMPLES, 1);
-        result.light += (content == CellContent::Translucent ? cached.total() : cached.besideSun()) * weight;
+        float3 besideSun = cached.besideSun();
+        result.light += besideSun * weight;
+        result.sun += (cached.total() - besideSun) * weight;
         weightSum += weight;
         // Those beside it may not exist, where the surface ends.
         if (i == 0)
             result.share = min(float(cached.samples) / WARM_SAMPLES, 1);
     }
+
+    // On water, a cell that isn't warm would show as a square of its own. What it doesn't know, the four beside it
+    // fill in.
+    if (content == CellContent::Translucent && result.share < 1)
+    {
+        SmoothLight around = { 0, 0, 0 };
+        float warmth = 0;
+        for (uint i = 0; i < 4; i++)
+        {
+            uint3 place = halfBlocks;
+            place[i < 2 ? sides.x : sides.y] += (i % 2 == 0 ? 1 : -1) * int(cellSize);
+
+            CachedLight cached = CacheCell(place, level, normal, content).load();
+            float weight = min(float(cached.samples) / WARM_SAMPLES, 1);
+            float3 besideSun = cached.besideSun();
+            around.light += besideSun * weight;
+            around.sun += (cached.total() - besideSun) * weight;
+            around.share = max(around.share, weight);
+            warmth += weight;
+        }
+
+        float missing = (1 - min(weightSum, 1)) * around.share;
+        result.light += around.light * missing / max(warmth, 1e-6);
+        result.sun += around.sun * missing / max(warmth, 1e-6);
+        result.share = max(result.share, around.share);
+        weightSum += missing;
+    }
+
     result.light /= max(weightSum, 1e-6);
+    result.sun /= max(weightSum, 1e-6);
     return result;
 }
 
