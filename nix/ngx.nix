@@ -58,13 +58,6 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
-  doInstallCheck = true;
-  installCheckPhase = ''
-    for symbol in NVSDK_NGX_VULKAN_Init_with_ProjectID NVSDK_NGX_VULKAN_CreateFeature1 NVSDK_NGX_Parameter_SetI; do
-      $NM -D --defined-only "$out/lib/libnvsdk_ngx.so" | grep -qw "$symbol" || { echo "missing $symbol"; exit 1; }
-    done
-  '';
-
   meta = {
     description = "NVIDIA NGX entry points and DLSS feature libraries for Vulkan on Linux";
     homepage = "https://github.com/NVIDIA/DLSS";

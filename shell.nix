@@ -5,31 +5,10 @@
 let
   jdk = pkgs.jdk25;
 
-  # The denoiser, only packaged for x86-64. Without it the game still runs, with noisy light.
-  nrd = if pkgs.stdenv.hostPlatform.isx86_64 then pkgs.callPackage ./nix/nrd.nix { } else null;
-
-  # The FSR 4 upscaler, an experiment: Linux on x86-64 only. Without it the game renders every pixel itself.
-  fsr4up = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
-    then pkgs.callPackage ./nix/fsr4up.nix { }
-    else null;
-
-  # FSR 4 frame generation, an experiment under the same conditions. Without it every frame shown is a traced one.
-  fsr4fg = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
-    then pkgs.callPackage ./nix/fsr4fg.nix { }
-    else null;
-
-  # FSR 3.1 upscaling and frame generation in one library, built from AMD's source, under the same conditions.
-  fsr3 = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
-    then pkgs.callPackage ./nix/fsr3.nix { }
-    else null;
-
-  # NVIDIA NGX for DLSS, an experiment under the same conditions. Its licence is unfree, so only this package is let
-  # through. Without it there is no DLSS.
-  ngx = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
-    then (import pkgs.path {
-      inherit (pkgs.stdenv.hostPlatform) system;
-      config.allowUnfreePredicate = drv: pkgs.lib.getName drv == "nvidia-ngx";
-    }).callPackage ./nix/ngx.nix { }
+  # The vendors' libraries that the game calls: NRD for denoising, and FSR and NVIDIA's NGX for the experiments with
+  # upscaling and frame generation. Only for Linux on x86-64; without them the game still runs, with noisy light.
+  natives = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
+    then (import ./nix/natives.nix { inherit pkgs; }).linux
     else null;
 
   # System loader, windowing and audio libs dlopen()ed by Minecraft's bundled LWJGL natives.
@@ -71,12 +50,7 @@ pkgs.mkShell {
   LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
   VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
   # build.gradle hands it to the game.
-  SUNFLOWER_NRD_LIB = if nrd != null then "${nrd}/lib/libNRD.so" else null;
-  SUNFLOWER_FSR4_LIB = if fsr4up != null then "${fsr4up}/lib/amd_fidelityfx_upscaler_vk.so" else null;
-  SUNFLOWER_FSR4_FG_LIB = if fsr4fg != null then "${fsr4fg}/lib/amd_fidelityfx_framegeneration_vk.so" else null;
-  SUNFLOWER_FSR3_LIB = if fsr3 != null then "${fsr3}/lib/amd_fidelityfx_vk.so" else null;
-  # NGX loads the DLSS feature libraries from the same folder.
-  SUNFLOWER_NGX_LIB = if ngx != null then "${ngx}/lib/libnvsdk_ngx.so" else null;
+  SUNFLOWER_NATIVES = natives;
   # gamescope's WSI layer, which offers HDR10 swapchains under it; scripts/headless.sh loads it with RT_HDR=1.
   RT_GAMESCOPE_WSI = "${pkgs.gamescope-wsi}/share/vulkan/implicit_layer.d";
   # MangoHud's Vulkan implicit layer (remains inactive until -Prt.mangoHud or MANGOHUD=1).

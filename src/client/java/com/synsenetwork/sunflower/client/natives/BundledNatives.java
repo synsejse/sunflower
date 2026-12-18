@@ -1,0 +1,76 @@
+package com.synsenetwork.sunflower.client.natives;
+
+import com.synsenetwork.sunflower.Sunflower;
+import net.fabricmc.loader.api.FabricLoader;
+import org.lwjgl.system.Platform;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+/**
+ * The vendors' libraries that a jar built for one system carries under {@code natives/<system>}
+ * ({@code build.gradle}'s {@code linuxJar} and {@code windowsJar}, from {@code nix/natives.nix}). A library can only be
+ * loaded from a file, and NVIDIA's NGX looks for its features next to itself, so they are unpacked into the folder
+ * where {@link NativeLibrary} looks. A jar without them leaves that folder to the player.
+ */
+public final class BundledNatives {
+    /** Names the build of the folder, so that it is unpacked once and again after an update. */
+    private static final String VERSION_FILE = "version";
+
+    private final FabricLoader loader;
+
+    public BundledNatives(FabricLoader loader) {
+        this.loader = loader;
+    }
+
+    /** Before anything asks a {@link NativeLibrary} for its path. A failure costs the libraries, not the game. */
+    public void unpack() {
+        String system = switch (Platform.get()) {
+            case LINUX -> "linux";
+            case WINDOWS -> "windows";
+            default -> null;
+        };
+        if (system == null) {
+            return;
+        }
+        Optional<Path> bundled = this.loader.getModContainer(Sunflower.MOD_ID)
+                .flatMap(mod -> mod.findPath("natives/" + system));
+        if (bundled.isEmpty()) {
+            return;
+        }
+
+        Path folder = this.loader.getGameDir().resolve(NativeLibrary.FOLDER);
+        Path unpackedVersion = folder.resolve(VERSION_FILE);
+        try {
+            String version = Files.readString(bundled.get().resolve(VERSION_FILE));
+            if (Files.isRegularFile(unpackedVersion) && Files.readString(unpackedVersion).equals(version)) {
+                return;
+            }
+
+            // The version goes first and comes back last, so that a copy that broke off is done again.
+            Files.createDirectories(folder);
+            Files.deleteIfExists(unpackedVersion);
+            List<Path> libraries;
+            try (Stream<Path> files = Files.list(bundled.get())) {
+                libraries = files
+                        .filter(Files::isRegularFile)
+                        .filter(file -> !file.getFileName().toString().equals(VERSION_FILE))
+                        .toList();
+            }
+            for (Path library : libraries) {
+                Files.copy(library, folder.resolve(library.getFileName().toString()),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+            Files.writeString(unpackedVersion, version);
+
+            Sunflower.LOGGER.info("Unpacked {} libraries for {} into {}", libraries.size(), system, folder);
+        } catch (IOException e) {
+            Sunflower.LOGGER.warn("Can't unpack the libraries for {} into {}", system, folder, e);
+        }
+    }
+}

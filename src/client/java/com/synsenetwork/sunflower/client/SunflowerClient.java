@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.natives.BundledNatives;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -11,6 +12,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -23,6 +25,7 @@ public final class SunflowerClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         SunflowerConfig.HANDLER.load();
+        new BundledNatives(FabricLoader.getInstance()).unpack();
 
         KeyMapping.Category keyCategory = KeyMapping.Category.register(Sunflower.id("keys"));
         this.toggleKey = KeyMappingHelper.registerKeyMapping(

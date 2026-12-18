@@ -1,7 +1,7 @@
 # NVIDIA Real-time Denoisers as a shared library with embedded SPIR-V, which the game loads through java.lang.foreign.
 # NrdLibrary checks the version, both encodings and the register spaces at startup, so change them together.
 #
-# For Windows it is cross-compiled with MinGW (`pkgsCross.mingwW64`, see nix/windows-natives.nix): NRD's interface is
+# For Windows it is cross-compiled with MinGW (`pkgsCross.mingwW64`, see nix/natives.nix): NRD's interface is
 # plain C, so the DLL doesn't have to come from Microsoft's compiler.
 #
 # Distributed under the NVIDIA RTX SDKs license (installed next to the library). `meta.license` doesn't declare it,

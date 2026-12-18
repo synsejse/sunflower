@@ -12,18 +12,21 @@ import java.util.NoSuchElementException;
 import java.util.function.Function;
 
 /**
- * A library of a GPU vendor that the game calls through {@code java.lang.foreign}, and where it is looked for: at the
- * path of a system property, else at that of an environment variable, else as the file for this system in the game's
- * folder {@code sunflower/natives}. {@code shell.nix} builds what there is for Linux and sets the variables, from which
- * {@code build.gradle} sets the properties. Players put the files into the folder.
+ * A library of a GPU vendor that the game calls through {@code java.lang.foreign}, and where it is looked for: as the
+ * file for this system in the folder that {@code -Dsunflower.natives} or else {@code SUNFLOWER_NATIVES} names, or
+ * without either in the game's folder {@code sunflower/natives}. {@code nix/natives.nix} builds a folder for each
+ * system: {@code shell.nix} sets the variable to the one for Linux, from which {@code build.gradle} sets the property,
+ * and a jar that was built for a system fills the game's folder from its own ({@link BundledNatives}).
  *
  * @param name        what it is, for messages
  * @param linuxFile   {@code null} if there is none for Linux
  * @param windowsFile the same for Windows
  */
-public record NativeLibrary(String name, String pathProperty, String pathVariable, @Nullable String linuxFile,
-                            @Nullable String windowsFile) {
-    private static final String FOLDER = "sunflower/natives";
+public record NativeLibrary(String name, @Nullable String linuxFile, @Nullable String windowsFile) {
+    /** In the game's folder. */
+    static final String FOLDER = "sunflower/natives";
+    private static final String FOLDER_PROPERTY = "sunflower.natives";
+    private static final String FOLDER_VARIABLE = "SUNFLOWER_NATIVES";
 
     /**
      * Loads it and hands its functions to what calls them. It stays loaded until the game exits.
@@ -40,13 +43,8 @@ public record NativeLibrary(String name, String pathProperty, String pathVariabl
         }
     }
 
-    /** @throws IllegalStateException if it is in none of the places */
+    /** @throws IllegalStateException if there is none for this system, or the folder lacks it */
     public Path path() {
-        String given = System.getProperty(this.pathProperty, System.getenv(this.pathVariable));
-        if (given != null) {
-            return Path.of(given);
-        }
-
         String file = switch (Platform.get()) {
             case LINUX -> this.linuxFile;
             case WINDOWS -> this.windowsFile;
@@ -56,11 +54,12 @@ public record NativeLibrary(String name, String pathProperty, String pathVariabl
             throw new IllegalStateException("There is no " + this.name + " for this system");
         }
 
-        Path inFolder = FabricLoader.getInstance().getGameDir().resolve(FOLDER).resolve(file);
-        if (!Files.isRegularFile(inFolder)) {
-            throw new IllegalStateException(
-                    this.name + " is missing: its file " + file + " belongs in " + inFolder.getParent());
+        String given = System.getProperty(FOLDER_PROPERTY, System.getenv(FOLDER_VARIABLE));
+        Path folder = given != null ? Path.of(given) : FabricLoader.getInstance().getGameDir().resolve(FOLDER);
+        Path path = folder.resolve(file);
+        if (!Files.isRegularFile(path)) {
+            throw new IllegalStateException(this.name + " is missing: its file " + file + " belongs in " + folder);
         }
-        return inFolder;
+        return path;
     }
 }

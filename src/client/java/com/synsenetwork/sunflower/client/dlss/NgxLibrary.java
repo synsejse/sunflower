@@ -25,7 +25,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * The Vulkan functions of NVIDIA's NGX SDK, called through {@code java.lang.foreign}. NVIDIA ships the SDK as a static
- * library; {@code nix/ngx.nix} and {@code scripts/link-ngx-windows.sh} link it into a shared one without code of ours.
+ * library; {@code nix/ngx.nix} and {@code nix/ngx-windows.nix} link it into a shared one without code of ours.
  * The SDK finds the NGX core of the driver and loads the feature libraries ({@code libnvidia-ngx-dlss.so.*},
  * {@code nvngx_dlss.dll} and the same for DLSS-G) from the folder that this library is in. It stays loaded until the
  * game exits.
@@ -35,9 +35,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * {@code x86_64-pc-windows-msvc}: they are the same on both, but {@code wchar_t} is 4 bytes on Linux and 2 on Windows.
  */
 public final class NgxLibrary {
-    /** {@code nix/ngx.nix} builds the one for Linux, {@code scripts/link-ngx-windows.sh} the one for Windows. */
-    private static final NativeLibrary LIBRARY = new NativeLibrary("NGX", "sunflower.ngxLib", "SUNFLOWER_NGX_LIB",
-            "libnvsdk_ngx.so", "nvsdk_ngx.dll");
+    /** {@code nix/ngx.nix} builds the one for Linux, {@code nix/ngx-windows.nix} the one for Windows. */
+    private static final NativeLibrary LIBRARY = new NativeLibrary("NGX", "libnvsdk_ngx.so", "nvsdk_ngx.dll");
 
     /** {@code NVSDK_NGX_Version_API}: the SDK version that the structs are of. */
     static final int SDK_VERSION = 0x15;

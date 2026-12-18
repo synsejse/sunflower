@@ -56,7 +56,7 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
-  # AMD's own library, which the game uses as it is on Windows (nix/windows-natives.nix).
+  # AMD's own library, which the game uses as it is on Windows (nix/natives.nix).
   passthru.amdLibrary = amdFrameGeneration;
 
   meta = {

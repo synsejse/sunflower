@@ -24,9 +24,8 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
  * takes no other version.
  */
 public final class NrdLibrary {
-    /** {@code nix/nrd.nix} builds the one for Linux. */
-    private static final NativeLibrary LIBRARY =
-            new NativeLibrary("NRD", "sunflower.nrdLib", "SUNFLOWER_NRD_LIB", "libNRD.so", "NRD.dll");
+    /** {@code nix/nrd.nix} builds both. */
+    private static final NativeLibrary LIBRARY = new NativeLibrary("NRD", "libNRD.so", "NRD.dll");
 
     private static final int VERSION_MAJOR = 4;
     private static final int VERSION_MINOR = 18;

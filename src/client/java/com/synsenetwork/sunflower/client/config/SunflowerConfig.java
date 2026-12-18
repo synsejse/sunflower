@@ -169,8 +169,8 @@ public final class SunflowerConfig {
     public UpscalingMode upscaling = UpscalingMode.OFF;
 
     @SerialEntry(comment = "Whose upscaler that is (FSR_4, FSR_3, DLSS). Each needs a GPU that runs it and its "
-            + "library in the game's folder sunflower/natives, and upscaling stays off without either. FSR_3 runs "
-            + "on any GPU. DLSS at NATIVE is DLAA.")
+            + "library, which the mod's jar for your system brings along, and upscaling stays off without either. "
+            + "FSR_3 runs on any GPU. DLSS at NATIVE is DLAA.")
     public UpscalerKind upscaler = UpscalerKind.FSR_4;
 
     @SerialEntry(comment = "Experimental: show a generated picture between every two traced frames, which doubles the "

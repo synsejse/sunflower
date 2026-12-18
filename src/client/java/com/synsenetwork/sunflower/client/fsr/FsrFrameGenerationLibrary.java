@@ -25,11 +25,10 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  */
 public final class FsrFrameGenerationLibrary {
     private static final NativeLibrary FSR_4 = new NativeLibrary("FSR 4 frame generation",
-            "sunflower.fsr4FrameGenerationLib", "SUNFLOWER_FSR4_FG_LIB", "amd_fidelityfx_framegeneration_vk.so",
-            "amd_fidelityfx_framegeneration_vk.dll");
+            "amd_fidelityfx_framegeneration_vk.so", "amd_fidelityfx_framegeneration_vk.dll");
     /** On Linux the library of {@code FsrLibrary}, which holds both effects. */
-    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1 frame generation", "sunflower.fsr3Lib",
-            "SUNFLOWER_FSR3_LIB", "amd_fidelityfx_vk.so", "amd_fidelityfx_framegeneration_vk.dll");
+    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1 frame generation",
+            "amd_fidelityfx_vk.so", "amd_fidelityfx_framegeneration_vk.dll");
 
     /** {@code ffxCreateContextDescFrameGeneration} */
     private static final long CREATE_TYPE = 0x20001;

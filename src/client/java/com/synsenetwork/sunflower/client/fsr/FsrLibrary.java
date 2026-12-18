@@ -23,10 +23,10 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * <p>All byte offsets are those of {@code ffx_upscale.h} in the FidelityFX SDK 2.4 on x86-64.
  */
 public final class FsrLibrary {
-    private static final NativeLibrary FSR_4 = new NativeLibrary("FSR 4", "sunflower.fsr4Lib", "SUNFLOWER_FSR4_LIB",
-            "amd_fidelityfx_upscaler_vk.so", "amd_fidelityfx_upscaler_vk.dll");
-    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1", "sunflower.fsr3Lib", "SUNFLOWER_FSR3_LIB",
-            "amd_fidelityfx_vk.so", "amd_fidelityfx_upscaler_vk.dll");
+    private static final NativeLibrary FSR_4 = new NativeLibrary("FSR 4", "amd_fidelityfx_upscaler_vk.so",
+            "amd_fidelityfx_upscaler_vk.dll");
+    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1", "amd_fidelityfx_vk.so",
+            "amd_fidelityfx_upscaler_vk.dll");
 
     /** {@code ffxCreateContextDescUpscale} */
     private static final long CREATE_TYPE = 0x10000;
