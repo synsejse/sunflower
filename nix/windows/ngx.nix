@@ -1,33 +1,31 @@
-# NVIDIA NGX for Windows from the DLSS SDK 310.9.16, linked on Linux: what ngx.nix is for Linux. NVIDIA ships the NGX
-# entry points only as a static library, so lld-link turns it, unchanged, into nvsdk_ngx.dll, which exports them, and
+# NVIDIA NGX for Windows from the DLSS SDK 310.9.16, linked on Linux: what linux/ngx.nix is for Linux. NVIDIA ships the
+# NGX entry points only as a static library, so lld-link turns it, unchanged, into nvsdk_ngx.dll, which exports them, and
 # NVIDIA's DLSS DLLs go next to it, where the game tells NGX to look.
 #
 # The library with the static C runtime (nvsdk_ngx_s.lib) is used, so the DLL imports only kernel32, advapi32 and
 # user32 and needs no Visual C++ redistributable. That runtime and the import libraries are Microsoft's, which nixpkgs
-# fetches with xwin (windows.sdk) once its licence is accepted, as natives.nix does.
+# fetches with xwin (windows.sdk) once its licence is accepted, as ../natives.nix does.
 #
 # NVIDIA's DLSS licence is not free: the SDK may only be passed on inside an application, never on its own.
 { lib
 , stdenvNoCC
-, fetchurl
+, callPackage
 , lld
 , llvm
 , windows
 }:
 
 let
-  version = "310.9.16";
+  sdk = callPackage ../dlss-sdk.nix { };
+  inherit (sdk) version;
 
-  sdkFile = path: hash: fetchurl {
-    url = "https://raw.githubusercontent.com/NVIDIA/DLSS/v${version}/${path}";
-    inherit hash;
-  };
-
-  entryPoints = sdkFile "lib/Windows_x86_64/x64/nvsdk_ngx_s.lib" "sha256-e5pSOcEUWvX2RatHKqBm+ep52zasgZViMSquadZfN2U=";
+  entryPoints = sdk.file "lib/Windows_x86_64/x64/nvsdk_ngx_s.lib"
+    "sha256-e5pSOcEUWvX2RatHKqBm+ep52zasgZViMSquadZfN2U=";
   # The release builds; the SDK's dev builds draw an on-screen indicator and take debug hotkeys.
-  superResolution = sdkFile "lib/Windows_x86_64/rel/nvngx_dlss.dll" "sha256-0AtbCrKcPKEBtww6Xss6AbfvM3ZqM4OiihhiMIPmEj4=";
-  frameGeneration = sdkFile "lib/Windows_x86_64/rel/nvngx_dlssg.dll" "sha256-jVnUmzZBDda2L+8lA6WHHTR0Fb2F2UP6CEhWOpXdUMc=";
-  licence = sdkFile "LICENSE.txt" "sha256-1CFuOevvX5tQpnEuuze+61N5hipnczqZmcZR8hWSqvA=";
+  superResolution = sdk.file "lib/Windows_x86_64/rel/nvngx_dlss.dll"
+    "sha256-0AtbCrKcPKEBtww6Xss6AbfvM3ZqM4OiihhiMIPmEj4=";
+  frameGeneration = sdk.file "lib/Windows_x86_64/rel/nvngx_dlssg.dll"
+    "sha256-jVnUmzZBDda2L+8lA6WHHTR0Fb2F2UP6CEhWOpXdUMc=";
 
   microsoft = "${windows.sdk}";
 in
@@ -68,7 +66,7 @@ stdenvNoCC.mkDerivation {
     install -Dm644 nvsdk_ngx.dll "$out/lib/nvsdk_ngx.dll"
     install -Dm644 ${superResolution} "$out/lib/nvngx_dlss.dll"
     install -Dm644 ${frameGeneration} "$out/lib/nvngx_dlssg.dll"
-    install -Dm644 ${licence} "$out/share/licenses/nvidia-ngx/LICENSE.txt"
+    install -Dm644 ${sdk.licence} "$out/share/licenses/nvidia-ngx/LICENSE.txt"
 
     runHook postInstall
   '';

@@ -99,8 +99,8 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 ## FSR 3.1 (experimental)
 
 - **Tested on one scene, on one GPU**: A still, a flight, strafing, and a turn over a canal by day at 2560×1440 on an RX 9060 XT under Linux, at 67 %, 59 % and 50 %, with and without frame generation and the warp. The pictures were right, sharp when still and a little softer than FSR 4's in motion, with thin lines blurrier. Its cost hasn't been timed, and no other GPU has run it, though other GPUs are what it is for.
-- **AMD's source, patched**: The Linux library is AMD's FidelityFX SDK 1.1.4 with `nix/fsr3/linux.patch`, which AMD doesn't support. The patch fixes five faults of its Vulkan backend that showed up here; there may be more on other drivers.
-- **Validation**: Clean with the layer's SPIR-V check on or off, no synchronization hazards. On Windows AMD's DLL keeps the fault that `nix/fsr3.nix` fixes for Linux: with frame generation it frees image views that the frame before may still use (`VUID-vkDestroyImageView-imageView-01026`).
+- **AMD's source, patched**: The Linux library is AMD's FidelityFX SDK 1.1.4 with `nix/linux/fsr3/linux.patch`, which AMD doesn't support. The patch fixes five faults of its Vulkan backend that showed up here; there may be more on other drivers.
+- **Validation**: Clean with the layer's SPIR-V check on or off, no synchronization hazards. On Windows AMD's DLL keeps the fault that `nix/linux/fsr3.nix` fixes for Linux: with frame generation it frees image views that the frame before may still use (`VUID-vkDestroyImageView-imageView-01026`).
 - **Everything said under FSR Frame Generation** about delay, hands, pacing, and swapchain images holds for FSR 3.1's too.
 - **Device features for everyone**: A device that has 16-bit shader types and subgroup size control gets them enabled even while FSR 3.1 is off.
 
@@ -124,7 +124,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Frame generation needs an RTX 40 or newer**; older RTX cards get DLSS upscaling only, and the log says why.
 - **NGX's core comes from the driver**: the NGX library looks for `libnvidia-ngx.so.1` with `dlopen`. On NixOS it is in `/run/opengl-driver/lib`, which the dev shell doesn't put on `LD_LIBRARY_PATH`; add it there if the log says that NGX can't be initialised.
 - **Its own logs**: NGX writes into `sunflower/ngx`. `__NGX_LOG_LEVEL=2` makes it say more on Linux; NVIDIA's DLSS overlay is turned on with `__NGX_SHOW_INDICATOR=1` on Linux and the registry value `ShowDlssIndicator` (1024 for release libraries) on Windows.
-- **The Windows DLL has never been loaded**: `nix/ngx-windows.nix` links `nvsdk_ngx.dll` on Linux, and the jar for Windows carries it with `nvngx_dlss.dll` and `nvngx_dlssg.dll`.
+- **The Windows DLL has never been loaded**: `nix/windows/ngx.nix` links `nvsdk_ngx.dll` on Linux, and the jar for Windows carries it with `nvngx_dlss.dll` and `nvngx_dlssg.dll`.
 - **Device extensions for everyone**: A device that has NGX's extensions gets them enabled even while DLSS is off.
 
 ## Frame Warp (experimental)

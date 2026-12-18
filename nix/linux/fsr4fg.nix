@@ -5,8 +5,8 @@
 # Both are under the MIT license; the notices are installed next to the library, which carries AMD's data.
 { lib
 , stdenv
+, callPackage
 , fetchFromGitHub
-, fetchurl
 , cmake
 , ninja
 , python3
@@ -17,10 +17,7 @@
 
 let
   # The DLL that the library's data/model.json describes. Only read, never run.
-  amdFrameGeneration = fetchurl {
-    url = "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_vk.dll";
-    hash = "sha256-0ALav/jF5x6qcV/JlDjNTcgSMCYqeJexa8QC7+w0mLQ=";
-  };
+  amdFrameGeneration = (callPackage ../windows/fsr.nix { }).frameGeneration;
 in
 stdenv.mkDerivation {
   pname = "fsr4fg-vk";
@@ -55,9 +52,6 @@ stdenv.mkDerivation {
 
     runHook postInstall
   '';
-
-  # AMD's own library, which the game uses as it is on Windows (nix/natives.nix).
-  passthru.amdLibrary = amdFrameGeneration;
 
   meta = {
     description = "Native Linux Vulkan implementation of AMD FSR Frame Generation 4.0.2";

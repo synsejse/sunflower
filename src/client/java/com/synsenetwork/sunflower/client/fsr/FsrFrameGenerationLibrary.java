@@ -18,8 +18,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The frame generation part of AMD's FSR API, called through {@code java.lang.foreign}, for one generation of FSR. On
  * Windows AMD's own library answers it, which holds both. On Linux FSR 4 is fsr4fg-vk, an independent library that
- * runs the shaders and the network of AMD's FSR Frame Generation 4.0.2 ({@code nix/fsr4fg.nix}), and FSR 3.1 is AMD's
- * own code ({@code nix/fsr3.nix}). It only makes the picture between two frames: showing it is up to the caller.
+ * runs the shaders and the network of AMD's FSR Frame Generation 4.0.2 ({@code nix/linux/fsr4fg.nix}), and FSR 3.1 is AMD's
+ * own code ({@code nix/linux/fsr3.nix}). It only makes the picture between two frames: showing it is up to the caller.
  *
  * <p>All byte offsets are those of {@code ffx_framegeneration.h} in the FidelityFX SDK 2.4 on x86-64.
  */

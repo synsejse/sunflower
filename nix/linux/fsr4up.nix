@@ -5,8 +5,8 @@
 # Both are under the MIT license; the notices are installed next to the library, which carries AMD's data.
 { lib
 , stdenv
+, callPackage
 , fetchFromGitHub
-, fetchurl
 , cmake
 , ninja
 , python3
@@ -15,10 +15,7 @@
 
 let
   # The DLL that the library's data/model.json describes. Only read, never run.
-  amdUpscaler = fetchurl {
-    url = "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_vk.dll";
-    hash = "sha256-Sn6JWvbgthXUCoTVnrjCsQVK2RzdDHOVZ5QCcNUb2rc=";
-  };
+  amdUpscaler = (callPackage ../windows/fsr.nix { }).upscaler;
 in
 stdenv.mkDerivation {
   pname = "fsr4up-vk";
@@ -51,9 +48,6 @@ stdenv.mkDerivation {
 
     runHook postInstall
   '';
-
-  # AMD's own library, which the game uses as it is on Windows (nix/natives.nix).
-  passthru.amdLibrary = amdUpscaler;
 
   meta = {
     description = "Native Linux Vulkan implementation of AMD FSR 4.1.2 upscaling";

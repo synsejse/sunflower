@@ -8,24 +8,19 @@
 # NVIDIA's DLSS licence is not free: the SDK may only be passed on inside an application, never on its own.
 { lib
 , stdenv
-, fetchurl
+, callPackage
 }:
 
 let
-  version = "310.9.16";
+  sdk = callPackage ../dlss-sdk.nix { };
+  inherit (sdk) version;
 
-  sdkFile = path: hash: fetchurl {
-    url = "https://raw.githubusercontent.com/NVIDIA/DLSS/v${version}/${path}";
-    inherit hash;
-  };
-
-  entryPoints = sdkFile "lib/Linux_x86_64/libnvsdk_ngx.a" "sha256-08ULsNliT8NeUCqOkpuPweK1BQF+vbhMDVtifhGiNd8=";
+  entryPoints = sdk.file "lib/Linux_x86_64/libnvsdk_ngx.a" "sha256-08ULsNliT8NeUCqOkpuPweK1BQF+vbhMDVtifhGiNd8=";
   # The release builds; the SDK's dev builds draw an on-screen indicator and take debug hotkeys.
-  superResolution = sdkFile "lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.${version}"
+  superResolution = sdk.file "lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.${version}"
     "sha256-MJgsk3r+2FyWuNMTMj3pplCi7sbeG7D3FLIXUPTOmPY=";
-  frameGeneration = sdkFile "lib/Linux_x86_64/rel/libnvidia-ngx-dlssg.so.${version}"
+  frameGeneration = sdk.file "lib/Linux_x86_64/rel/libnvidia-ngx-dlssg.so.${version}"
     "sha256-V0g5yuAcg13k1YRcNsqc91Nh+BYL1SOXFCw2ok4p5vc=";
-  licence = sdkFile "LICENSE.txt" "sha256-1CFuOevvX5tQpnEuuze+61N5hipnczqZmcZR8hWSqvA=";
 in
 stdenv.mkDerivation {
   pname = "nvidia-ngx";
@@ -53,7 +48,7 @@ stdenv.mkDerivation {
     install -Dm755 libnvsdk_ngx.so "$out/lib/libnvsdk_ngx.so"
     install -Dm755 ${superResolution} "$out/lib/libnvidia-ngx-dlss.so.${version}"
     install -Dm755 ${frameGeneration} "$out/lib/libnvidia-ngx-dlssg.so.${version}"
-    install -Dm644 ${licence} "$out/share/licenses/nvidia-ngx/LICENSE.txt"
+    install -Dm644 ${sdk.licence} "$out/share/licenses/nvidia-ngx/LICENSE.txt"
 
     runHook postInstall
   '';

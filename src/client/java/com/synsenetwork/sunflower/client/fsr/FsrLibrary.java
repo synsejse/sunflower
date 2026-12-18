@@ -17,8 +17,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The upscaling part of AMD's FSR API, called through {@code java.lang.foreign}, for one generation of FSR. On Windows
  * AMD's own library answers it, which holds both. On Linux FSR 4 is fsr4up-vk, an independent library that runs the
- * shaders and the network of AMD's FSR 4.1.2 ({@code nix/fsr4up.nix}), and FSR 3.1 is AMD's own code
- * ({@code nix/fsr3.nix}).
+ * shaders and the network of AMD's FSR 4.1.2 ({@code nix/linux/fsr4up.nix}), and FSR 3.1 is AMD's own code
+ * ({@code nix/linux/fsr3.nix}).
  *
  * <p>All byte offsets are those of {@code ffx_upscale.h} in the FidelityFX SDK 2.4 on x86-64.
  */

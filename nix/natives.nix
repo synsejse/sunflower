@@ -6,8 +6,11 @@
 #   nix-build nix/natives.nix -A linux
 #   nix-build nix/natives.nix -A windows
 #
-# Both are built on Linux. Building them accepts NVIDIA's DLSS licence and, for Windows, Microsoft's for the C runtime
-# that NVIDIA's library is linked with; neither lets the files be passed on by themselves.
+# What serves both systems is next to this file (nrd.nix, which is cross-compiled, and dlss-sdk.nix); what only one
+# has is in linux/ and windows/.
+#
+# Both folders are built on Linux. Building them accepts NVIDIA's DLSS licence and, for Windows, Microsoft's for the C
+# runtime that NVIDIA's library is linked with; neither lets the files be passed on by themselves.
 { pkgs ? import <nixpkgs> { } }:
 
 let
@@ -22,13 +25,15 @@ let
     };
   };
 
+  # nrd.nix serves both systems; what only one has is in its folder.
   nrd = pkgs.callPackage ./nrd.nix { };
   nrdWindows = pkgs.pkgsCross.mingwW64.callPackage ./nrd.nix { };
-  fsr4up = pkgs.callPackage ./fsr4up.nix { };
-  fsr4fg = pkgs.callPackage ./fsr4fg.nix { };
-  fsr3 = pkgs.callPackage ./fsr3.nix { };
-  ngx = licensed.callPackage ./ngx.nix { };
-  ngxWindows = licensed.callPackage ./ngx-windows.nix { };
+  fsr4up = pkgs.callPackage ./linux/fsr4up.nix { };
+  fsr4fg = pkgs.callPackage ./linux/fsr4fg.nix { };
+  fsr3 = pkgs.callPackage ./linux/fsr3.nix { };
+  fsrWindows = pkgs.callPackage ./windows/fsr.nix { };
+  ngx = licensed.callPackage ./linux/ngx.nix { };
+  ngxWindows = licensed.callPackage ./windows/ngx.nix { };
 
   # The Java packages that bind a vendor's library each. They name every function they look up.
   bindings = {
@@ -103,8 +108,8 @@ in
   windows = folder "windows"
     {
       "NRD.dll" = { source = "${nrdWindows}/lib/NRD.dll"; bindings = bindings.nrd; };
-      "amd_fidelityfx_upscaler_vk.dll" = { source = fsr4up.amdLibrary; bindings = bindings.fsr; };
-      "amd_fidelityfx_framegeneration_vk.dll" = { source = fsr4fg.amdLibrary; bindings = bindings.fsr; };
+      "amd_fidelityfx_upscaler_vk.dll" = { source = fsrWindows.upscaler; bindings = bindings.fsr; };
+      "amd_fidelityfx_framegeneration_vk.dll" = { source = fsrWindows.frameGeneration; bindings = bindings.fsr; };
       "nvsdk_ngx.dll" = { source = "${ngxWindows}/lib/nvsdk_ngx.dll"; bindings = bindings.dlss; };
       "nvngx_dlss.dll".source = "${ngxWindows}/lib/nvngx_dlss.dll";
       "nvngx_dlssg.dll".source = "${ngxWindows}/lib/nvngx_dlssg.dll";
