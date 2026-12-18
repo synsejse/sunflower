@@ -63,15 +63,13 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
     float viewZ = viewDepth(surface.position);
     float4 clip = mul(frame.worldToClip, float4(surface.position, 1));
     viewZOutput[pixel] = viewZ;
-    bool isHand = hit.hasFlag(FLAG_HAND);
-    // Hands are in front of everything, which is also how frame_warp_pass.slang knows them.
-    depthOutput[pixel] = isHand ? NEAR_PLANE_DEPTH : steadyDepth(pixel, surface, clip, waterDistance);
+    depthOutput[pixel] = steadyDepth(pixel, surface, clip, waterDistance);
 
     float3 prevPosition = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
         surface.position, frame.cameraDelta, frame.prevWind);
     float2 motion = screenMotion(mul(frame.prevWorldToClip, float4(prevPosition, 1)), clip, pixel, waterDistance);
     motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ,
-        isHand ? MOTION_HAND : hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : encodeFoliage(surface.foliage));
+        hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : encodeFoliage(surface.foliage));
 
     refractionOutput[pixel] = waterDistance > 0
         ? float4(surface.position - reconstructPosition(cameraRay(pixel), viewZ), waterDistance)
@@ -110,12 +108,8 @@ void writeSurface(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit
     }
     materialOutput[pixel] = MaterialResponse(material.highlightSmoothness, material.smoothness, material.fresnel,
         material.highlightStrength).packed();
-    // Without materials, only puddles are smooth.
-    float roughness = frame.has(Feature::IntegratedPbr)
-        ? reflectionRoughness(material.smoothness)
-        : frame.defaultRoughness * (1 - material.smoothness);
     albedoOutput[pixel] = float4(material.color, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
-    normalRoughnessOutput[pixel] = float4(normal, roughness);
+    normalRoughnessOutput[pixel] = float4(normal, roughnessOf(material.smoothness));
 }
 
 // Portals only give off light. They still count as lit, so that the surfaces in front of them look the same as

@@ -104,6 +104,17 @@ public final class Barriers {
                         | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
     }
 
+    /** From a copy out of the colour target to draws on top of it, whose fragment shaders may read the copy. */
+    public void copyToOverlay(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COPY_BIT,
+                VK14.VK_ACCESS_2_TRANSFER_READ_BIT | VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK14.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK14.VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
+                        | VK14.VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT
+                        | VK14.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    }
+
     /**
      * Readies a swapchain image that was just acquired for the blit that fills it. Its old content is given up. The
      * submission has to wait for the image's semaphore with all of its stages.

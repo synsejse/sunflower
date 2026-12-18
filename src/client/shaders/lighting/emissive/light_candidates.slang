@@ -10,7 +10,7 @@ public interface ILightTarget
 {
     property float3 position { get; }
 
-    // False for what gets its light from heldLightOnHand.
+    // False for what gets that light in another way.
     property bool takesHeldLight { get; }
 
     // What emitters are drawn in proportion to. Must be above 0 wherever light of this point of one would show.

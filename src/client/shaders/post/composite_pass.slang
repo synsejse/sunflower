@@ -9,11 +9,10 @@ import common.gbuffer_surface;
 import common.math;
 import common.noise;
 import foliage.foliage;
-import lighting.emissive.light_grid;
+import lighting.lit_surface;
 import lighting.radiance_cache.radiance_cache;
 import lighting.sun.sun_visibility;
 import lighting.surface_lighting;
-import material.brdf;
 import material.material_response;
 import sky.atmosphere;
 import sky.cloud_history;
@@ -45,16 +44,11 @@ import sky.sky;
 [[vk::binding(20, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
 // Binding 21 is in weather.slang.
 
-// The sun's reflection on a smooth surface would be brighter than the sun as the sky shows it.
-static const float MAX_SUN_HIGHLIGHT = 12;
-static const float SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ = 0.004;
 // How much two depths may differ, relative to the nearer one, to count as the same surface.
 static const float DEPTH_TOLERANCE = 0.06;
 // In texels of the volumetrics.
 static const int UPSAMPLE_RADIUS = 3;
 static const float LIGHT_FOG_STRENGTH = 0.65;
-// What water takes out of everything that is seen through it.
-static const float3 UNDERWATER_TINT = float3(0.80, 0.87, 0.97);
 static const float3 DEBUG_SKY = 0.05;
 static const float3 DEBUG_UNKNOWN = float3(1, 0, 1);
 
@@ -99,70 +93,15 @@ float3 toDisplay(float3 color)
     return tonemap(color * frame.exposure);
 }
 
-// Lays highlight and reflection over a surface with Integrated PBR+. `lit` is everything else it shows, linear.
-float3 glossyColor(uint2 pixel, VisibleSurface surface, float3 lit)
-{
-    MaterialResponse material = MaterialResponse(materialImage[pixel]);
-    float3 color = linearToGamma(lit);
-    if (frame.has(Feature::SpecularReflections))
-        color += material.highlight(surface.normal, surface.geometricNormal, surface.view) * shownSunVisibility(sunShadowImage[pixel]);
-    if (!frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
-        return gammaToLinear(color);
-
-    float reflectance = material.reflectance(saturate(dot(surface.normal, surface.view)));
-    float3 reflection = linearToGamma(specularImage[pixel].rgb) * material.reflectionTint();
-    // Without reflection rays there are only the highlights of emissive blocks, which don't replace anything.
-    float remaining = frame.has(Feature::SpecularReflections) ? 1 - reflectance : 1;
-    return gammaToLinear(color * remaining + reflection * reflectance);
-}
-
-// The same without it: every surface is as glossy as its roughness makes it.
-float3 plainColor(uint2 pixel, VisibleSurface surface, float3 lit, float3 sunVisibility)
-{
-    float3 color = lit;
-    if (frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
-    {
-        float reflectance = specularReflectance(saturate(dot(surface.normal, surface.view)), surface.roughness);
-        color = lit * (1 - reflectance) + specularImage[pixel].rgb * reflectance;
-    }
-    if (!frame.has(Feature::SpecularReflections))
-        return color;
-
-    // The End's light has no disc that reflection rays could show.
-    float share = frame.dimension == Dimension::Overworld ? 1 - mirrorShare(surface.roughness) : 1;
-    // As wide as the sun's disc at least.
-    float roughness = sqrt(surface.roughness * surface.roughness + SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ);
-    float response = specularResponse(surface.normal, surface.view, frame.lightDirection, roughness);
-    return color + directRadiance() * sunVisibility * share * highlightStrength() * min(response, MAX_SUN_HIGHLIGHT);
-}
-
 // `srgbAlbedo` is the surface's own color.
 float3 litColor(uint2 pixel, float3 srgbAlbedo)
 {
-    VisibleSurface surface = loadVisibleSurface(pixel);
-    float3 sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
-    float distance = length(surface.position);
-
-    float3 diffuse = sunlightOn(surface.foliage, surface.normal, distance) * sunVisibility + minLight(surface.skyLight)
-        + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
-    if (!frame.has(Feature::DiffuseGi))
-        diffuse += ambientIllumination(surface.normal, surface.skyLight);
-    float3 albedo = srgbToLinear(srgbAlbedo);
-    float3 emission = emissionImage[pixel].rgb;
-    float3 tracedLight = surface.isHand ? heldLightOnHand(surface.normal) : 0;
-    if (frame.has(Feature::DiffuseGi | Feature::EmissiveLights))
-        tracedLight += diffuseImage[pixel].rgb;
-    diffuse += tracedLight * shareBesideGlow(emission, albedo);
-
-    float3 lit = albedo * diffuse;
-    float3 color;
-    if (isPlant(surface.foliage))
-        color = lit + emission;
-    else if (frame.has(Feature::IntegratedPbr))
-        color = glossyColor(pixel, surface, lit + emission);
-    else
-        color = plainColor(pixel, surface, lit, sunVisibility) + emission;
-    return addTransmittedLight(color, surface.foliage, surface.view, distance, sunVisibility);
+    FoundLight light;
+    light.sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
+    light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? diffuseImage[pixel].rgb : 0;
+    light.reflection = specularImage[pixel].rgb;
+    return litSurface(loadVisibleSurface(pixel), srgbAlbedo, emissionImage[pixel].rgb,
+        MaterialResponse(materialImage[pixel]), light);
 }
 
 // `aurora` is what the sky shows of it.
@@ -283,7 +222,7 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
     float3 lightFog = volumetrics.lightFog;
     if (frame.cameraMedium == Medium::Water)
     {
-        color *= UNDERWATER_TINT * 0.85;
+        color = seenFromWater(color);
         shafts *= pow2(UNDERWATER_TINT * 0.55);
         lightFog *= UNDERWATER_TINT;
     }

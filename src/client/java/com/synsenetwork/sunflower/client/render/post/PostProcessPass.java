@@ -156,6 +156,14 @@ public final class PostProcessPass implements AutoCloseable {
     }
 
     /**
+     * What {@link #record} exposes the picture by on top of the settings, as {@code post_grade_pass.slang} reads it.
+     * Holds nothing in a frame without eye adaptation.
+     */
+    public SunflowerBuffer exposure() {
+        return this.eyeAdaptation.exposure();
+    }
+
+    /**
      * The caller has to order what it does with the finished picture after this.
      *
      * @param scene       the linear light to start from

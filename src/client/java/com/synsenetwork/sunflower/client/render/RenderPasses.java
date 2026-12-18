@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
+import com.synsenetwork.sunflower.client.render.hand.HandLayerPass;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.post.DepthCopyPass;
 import com.synsenetwork.sunflower.client.render.post.PostProcessPass;
@@ -31,6 +32,7 @@ final class RenderPasses implements AutoCloseable {
     final CompositePass composite;
     final TemporalAntiAliasingPass temporalAntiAliasing;
     final PostProcessPass post;
+    final HandLayerPass hands;
     final FrameWarpPass warp;
     final DepthCopyPass depthWriter;
     final SelectionOutlinePass selectionOutline;
@@ -59,6 +61,8 @@ final class RenderPasses implements AutoCloseable {
             this.closers.add(this.temporalAntiAliasing::close);
             this.post = new PostProcessPass(ctx, scene);
             this.closers.add(this.post::close);
+            this.hands = new HandLayerPass(ctx, scene);
+            this.closers.add(this.hands::close);
             this.warp = new FrameWarpPass(ctx, scene);
             this.closers.add(this.warp::close);
             this.depthWriter = new DepthCopyPass(ctx);

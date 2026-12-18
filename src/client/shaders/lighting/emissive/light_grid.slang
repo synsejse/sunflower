@@ -297,27 +297,26 @@ public float3 emittedLight(float3 srgbAlbedo, float glow)
         * frame.blockLightIntensity;
 }
 
-// The player's own body would hide what its hand holds, and the light of everything else from its hand.
-uint shadowCasters(uint key, bool isHand)
+// The player's own body would hide what its hand holds, and the light of everything else from the camera inside of it.
+uint shadowCasters(uint key, bool fromCamera)
 {
-    return key == HELD_KEY || isHand ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
+    return key == HELD_KEY || fromCamera ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
 }
 
 // Whether something stands between a surface and this point of an emitter. `origin` is the ray's, off the surface.
-public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point,
-                     bool isHand = false)
+public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point)
 {
     float3 direction = normalize(point - origin);
-    uint mask = shadowCasters(key, isHand);
+    uint mask = shadowCasters(key, false);
     return isOccluded(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }
 
 // The share of the emitter's light that arrives, linear: 0 where something opaque shades it, and colored behind stained
-// glass.
+// glass. `fromCamera` is for an `origin` at the camera.
 public float3 emitterTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point,
-                          bool isHand = false)
+                          bool fromCamera = false)
 {
     float3 direction = normalize(point - origin);
-    uint mask = shadowCasters(key, isHand);
+    uint mask = shadowCasters(key, fromCamera);
     return emitterShare(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }

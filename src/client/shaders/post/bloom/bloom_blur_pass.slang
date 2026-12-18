@@ -11,9 +11,7 @@ static const float WEIGHTS[2 * RADIUS + 1] = { 1, 6, 15, 20, 15, 6, 1 };
 
 float3 blurred(BloomTile tile, float2 position)
 {
-    float2 enlargement = frame.pictureSize / referenceSize();
-    // The pyramid starts at half the screen's size.
-    float level = log2(tile.divisor * max(enlargement.x, enlargement.y)) - 1;
+    float level = tile.levelOf(frame.pictureSize);
 
     float3 sum = 0;
     for (int y = -RADIUS; y <= RADIUS; y++)

@@ -1,7 +1,7 @@
 // The last touches to the graded picture: sharpening, vignette and dither.
 import common.color;
 import common.frame;
-import common.noise;
+import post.grading;
 import post.post_settings;
 
 [[vk::binding(1, 1)]] Sampler2D<float4> gradedImage;
@@ -23,14 +23,6 @@ float3 sharpened(float2 uv)
     return color * (1 + 0.05 * post.sharpening) - neighbours * 0.0125 * post.sharpening;
 }
 
-// The gradients of sky and fog are finer than 8 bits can show. Noise of up to one step either way hides the edges
-// between steps.
-float dither(uint2 pixel)
-{
-    float2 noise = spatiotemporalNoise(pixel, frame.frameIndex);
-    return (noise.x + noise.y - 1) / 255;
-}
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
@@ -41,10 +33,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float2 uv = pictureUv(pixel);
     float3 color = sharpened(uv);
     if (post.vignette != 0)
-    {
-        float2 fromCenter = (uv - 0.5) * post.overscan;
-        // Bright colors stay as they are.
-        color *= 1 - dot(fromCenter, fromCenter) * (1 - luma(color));
-    }
+        color = vignetted(color, (uv - 0.5) * post.overscan);
     displayOutput[pixel] = float4(color + dither(pixel), 1);
 }

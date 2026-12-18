@@ -1,8 +1,7 @@
 // Turns the finished picture after the camera has turned on (see FrameWarp.java). The eye stays where it is, so every
 // ray that the turned camera sends into the traced picture comes from there, and no surface gets in front of another.
 // What comes into view at the edges was not traced. Most of it is in the last picture if the camera turns back, and
-// the rest is made up from what is next to it. The player's hands stay where they are on screen, and what they have
-// hidden is made up as well.
+// the rest is made up from what is next to it.
 // frame.pictureSize is that of the traced pictures, which may be larger than the display. A pixel covers the same angle
 // in both. Their depths have frame.size, which is smaller with an upscaler.
 import common.frame;
@@ -29,22 +28,16 @@ struct Warp
 [[vk::binding(5, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> turnedPicture;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> turnedDepth;
 
-static const float NEAR_PLANE = NEAR_PLANE_DEPTH;
+static const float NEAR_PLANE = 1;
 static const float FAR_PLANE = 0;
 
 // Over how many pixels one source of color fades into another.
 static const float FEATHER_PIXELS = 12;
 static const int PREVIOUS_DEPTH_STEPS = 3;
 
-// How far from a hand its color still gets into samples, in pixels of the depth.
-static const int HAND_EDGE = 2;
-static const int HAND_STEPS = 16;
-
 // No farther apart than 2 pixels, or noise in the picture turns into patterns.
 static const int BLUR_TAPS_PER_SIDE = 10;
 static const float MAX_BLUR_PIXELS = 20;
-// For hands, in case that there is nothing else.
-static const float MIN_BLUR_WEIGHT = 1e-4;
 // How much darker made up edges get, and how far out.
 static const float EDGE_DIMMING = 0.2;
 static const float EDGE_DIMMING_PIXELS = 300;
@@ -67,36 +60,6 @@ float turnedDepthOf(float4x4 otherToTurned, Texture2D<float> depths, float2 uv)
 
     float4 clip = mul(otherToTurned, float4(uv * 2 - 1, depth, 1));
     return clip.w > 0 ? saturate(clip.z / clip.w) : 0;
-}
-
-bool isHandAt(Texture2D<float> depths, int2 pixel)
-{
-    return depths[clamp(pixel, 0, int2(frame.size) - 1)] >= NEAR_PLANE;
-}
-
-// Whether a sample here would have the color of a hand in it.
-bool touchesHand(Texture2D<float> depths, float2 uv)
-{
-    int2 pixel = int2(uv * frame.size);
-    return isHandAt(depths, pixel) || isHandAt(depths, pixel + int2(HAND_EDGE, 0))
-        || isHandAt(depths, pixel - int2(HAND_EDGE, 0)) || isHandAt(depths, pixel + int2(0, HAND_EDGE))
-        || isHandAt(depths, pixel - int2(0, HAND_EDGE));
-}
-
-// Where to look instead of at a hand at `uv`: past its edge on the way to `openUv`, which the hand doesn't hide, and as
-// far from that as `uv` is.
-float2 besideHand(float2 uv, float2 openUv)
-{
-    for (int i = 1; i < HAND_STEPS; i++)
-    {
-        float2 edgeUv = lerp(uv, openUv, float(i) / HAND_STEPS);
-        if (touchesHand(tracedDepth, edgeUv))
-            continue;
-
-        float2 mirroredUv = saturate(2 * edgeUv - uv);
-        return touchesHand(tracedDepth, mirroredUv) ? edgeUv : mirroredUv;
-    }
-    return openUv;
 }
 
 // Catmull-Rom: unlike a linear filter, it keeps the edges of pixels as sharp as they are. Samples between texels get the
@@ -136,9 +99,7 @@ float3 madeUp(float2 sourceUv, float2 outward, float outside)
     for (int i = -BLUR_TAPS_PER_SIDE; i <= BLUR_TAPS_PER_SIDE; i++)
     {
         float distance = float(i) / BLUR_TAPS_PER_SIDE;
-        float2 uv = sourceUv + step * i;
-        float weight = touchesHand(tracedDepth, uv) ? MIN_BLUR_WEIGHT : exp(-2 * distance * distance);
-        sum += float4(tracedPicture.SampleLevel(uv, 0).rgb, 1) * weight;
+        sum += float4(tracedPicture.SampleLevel(sourceUv + step * i, 0).rgb, 1) * exp(-2 * distance * distance);
     }
     return sum.rgb / sum.a * (1 - EDGE_DIMMING * smoothstep(0, EDGE_DIMMING_PIXELS, outside));
 }
@@ -167,7 +128,7 @@ PreviousSample findInPrevious(float2 ndc)
     found.uv = projectedUv(warp.turnedToPrevious, ndc, found.depth);
 
     float2 inside = min(found.uv, 1 - found.uv) * frame.pictureSize;
-    found.weight = touchesHand(previousDepth, found.uv) ? 0 : saturate(min(inside.x, inside.y) / FEATHER_PIXELS);
+    found.weight = saturate(min(inside.x, inside.y) / FEATHER_PIXELS);
     return found;
 }
 
@@ -178,20 +139,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= warp.shownSize))
         return;
 
-    // Where this pixel would be without a turn. The margin is the same on both sides, see FrameWarp.tracedPixels.
-    uint2 stillPixel = pixel + (frame.pictureSize - warp.shownSize) / 2;
-    if (isHandAt(tracedDepth, tracedPixel(stillPixel)))
-    {
-        turnedPicture[pixel] = float4(tracedPicture.Load(int3(stillPixel, 0)).rgb, 1);
-        turnedDepth[pixel] = NEAR_PLANE;
-        return;
-    }
-
     float2 ndc = (pixel + 0.5) / warp.shownSize * 2 - 1;
     float2 uv = projectedUv(warp.turnedToTraced, ndc, NEAR_PLANE);
-    float2 stillUv = (stillPixel + 0.5) / frame.pictureSize;
-    if (all(saturate(uv) == uv) && any(abs(uv - stillUv) * frame.pictureSize > 0.5) && touchesHand(tracedDepth, uv))
-        uv = besideHand(uv, stillUv);
     float2 edgeUv = saturate(uv);
     float2 size = frame.pictureSize;
     // In pixels of the traced picture, like all lengths here.

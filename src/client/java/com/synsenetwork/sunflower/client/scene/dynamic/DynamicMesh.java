@@ -6,6 +6,8 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +26,8 @@ public final class DynamicMesh {
     static final int VERTICES_PER_TRIANGLE = 3;
 
     private static final int INITIAL_VERTICES = 1 << 14;
+    /** Closer to the plane through the camera than this, a vertex shows up anywhere on screen. */
+    private static final float MIN_CLIP_W = 1e-3f;
 
     /** Triangles that share one BLAS geometry and one {@code GeometryRecord}. */
     public record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, SurfaceMaterial material) {
@@ -97,6 +101,38 @@ public final class DynamicMesh {
             this.vertices[vertex * VERTEX_INTS + 1] = Float.floatToRawIntBits(position.y);
             this.vertices[vertex * VERTEX_INTS + 2] = Float.floatToRawIntBits(position.z);
         }
+    }
+
+    /**
+     * The pixels that these vertices span as {@code worldToClip} shows them on a display of this size, with one more
+     * on each side for what covers a pixel only in part. All of the display if a vertex is behind the camera, as
+     * nothing tells then where its edges lead, and {@code null} if none of it.
+     */
+    @Nullable HandArea screenArea(int firstVertex, int count, Matrix4fc worldToClip, int width, int height) {
+        float minX = Float.POSITIVE_INFINITY;
+        float minY = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY;
+        float maxY = Float.NEGATIVE_INFINITY;
+        var clip = new Vector4f();
+        for (int vertex = firstVertex; vertex < firstVertex + count; vertex++) {
+            int offset = vertex * POSITION_FLOATS;
+            worldToClip.transform(
+                    clip.set(this.positions[offset], this.positions[offset + 1], this.positions[offset + 2], 1));
+            if (clip.w < MIN_CLIP_W) {
+                return new HandArea(0, 0, width, height);
+            }
+
+            minX = Math.min(minX, clip.x / clip.w);
+            minY = Math.min(minY, clip.y / clip.w);
+            maxX = Math.max(maxX, clip.x / clip.w);
+            maxY = Math.max(maxY, clip.y / clip.w);
+        }
+
+        int left = Math.max((int) Math.floor((minX * 0.5f + 0.5f) * width) - 1, 0);
+        int bottom = Math.max((int) Math.floor((minY * 0.5f + 0.5f) * height) - 1, 0);
+        int right = Math.min((int) Math.ceil((maxX * 0.5f + 0.5f) * width) + 1, width);
+        int top = Math.min((int) Math.ceil((maxY * 0.5f + 0.5f) * height) + 1, height);
+        return right > left && top > bottom ? new HandArea(left, bottom, right - left, top - bottom) : null;
     }
 
     /** Takes last frame's positions from the same object in last frame's mesh, limbs and all. */

@@ -88,6 +88,14 @@ public float reflectionRoughness(float smoothness)
     return smoothness < MIN_SMOOTHNESS ? 1 : MAX_REFLECTION_ROUGHNESS * (1 - smoothness);
 }
 
+// The roughness that a surface this smooth is lit with. Without materials, only puddles are smooth.
+public float roughnessOf(float smoothness)
+{
+    return frame.has(Feature::IntegratedPbr)
+        ? reflectionRoughness(smoothness)
+        : frame.defaultRoughness * (1 - smoothness);
+}
+
 // Whether a surface with a roughness of reflectionRoughness reflects nothing.
 public bool isMatte(float roughness)
 {

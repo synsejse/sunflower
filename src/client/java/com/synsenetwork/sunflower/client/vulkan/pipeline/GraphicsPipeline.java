@@ -28,14 +28,19 @@ import java.nio.LongBuffer;
 
 /**
  * Draws triangles into vanilla's main target, in a render pass of their own. The shader makes up its vertices, with the
- * entry points {@code vertexMain} and {@code fragmentMain}, and does any blending itself.
+ * entry points {@code vertexMain} and {@code fragmentMain}.
  */
 public final class GraphicsPipeline implements AutoCloseable {
     public enum Output {
         /** Replaces all depth that the triangles cover and leaves the colour alone. */
         DEPTH,
         /** Replaces the colour wherever the depth target holds nothing closer. */
-        COLOR
+        COLOR,
+        /**
+         * Writes over the colour target, whatever its depth. What is to stay of the target, the shader has to write
+         * again.
+         */
+        OVERLAY
     }
 
     private static final int STAGES = VK12.VK_SHADER_STAGE_VERTEX_BIT | VK12.VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -63,7 +68,8 @@ public final class GraphicsPipeline implements AutoCloseable {
     }
 
     private long create(String shader, ShaderCode code) {
-        boolean writesColor = this.output == Output.COLOR;
+        boolean writesColor = this.output != Output.DEPTH;
+        boolean usesDepth = this.output != Output.OVERLAY;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
             stages.get(0).sType$Default()
@@ -75,12 +81,12 @@ public final class GraphicsPipeline implements AutoCloseable {
             stages.forEach(code::describe);
 
             var formats = VkPipelineRenderingCreateInfo.calloc(stack).sType$Default()
-                    .depthAttachmentFormat(VK12.VK_FORMAT_D32_SFLOAT);
+                    .depthAttachmentFormat(usesDepth ? VK12.VK_FORMAT_D32_SFLOAT : VK12.VK_FORMAT_UNDEFINED);
             var blending = VkPipelineColorBlendStateCreateInfo.calloc(stack).sType$Default();
             if (writesColor) {
+                var attachment = VkPipelineColorBlendAttachmentState.calloc(1, stack).colorWriteMask(ALL_CHANNELS);
                 formats.colorAttachmentCount(1).pColorAttachmentFormats(stack.ints(VK12.VK_FORMAT_R8G8B8A8_UNORM));
-                blending.attachmentCount(1).pAttachments(
-                        VkPipelineColorBlendAttachmentState.calloc(1, stack).colorWriteMask(ALL_CHANNELS));
+                blending.attachmentCount(1).pAttachments(attachment);
             }
 
             var info = VkGraphicsPipelineCreateInfo.calloc(1, stack).sType$Default()
@@ -96,7 +102,7 @@ public final class GraphicsPipeline implements AutoCloseable {
                     .pMultisampleState(VkPipelineMultisampleStateCreateInfo.calloc(stack).sType$Default()
                             .rasterizationSamples(VK12.VK_SAMPLE_COUNT_1_BIT))
                     .pDepthStencilState(VkPipelineDepthStencilStateCreateInfo.calloc(stack).sType$Default()
-                            .depthTestEnable(true)
+                            .depthTestEnable(usesDepth)
                             .depthWriteEnable(!writesColor)
                             // Depth is reversed: closer is greater.
                             .depthCompareOp(writesColor
@@ -117,26 +123,27 @@ public final class GraphicsPipeline implements AutoCloseable {
     /**
      * Draws into targets of the given size, which are in {@code VK_IMAGE_LAYOUT_GENERAL}.
      *
-     * @param colorView     view of an {@code RGBA8} target, unused unless the output is {@link Output#COLOR}
-     * @param depthView     view of a {@code D32} target
+     * @param colorView     view of an {@code RGBA8} target, unused if the output is {@link Output#DEPTH}
+     * @param depthView     view of a {@code D32} target, unused if the output is {@link Output#OVERLAY}
      * @param pushConstants {@code null} if the pipeline has none
      */
     public void draw(VkCommandBuffer cb, int width, int height, long colorView, long depthView,
                      @Nullable ByteBuffer pushConstants, int vertexCount, int instanceCount) {
-        boolean writesColor = this.output == Output.COLOR;
+        boolean writesColor = this.output != Output.DEPTH;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var area = VkRect2D.calloc(1, stack);
             area.extent().set(width, height);
 
-            var depth = VkRenderingAttachmentInfo.calloc(stack).sType$Default()
-                    .imageView(depthView)
-                    .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
-                    .loadOp(writesColor ? VK12.VK_ATTACHMENT_LOAD_OP_LOAD : VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE)
-                    .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE);
             var rendering = VkRenderingInfo.calloc(stack).sType$Default()
                     .renderArea(area.get(0))
-                    .layerCount(1)
-                    .pDepthAttachment(depth);
+                    .layerCount(1);
+            if (this.output != Output.OVERLAY) {
+                rendering.pDepthAttachment(VkRenderingAttachmentInfo.calloc(stack).sType$Default()
+                        .imageView(depthView)
+                        .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
+                        .loadOp(writesColor ? VK12.VK_ATTACHMENT_LOAD_OP_LOAD : VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE)
+                        .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE));
+            }
             if (writesColor) {
                 rendering.pColorAttachments(VkRenderingAttachmentInfo.calloc(1, stack).sType$Default()
                         .imageView(colorView)

@@ -245,14 +245,9 @@ public static const float KIND_UNLIT = 1;
 
 // What moves by itself, in the motion vector image's alpha. Foliage has smaller ones, see encodeFoliage.
 public static const float MOTION_DYNAMIC = 1;
-// The player's own hands.
-public static const float MOTION_HAND = 2;
 
 // viewZ where there is no surface: far beyond any geometry.
 public static const float SKY_VIEW_Z = -1e6;
-
-// The reverse-Z depth that no surface of the world gets to, only the player's hands.
-public static const float NEAR_PLANE_DEPTH = 1;
 
 // How many pixels wide and high a texel of the volumetrics image is, Target.VOLUMETRICS. It belongs to the pixel at its
 // corner, whose ray and depth it has.

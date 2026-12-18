@@ -64,7 +64,7 @@ SunLight sunLightOn(uint2 pixel)
     SunRay ray = foliage != Foliage::None
         ? foliageSunRay(query, surface.position + unpackSunOffset(foliageSunOffsetImage[pixel]), direction,
             surface.skyLight, foliageShadowGap(foliage, surface.geometricNormal, surface.skyLight))
-        : sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight, surface.isHand);
+        : sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight);
 
     // SIGMA_FrontEnd_PackPenumbra
     float penumbra = ray.blockerDistance < MAX_DISTANCE

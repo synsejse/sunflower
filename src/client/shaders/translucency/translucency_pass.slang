@@ -32,8 +32,6 @@ import translucency.water_glass;
 
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> translucentMulOutput;
-// Only written where a hand holds something see-through, as gbuffer_pass.slang does for the rest of it.
-[[vk::binding(7, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
 
 // Surfaces behind the first few get a reflection of the sky alone.
 static const uint MAX_REFLECTION_RAYS = 3;
@@ -42,10 +40,10 @@ static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
 
 // Light on a translucent surface from everything but the sun, and what the radiance cache knows of the sun's.
-SmoothLight lightOn(Surface surface, float3 normal, bool isHand)
+SmoothLight lightOn(Surface surface, float3 normal)
 {
     float3 light = illumination(normal, surface.skyLight, surface.blockLight);
-    if (!frame.has(Feature::TranslucentLight) || surface.translucentBlock == TranslucentBlock::None || isHand)
+    if (!frame.has(Feature::TranslucentLight) || surface.translucentBlock == TranslucentBlock::None)
         return { light, 0, 0 };
 
     SmoothLight found = smoothLight(surface.position, lightNormalOf(surface), CellContent::Translucent);
@@ -176,17 +174,16 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
         bool isPlain = surface.translucentBlock == TranslucentBlock::None;
         float share = result.transmittance.x * material.opacity;
-        bool isHand = hit.hasFlag(FLAG_HAND);
         float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
-        SmoothLight known = lightOn(surface, normal, isHand);
+        SmoothLight known = lightOn(surface, normal);
         // Without a ray, particles are in the sun wherever the sky reaches.
-        bool tracesSun = (!isPlain || isHand) && share >= MIN_RAY_SHARE;
+        bool tracesSun = !isPlain && share >= MIN_RAY_SHARE;
         // Where the radiance cache knows the sun's light in the water, only the glitter of the sun asks whether the
         // surface is in it, and gets its ray then.
         float knownSun = tracesSun && takesSunInDepth(surface) ? known.share : 0;
         bool isSunPending = knownSun >= 1;
         float3 sun = tracesSun && !isSunPending
-            ? sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight, isHand)
+            ? sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight)
             : surface.skyLight;
 
         float3 color = material.color;
@@ -252,6 +249,4 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     translucentAddOutput[pixel] = float4(result.light, layers.count > 0 ? max(layers.hits[0].distance, 1e-3) : 0);
     translucentMulOutput[pixel] = float4(airTint, result.transmittance.x);
-    if (layers.count > 0 && layers.hits[0].hasFlag(FLAG_HAND))
-        depthOutput[pixel] = NEAR_PLANE_DEPTH;
 }

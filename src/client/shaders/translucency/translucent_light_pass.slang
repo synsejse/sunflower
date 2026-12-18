@@ -61,7 +61,7 @@ uint pickLayer(LayerStack layers, inout Random random)
     for (uint i = 0; i < layers.count; i++)
     {
         SceneHit hit = layers.hits[i];
-        if (hit.translucentBlock() == TranslucentBlock::None || hit.hasFlag(FLAG_HAND))
+        if (hit.translucentBlock() == TranslucentBlock::None)
             continue;
 
         count++;

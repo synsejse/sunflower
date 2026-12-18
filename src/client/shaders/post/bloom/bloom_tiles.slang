@@ -23,12 +23,30 @@ public struct BloomTile
         return all(abs((position - offset) * divisor - 0.5) < 0.5 + PADDING * divisor);
     }
 
+    // Everything is hazy in the Nether.
+    float strength()
+    {
+        return frame.dimension == Dimension::Nether ? 1 : weight;
+    }
+
     // The fourth root spreads dark colors over more of what the tiles can hold. They are also interpolated like this.
     public float3 encode(float3 color)
     {
-        // Everything is hazy in the Nether.
-        float strength = frame.dimension == Dimension::Nether ? 1 : weight;
-        return saturate(pow(color / MAX_BLOOM, 0.25) * strength);
+        return saturate(pow(color / MAX_BLOOM, 0.25) * strength());
+    }
+
+    // What scaling the encoded color leaves of the light itself.
+    public float lightShare()
+    {
+        float squared = strength() * strength();
+        return squared * squared;
+    }
+
+    // The level it is blurred from in a pyramid whose first level is half of a picture of this size.
+    public float levelOf(float2 pictureSize)
+    {
+        float2 enlargement = pictureSize / min(pictureSize, MAX_REFERENCE_SIZE);
+        return log2(divisor * max(enlargement.x, enlargement.y)) - 1;
     }
 };
 

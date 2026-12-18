@@ -13,7 +13,7 @@ public static const uint MASK_TRANSLUCENT = 2;
 public static const uint MASK_SHADOW_ONLY = 4;
 // All that casts shadows, but waving foliage at rest. Only for rays from foliageSunOrigin.
 public static const uint MASK_FOLIAGE_SHADOW = 8;
-// The player's own hands. Only for camera rays, as they are smaller and closer to the eye than they look.
+// The player's own hands, which are smaller and closer to the eye than they look. Only for hand_pass.slang.
 public static const uint MASK_HAND = 16;
 public static const uint MASK_HAND_TRANSLUCENT = 32;
 

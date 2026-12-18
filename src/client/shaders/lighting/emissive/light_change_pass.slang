@@ -54,7 +54,7 @@ float changeOfKept(uint2 square)
     // The reservoirs know what was there. Something else may have moved in front of it.
     VisibleSurface surface = loadVisibleSurface(pixel);
     Reservoir before = Reservoir.unpack(prevReservoirs[prevPixel.x + prevPixel.y * frame.size.x]);
-    if (surface.isHand || !surface.isLike(before.normal, before.viewZ, surface.viewZ + motionVectorImage[pixel].z))
+    if (!surface.isLike(before.normal, before.viewZ, surface.viewZ + motionVectorImage[pixel].z))
         return 0;
 
     Emitter emitter;

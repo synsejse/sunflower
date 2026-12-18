@@ -51,10 +51,15 @@ flowchart TD
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
     FW --> H["vkCmdCopyImage + DepthCopyPass (reverse-Z depth) + SelectionOutlinePass"]
-    H --> I["Vanilla draws text, outlines, breaking, gizmos, text on held maps, HUD"]
+    H --> I["Vanilla draws text, outlines, breaking, gizmos"]
+    F --> HP["HandLayerPass.record: hand_light_pass.slang (light at the camera), hand_pass.slang (4 rays per pixel of the hands), hand_glow_pass.slang (glow of a held light)"]
+    PP -. "exposure" .-> HP
+    I --> HO["HandLayerPass.draw at vanilla's render3dHud: hand_overlay_pass.slang (hands and their glow over the world)"]
+    HP --> HO
+    HO --> J["Vanilla draws text on held maps, effects before the eyes, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, light in the air, and clouds. `volumetric_pass.slang` waits for the light in the air and overlaps with `light_change_pass.slang`. The denoiser waits for both and for `light_confidence_pass.slang` in between, which takes two more barriers.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. `SunflowerRenderer.endWorld` records one more command buffer at vanilla's `render3dHud`, between two full barriers, for the [hands](#hands) on top. The sun shadow, translucency, and first ReSTIR passes have no barriers between them, as none needs another, and nor do the passes for diffuse light, the radiance cache, reflections, light in the air, and clouds. `volumetric_pass.slang` waits for the light in the air and overlaps with `light_change_pass.slang`. The denoiser waits for both and for `light_confidence_pass.slang` in between, which takes two more barriers.
 
 ### G-Buffer
 
@@ -117,7 +122,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 - Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`. The radiance cache starts over with them.
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
 - A resize only invalidates the images: `hasHistory` is `0` for one frame, while motion vectors stay valid because they don't depend on the resolution.
-- Reservoirs are only reused if the previous frame wrote any (`hasReservoirHistory`), and only where the previous surface is the same one by depth (5 %) and normal (0.9). They count for less where [the light has changed](#light-changes), and on the player's hands while the camera moves or turns (`confidenceLimit` in `reservoir_history.slang`): half a block of movement, or half a radian, is all that their past may span, down to 2 frames.
+- Reservoirs are only reused if the previous frame wrote any (`hasReservoirHistory`), and only where the previous surface is the same one by depth (5 %) and normal (0.9). They count for less where [the light has changed](#light-changes).
 - Clouds have a history of their own, see [Clouds](#clouds). It also ends when the altitude of the clouds changes, when someone sets the clock, and with a teleport over 32 blocks. Rain and changes of the sky's color shorten it (`Frame.cloudLightChange`).
 - The [radiance cache](#radiance-cache) remembers light by place, so that neither the camera nor a teleport or a resize matters to it. It starts over when someone sets the clock (`FrameView.timeJumped`), or after a frame without it.
 - The sky moves as if infinitely far away. What was behind the previous camera points outside of the image.
@@ -131,7 +136,7 @@ The grid has 32×16×32 cells of 8³ blocks. Emitters are grouped into clusters 
 1. **Temporal pass**: draws 8 lights from the grid and 4 of entities (`drawEmitters` in `light_candidates.slang`), keeps one in proportion to the light it would give, and drops it if a shadow ray finds it hidden. Then picks between that one and last frame's, whose confidence is capped at 20 frames. It looks its past up in the pixel's own place: from a neighbour's place ("permutation sampling" in RTXDI) came four times as many picks that are hidden here, which show as dark specks, and nothing got smoother for it.
 2. **Spatial pass**: picks between the pixel's own light and those of up to 4 neighbours within 24 pixels on the same plane, and traces a last shadow ray. Each neighbour is weighed against the pixel alone, by how likely either surface was to find the other's light ("pairwise MIS", Lin et al.), and a pair without a neighbour goes to the pixel. Weighing all five surfaces against each other (the balance heuristic) took 25 evaluations of a light instead of 13 and an array of them in scratch memory, 17 KB per wave: 9.5 ms instead of 2.6–3.0 ms at 2560×1440 in a hall full of lamps, for the same brightness and noise. Its result isn't fed back into the history, but one pixel of every 3×3 keeps it for a frame, see [Light Changes](#light-changes). Neighbours count for less the longer a pixel's own history is.
 
-Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`) except for those of [hands](#hands), which are too close to it. Nor are the up to 31 lights of `EntityLights`, which keep their slots for as long as they exist so that reservoirs can refer to them.
+Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`). Nor are the up to 31 lights of `EntityLights`, which keep their slots for as long as they exist so that reservoirs can refer to them.
 
 The light of a torch comes from within its flame, so texels that glow get no light of lamps on top of that (`shareBesideGlow`). For what else is that close, such as the frame of a lantern, light grows no brighter within half a block (`FULL_LIGHT_DISTANCE`).
 
@@ -139,7 +144,7 @@ The light of a torch comes from within its flame, so texels that glow get no lig
 
 RELAX averages half a second and the reservoirs 20 frames, so a lamp that is broken would fade and one that is placed would take as long to arrive. Three steps find out where the light of emitters has changed, after the temporal gradients and the denoiser confidence of NVIDIA's RTXDI ("Computing Denoiser Confidence Inputs using RTXDI"), in code of our own:
 
-1. **Keeping** (`restir_di_spatial_pass.slang`): in every square of 3×3 pixels, one that changes from frame to frame (`sampledPixel`) writes the emitter and point that lit it, its weight, and how bright the light was where it arrived to `LIGHT_SAMPLE`. That is without the angle of the surface (`arrivingLight`), as each frame's jittered ray meets another texel's normal. A hidden emitter is kept with a light of 0. The player's hands keep nothing.
+1. **Keeping** (`restir_di_spatial_pass.slang`): in every square of 3×3 pixels, one that changes from frame to frame (`sampledPixel`) writes the emitter and point that lit it, its weight, and how bright the light was where it arrived to `LIGHT_SAMPLE`. That is without the angle of the surface (`arrivingLight`), as each frame's jittered ray meets another texel's normal. A hidden emitter is kept with a light of 0.
 2. **Comparing** (`light_change_pass.slang`, a thread per square): finds the pixel that was last frame's kept one, by its motion vector, makes sure with the reservoir's normal and depth that it is the same surface, and lights it with the kept pick again, with one shadow ray. An emitter that is gone gives nothing. That catches lamps that were broken, dimmed, moved (the held one and those of entities) or hidden, and ones that come out from behind something where a pixel had picked them all the same. What is new can't show that way, so `LightGrid` marks emitters that the grid before didn't have (a word per emitter, valid for the grid's first frame, `NEW_GRID_WORD`) and a light that the player has just taken into its hand (`NEW_HELD_LIGHT_WORD`). Light of such a pick of this frame counts as changed in full. The result is the change and the brighter of all diffuse light now and before.
 3. **Confidence** (`light_confidence_pass.slang`, a thread per 12×12 pixels): sums both over 16×16 squares with a tent, so that the changes of single picks only count by their share of the light around them, and turns the share into `(1 − share)⁸`. It then mixes in last frame's value from where the motion vector points, to the power of ¼ so that low values last a few frames: the frames right after a change are the noisiest.
 
@@ -247,14 +252,17 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 ### Hands
 
-Vanilla draws the player's hands over the finished picture with a single light level. Here they are part of the scene instead (`tracedHands`):
+Vanilla draws the player's hands over the finished picture with a single light level. Here they are traced and lit by the world, but still a layer over the picture (`tracedHands`, `HandLayerPass`). The traced picture has all of the world that way, also behind the hands, which the [frame warp](#frame-warp) and [generated frames](#frame-generation-experimental) need: both show what a hand has hidden a moment ago.
 
-- **Capture**: As soon as the traced view is known, `SunflowerRenderer.captureHands` has vanilla submit them once more, through `GameRendererMixin` (`HandSubmitter`), into the `DynamicScene`.
+- **Capture**: As soon as the traced view is known, `SunflowerRenderer.captureHands` has vanilla submit them once more, through `GameRendererMixin` (`HandSubmitter`), into the `DynamicScene`. `DynamicScene.handArea` projects their vertices to the rectangle of the display that they are in (`HandArea`), which is all that the passes below cover. Without hands (third person, a hidden HUD, a spectator) there is none, and nothing runs.
 - **Placement**: Shrunk to 0.3 around the eye, they look the same but reach no farther than the distance that the player keeps from walls, so they are never in one. Vanilla's field of view for them is a fixed one; `CameraView.fromOverlay` moves the finished vertices so that they land on the same pixels, and leaves the normals alone.
-- **Own instance masks** (`MASK_HAND`, `MASK_HAND_TRANSLUCENT`), which only camera rays meet. They are inside of the player's body, so their own rays skip `MASK_SHADOW_ONLY`, which has that body.
-- **Marks**: The G-buffer gives them `MOTION_HAND` in the alpha of the motion vectors (`VisibleSurface.isHand`) and a depth of 1 (`NEAR_PLANE_DEPTH`), so that no outline shows through them and the frame warp leaves them in place. `translucency_pass.slang` sets that depth where they hold glass.
-- **Held light**: Its place in the world has nothing to do with where the torch is on screen, so `heldLightOnHand` lights hands without any rays, and ReSTIR DI leaves it out for them.
-- **What vanilla still draws**: Its own pass runs as before, but into `DynamicScene.overlayCollector`, which only lets text through, such as the names on maps.
+- **Own instance masks** (`MASK_HAND`, `MASK_HAND_TRANSLUCENT`), which only the rays of `hand_pass.slang` meet. No ray of the world's passes does, so the world is complete without them.
+- **Light at the camera** (`hand_light_pass.slang`, `eye_light.slang`): the hands are within a step of the camera, so the light that arrives there is what falls on them. One workgroup of 64 threads gathers it each frame: 512 rays spread evenly over the sphere (a Fibonacci lattice that is shifted each frame) take what the world sends back from the radiance cache, or light where they end as `gi_diffuse_pass.slang` does; each thread adds a lamp from the light grid with a shadow ray and sends one ray to the sun's disc. Rays skip `MASK_SHADOW_ONLY`, as the camera is inside of the player's body. The result is nine spherical harmonics of radiance and the sun's share (`EyeLight`, 160 bytes that stay on the GPU), which follow what the rays find with a time constant of 0.15 s. That is why hands show no noise and need no denoiser.
+- **Picture** (`hand_pass.slang`): for each pixel of the area, four camera rays (a rotated grid) meet the hands at the display's resolution, without jitter, and no farther than a block away. Each is shaded like a pixel of the composite pass (`litSurface` in `lit_surface.slang`, which both use): the sun by its share at the camera, diffuse light from the harmonics by the surface's normal, reflections from the harmonics along the mirrored ray, the glow of what it holds, and the enchantment glint. See-through layers in front (held glass) are mixed gamma-encoded as `translucency_pass.slang` does. Then each sample is exposed and graded like the picture (`grading.slang`, with the exposure that eye adaptation left on the GPU), the four are averaged, and vignette and dither follow. The result is an `RGBA8` image of the display's size with colors multiplied by alpha.
+- **Glow** (`hand_glow_source_pass.slang`, `bloom_downsample_pass.slang`, `hand_glow_pass.slang`): bloom runs before the hands exist, and a glow in the picture would be turned and generated with the world while the torch stays in place. So a hand that holds a light (`LightGrid.heldLight`) gets a bloom of its own, with bloom on. `hand_pass.slang` also writes its pixels before grading (`RGBA16F`, exposed, multiplied by alpha), these are halved into a pyramid like the picture's, and one dispatch at a quarter of the display blurs the levels that the bloom's six tiles are made from (`BloomTile.levelOf`) and adds them up with the same weights and strength (`glowShare`). The sum is graded and stored as the linear light that it adds to the display. As in the picture, the hands themselves give up that share of their light.
+- **Overlay** (`hand_overlay_pass.slang`, `GraphicsPipeline.Output.OVERLAY`): at the head of vanilla's `render3dHud`, where vanilla's own hands would follow, `SunflowerRenderer.endWorld` lays that picture over the main target. The block outline, particles, and everything else of the world are behind the hands by then without any depth. The target blends nothing: a glow adds light, which depends on the colors that are there, so `HandLayerPass.draw` copies the part of the target that it draws on and the shader writes every pixel anew, the hands over the copy and the glow added to both as linear light, with noise against banding. That part is the hands' area, or all of the display with a glow.
+- **Held light**: Its place in the world has nothing to do with where the torch is on screen, so `heldLightOnHand` lights hands without any rays, and the lamp that `hand_light_pass.slang` draws is never the held one.
+- **What vanilla still draws**: Its own pass runs as before, but into `DynamicScene.overlayCollector`, which only lets text through, such as the names on maps. It comes right after the overlay, so the text lies on the map. In a debug view vanilla draws its own hands.
 
 ### Temporal Anti-Aliasing
 
@@ -335,7 +343,7 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 - **Only rotation**: the eye stays where it was, so a pixel's ray alone decides where it lands, and no surface gets in front of another. Depth is only needed to write the turned one and to find things in the last picture.
 - **Edges, in this order**: the traced picture with a Catmull-Rom filter; the last picture as it was traced, found by stepping through its depth as the camera may have moved; what is inside of the edge, mirrored, stretched, and blurred along it. Each fades into the next over 12 pixels.
 - **Vanilla's overlays** have uploaded their vertices and view rotation long before, so `FrameWarp.turnVanilla` replaces the projection matrix instead. The HUD sets its own afterwards.
-- **The player's hands** are traced with everything else but must not turn. The warp knows them by their depth of exactly 1, which no surface of the world has, and leaves them where they are. What they hid before the turn is made up from what is beside them (`besideHand`).
+- **The player's [hands](#hands)** aren't in the picture that is turned. They are traced for where vanilla would draw them and laid over the turned picture, so they stay in place and the world behind them is real.
 - **History is untouched**: motion vectors, reservoirs, and the previous picture all belong to traced views, never to turned ones.
 
 ### Frame Generation (experimental)
@@ -382,6 +390,7 @@ src/
 │       ├── environment/                  # Sky, air, weather, and noise
 │       ├── lighting/                     # Radiance cache and denoisers
 │       ├── post/                         # From linear light to vanilla's targets
+│       ├── hand/                         # The player's hands as a layer over the picture
 │       └── warp/                         # Frame warp
 ├── client/shaders/                       # Slang passes and modules, in folders by topic
 └── gametest/java/.../gametest/               # SunflowerGameTest, a class per group of scenes & Benchmark
@@ -410,7 +419,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `RenderTypeAccessor`, `RenderSetupAccessor`, `FlameFeatureRendererInvoker`, `LeashFeatureRendererInvoker` — open up what `DynamicMaterials` and the collector need to know about vanilla's feature rendering.
 - **Render bypass, UI & camera**:
   - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it.
-  - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction, and submits the player's [hands](#hands) to the scene.
+  - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction, submits the player's [hands](#hands) to the scene, and tells the renderer where the world ends and vanilla's `render3dHud` begins.
   - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp.
   - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
@@ -440,7 +449,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `PassDescriptors` — the images and buffers that only one pipeline uses, pushed into the command buffer at each dispatch or draw.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
-- `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass` and `SelectionOutlinePass`.
+- `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass`, `SelectionOutlinePass`, and `HandLayerPass`.
 - `GpuProfiler` — timestamps between passes with `-Psunflower.profile`, otherwise does nothing.
 
 ### `fsr/` — AMD FSR 4
@@ -464,7 +473,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SectionGeometry` — extracts per-layer vertex buffer device addresses and offsets directly from vanilla's `CompiledSectionMesh` (`DefaultVertexFormat.BLOCK`, 28 bytes/vertex: `float3 pos`, `RGBA8 tint`, `float2 uv`, `2×int16 light`, whose upper bytes hold what `vertex_light_word.slang` describes).
 - `QuadIndexBuffer` — shared GPU index buffer (`0, 1, 2, 2, 3, 0` per quad) reused by every terrain BLAS build.
 - `SectionBlasManager` & `BlasCompactor` — consumes mesh upload/release events from a lock-free `ConcurrentLinkedQueue`, builds up to two BLASes per section (opaque: `SOLID` + `CUTOUT`; translucent: `TRANSLUCENT`) with `ALLOW_COMPACTION`, queries compacted sizes into per-batch query pools, polls non-blockingly on later frames, and records compacting copies (`VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR`) before replacing the originals via deferred destruction.
-- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `SurfaceMaterial` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, `8` for what shades foliage, and `16` and `32` for the player's hands and what is see-through in them; camera rays use `1 | 2 | 16 | 32`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
+- `TlasBuilder` — double-buffered (`FRAMES_IN_FLIGHT = 2`) camera-relative TLAS and `GeometryRecord` storage buffer (`64` bytes/record: addresses of the vertices and of their previous positions, origin, first vertex, layer, texture, `GeometryFlags`, and either a `SurfaceMaterial` or the address of one per quad). Uses instance mask `1` for opaque, `2` for translucent, `4` for shadow-only, `8` for what shades foliage, and `16` and `32` for the player's hands and what is see-through in them; camera rays use `1 | 2`, those of `hand_pass.slang` `16` and `32`, shadow rays `1 | 4`, and sun shadow rays from foliage `8`. Sections whose foliage waves are there twice: their refitted BLAS with mask `1`, and the resting one with mask `8`.
 - `SectionMaterialRecorder`, `SectionMaterials`, `OverlayMesher`, `FoliageMesher`, `TranslucentMaterials`, `SectionMaterialBuffer`, `MaterialClassifier`, `SurfaceMaterial` — see [Materials](#materials).
 - `FoliageClassifier`, `FoliageType` — which blocks are foliage, how they take light, and how they wave.
 - `WavingFoliage`, `FoliageWind` — every frame, copies the foliage within 48 blocks out of vanilla's vertex buffers with `waving_update_pass.slang`, moved by the wind, and refits a BLAS per section around it. Up to 262,144 quads; whatever is further away keeps its resting BLAS. A quad is not flat once the wind has moved its corners, so `FoliageMesher` lets quads with the same corners split along the same diagonal. Otherwise the two sides of a plant come apart in the middle and rays from one hit the other.
@@ -499,6 +508,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is a finished picture with its depth and the view it was seen from.
 - `FrameGenerator`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation-experimental).
+- `HandLayerPass` (`hand/`) — see [Hands](#hands).
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
@@ -526,26 +536,28 @@ Passes (compute, `8×8` workgroups unless noted):
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_grade_pass.slang`, `fxaa_pass.slang`, `post_final_pass.slang` — see [Post-Processing](#post-processing).
 - `frame_warp_pass.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
+- `hand_light_pass.slang`, `hand_pass.slang`, `hand_glow_source_pass.slang`, `hand_glow_pass.slang` — see [Hands](#hands).
 
-Graphics: `depth_copy_pass.slang` writes reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline.
+Graphics: `depth_copy_pass.slang` writes reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline, `hand_overlay_pass.slang` lays the hands and their glow over the picture.
 
 A shader with an entry point ends in `_pass`, and Java names it by its path without the extension (`"lighting/sun/sun_shadow_pass"`). Everything else is a module, which others import by its path (`import lighting.emissive.light_grid;`). Always use the whole path, even from the same folder, so that each module has only one name:
 
 | Folder | Modules besides the passes |
 | --- | --- |
-| `common/` | `frame` (uniforms, camera rays, encodings of the G-buffer), `gbuffer_surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects`, `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
+| `common/` | `frame` (uniforms, camera rays, encodings of the G-buffer), `visible_surface`, `gbuffer_surface` (reads the G-buffer back into a `VisibleSurface`), `scene_effects`, `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
 | `geometry/` | `ray_traversal` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `terrain` (decodes vertices into a `Surface`), `vertex_light_word`, `anisotropic` |
 | `material/` | `surface_material`, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `wet_puddles`, `portals`, `entity_effects`; `ipbr/` with `ipbr` and its parts |
 | `translucency/` | `translucent_rays` (rays that go on through water and glass), `translucent_light` (what they make of light from either side), `view_path` (a camera ray's way through them), `water_glass` |
 | `foliage/` | `foliage`, `waving` |
-| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light` |
+| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known) |
 | `lighting/emissive/` | `light_grid`, `light_candidates`, `di_reservoir` |
 | `lighting/indirect/` | `gi_bounce` (light from where a ray ends) |
 | `lighting/radiance_cache/` | `radiance_cache`, `light_path` (what a ray finds, and leaves there) |
 | `lighting/sun/` | `sun_visibility` (how the sun's shadow is stored, with and without SIGMA) |
 | `sky/` | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind) |
 | `air/` | `fog`, `air_layer`, `weather`, `dimension_volumes` |
-| `post/` | `post_scene`, `post_settings`; `bloom/` with `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh` |
+| `hand/` | `eye_light` (the light at the camera as spherical harmonics), `hand_settings` |
+| `post/` | `post_scene`, `post_settings`, `grading` (tonemap and color grading, vignette, dither); `bloom/` with `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh` |
 
 Each tracing shader declares a single `RayQuery<RAY_FLAG_NONE>` and passes it to everything that traces. What a ray does with the surfaces on its way is up to an `IHitFilter`, so a new kind of ray needs a new filter instead of a new loop.
 

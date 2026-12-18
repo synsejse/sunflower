@@ -73,8 +73,8 @@ Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
     float spread = frame.pixelSpread + surface.roughness * surface.roughness * 0.5;
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;
-    uint mask = surface.isHand ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
-    SceneHit hit = trace(query, surface.rayOrigin(direction), direction, mask, RayFootprint.cone(spread));
+    SceneHit hit = trace(query, surface.rayOrigin(direction), direction, MASK_OPAQUE | MASK_SHADOW_ONLY,
+        RayFootprint.cone(spread));
     if (hit.exists())
     {
         float3 radiance = lightFrom(query, hit, direction, spread, 1 - directSpecularShare(surface.roughness), random);

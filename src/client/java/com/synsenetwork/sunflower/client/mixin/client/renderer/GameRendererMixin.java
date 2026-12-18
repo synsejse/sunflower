@@ -61,6 +61,15 @@ public abstract class GameRendererMixin implements HandSubmitter {
         renderer.setProjection(projection);
     }
 
+    /** From here on vanilla draws what stays in place on screen, and the traced hands belong where vanilla's go. */
+    @Inject(method = "render3dHud", at = @At("HEAD"))
+    private void sunflower$endWorld(CallbackInfo ci) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer != null) {
+            renderer.endWorld(this.mainRenderTarget);
+        }
+    }
+
     /** Frame generation must not move the HUD with the world behind it, so it gets the picture without. */
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"))
@@ -106,7 +115,7 @@ public abstract class GameRendererMixin implements HandSubmitter {
         poses.popPose();
     }
 
-    /** Leaves vanilla only what isn't in the traced picture, such as the names on a map. */
+    /** Leaves vanilla only what the traced hands lack, such as the names on a map. */
     @ModifyArg(method = "renderItemInHand", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;submitHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;)V"))
     private SubmitNodeCollector sunflower$noTracedHands(SubmitNodeCollector collector) {

@@ -8,6 +8,9 @@ import common.math;
 import sky.atmosphere;
 import sky.sky;
 
+// What water takes out of everything that is seen through it.
+public static const float3 UNDERWATER_TINT = float3(0.80, 0.87, 0.97);
+
 // The Overworld's air is thickest up to HAZE_LEVEL and thins out over the blocks above. The End's does so elsewhere.
 static const float HAZE_LEVEL = 62.9;
 static const float HAZE_FADE_BLOCKS = 60;
@@ -153,4 +156,10 @@ public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurfa
     }
     fog.cover(0, blindnessOrDarkness());
     return fog;
+}
+
+// What a camera in water sees of a color, however near it is.
+public float3 seenFromWater(float3 color)
+{
+    return color * UNDERWATER_TINT * 0.85;
 }

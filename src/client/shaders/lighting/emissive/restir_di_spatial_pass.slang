@@ -107,14 +107,10 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
     float3 point = emitter.samplePoint(selection.point);
     float3 origin = surface.rayOrigin(point - surface.position);
     RayQuery<RAY_FLAG_NONE> query;
-    float3 tint = emitterTint(query, origin, selection.key, emitter, point, surface.isHand);
+    float3 tint = emitterTint(query, origin, selection.key, emitter, point);
     weight *= lightGridCoverage(surface.position);
-    // Not of the hands, which are elsewhere in the world each frame. A hidden emitter counts: it may come out.
-    if (!surface.isHand)
-    {
-        float arriving = arrivingLight(emitter, surface.position, point, tint, weight);
-        picked = { selection.key, selection.point, weight, arriving };
-    }
+    // A hidden emitter counts: it may come out.
+    picked = { selection.key, selection.point, weight, arrivingLight(emitter, surface.position, point, tint, weight) };
     if (all(tint <= 0))
         return;
 

@@ -1,9 +1,17 @@
 // Puts the bloom's tiles back together at the size of the screen.
 module bloom_upsample;
+import common.frame;
 import post.bloom.bloom_tiles;
 
 // Complementary Shaders' weight of each tile. The sum falls short of 1 on purpose.
-static const float TILE_SHARE = 0.155;
+public static const float TILE_SHARE = 0.155;
+static const float DARKNESS_BLOOM = 0.2;
+
+// How much of the picture the bloom takes the place of, for the strength that the player has set.
+public float bloomShare(float strength)
+{
+    return strength + DARKNESS_BLOOM * frame.darkness;
+}
 
 // The bloom at a point of the screen, linear.
 public float3 upsampledBloom(Sampler2D<float4> tiles, float2 uv)

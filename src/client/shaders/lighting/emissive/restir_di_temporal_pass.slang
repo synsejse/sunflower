@@ -31,7 +31,7 @@ struct PixelTarget : ILightTarget
 
     property bool takesHeldLight
     {
-        get { return !surface.isHand; }
+        get { return true; }
     }
 
     float importanceOf(Emitter emitter, float3 point)
@@ -56,7 +56,7 @@ Reservoir loadPrevious(uint2 pixel, VisibleSurface surface)
     if (!surface.isLike(previous.normal, previous.viewZ, surface.viewZ + motion.z))
         return Reservoir.none();
 
-    previous.confidence = min(previous.confidence, confidenceLimit(surface, MAX_CONFIDENCE))
+    previous.confidence = min(previous.confidence, MAX_CONFIDENCE)
         * lightConfidence(prevLightConfidence, prevPixel);
     return previous;
 }
@@ -79,8 +79,7 @@ Reservoir resample(uint2 pixel)
     {
         RayQuery<RAY_FLAG_NONE> query;
         float3 point = emitter.samplePoint(current.point);
-        if (isShaded(query, surface.rayOrigin(point - surface.position), current.key, emitter, point,
-            surface.isHand))
+        if (isShaded(query, surface.rayOrigin(point - surface.position), current.key, emitter, point))
             currentWeight = 0;
     }
 

@@ -30,6 +30,7 @@ import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
+import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandSubmitter;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
@@ -105,6 +106,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private @Nullable TracedPicture previousPicture;
     private int frame;
     private boolean tracesHands;
+    /** Where the display shows the hands of the frame that is being drawn, {@code null} without any. */
+    private @Nullable HandArea handArea;
     private boolean closed;
     private RendererStats cachedStats;
     private long lastStatsUpdateNs;
@@ -142,7 +145,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 .cameraRenderState.isPanoramicMode;
     }
 
-    /** Whether the player's hands are part of the picture that was traced for this frame. */
+    /** Whether this frame's hands are ours to draw, see {@code HandLayerPass}, and not vanilla's. */
     public boolean tracesHands() {
         return this.tracesHands && this.isActive();
     }
@@ -206,6 +209,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.tlas.stats(),
                 this.lights.stats(),
                 this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
+                        + this.passes.hands.imageBytes()
                         + this.passes.warp.imageBytes() + this.frameGenerator.imageBytes(),
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
@@ -275,6 +279,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.upscaler.resetHistory();
         this.frameGenerator.resetHistory();
         this.frameWarp.resetHistory();
+        this.passes.hands.resetHistory();
         this.previousPicture = null;
     }
 
@@ -367,9 +372,13 @@ public final class SunflowerRenderer implements AutoCloseable {
         } else {
             this.entityLights.clear();
         }
-        this.tracesHands = SunflowerConfig.HANDLER.instance().tracedHands;
-        if (this.tracesHands) {
-            this.captureHands(ahead, state.cameraRenderState, target);
+        // A debug view has no exposure to show them in, so vanilla draws its own on it.
+        this.tracesHands = SunflowerConfig.HANDLER.instance().tracedHands && !showsDebugView;
+        this.handArea = this.tracesHands ? this.captureHands(ahead, state.cameraRenderState, target) : null;
+        if (this.handArea != null) {
+            this.passes.hands.resize(target.width, target.height);
+        } else {
+            this.passes.hands.skipFrame();
         }
         this.effects.write(this.frame, state.cameraRenderState.pos);
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height. Nor
@@ -419,6 +428,10 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.ctx.barriers.computeToCompute(cb);
                 this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
             }
+            if (this.handArea != null) {
+                this.passes.hands.record(
+                        cb, this.frame, this.handArea, this.lights.heldLight() != null, this.passes.post.exposure());
+            }
             if (!warps) {
                 this.show(cb, target, traced, shown);
             }
@@ -435,8 +448,29 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.previousPicture = showsDebugView ? null : traced;
     }
 
-    /** Adds the player's hands to the dynamic scene, where {@code view} shows them as vanilla's own projection would. */
-    private void captureHands(CameraView view, CameraRenderState camera, RenderTarget target) {
+    /**
+     * Once vanilla's main target shows all of the world and none of what stays in place on screen, where vanilla's own
+     * hands would follow: the traced ones go on top of it.
+     */
+    public void endWorld(RenderTarget target) {
+        if (!this.passes.hands.hasHands()) {
+            return;
+        }
+
+        this.ctx.runTransient(cb -> {
+            // Vanilla has just drawn its overlays there.
+            this.ctx.barriers.full(cb);
+            long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
+            this.passes.hands.draw(cb, colorImage, ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView());
+        });
+    }
+
+    /**
+     * Adds the player's hands to the dynamic scene, where {@code view} shows them as vanilla's own projection would.
+     *
+     * @return where that is on the display, {@code null} if vanilla shows none
+     */
+    private @Nullable HandArea captureHands(CameraView view, CameraRenderState camera, RenderTarget target) {
         var projection = new Projection();
         projection.setupPerspective(HAND_NEAR_PLANE, camera.depthFar, camera.hudFov, target.width, target.height);
 
@@ -448,6 +482,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         ((HandSubmitter) Minecraft.getInstance().gameRenderer).sunflower$submitHands(
                 poses, this.dynamic.collector(new SubmitNodeStorage()));
         this.dynamic.endObject();
+        return this.dynamic.handArea(view.worldToClip(), target.width, target.height);
     }
 
     /**

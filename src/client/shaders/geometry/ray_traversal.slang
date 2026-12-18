@@ -206,11 +206,11 @@ struct WaterFilter : IHitFilter
     }
 };
 
-// Finds the closest opaque surface.
+// Finds the closest opaque surface, no farther away than `reach`.
 public SceneHit trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint mask,
-                      RayFootprint footprint)
+                      RayFootprint footprint, float reach = MAX_DISTANCE)
 {
-    RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
+    RayDesc ray = { origin, 0, direction, reach };
     CutoutFilter filter = { direction, footprint };
     return traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
 }
@@ -221,8 +221,7 @@ public SceneHit traceWithWater(inout RayQuery<RAY_FLAG_NONE> query, float3 origi
 {
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     WaterFilter filter = { { direction, footprint } };
-    SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
-        MASK_OPAQUE | MASK_TRANSLUCENT | MASK_HAND, filter);
+    SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
     water = filter.water.distance > filter.waterMaskDistance ? SceneHit.none() : filter.water;
     return hit;
 }
