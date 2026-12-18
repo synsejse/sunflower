@@ -26,9 +26,10 @@ float3 lastLight(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dire
     if (hit.hasFlag(FLAG_UNLIT))
         return clampRadiance(albedo);
 
-    CachedLight cached = CachedLight.none();
-    if (!hit.hasFlag(FLAG_DYNAMIC))
-        cached = CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
+    // What moves has no cell of its own and takes the light of the ground below it.
+    CachedLight cached = hit.hasFlag(FLAG_DYNAMIC)
+        ? groundLightBelow(surface.position)
+        : CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
     float3 light = cached.isWarm()
         ? cached.total()
         : illumination(surface.normal, surface.skyLight, surface.blockLight);
@@ -43,7 +44,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     float sunlight;
     float3 direct = reflector.directLight(query, random, sunlight);
     if (!reflector.isCacheable())
-        return reflector.radiance(direct + reflector.vanillaIndirectLight());
+        return reflector.radiance(direct + reflector.standInIndirectLight());
 
     float3 next = aboveSurface(sampleCosine(surface.normal, random.next2()), surface.normal,
         surface.geometricNormal, surface.foliage);

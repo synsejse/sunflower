@@ -38,7 +38,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, Reflector reflector, uint2
         return reflector.cachedRadiance(cached.total());
 
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    return reflector.radiance(reflector.directLight(query, random) + reflector.vanillaIndirectLight());
+    return reflector.radiance(reflector.directLight(query, random) + reflector.standInIndirectLight());
 }
 
 DiffuseBounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel)

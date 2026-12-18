@@ -270,6 +270,24 @@ void addToSum(uint address, float3 light)
     cacheSamples.InterlockedAdd(address + 8, sum.z);
 }
 
+// The light of the ground below a place, for what moves and so has no cell of its own: about the same arrives a little
+// above the ground. Not warm if there is none that close, or none that the cache knows.
+public CachedLight groundLightBelow(float3 position)
+{
+    static const float3 UP = float3(0, 1, 0);
+    // In blocks, a little more than the tallest mobs.
+    static const float REACH = 3;
+
+    float cellSize = CacheCell(position, UP, Foliage::None).size;
+    for (float depth = 0; depth <= REACH; depth += cellSize)
+    {
+        CachedLight ground = CacheCell(position - UP * depth, UP, Foliage::None).load();
+        if (ground.isWarm())
+            return ground;
+    }
+    return CachedLight.none();
+}
+
 // Light around a place, without the edges between cells.
 public struct SmoothLight
 {

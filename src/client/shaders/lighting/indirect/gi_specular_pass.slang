@@ -38,7 +38,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
 {
     Reflector reflector = Reflector(hit, direction, spread, emission);
     Surface surface = reflector.surface;
-    float3 indirect = reflector.vanillaIndirectLight();
+    float3 indirect = reflector.standInIndirectLight();
     if (reflector.isCacheable())
     {
         // Anywhere within half a cell, or mirrors would show the edges between them.

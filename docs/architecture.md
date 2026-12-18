@@ -176,7 +176,7 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 - **Water and glass**: `translucent_light_pass.slang` adds to the cells of translucent blocks, see [Translucency](#translucency).
 - **The sun apart**: Each cell also has the luminance of the sun's part of its direct light. Reflections in water and glass trace the sun themselves, for sharp shadows, and take the rest from here (`CachedLight.besideSun`).
 - **Reading it**: `gi_diffuse_pass.slang` takes the whole light of cells with at least 16 samples and traces the shadow ray for all others, which fall back on vanilla's sky light level. `gi_specular_pass.slang` would show the cells in what it reflects. So it only takes the whole light where the reflection is blurrier than a cell, and otherwise traces direct light and takes just the indirect part, from a randomly shifted place to blend neighbouring cells.
-- Entities and block entities only read it, as they would leave their light behind when they move.
+- Entities and block entities only read it, as they would leave their light behind when they move. Where a bounce ray meets one, it takes the light of the ground below it (`groundLightBelow`, up to 3 blocks down) for all further bounces, and vanilla's sky light level only if no cell there is known. That level is full below any hole in a roof, so a player in a cellar under one would glow onto the floor.
 - The update is a pass of its own because of its registers: together with `gi_diffuse_pass.slang` they would need 144 instead of 96, which costs that pass 6 of its 16 waves per SIMD.
 
 ### Denoising

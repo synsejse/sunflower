@@ -77,7 +77,7 @@ float3 radianceFrom(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, inout
     CachedLight cached = reflector.cachedLight();
     float3 light = cached.isWarm()
         ? reflector.cachedRadiance(cached.total())
-        : reflector.radiance(reflector.directLight(query, random) + reflector.vanillaIndirectLight());
+        : reflector.radiance(reflector.directLight(query, random) + reflector.standInIndirectLight());
     return clampRadiance(throughHaze(light, direction, hit.distance));
 }
 

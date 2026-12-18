@@ -165,9 +165,17 @@ public struct Reflector
         return directLight(query, random, sunlight);
     }
 
-    // Vanilla's sky light stands in for all further bounces.
-    public float3 vanillaIndirectLight()
+    // All further bounces and the sky, for when its own cell doesn't know them. What moves has none and takes those of
+    // the ground below it. Vanilla's sky light stands in for the rest: it is full below any hole in a roof, however
+    // little light comes through, so anything it lights there would glow.
+    public float3 standInIndirectLight()
     {
+        if (hit.hasFlag(FLAG_DYNAMIC))
+        {
+            CachedLight ground = groundLightBelow(surface.position);
+            if (ground.isWarm())
+                return ground.indirect;
+        }
         return illumination(surface.normal, surface.skyLight, 0);
     }
 };
