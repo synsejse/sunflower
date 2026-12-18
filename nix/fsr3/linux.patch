@@ -1,0 +1,677 @@
+diff --git a/ffx-api/include/ffx_api/ffx_api.h b/ffx-api/include/ffx_api/ffx_api.h
+index e136191..a0189fe 100644
+--- a/ffx-api/include/ffx_api/ffx_api.h
++++ b/ffx-api/include/ffx_api/ffx_api.h
+@@ -26,7 +26,11 @@
+ extern "C" {
+ #endif  // #if defined(__cplusplus)
+ 
++#if defined(_WIN32)
+ #define FFX_API_ENTRY __declspec(dllexport)
++#else
++#define FFX_API_ENTRY __attribute__((visibility("default")))
++#endif
+ #include <stdint.h>
+ 
+ enum FfxApiReturnCodes
+diff --git a/ffx-api/include/ffx_api/ffx_framegeneration.h b/ffx-api/include/ffx_api/ffx_framegeneration.h
+index 12f996d..32b77c6 100644
+--- a/ffx-api/include/ffx_api/ffx_framegeneration.h
++++ b/ffx-api/include/ffx_api/ffx_framegeneration.h
+@@ -174,6 +174,10 @@ struct ffxCreateContextDescFrameGenerationHudless
+     uint32_t hudlessBackBufferFormat;           ///< The surface format for the hudless back buffer. One of the values from FfxApiSurfaceFormat.
+ };
+ 
++// SDK 2's ffxDispatchDescFrameGenerationPrepareV2 is ffxDispatchDescFrameGenerationPrepare with the fields of
++// ffxDispatchDescFrameGenerationPrepareCameraInfo appended. Dispatch takes it in place of those two.
++#define FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2 0x0002000cu
++
+ #define FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO 0x0002000au
+ //Link this struct after ffxDispatchDescFrameGenerationPrepare. This is a required input to FSR3.1.4 and onwards for best quality.
+ struct ffxDispatchDescFrameGenerationPrepareCameraInfo
+diff --git a/ffx-api/include/ffx_api/vk/ffx_api_vk.h b/ffx-api/include/ffx_api/vk/ffx_api_vk.h
+index 1f56ea6..f8aa267 100644
+--- a/ffx-api/include/ffx_api/vk/ffx_api_vk.h
++++ b/ffx-api/include/ffx_api/vk/ffx_api_vk.h
+@@ -37,6 +37,8 @@ struct VkQueueInfoFFXAPI
+ };
+ 
+ #define FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK 0x0000003u
++// SDK 2 names the same struct FFX_API_MAKE_BACKEND_SUB_ID(FFX_API_BACKEND_ID_VK, 0x03).
++#define FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_SDK2 0x1000003u
+ struct ffxCreateBackendVKDesc
+ {
+     ffxCreateContextDescHeader header;
+diff --git a/ffx-api/src/backends.cpp b/ffx-api/src/backends.cpp
+index b532a2e..df69a65 100644
+--- a/ffx-api/src/backends.cpp
++++ b/ffx-api/src/backends.cpp
+@@ -55,6 +55,7 @@ ffxReturnCode_t CreateBackend(const ffxCreateContextDescHeader *desc, bool& back
+         }
+ #elif FFX_BACKEND_VK
+         case FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK:
++        case FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_SDK2:
+         {
+             // check for double backend just to make sure.
+             if (backendFound)
+diff --git a/ffx-api/src/backends.h b/ffx-api/src/backends.h
+index 4ac2a54..7c8c1b3 100644
+--- a/ffx-api/src/backends.h
++++ b/ffx-api/src/backends.h
+@@ -23,7 +23,7 @@
+ #pragma once
+ #include "ffx_provider.h"
+ #include <ffx_api/ffx_api.hpp>
+-#include <FidelityFx/host/ffx_interface.h>
++#include <FidelityFX/host/ffx_interface.h>
+ 
+ ffxReturnCode_t CreateBackend(const ffxCreateContextDescHeader* desc, bool& backendFound, FfxInterface* iface, size_t contexts, Allocator& alloc);
+ 
+diff --git a/ffx-api/src/ffx_provider.cpp b/ffx-api/src/ffx_provider.cpp
+index d7c0e64..9d00418 100644
+--- a/ffx-api/src/ffx_provider.cpp
++++ b/ffx-api/src/ffx_provider.cpp
+@@ -22,7 +22,9 @@
+ 
+ #include "ffx_provider.h"
+ 
++#ifndef FFX_API_NO_FSR2
+ #include "ffx_provider_fsr2.h"
++#endif
+ #include "ffx_provider_fsr3upscale.h"
+ #include "ffx_provider_framegeneration.h"
+ #include "ffx_provider_external.h"
+@@ -30,31 +32,36 @@
+ #include <array>
+ #include <optional>
+ 
++#ifdef _WIN32
+ #include <d3d12.h>
++#endif
+ 
+ #ifdef FFX_BACKEND_DX12
+ #include "dx12/ffx_provider_framegenerationswapchain_dx12.h"
+ #endif // FFX_BACKEND_DX12
+ 
+-#ifdef FFX_BACKEND_VK
++#if defined(FFX_BACKEND_VK) && !defined(FFX_API_NO_FGSWAPCHAIN)
+ #include "vk/ffx_provider_framegenerationswapchain_vk.h"
+ #endif // FFX_BACKEND_VK
+ 
+ static constexpr ffxProvider* providers[] = {
+     &ffxProvider_FSR3Upscale::Instance,
++#ifndef FFX_API_NO_FSR2
+     &ffxProvider_FSR2::Instance,
++#endif
+     &ffxProvider_FrameGeneration::Instance,
+ #ifdef FFX_BACKEND_DX12
+     &ffxProvider_FrameGenerationSwapChain_DX12::Instance,
+ #endif // FFX_BACKEND_DX12
+-#ifdef FFX_BACKEND_VK
++#if defined(FFX_BACKEND_VK) && !defined(FFX_API_NO_FGSWAPCHAIN)
+     &ffxProvider_FrameGenerationSwapChain_VK::Instance,
+ #endif // FFX_BACKEND_VK
+ };
+-static constexpr size_t providerCount = _countof(providers);
++static constexpr size_t providerCount = sizeof(providers) / sizeof(providers[0]);
+ 
+ static std::array<std::optional<ffxProviderExternal>, 10> externalProviders = {};
+ 
++#ifdef _WIN32
+ MIDL_INTERFACE("b58d6601-7401-4234-8180-6febfc0e484c")
+ IAmdExtFfxApi : public IUnknown
+ {
+@@ -130,6 +137,11 @@ void GetExternalProviders(ID3D12Device* device, uint64_t descType)
+     }
+     
+ }
++#else
++// Providers that come with the driver are only looked up through D3D12.
++typedef void ID3D12Device;
++static void GetExternalProviders(ID3D12Device*, uint64_t) {}
++#endif
+ 
+ const ffxProvider* GetffxProvider(ffxStructType_t descType, uint64_t overrideId, void* device)
+ {
+diff --git a/ffx-api/src/ffx_provider.h b/ffx-api/src/ffx_provider.h
+index d501887..fb8b24c 100644
+--- a/ffx-api/src/ffx_provider.h
++++ b/ffx-api/src/ffx_provider.h
+@@ -21,9 +21,10 @@
+ // THE SOFTWARE.
+ 
+ #pragma once
++#include <new>
+ #include <ffx_api/ffx_api.hpp>
+ #include <ffx_api/ffx_api_types.h>
+-#include <FidelityFx/host/ffx_types.h>
++#include <FidelityFX/host/ffx_types.h>
+ 
+ #define VERIFY(_cond, _retcode) \
+     if (!(_cond)) return _retcode
+diff --git a/ffx-api/src/ffx_provider_framegeneration.cpp b/ffx-api/src/ffx_provider_framegeneration.cpp
+index 5b6e9d7..fbc470b 100644
+--- a/ffx-api/src/ffx_provider_framegeneration.cpp
++++ b/ffx-api/src/ffx_provider_framegeneration.cpp
+@@ -77,7 +77,7 @@ struct InternalFgContext
+ uint64_t ffxProvider_FrameGeneration::GetId() const
+ {
+     // FG, version from header
+-    return 0xF600'0000ui64 << 32u | (FFX_SDK_MAKE_VERSION(FFX_FRAMEINTERPOLATION_VERSION_MAJOR, FFX_FRAMEINTERPOLATION_VERSION_MINOR, FFX_FRAMEINTERPOLATION_VERSION_PATCH) & 0xFFFF'FFFF);
++    return 0xF600'0000ull << 32u | (FFX_SDK_MAKE_VERSION(FFX_FRAMEINTERPOLATION_VERSION_MAJOR, FFX_FRAMEINTERPOLATION_VERSION_MINOR, FFX_FRAMEINTERPOLATION_VERSION_PATCH) & 0xFFFF'FFFF);
+ }
+ 
+ const char* ffxProvider_FrameGeneration::GetVersionName() const
+@@ -150,7 +150,7 @@ ffxReturnCode_t ffxProvider_FrameGeneration::CreateContext(ffxContext* context,
+             for (FfxUInt32 i = 0; i < 2; i++)
+             {
+                 FfxCreateResourceDescription dilD = fiResourceDescs.dilatedDepth;
+-                swprintf(Name, 255, L"%s%d", fiResourceDescs.dilatedDepth.name, i);
++                swprintf(Name, 255, L"%ls%d", fiResourceDescs.dilatedDepth.name, i);
+                 dilD.name = Name;
+                 TRY2(internal_context->backendInterfaceShared.fpCreateResource(
+                     &internal_context->backendInterfaceShared,
+@@ -159,7 +159,7 @@ ffxReturnCode_t ffxProvider_FrameGeneration::CreateContext(ffxContext* context,
+                     &internal_context->sharedResources[FFX_FSR3_RESOURCE_IDENTIFIER_DILATED_DEPTH_0 + (i * FFX_FSR3_RESOURCE_IDENTIFIER_UPSCALED_COUNT)]));
+ 
+                 FfxCreateResourceDescription dilMVs = fiResourceDescs.dilatedMotionVectors;
+-                swprintf(Name, 255, L"%s%d", fiResourceDescs.dilatedMotionVectors.name, i);
++                swprintf(Name, 255, L"%ls%d", fiResourceDescs.dilatedMotionVectors.name, i);
+                 dilMVs.name = Name;
+                 TRY2(internal_context->backendInterfaceShared.fpCreateResource(
+                     &internal_context->backendInterfaceShared,
+@@ -168,7 +168,7 @@ ffxReturnCode_t ffxProvider_FrameGeneration::CreateContext(ffxContext* context,
+                     &internal_context->sharedResources[FFX_FSR3_RESOURCE_IDENTIFIER_DILATED_MOTION_VECTORS_0 + (i * FFX_FSR3_RESOURCE_IDENTIFIER_UPSCALED_COUNT)]));
+ 
+                 FfxCreateResourceDescription recND = fiResourceDescs.reconstructedPrevNearestDepth;
+-                swprintf(Name, 255, L"%s%d", fiResourceDescs.reconstructedPrevNearestDepth.name, i);
++                swprintf(Name, 255, L"%ls%d", fiResourceDescs.reconstructedPrevNearestDepth.name, i);
+                 recND.name = Name;
+                 TRY2(internal_context->backendInterfaceShared.fpCreateResource(
+                     &internal_context->backendInterfaceShared,
+@@ -521,6 +521,24 @@ ffxReturnCode_t ffxProvider_FrameGeneration::Dispatch(ffxContext* context, const
+ 
+         return FFX_API_RETURN_OK;
+     }
++    else if (header->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2)
++    {
++        ffxDispatchDescFrameGenerationPrepare prepare;
++        memcpy(&prepare, header, sizeof(prepare));
++        prepare.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE;
++
++        ffxDispatchDescFrameGenerationPrepareCameraInfo cameraInfo;
++        const float* camera = reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(header) + sizeof(prepare));
++        memcpy(cameraInfo.cameraPosition, camera, sizeof(cameraInfo.cameraPosition));
++        memcpy(cameraInfo.cameraUp, camera + 3, sizeof(cameraInfo.cameraUp));
++        memcpy(cameraInfo.cameraRight, camera + 6, sizeof(cameraInfo.cameraRight));
++        memcpy(cameraInfo.cameraForward, camera + 9, sizeof(cameraInfo.cameraForward));
++        cameraInfo.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO;
++        cameraInfo.header.pNext = header->pNext;
++        prepare.header.pNext = &cameraInfo.header;
++
++        return Dispatch(context, &prepare.header);
++    }
+     else if (auto desc = ffx::DynamicCast<ffxDispatchDescFrameGenerationPrepare>(header))
+     {
+         internal_context->prepareDescriptions[desc->frameID % MAX_QUEUED_FRAMES] = *desc;
+diff --git a/ffx-api/src/ffx_provider_fsr2.cpp b/ffx-api/src/ffx_provider_fsr2.cpp
+index 1c9e551..1637fe0 100644
+--- a/ffx-api/src/ffx_provider_fsr2.cpp
++++ b/ffx-api/src/ffx_provider_fsr2.cpp
+@@ -79,7 +79,7 @@ bool ffxProvider_FSR2::CanProvide(uint64_t type) const
+ uint64_t ffxProvider_FSR2::GetId() const
+ {
+     // FSR Scale, version from header
+-    return 0xF5A5'CA1Eui64 << 32 | (FFX_SDK_MAKE_VERSION(FFX_FSR2_VERSION_MAJOR, FFX_FSR2_VERSION_MINOR, FFX_FSR2_VERSION_PATCH) & 0xFFFF'FFFF);
++    return 0xF5A5'CA1Eull << 32 | (FFX_SDK_MAKE_VERSION(FFX_FSR2_VERSION_MAJOR, FFX_FSR2_VERSION_MINOR, FFX_FSR2_VERSION_PATCH) & 0xFFFF'FFFF);
+ }
+ 
+ const char* ffxProvider_FSR2::GetVersionName() const
+diff --git a/ffx-api/src/ffx_provider_fsr3upscale.cpp b/ffx-api/src/ffx_provider_fsr3upscale.cpp
+index c1e140c..d23338c 100644
+--- a/ffx-api/src/ffx_provider_fsr3upscale.cpp
++++ b/ffx-api/src/ffx_provider_fsr3upscale.cpp
+@@ -69,7 +69,7 @@ bool ffxProvider_FSR3Upscale::CanProvide(uint64_t type) const
+ uint64_t ffxProvider_FSR3Upscale::GetId() const
+ {
+     // FSR Scale, version from header
+-    return 0xF5A5'CA1Eui64 << 32 | (FFX_SDK_MAKE_VERSION(FFX_FSR3UPSCALER_VERSION_MAJOR, FFX_FSR3UPSCALER_VERSION_MINOR, FFX_FSR3UPSCALER_VERSION_PATCH) & 0xFFFF'FFFF);
++    return 0xF5A5'CA1Eull << 32 | (FFX_SDK_MAKE_VERSION(FFX_FSR3UPSCALER_VERSION_MAJOR, FFX_FSR3UPSCALER_VERSION_MINOR, FFX_FSR3UPSCALER_VERSION_PATCH) & 0xFFFF'FFFF);
+ }
+ 
+ const char* ffxProvider_FSR3Upscale::GetVersionName() const
+diff --git a/sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_callbacks_glsl.h b/sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_callbacks_glsl.h
+index d0cbf9d..c5bbbfc 100644
+--- a/sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_callbacks_glsl.h
++++ b/sdk/include/FidelityFX/gpu/fsr3upscaler/ffx_fsr3upscaler_callbacks_glsl.h
+@@ -395,7 +395,7 @@ FfxFloat32x4 SampleHistory(FfxFloat32x2 fUV)
+ #endif
+ 
+ #if defined(FSR3UPSCALER_BIND_UAV_LUMA_HISTORY)
+-layout (set = 0, binding = FSR3UPSCALER_BIND_UAV_LUMA_HISTORY, rgba8) uniform image2D  rw_luma_history;
++layout (set = 0, binding = FSR3UPSCALER_BIND_UAV_LUMA_HISTORY, rgba16f) uniform image2D  rw_luma_history;
+ 
+ void StoreLumaHistory(FfxInt32x2 iPxPos, FfxFloat32x4 fLumaHistory)
+ {
+diff --git a/sdk/include/FidelityFX/host/ffx_types.h b/sdk/include/FidelityFX/host/ffx_types.h
+index ca9bc37..83f6c5a 100644
+--- a/sdk/include/FidelityFX/host/ffx_types.h
++++ b/sdk/include/FidelityFX/host/ffx_types.h
+@@ -24,6 +24,57 @@
+ 
+ #include <stdint.h>
+ 
++#if !defined(_WIN32) && defined(__cplusplus)
++// The few Microsoft C runtime functions that the SDK uses, for other systems. wchar_t is 4 bytes there.
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <wchar.h>
++
++#ifndef _countof
++#define _countof(array) (sizeof(array) / sizeof((array)[0]))
++#endif
++#define sprintf_s snprintf
++#define swprintf_s swprintf
++
++inline int wcscpy_s(wchar_t* dest, size_t destCount, const wchar_t* src)
++{
++    if (!dest || destCount == 0)
++        return 22;
++    wcsncpy(dest, src ? src : L"", destCount - 1);
++    dest[destCount - 1] = L'\0';
++    return 0;
++}
++
++template <size_t destCount>
++inline int wcscpy_s(wchar_t (&dest)[destCount], const wchar_t* src)
++{
++    return wcscpy_s(dest, destCount, src);
++}
++
++inline int strcpy_s(char* dest, size_t destCount, const char* src)
++{
++    if (!dest || destCount == 0)
++        return 22;
++    strncpy(dest, src ? src : "", destCount - 1);
++    dest[destCount - 1] = '\0';
++    return 0;
++}
++
++inline int wcstombs_s(size_t* converted, char* dest, size_t destCount, const wchar_t* src, size_t maxCount)
++{
++    size_t length = wcstombs(dest, src, destCount < maxCount ? destCount : maxCount);
++    if (length == (size_t)-1)
++        length = 0;
++    if (length >= destCount)
++        length = destCount - 1;
++    dest[length] = '\0';
++    if (converted)
++        *converted = length + 1;
++    return 0;
++}
++#endif
++
+ ///
+ /// @defgroup ffxSDK SDK
+ /// The SDK module provides detailed descriptions of the various class, structs, and function which comprise the FidelityFX SDK. It is divided into several sub-modules.
+@@ -77,7 +128,12 @@
+ #define FFX_API __declspec(dllexport)
+ #endif // #if defined (FFX_GCC)
+ 
++#ifdef _WIN32
+ #define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 * 128)
++#else
++// The private contexts hold wchar_t names, which take 4 bytes here instead of 2.
++#define FFX_SDK_DEFAULT_CONTEXT_SIZE (1024 * 256)
++#endif
+ 
+ /// Maximum supported number of simultaneously bound SRVs.
+ ///
+diff --git a/sdk/src/backends/vk/ffx_vk.cpp b/sdk/src/backends/vk/ffx_vk.cpp
+index d914479..ebebbfa 100644
+--- a/sdk/src/backends/vk/ffx_vk.cpp
++++ b/sdk/src/backends/vk/ffx_vk.cpp
+@@ -31,6 +31,8 @@
+ #include <windows.h>
+ #else
+ #include <codecvt>  // this is deprecated so it's just a fallback solution
++#include <locale>
++#include <cmath>
+ #endif  // _WIN32
+ 
+ #include <vulkan/vulkan.h>
+@@ -272,6 +274,10 @@ typedef struct BackendContext_VK {
+ 
+ } BackendContext_VK;
+ 
++// Every array carved out of the scratch buffer starts on this boundary. AMD packed them at 4 bytes, which MSVC tolerates,
++// but GCC stores the 32-byte aligned EffectContext with aligned vector moves and faults.
++#define FFX_VK_SCRATCH_ALIGNMENT 64u
++
+ FFX_API size_t ffxGetScratchMemorySizeVK(VkPhysicalDevice physicalDevice, size_t maxContexts)
+ {
+     uint32_t numExtensions = 0;
+@@ -280,14 +286,14 @@ FFX_API size_t ffxGetScratchMemorySizeVK(VkPhysicalDevice physicalDevice, size_t
+         vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &numExtensions, nullptr);
+ 
+     uint32_t extensionPropArraySize = sizeof(VkExtensionProperties) * numExtensions;
+-    uint32_t gpuJobDescArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_GPU_JOBS * sizeof(FfxGpuJobDescription), sizeof(uint32_t));
+-    uint32_t resourceViewArraySize = FFX_ALIGN_UP(((maxContexts * FFX_MAX_QUEUED_FRAMES * FFX_MAX_RESOURCE_COUNT * 2) + FFX_MAX_BINDLESS_DESCRIPTOR_COUNT) * sizeof(BackendContext_VK::VkResourceView), sizeof(uint32_t));
+-    uint32_t stagingRingBufferArraySize = FFX_ALIGN_UP(maxContexts * FFX_CONSTANT_BUFFER_RING_BUFFER_SIZE, sizeof(uint32_t));
+-    uint32_t pipelineArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_PASS_COUNT * sizeof(BackendContext_VK::PipelineLayout), sizeof(uint32_t));
+-    uint32_t resourceArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_RESOURCE_COUNT * sizeof(BackendContext_VK::Resource), sizeof(uint32_t));
+-    uint32_t contextArraySize = FFX_ALIGN_UP(maxContexts * sizeof(BackendContext_VK::EffectContext), sizeof(uint32_t));
++    uint32_t gpuJobDescArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_GPU_JOBS * sizeof(FfxGpuJobDescription), FFX_VK_SCRATCH_ALIGNMENT);
++    uint32_t resourceViewArraySize = FFX_ALIGN_UP(((maxContexts * FFX_MAX_QUEUED_FRAMES * FFX_MAX_RESOURCE_COUNT * 2) + FFX_MAX_BINDLESS_DESCRIPTOR_COUNT) * sizeof(BackendContext_VK::VkResourceView), FFX_VK_SCRATCH_ALIGNMENT);
++    uint32_t stagingRingBufferArraySize = FFX_ALIGN_UP(maxContexts * FFX_CONSTANT_BUFFER_RING_BUFFER_SIZE, FFX_VK_SCRATCH_ALIGNMENT);
++    uint32_t pipelineArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_PASS_COUNT * sizeof(BackendContext_VK::PipelineLayout), FFX_VK_SCRATCH_ALIGNMENT);
++    uint32_t resourceArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_RESOURCE_COUNT * sizeof(BackendContext_VK::Resource), FFX_VK_SCRATCH_ALIGNMENT);
++    uint32_t contextArraySize = FFX_ALIGN_UP(maxContexts * sizeof(BackendContext_VK::EffectContext), FFX_VK_SCRATCH_ALIGNMENT);
+     
+-    return FFX_ALIGN_UP(sizeof(BackendContext_VK) + extensionPropArraySize + gpuJobDescArraySize + resourceViewArraySize + stagingRingBufferArraySize +
++    return FFX_ALIGN_UP(sizeof(BackendContext_VK) + FFX_VK_SCRATCH_ALIGNMENT + extensionPropArraySize + gpuJobDescArraySize + resourceViewArraySize + stagingRingBufferArraySize +
+                             pipelineArraySize + resourceArraySize + contextArraySize,
+                         sizeof(uint64_t));
+ }
+@@ -341,7 +347,14 @@ FfxErrorCode ffxGetInterfaceVK(
+     backendInterface->fpBreadcrumbsWrite = BreadcrumbsWriteVK;
+     backendInterface->fpBreadcrumbsPrintDeviceInfo = BreadcrumbsPrintDeviceInfoVK;
+     backendInterface->fpRegisterConstantBufferAllocator = RegisterConstantBufferAllocatorVK;
++#ifdef FFX_API_NO_FGSWAPCHAIN
++    // Built without the frame generation swapchain: whoever calls frame generation directly presents the frames.
++    backendInterface->fpSwapChainConfigureFrameGeneration = [](FfxFrameGenerationConfig const* config) -> FfxErrorCode {
++        return config->swapChain ? FFX_ERROR_INVALID_ARGUMENT : FFX_OK;
++    };
++#else
+     backendInterface->fpSwapChainConfigureFrameGeneration = ffxSetFrameGenerationConfigToSwapchainVK;
++#endif
+ 
+     // Memory assignments
+     backendInterface->scratchBuffer = scratchBuffer;
+@@ -1402,13 +1415,13 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
+         new (&backendContext->uniformBufferMutex) std::mutex();
+ 
+         // Map all of our pointers
+-        uint32_t gpuJobDescArraySize   = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_MAX_GPU_JOBS * sizeof(FfxGpuJobDescription), sizeof(uint32_t));
+-        uint32_t resourceViewArraySize = FFX_ALIGN_UP(((backendContext->maxEffectContexts * FFX_MAX_QUEUED_FRAMES * FFX_MAX_RESOURCE_COUNT * 2) + FFX_MAX_BINDLESS_DESCRIPTOR_COUNT) * sizeof(BackendContext_VK::VkResourceView), sizeof(uint32_t));
+-        uint32_t stagingRingBufferArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_CONSTANT_BUFFER_RING_BUFFER_SIZE, sizeof(uint32_t));
+-        uint32_t pipelineArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_MAX_PASS_COUNT * sizeof(BackendContext_VK::PipelineLayout), sizeof(uint32_t));
+-        uint32_t resourceArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_MAX_RESOURCE_COUNT * sizeof(BackendContext_VK::Resource), sizeof(uint32_t));
+-        uint32_t contextArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * sizeof(BackendContext_VK::EffectContext), sizeof(uint32_t));
+-        uint8_t* pMem = (uint8_t*)((BackendContext_VK*)(backendContext + 1));
++        uint32_t gpuJobDescArraySize   = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_MAX_GPU_JOBS * sizeof(FfxGpuJobDescription), FFX_VK_SCRATCH_ALIGNMENT);
++        uint32_t resourceViewArraySize = FFX_ALIGN_UP(((backendContext->maxEffectContexts * FFX_MAX_QUEUED_FRAMES * FFX_MAX_RESOURCE_COUNT * 2) + FFX_MAX_BINDLESS_DESCRIPTOR_COUNT) * sizeof(BackendContext_VK::VkResourceView), FFX_VK_SCRATCH_ALIGNMENT);
++        uint32_t stagingRingBufferArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_CONSTANT_BUFFER_RING_BUFFER_SIZE, FFX_VK_SCRATCH_ALIGNMENT);
++        uint32_t pipelineArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_MAX_PASS_COUNT * sizeof(BackendContext_VK::PipelineLayout), FFX_VK_SCRATCH_ALIGNMENT);
++        uint32_t resourceArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * FFX_MAX_RESOURCE_COUNT * sizeof(BackendContext_VK::Resource), FFX_VK_SCRATCH_ALIGNMENT);
++        uint32_t contextArraySize = FFX_ALIGN_UP(backendContext->maxEffectContexts * sizeof(BackendContext_VK::EffectContext), FFX_VK_SCRATCH_ALIGNMENT);
++        uint8_t* pMem = (uint8_t*)FFX_ALIGN_UP((uintptr_t)(backendContext + 1), (uintptr_t)FFX_VK_SCRATCH_ALIGNMENT);
+ 
+         // Map gpu job array
+         backendContext->pGpuJobs = (FfxGpuJobDescription*)pMem;
+@@ -1484,7 +1497,8 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
+         backendContext->vkFunctionTable.vkDestroySampler = (PFN_vkDestroySampler)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkDestroySampler");
+         backendContext->vkFunctionTable.vkDestroyShaderModule = (PFN_vkDestroyShaderModule)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkDestroyShaderModule");
+         backendContext->vkFunctionTable.vkGetBufferMemoryRequirements = (PFN_vkGetBufferMemoryRequirements)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkGetBufferMemoryRequirements");
+-        backendContext->vkFunctionTable.vkGetBufferMemoryRequirements2KHR = (PFN_vkGetBufferMemoryRequirements2KHR)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkGetBufferMemoryRequirements2KHR");
++        // Core since Vulkan 1.1: the KHR alias is NULL unless the device enabled VK_KHR_get_memory_requirements2.
++        backendContext->vkFunctionTable.vkGetBufferMemoryRequirements2KHR = (PFN_vkGetBufferMemoryRequirements2KHR)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkGetBufferMemoryRequirements2");
+         backendContext->vkFunctionTable.vkGetImageMemoryRequirements = (PFN_vkGetImageMemoryRequirements)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkGetImageMemoryRequirements");
+         backendContext->vkFunctionTable.vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkAllocateDescriptorSets");
+         backendContext->vkFunctionTable.vkFreeDescriptorSets = (PFN_vkFreeDescriptorSets)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkFreeDescriptorSets");
+@@ -1529,7 +1543,7 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
+         descriptorPoolCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+         descriptorPoolCreateInfo.pNext = nullptr;
+         descriptorPoolCreateInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+-        descriptorPoolCreateInfo.poolSizeCount = 5;
++        descriptorPoolCreateInfo.poolSizeCount = _countof(poolSizes);
+         descriptorPoolCreateInfo.pPoolSizes = poolSizes;
+         descriptorPoolCreateInfo.maxSets = backendContext->maxEffectContexts * FFX_MAX_PASS_COUNT * MAX_PIPELINE_USAGE_PER_FRAME * FFX_MAX_QUEUED_FRAMES;
+ 
+diff --git a/sdk/src/shared/ffx_message.cpp b/sdk/src/shared/ffx_message.cpp
+index 7dd5127..81ab877 100644
+--- a/sdk/src/shared/ffx_message.cpp
++++ b/sdk/src/shared/ffx_message.cpp
+@@ -27,6 +27,8 @@
+ #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>  // required for OutputDebugString()
++#else
++#include <stdio.h>
+ #endif                // #ifdef _WIN32
+ 
+ static ffxMessageCallback s_messageCallback;
+@@ -57,8 +59,11 @@ void ffxPrintMessage(uint32_t type, const wchar_t* message)
+         s_messageCallback(type, message);
+     }
+ #else
+-    FFX_UNUSED(type);
+-    FFX_UNUSED(message);
++    // There is no debugger output: messages without a callback go to stderr.
++    if (s_messageCallback)
++        s_messageCallback(type, message);
++    else
++        fprintf(stderr, "%s: %ls\n", type == FFX_MESSAGE_TYPE_ERROR ? "FSR_API_DEBUG_ERROR" : "FSR_API_DEBUG_WARNING", message);
+ #endif
+     return;
+ }
+\ No newline at end of file
+diff --git a/sdk/tools/ffx_shader_compiler/src/ffx_sc.cpp b/sdk/tools/ffx_shader_compiler/src/ffx_sc.cpp
+index c3ec37f..09ff43b 100644
+--- a/sdk/tools/ffx_shader_compiler/src/ffx_sc.cpp
++++ b/sdk/tools/ffx_shader_compiler/src/ffx_sc.cpp
+@@ -20,12 +20,18 @@
+ // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ // THE SOFTWARE.
+ 
++#ifdef _WIN32
+ #include "hlsl_compiler.h"
++#endif
+ #include "glsl_compiler.h"
+ #include "utils.h"
+ 
++#ifdef _WIN32
+ #include <Windows.h>
+ #include <pathcch.h>
++#else
++#include <cerrno>
++#endif
+ #include <vector>
+ #include <string_view>
+ #include <filesystem>
+@@ -34,7 +40,16 @@
+ #include <stdexcept>
+ 
+ 
++#ifdef _WIN32
+ #pragma comment(lib, "pathcch.lib")
++#else
++// Only the GLSL path (glslangValidator) is built on other systems.
++static int _wfopen_s(FILE** fp, const wchar_t* path, const wchar_t* mode)
++{
++    *fp = fopen(WCharToUTF8(path).c_str(), WCharToUTF8(mode).c_str());
++    return *fp ? 0 : errno;
++}
++#endif
+ 
+ static const wchar_t* const APP_NAME    = L"FidelityFX-SC";
+ static const wchar_t* const EXE_NAME    = L"FidelityFX_SC";
+@@ -309,6 +324,10 @@ void LaunchParameters::ParseCommandLine(int argCount, const wchar_t* const* args
+ 
+ void LaunchParameters::EnsureOutputPathExistsAndMakeCanonical(std::wstring& inoutOutputPath)
+ {
++#ifndef _WIN32
++    fs::create_directories(fs::path(inoutOutputPath));
++    inoutOutputPath = fs::canonical(fs::path(inoutOutputPath)).wstring() + L"/";
++#else
+     std::replace(inoutOutputPath.begin(), inoutOutputPath.end(), L'/', L'\\');
+ 
+     PWSTR canonicalOutputPath = NULL;
+@@ -342,6 +361,7 @@ void LaunchParameters::EnsureOutputPathExistsAndMakeCanonical(std::wstring& inou
+         inoutOutputPath = canonicalOutputPath;
+         LocalFree(canonicalOutputPath);
+     }
++#endif
+ }
+ 
+ void LaunchParameters::ParsePermutationOption(PermutationOption& outPermutationOption, const std::wstring arg)
+@@ -437,6 +457,9 @@ void Application::Process()
+ 
+ std::wstring Application::MakeFullPath(const std::wstring & outputPath, const std::wstring & fileName)
+ {
++#ifndef _WIN32
++    return (fs::path(outputPath) / fs::path(fileName)).wstring();
++#else
+     // Append file name, optionally converting to long path again, because the outputPath alone could be normal path, but when filename is added -- it could become a long path
+     PWSTR canonicalFileNameRaw = NULL;
+     HRESULT hr = PathAllocCombine(outputPath.c_str(), fileName.c_str(), PATHCCH_ALLOW_LONG_PATHS, &canonicalFileNameRaw);
+@@ -448,6 +471,7 @@ std::wstring Application::MakeFullPath(const std::wstring & outputPath, const st
+         return canonicalFileName;
+     }
+     return fileName;
++#endif
+ }
+ 
+ void Application::GenerateMacroPermutations(std::deque<Permutation>& permutations)
+@@ -551,6 +575,12 @@ void Application::OpenSourceFile()
+     std::string shaderFileName = WCharToUTF8(m_ShaderFileName);
+     std::string outputPath     = WCharToUTF8(m_Params.ouputPath);
+ 
++#ifndef _WIN32
++    if (m_Params.compiler.empty() || m_Params.compiler == L"glslang")
++        m_Compiler = std::unique_ptr<GLSLCompiler>(new GLSLCompiler(glslangExe, shaderPath, shaderName, shaderFileName, outputPath, m_Params.disableLogs, m_Params.debugCompile));
++    else
++        throw std::runtime_error("Only the glslang compiler is available on this system");
++#else
+     if (m_Params.compiler.empty())
+     {
+         // Check file extension
+@@ -584,6 +614,7 @@ void Application::OpenSourceFile()
+         else
+             throw std::runtime_error("Unknown compiler requested (valid options: dxc, fxc or glslang)");
+     }
++#endif
+ 
+     std::vector<fs::path> includeSearchPaths{};
+     for (size_t i = 0; i < m_Params.compilerArgs.size(); i++)
+@@ -1109,3 +1140,18 @@ int wmain(int argc, wchar_t** argv)
+         return -1;
+     }
+ }
++
++#ifndef _WIN32
++int main(int argc, char** argv)
++{
++    std::vector<std::wstring> args(argc);
++    for (int i = 0; i < argc; i++)
++        args[i] = UTF8ToWChar(argv[i]);
++
++    std::vector<wchar_t*> wideArgv;
++    for (auto& arg : args)
++        wideArgv.push_back(arg.data());
++
++    return wmain(argc, wideArgv.data());
++}
++#endif
+diff --git a/sdk/tools/ffx_shader_compiler/src/glsl_compiler.cpp b/sdk/tools/ffx_shader_compiler/src/glsl_compiler.cpp
+index 532b192..8954a91 100644
+--- a/sdk/tools/ffx_shader_compiler/src/glsl_compiler.cpp
++++ b/sdk/tools/ffx_shader_compiler/src/glsl_compiler.cpp
+@@ -36,7 +36,7 @@ std::string MD5HashString(unsigned char* sig)
+ 
+     for (int i = 0; i < MD5_SIZE; i++)
+     {
+-        std::snprintf(out_ptr, 32, "%02x", sig[i]);
++        std::snprintf(out_ptr, 3, "%02x", sig[i]);
+         out_ptr += 2;
+     }
+ 
+@@ -251,7 +251,8 @@ bool GLSLCompiler::GLSLCompiler::Compile(Permutation& permutation, const std::ve
+                         token.erase(0, end + 2);
+                     }
+                 }
+-                token.pop_back();
++                if (!token.empty() && token.back() == '\r')
++                    token.pop_back();
+                 errors.push_back(ErrorData{token, lineNumber});
+             }
+         }
+diff --git a/sdk/tools/ffx_shader_compiler/src/pch.hpp b/sdk/tools/ffx_shader_compiler/src/pch.hpp
+index c017698..c096766 100644
+--- a/sdk/tools/ffx_shader_compiler/src/pch.hpp
++++ b/sdk/tools/ffx_shader_compiler/src/pch.hpp
+@@ -22,12 +22,17 @@
+ 
+ #pragma once
+ 
++#ifdef _WIN32
+ #define NOMINMAX
+ #define WIN32_LEAN_AND_MEAN
+ #include <Windows.h>
+ #include <atlcomcli.h>
+ #include <dxcapi.h>
+ #include <d3dcompiler.h>
++#endif
++#include <cmath>
++#include <cstring>
++#include <cwchar>
+ #include <assert.h>
+ #include <stdio.h>
+ #include <exception>
+@@ -44,7 +49,9 @@
+ #include <iostream>
+ #include <algorithm>
+ #include <fstream>
++#ifdef _WIN32
+ #include <d3d12shader.h>
++#endif
+ 
+ #include <filesystem>
+ namespace fs = std::filesystem;
+diff --git a/sdk/tools/ffx_shader_compiler/src/utils.cpp b/sdk/tools/ffx_shader_compiler/src/utils.cpp
+index 0b92936..9a0733b 100644
+--- a/sdk/tools/ffx_shader_compiler/src/utils.cpp
++++ b/sdk/tools/ffx_shader_compiler/src/utils.cpp
+@@ -22,6 +22,22 @@
+ 
+ #include "utils.h"
+ 
++#ifndef _WIN32
++#include <codecvt>
++#include <locale>
++
++// wchar_t holds UTF-32 here.
++std::string WCharToUTF8(const std::wstring& wstr)
++{
++    return std::wstring_convert<std::codecvt_utf8<wchar_t>>().to_bytes(wstr);
++}
++
++std::wstring UTF8ToWChar(const std::string& str)
++{
++    return std::wstring_convert<std::codecvt_utf8<wchar_t>>().from_bytes(str);
++}
++#else
++
+ std::string WCharToUTF8(const std::wstring& wstr)
+ {
+     if (wstr.empty())
+@@ -49,3 +65,4 @@ std::wstring UTF8ToWChar(const std::string& str)
+ 
+     return wstr;
+ }
++#endif
+diff --git a/sdk/tools/ffx_shader_compiler/src/utils.h b/sdk/tools/ffx_shader_compiler/src/utils.h
+index ff57b45..88b735a 100644
+--- a/sdk/tools/ffx_shader_compiler/src/utils.h
++++ b/sdk/tools/ffx_shader_compiler/src/utils.h
+@@ -23,7 +23,9 @@
+ #pragma once
+ 
+ #include "pch.hpp"
++#ifdef _WIN32
+ #include "DXBCChecksum.h"
++#endif
+ 
+ std::string WCharToUTF8(const std::wstring& wstr);
+ std::wstring UTF8ToWChar(const std::string& str);
