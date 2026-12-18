@@ -305,7 +305,7 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 | Cave fog | `fog.slang` | `caveFactor` of the camera |
 | Border fog | `fog.slang` | into `skyGamma` of the same direction, so that it meets the sky without a seam |
 | Water, lava, powder snow, blindness | `fog.slang` | exponential, instead of the above or on top |
-| Lightshafts | `volumetric_pass.slang` | adds up the slices of the grid, and one step beyond it without shadows; smoke is three octaves of noise for every 4 slices |
+| Lightshafts | `volumetric_pass.slang` | adds up the slices of the grid, and one step beyond it without shadows; smoke is three octaves of noise for every slice, each of which counts less the shorter its features are against the slice, so that distant smoke doesn't flicker as the camera moves along the ray |
 | Colored light fog | `volumetric_pass.slang` | adds up the slices of the grid up to 128 blocks |
 | Nether storm | `dimension_volumes.slang` | a step every 8 blocks through noise, no rays |
 | End beams | `volumetric_pass.slang`, shape in `dimension_volumes.slang` | 46 steps with the light of the grid, 15 more without |

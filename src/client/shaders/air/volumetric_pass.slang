@@ -30,8 +30,11 @@ static const float END_EXPONENT = 1.3;
 static const float END_FAR_EXPONENT = 2.5;
 static const float END_CURVE = 0.55;
 static const float GLOW_RANGE = 128;
-// Smoke is so wide that this many slices can share a sample of it.
-static const uint SMOKE_SLICES = 4;
+// How many blocks of the world one unit of the smoke's noise spans, and its three octaves.
+static const float SMOKE_SCALE = 0.0015;
+static const uint SMOKE_OCTAVES = 3;
+static const float SMOKE_FREQUENCIES[SMOKE_OCTAVES] = { 1, 3, 9 };
+static const float SMOKE_WEIGHTS[SMOKE_OCTAVES] = { 0.65, 0.25, 0.10 };
 
 // A pixel's camera ray and what it meets.
 struct View
@@ -64,12 +67,26 @@ struct Scattering
     }
 };
 
-float smoke(float3 position)
+// How much of the light the smoke around a place leaves, for a stretch of a ray of that length with a single sample.
+//
+// The sample only tells of features that are as long as the stretch. Shorter ones it meets or misses by chance, and
+// which of the two changes as the camera moves along the ray, so the smoke would flicker in flight. Their octaves
+// count less, and as their mean from half the length on, which is what a long stretch through them adds up to.
+float smoke(float3 position, float stretch)
 {
-    float3 coordinate = position * 0.0015;
+    float3 coordinate = position * SMOKE_SCALE;
     float3 wind = frame.seconds * float3(0, 0.001, -0.002);
-    float smoke = 0.65 * noise3D(coordinate + wind) + 0.25 * noise3D((coordinate - wind) * 3)
-        + 0.10 * noise3D((coordinate + wind) * 9);
+    float smoke = 0;
+    for (uint octave = 0; octave < SMOKE_OCTAVES; octave++)
+    {
+        float frequency = SMOKE_FREQUENCIES[octave];
+        float featureBlocks = NOISE_FEATURE_WIDTH / (SMOKE_SCALE * frequency);
+        float share = saturate(2 - stretch / featureBlocks);
+        float noise = MEAN_NOISE;
+        if (share > 0)
+            noise = lerp(noise, noise3D((coordinate + (octave == 1 ? -wind : wind)) * frequency), share);
+        smoke += SMOKE_WEIGHTS[octave] * noise;
+    }
     return smoothstep(0, 1, smoothstep(0, 1, smoothstep(0, 1, smoke)));
 }
 
@@ -95,8 +112,8 @@ float3 scatteredSunlight(View view, Scattering air)
     {
         float sliceEnd = min(sliceStart(slice + 1), gridEnd);
         float middle = 0.5 * (start + sliceEnd);
-        if (smokePower > 0 && slice % SMOKE_SLICES == 0)
-            smokeShare = pow(smoke(worldPosition(view.direction, sliceStart(slice + 0.5 * SMOKE_SLICES))), smokePower);
+        if (smokePower > 0)
+            smokeShare = pow(smoke(worldPosition(view.direction, middle), sliceEnd - start), smokePower);
 
         float endShare = air.upTo(sliceEnd);
         float3 sunlight = airSunlightAt(view, middle) * ((endShare - startShare) * smokeShare);
@@ -116,7 +133,7 @@ float3 scatteredSunlight(View view, Scattering air)
     // Nothing is known about what shades the rest.
     float rest = frame.cameraSkyLight * (air.upTo(end) - startShare);
     if (smokePower > 0)
-        rest *= pow(smoke(worldPosition(view.direction, 0.5 * (GRID_RANGE + end))), smokePower);
+        rest *= pow(smoke(worldPosition(view.direction, 0.5 * (GRID_RANGE + end)), end - GRID_RANGE), smokePower);
     return light + rest * view.tintBetween(GRID_RANGE, end);
 }
 
