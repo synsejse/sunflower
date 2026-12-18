@@ -1,0 +1,55 @@
+# AMD FSR 3.1 upscaling and frame generation for Linux, which the game loads through java.lang.foreign. AMD ships FSR 3.1
+# for Vulkan only as Windows DLLs. This builds AMD's own source of the FidelityFX SDK 1.1.4, the last release with a
+# Vulkan backend, into one library that answers the same FSR API calls (ffx-api) with the FSR 3.1.4 upscaler and FSR 3.1
+# frame generation (frame interpolation 1.1.3 and optical flow 1.1.2). It is not AMD's binary, and AMD doesn't support it.
+#
+# AMD's CMake files only drive Visual Studio, so fsr3/CMakeLists.txt replaces them, and fsr3/linux.patch makes the source
+# build with GCC: the shader compiler's GLSL path, the Win32 bits of the backend, and no frame generation swapchain,
+# which is Win32 code that the game doesn't need. The shaders are AMD's GLSL, compiled by glslang.
+#
+# The SDK is under the MIT license; its notice is installed next to the library.
+{ lib
+, stdenv
+, fetchFromGitHub
+, cmake
+, ninja
+, glslang
+, vulkan-headers
+, vulkan-loader
+}:
+
+stdenv.mkDerivation {
+  pname = "fidelityfx-fsr3-vk";
+  version = "1.1.4";
+
+  src = fetchFromGitHub {
+    owner = "GPUOpen-LibrariesAndSDKs";
+    repo = "FidelityFX-SDK";
+    rev = "c6efa6bf7f2027b3ec94f28578bb5965eabb9e55"; # v1.1.4
+    hash = "sha256-SjuTG8gnNvnRQYmea7mzcaSBb+yxJde2EExm9r0EISQ=";
+  };
+
+  patches = [ ./fsr3/linux.patch ];
+
+  postPatch = ''
+    cp ${./fsr3/CMakeLists.txt} CMakeLists.txt
+  '';
+
+  nativeBuildInputs = [ cmake ninja glslang ];
+  buildInputs = [ vulkan-headers vulkan-loader ];
+
+  cmakeFlags = [
+    (lib.cmakeFeature "CMAKE_BUILD_TYPE" "Release")
+  ];
+
+  postInstall = ''
+    install -Dm644 ../LICENSE.txt "$out/share/licenses/fidelityfx-fsr3-vk/LICENSE.txt"
+  '';
+
+  meta = {
+    description = "AMD FSR 3.1 upscaling and frame generation for Vulkan on Linux, built from the FidelityFX SDK 1.1.4";
+    homepage = "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK";
+    license = lib.licenses.mit;
+    platforms = [ "x86_64-linux" ];
+  };
+}
