@@ -130,7 +130,7 @@
 	"sunflower.config.fsr4.performance": "Performance (50%)",
 	"sunflower.config.fsr4.ultra_performance": "Ultra Performance (33%)",
 	"sunflower.config.frame_generation": "FSR Frame Generation (Experimental)",
-	"sunflower.config.frame_generation.desc": "Show a picture made by AMD's FSR frame generation between every two traced frames. That doubles the frames on screen, but each one is shown half a frame later, and the frame warp is off meanwhile. Limit the frame rate to half of what your display can show. Needs a GPU that runs its network, such as a Radeon RX 9000, and a build of the game with the frame generation library. Stays off without either.",
+	"sunflower.config.frame_generation.desc": "Show a picture made by AMD's FSR frame generation between every two traced frames. That doubles the frames on screen, but each one is shown half a frame later. Only the world is moved: hands and the HUD stay as they are. Limit the frame rate to half of what your display can show. Needs a GPU that runs its network, such as a Radeon RX 9000, and a build of the game with the frame generation library. Stays off without either.",
 	"sunflower.config.bloom": "Bloom",
 	"sunflower.config.bloom.desc": "Let bright things like the sun, lava and torches glow softly on screen.",
 	"sunflower.config.bloom_strength": "Bloom Strength",

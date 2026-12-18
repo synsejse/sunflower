@@ -104,10 +104,14 @@ public final class SunflowerRenderer implements AutoCloseable {
     private RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
     /** As it was traced. {@code null} if there is none that the next frame could compare to. */
     private @Nullable TracedPicture previousPicture;
+    /** What the display got to see of {@link #previousPicture}. */
+    private @Nullable CameraView previousShown;
     private int frame;
     private boolean tracesHands;
     /** Where the display shows the hands of the frame that is being drawn, {@code null} without any. */
     private @Nullable HandArea handArea;
+    /** Whether a generated picture is shown before this frame. */
+    private boolean generates;
     private boolean closed;
     private RendererStats cachedStats;
     private long lastStatsUpdateNs;
@@ -210,7 +214,8 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.lights.stats(),
                 this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
                         + this.passes.hands.imageBytes()
-                        + this.passes.warp.imageBytes() + this.frameGenerator.imageBytes(),
+                        + this.passes.warp.imageBytes() + this.passes.generationInputs.imageBytes()
+                        + this.frameGenerator.imageBytes(),
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
                 this.denoiser.stats(),
@@ -281,6 +286,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.frameWarp.resetHistory();
         this.passes.hands.resetHistory();
         this.previousPicture = null;
+        this.previousShown = null;
     }
 
     public void setProjection(Matrix4fc projection) {
@@ -340,11 +346,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         // Debug views skip post-processing, the warp and generated frames, so that they show exact values.
         DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
         boolean showsDebugView = debugView != null && debugView != DebugView.NONE;
-        // The network needs depth and motion of what is shown, which a warped picture has none of.
-        boolean generates = !showsDebugView && this.framePresenter.isActive();
-        boolean staysUnwarped = showsDebugView || generates;
-        int pictureWidth = this.frameWarp.tracedPixels(target.width, staysUnwarped);
-        int pictureHeight = this.frameWarp.tracedPixels(target.height, staysUnwarped);
+        this.generates = !showsDebugView && this.framePresenter.isActive();
+        int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
+        int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
         boolean upscales = this.upscaler.beginFrame(
                 showsDebugView ? null : SunflowerConfig.HANDLER.instance().fsr4, pictureWidth, pictureHeight);
         int tracedWidth = upscales ? this.upscaler.tracedWidth() : pictureWidth;
@@ -357,7 +361,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.passes.warp.resize(target.width, target.height);
 
-        boolean warps = this.frameWarp.begin(state.cameraRenderState, staysUnwarped);
+        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
         CameraView shown = CameraView.of(this.projection, state.cameraRenderState);
         CameraView ahead = this.frameWarp.ahead(shown, state.cameraRenderState);
         CameraView tracedView = pictureWidth == target.width && pictureHeight == target.height
@@ -392,11 +396,8 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         var traced = new TracedPicture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
                 this.targets.image(Target.DEPTH), tracedView);
-        if (generates) {
-            this.frameGenerator.beginFrame(target.width, target.height, this.targets.image(Target.DEPTH),
-                    this.targets.image(Target.MOTION_VECTORS), tracedView);
-        } else {
-            this.frameGenerator.release();
+        if (!warps) {
+            this.beginGeneratedFrame(target, shown);
         }
 
         this.ctx.runTransient(cb -> {
@@ -437,23 +438,49 @@ public final class SunflowerRenderer implements AutoCloseable {
             }
         });
 
+        CameraView latched = warps ? this.frameWarp.latch(shown, state.cameraRenderState) : shown;
         if (warps) {
-            CameraView turned = this.frameWarp.latch(shown, state.cameraRenderState);
+            this.beginGeneratedFrame(target, latched);
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
                 this.ctx.profiler.mark(cb, "idle for late latch");
-                this.show(cb, target, traced, turned);
+                this.show(cb, target, traced, latched);
             });
         }
         this.previousPicture = showsDebugView ? null : traced;
+        this.previousShown = latched;
     }
 
     /**
-     * Once vanilla's main target shows all of the world and none of what stays in place on screen, where vanilla's own
-     * hands would follow: the traced ones go on top of it.
+     * Tells the frame generator what this frame shows, or frees what it holds. Outside of the frame's command buffers,
+     * as new images need commands of their own.
+     *
+     * @param view what {@link #show} gets
+     */
+    private void beginGeneratedFrame(RenderTarget target, CameraView view) {
+        var inputs = this.passes.generationInputs;
+        if (!this.generates) {
+            this.frameGenerator.release();
+            inputs.release();
+            return;
+        }
+
+        // Its motion vectors lead nowhere without the views of the frame before.
+        if (this.previousPicture == null || this.previousShown == null) {
+            this.frameGenerator.resetHistory();
+        }
+        inputs.resize(target.width, target.height);
+        this.frameGenerator.beginFrame(inputs.depth(), inputs.motion(), view);
+    }
+
+    /**
+     * Once vanilla's main target shows all of the world and none of what stays in place on screen: hands, effects
+     * like fire before the eyes, the crosshair of F3, and the HUD. Generated frames only move what is there now, and
+     * the hands go on top of it.
      */
     public void endWorld(RenderTarget target) {
-        if (!this.passes.hands.hasHands()) {
+        boolean generates = this.frameGenerator.isGenerating();
+        if (!generates && !this.passes.hands.hasHands()) {
             return;
         }
 
@@ -461,6 +488,10 @@ public final class SunflowerRenderer implements AutoCloseable {
             // Vanilla has just drawn its overlays there.
             this.ctx.barriers.full(cb);
             long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
+            if (generates) {
+                this.frameGenerator.keepWorldPicture(cb, colorImage);
+                this.ctx.barriers.copyToOverlay(cb);
+            }
             this.passes.hands.draw(cb, colorImage, ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView());
         });
     }
@@ -495,6 +526,11 @@ public final class SunflowerRenderer implements AutoCloseable {
             boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
             this.ctx.barriers.computeToCompute(cb);
             picture = this.passes.warp.record(cb, this.frame, traced, this.previousPicture, view, tintsEdges);
+        }
+        if (this.generates) {
+            this.passes.generationInputs.record(
+                    cb, this.frame, traced, this.targets.image(Target.MOTION_VECTORS), view,
+                    this.previousPicture == null ? null : this.previousPicture.view(), this.previousShown);
         }
 
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();

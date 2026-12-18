@@ -20,9 +20,9 @@ import java.lang.foreign.MemorySegment;
  * Makes the picture halfway between the last frame and this one with AMD's FSR frame generation, from the two finished
  * pictures and from where the traced surfaces moved. {@link FramePresenter} shows it before the frame itself.
  *
- * <p>A frame comes in three steps: {@link #beginFrame} once it is known what is traced, {@link #keepPictureWithoutHud}
- * before vanilla draws its HUD, which the network must not move with the world behind, and {@link #record} when the
- * picture is finished.
+ * <p>A frame comes in three steps: {@link #beginFrame} once it is known what the display gets to see,
+ * {@link #keepWorldPicture} before vanilla draws what stays in place on screen, which the network must not move with
+ * the world behind, and {@link #record} when the picture is finished. {@link #endWorld} tells the frames apart.
  *
  * <p>An experiment: only for devices that were created with {@code RayTracingFeatures.FSR_4} and
  * {@code FSR_4_FRAME_GENERATION}, and only with the library of {@code FsrFrameGenerationLibrary}. Takes no memory while
@@ -34,7 +34,7 @@ public final class FrameGenerator implements AutoCloseable {
     /** Positions go to the network as floats, which get too coarse far from where they are counted from. */
     private static final double MAX_ANCHOR_DISTANCE = 4096;
 
-    /** What was traced for the frame that is being drawn. */
+    /** What the frame that is being drawn shows of the world. */
     private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view) {
     }
 
@@ -44,13 +44,14 @@ public final class FrameGenerator implements AutoCloseable {
     /** FSR's own state for one pair of sizes. {@code null} while off, together with the images. */
     private @Nullable MemorySegment context;
     private @Nullable SunflowerImage between;
-    private @Nullable SunflowerImage withoutHud;
-    private int tracedWidth;
-    private int tracedHeight;
+    /** The frame as the network is to move it: the world alone, see {@link #keepWorldPicture}. */
+    private @Nullable SunflowerImage worldPicture;
     /** {@code null} from {@link #record} to the next {@link #beginFrame}. */
     private @Nullable Scene scene;
-    /** Whether {@link #withoutHud} holds the picture of {@link #scene}. */
-    private boolean hasPictureWithoutHud;
+    /** Whether {@link #worldPicture} got the picture of {@link #scene} since the last {@link #endWorld}. */
+    private boolean keptWorldPicture;
+    /** Whether it holds that picture and the frame isn't over. */
+    private boolean hasWorldPicture;
     /** Where the camera positions that the network gets are counted from. */
     private Vec3 anchor = Vec3.ZERO;
     private long frameNumber;
@@ -86,26 +87,23 @@ public final class FrameGenerator implements AutoCloseable {
     }
 
     /**
-     * Readies FSR for a frame whose picture is as large as vanilla's main target. Has to come before the frame's
-     * command buffer.
+     * Readies FSR for a frame. Has to come before the command buffer that writes the two images.
      *
-     * @param depth  {@code Target.DEPTH}
-     * @param motion {@code Target.MOTION_VECTORS}
-     * @param view   what both were traced for, which the picture has to show too
+     * @param depth  of the picture that vanilla's main target is going to show, and as large: reverse-Z
+     * @param motion of the same picture and size: where each pixel was in the frame before minus where it is, in UV
+     * @param view   where the display sees the frame from
      * @return whether a picture is going to be generated
      */
-    public boolean beginFrame(int pictureWidth, int pictureHeight, SunflowerImage depth, SunflowerImage motion,
-                              CameraView view) {
+    public boolean beginFrame(SunflowerImage depth, SunflowerImage motion, CameraView view) {
         this.scene = null;
-        this.hasPictureWithoutHud = false;
+        this.keptWorldPicture = false;
+        this.hasWorldPicture = false;
         if (!this.isAvailable()) {
             return false;
         }
 
-        boolean fits = this.between != null
-                && this.between.width == pictureWidth && this.between.height == pictureHeight
-                && this.tracedWidth == depth.width && this.tracedHeight == depth.height;
-        if (!fits && !this.create(pictureWidth, pictureHeight, depth.width, depth.height)) {
+        boolean fits = this.between != null && this.between.width == depth.width && this.between.height == depth.height;
+        if (!fits && !this.create(depth.width, depth.height)) {
             return false;
         }
 
@@ -113,10 +111,10 @@ public final class FrameGenerator implements AutoCloseable {
         return true;
     }
 
-    private boolean create(int pictureWidth, int pictureHeight, int tracedWidth, int tracedHeight) {
+    private boolean create(int pictureWidth, int pictureHeight) {
         this.release();
         try {
-            this.context = this.library.createContext(this.ctx.vkDevice(), tracedWidth, tracedHeight, pictureWidth,
+            this.context = this.library.createContext(this.ctx.vkDevice(), pictureWidth, pictureHeight, pictureWidth,
                     pictureHeight);
         } catch (IllegalStateException e) {
             Sunflower.LOGGER.error("FSR frame generation stays off", e);
@@ -128,15 +126,12 @@ public final class FrameGenerator implements AutoCloseable {
                 VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
                         | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         // FSR copies it to keep it as the last picture.
-        this.withoutHud = new SunflowerImage(this.ctx, "frame without HUD", PICTURE_FORMAT, pictureWidth,
-                pictureHeight, VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT
+        this.worldPicture = new SunflowerImage(this.ctx, "world picture", PICTURE_FORMAT, pictureWidth, pictureHeight,
+                VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT
                         | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-        this.library.configure(this.context, this.withoutHud);
-        this.tracedWidth = tracedWidth;
-        this.tracedHeight = tracedHeight;
+        this.library.configure(this.context, this.worldPicture);
         this.restarts = true;
-        Sunflower.LOGGER.info("FSR generates frames of {}x{} from {}x{}", pictureWidth, pictureHeight, tracedWidth,
-                tracedHeight);
+        Sunflower.LOGGER.info("FSR generates frames of {}x{}", pictureWidth, pictureHeight);
         return true;
     }
 
@@ -145,39 +140,47 @@ public final class FrameGenerator implements AutoCloseable {
         this.restarts = true;
     }
 
+    /** Whether {@link #keepWorldPicture} has a picture to keep for the frame that is being drawn. */
+    public boolean isGenerating() {
+        return this.scene != null;
+    }
+
     /**
-     * Copies vanilla's main target as it is before the HUD. Every frame, traced or not: a scene that got here before
-     * was never shown, and its images may be gone by now.
+     * Once vanilla's main target shows all of the world and nothing of what stays in place on screen: copies it as
+     * what the network is to move. Everything else that the finished frame shows, the network takes from there as it
+     * is. Only if {@link #isGenerating}. The caller has to order it after vanilla's draws, and whatever else it draws
+     * there after this.
      */
-    public void keepPictureWithoutHud(long mainColorImage) {
-        if (this.hasPictureWithoutHud) {
-            this.scene = null;
+    public void keepWorldPicture(VkCommandBuffer cb, long mainColorImage) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var region = VkImageCopy.calloc(1, stack);
+            region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            region.extent().set(this.worldPicture.width, this.worldPicture.height, 1);
+
+            VK12.vkCmdCopyImage(cb, mainColorImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
+                    this.worldPicture.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
         }
-        if (this.scene == null) {
+        this.keptWorldPicture = true;
+    }
+
+    /**
+     * Every frame once the world is drawn, and also if there was none. A scene whose picture didn't come since the
+     * last call belongs to a frame that was never shown, and its images may be gone by now.
+     */
+    public void endWorld() {
+        this.hasWorldPicture = this.keptWorldPicture;
+        this.keptWorldPicture = false;
+        if (!this.hasWorldPicture) {
+            this.scene = null;
             // The next picture has no frame before it that it could lie between.
             this.restarts = true;
-            return;
         }
-
-        this.ctx.runTransient(cb -> {
-            // Vanilla has just drawn its overlays there.
-            this.ctx.barriers.full(cb);
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                var region = VkImageCopy.calloc(1, stack);
-                region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-                region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-                region.extent().set(this.withoutHud.width, this.withoutHud.height, 1);
-
-                VK12.vkCmdCopyImage(cb, mainColorImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
-                        this.withoutHud.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
-            }
-        });
-        this.hasPictureWithoutHud = true;
     }
 
     /** Whether {@link #record} has a picture to make for this frame, whose finished picture has this size. */
     public boolean isReady(int pictureWidth, int pictureHeight) {
-        return this.scene != null && this.hasPictureWithoutHud
+        return this.scene != null && this.hasWorldPicture
                 && this.between.width == pictureWidth && this.between.height == pictureHeight;
     }
 
@@ -240,7 +243,7 @@ public final class FrameGenerator implements AutoCloseable {
     }
 
     public long imageBytes() {
-        return this.between == null ? 0 : this.between.sizeBytes + this.withoutHud.sizeBytes;
+        return this.between == null ? 0 : this.between.sizeBytes + this.worldPicture.sizeBytes;
     }
 
     /** Frees FSR's state and the images, as when the setting is off. */
@@ -254,10 +257,10 @@ public final class FrameGenerator implements AutoCloseable {
         MemorySegment finished = this.context;
         this.ctx.queueForDestroy(() -> this.library.destroyContext(finished));
         this.between.close();
-        this.withoutHud.close();
+        this.worldPicture.close();
         this.context = null;
         this.between = null;
-        this.withoutHud = null;
+        this.worldPicture = null;
     }
 
     @Override

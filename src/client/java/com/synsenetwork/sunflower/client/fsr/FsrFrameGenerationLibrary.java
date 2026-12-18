@@ -155,7 +155,7 @@ public final class FsrFrameGenerationLibrary {
      * same number, which grows by one per frame. The library orders the commands after its own and after dispatches
      * and transfers, and leaves the images in {@code VK_IMAGE_LAYOUT_GENERAL}.
      *
-     * @param depth  {@code R32_SFLOAT}: reverse-Z, as traced
+     * @param depth  {@code R32_SFLOAT}: reverse-Z
      * @param motion {@code R16G16B16A16_SFLOAT}: where each pixel was in the last frame minus where it is, in UV and
      *               without the jitter, of the same size
      * @param resets whether the frames before show something else
@@ -169,7 +169,7 @@ public final class FsrFrameGenerationLibrary {
             desc.set(JAVA_LONG, PREPARE_COMMAND_LIST, cb.address());
             desc.set(JAVA_INT, PREPARE_RENDER_SIZE, depth.width);
             desc.set(JAVA_INT, PREPARE_RENDER_SIZE + Integer.BYTES, depth.height);
-            // What turns the motion vectors into traced pixels.
+            // What turns the motion vectors into pixels.
             desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE, depth.width);
             desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE + Float.BYTES, depth.height);
             desc.set(JAVA_BOOLEAN, PREPARE_RESET, resets);
