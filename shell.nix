@@ -18,6 +18,15 @@ let
     then pkgs.callPackage ./nix/fsr4fg.nix { }
     else null;
 
+  # NVIDIA NGX for DLSS, an experiment under the same conditions. Its licence is unfree, so only this package is let
+  # through. Without it there is no DLSS.
+  ngx = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
+    then (import pkgs.path {
+      inherit (pkgs.stdenv.hostPlatform) system;
+      config.allowUnfreePredicate = drv: pkgs.lib.getName drv == "nvidia-ngx";
+    }).callPackage ./nix/ngx.nix { }
+    else null;
+
   # System loader, windowing and audio libs dlopen()ed by Minecraft's bundled LWJGL natives.
   runtimeLibs = with pkgs; [
     vulkan-loader
@@ -60,6 +69,8 @@ pkgs.mkShell {
   SUNFLOWER_NRD_LIB = if nrd != null then "${nrd}/lib/libNRD.so" else null;
   SUNFLOWER_FSR4_LIB = if fsr4up != null then "${fsr4up}/lib/amd_fidelityfx_upscaler_vk.so" else null;
   SUNFLOWER_FSR4_FG_LIB = if fsr4fg != null then "${fsr4fg}/lib/amd_fidelityfx_framegeneration_vk.so" else null;
+  # NGX loads the DLSS feature libraries from the same folder.
+  SUNFLOWER_NGX_LIB = if ngx != null then "${ngx}/lib/libnvsdk_ngx.so" else null;
   # gamescope's WSI layer, which offers HDR10 swapchains under it; scripts/headless.sh loads it with RT_HDR=1.
   RT_GAMESCOPE_WSI = "${pkgs.gamescope-wsi}/share/vulkan/implicit_layer.d";
   # MangoHud's Vulkan implicit layer (remains inactive until -Prt.mangoHud or MANGOHUD=1).
