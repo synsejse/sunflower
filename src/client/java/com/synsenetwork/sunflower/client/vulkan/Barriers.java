@@ -2,10 +2,12 @@ package com.synsenetwork.sunflower.client.vulkan;
 
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.vulkan.KHRSwapchain;
 import org.lwjgl.vulkan.KHRSynchronization2;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDependencyInfo;
+import org.lwjgl.vulkan.VkImageMemoryBarrier2;
 import org.lwjgl.vulkan.VkMemoryBarrier2;
 
 /**
@@ -100,6 +102,45 @@ public final class Barriers {
                         | VK14.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
                         | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
                         | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    }
+
+    /**
+     * Readies a swapchain image that was just acquired for the blit that fills it. Its old content is given up. The
+     * submission has to wait for the image's semaphore with all of its stages.
+     */
+    public void acquiredToBlit(VkCommandBuffer cb, long swapchainImage) {
+        this.recordLayout(cb, swapchainImage,
+                VK14.VK_PIPELINE_STAGE_2_NONE, VK14.VK_ACCESS_2_NONE, VK14.VK_IMAGE_LAYOUT_UNDEFINED,
+                VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK14.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    }
+
+    /** From the blit that fills a swapchain image to presenting it, which waits for a semaphore instead of a stage. */
+    public void blitToPresent(VkCommandBuffer cb, long swapchainImage) {
+        this.recordLayout(cb, swapchainImage,
+                VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK14.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                VK14.VK_PIPELINE_STAGE_2_NONE, VK14.VK_ACCESS_2_NONE, KHRSwapchain.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    }
+
+    private void recordLayout(VkCommandBuffer cb, long image, long fromStages, long fromAccess, int fromLayout,
+                              long toStages, long toAccess, int toLayout) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
+                    .srcStageMask(fromStages)
+                    .srcAccessMask(fromAccess)
+                    .dstStageMask(toStages)
+                    .dstAccessMask(toAccess)
+                    .oldLayout(fromLayout)
+                    .newLayout(toLayout)
+                    .srcQueueFamilyIndex(VK14.VK_QUEUE_FAMILY_IGNORED)
+                    .dstQueueFamilyIndex(VK14.VK_QUEUE_FAMILY_IGNORED)
+                    .image(image);
+            barrier.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
+
+            VK14.vkCmdPipelineBarrier2(cb,
+                    VkDependencyInfo.calloc(stack).sType$Default().pImageMemoryBarriers(barrier));
+        }
     }
 
     private void record(VkCommandBuffer cb, long fromStages, long fromAccess, long toStages, long toAccess) {

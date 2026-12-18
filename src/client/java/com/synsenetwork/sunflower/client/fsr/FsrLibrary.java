@@ -5,12 +5,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
-import java.lang.foreign.SymbolLookup;
-import java.lang.invoke.MethodHandle;
-import java.nio.file.Path;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_BOOLEAN;
@@ -20,23 +15,14 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * The upscaling part of AMD's FSR API, called through {@code java.lang.foreign}. What answers it here is fsr4up-vk, an
- * independent library for Linux that runs the shaders and the network of AMD's FSR 4.1.2 ({@code nix/fsr4up.nix}). It
- * stays loaded until the game exits.
+ * independent library for Linux that runs the shaders and the network of AMD's FSR 4.1.2 ({@code nix/fsr4up.nix}).
  *
- * <p>All byte offsets are those of the FidelityFX SDK 2.4 headers on x86-64 ({@code ffx_api.h}, {@code ffx_api_vk.h},
- * {@code ffx_upscale.h}).
+ * <p>All byte offsets are those of {@code ffx_upscale.h} in the FidelityFX SDK 2.4 on x86-64.
  */
 public final class FsrLibrary {
     /** {@code nix/fsr4up.nix} builds it, {@code shell.nix} sets the variable and {@code build.gradle} the property. */
     private static final String PATH_PROPERTY = "sunflower.fsr4Lib";
     private static final String PATH_VARIABLE = "SUNFLOWER_FSR4_LIB";
-
-    /** {@code FFX_API_RETURN_OK} */
-    private static final int OK = 0;
-
-    /** {@code ffxApiHeader}, which every struct starts with: what it is, and the next one of a chain. */
-    private static final long HEADER_TYPE = 0;
-    private static final long HEADER_NEXT = 8;
 
     /** {@code ffxCreateContextDescUpscale} */
     private static final long CREATE_TYPE = 0x10000;
@@ -48,13 +34,6 @@ public final class FsrLibrary {
     private static final int HIGH_DYNAMIC_RANGE = 1;
     /** {@code FFX_UPSCALE_ENABLE_DEPTH_INVERTED}: reverse-Z. */
     private static final int DEPTH_INVERTED = 1 << 3;
-
-    /** {@code ffxCreateBackendVKDesc} */
-    private static final long BACKEND_TYPE = 0x1000003;
-    private static final long BACKEND_BYTES = 40;
-    private static final long BACKEND_DEVICE = 16;
-    private static final long BACKEND_PHYSICAL_DEVICE = 24;
-    private static final long BACKEND_GET_DEVICE_PROC_ADDR = 32;
 
     /** {@code ffxDispatchDescUpscale}. What is left at 0 here, FSR 4 makes no use of. */
     private static final long DISPATCH_TYPE = 0x10001;
@@ -71,53 +50,15 @@ public final class FsrLibrary {
     private static final long DISPATCH_PRE_EXPOSURE = 404;
     private static final long DISPATCH_RESET = 408;
 
-    /** {@code FfxApiResource}, with its {@code FfxApiResourceDescription}. */
-    private static final long RESOURCE_HANDLE = 0;
-    private static final long RESOURCE_TYPE = 8;
-    private static final long RESOURCE_FORMAT = 12;
-    private static final long RESOURCE_WIDTH = 16;
-    private static final long RESOURCE_HEIGHT = 20;
-    private static final long RESOURCE_DEPTH = 24;
-    private static final long RESOURCE_MIP_COUNT = 28;
-    private static final long RESOURCE_USAGE = 36;
-    private static final long RESOURCE_STATE = 40;
-    /** {@code FFX_API_RESOURCE_TYPE_TEXTURE2D} */
-    private static final int TEXTURE_2D = 2;
-    /** {@code FFX_API_SURFACE_FORMAT_R16G16B16A16_FLOAT} and {@code _R32_FLOAT} */
-    private static final int FORMAT_RGBA16F = 4;
-    private static final int FORMAT_R32F = 28;
-    /** {@code FFX_API_RESOURCE_USAGE_UAV}: a storage image. */
-    private static final int USAGE_STORAGE = 1 << 1;
-    /** {@code FFX_API_RESOURCE_STATE_UNORDERED_ACCESS}, which stands for {@code VK_IMAGE_LAYOUT_GENERAL}. */
-    private static final int STATE_GENERAL = 1 << 1;
+    private final FfxApi api;
 
-    private final MethodHandle createContext;
-    private final MethodHandle destroyContext;
-    private final MethodHandle dispatch;
-
-    private FsrLibrary(SymbolLookup symbols) {
-        Linker linker = Linker.nativeLinker();
-        this.createContext = linker.downcallHandle(symbols.findOrThrow("ffxCreateContext"),
-                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
-        this.destroyContext = linker.downcallHandle(symbols.findOrThrow("ffxDestroyContext"),
-                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
-        this.dispatch = linker.downcallHandle(symbols.findOrThrow("ffxDispatch"),
-                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+    private FsrLibrary(FfxApi api) {
+        this.api = api;
     }
 
     /** @throws IllegalStateException if the library is missing or lacks a function */
     public static FsrLibrary load() {
-        String path = System.getProperty(PATH_PROPERTY, System.getenv(PATH_VARIABLE));
-        if (path == null) {
-            throw new IllegalStateException(
-                    "Neither -D" + PATH_PROPERTY + " nor " + PATH_VARIABLE + " says where FSR 4 is");
-        }
-
-        try {
-            return new FsrLibrary(SymbolLookup.libraryLookup(Path.of(path), Arena.global()));
-        } catch (RuntimeException e) {
-            throw new IllegalStateException("Can't use FSR 4 from " + path, e);
-        }
+        return new FsrLibrary(FfxApi.load("FSR 4", PATH_PROPERTY, PATH_VARIABLE));
     }
 
     /**
@@ -129,39 +70,21 @@ public final class FsrLibrary {
     public MemorySegment createContext(VkDevice device, int renderWidth, int renderHeight, int pictureWidth,
                                        int pictureHeight) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment backend = arena.allocate(BACKEND_BYTES, ADDRESS.byteAlignment());
-            backend.set(JAVA_LONG, HEADER_TYPE, BACKEND_TYPE);
-            backend.set(JAVA_LONG, BACKEND_DEVICE, device.address());
-            backend.set(JAVA_LONG, BACKEND_PHYSICAL_DEVICE, device.getPhysicalDevice().address());
-            backend.set(JAVA_LONG, BACKEND_GET_DEVICE_PROC_ADDR, device.getCapabilities().vkGetDeviceProcAddr);
-
-            // The allocation and message callbacks stay null: the library uses its own memory, and logs to stderr.
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
-            desc.set(JAVA_LONG, HEADER_TYPE, CREATE_TYPE);
-            desc.set(ADDRESS, HEADER_NEXT, backend);
+            desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CREATE_TYPE);
+            desc.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, device));
             desc.set(JAVA_INT, CREATE_FLAGS, HIGH_DYNAMIC_RANGE | DEPTH_INVERTED);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE, renderWidth);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE + Integer.BYTES, renderHeight);
             desc.set(JAVA_INT, CREATE_MAX_UPSCALE_SIZE, pictureWidth);
             desc.set(JAVA_INT, CREATE_MAX_UPSCALE_SIZE + Integer.BYTES, pictureHeight);
-
-            MemorySegment pContext = arena.allocate(ADDRESS);
-            this.check((int) this.createContext.invokeExact(pContext, desc, MemorySegment.NULL), "ffxCreateContext");
-            return pContext.get(ADDRESS, 0);
-        } catch (Throwable e) {
-            throw this.failure("ffxCreateContext", e);
+            return this.api.createContext(desc);
         }
     }
 
     /** Doesn't wait for the GPU, so everything recorded with the context has to be finished. */
     public void destroyContext(MemorySegment context) {
-        try (Arena arena = Arena.ofConfined()) {
-            MemorySegment pContext = arena.allocate(ADDRESS);
-            pContext.set(ADDRESS, 0, context);
-            this.check((int) this.destroyContext.invokeExact(pContext, MemorySegment.NULL), "ffxDestroyContext");
-        } catch (Throwable e) {
-            throw this.failure("ffxDestroyContext", e);
-        }
+        this.api.destroyContext(context);
     }
 
     /**
@@ -181,12 +104,12 @@ public final class FsrLibrary {
                          SunflowerImage motion, SunflowerImage picture, float jitterX, float jitterY, boolean resets) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(DISPATCH_BYTES, ADDRESS.byteAlignment());
-            desc.set(JAVA_LONG, HEADER_TYPE, DISPATCH_TYPE);
+            desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, DISPATCH_TYPE);
             desc.set(JAVA_LONG, DISPATCH_COMMAND_LIST, cb.address());
-            this.describe(desc, DISPATCH_COLOR, color, FORMAT_RGBA16F, 0);
-            this.describe(desc, DISPATCH_DEPTH, depth, FORMAT_R32F, 0);
-            this.describe(desc, DISPATCH_MOTION_VECTORS, motion, FORMAT_RGBA16F, 0);
-            this.describe(desc, DISPATCH_OUTPUT, picture, FORMAT_RGBA16F, USAGE_STORAGE);
+            this.describe(desc, DISPATCH_COLOR, color, FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_READ_ONLY);
+            this.describe(desc, DISPATCH_DEPTH, depth, FfxApi.FORMAT_R32F, FfxApi.USAGE_READ_ONLY);
+            this.describe(desc, DISPATCH_MOTION_VECTORS, motion, FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_READ_ONLY);
+            this.describe(desc, DISPATCH_OUTPUT, picture, FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_STORAGE);
             desc.set(JAVA_FLOAT, DISPATCH_JITTER_OFFSET, jitterX);
             desc.set(JAVA_FLOAT, DISPATCH_JITTER_OFFSET + Float.BYTES, jitterY);
             // What turns the motion vectors into traced pixels.
@@ -198,35 +121,11 @@ public final class FsrLibrary {
             desc.set(JAVA_INT, DISPATCH_UPSCALE_SIZE + Integer.BYTES, picture.height);
             desc.set(JAVA_FLOAT, DISPATCH_PRE_EXPOSURE, 1);
             desc.set(JAVA_BOOLEAN, DISPATCH_RESET, resets);
-
-            MemorySegment pContext = arena.allocate(ADDRESS);
-            pContext.set(ADDRESS, 0, context);
-            this.check((int) this.dispatch.invokeExact(pContext, desc), "ffxDispatch");
-        } catch (Throwable e) {
-            throw this.failure("ffxDispatch", e);
+            this.api.dispatch(context, desc);
         }
     }
 
     private void describe(MemorySegment desc, long offset, SunflowerImage image, int format, int usage) {
-        desc.set(JAVA_LONG, offset + RESOURCE_HANDLE, image.handle);
-        desc.set(JAVA_INT, offset + RESOURCE_TYPE, TEXTURE_2D);
-        desc.set(JAVA_INT, offset + RESOURCE_FORMAT, format);
-        desc.set(JAVA_INT, offset + RESOURCE_WIDTH, image.width);
-        desc.set(JAVA_INT, offset + RESOURCE_HEIGHT, image.height);
-        desc.set(JAVA_INT, offset + RESOURCE_DEPTH, 1);
-        desc.set(JAVA_INT, offset + RESOURCE_MIP_COUNT, 1);
-        desc.set(JAVA_INT, offset + RESOURCE_USAGE, usage);
-        desc.set(JAVA_INT, offset + RESOURCE_STATE, STATE_GENERAL);
-    }
-
-    private void check(int result, String function) {
-        if (result != OK) {
-            throw new IllegalStateException("FSR's " + function + " returned " + result);
-        }
-    }
-
-    /** Method handles declare {@code Throwable}, though only our own checks and the JVM itself throw here. */
-    private RuntimeException failure(String function, Throwable cause) {
-        return cause instanceof RuntimeException e ? e : new IllegalStateException("Calling FSR's " + function, cause);
+        this.api.describe(desc, offset, image.handle, image.width, image.height, format, usage);
     }
 }

@@ -1,0 +1,222 @@
+package com.synsenetwork.sunflower.client.fsr;
+
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import org.joml.Vector3fc;
+import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkDevice;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_BOOLEAN;
+import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
+
+/**
+ * The frame generation part of AMD's FSR API, called through {@code java.lang.foreign}. What answers it here is
+ * fsr4fg-vk, an independent library for Linux that runs the shaders and the network of AMD's FSR Frame Generation 4.0.2
+ * ({@code nix/fsr4fg.nix}). It only makes the picture between two frames: showing it is up to the caller.
+ *
+ * <p>All byte offsets are those of {@code ffx_framegeneration.h} in the FidelityFX SDK 2.4 on x86-64.
+ */
+public final class FsrFrameGenerationLibrary {
+    /** {@code nix/fsr4fg.nix} builds it, {@code shell.nix} sets the variable and {@code build.gradle} the property. */
+    private static final String PATH_PROPERTY = "sunflower.fsr4FrameGenerationLib";
+    private static final String PATH_VARIABLE = "SUNFLOWER_FSR4_FG_LIB";
+
+    /** {@code ffxCreateContextDescFrameGeneration} */
+    private static final long CREATE_TYPE = 0x20001;
+    private static final long CREATE_BYTES = 40;
+    private static final long CREATE_FLAGS = 16;
+    private static final long CREATE_DISPLAY_SIZE = 20;
+    private static final long CREATE_MAX_RENDER_SIZE = 28;
+    private static final long CREATE_BACK_BUFFER_FORMAT = 36;
+    /** {@code FFX_FRAMEGENERATION_ENABLE_DEPTH_INVERTED}: reverse-Z. */
+    private static final int DEPTH_INVERTED = 1 << 3;
+
+    /** {@code ffxCreateContextDescFrameGenerationHudless}: the context is going to get pictures without the HUD. */
+    private static final long HUDLESS_TYPE = 0x20009;
+    private static final long HUDLESS_BYTES = 24;
+    private static final long HUDLESS_FORMAT = 16;
+
+    /** {@code ffxConfigureDescFrameGeneration}. The swapchain and callbacks stay null, as we present ourselves. */
+    private static final long CONFIGURE_TYPE = 0x20002;
+    private static final long CONFIGURE_BYTES = 144;
+    private static final long CONFIGURE_ENABLED = 56;
+    private static final long CONFIGURE_HUDLESS_COLOR = 64;
+
+    /** {@code ffxDispatchDescFrameGenerationPrepareV2}. What is left at 0 here, the library makes no use of. */
+    private static final long PREPARE_TYPE = 0x2000c;
+    private static final long PREPARE_BYTES = 232;
+    private static final long PREPARE_FRAME_ID = 16;
+    private static final long PREPARE_COMMAND_LIST = 32;
+    private static final long PREPARE_RENDER_SIZE = 40;
+    private static final long PREPARE_MOTION_VECTOR_SCALE = 56;
+    private static final long PREPARE_RESET = 68;
+    private static final long PREPARE_CAMERA_NEAR = 72;
+    private static final long PREPARE_CAMERA_FAR = 76;
+    private static final long PREPARE_CAMERA_FOV = 80;
+    private static final long PREPARE_VIEW_SPACE_TO_METERS = 84;
+    private static final long PREPARE_DEPTH = 88;
+    private static final long PREPARE_MOTION_VECTORS = 136;
+    private static final long PREPARE_CAMERA_POSITION = 184;
+    private static final long PREPARE_CAMERA_UP = 196;
+    private static final long PREPARE_CAMERA_RIGHT = 208;
+    private static final long PREPARE_CAMERA_FORWARD = 220;
+
+    /**
+     * {@code ffxDispatchDescFrameGeneration}. The transfer function stays 0, which is sRGB, and so does the rectangle,
+     * which then is the whole picture.
+     */
+    private static final long GENERATE_TYPE = 0x20003;
+    private static final long GENERATE_BYTES = 312;
+    private static final long GENERATE_COMMAND_LIST = 16;
+    private static final long GENERATE_PRESENT_COLOR = 24;
+    private static final long GENERATE_OUTPUTS = 72;
+    private static final long GENERATE_FRAME_COUNT = 264;
+    private static final long GENERATE_RESET = 268;
+    private static final long GENERATE_FRAME_ID = 304;
+
+    /**
+     * Where a frame was seen from, in any space that stays the same from frame to frame. The projection is that of the
+     * depth: vanilla's, with its planes at these distances.
+     *
+     * @param up            towards row 0 of the images
+     * @param verticalAngle of the whole picture, in radians
+     */
+    public record Camera(Vector3fc position, Vector3fc right, Vector3fc up, Vector3fc forward, float nearDistance,
+                         float farDistance, float verticalAngle) {
+    }
+
+    private final FfxApi api;
+
+    private FsrFrameGenerationLibrary(FfxApi api) {
+        this.api = api;
+    }
+
+    /** @throws IllegalStateException if the library is missing or lacks a function */
+    public static FsrFrameGenerationLibrary load() {
+        return new FsrFrameGenerationLibrary(FfxApi.load("FSR frame generation", PATH_PROPERTY, PATH_VARIABLE));
+    }
+
+    /**
+     * What makes pictures of one size from frames traced at another. It keeps the last picture and images of its own.
+     * The pictures are {@code R8G8B8A8_UNORM} with sRGB values, like vanilla's main target.
+     *
+     * @throws IllegalStateException if the device can't run the network, or was created without what it needs
+     */
+    public MemorySegment createContext(VkDevice device, int tracedWidth, int tracedHeight, int pictureWidth,
+                                       int pictureHeight) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment withoutHud = arena.allocate(HUDLESS_BYTES, ADDRESS.byteAlignment());
+            withoutHud.set(JAVA_LONG, FfxApi.HEADER_TYPE, HUDLESS_TYPE);
+            withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, device));
+            withoutHud.set(JAVA_INT, HUDLESS_FORMAT, FfxApi.FORMAT_RGBA8);
+
+            MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
+            desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CREATE_TYPE);
+            desc.set(ADDRESS, FfxApi.HEADER_NEXT, withoutHud);
+            desc.set(JAVA_INT, CREATE_FLAGS, DEPTH_INVERTED);
+            desc.set(JAVA_INT, CREATE_DISPLAY_SIZE, pictureWidth);
+            desc.set(JAVA_INT, CREATE_DISPLAY_SIZE + Integer.BYTES, pictureHeight);
+            desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE, tracedWidth);
+            desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE + Integer.BYTES, tracedHeight);
+            desc.set(JAVA_INT, CREATE_BACK_BUFFER_FORMAT, FfxApi.FORMAT_RGBA8);
+            return this.api.createContext(desc);
+        }
+    }
+
+    /** Doesn't wait for the GPU, so everything recorded with the context has to be finished. */
+    public void destroyContext(MemorySegment context) {
+        this.api.destroyContext(context);
+    }
+
+    /**
+     * Once per context. From then on the network only looks at the picture without the HUD, and takes the HUD from
+     * where the finished picture differs.
+     *
+     * @param withoutHud the image that holds each frame before its HUD is drawn, by the time of {@link #generate}
+     */
+    public void configure(MemorySegment context, SunflowerImage withoutHud) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment desc = arena.allocate(CONFIGURE_BYTES, ADDRESS.byteAlignment());
+            desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CONFIGURE_TYPE);
+            desc.set(JAVA_BOOLEAN, CONFIGURE_ENABLED, true);
+            this.api.describe(desc, CONFIGURE_HUDLESS_COLOR, withoutHud.handle, withoutHud.width, withoutHud.height,
+                    FfxApi.FORMAT_RGBA8, FfxApi.USAGE_READ_ONLY);
+            this.api.configure(context, desc);
+        }
+    }
+
+    /**
+     * Records the first half of a frame: what moved where since the last one. {@link #generate} has to follow with the
+     * same number, which grows by one per frame. The library orders the commands after its own and after dispatches
+     * and transfers, and leaves the images in {@code VK_IMAGE_LAYOUT_GENERAL}.
+     *
+     * @param depth  {@code R32_SFLOAT}: reverse-Z, as traced
+     * @param motion {@code R16G16B16A16_SFLOAT}: where each pixel was in the last frame minus where it is, in UV and
+     *               without the jitter, of the same size
+     * @param resets whether the frames before show something else
+     */
+    public void prepare(MemorySegment context, VkCommandBuffer cb, long frameNumber, SunflowerImage depth,
+                        SunflowerImage motion, Camera camera, boolean resets) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment desc = arena.allocate(PREPARE_BYTES, ADDRESS.byteAlignment());
+            desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, PREPARE_TYPE);
+            desc.set(JAVA_LONG, PREPARE_FRAME_ID, frameNumber);
+            desc.set(JAVA_LONG, PREPARE_COMMAND_LIST, cb.address());
+            desc.set(JAVA_INT, PREPARE_RENDER_SIZE, depth.width);
+            desc.set(JAVA_INT, PREPARE_RENDER_SIZE + Integer.BYTES, depth.height);
+            // What turns the motion vectors into traced pixels.
+            desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE, depth.width);
+            desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE + Float.BYTES, depth.height);
+            desc.set(JAVA_BOOLEAN, PREPARE_RESET, resets);
+            desc.set(JAVA_FLOAT, PREPARE_CAMERA_NEAR, camera.nearDistance());
+            desc.set(JAVA_FLOAT, PREPARE_CAMERA_FAR, camera.farDistance());
+            desc.set(JAVA_FLOAT, PREPARE_CAMERA_FOV, camera.verticalAngle());
+            desc.set(JAVA_FLOAT, PREPARE_VIEW_SPACE_TO_METERS, 1);
+            this.api.describe(desc, PREPARE_DEPTH, depth.handle, depth.width, depth.height, FfxApi.FORMAT_R32F,
+                    FfxApi.USAGE_READ_ONLY);
+            this.api.describe(desc, PREPARE_MOTION_VECTORS, motion.handle, motion.width, motion.height,
+                    FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_READ_ONLY);
+            this.set(desc, PREPARE_CAMERA_POSITION, camera.position());
+            this.set(desc, PREPARE_CAMERA_UP, camera.up());
+            this.set(desc, PREPARE_CAMERA_RIGHT, camera.right());
+            this.set(desc, PREPARE_CAMERA_FORWARD, camera.forward());
+            this.api.dispatch(context, desc);
+        }
+    }
+
+    /**
+     * Records the second half: the picture halfway between the last frame and this one. It reads the image given to
+     * {@link #configure} too.
+     *
+     * @param finishedPicture the frame as it is shown, an {@code R8G8B8A8_UNORM} image as large as {@code between}
+     * @param between         {@code R8G8B8A8_UNORM}: where the result goes
+     * @param resets          whether the frames before show something else, so that there is nothing in between
+     */
+    public void generate(MemorySegment context, VkCommandBuffer cb, long frameNumber, long finishedPicture,
+                         SunflowerImage between, boolean resets) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment desc = arena.allocate(GENERATE_BYTES, ADDRESS.byteAlignment());
+            desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, GENERATE_TYPE);
+            desc.set(JAVA_LONG, GENERATE_COMMAND_LIST, cb.address());
+            this.api.describe(desc, GENERATE_PRESENT_COLOR, finishedPicture, between.width, between.height,
+                    FfxApi.FORMAT_RGBA8, FfxApi.USAGE_READ_ONLY);
+            this.api.describe(desc, GENERATE_OUTPUTS, between.handle, between.width, between.height,
+                    FfxApi.FORMAT_RGBA8, FfxApi.USAGE_STORAGE);
+            desc.set(JAVA_INT, GENERATE_FRAME_COUNT, 1);
+            desc.set(JAVA_BOOLEAN, GENERATE_RESET, resets);
+            desc.set(JAVA_LONG, GENERATE_FRAME_ID, frameNumber);
+            this.api.dispatch(context, desc);
+        }
+    }
+
+    private void set(MemorySegment desc, long offset, Vector3fc vector) {
+        desc.set(JAVA_FLOAT, offset, vector.x());
+        desc.set(JAVA_FLOAT, offset + Float.BYTES, vector.y());
+        desc.set(JAVA_FLOAT, offset + 2 * Float.BYTES, vector.z());
+    }
+}

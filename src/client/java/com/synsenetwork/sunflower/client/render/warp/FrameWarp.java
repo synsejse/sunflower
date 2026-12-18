@@ -66,10 +66,12 @@ public final class FrameWarp implements AutoCloseable {
      * How many pixels to trace for those that the display shows in one direction. The same number is added on both
      * sides, so without a turn each traced pixel lies exactly on one of the display's. This only depends on settings:
      * new images for every opened screen would cost far more than the margin does.
+     *
+     * @param staysUnwarped whether the frame has to be shown exactly as traced, as for a debug view
      */
-    public int tracedPixels(int shownPixels, boolean showsDebugView) {
+    public int tracedPixels(int shownPixels, boolean staysUnwarped) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        return config.frameWarp && !showsDebugView
+        return config.frameWarp && !staysUnwarped
                 ? shownPixels + 2 * Math.round(shownPixels * this.overscanPercent(config) / 200F)
                 : shownPixels;
     }
@@ -104,10 +106,10 @@ public final class FrameWarp implements AutoCloseable {
      * Once per frame. Decides whether it is submitted in two parts, with {@link #latch} in between, and how far ahead
      * of the camera it is traced.
      */
-    public boolean begin(CameraRenderState camera, boolean showsDebugView) {
+    public boolean begin(CameraRenderState camera, boolean staysUnwarped) {
         var minecraft = Minecraft.getInstance();
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.active = config.frameWarp && !showsDebugView
+        this.active = config.frameWarp && !staysUnwarped
                 && (this.testTurn != null || this.latch.isPossible(minecraft, camera));
         this.lead = CameraTurn.NONE;
         this.lastTurn = CameraTurn.NONE;

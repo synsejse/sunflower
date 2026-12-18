@@ -169,6 +169,11 @@ public final class SunflowerConfig {
             + "that runs FSR 4's network, such as a Radeon RX 9000, and the library that shell.nix builds.")
     public UpscalingMode fsr4 = UpscalingMode.OFF;
 
+    @SerialEntry(comment = "Experimental: show a picture made by AMD's FSR frame generation between every two traced "
+            + "frames, which doubles the frames on screen and delays them by half a frame. The frame warp is off "
+            + "meanwhile. Needs the same GPU as FSR 4 and the library that shell.nix builds.")
+    public boolean frameGeneration = false;
+
     @SerialEntry(comment = "Let bright things glow softly on screen.")
     public boolean bloom = true;
 

@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
@@ -27,7 +28,8 @@ public record RendererStats(
         long radianceCacheBytes,
         FrameDenoisers.Stats denoiser,
         long uniformBytes,
-        FrameWarp.Stats warp) {
+        FrameWarp.Stats warp,
+        FramePresenter.Stats generation) {
 
     private static final double BYTES_PER_MB = 1024.0 * 1024.0;
     private static final double TRIS_PER_MILLION = 1_000_000.0;
@@ -121,6 +123,10 @@ public record RendererStats(
                             this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
                             this.warp.turnDegrees())
                     : "Warp: idle");
+        }
+        if (this.generation.enabled()) {
+            lines.add(String.format(Locale.ROOT, "Generated frames: %.0f fps shown | %.2f ms late",
+                    this.generation.shownPerSecond(), this.generation.offPaceMs()));
         }
         return lines;
     }

@@ -77,6 +77,18 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Costs about 1.5 ms** at 2560×1440, against 0.3 ms for TAA, and FSR builds its pipelines anew when the mode or the window's size changes, which hasn't been timed.
 - **Device features for everyone**: A device that has what FSR needs gets it enabled even while FSR is off.
 
+## FSR Frame Generation (experimental)
+
+- **One GPU family, one system**: As for FSR 4 upscaling, with a library that is neither AMD's nor supported by AMD. Elsewhere the setting does nothing.
+- **No frame warp**: The two exclude each other for now, so turning the camera is delayed by the whole frame again, and by half a frame more for the generated picture. Generating from warped pictures would need the depth and motion vectors turned along.
+- **No limit at the display's rate**: Twice the traced frames are shown, however many the display can take. Above its rate they tear or leave its variable refresh range, so limit the frame rate to half of the display's.
+- **Never run on a real display**: All runs were headless (gamescope, X11) at 2560×1440, where the pictures were shown 0.05–0.09 ms off their times. Wayland, variable refresh, VSync, a resized window, and fullscreen haven't been tried, and neither has how it feels to play.
+- **Tested on one scene**: Stills, a flight, strafing, and turning over a canal by day, with and without upscaling. Generated pictures were sharp, with the HUD and the hand in place; thin vines broke up into dots in a fast flight at 11 traced frames a second, where the two pictures are far apart. Night, rain, caves, water from close up, particles, and screens over the world haven't been looked at.
+- **Costs about 1.9 ms** of a traced frame at 2560×1440 (RX 9060 XT), whatever the traced size. Its 179 pipelines take about 3 s to build when the setting is turned on or the window's size changes.
+- **Four more swapchain images** while the setting is on. A surface that can't have them gets no generated frames (a line in the log says so).
+- **Validation**: Only run with the layer's SPIR-V check off, as for upscaling. FSR's passes share barriers where they write different parts of one scratch buffer, which synchronization validation reports as ten write-after-write hazards a frame; with a barrier after every pass (`FSR4FG_ALL_BARRIERS=1`) there are none.
+- **Device features for everyone**: A device that has what it needs gets 64-bit integers and 64-bit image atomics enabled even while it is off.
+
 ## Frame Warp (experimental)
 
 - **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 51 instead of 55 fps (RX 9060 XT), and 43 with the margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The warp itself takes 0.12 ms. How much sooner a mouse movement reaches the display hasn't been measured.

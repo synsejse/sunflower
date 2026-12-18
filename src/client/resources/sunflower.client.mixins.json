@@ -30,7 +30,9 @@
 		"renderpearl.backend.vulkan.VulkanCommandEncoderMixin",
 		"renderpearl.backend.vulkan.VulkanConstMixin",
 		"renderpearl.backend.vulkan.VulkanFeatureSetsMixin",
+		"renderpearl.backend.vulkan.VulkanGpuSurfaceMixin",
 		"renderpearl.backend.vulkan.VulkanInstanceMixin",
+		"renderpearl.backend.vulkan.VulkanQueueSubmissionMixin",
 		"renderpearl.backend.vulkan.VulkanTransientMemoryMixin",
 		"renderpearl.frontend.FrontendGpuDeviceAccessor"
 	],

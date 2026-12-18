@@ -6,6 +6,7 @@ import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
 import org.lwjgl.vulkan.EXTMemoryBudget;
 import org.lwjgl.vulkan.EXTShaderFloat8;
+import org.lwjgl.vulkan.EXTShaderImageAtomicInt64;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.KHRCooperativeMatrix;
 import org.lwjgl.vulkan.KHRDeferredHostOperations;
@@ -16,6 +17,7 @@ import org.lwjgl.vulkan.VkPhysicalDeviceHostImageCopyFeatures;
 import org.lwjgl.vulkan.VkPhysicalDeviceMaintenance5Features;
 import org.lwjgl.vulkan.VkPhysicalDeviceRayQueryFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceShaderFloat8FeaturesEXT;
+import org.lwjgl.vulkan.VkPhysicalDeviceShaderImageAtomicInt64FeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceSubgroupSizeControlFeatures;
 
 import java.util.Set;
@@ -45,6 +47,8 @@ public final class RayTracingFeatures {
             new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrixFeaturesKHR.class);
     private static final VulkanPNextStruct SHADER_FLOAT_8 =
             new VulkanPNextStruct(VkPhysicalDeviceShaderFloat8FeaturesEXT.class);
+    private static final VulkanPNextStruct SHADER_IMAGE_ATOMIC_INT_64 =
+            new VulkanPNextStruct(VkPhysicalDeviceShaderImageAtomicInt64FeaturesEXT.class);
 
     public static final FeatureSet SUNFLOWER_RT = new FeatureSet(
             "Sunflower ray tracing",
@@ -97,6 +101,19 @@ public final class RayTracingFeatures {
                     features(SUBGROUP_SIZE_CONTROL, "subgroupSizeControl"),
                     features(COOPERATIVE_MATRIX, "cooperativeMatrix"),
                     features(SHADER_FLOAT_8, "shaderFloat8", "shaderFloat8CooperativeMatrix")
+            ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
+    );
+
+    /**
+     * What the shaders of AMD's FSR frame generation declare on top of {@link #FSR_4}, whose kind of network it runs
+     * too (see {@code FsrFrameGenerationLibrary}). They splat depth and motion into 64-bit texels.
+     */
+    public static final FeatureSet FSR_4_FRAME_GENERATION = new FeatureSet(
+            "FSR 4 frame generation",
+            Set.of(EXTShaderImageAtomicInt64.VK_EXT_SHADER_IMAGE_ATOMIC_INT64_EXTENSION_NAME),
+            Stream.of(
+                    features(VulkanFeatureSets.VK10_FEATURES_STRUCT, "shaderInt64"),
+                    features(SHADER_IMAGE_ATOMIC_INT_64, "shaderImageInt64Atomics")
             ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
     );
 

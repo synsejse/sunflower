@@ -21,6 +21,8 @@ import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import com.synsenetwork.sunflower.client.render.frame.PictureSize;
 import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
+import com.synsenetwork.sunflower.client.render.framegen.FrameGenerator;
+import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.post.FsrUpscaler;
@@ -93,6 +95,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
+    private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx);
+    private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
@@ -171,6 +175,16 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.frameWarp;
     }
 
+    /** Render thread only. */
+    public FrameGenerator frameGenerator() {
+        return this.frameGenerator;
+    }
+
+    /** Render thread only, except for {@code exclusively}. */
+    public FramePresenter framePresenter() {
+        return this.framePresenter;
+    }
+
     /** How many times the images that frames are traced into have been made anew. For automated tests. */
     public int imageGeneration() {
         return this.targets.generation();
@@ -192,12 +206,13 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.tlas.stats(),
                 this.lights.stats(),
                 this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
-                        + this.passes.warp.imageBytes(),
+                        + this.passes.warp.imageBytes() + this.frameGenerator.imageBytes(),
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
                 this.denoiser.stats(),
                 this.uniforms.sizeBytes(),
-                this.frameWarp.stats());
+                this.frameWarp.stats(),
+                this.framePresenter.stats());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
     }
@@ -258,6 +273,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.radianceCache.reset();
         this.denoiser.resetHistory();
         this.upscaler.resetHistory();
+        this.frameGenerator.resetHistory();
         this.frameWarp.resetHistory();
         this.previousPicture = null;
     }
@@ -316,11 +332,14 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
-        // Debug views skip post-processing and the warp, so that they show exact values.
+        // Debug views skip post-processing, the warp and generated frames, so that they show exact values.
         DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
         boolean showsDebugView = debugView != null && debugView != DebugView.NONE;
-        int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
-        int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
+        // The network needs depth and motion of what is shown, which a warped picture has none of.
+        boolean generates = !showsDebugView && this.framePresenter.isActive();
+        boolean staysUnwarped = showsDebugView || generates;
+        int pictureWidth = this.frameWarp.tracedPixels(target.width, staysUnwarped);
+        int pictureHeight = this.frameWarp.tracedPixels(target.height, staysUnwarped);
         boolean upscales = this.upscaler.beginFrame(
                 showsDebugView ? null : SunflowerConfig.HANDLER.instance().fsr4, pictureWidth, pictureHeight);
         int tracedWidth = upscales ? this.upscaler.tracedWidth() : pictureWidth;
@@ -333,7 +352,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.passes.warp.resize(target.width, target.height);
 
-        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
+        boolean warps = this.frameWarp.begin(state.cameraRenderState, staysUnwarped);
         CameraView shown = CameraView.of(this.projection, state.cameraRenderState);
         CameraView ahead = this.frameWarp.ahead(shown, state.cameraRenderState);
         CameraView tracedView = pictureWidth == target.width && pictureHeight == target.height
@@ -364,6 +383,12 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         var traced = new TracedPicture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
                 this.targets.image(Target.DEPTH), tracedView);
+        if (generates) {
+            this.frameGenerator.beginFrame(target.width, target.height, this.targets.image(Target.DEPTH),
+                    this.targets.image(Target.MOTION_VECTORS), tracedView);
+        } else {
+            this.frameGenerator.release();
+        }
 
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame);
@@ -534,6 +559,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.radianceCache.close();
         this.denoiser.close();
         this.upscaler.close();
+        this.framePresenter.close();
+        this.frameGenerator.close();
         this.targets.close();
         this.weather.close();
         this.frameWarp.close();

@@ -2,7 +2,9 @@ package com.synsenetwork.sunflower.client.mixin.client.renderer;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandSubmitter;
 import net.minecraft.client.Minecraft;
@@ -33,6 +35,9 @@ public abstract class GameRendererMixin implements HandSubmitter {
     @Shadow
     @Final
     private GameRenderState gameRenderState;
+    @Shadow
+    @Final
+    private RenderTarget mainRenderTarget;
 
     @Shadow
     private void bobHurt(CameraRenderState camera, PoseStack poses) {
@@ -54,6 +59,19 @@ public abstract class GameRendererMixin implements HandSubmitter {
         }
 
         renderer.setProjection(projection);
+    }
+
+    /** Frame generation must not move the HUD with the world behind it, so it gets the picture without. */
+    @Inject(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"))
+    private void sunflower$keepPictureWithoutHud(CallbackInfo ci) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null) {
+            return;
+        }
+
+        renderer.frameGenerator().keepPictureWithoutHud(
+                ((VulkanGpuTexture) this.mainRenderTarget.getColorTexture()).vkImage());
     }
 
     /** Its many passes would blend layers the traced image already has; without it vanilla needs a single one. */

@@ -7,7 +7,7 @@ Sunflower is a Java 25, Vulkan 1.4 + Slang hardware ray-tracing mod for Minecraf
 - **Standalone on vanilla Vulkan (`RenderPearl`)**: Hooks directly into Minecraft 26.3's native Vulkan backend (`VK_KHR_ray_query` + `VK_KHR_acceleration_structure`).
 - **Primary ray tracing**: Bypasses vanilla world draws, traces primary rays into the TLAS, and copies color and reverse-Z depth back to vanilla's main target so vanilla overlays, block outline, hand, and HUD draw on top.
 - **Slang shaders**: Shaders live in folders by topic under `src/client/shaders/`, entry points end in `_pass.slang`, and they compile to SPIR-V 1.5 with `slangc` via Gradle.
-- **Denoising**: NVIDIA NRD's RELAX for diffuse light and reflections and SIGMA for soft sun shadows, called from Java through FFM (`client/nrd`, no C++ of ours). `shell.nix` builds the library from `nix/nrd.nix`. TAA and FXAA smooth edges. FSR 4 upscaling is an experiment (`client/fsr`, `nix/fsr4up.nix`, off by default). Frame generation is planned.
+- **Denoising**: NVIDIA NRD's RELAX for diffuse light and reflections and SIGMA for soft sun shadows, called from Java through FFM (`client/nrd`, no C++ of ours). `shell.nix` builds the library from `nix/nrd.nix`. TAA and FXAA smooth edges. FSR 4 upscaling and FSR frame generation are experiments (`client/fsr`, `client/render/framegen`, `nix/fsr4up.nix`, `nix/fsr4fg.nix`, off by default).
 
 ## Documentation
 

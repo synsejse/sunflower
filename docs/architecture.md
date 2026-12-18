@@ -338,6 +338,24 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 - **The player's hands** are traced with everything else but must not turn. The warp knows them by their depth of exactly 1, which no surface of the world has, and leaves them where they are. What they hid before the turn is made up from what is beside them (`besideHand`).
 - **History is untouched**: motion vectors, reservoirs, and the previous picture all belong to traced views, never to turned ones.
 
+### Frame Generation (experimental)
+
+With `frameGeneration` set, every traced frame is shown twice as two pictures: one that AMD's FSR Frame Generation 4.0.2 makes halfway between the last frame and this one, and half a frame later the frame itself. Vanilla owns the swapchain and shows one image of it per frame, so `VulkanGpuSurfaceMixin` calls `FramePresenter` where vanilla makes the swapchain and where it acquires, fills, and presents an image.
+
+1. **`FrameGenerator.beginFrame`**, from `SunflowerRenderer.render()`: one FSR context per pair of traced and shown sizes, and remembers `Target.DEPTH`, `Target.MOTION_VECTORS`, and the traced `CameraView`.
+2. **`keepPictureWithoutHud`**, before `GuiRenderer.render()`: copies vanilla's main target, which by then has the world, the hands, and vanilla's overlays. The network gets this picture to move, and takes the HUD from the finished one, so the HUD doesn't swim with the world behind it.
+3. **`FramePresenter.showBetween`**, before vanilla blits its main target to the swapchain image of the frame: acquires a second image with a semaphore of its own, records FSR's dispatches (`FrameGenerator.record`) and a blit of its picture to that image into a command buffer of vanilla's encoder, and has the submission signal vanilla's present semaphore of that image and a timeline semaphore that counts generated pictures. Vanilla's own blit follows in the same submission.
+4. **`FramePresenter.present`**, in place of vanilla's `vkQueuePresentKHR`: hands both images to `FramePacer`. Its thread waits for the timeline semaphore, presents the generated picture, sleeps for half of the average time between frames, and presents the frame. The render thread goes on with the next frame in the meantime.
+
+- **The library** is [fsr4fg-vk](https://github.com/auz466/fsr4fg-vk), by the author of fsr4up-vk and built the same way from AMD's Windows DLL (`nix/fsr4fg.nix`). It only makes the picture: presenting and pacing, which AMD's own swapchain does on Windows, are ours. `FsrFrameGenerationLibrary` calls it through `java.lang.foreign`.
+- **The device** needs `RayTracingFeatures.FSR_4` and `FSR_4_FRAME_GENERATION`, both optional: on top of what upscaling needs, 64-bit integers and 64-bit atomics on images.
+- **Inputs**: depth and motion vectors at the traced size, both pictures at the shown size as vanilla's main target has them (`RGBA8`, sRGB), and the camera as a position, three axes, near and far distance, and vertical angle. FSR's y axis points to row 0 of the images, which is the bottom of the screen in vanilla's main target, so it gets our down. Positions are counted from an anchor that follows the camera in steps of 4096 blocks, as they are floats.
+- **One thread at a time** may use a queue or a swapchain. `FramePacer.exclusively` is the lock for the pacer's presents, vanilla's submissions (`VulkanQueueSubmissionMixin`), and acquiring images. Whoever acquires while the pacer has pictures to show polls instead of waiting, because the pacer is what frees images.
+- **Swapchain images**: two frames can have two images each on their way while vanilla acquires one for the next, so the swapchain is made with four more than the surface's minimum (`FramePresenter.imageCount`). `isSuboptimal` reports a swapchain that was made for the other state of the setting, which makes vanilla replace it before the next frame. `showBetween` waits until the frame before the last one is shown in full.
+- **Order of the pictures**: a frame without a generated picture (a screen without the world, a debug view, a failed acquire) is presented by vanilla, after `finishPresents` has waited for the pairs before it. `destroySwapchain` waits the same way. What presenting returns on the pacer's thread reaches vanilla before it acquires the next image.
+- **No frame warp**: the network needs depth and motion of the view that is shown, which a turned picture has none of. While frames are generated, `FrameWarp` gets `staysUnwarped` as for a debug view: no margin, no lead, a single submit.
+- **Resets**: the first frame after a context is made, after `resetHistory`, after a frame that wasn't generated, and after the anchor moves is not compared with the one before.
+
 ## Package Layout
 
 ```text
@@ -375,7 +393,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 - **Device & backend setup**:
   - `PreferredGraphicsApiMixin` — returns only `VulkanBackend`.
-  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`) and `FSR_4` to `optionalFeatureSets()`.
+  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`), `FSR_4`, and `FSR_4_FRAME_GENERATION` to `optionalFeatureSets()`.
   - `VulkanInstanceMixin` — creates the instance at Vulkan 1.4 instead of 1.2.
   - `VulkanBackendMixin` — rejects devices without Vulkan 1.4 where vanilla rejects those without 1.2, and adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` (and `VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT` when supported) to `vmaCreateAllocator`.
   - `VulkanConstMixin` — adds `STORAGE_BUFFER | SHADER_DEVICE_ADDRESS | ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY` whenever vanilla creates a `VERTEX` buffer.
@@ -396,6 +414,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp.
   - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
+  - `VulkanGpuSurfaceMixin`, `VulkanQueueSubmissionMixin` — let `FramePresenter` show a second swapchain image per frame and keep vanilla's submissions off the queue while the pacer presents, see [Frame Generation](#frame-generation-experimental). `GameRendererMixin` also hands over the picture before the HUD.
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
   - `DebugEntrySystemSpecsMixin` — appends VRAM, BLAS compaction, and RT buffer telemetry directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
 
@@ -426,7 +445,9 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 ### `fsr/` — AMD FSR 4
 
-- `FsrLibrary` — loads `amd_fidelityfx_upscaler_vk.so` from `-Dsunflower.fsr4Lib` or `SUNFLOWER_FSR4_LIB` and calls `ffxCreateContext`, `ffxDispatch`, and `ffxDestroyContext`. Its byte offsets are those of the FidelityFX SDK 2.4 headers.
+- `FfxApi` — loads one library that answers AMD's FSR API and calls `ffxCreateContext`, `ffxConfigure`, `ffxDispatch`, and `ffxDestroyContext`. Each effect is a library of its own with these entry points. Its byte offsets, and those of the two classes below, are those of the FidelityFX SDK 2.4 headers.
+- `FsrLibrary` — the upscaler, `amd_fidelityfx_upscaler_vk.so` from `-Dsunflower.fsr4Lib` or `SUNFLOWER_FSR4_LIB`.
+- `FsrFrameGenerationLibrary` — frame generation, `amd_fidelityfx_framegeneration_vk.so` from `-Dsunflower.fsr4FrameGenerationLib` or `SUNFLOWER_FSR4_FG_LIB`.
 
 ### `nrd/` — NVIDIA Real-time Denoisers
 
@@ -477,6 +498,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is a finished picture with its depth and the view it was seen from.
+- `FrameGenerator`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation-experimental).
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
@@ -551,4 +573,4 @@ Sunflower is intentionally growing in small, visually verified milestones:
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
 6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — Hi-Z SSRT before BVH fallback. Volumetrics have a temporal 3D grid, `gi_diffuse`/`gi_specular` are split, clouds are temporal, and rays end in a world-space radiance cache *(done)*.
-7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; FSR 4 upscaling *(experimental)*; other upscalers and frame generation *(deferred)*.
+7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; FSR 4 upscaling and FSR frame generation *(experimental)*; other upscalers *(deferred)*.

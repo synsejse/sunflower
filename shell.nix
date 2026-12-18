@@ -13,6 +13,11 @@ let
     then pkgs.callPackage ./nix/fsr4up.nix { }
     else null;
 
+  # FSR 4 frame generation, an experiment under the same conditions. Without it every frame shown is a traced one.
+  fsr4fg = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
+    then pkgs.callPackage ./nix/fsr4fg.nix { }
+    else null;
+
   # System loader, windowing and audio libs dlopen()ed by Minecraft's bundled LWJGL natives.
   runtimeLibs = with pkgs; [
     vulkan-loader
@@ -54,6 +59,7 @@ pkgs.mkShell {
   # build.gradle hands it to the game.
   SUNFLOWER_NRD_LIB = if nrd != null then "${nrd}/lib/libNRD.so" else null;
   SUNFLOWER_FSR4_LIB = if fsr4up != null then "${fsr4up}/lib/amd_fidelityfx_upscaler_vk.so" else null;
+  SUNFLOWER_FSR4_FG_LIB = if fsr4fg != null then "${fsr4fg}/lib/amd_fidelityfx_framegeneration_vk.so" else null;
   # gamescope's WSI layer, which offers HDR10 swapchains under it; scripts/headless.sh loads it with RT_HDR=1.
   RT_GAMESCOPE_WSI = "${pkgs.gamescope-wsi}/share/vulkan/implicit_layer.d";
   # MangoHud's Vulkan implicit layer (remains inactive until -Prt.mangoHud or MANGOHUD=1).
