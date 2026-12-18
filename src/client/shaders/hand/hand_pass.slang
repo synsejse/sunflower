@@ -68,6 +68,7 @@ struct LitHand
         surface.skyLight = hit.skyLight;
         surface.blockLight = hit.blockLight;
         surface.foliage = Foliage::None;
+        surface.isDynamic = true;
 
         light.sunVisibility = eye.sun.rgb;
         light.diffuse = heldLightOnHand(normal);

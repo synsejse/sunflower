@@ -56,6 +56,9 @@ SunLight sunLightOn(uint2 pixel)
         return { 0, NO_PENUMBRA };
 
     VisibleSurface surface = loadVisibleSurface(pixel);
+    if (surface.isTurnedFrom(frame.lightDirection))
+        return { 0, NO_PENUMBRA };
+
     float3 direction = sampleLightDirection(pixel);
     // At the horizon of a surface, rays to the lower part of the disc would start below it, where nothing stops them.
     if (dot(direction, surface.geometricNormal) * dot(frame.lightDirection, surface.geometricNormal) <= 0)

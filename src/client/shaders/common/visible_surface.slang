@@ -16,10 +16,21 @@ public struct VisibleSurface
     public float blockLight;
     // None with that setting off.
     public Foliage foliage;
+    // Of the dynamic scene, where `normal` may be a vertex's own or a fixed one. On terrain it is the triangle's, and
+    // differs only by the relief of the texture.
+    public bool isDynamic;
 
     public float3 rayOrigin(float3 direction)
     {
         return rayOriginOn(position, geometricNormal, direction);
+    }
+
+    // Whether no light from a direction falls on it, whatever `normal` says. The relief of a block's texture turns that
+    // towards lights which the block's own face is turned away from, and a ray to one of them would start inside of
+    // the block, where nothing stops it. Foliage takes light from behind too.
+    public bool isTurnedFrom(float3 direction)
+    {
+        return !isDynamic && foliage == Foliage::None && dot(geometricNormal, direction) <= 0;
     }
 
     // Whether lighting found for the other surface is worth anything on this one.

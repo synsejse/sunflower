@@ -193,7 +193,7 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 ### Soft Sun Shadows
 
-`sun_shadow_pass.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. `FrameDenoisers` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
+`sun_shadow_pass.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. A block face that is turned away from the light gets none (`VisibleSurface.isTurnedFrom`), also where the relief of its texture faces the light: a ray from there would start inside the block, where nothing stops it. `directLight` holds lamps to the same. `FrameDenoisers` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
 
 - **The nearest blocker counts**: the penumbra grows with the distance to it, so these rays look for the closest hit, unlike all other shadow rays.
 - **Tints** of water and glass go through SIGMA as a color (`SIGMA_SHADOW_TRANSLUCENCY`). It stores them with 8 bits per channel, so caustics are scaled down by `MAX_SHARE` and back up (`sun_visibility.slang`).

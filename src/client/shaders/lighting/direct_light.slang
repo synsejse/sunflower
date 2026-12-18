@@ -26,7 +26,7 @@ public DirectLight directLight(VisibleSurface surface, Emitter emitter, float3 p
 {
     float3 direction = normalize(point - surface.position);
     float cosLight = emitterCosine(surface.foliage, surface.normal, direction);
-    if (cosLight <= 0)
+    if (cosLight <= 0 || surface.isTurnedFrom(direction))
         return { 0, 0 };
 
     float3 radiance = emitter.radianceAt(surface.position, point);

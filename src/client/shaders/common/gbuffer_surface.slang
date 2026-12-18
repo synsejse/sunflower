@@ -33,6 +33,8 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
     surface.roughness = normalRoughness.w;
     surface.skyLight = meta.b;
     surface.blockLight = meta.a;
-    surface.foliage = decodeFoliage(motionVectorImage[pixel].w);
+    float kind = motionVectorImage[pixel].w;
+    surface.foliage = decodeFoliage(kind);
+    surface.isDynamic = kind == MOTION_DYNAMIC;
     return surface;
 }
