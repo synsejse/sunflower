@@ -34,8 +34,6 @@ final class Benchmark extends SceneGroup {
         });
         this.measure("no radiance cache", config -> config.radianceCache = false);
         this.configure(config -> config.radianceCache = true);
-        this.measure("no ReSTIR GI", config -> config.restirGi = false);
-        this.configure(config -> config.restirGi = true);
         this.measure("no denoiser", config -> {
             config.denoiseDiffuse = false;
             config.denoiseSpecular = false;
@@ -87,8 +85,6 @@ final class Benchmark extends SceneGroup {
         });
         this.measure("no radiance cache at night", config -> config.radianceCache = false);
         this.configure(config -> config.radianceCache = true);
-        this.measure("no ReSTIR GI at night", config -> config.restirGi = false);
-        this.configure(config -> config.restirGi = true);
         this.goTo(MORNING, "14.823 87 58.499 -72.3 -12", 40);
         this.measure("looking up at the clouds", config -> {
         });

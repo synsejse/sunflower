@@ -10,14 +10,10 @@ public enum Feature : uint
     // Last frame's images show the same world at the same size.
     History,
     ReservoirHistory,
-    // The same for the reservoirs of ReSTIR GI.
-    GiReservoirHistory,
     SunShadows,
     DiffuseGi,
     // Only with DiffuseGi. See radiance_cache.slang.
     RadianceCache,
-    // Only with DiffuseGi. See gi_reservoir.slang.
-    RestirGi,
     SpecularReflections,
     // Emissive blocks light surfaces directly. Vanilla's block light does without it, and nothing about lights is
     // valid.
@@ -53,7 +49,7 @@ public enum Feature : uint
     PortalEdgeEffect,
 };
 
-// What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept. Feature has no bits left.
+// What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept.
 [Flags]
 public enum Kept : uint
 {

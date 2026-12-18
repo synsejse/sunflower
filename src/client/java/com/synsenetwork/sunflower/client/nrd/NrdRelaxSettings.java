@@ -31,7 +31,7 @@ public record NrdRelaxSettings(int historyFrames, int fastHistoryFrames) impleme
         out.putInt(14).putInt(14); // historyFixBasePixelStride, historyFixAlternatePixelStride
         out.putFloat(8); // historyFixEdgeStoppingNormalPower
         out.putFloat(2); // fastHistoryClampingSigmaScale
-        // prepassBlurRadius. After ReSTIR, diffuse light is clean enough without it, and it would blur shadows.
+        // prepassBlurRadius. Diffuse light gets clean enough without it, and it would blur shadows.
         out.putFloat(0).putFloat(50);
         out.putFloat(0.1f); // minHitDistanceWeight
         out.putInt(3); // spatialVarianceEstimationHistoryThreshold
@@ -49,7 +49,9 @@ public record NrdRelaxSettings(int historyFrames, int fastHistoryFrames) impleme
         out.putFloat(1); // roughnessEdgeStoppingRelaxation
         out.putInt(0); // checkerboardMode and hitDistanceReconstructionMode, one byte each, and padding
         out.putFloat(4).putFloat(4); // minMaterial, which needs another encoding of normals
-        out.put((byte) 1); // enableAntiFirefly. Single bright pixels are what is left of sampling errors.
+        // enableAntiFirefly. Indoors, most light comes with the few rays that find a window or a bright wall. The
+        // filter took those for errors and left rooms up to a quarter darker, and no bright dots show without it.
+        out.put((byte) 0);
         out.put((byte) 1); // enableRoughnessEdgeStopping
 
         // The last bytes pad it.

@@ -199,24 +199,6 @@ public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNorm
     return direction - 2 * min(dot(direction, up), 0) * up;
 }
 
-// How likely aboveSurface is to turn a direction of sampleCosine into this one, by solid angle. Also how much light from
-// there counts, over pi.
-public float diffuseDensity(float3 direction, float3 normal, float3 geometricNormal, Foliage foliage)
-{
-    float cosLight = dot(normal, direction);
-    if (isPlant(foliage))
-        return max(cosLight, 0) / PI;
-
-    float cosUp = dot(geometricNormal, normal);
-    float height = dot(geometricNormal, direction) * (cosUp >= 0 ? 1 : -1);
-    if (height <= 0)
-        return 0;
-
-    // From above, and from where it has been turned around.
-    float cosTurned = cosLight - 2 * height * abs(cosUp);
-    return (max(cosLight, 0) + max(cosTurned, 0)) / PI;
-}
-
 // Adds the light of emissive blocks from the ReSTIR DI passes to indirect light, each with the distance that it came
 // from in alpha. The denoiser blurs light from nearby less, so a part of the distance to the block keeps its shadows
 // sharp. It is at most half, as indirect light needs the blur.

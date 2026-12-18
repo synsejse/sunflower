@@ -30,11 +30,11 @@ import java.util.Objects;
 public final class FrameUniforms implements AutoCloseable {
     /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
-        HISTORY, RESERVOIR_HISTORY, GI_RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, RADIANCE_CACHE, RESTIR_GI,
-        SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS, ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT,
-        LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS, CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES,
-        WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS, TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES,
-        TEXTURE_RELIEF, RAIN_PUDDLES, SPECIAL_PORTALS, PORTAL_EDGE_EFFECT;
+        HISTORY, RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, RADIANCE_CACHE, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
+        ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
+        CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
+        TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -67,8 +67,6 @@ public final class FrameUniforms implements AutoCloseable {
     private int frameIndex;
     /** Whether the previous frame left reservoirs behind. */
     private boolean hadEmissiveLights;
-    /** The same for those of ReSTIR GI. */
-    private boolean hadRestirGi;
     /** Of the clouds that the previous frame left behind, {@code null} if there were none. */
     private @Nullable Integer previousCloudAltitude;
     /** Whether the previous frame left averages over time behind, of what is in the air and of the picture. */
@@ -122,14 +120,11 @@ public final class FrameUniforms implements AutoCloseable {
         boolean emissiveLights = config.emissiveLights && gridOrigin != null;
         boolean radianceCache = config.radianceCache && config.diffuseGi;
         boolean translucentLight = config.translucentLight && radianceCache;
-        boolean restirGi = config.restirGi && config.diffuseGi;
         boolean volumetricLight = config.volumetricLight && config.volumetricIntensity > 0;
         boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
         boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
         boolean reservoirHistory = hasHistory && emissiveLights && this.hadEmissiveLights;
         this.hadEmissiveLights = emissiveLights;
-        boolean giReservoirHistory = hasHistory && restirGi && this.hadRestirGi;
-        this.hadRestirGi = restirGi;
         // A teleport may lead to other weather and light.
         boolean sameSurroundings = hasHistory
                 && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS);
@@ -142,11 +137,9 @@ public final class FrameUniforms implements AutoCloseable {
         this.previousCloudAltitude = clouds ? config.cloudAltitude : null;
         int features = Feature.HISTORY.bitIf(hasHistory)
                 | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
-                | Feature.GI_RESERVOIR_HISTORY.bitIf(giReservoirHistory)
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
                 | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
                 | Feature.RADIANCE_CACHE.bitIf(radianceCache)
-                | Feature.RESTIR_GI.bitIf(restirGi)
                 | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
                 | Feature.EMISSIVE_LIGHTS.bitIf(emissiveLights)
                 | Feature.ENTITY_LIGHTS.bitIf(config.entityDynamicLights)
@@ -230,8 +223,8 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, translucentLight,
-                restirGi, denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds,
-                timeJumped, wind, jitter, antiAliases);
+                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, timeJumped, wind,
+                jitter, antiAliases);
     }
 
     /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */

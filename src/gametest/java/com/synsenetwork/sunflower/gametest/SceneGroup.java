@@ -58,30 +58,6 @@ abstract class SceneGroup {
         this.context.waitTicks(10);
     }
 
-    /**
-     * The diffuse light alone with and without ReSTIR GI, which must be as bright but less noisy, and the whole picture
-     * without. Darker than usual, so that bright dots aren't cut off, and not denoised, which would hide the noise.
-     */
-    final void restirGiShots(String name) {
-        this.configure(config -> {
-            config.debugView = DebugView.DIFFUSE_GI;
-            config.exposure = 0.5F;
-            config.denoiseDiffuse = false;
-        });
-        this.screenshot(name + "_restir_gi");
-        this.configure(config -> config.restirGi = false);
-        this.screenshot(name + "_raw_gi");
-        this.configure(config -> {
-            config.debugView = DebugView.NONE;
-            config.exposure = new SunflowerConfig().exposure;
-        });
-        this.screenshot(name + "_raw_gi_lit");
-        this.configure(config -> {
-            config.restirGi = true;
-            config.denoiseDiffuse = true;
-        });
-    }
-
     /** The picture and both kinds of light without the denoiser, and the light with it, which must be as bright. */
     final void denoiserShots(String name) {
         for (boolean denoises : new boolean[]{false, true}) {

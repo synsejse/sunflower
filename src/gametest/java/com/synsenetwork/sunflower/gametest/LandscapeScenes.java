@@ -41,7 +41,6 @@ final class LandscapeScenes extends SceneGroup {
         this.screenshot("forest_morning");
         this.shadowAndEdgeShots("forest_morning");
         this.forestWithoutCache("forest_morning");
-        this.restirGiShots("forest_morning");
         this.configure(config -> config.debugView = DebugView.RADIANCE_CACHE);
         this.screenshot("forest_morning_cache");
         this.configure(config -> config.debugView = DebugView.NONE);
@@ -52,7 +51,6 @@ final class LandscapeScenes extends SceneGroup {
         this.goTo(NIGHT, "14.823 87 58.499 -72.3 23", 20);
         this.screenshot("forest_night");
         this.forestWithoutCache("forest_night");
-        this.restirGiShots("forest_night");
 
         // Another size, which needs new images.
         this.goTo(MORNING, "14.823 87 58.499 -72.3 23", 20);

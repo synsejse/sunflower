@@ -21,9 +21,9 @@ import java.util.Locale;
  * it reads and writes.
  */
 final class ScreenPass implements AutoCloseable {
-    /** Which of them a shader uses: of emissive blocks, or of indirect light. */
+    /** Whether a shader uses those of emissive blocks. */
     private enum Reservoirs {
-        NONE, DI, GI
+        NONE, DI
     }
 
     /** The shaders, in the order they run. */
@@ -54,14 +54,10 @@ final class ScreenPass implements AutoCloseable {
                 List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR, Target.LIGHT_SAMPLE), Reservoirs.DI),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
-         * adds that of emissive blocks. With ReSTIR GI it instead picks between that light and last frame's pick.
+         * adds that of emissive blocks.
          */
         GI_DIFFUSE("lighting/indirect/gi_diffuse_pass", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
-                List.of(Target.LIGHT_CONFIDENCE), List.of(Target.DIFFUSE), Reservoirs.GI, 1),
-        /** Picks again among the neighbours' picks, and lights the surface with the result and with emissive blocks. */
-        RESTIR_GI_SPATIAL("lighting/indirect/restir_gi_spatial_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
-                List.of(Target.DIFFUSE), Reservoirs.GI),
+                List.of(Target.DIFFUSE), Reservoirs.NONE),
         /** The same for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
@@ -168,17 +164,9 @@ final class ScreenPass implements AutoCloseable {
         for (Target output : this.shader.outputs) {
             descriptors.image(binding++, targets.image(output).view, 0);
         }
-        switch (this.shader.reservoirs) {
-            case NONE -> {
-            }
-            case DI -> {
-                descriptors.buffer(binding++, targets.previousReservoirs(frame));
-                descriptors.buffer(binding, targets.reservoirs(frame));
-            }
-            case GI -> {
-                descriptors.buffer(binding++, targets.previousGiReservoirs(frame));
-                descriptors.buffer(binding, targets.giReservoirs(frame));
-            }
+        if (this.shader.reservoirs == Reservoirs.DI) {
+            descriptors.buffer(binding++, targets.previousReservoirs(frame));
+            descriptors.buffer(binding, targets.reservoirs(frame));
         }
 
         var outputs = this.shader.outputs;

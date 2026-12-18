@@ -159,8 +159,6 @@ public final class FrameTargets implements AutoCloseable {
 
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
-    /** {@code PackedGiReservoir} in {@code gi_reservoir.slang} */
-    private static final int GI_RESERVOIR_BYTES = 36;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
     private static final int SHOWN_USAGE = USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
@@ -175,8 +173,6 @@ public final class FrameTargets implements AutoCloseable {
     private final SunflowerImage[] colors = new SunflowerImage[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     /** Which emissive block lights each pixel, also in turns. */
     private final SunflowerBuffer[] reservoirs = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
-    /** What lights each pixel by way of other surfaces or from the sky, also in turns. */
-    private final SunflowerBuffer[] giReservoirs = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
     private int generation;
@@ -209,8 +205,6 @@ public final class FrameTargets implements AutoCloseable {
                     newWidth, newHeight, USAGE);
             this.reservoirs[i] = SunflowerBuffer.deviceLocal(this.ctx, "reservoirs " + i,
                     (long) newWidth * newHeight * RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-            this.giReservoirs[i] = SunflowerBuffer.deviceLocal(this.ctx, "GI reservoirs " + i,
-                    (long) newWidth * newHeight * GI_RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }
         return true;
     }
@@ -240,14 +234,6 @@ public final class FrameTargets implements AutoCloseable {
         return this.reservoirs[(frame + this.reservoirs.length - 1) % this.reservoirs.length];
     }
 
-    public SunflowerBuffer giReservoirs(int frame) {
-        return this.giReservoirs[frame];
-    }
-
-    public SunflowerBuffer previousGiReservoirs(int frame) {
-        return this.giReservoirs[(frame + this.giReservoirs.length - 1) % this.giReservoirs.length];
-    }
-
     public int width() {
         return this.width;
     }
@@ -266,8 +252,7 @@ public final class FrameTargets implements AutoCloseable {
     }
 
     public long reservoirBytes() {
-        return (long) this.width * this.height * (RESERVOIR_BYTES + GI_RESERVOIR_BYTES)
-                * SunflowerVulkanContext.FRAMES_IN_FLIGHT;
+        return (long) this.width * this.height * RESERVOIR_BYTES * SunflowerVulkanContext.FRAMES_IN_FLIGHT;
     }
 
     private Stream<SunflowerImage> allocated() {
@@ -295,9 +280,8 @@ public final class FrameTargets implements AutoCloseable {
         this.allocated().forEach(SunflowerImage::close);
         this.images.clear();
         this.previousImages.clear();
-        for (int i = 0; i < this.reservoirs.length; i++) {
-            this.reservoirs[i].close();
-            this.giReservoirs[i].close();
+        for (SunflowerBuffer reservoir : this.reservoirs) {
+            reservoir.close();
         }
         this.width = 0;
         this.height = 0;

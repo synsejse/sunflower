@@ -218,33 +218,6 @@ public float3 emitterShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, f
     return tintAlong(query, origin, distance, mask | MASK_TRANSLUCENT, filter);
 }
 
-// A ray with a width on its way to a light, which may meet both what stops it and what tints it.
-struct WideTintFilter : IHitFilter
-{
-    TintFilter tint;
-    RayFootprint footprint;
-
-    [mutating]
-    bool stopsAt(SceneHit hit)
-    {
-        return hit.isTranslucent() ? tint.stopsAt(hit) : hit.isSolid(tint.direction, footprint);
-    }
-};
-
-// What is left of light from `distance` away, linear, 0 if anything in `mask` stops it: trace and skyShare in one. Only
-// tints that of the sky, and only with MASK_TRANSLUCENT.
-public float3 wideShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance,
-                        uint flags, uint mask, RayFootprint footprint)
-{
-    if (distance <= 0)
-        return 1;
-
-    RayDesc ray = { origin, 0, direction, distance };
-    WideTintFilter filter = { { LightKind::Sky, direction, 0, 0, 1, MAX_DISTANCE }, footprint };
-    flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
-    return traverse(query, ray, flags, mask, filter).exists() ? 0 : min(filter.tint.tint, 1);
-}
-
 // For light of the sky, linear, once a ray has found nothing opaque in its way.
 public float3 skyShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction)
 {

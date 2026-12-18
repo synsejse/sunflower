@@ -66,7 +66,6 @@ final class LightScenes extends SceneGroup {
             this.screenshot("lights_debug_" + view.name().toLowerCase(Locale.ROOT));
         }
         this.configure(config -> config.debugView = DebugView.NONE);
-        this.restirGiShots("lights");
         this.denoiserShots("lights");
         // One without the other runs another method of NRD's.
         this.configure(config -> config.denoiseSpecular = false);
@@ -102,8 +101,7 @@ final class LightScenes extends SceneGroup {
     /**
      * A passage that daylight only gets into around two corners, and next to it a sealed room that none may get into,
      * not even through the radiance cache. All walls are one block thick. In the end a window and a lamp in there must
-     * leave no light behind. Each view with the radiance cache, with a single bounce, without ReSTIR GI, and what the
-     * cache knows.
+     * leave no light behind. Each view with the radiance cache, with a single bounce, and what the cache knows.
      */
     void bouncingLight() {
         this.run("fill 270 -61 0 282 -55 12 white_concrete");
@@ -147,7 +145,6 @@ final class LightScenes extends SceneGroup {
         });
         this.screenshot("bounces_" + name + "_single");
         this.configure(config -> config.radianceCache = true);
-        this.restirGiShots("bounces_" + name);
     }
 
     /** Hands and what they hold, by day and beside a fire at night. Vanilla's own hand comes last. */

@@ -78,7 +78,6 @@ public final class SunflowerConfigScreen {
                                         String.format(Locale.ROOT, "%.1f°", value))),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
                         this.toggle("radiance_cache", c -> c.radianceCache, (c, value) -> c.radianceCache = value),
-                        this.toggle("restir_gi", c -> c.restirGi, (c, value) -> c.restirGi = value),
                         this.toggle("specular_reflections", c -> c.specularReflections,
                                 (c, value) -> c.specularReflections = value),
                         this.toggle("emissive_lights", c -> c.emissiveLights, (c, value) -> c.emissiveLights = value),

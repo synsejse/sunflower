@@ -458,7 +458,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.ctx.barriers.computeToCompute(cb);
 
-        // Nor do these, except for the second half of ReSTIR GI, which needs the first.
+        // Nor do these.
         if (view.diffuseLight()) {
             screen.get(Shader.GI_DIFFUSE).record(cb, this.frame, this.targets);
         }
@@ -467,10 +467,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         if (view.translucentLight()) {
             screen.get(Shader.TRANSLUCENT_LIGHT).record(cb, this.frame, this.targets);
-        }
-        if (view.restirGi()) {
-            this.ctx.barriers.computeToCompute(cb);
-            screen.get(Shader.RESTIR_GI_SPATIAL).record(cb, this.frame, this.targets);
         }
         if (view.specularLight()) {
             screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);

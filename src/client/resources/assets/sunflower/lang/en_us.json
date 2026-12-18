@@ -40,8 +40,6 @@
 	"sunflower.config.diffuse_gi.desc": "Trace the light that other surfaces and the sky cast on each surface. Without it, vanilla's sky light stands in.",
 	"sunflower.config.radiance_cache": "Radiance Cache",
 	"sunflower.config.radiance_cache.desc": "Remember the light on each place in the world, so that it bounces on any number of times, around corners and deep into caves. Also saves most shadow rays of indirect light. Without it, vanilla's sky light stands in after one bounce. Needs indirect light.",
-	"sunflower.config.restir_gi": "Smooth Indirect Light (ReSTIR GI)",
-	"sunflower.config.restir_gi.desc": "Let each pixel reuse the indirect light that it has found in the last frames and that its neighbours have, which takes away most of the noise. Without it, each frame starts over. Needs indirect light.",
 	"sunflower.config.specular_reflections": "Reflections",
 	"sunflower.config.specular_reflections.desc": "Trace what surfaces reflect. How clear reflections are depends on the roughness.",
 	"sunflower.config.emissive_lights": "Emissive Lights",
