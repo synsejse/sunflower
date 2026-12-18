@@ -129,6 +129,7 @@
 	"sunflower.config.upscaling.balanced": "Balanced (59%)",
 	"sunflower.config.upscaling.performance": "Performance (50%)",
 	"sunflower.config.upscaling.ultra_performance": "Ultra Performance (33%)",
+	"sunflower.config.unavailable": "Can't run here: %s",
 	"sunflower.config.upscaler": "Upscaler",
 	"sunflower.config.upscaler.desc": "Whose upscaler makes the picture. Each needs a GPU that runs it and its library in the game's folder sunflower/natives. FSR 4 needs a GPU that runs its network, such as a Radeon RX 9000. FSR 3.1 runs on any GPU.",
 	"sunflower.config.upscaler.fsr_4": "AMD FSR 4",

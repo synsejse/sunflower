@@ -71,6 +71,15 @@ public final class FrameGenerator implements AutoCloseable {
     }
 
     /**
+     * Loads it if it wasn't.
+     *
+     * @return why the machine can't run it, for the player, or {@code null} if it can
+     */
+    public @Nullable String whyNot(FrameGeneratorKind kind) {
+        return this.generations.whyNot(kind);
+    }
+
+    /**
      * Readies the frame generation for a frame. Has to come before the command buffer that writes the two images.
      *
      * @param depth  of the picture that vanilla's main target is going to show, and as large: reverse-Z

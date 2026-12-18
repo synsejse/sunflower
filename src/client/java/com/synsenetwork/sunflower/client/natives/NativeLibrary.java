@@ -58,8 +58,8 @@ public record NativeLibrary(String name, String pathProperty, String pathVariabl
 
         Path inFolder = FabricLoader.getInstance().getGameDir().resolve(FOLDER).resolve(file);
         if (!Files.isRegularFile(inFolder)) {
-            throw new IllegalStateException(this.name + " is neither at -D" + this.pathProperty + " nor at "
-                    + this.pathVariable + ", and " + inFolder + " is missing");
+            throw new IllegalStateException(
+                    this.name + " is missing: its file " + file + " belongs in " + inFolder.getParent());
         }
         return inFolder;
     }

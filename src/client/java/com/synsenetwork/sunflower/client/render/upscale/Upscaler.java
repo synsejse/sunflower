@@ -48,6 +48,15 @@ public final class Upscaler implements AutoCloseable {
     }
 
     /**
+     * Loads it if it wasn't.
+     *
+     * @return why the machine can't run it, for the player, or {@code null} if it can
+     */
+    public @Nullable String whyNot(UpscalerKind kind) {
+        return this.upscalings.whyNot(kind);
+    }
+
+    /**
      * Readies the upscaling for a frame, or releases it. Has to come before the frame's command buffer.
      *
      * @param mode {@code null} for none

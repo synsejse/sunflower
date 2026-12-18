@@ -13,6 +13,7 @@ import dev.isxander.yacl3.api.controller.CyclingListControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.FloatSliderControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -144,11 +145,15 @@ public final class SunflowerConfigScreen {
                                 .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalingMode.class))
                                 .build(),
                         this.option("upscaler", c -> c.upscaler, (c, value) -> c.upscaler = value)
+                                .description(kind -> this.description("upscaler",
+                                        this.unavailable(renderer -> renderer.upscaler().whyNot(kind))))
                                 .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalerKind.class))
                                 .build(),
                         this.toggle("frame_generation", c -> c.frameGeneration,
                                 (c, value) -> c.frameGeneration = value),
                         this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
+                                .description(kind -> this.description("frame_generator",
+                                        this.unavailable(renderer -> renderer.frameGenerator().whyNot(kind))))
                                 .controller(opt -> EnumControllerBuilder.create(opt)
                                         .enumClass(FrameGeneratorKind.class))
                                 .build(),
@@ -264,6 +269,18 @@ public final class SunflowerConfigScreen {
                 .text(Component.translatable("sunflower.config." + name + ".desc"))
                 .text(more)
                 .build();
+    }
+
+    /**
+     * @param whyNot why the renderer can't run what the option is set to, or {@code null} if it can
+     * @return that as a warning, or nothing if it runs or while nothing is traced
+     */
+    private Component unavailable(Function<SunflowerRenderer, String> whyNot) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        String reason = renderer != null && renderer.isEnabled() ? whyNot.apply(renderer) : null;
+        return reason == null
+                ? Component.empty()
+                : Component.translatable("sunflower.config.unavailable", reason).withStyle(ChatFormatting.RED);
     }
 
     private Component percent(float value) {

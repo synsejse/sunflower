@@ -4,7 +4,6 @@ import com.synsenetwork.sunflower.Sunflower;
 import org.jspecify.annotations.Nullable;
 
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.function.Function;
 
 /**
@@ -20,18 +19,19 @@ public final class Choices<K extends Enum<K>, T> {
     /** Throws {@code IllegalStateException} with the reason if the machine can't run one. */
     private final Function<K, T> loader;
     private final EnumMap<K, T> loaded;
-    private final EnumSet<K> unusable;
+    /** Why the ones that were given up can't be used. */
+    private final EnumMap<K, String> reasons;
 
     public Choices(Class<K> kinds, String purpose, Function<K, T> loader) {
         this.purpose = purpose;
         this.loader = loader;
         this.loaded = new EnumMap<>(kinds);
-        this.unusable = EnumSet.noneOf(kinds);
+        this.reasons = new EnumMap<>(kinds);
     }
 
     /** @return {@code null} if the machine can't run it */
     public @Nullable T get(K kind) {
-        if (this.unusable.contains(kind)) {
+        if (this.reasons.containsKey(kind)) {
             return null;
         }
 
@@ -46,14 +46,24 @@ public final class Choices<K extends Enum<K>, T> {
             return fresh;
         } catch (IllegalStateException e) {
             Sunflower.LOGGER.info("No {} with {}: {}", this.purpose, kind, e.getMessage());
-            this.unusable.add(kind);
+            this.reasons.put(kind, e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Loads it as {@link #get} does.
+     *
+     * @return why the machine can't run it, for the player, or {@code null} if it can
+     */
+    public @Nullable String whyNot(K kind) {
+        this.get(kind);
+        return this.reasons.get(kind);
     }
 
     /** For one that has failed while it ran. */
     public void giveUp(K kind, IllegalStateException failure) {
         Sunflower.LOGGER.error("No more {} with {}", this.purpose, kind, failure);
-        this.unusable.add(kind);
+        this.reasons.put(kind, failure.getMessage());
     }
 }
