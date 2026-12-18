@@ -6,6 +6,9 @@
 # AMD's CMake files only drive Visual Studio, so fsr3/CMakeLists.txt replaces them, and fsr3/linux.patch makes the source
 # build with GCC: the shader compiler's GLSL path, the Win32 bits of the backend, and no frame generation swapchain,
 # which is Win32 code that the game doesn't need. The shaders are AMD's GLSL, compiled by glslang.
+# It also fixes four AMD bugs that Windows hides: scratch arrays packed at 4 bytes (GCC's aligned stores fault), the
+# KHR-only name of vkGetBufferMemoryRequirements2 (NULL on a device without that extension), a descriptor pool that
+# leaves out its storage buffers, and luma history declared rgba8 in GLSL while the image is RGBA16F.
 #
 # The SDK is under the MIT license; its notice is installed next to the library.
 { lib
