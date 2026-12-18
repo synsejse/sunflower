@@ -8,6 +8,11 @@ let
   # The denoiser, only packaged for x86-64. Without it the game still runs, with noisy light.
   nrd = if pkgs.stdenv.hostPlatform.isx86_64 then pkgs.callPackage ./nix/nrd.nix { } else null;
 
+  # The FSR 4 upscaler, an experiment: Linux on x86-64 only. Without it the game renders every pixel itself.
+  fsr4up = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
+    then pkgs.callPackage ./nix/fsr4up.nix { }
+    else null;
+
   # System loader, windowing and audio libs dlopen()ed by Minecraft's bundled LWJGL natives.
   runtimeLibs = with pkgs; [
     vulkan-loader
@@ -48,6 +53,7 @@ pkgs.mkShell {
   VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
   # build.gradle hands it to the game.
   SUNFLOWER_NRD_LIB = if nrd != null then "${nrd}/lib/libNRD.so" else null;
+  SUNFLOWER_FSR4_LIB = if fsr4up != null then "${fsr4up}/lib/amd_fidelityfx_upscaler_vk.so" else null;
   # gamescope's WSI layer, which offers HDR10 swapchains under it; scripts/headless.sh loads it with RT_HDR=1.
   RT_GAMESCOPE_WSI = "${pkgs.gamescope-wsi}/share/vulkan/implicit_layer.d";
   # MangoHud's Vulkan implicit layer (remains inactive until -Prt.mangoHud or MANGOHUD=1).

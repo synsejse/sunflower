@@ -21,10 +21,13 @@ public final class DepthCopyPass implements AutoCloseable {
                 DescriptorSets.Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
     }
 
-    /** @param depth reverse-Z depth in an {@code R32_SFLOAT} image matching the target dimensions */
-    public void write(VkCommandBuffer cb, SunflowerImage depth, long targetView) {
+    /**
+     * @param depth reverse-Z depth in an {@code R32_SFLOAT} image, which is stretched to the target if it is smaller
+     * @param width of the target
+     */
+    public void write(VkCommandBuffer cb, SunflowerImage depth, long targetView, int width, int height) {
         this.pipeline.descriptors.image(0, depth.view, 0);
-        this.pipeline.draw(cb, depth.width, depth.height, VK12.VK_NULL_HANDLE, targetView, null,
+        this.pipeline.draw(cb, width, height, VK12.VK_NULL_HANDLE, targetView, null,
                 FULLSCREEN_TRIANGLE_VERTICES, 1);
     }
 

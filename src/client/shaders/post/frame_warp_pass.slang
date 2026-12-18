@@ -3,7 +3,8 @@
 // What comes into view at the edges was not traced. Most of it is in the last picture if the camera turns back, and
 // the rest is made up from what is next to it. The player's hands stay where they are on screen, and what they have
 // hidden is made up as well.
-// frame.size is that of the traced pictures, which may be larger than the display. A pixel covers the same angle in both.
+// frame.pictureSize is that of the traced pictures, which may be larger than the display. A pixel covers the same angle
+// in both. Their depths have frame.size, which is smaller with an upscaler.
 import common.frame;
 
 // FrameWarpPass.record writes this, 272 bytes. All matrices go from clip space to clip space.
@@ -35,7 +36,7 @@ static const float FAR_PLANE = 0;
 static const float FEATHER_PIXELS = 12;
 static const int PREVIOUS_DEPTH_STEPS = 3;
 
-// How far from a hand its color still gets into samples, in pixels.
+// How far from a hand its color still gets into samples, in pixels of the depth.
 static const int HAND_EDGE = 2;
 static const int HAND_STEPS = 16;
 
@@ -102,7 +103,7 @@ float2 besideHand(float2 uv, float2 openUv)
 // 16 that it needs in 9 reads, and the 4 at the corners hardly count and are left out.
 float3 sharpSample(Sampler2D<float4> picture, float2 uv)
 {
-    float2 position = uv * frame.size;
+    float2 position = uv * frame.pictureSize;
     float2 center = floor(position - 0.5) + 0.5;
     float2 f = position - center;
 
@@ -112,9 +113,9 @@ float3 sharpSample(Sampler2D<float4> picture, float2 uv)
     float2 after = f * f * (0.5 * f - 0.5);
     float2 middle = first + second;
 
-    float2 uvBefore = (center - 1) / frame.size;
-    float2 uvMiddle = (center + second / middle) / frame.size;
-    float2 uvAfter = (center + 2) / frame.size;
+    float2 uvBefore = (center - 1) / frame.pictureSize;
+    float2 uvMiddle = (center + second / middle) / frame.pictureSize;
+    float2 uvAfter = (center + 2) / frame.pictureSize;
 
     float4 sum = float4(picture.SampleLevel(uvMiddle, 0).rgb, 1) * middle.x * middle.y;
     sum += float4(picture.SampleLevel(float2(uvMiddle.x, uvBefore.y), 0).rgb, 1) * middle.x * before.y;
@@ -129,7 +130,7 @@ float3 sharpSample(Sampler2D<float4> picture, float2 uv)
 float3 madeUp(float2 sourceUv, float2 outward, float outside)
 {
     float radius = min(outside * 0.2, MAX_BLUR_PIXELS);
-    float2 step = float2(-outward.y, outward.x) * radius / BLUR_TAPS_PER_SIDE / frame.size;
+    float2 step = float2(-outward.y, outward.x) * radius / BLUR_TAPS_PER_SIDE / frame.pictureSize;
 
     float4 sum = 0;
     for (int i = -BLUR_TAPS_PER_SIDE; i <= BLUR_TAPS_PER_SIDE; i++)
@@ -165,7 +166,7 @@ PreviousSample findInPrevious(float2 ndc)
     }
     found.uv = projectedUv(warp.turnedToPrevious, ndc, found.depth);
 
-    float2 inside = min(found.uv, 1 - found.uv) * frame.size;
+    float2 inside = min(found.uv, 1 - found.uv) * frame.pictureSize;
     found.weight = touchesHand(previousDepth, found.uv) ? 0 : saturate(min(inside.x, inside.y) / FEATHER_PIXELS);
     return found;
 }
@@ -178,8 +179,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     // Where this pixel would be without a turn. The margin is the same on both sides, see FrameWarp.tracedPixels.
-    uint2 stillPixel = pixel + (frame.size - warp.shownSize) / 2;
-    if (isHandAt(tracedDepth, stillPixel))
+    uint2 stillPixel = pixel + (frame.pictureSize - warp.shownSize) / 2;
+    if (isHandAt(tracedDepth, tracedPixel(stillPixel)))
     {
         turnedPicture[pixel] = float4(tracedPicture.Load(int3(stillPixel, 0)).rgb, 1);
         turnedDepth[pixel] = NEAR_PLANE;
@@ -188,12 +189,12 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     float2 ndc = (pixel + 0.5) / warp.shownSize * 2 - 1;
     float2 uv = projectedUv(warp.turnedToTraced, ndc, NEAR_PLANE);
-    float2 stillUv = (stillPixel + 0.5) / frame.size;
-    if (all(saturate(uv) == uv) && any(abs(uv - stillUv) * frame.size > 0.5) && touchesHand(tracedDepth, uv))
+    float2 stillUv = (stillPixel + 0.5) / frame.pictureSize;
+    if (all(saturate(uv) == uv) && any(abs(uv - stillUv) * frame.pictureSize > 0.5) && touchesHand(tracedDepth, uv))
         uv = besideHand(uv, stillUv);
     float2 edgeUv = saturate(uv);
-    float2 size = frame.size;
-    // In traced pixels, like all lengths here.
+    float2 size = frame.pictureSize;
+    // In pixels of the traced picture, like all lengths here.
     float2 beyond = (uv - edgeUv) * size;
     float outside = length(beyond);
     if (outside == 0)

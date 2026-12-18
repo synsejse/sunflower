@@ -41,6 +41,8 @@ def shaderDir = shaderRoot.map { it.dir("assets/sunflower/shaders") }
 
 // NVIDIA NRD, built by shell.nix. Without it the game runs too, with noisy light.
 def nrdLib = providers.environmentVariable("SUNFLOWER_NRD_LIB")
+// The FSR 4 upscaler, also built by shell.nix. Without it there is no upscaling.
+def fsr4Lib = providers.environmentVariable("SUNFLOWER_FSR4_LIB")
 
 // Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
@@ -54,6 +56,9 @@ def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").pre
 		jvmArguments.add("--enable-native-access=ALL-UNNAMED")
 		if (nrdLib.present) {
 			jvmArguments.add("-Dsunflower.nrdLib=${nrdLib.get()}")
+		}
+		if (fsr4Lib.present) {
+			jvmArguments.add("-Dsunflower.fsr4Lib=${fsr4Lib.get()}")
 		}
 
 		if (hasSwitch("profile") || hasSwitch("benchmark")) {

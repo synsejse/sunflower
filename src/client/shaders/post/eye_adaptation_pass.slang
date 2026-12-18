@@ -47,7 +47,7 @@ void addPlace(uint2 place, inout Random random)
     // Only what the display shows counts, not the margin around it.
     float2 shown = (place + random.next2()) / (GROUP_SIZE * THREAD_PLACES);
     float2 uv = 0.5 + (shown - 0.5) / post.overscan;
-    float3 light = sceneImage[min(uint2(uv * frame.size), frame.size - 1)].rgb;
+    float3 light = sceneImage[min(uint2(uv * frame.pictureSize), frame.pictureSize - 1)].rgb;
 
     float brightness = log2(max(luminance(light), exp2(DARKEST)));
     float bin = (brightness - DARKEST) / (BRIGHTEST - DARKEST) * BINS;

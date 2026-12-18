@@ -51,9 +51,11 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Of {@code Frame}. */
-    private static final int SIZE_BYTES = 640;
+    private static final int SIZE_BYTES = 656;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
+    /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
+    private static final int UPSCALER_JITTER_FRAMES = 8;
 
     private static final Vector3fc NO_RADIANCE = new Vector3f();
 
@@ -100,12 +102,13 @@ public final class FrameUniforms implements AutoCloseable {
     /**
      * @param view         where the frame is traced from, which may be ahead of vanilla's camera
      * @param pixelSpread  how much wider a pixel gets per block of distance
+     * @param picture      what the frame is made into after it has been traced at the size of {@code targets}
      * @param imagesAreNew whether {@code targets} holds no previous frame. Motion vectors don't depend on the size of
      *                     the images, so they stay valid even then.
      * @param hasDenoiser  whether noisy light and shadows can be smoothed
      */
     public FrameView write(int frame, CameraView view, float pixelSpread, LevelRenderState state, FrameTargets targets,
-                           boolean imagesAreNew, boolean hasDenoiser) {
+                           PictureSize picture, boolean imagesAreNew, boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         var camera = state.cameraRenderState;
@@ -192,9 +195,13 @@ public final class FrameUniforms implements AutoCloseable {
         (this.previousWind != null ? this.previousWind : wind).write(out);
         this.previousWind = wind;
 
-        // Debug views show exact values, each from the middle of its pixel.
-        boolean antiAliases = config.taa && debugView == DebugView.NONE;
-        Vector2f jitter = antiAliases ? this.jitter() : new Vector2f();
+        // Debug views show exact values, each from the middle of its pixel. An upscaler smooths the edges itself.
+        boolean antiAliases = config.taa && debugView == DebugView.NONE && !picture.upscaled();
+        float enlargement = (float) picture.width() / targets.width();
+        int jitterFrames = picture.upscaled()
+                ? Math.round(UPSCALER_JITTER_FRAMES * enlargement * enlargement)
+                : JITTER_FRAMES;
+        Vector2f jitter = antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
         out.put(jitter.x / targets.width(), jitter.y / targets.height());
         boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser;
         out.put(softSunShadow ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
@@ -214,6 +221,7 @@ public final class FrameUniforms implements AutoCloseable {
         this.hadSmoothVolumetrics = smoothVolumetrics;
         this.hadAntiAliasing = antiAliases;
         this.hadLightChanges = lightChanges;
+        out.put(picture.width(), picture.height()).alignToStruct();
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
@@ -224,8 +232,8 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */
-    private Vector2f jitter() {
-        int index = this.frameIndex % JITTER_FRAMES + 1;
+    private Vector2f jitter(int frames) {
+        int index = this.frameIndex % frames + 1;
         return new Vector2f(this.radicalInverse(index, 2) - 0.5f, this.radicalInverse(index, 3) - 0.5f);
     }
 

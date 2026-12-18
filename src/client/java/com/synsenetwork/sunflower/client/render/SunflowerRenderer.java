@@ -19,9 +19,11 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
+import com.synsenetwork.sunflower.client.render.frame.PictureSize;
 import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
+import com.synsenetwork.sunflower.client.render.post.FsrUpscaler;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
@@ -87,6 +89,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final RadianceCache radianceCache = new RadianceCache(this.ctx);
     private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
+    private final FsrUpscaler upscaler = new FsrUpscaler(this.ctx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
@@ -188,7 +191,8 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.dynamic.stats(),
                 this.tlas.stats(),
                 this.lights.stats(),
-                this.targets.imageBytes() + this.passes.post.imageBytes() + this.passes.warp.imageBytes(),
+                this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
+                        + this.passes.warp.imageBytes(),
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
                 this.denoiser.stats(),
@@ -253,6 +257,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.uniforms.resetHistory();
         this.radianceCache.reset();
         this.denoiser.resetHistory();
+        this.upscaler.resetHistory();
         this.frameWarp.resetHistory();
         this.previousPicture = null;
     }
@@ -314,12 +319,16 @@ public final class SunflowerRenderer implements AutoCloseable {
         // Debug views skip post-processing and the warp, so that they show exact values.
         DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
         boolean showsDebugView = debugView != null && debugView != DebugView.NONE;
-        int tracedWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
-        int tracedHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
+        int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
+        int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
+        boolean upscales = this.upscaler.beginFrame(
+                showsDebugView ? null : SunflowerConfig.HANDLER.instance().fsr4, pictureWidth, pictureHeight);
+        int tracedWidth = upscales ? this.upscaler.tracedWidth() : pictureWidth;
+        int tracedHeight = upscales ? this.upscaler.tracedHeight() : pictureHeight;
 
         this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
         boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight);
-        if (this.passes.post.beginFrame(tracedWidth, tracedHeight) || imagesAreNew) {
+        if (this.passes.post.beginFrame(pictureWidth, pictureHeight) || imagesAreNew) {
             this.previousPicture = null;
         }
         this.passes.warp.resize(target.width, target.height);
@@ -327,9 +336,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
         CameraView shown = CameraView.of(this.projection, state.cameraRenderState);
         CameraView ahead = this.frameWarp.ahead(shown, state.cameraRenderState);
-        CameraView tracedView = tracedWidth == target.width && tracedHeight == target.height
+        CameraView tracedView = pictureWidth == target.width && pictureHeight == target.height
                 ? ahead
-                : ahead.widened((float) tracedWidth / target.width, (float) tracedHeight / target.height);
+                : ahead.widened((float) pictureWidth / target.width, (float) pictureHeight / target.height);
 
         var minecraft = Minecraft.getInstance();
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
@@ -344,11 +353,12 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.captureHands(ahead, state.cameraRenderState, target);
         }
         this.effects.write(this.frame, state.cameraRenderState.pos);
-        // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
+        // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height. Nor
+        // does an upscaler: textures stay as fine as the picture is, and it finds their detail over the frames.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
         FrameView view = this.uniforms.write(
-                this.frame, tracedView, pixelSpread, state, this.targets, imagesAreNew,
-                this.denoiser.isAvailable());
+                this.frame, tracedView, pixelSpread, state, this.targets,
+                new PictureSize(pictureWidth, pictureHeight, upscales), imagesAreNew, this.denoiser.isAvailable());
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 
@@ -372,7 +382,9 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.recordLight(cb, view);
             this.passes.composite.record(cb, this.frame, this.targets, this.denoiser.outputs(), this.weather);
             SunflowerImage scene = this.targets.color(this.frame);
-            if (view.antiAliases()) {
+            if (upscales) {
+                scene = this.upscaler.record(cb, this.frame, this.targets, view);
+            } else if (view.antiAliases()) {
                 this.ctx.barriers.computeToCompute(cb);
                 this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
                 scene = this.targets.image(Target.ANTI_ALIASED);
@@ -429,7 +441,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
         this.ctx.barriers.computeToOutput(cb);
         this.copyColor(cb, picture.color(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-        this.passes.depthWriter.write(cb, picture.depth(), targetDepth);
+        this.passes.depthWriter.write(cb, picture.depth(), targetDepth, target.width, target.height);
         this.passes.selectionOutline.write(cb, this.frame, picture.color(), targetColor, targetDepth,
                 picture.view().worldToClip(), picture.view().camera());
     }
@@ -521,6 +533,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.effects.close();
         this.radianceCache.close();
         this.denoiser.close();
+        this.upscaler.close();
         this.targets.close();
         this.weather.close();
         this.frameWarp.close();

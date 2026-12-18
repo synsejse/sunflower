@@ -44,7 +44,7 @@ public static const BloomTile BLOOM_TILES[BLOOM_TILE_COUNT] = {
 
 public float2 referenceSize()
 {
-    return min(float2(frame.size), MAX_REFERENCE_SIZE);
+    return min(float2(frame.pictureSize), MAX_REFERENCE_SIZE);
 }
 
 public float3 decodeBloom(float3 encoded)

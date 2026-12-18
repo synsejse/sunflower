@@ -1,17 +1,26 @@
-// Copies the traced reverse-Z depth to vanilla's depth attachment, pixel for pixel (see DepthCopyPass).
+// Copies the traced reverse-Z depth to vanilla's depth attachment (see DepthCopyPass): pixel for pixel, or each pixel from
+// the one it lies in if an upscaler has left the depth smaller than the picture.
 
 [[vk::binding(0)]] Texture2D<float> tracedDepth;
 
+struct Corner
+{
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+};
+
 [shader("vertex")]
-float4 vertexMain(uint vertex : SV_VulkanVertexID) : SV_Position
+Corner vertexMain(uint vertex : SV_VulkanVertexID)
 {
     // One triangle that covers the screen.
     float2 corner = float2((vertex << 1) & 2, vertex & 2);
-    return float4(corner * 2 - 1, 0, 1);
+    return { float4(corner * 2 - 1, 0, 1), corner };
 }
 
 [shader("fragment")]
-float fragmentMain(float4 position : SV_Position) : SV_Depth
+float fragmentMain(Corner corner) : SV_Depth
 {
-    return tracedDepth.Load(int3(int2(position.xy), 0));
+    uint2 size;
+    tracedDepth.GetDimensions(size.x, size.y);
+    return tracedDepth.Load(int3(min(uint2(corner.uv * size), size - 1), 0));
 }

@@ -164,6 +164,11 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Smooth the edges that are left in each finished frame (FXAA).")
     public boolean fxaa = true;
 
+    @SerialEntry(comment = "Experimental: trace fewer pixels and let AMD's FSR 4 make the picture from them, in place "
+            + "of TAA (OFF, NATIVE for the full size, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE). Needs a GPU "
+            + "that runs FSR 4's network, such as a Radeon RX 9000, and the library that shell.nix builds.")
+    public UpscalingMode fsr4 = UpscalingMode.OFF;
+
     @SerialEntry(comment = "Let bright things glow softly on screen.")
     public boolean bloom = true;
 

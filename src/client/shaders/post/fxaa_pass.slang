@@ -39,7 +39,7 @@ float walkAlong(float2 uv, float2 direction, float edgeLuma, float threshold, ou
 
 float4 antiAliased(float2 uv)
 {
-    float2 texel = 1.0 / frame.size;
+    float2 texel = 1.0 / frame.pictureSize;
     float4 center = gradedImage.SampleLevel(uv, 0);
     float north = lumaAt(uv + texel * float2(0, 1));
     float south = lumaAt(uv + texel * float2(0, -1));
@@ -97,8 +97,8 @@ float4 antiAliased(float2 uv)
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
 {
-    if (any(pixel >= frame.size))
+    if (any(pixel >= frame.pictureSize))
         return;
 
-    smoothOutput[pixel] = antiAliased(pixelUv(pixel));
+    smoothOutput[pixel] = antiAliased(pictureUv(pixel));
 }

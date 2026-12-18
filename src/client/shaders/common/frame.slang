@@ -96,7 +96,7 @@ public enum DebugView : uint
     LightChange,
 };
 
-// FrameUniforms writes this member by member, 640 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 656 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -119,6 +119,7 @@ public struct Frame
     public float3 prevCameraForward;
     // How many times the camera rays sample terrain along the long axis of their footprint, 1 for plain mip levels.
     public uint maxAnisotropy;
+    // Of the images that the frame is traced into.
     public uint2 size;
     public float exposure;
     // Linear roughness of everything without Feature.IntegratedPbr.
@@ -219,6 +220,8 @@ public struct Frame
     // Of the disc that sun shadow rays go to, at distance 1. 0 for sharp shadows.
     public float sunRadius;
     Kept kept;
+    // Of the finished picture. An upscaler makes it larger than `size`, and everything after it works at this size.
+    public uint2 pictureSize;
 
     // Whether this, or any of these, is on.
     public bool has(Feature anyOf)
@@ -269,6 +272,18 @@ public bool isLit(float kind)
 public float2 pixelUv(uint2 pixel)
 {
     return (float2(pixel) + 0.5) / frame.size;
+}
+
+// The same for a pixel of the finished picture.
+public float2 pictureUv(uint2 pixel)
+{
+    return (float2(pixel) + 0.5) / frame.pictureSize;
+}
+
+// The traced pixel that a pixel of the finished picture lies in: the same one without an upscaler.
+public uint2 tracedPixel(uint2 picturePixel)
+{
+    return min(picturePixel * frame.size / frame.pictureSize, frame.size - 1);
 }
 
 // A previous UV outside of the image, for what was behind the camera: projecting it would mirror it into view.

@@ -20,9 +20,10 @@ public abstract class VulkanFeatureSetsMixin {
     }
 
     @ModifyReturnValue(method = "optionalFeatureSets", at = @At("RETURN"))
-    private static Set<FeatureSet> sunflower$optionalMemoryBudget(Set<FeatureSet> original) {
+    private static Set<FeatureSet> sunflower$addOptionalFeatures(Set<FeatureSet> original) {
         Set<FeatureSet> sets = new ObjectOpenHashSet<>(original);
         sets.add(RayTracingFeatures.MEMORY_BUDGET);
+        sets.add(RayTracingFeatures.FSR_4);
         return sets;
     }
 }

@@ -20,7 +20,8 @@ import org.joml.Vector2fc;
  * @param timeJumped     whether light from previous frames belongs to another time of day
  * @param wind           what moves the foliage
  * @param jitter         how far off the middle of their pixels the camera rays go, in pixels
- * @param antiAliases    whether {@code TemporalAntiAliasingPass} averages the frames, for which the jitter is
+ * @param antiAliases    whether {@code TemporalAntiAliasingPass} averages the frames. The jitter is for that, or for
+ *                       an upscaler in its place.
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                  boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular, boolean lightChanges,

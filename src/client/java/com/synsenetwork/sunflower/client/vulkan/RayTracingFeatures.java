@@ -5,20 +5,26 @@ import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
 import org.lwjgl.vulkan.EXTMemoryBudget;
+import org.lwjgl.vulkan.EXTShaderFloat8;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
+import org.lwjgl.vulkan.KHRCooperativeMatrix;
 import org.lwjgl.vulkan.KHRDeferredHostOperations;
 import org.lwjgl.vulkan.KHRRayQuery;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructureFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceHostImageCopyFeatures;
 import org.lwjgl.vulkan.VkPhysicalDeviceMaintenance5Features;
 import org.lwjgl.vulkan.VkPhysicalDeviceRayQueryFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceShaderFloat8FeaturesEXT;
+import org.lwjgl.vulkan.VkPhysicalDeviceSubgroupSizeControlFeatures;
 
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * The device extensions and features the game can't start without, on top of Vulkan 1.4.
+ * The device extensions and features the game can't start without, on top of Vulkan 1.4, and those it takes if the
+ * device has them.
  *
  * <p>Never use {@code VkPhysicalDeviceVulkan13Features} or {@code 14Features}: they repeat the features of structs that
  * vanilla and this class chain, which Vulkan forbids.
@@ -33,6 +39,12 @@ public final class RayTracingFeatures {
     private static final VulkanPNextStruct ACCELERATION_STRUCTURE =
             new VulkanPNextStruct(VkPhysicalDeviceAccelerationStructureFeaturesKHR.class);
     private static final VulkanPNextStruct RAY_QUERY = new VulkanPNextStruct(VkPhysicalDeviceRayQueryFeaturesKHR.class);
+    private static final VulkanPNextStruct SUBGROUP_SIZE_CONTROL =
+            new VulkanPNextStruct(VkPhysicalDeviceSubgroupSizeControlFeatures.class);
+    private static final VulkanPNextStruct COOPERATIVE_MATRIX =
+            new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrixFeaturesKHR.class);
+    private static final VulkanPNextStruct SHADER_FLOAT_8 =
+            new VulkanPNextStruct(VkPhysicalDeviceShaderFloat8FeaturesEXT.class);
 
     public static final FeatureSet SUNFLOWER_RT = new FeatureSet(
             "Sunflower ray tracing",
@@ -62,6 +74,30 @@ public final class RayTracingFeatures {
             "Memory budget",
             Set.of(EXTMemoryBudget.VK_EXT_MEMORY_BUDGET_EXTENSION_NAME),
             Set.of()
+    );
+
+    /**
+     * What the shaders of AMD's FSR 4 declare, the network that runs in 8-bit floats (see {@code FsrLibrary}). The
+     * library can only use what the device was created with, and tells no other way than by failing.
+     */
+    public static final FeatureSet FSR_4 = new FeatureSet(
+            "FSR 4",
+            Set.of(
+                    KHRCooperativeMatrix.VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,
+                    EXTShaderFloat8.VK_EXT_SHADER_FLOAT8_EXTENSION_NAME
+            ),
+            Stream.of(
+                    features(VulkanFeatureSets.VK10_FEATURES_STRUCT, "shaderInt16"),
+                    features(VulkanFeatureSets.VK11_FEATURES_STRUCT,
+                            "storageBuffer16BitAccess", "variablePointers", "variablePointersStorageBuffer"),
+                    features(VulkanFeatureSets.VK12_FEATURES_STRUCT,
+                            "shaderInt8", "shaderFloat16", "vulkanMemoryModel",
+                            // With the memory model on, our own shaders need this for their atomics.
+                            "vulkanMemoryModelDeviceScope"),
+                    features(SUBGROUP_SIZE_CONTROL, "subgroupSizeControl"),
+                    features(COOPERATIVE_MATRIX, "cooperativeMatrix"),
+                    features(SHADER_FLOAT_8, "shaderFloat8", "shaderFloat8CooperativeMatrix")
+            ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
     );
 
     private RayTracingFeatures() {

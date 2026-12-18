@@ -58,7 +58,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics with half its width and height, rounded up (`Target.divisor`), and the light in the air, a volume of one texel per 8×8 pixels and 64 slices (`Target.depth`). `Frame.size` is that of the traced picture. A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 214 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics with half its width and height, rounded up (`Target.divisor`), and the light in the air, a volume of one texel per 8×8 pixels and 64 slices (`Target.depth`). `Frame.size` is that of the traced picture, and `Frame.pictureSize` that of the finished one, which only differ with [FSR 4](#fsr-4-upscaling-experimental). A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 214 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -265,6 +265,17 @@ Vanilla draws the player's hands over the finished picture with a single light l
 - **What has changed** is told by the mean and deviation of the 3×3 pixels, in YCoCg. An average that is off by more than 2.5 deviations is pulled back, or 1.25 from 8 pixels of motion per frame on, and then counts as fewer frames. The wide limit keeps leaves from shimmering, the narrow one keeps moving things from leaving a trail.
 - **Light is compressed** by `1 / (1 + luma)` while it is averaged, as a single bright sample would outweigh all others.
 
+### FSR 4 Upscaling (experimental)
+
+With `fsr4` set, `FsrUpscaler` takes the place of `TemporalAntiAliasingPass`: `FrameTargets` and everything up to the composite pass are smaller than the picture by the mode's ratio (`UpscalingMode`), and AMD's FSR 4.1.2 makes the scene's linear light at the picture's size (`Frame.pictureSize`) from it.
+
+- **The library** is [fsr4up-vk](https://github.com/auz466/fsr4up-vk), an independent Linux library that answers AMD's FSR API with the shaders and the network data of AMD's own Windows DLL, which its build only reads (`nix/fsr4up.nix`). `FsrLibrary` calls it through `java.lang.foreign`. It records its dispatches into the frame's command buffer, with barriers of its own before and after.
+- **The device** needs `RayTracingFeatures.FSR_4`, an optional feature set: cooperative matrices, 8-bit floats, 8- and 16-bit integers, 16-bit floats and storage, variable pointers, subgroup size control, and the Vulkan memory model. The last one changes what our own shaders' atomics need, hence `vulkanMemoryModelDeviceScope`.
+- **Inputs**: `targets.color`, `Target.DEPTH` (reverse-Z) and `Target.MOTION_VECTORS`, all as they are. The jitter has the opposite sign of `Frame.jitter`, and its Halton sequence is 8 × ratio² frames long, as FSR asks for.
+- **After it**, every pass works at the picture's size: post-processing reads the traced `VIEW_Z` and `TRANSLUCENT_ADD` through `tracedPixel`, and `depth_copy_pass.slang` and `frame_warp_pass.slang` stretch the traced depth, which is not upscaled.
+- **Textures** keep the detail of the full picture, as `Frame.pixelSpread` is that of a pixel of the display.
+- **Sizes**: one FSR context per pair of sizes, destroyed through `queueForDestroy` as it doesn't wait for the GPU. Debug views are traced in full.
+
 ### Fog and Volumetrics
 
 Whatever has a closed form is worked out per pixel in `fog.slang`; only what needs to be marched goes through the half-resolution `volumetric_pass.slang`. What light reaches the air is found before that, in a grid.
@@ -364,7 +375,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 - **Device & backend setup**:
   - `PreferredGraphicsApiMixin` — returns only `VulkanBackend`.
-  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`) to `optionalFeatureSets()`.
+  - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`) and `FSR_4` to `optionalFeatureSets()`.
   - `VulkanInstanceMixin` — creates the instance at Vulkan 1.4 instead of 1.2.
   - `VulkanBackendMixin` — rejects devices without Vulkan 1.4 where vanilla rejects those without 1.2, and adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` (and `VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT` when supported) to `vmaCreateAllocator`.
   - `VulkanConstMixin` — adds `STORAGE_BUFFER | SHADER_DEVICE_ADDRESS | ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY` whenever vanilla creates a `VERTEX` buffer.
@@ -413,6 +424,10 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass` and `SelectionOutlinePass`.
 - `GpuProfiler` — timestamps between passes with `-Psunflower.profile`, otherwise does nothing.
 
+### `fsr/` — AMD FSR 4
+
+- `FsrLibrary` — loads `amd_fidelityfx_upscaler_vk.so` from `-Dsunflower.fsr4Lib` or `SUNFLOWER_FSR4_LIB` and calls `ffxCreateContext`, `ffxDispatch`, and `ffxDestroyContext`. Its byte offsets are those of the FidelityFX SDK 2.4 headers.
+
 ### `nrd/` — NVIDIA Real-time Denoisers
 
 Knows NRD and Vulkan, but nothing about the renderer.
@@ -448,7 +463,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
 - `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `SmoothedValue` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
-- `FrameUniforms` — the `Frame` uniform buffer (640 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
+- `FrameUniforms` — the `Frame` uniform buffer (656 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders, and the view and projection apart for NRD.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
@@ -458,6 +473,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all twelve with the images they read, also from last frame, and write, in the order of their bindings.
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
+- `FsrUpscaler` — see [FSR 4 Upscaling](#fsr-4-upscaling-experimental). `PictureSize` tells `FrameUniforms` how large the finished picture is.
 - `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is a finished picture with its depth and the view it was seen from.
@@ -535,4 +551,4 @@ Sunflower is intentionally growing in small, visually verified milestones:
 4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
 5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
 6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — Hi-Z SSRT before BVH fallback. Volumetrics have a temporal 3D grid, `gi_diffuse`/`gi_specular` are split, clouds are temporal, and rays end in a world-space radiance cache *(done)*.
-7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; upscaling and frame generation *(deferred)*.
+7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; FSR 4 upscaling *(experimental)*; other upscalers and frame generation *(deferred)*.

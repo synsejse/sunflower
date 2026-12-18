@@ -15,7 +15,7 @@ float3 sharpened(float2 uv)
 
     // The same part of the screen's height as of its width, so less than a pixel up and down. Complementary Shaders
     // does so, and its strength is tuned to it.
-    float step = 1.0 / frame.size.x;
+    float step = 1.0 / frame.pictureSize.x;
     float3 neighbours = gradedImage.SampleLevel(uv + float2(step, 0), 0).rgb
         + gradedImage.SampleLevel(uv - float2(step, 0), 0).rgb
         + gradedImage.SampleLevel(uv + float2(0, step), 0).rgb
@@ -35,10 +35,10 @@ float dither(uint2 pixel)
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
 {
-    if (any(pixel >= frame.size))
+    if (any(pixel >= frame.pictureSize))
         return;
 
-    float2 uv = pixelUv(pixel);
+    float2 uv = pictureUv(pixel);
     float3 color = sharpened(uv);
     if (post.vignette != 0)
     {

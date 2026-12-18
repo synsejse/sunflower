@@ -66,6 +66,17 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Shadows on foliage ignore the wind**: Plants and leaves in the shadow of a waving tree are shaded as if it stood still, while its shadow on the ground around them sways by up to a texel.
 - **Translucent and glowing entities**: Slimes' outer layer, smoke, flames, and beacon beams cast no shadows. Particles are lit as if facing up, whichever way they are seen.
 
+## FSR 4 Upscaling (experimental)
+
+- **One GPU family, one system**: Only the network for Radeon RX 9000 is wired up, on Linux, with a library that is neither AMD's nor supported by AMD. Elsewhere the setting does nothing.
+- **Tested on one scene**: Stills and one flight over a canal by day at 2560×1440. At 67 % the picture is as sharp as with TAA and thin lines are cleaner, at 50 % a little softer, at 33 % clearly soft. Night, rain, caves, fast turns, the player's hands, and water from close up haven't been looked at.
+- **No exposure for FSR**: It gets the scene's light as it is, before eye adaptation. Very dark or very bright scenes may suit its network less.
+- **Noise is upscaled too**: The denoisers work on fewer pixels, so their grain and lag cover more of the screen.
+- **Depth stays small**: What vanilla draws on top is hidden by the traced depth stretched to the screen, whose edges are coarser than those of the picture and move with the jitter.
+- **Can't be validated as a whole**: The validation layer's SPIR-V check turns one of AMD's shaders down (`VUID-StandaloneSpirv-OpTypeImage-06924`), so with `-Psunflower.validation` FSR fails to start and stays off. With that check off (`VK_KHRONOS_VALIDATION_CHECK_SHADERS=false`) it runs with no synchronization hazards, and with messages about AMD's shaders writing three components to four-component images.
+- **Costs about 1.5 ms** at 2560×1440, against 0.3 ms for TAA, and FSR builds its pipelines anew when the mode or the window's size changes, which hasn't been timed.
+- **Device features for everyone**: A device that has what FSR needs gets it enabled even while FSR is off.
+
 ## Frame Warp (experimental)
 
 - **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 51 instead of 55 fps (RX 9060 XT), and 43 with the margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The warp itself takes 0.12 ms. How much sooner a mouse movement reaches the display hasn't been measured.

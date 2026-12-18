@@ -27,7 +27,7 @@ float3 withBloom(uint2 pixel, float3 color)
     float share = post.bloomStrength + DARKNESS_BLOOM * frame.darkness;
     if (post.bloomFog != 0)
         share *= bloomFogShare(sceneDistance(pixel));
-    return lerp(color, upsampledBloom(bloomTiles, pixelUv(pixel)), share);
+    return lerp(color, upsampledBloom(bloomTiles, pictureUv(pixel)), share);
 }
 
 float3 graded(float3 color)
@@ -46,7 +46,7 @@ float3 graded(float3 color)
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
 {
-    if (any(pixel >= frame.size))
+    if (any(pixel >= frame.pictureSize))
         return;
 
     float3 color = sceneColor(pixel);

@@ -140,6 +140,9 @@ public final class SunflowerConfigScreen {
                 this.group("post_processing",
                         this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value),
                         this.toggle("fxaa", c -> c.fxaa, (c, value) -> c.fxaa = value),
+                        this.option("fsr4", c -> c.fsr4, (c, value) -> c.fsr4 = value)
+                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalingMode.class))
+                                .build(),
                         this.toggle("eye_adaptation", c -> c.eyeAdaptation, (c, value) -> c.eyeAdaptation = value),
                         this.slider("eye_adaptation_strength", c -> c.eyeAdaptationStrength,
                                 (c, value) -> c.eyeAdaptationStrength = value, 0, 1, SLIDER_STEP, this::percent),
