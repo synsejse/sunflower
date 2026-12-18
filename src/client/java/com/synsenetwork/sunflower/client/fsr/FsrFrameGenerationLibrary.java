@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.fsr;
 
+import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.joml.Vector3fc;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -22,9 +23,9 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * <p>All byte offsets are those of {@code ffx_framegeneration.h} in the FidelityFX SDK 2.4 on x86-64.
  */
 public final class FsrFrameGenerationLibrary {
-    /** {@code nix/fsr4fg.nix} builds it, {@code shell.nix} sets the variable and {@code build.gradle} the property. */
-    private static final String PATH_PROPERTY = "sunflower.fsr4FrameGenerationLib";
-    private static final String PATH_VARIABLE = "SUNFLOWER_FSR4_FG_LIB";
+    /** {@code nix/fsr4fg.nix} builds the one for Linux. */
+    private static final NativeLibrary LIBRARY = new NativeLibrary("FSR frame generation",
+            "sunflower.fsr4FrameGenerationLib", "SUNFLOWER_FSR4_FG_LIB", "amd_fidelityfx_framegeneration_vk.so", null);
 
     /** {@code ffxCreateContextDescFrameGeneration} */
     private static final long CREATE_TYPE = 0x20001;
@@ -98,7 +99,7 @@ public final class FsrFrameGenerationLibrary {
 
     /** @throws IllegalStateException if the library is missing or lacks a function */
     public static FsrFrameGenerationLibrary load() {
-        return new FsrFrameGenerationLibrary(FfxApi.load("FSR frame generation", PATH_PROPERTY, PATH_VARIABLE));
+        return new FsrFrameGenerationLibrary(FfxApi.load(LIBRARY));
     }
 
     /**

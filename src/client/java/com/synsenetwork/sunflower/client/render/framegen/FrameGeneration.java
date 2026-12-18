@@ -1,0 +1,53 @@
+package com.synsenetwork.sunflower.client.render.framegen;
+
+import com.synsenetwork.sunflower.client.render.frame.CameraView;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.vulkan.VkCommandBuffer;
+
+/**
+ * One vendor's way of making the picture halfway between the last frame and this one, from the two finished pictures
+ * and from where the surfaces moved. It only makes the picture: {@link FrameGenerator} picks one and owns what they
+ * share, and {@link FramePresenter} shows the result.
+ */
+public interface FrameGeneration {
+    /**
+     * What it keeps from frame to frame for pictures of one size. The pictures are {@code R8G8B8A8_UNORM} with sRGB
+     * values, like vanilla's main target.
+     *
+     * @param worldPicture the image that holds each frame's world, without what stays in place on screen, by the time
+     *                     of {@link Context#record}
+     * @throws IllegalStateException if the device can't run it, or was created without what it needs
+     */
+    Context createContext(int pictureWidth, int pictureHeight, SunflowerImage worldPicture);
+
+    /** Render thread only. */
+    interface Context {
+        /**
+         * Records the making of one picture. It orders itself after dispatches and transfers recorded before and
+         * leaves the images in {@code VK_IMAGE_LAYOUT_GENERAL}, but may bind pipelines and descriptor sets of its own.
+         *
+         * @throws IllegalStateException if the vendor's library fails
+         */
+        void record(VkCommandBuffer cb, Frame frame);
+
+        /** Doesn't wait for the GPU, so everything recorded with the context has to be finished. */
+        void destroy();
+    }
+
+    /**
+     * @param number          grows by one per frame
+     * @param depth           {@code R32_SFLOAT}, as large as the picture: reverse-Z
+     * @param motion          {@code R16G16B16A16_SFLOAT} of the same size: where each pixel was in the last frame
+     *                        minus where it is, in UV and without the jitter
+     * @param view            where the frame is seen from
+     * @param anchor          the place in the world that camera positions are to be counted from, as floats get too
+     *                        coarse far from the origin. It only changes with {@code resets}.
+     * @param finishedPicture vanilla's main target with everything on it
+     * @param between         where the result goes
+     * @param resets          whether the frames before show something else, so that there is nothing in between
+     */
+    record Frame(long number, SunflowerImage depth, SunflowerImage motion, CameraView view, Vec3 anchor,
+                 long finishedPicture, SunflowerImage between, boolean resets) {
+    }
+}

@@ -63,7 +63,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics with half its width and height, rounded up (`Target.divisor`), and the light in the air, a volume of one texel per 8×8 pixels and 64 slices (`Target.depth`). `Frame.size` is that of the traced picture, and `Frame.pictureSize` that of the finished one, which only differ with [FSR 4](#fsr-4-upscaling-experimental). A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 214 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics with half its width and height, rounded up (`Target.divisor`), and the light in the air, a volume of one texel per 8×8 pixels and 64 slices (`Target.depth`). `Frame.size` is that of the traced picture, and `Frame.pictureSize` that of the finished one, which only differ with [upscaling](#upscaling-experimental). A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 214 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -273,9 +273,9 @@ Vanilla draws the player's hands over the finished picture with a single light l
 - **What has changed** is told by the mean and deviation of the 3×3 pixels, in YCoCg. An average that is off by more than 2.5 deviations is pulled back, or 1.25 from 8 pixels of motion per frame on, and then counts as fewer frames. The wide limit keeps leaves from shimmering, the narrow one keeps moving things from leaving a trail.
 - **Light is compressed** by `1 / (1 + luma)` while it is averaged, as a single bright sample would outweigh all others.
 
-### FSR 4 Upscaling (experimental)
+### Upscaling (experimental)
 
-With `fsr4` set, `FsrUpscaler` takes the place of `TemporalAntiAliasingPass`: `FrameTargets` and everything up to the composite pass are smaller than the picture by the mode's ratio (`UpscalingMode`), and AMD's FSR 4.1.2 makes the scene's linear light at the picture's size (`Frame.pictureSize`) from it.
+With `upscaling` set, `Upscaler` (`render/upscale/`) takes the place of `TemporalAntiAliasingPass` with the `Upscaling` that `upscaler` names. An `Upscaling` is one vendor's upscaler: it makes a context for a pair of sizes, which records the upscaling of a frame from the same images whoever's it is (`Upscaling.Frame`). `Upscaler` owns the picture and what the vendors share, and `Choices` loads each vendor's library when it is first chosen and gives it up for the session once it has failed. The only one so far is `FsrUpscaling`: `FrameTargets` and everything up to the composite pass are smaller than the picture by the mode's ratio (`UpscalingMode`), and AMD's FSR 4.1.2 makes the scene's linear light at the picture's size (`Frame.pictureSize`) from it.
 
 - **The library** is [fsr4up-vk](https://github.com/auz466/fsr4up-vk), an independent Linux library that answers AMD's FSR API with the shaders and the network data of AMD's own Windows DLL, which its build only reads (`nix/fsr4up.nix`). `FsrLibrary` calls it through `java.lang.foreign`. It records its dispatches into the frame's command buffer, with barriers of its own before and after.
 - **The device** needs `RayTracingFeatures.FSR_4`, an optional feature set: cooperative matrices, 8-bit floats, 8- and 16-bit integers, 16-bit floats and storage, variable pointers, subgroup size control, and the Vulkan memory model. The last one changes what our own shaders' atomics need, hence `vulkanMemoryModelDeviceScope`.
@@ -348,7 +348,7 @@ Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp
 
 ### Frame Generation (experimental)
 
-With `frameGeneration` set, every traced frame is shown twice as two pictures: one that AMD's FSR Frame Generation 4.0.2 makes halfway between the last frame and this one, and half a frame later the frame itself. Vanilla owns the swapchain and shows one image of it per frame, so `VulkanGpuSurfaceMixin` calls `FramePresenter` where vanilla makes the swapchain and where it acquires, fills, and presents an image.
+With `frameGeneration` set, every traced frame is shown twice as two pictures: one that the `FrameGeneration` named by `frameGenerator` makes halfway between the last frame and this one, and half a frame later the frame itself. A `FrameGeneration` is one vendor's way of making that picture, as an `Upscaling` is one vendor's upscaler; the only one so far is `FsrFrameGeneration`, AMD's FSR Frame Generation 4.0.2. Vanilla owns the swapchain and shows one image of it per frame, so `VulkanGpuSurfaceMixin` calls `FramePresenter` where vanilla makes the swapchain and where it acquires, fills, and presents an image.
 
 1. **`FrameGenerator.beginFrame`**, from `SunflowerRenderer.render()` once it is known what the display gets to see, which is after the late latch with the [frame warp](#frame-warp): one FSR context per size of the display.
 2. **`GenerationInputsPass.record`**, with the picture that goes to vanilla's main target: the depth and the motion vectors of that picture (`generation_world_pass.slang`).
@@ -460,6 +460,11 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `FsrLibrary` — the upscaler, `amd_fidelityfx_upscaler_vk.so` from `-Dsunflower.fsr4Lib` or `SUNFLOWER_FSR4_LIB`.
 - `FsrFrameGenerationLibrary` — frame generation, `amd_fidelityfx_framegeneration_vk.so` from `-Dsunflower.fsr4FrameGenerationLib` or `SUNFLOWER_FSR4_FG_LIB`.
 
+### `natives/` — vendor libraries
+
+- `NativeLibrary` — where a vendor's library is looked for: at the path of its system property, else at that of its environment variable (`shell.nix` sets these for what it builds), else as the file for this system in the game's folder `sunflower/natives`, where players put them.
+- `Choices` — the vendors' ways of doing one thing that a setting chooses between: loads each when it is first chosen, and gives it up for the session once the machine can't run it or it has failed.
+
 ### `nrd/` — NVIDIA Real-time Denoisers
 
 Knows NRD and Vulkan, but nothing about the renderer.
@@ -505,11 +510,11 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all twelve with the images they read, also from last frame, and write, in the order of their bindings.
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
-- `FsrUpscaler` — see [FSR 4 Upscaling](#fsr-4-upscaling-experimental). `PictureSize` tells `FrameUniforms` how large the finished picture is.
+- `Upscaler`, `Upscaling`, `FsrUpscaling` (`upscale/`) — see [Upscaling](#upscaling-experimental). `PictureSize` tells `FrameUniforms` how large the finished picture is.
 - `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is a finished picture with its depth and the view it was seen from.
-- `FrameGenerator`, `GenerationInputsPass`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation-experimental).
+- `FrameGenerator`, `FrameGeneration`, `FsrFrameGeneration`, `GenerationInputsPass`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation-experimental).
 - `HandLayerPass` (`hand/`) — see [Hands](#hands).
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).

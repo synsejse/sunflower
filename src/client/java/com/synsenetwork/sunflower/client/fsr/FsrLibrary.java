@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.fsr;
 
+import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
@@ -20,9 +21,9 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * <p>All byte offsets are those of {@code ffx_upscale.h} in the FidelityFX SDK 2.4 on x86-64.
  */
 public final class FsrLibrary {
-    /** {@code nix/fsr4up.nix} builds it, {@code shell.nix} sets the variable and {@code build.gradle} the property. */
-    private static final String PATH_PROPERTY = "sunflower.fsr4Lib";
-    private static final String PATH_VARIABLE = "SUNFLOWER_FSR4_LIB";
+    /** {@code nix/fsr4up.nix} builds the one for Linux. */
+    private static final NativeLibrary LIBRARY = new NativeLibrary("FSR 4", "sunflower.fsr4Lib", "SUNFLOWER_FSR4_LIB",
+            "amd_fidelityfx_upscaler_vk.so", null);
 
     /** {@code ffxCreateContextDescUpscale} */
     private static final long CREATE_TYPE = 0x10000;
@@ -58,7 +59,7 @@ public final class FsrLibrary {
 
     /** @throws IllegalStateException if the library is missing or lacks a function */
     public static FsrLibrary load() {
-        return new FsrLibrary(FfxApi.load("FSR 4", PATH_PROPERTY, PATH_VARIABLE));
+        return new FsrLibrary(FfxApi.load(LIBRARY));
     }
 
     /**

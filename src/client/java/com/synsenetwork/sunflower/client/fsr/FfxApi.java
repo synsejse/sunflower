@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.fsr;
 
+import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
@@ -8,7 +9,6 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
-import java.nio.file.Path;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -77,22 +77,9 @@ final class FfxApi {
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
     }
 
-    /**
-     * @param name what the library does, for messages
-     * @throws IllegalStateException if the library is missing or lacks a function
-     */
-    static FfxApi load(String name, String pathProperty, String pathVariable) {
-        String path = System.getProperty(pathProperty, System.getenv(pathVariable));
-        if (path == null) {
-            throw new IllegalStateException(
-                    "Neither -D" + pathProperty + " nor " + pathVariable + " says where " + name + " is");
-        }
-
-        try {
-            return new FfxApi(name, SymbolLookup.libraryLookup(Path.of(path), Arena.global()));
-        } catch (RuntimeException e) {
-            throw new IllegalStateException("Can't use " + name + " from " + path, e);
-        }
+    /** @throws IllegalStateException if the library is missing or lacks a function */
+    static FfxApi load(NativeLibrary library) {
+        return library.bind(symbols -> new FfxApi(library.name(), symbols));
     }
 
     /** The device for the end of the chain of structs that describes a new context. */

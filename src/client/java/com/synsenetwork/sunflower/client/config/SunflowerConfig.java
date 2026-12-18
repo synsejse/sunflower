@@ -164,15 +164,20 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Smooth the edges that are left in each finished frame (FXAA).")
     public boolean fxaa = true;
 
-    @SerialEntry(comment = "Experimental: trace fewer pixels and let AMD's FSR 4 make the picture from them, in place "
-            + "of TAA (OFF, NATIVE for the full size, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE). Needs a GPU "
-            + "that runs FSR 4's network, such as a Radeon RX 9000, and the library that shell.nix builds.")
-    public UpscalingMode fsr4 = UpscalingMode.OFF;
+    @SerialEntry(comment = "Experimental: trace fewer pixels and let an upscaler make the picture from them, in place "
+            + "of TAA (OFF, NATIVE for the full size, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE).")
+    public UpscalingMode upscaling = UpscalingMode.OFF;
 
-    @SerialEntry(comment = "Experimental: show a picture made by AMD's FSR frame generation between every two traced "
-            + "frames, which doubles the frames on screen and delays them by half a frame. Needs the same GPU as "
-            + "FSR 4 and the library that shell.nix builds.")
+    @SerialEntry(comment = "Whose upscaler that is (FSR_4). Each needs a GPU that runs it and its library in the "
+            + "game's folder sunflower/natives, and upscaling stays off without either.")
+    public UpscalerKind upscaler = UpscalerKind.FSR_4;
+
+    @SerialEntry(comment = "Experimental: show a generated picture between every two traced frames, which doubles the "
+            + "frames on screen and delays them by half a frame.")
     public boolean frameGeneration = false;
+
+    @SerialEntry(comment = "Whose frame generation that is (FSR_4), under the same conditions as the upscaler.")
+    public FrameGeneratorKind frameGenerator = FrameGeneratorKind.FSR_4;
 
     @SerialEntry(comment = "Let bright things glow softly on screen.")
     public boolean bloom = true;

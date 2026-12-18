@@ -25,7 +25,7 @@ import com.synsenetwork.sunflower.client.render.framegen.FrameGenerator;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
-import com.synsenetwork.sunflower.client.render.post.FsrUpscaler;
+import com.synsenetwork.sunflower.client.render.upscale.Upscaler;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
@@ -92,7 +92,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final RadianceCache radianceCache = new RadianceCache(this.ctx);
     private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
-    private final FsrUpscaler upscaler = new FsrUpscaler(this.ctx);
+    private final Upscaler upscaler = new Upscaler(this.ctx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
@@ -349,8 +349,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.generates = !showsDebugView && this.framePresenter.isActive();
         int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
         int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         boolean upscales = this.upscaler.beginFrame(
-                showsDebugView ? null : SunflowerConfig.HANDLER.instance().fsr4, pictureWidth, pictureHeight);
+                config.upscaler, showsDebugView ? null : config.upscaling, pictureWidth, pictureHeight);
         int tracedWidth = upscales ? this.upscaler.tracedWidth() : pictureWidth;
         int tracedHeight = upscales ? this.upscaler.tracedHeight() : pictureHeight;
 
@@ -470,7 +471,8 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.frameGenerator.resetHistory();
         }
         inputs.resize(target.width, target.height);
-        this.frameGenerator.beginFrame(inputs.depth(), inputs.motion(), view);
+        this.frameGenerator.beginFrame(SunflowerConfig.HANDLER.instance().frameGenerator, inputs.depth(),
+                inputs.motion(), view);
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.nrd;
 
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -10,7 +11,6 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
-import java.nio.file.Path;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
@@ -24,9 +24,9 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
  * takes no other version.
  */
 public final class NrdLibrary {
-    /** {@code nix/nrd.nix} builds it, {@code shell.nix} sets the variable and {@code build.gradle} the property. */
-    private static final String PATH_PROPERTY = "sunflower.nrdLib";
-    private static final String PATH_VARIABLE = "SUNFLOWER_NRD_LIB";
+    /** {@code nix/nrd.nix} builds the one for Linux. */
+    private static final NativeLibrary LIBRARY =
+            new NativeLibrary("NRD", "sunflower.nrdLib", "SUNFLOWER_NRD_LIB", "libNRD.so", "NRD.dll");
 
     private static final int VERSION_MAJOR = 4;
     private static final int VERSION_MINOR = 18;
@@ -85,17 +85,7 @@ public final class NrdLibrary {
 
     /** @throws IllegalStateException if the library is missing, or not the build that this package describes */
     public static NrdLibrary load() {
-        String path = System.getProperty(PATH_PROPERTY, System.getenv(PATH_VARIABLE));
-        if (path == null) {
-            throw new IllegalStateException(
-                    "Neither -D" + PATH_PROPERTY + " nor " + PATH_VARIABLE + " says where NRD is");
-        }
-
-        try {
-            return new NrdLibrary(SymbolLookup.libraryLookup(Path.of(path), Arena.global()));
-        } catch (RuntimeException e) {
-            throw new IllegalStateException("Can't use NRD from " + path, e);
-        }
+        return LIBRARY.bind(NrdLibrary::new);
     }
 
     /** @return an instance with a single denoiser, whose identifier is 0 */

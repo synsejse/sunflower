@@ -1,0 +1,146 @@
+package com.synsenetwork.sunflower.client.render.upscale;
+
+import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.config.UpscalerKind;
+import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.natives.Choices;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
+import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.render.frame.FrameView;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.vulkan.VK12;
+import org.lwjgl.vulkan.VkCommandBuffer;
+
+/**
+ * Makes the scene's linear light at the size of the picture from a frame that was traced smaller, with the
+ * {@link Upscaling} that the settings name. That smooths edges too, so it takes the place of
+ * {@code TemporalAntiAliasingPass}.
+ *
+ * <p>An experiment. Takes no memory while it is off.
+ */
+public final class Upscaler implements AutoCloseable {
+    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
+
+    private final SunflowerVulkanContext ctx;
+    private final Choices<UpscalerKind, Upscaling> upscalings;
+    /** Whose {@link #context} it is. */
+    private @Nullable UpscalerKind kind;
+    /** {@code null} while off, together with the picture. */
+    private Upscaling.@Nullable Context context;
+    private @Nullable SunflowerImage picture;
+    private int tracedWidth;
+    private int tracedHeight;
+    /** Whether the next frame has nothing to do with those before. */
+    private boolean restarts;
+    private boolean closed;
+
+    public Upscaler(SunflowerVulkanContext ctx) {
+        this.ctx = ctx;
+        this.upscalings = new Choices<>(UpscalerKind.class, "upscaling", kind -> switch (kind) {
+            case FSR_4 -> FsrUpscaling.load(ctx);
+        });
+    }
+
+    /**
+     * Readies the upscaling for a frame, or releases it. Has to come before the frame's command buffer.
+     *
+     * @param mode {@code null} for none
+     * @return whether the frame is to be traced at {@link #tracedWidth} by {@link #tracedHeight} and handed to
+     *         {@link #record}
+     */
+    public boolean beginFrame(UpscalerKind kind, @Nullable UpscalingMode mode, int pictureWidth, int pictureHeight) {
+        Upscaling upscaling = mode == null || mode == UpscalingMode.OFF ? null : this.upscalings.get(kind);
+        if (upscaling == null) {
+            this.release();
+            return false;
+        }
+
+        // Rounded down, as the vendors do themselves.
+        int width = Math.max((int) (pictureWidth / mode.ratio), 1);
+        int height = Math.max((int) (pictureHeight / mode.ratio), 1);
+        if (this.kind == kind && this.picture != null
+                && this.picture.width == pictureWidth && this.picture.height == pictureHeight
+                && this.tracedWidth == width && this.tracedHeight == height) {
+            return true;
+        }
+
+        this.release();
+        try {
+            this.context = upscaling.createContext(width, height, pictureWidth, pictureHeight);
+        } catch (IllegalStateException e) {
+            this.upscalings.giveUp(kind, e);
+            return false;
+        }
+
+        this.kind = kind;
+        this.picture = new SunflowerImage(this.ctx, "upscaled scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
+                pictureWidth, pictureHeight, USAGE);
+        this.tracedWidth = width;
+        this.tracedHeight = height;
+        this.restarts = true;
+        Sunflower.LOGGER.info("{} upscales {}x{} to {}x{}", kind, width, height, pictureWidth, pictureHeight);
+        return true;
+    }
+
+    public int tracedWidth() {
+        return this.tracedWidth;
+    }
+
+    public int tracedHeight() {
+        return this.tracedHeight;
+    }
+
+    /** Keeps the next frame from being compared to the last one, which showed another world. */
+    public void resetHistory() {
+        this.restarts = true;
+    }
+
+    /**
+     * The upscaling orders itself after what was recorded before. The caller has to order what it does with the
+     * picture after this.
+     *
+     * @return the scene's linear light at the size of the picture
+     */
+    public SunflowerImage record(VkCommandBuffer cb, int frame, FrameTargets targets, FrameView view) {
+        try {
+            this.context.record(cb, new Upscaling.Frame(targets.color(frame), targets.image(Target.DEPTH),
+                    targets.image(Target.MOTION_VECTORS), this.picture, view.jitter(), this.restarts));
+        } catch (IllegalStateException e) {
+            // This frame's picture is lost. The next one is traced in full again.
+            this.upscalings.giveUp(this.kind, e);
+        }
+
+        this.restarts = false;
+        this.ctx.profiler.mark(cb, "upscaling");
+        return this.picture;
+    }
+
+    public long imageBytes() {
+        return this.picture == null ? 0 : this.picture.sizeBytes;
+    }
+
+    private void release() {
+        if (this.context == null) {
+            return;
+        }
+
+        Upscaling.Context finished = this.context;
+        this.ctx.queueForDestroy(finished::destroy);
+        this.picture.close();
+        this.context = null;
+        this.picture = null;
+        this.kind = null;
+    }
+
+    @Override
+    public void close() {
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
+        this.release();
+    }
+}
