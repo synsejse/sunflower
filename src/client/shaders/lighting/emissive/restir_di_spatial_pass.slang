@@ -26,12 +26,6 @@ static const float MAX_PLANE_DISTANCE = 0.02;
 static const float MIN_NEIGHBOR_SHARE = 0.1;
 static const float FULL_CONFIDENCE = 21;
 
-struct Candidate
-{
-    VisibleSurface surface;
-    Reservoir reservoir;
-};
-
 Reservoir loadReservoir(uint2 pixel)
 {
     return Reservoir.unpack(reservoirs[pixel.x + pixel.y * frame.size.x]);
@@ -45,14 +39,27 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
     if (!isLit(albedoImage[pixel].a))
         return;
 
-    Candidate candidates[NEIGHBORS + 1];
-    candidates[0] = { loadVisibleSurface(pixel), loadReservoir(pixel) };
-    VisibleSurface surface = candidates[0].surface;
-    uint count = 1;
+    VisibleSurface surface = loadVisibleSurface(pixel);
+    Reservoir own = loadReservoir(pixel);
+    Emitter ownEmitter = {};
+    float3 ownPoint = 0;
+    float ownValue = 0;
+    if (own.weight > 0 && emitterOf(own.key, ownEmitter))
+    {
+        ownPoint = ownEmitter.samplePoint(own.point);
+        ownValue = importance(surface, ownEmitter, ownPoint);
+    }
 
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    float neighborShare = lerp(1, MIN_NEIGHBOR_SHARE, saturate(candidates[0].reservoir.confidence / FULL_CONFIDENCE));
+    float neighborShare = lerp(1, MIN_NEIGHBOR_SHARE, saturate(own.confidence / FULL_CONFIDENCE));
     float turn = random.next() * TWO_PI;
+
+    // Each neighbour is weighed against the pixel itself alone, by how likely either was to find an emitter, as if all
+    // neighbours were like it. The pairs count equally, and the pixel keeps the share of those that have no neighbour.
+    // That way no light gets lost or counts twice, however different the surfaces are, and only one neighbour has to be
+    // remembered at a time: "pairwise MIS" in the paper of Lin et al.
+    Selection selection = Selection();
+    float ownShare = 1;
     for (uint i = 0; i < NEIGHBORS; i++)
     {
         float angle = turn + i * GOLDEN_ANGLE;
@@ -63,7 +70,9 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
 
         // Neighbours in full shadow have nothing to offer. Counting them would darken the edge of the shadow.
         Reservoir reservoir = loadReservoir(position);
-        if (reservoir.weight <= 0 || dot(reservoir.normal, surface.normal) < 0.9)
+        Emitter emitter;
+        if (reservoir.weight <= 0 || dot(reservoir.normal, surface.normal) < 0.9
+            || !emitterOf(reservoir.key, emitter))
             continue;
 
         VisibleSurface neighbor = loadVisibleSurface(position);
@@ -71,37 +80,24 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
         if (planeDistance > MAX_PLANE_DISTANCE * abs(surface.viewZ))
             continue;
 
-        reservoir.confidence *= neighborShare;
-        candidates[count++] = { neighbor, reservoir };
-    }
-
-    // Each emitter counts by how likely its pixel was to find it, compared to all pixels here: the balance heuristic.
-    // That way no light gets lost or counts twice, however different the surfaces are.
-    Selection selection = Selection();
-    for (uint i = 0; i < count; i++)
-    {
-        Reservoir reservoir = candidates[i].reservoir;
-        Emitter emitter;
-        if (reservoir.weight <= 0 || !emitterOf(reservoir.key, emitter))
-            continue;
+        float confidence = reservoir.confidence * neighborShare * NEIGHBORS;
+        if (ownValue > 0)
+        {
+            float there = importance(neighbor, ownEmitter, ownPoint) * confidence;
+            ownShare -= there / (ownValue * own.confidence + there) / NEIGHBORS;
+        }
 
         float3 point = emitter.samplePoint(reservoir.point);
-        float own = 0;
-        float all = 0;
-        float value = 0;
-        for (uint j = 0; j < count; j++)
+        float value = importance(surface, emitter, point);
+        float there = importance(neighbor, emitter, point) * confidence;
+        if (value > 0 && there > 0)
         {
-            float there = importance(candidates[j].surface, emitter, point);
-            if (j == 0)
-                value = there;
-            there *= candidates[j].reservoir.confidence;
-            all += there;
-            if (j == i)
-                own = there;
+            float share = there / (value * own.confidence + there) / NEIGHBORS;
+            selection.add(random, reservoir.key, reservoir.point, value, value * reservoir.weight * share);
         }
-        if (own > 0)
-            selection.add(random, reservoir.key, reservoir.point, value, own / all * value * reservoir.weight);
     }
+    if (ownValue > 0)
+        selection.add(random, own.key, own.point, ownValue, ownValue * own.weight * ownShare);
 
     float weight = selection.weight();
     Emitter emitter;
