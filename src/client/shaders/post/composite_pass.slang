@@ -36,12 +36,14 @@ import sky.sky;
 // Only valid with Feature.Clouds, see camera_clouds_pass.slang.
 [[vk::binding(15, 1)]] Texture2D<float4> cloudsImage;
 [[vk::binding(16, 1)]] Texture2D<uint> cloudRecordImage;
+// Only for its debug view, and only valid with Kept.LightConfidence, see light_confidence_pass.slang.
+[[vk::binding(17, 1)]] Texture2D<float> lightConfidenceImage;
 // Last frame's colorOutput, bilinear.
-[[vk::binding(17, 1)]] Sampler2D<float4> prevColor;
-[[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> colorOutput;
+[[vk::binding(18, 1)]] Sampler2D<float4> prevColor;
+[[vk::binding(19, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> colorOutput;
 // Kept apart from colorOutput, which next frame compares itself to.
-[[vk::binding(19, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
-// Binding 20 is in weather.slang.
+[[vk::binding(20, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
+// Binding 21 is in weather.slang.
 
 // The sun's reflection on a smooth surface would be brighter than the sun as the sky shows it.
 static const float MAX_SUN_HIGHLIGHT = 12;
@@ -354,6 +356,15 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
             : toDisplay(volumetrics.shafts + gammaToLinear(lightFog));
     case DebugView::RadianceCache:
         return sky ? DEBUG_SKY : cachedLightAt(texel);
+    case DebugView::LightChange:
+    {
+        uint2 cells;
+        lightConfidenceImage.GetDimensions(cells.x, cells.y);
+        // One frame late in telling whether there is any, which no one sees.
+        return frame.has(Kept::LightConfidence)
+            ? lightConfidenceImage[min(texel * cells / frame.size, cells - 1)]
+            : DEBUG_UNKNOWN;
+    }
     default:
         return finalColor;
     }

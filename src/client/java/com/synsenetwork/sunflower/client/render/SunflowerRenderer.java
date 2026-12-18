@@ -487,6 +487,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.volumetrics()) {
             screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
         }
+        if (view.lightChanges()) {
+            screen.get(Shader.LIGHT_CHANGE).record(cb, this.frame, this.targets);
+            this.ctx.barriers.computeToCompute(cb);
+            screen.get(Shader.LIGHT_CONFIDENCE).record(cb, this.frame, this.targets);
+            this.ctx.barriers.computeToCompute(cb);
+        }
         if (this.denoiser.record(cb, this.frame, view, this.targets) || view.volumetrics()) {
             this.ctx.barriers.computeToCompute(cb);
         }

@@ -63,6 +63,8 @@ public enum Kept : uint
     Picture,
     // camera_clouds_pass.slang's, and the layer hasn't been moved.
     Clouds,
+    // light_confidence_pass.slang's.
+    LightConfidence,
 };
 
 // Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.
@@ -97,6 +99,7 @@ public enum DebugView : uint
     SpecularGi,
     Volumetrics,
     RadianceCache,
+    LightChange,
 };
 
 // FrameUniforms writes this member by member, 640 bytes. Positions and matrices are relative to the camera position, as

@@ -1,7 +1,10 @@
 package com.synsenetwork.sunflower.client.scene.light;
 
 import com.synsenetwork.sunflower.client.scene.light.BlockEmitters.Emitter;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.core.BlockPos;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,10 +23,14 @@ public final class LightGridBuilder {
     static final int CELLS_X = 32;
     static final int CELLS_Y = 16;
     static final int CELLS_Z = 32;
-    private static final int HEADER_WORDS = 8;
+    static final int HEADER_WORDS = 8;
     private static final int CELL_WORDS = 2;
     private static final int ENTRY_WORDS = 3;
-    private static final int EMITTER_WORDS = 11;
+    private static final int EMITTER_WORDS = 12;
+    /** Whether this is the first frame that a buffer's emitters are drawn from. {@link LightGrid} fills it in. */
+    static final int NEW_GRID_WORD = 5;
+    /** Whether the player holds a light that it didn't in the frame before. Also {@link LightGrid}'s. */
+    static final int NEW_HELD_LIGHT_WORD = 6;
     private static final int TABLE_WORDS = 2;
     private static final int CLUSTER_BLOCKS = 4;
     private static final int CLUSTER_COUNT_BITS = 8;
@@ -43,8 +50,18 @@ public final class LightGridBuilder {
     record Section(BlockPos origin, List<BlockPos> blocks, List<Emitter> emitters) {
     }
 
-    /** @param words the contents of the storage buffer */
-    record Grid(BlockPos origin, int[] words, int emitterCount) {
+    /**
+     * @param words the contents of the storage buffer
+     * @param keys  {@link #blockKey} of every emitter
+     */
+    record Grid(BlockPos origin, int[] words, int emitterCount, IntSet keys) {
+        /** Whether a block is one that this grid would have had an emitter for. */
+        boolean covers(BlockPos block) {
+            BlockPos offset = block.subtract(this.origin);
+            return offset.getX() >= 0 && offset.getX() < CELLS_X * CELL_BLOCKS
+                    && offset.getY() >= 0 && offset.getY() < CELLS_Y * CELL_BLOCKS
+                    && offset.getZ() >= 0 && offset.getZ() < CELLS_Z * CELL_BLOCKS;
+        }
     }
 
     /** @param cell where it is, counted in clusters */
@@ -60,11 +77,16 @@ public final class LightGridBuilder {
 
     private final BlockPos origin;
     private final List<Section> sections;
+    private final @Nullable Grid previous;
 
-    /** @param origin the corner of the grid with the smallest coordinates */
-    LightGridBuilder(BlockPos origin, List<Section> sections) {
+    /**
+     * @param origin   the corner of the grid with the smallest coordinates
+     * @param previous the grid that this one replaces, to tell which emitters are new, or {@code null} for none
+     */
+    LightGridBuilder(BlockPos origin, List<Section> sections, @Nullable Grid previous) {
         this.origin = origin;
         this.sections = sections;
+        this.previous = previous;
     }
 
     /** {@code blockKey} in {@code light_grid.slang}: unique among all blocks that can be loaded at once. */
@@ -121,11 +143,19 @@ public final class LightGridBuilder {
             Cluster cluster = clusters.get(i);
             words[clustersOffset + i] = cluster.firstEmitter << CLUSTER_COUNT_BITS | cluster.emitterCount;
         }
+        IntSet keys = new IntOpenHashSet(emitters.size());
         for (int i = 0; i < emitters.size(); i++) {
-            this.writeEmitter(words, emittersOffset + i * EMITTER_WORDS, emitters.get(i));
-            this.writeTableSlot(words, tableOffset, tableBits, emitters.get(i), i);
+            PlacedEmitter placed = emitters.get(i);
+            BlockPos block = this.origin.offset(placed.blockX, placed.blockY, placed.blockZ);
+            int key = blockKey(block);
+            keys.add(key);
+            // Not what only came into reach because the grid moved.
+            boolean isNew = this.previous != null && this.previous.covers(block) && !this.previous.keys.contains(key);
+
+            this.writeEmitter(words, emittersOffset + i * EMITTER_WORDS, placed, isNew);
+            this.writeTableSlot(words, tableOffset, tableBits, key, i);
         }
-        return new Grid(this.origin, words, emitters.size());
+        return new Grid(this.origin, words, emitters.size(), keys);
     }
 
     /** Sorts all emitters within the grid by cluster into {@code sorted}. */
@@ -257,7 +287,7 @@ public final class LightGridBuilder {
         }
     }
 
-    private void writeEmitter(int[] words, int offset, PlacedEmitter placed) {
+    private void writeEmitter(int[] words, int offset, PlacedEmitter placed, boolean isNew) {
         Emitter emitter = placed.emitter;
         words[offset] = Float.floatToRawIntBits((float) (placed.blockX + emitter.offset().x));
         words[offset + 1] = Float.floatToRawIntBits((float) (placed.blockY + emitter.offset().y));
@@ -270,11 +300,11 @@ public final class LightGridBuilder {
         words[offset + 8] = Float.floatToRawIntBits(emitter.haze().x());
         words[offset + 9] = Float.floatToRawIntBits(emitter.haze().y());
         words[offset + 10] = Float.floatToRawIntBits(emitter.haze().z());
+        words[offset + 11] = isNew ? 1 : 0;
     }
 
     /** An open-addressing hash table from block to emitter, at most half full. */
-    private void writeTableSlot(int[] words, int tableOffset, int tableBits, PlacedEmitter emitter, int index) {
-        int key = blockKey(this.origin.offset(emitter.blockX, emitter.blockY, emitter.blockZ));
+    private void writeTableSlot(int[] words, int tableOffset, int tableBits, int key, int index) {
         int slot = key * HASH_MULTIPLIER >>> 32 - tableBits;
         while (words[tableOffset + slot * TABLE_WORDS + 1] != 0) {
             slot = slot + 1 & (1 << tableBits) - 1;

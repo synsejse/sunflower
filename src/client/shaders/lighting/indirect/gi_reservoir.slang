@@ -9,6 +9,9 @@ import lighting.indirect.gi_bounce;
 import lighting.surface_lighting;
 
 static const uint SKY_FLAG = 1u << 24;
+static const uint AGE_SHIFT = 25;
+// The most that fits.
+static const uint MAX_STORED_AGE = 127;
 // GiSample.ownTint where nothing is in the way.
 static const uint WHITE_TINT = 0xFFFFFF;
 // Other positions would see a point at such an angle, or from so close, that the slightest error in either would turn
@@ -110,7 +113,7 @@ public bool isFairJacobian(float jacobian)
 public struct PackedGiReservoir
 {
     float point[3];
-    // GiSample.normalOrTint in 24 bits, then SKY_FLAG.
+    // GiSample.normalOrTint in 24 bits, then SKY_FLAG, then GiReservoir.age.
     uint normalOrTintFlags;
     // Four half floats: the radiance and the root of solidAngle.
     uint radiance[2];
@@ -128,6 +131,8 @@ public struct GiReservoir
     public float weight;
     // How many frames' worth of rays went into it.
     public float confidence;
+    // How many frames ago the sample's ray was traced.
+    public uint age;
 
     // The surface it was made for.
     public float3 normal;
@@ -139,7 +144,7 @@ public struct GiReservoir
     {
         PackedGiReservoir packed;
         packed.point = { sample.point.x, sample.point.y, sample.point.z };
-        packed.normalOrTintFlags = sample.normalOrTint | (sample.isSky ? SKY_FLAG : 0);
+        packed.normalOrTintFlags = sample.normalOrTint | (sample.isSky ? SKY_FLAG : 0) | min(age, MAX_STORED_AGE) << AGE_SHIFT;
         packed.radiance = {
             packHalf2x16(sample.radiance.rg), packHalf2x16(float2(sample.radiance.b, sqrt(solidAngle)))
         };
@@ -154,10 +159,11 @@ public struct GiReservoir
         float2 last = unpackHalf2x16ToFloat(packed.radiance[1]);
         GiReservoir reservoir;
         reservoir.sample.point = float3(packed.point[0], packed.point[1], packed.point[2]);
-        reservoir.sample.normalOrTint = packed.normalOrTintFlags & ~SKY_FLAG;
+        reservoir.sample.normalOrTint = packed.normalOrTintFlags & (SKY_FLAG - 1);
         reservoir.sample.radiance = float3(unpackHalf2x16ToFloat(packed.radiance[0]), last.x);
         reservoir.sample.isSky = (packed.normalOrTintFlags & SKY_FLAG) != 0;
         reservoir.weight = packed.weight;
+        reservoir.age = packed.normalOrTintFlags >> AGE_SHIFT;
         reservoir.confidence = packed.surfaceNormalConfidence >> 24;
         reservoir.normal = unpackNormal24(packed.surfaceNormalConfidence);
         reservoir.viewZ = packed.viewZ;

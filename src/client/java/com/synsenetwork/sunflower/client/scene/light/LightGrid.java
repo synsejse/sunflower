@@ -75,7 +75,7 @@ public final class LightGrid implements AutoCloseable {
         this.blockEmitters = blockEmitters;
         this.entityLights = entityLights;
         for (int i = 0; i < this.buffers.length; i++) {
-            this.buffers[i] = this.allocate(Integer.BYTES);
+            this.buffers[i] = this.allocate(LightGridBuilder.HEADER_WORDS * Integer.BYTES);
         }
     }
 
@@ -112,6 +112,7 @@ public final class LightGrid implements AutoCloseable {
             this.clear();
             this.level = player.level();
         }
+        boolean heldLightBefore = this.heldLight != null;
         this.heldLight = this.findHeldLight(player, partialTicks);
 
         Long changed;
@@ -123,7 +124,10 @@ public final class LightGrid implements AutoCloseable {
             this.read(this.unread.removeFirstLong());
         }
 
+        // Only then can light_grid.slang tell what was there last frame.
+        boolean replaced = false;
         if (this.building != null && this.building.isDone()) {
+            replaced = this.grid != null;
             this.grid = this.building.join();
             this.building = null;
         }
@@ -137,6 +141,10 @@ public final class LightGrid implements AutoCloseable {
         if (this.grid != null && this.uploaded[frame] != this.grid) {
             this.upload(frame);
         }
+        this.buffers[frame].mapped()
+                .putInt(LightGridBuilder.NEW_GRID_WORD * Integer.BYTES, replaced ? 1 : 0)
+                .putInt(LightGridBuilder.NEW_HELD_LIGHT_WORD * Integer.BYTES,
+                        this.heldLight != null && !heldLightBefore ? 1 : 0);
     }
 
     private @Nullable HeldLight findHeldLight(LocalPlayer player, float partialTicks) {
@@ -241,7 +249,7 @@ public final class LightGrid implements AutoCloseable {
             }
         }
         this.building = CompletableFuture.supplyAsync(
-                new LightGridBuilder(origin, nearby)::build, Util.backgroundExecutor());
+                new LightGridBuilder(origin, nearby, this.grid)::build, Util.backgroundExecutor());
     }
 
     private void upload(int frame) {

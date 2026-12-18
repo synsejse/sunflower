@@ -76,8 +76,9 @@ stdenv.mkDerivation {
     # Inputs that Sunflower has none of would cost time in every pixel.
     (lib.cmakeBool "NRD_SUPPORTS_VIEWPORT_OFFSET" false)
     (lib.cmakeBool "NRD_SUPPORTS_CHECKERBOARD" false)
-    (lib.cmakeBool "NRD_SUPPORTS_HISTORY_CONFIDENCE" false)
     (lib.cmakeBool "NRD_SUPPORTS_DISOCCLUSION_THRESHOLD_MIX" false)
+    # Where the light has changed, see light_change_pass.slang.
+    (lib.cmakeBool "NRD_SUPPORTS_HISTORY_CONFIDENCE" true)
     # nrd::NormalEncoding::RGBA16_SNORM, which also reads plain normals from a float image.
     (lib.cmakeFeature "NRD_NORMAL_ENCODING" "4")
     # nrd::RoughnessEncoding::LINEAR

@@ -69,6 +69,10 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Smooth reflections and the highlights of emissive blocks with NVIDIA's denoiser.")
     public boolean denoiseSpecular = true;
 
+    @SerialEntry(comment = "Tell the denoiser where the light of emissive blocks has changed, so that it starts over "
+            + "there instead of fading from the old light. Needs emissiveLights and one of the two above.")
+    public boolean lightChangeDetection = true;
+
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
 

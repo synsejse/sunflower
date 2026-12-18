@@ -22,9 +22,11 @@ import java.nio.ByteOrder;
  * @param index           one more than in the previous frame, unless {@code restarts}
  * @param frameMs         since the previous frame
  * @param restarts        whether to forget all history, and clear the images that hold it
+ * @param hasConfidence   whether {@code IN_DIFF_CONFIDENCE} and {@code IN_SPEC_CONFIDENCE} say how much of it to keep
  */
 public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc prevViewToClip, Matrix4fc prevWorldToView,
-                       Vector2fc jitter, Vector2fc prevJitter, int index, float frameMs, boolean restarts) {
+                       Vector2fc jitter, Vector2fc prevJitter, int index, float frameMs, boolean restarts,
+                       boolean hasConfidence) {
     private static final int SIZE_BYTES = 452;
     private static final int MATRIX_BYTES = 64;
 
@@ -34,7 +36,7 @@ public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc pr
     private static final float DENOISING_RANGE = 500_000;
     private static final float DISOCCLUSION_THRESHOLD = 0.01f;
 
-    /** {@code nrd::AccumulationMode} */
+    /** {@code nrd::AccumulationMode}, a byte */
     private static final int ACCUMULATION_CONTINUE = 0;
     private static final int ACCUMULATION_CLEAR_AND_RESTART = 2;
 
@@ -74,9 +76,10 @@ public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc pr
         out.putFloat(0); // debug
         out.putInt(0).putInt(0).putInt(0).putInt(0); // inputRectOrigin, outputRectOrigin
         out.putInt(this.index);
-        // This byte is followed by flags, all of them off: motion is in screen space, and there are no extra inputs.
-        out.putInt(this.restarts ? ACCUMULATION_CLEAR_AND_RESTART : ACCUMULATION_CONTINUE);
-        out.put((byte) 0);
+        out.put((byte) (this.restarts ? ACCUMULATION_CLEAR_AND_RESTART : ACCUMULATION_CONTINUE));
+        out.put((byte) 0); // isMotionVectorInWorldSpace
+        out.put((byte) (this.hasConfidence ? 1 : 0)); // isHistoryConfidenceAvailable
+        out.put((byte) 0).put((byte) 0); // isDisocclusionThresholdMixAvailable, enableValidation
 
         // The last bytes pad it.
         if (out.position() != SIZE_BYTES - 3) {

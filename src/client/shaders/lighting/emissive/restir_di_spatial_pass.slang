@@ -6,11 +6,14 @@ import common.noise;
 import lighting.direct_light;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_grid;
+import lighting.emissive.light_sample;
 
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveDiffuseOutput;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveSpecularOutput;
-// Binding 7 has last frame's.
-[[vk::binding(8, 1)]] StructuredBuffer<PackedReservoir> reservoirs;
+// What lit one pixel of every square, for light_change_pass.slang.
+[[vk::binding(7, 1)]] [[vk::image_format("rgba32ui")]] RWTexture2D<uint4> lightSampleOutput;
+// Binding 8 has last frame's.
+[[vk::binding(9, 1)]] StructuredBuffer<PackedReservoir> reservoirs;
 
 static const uint RANDOM_STREAM = 1;
 static const uint NEIGHBORS = 4;
@@ -34,10 +37,11 @@ Reservoir loadReservoir(uint2 pixel)
     return Reservoir.unpack(reservoirs[pixel.x + pixel.y * frame.size.x]);
 }
 
-void shade(uint2 pixel, out float4 diffuse, out float4 specular)
+void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample picked)
 {
     diffuse = 0;
     specular = 0;
+    picked = LightSample.none();
     if (!isLit(albedoImage[pixel].a))
         return;
 
@@ -108,11 +112,17 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular)
     float3 origin = surface.rayOrigin(point - surface.position);
     RayQuery<RAY_FLAG_NONE> query;
     float3 tint = emitterTint(query, origin, selection.key, emitter, point, surface.isHand);
+    weight *= lightGridCoverage(surface.position);
+    // Not of the hands, which are elsewhere in the world each frame. A hidden emitter counts: it may come out.
+    if (!surface.isHand)
+    {
+        float arriving = arrivingLight(emitter, surface.position, point, tint, weight);
+        picked = { selection.key, selection.point, weight, arriving };
+    }
     if (all(tint <= 0))
         return;
 
     DirectLight light = directLight(surface, emitter, point);
-    weight *= lightGridCoverage(surface.position);
     float distance = length(point - surface.position);
     diffuse = float4(light.diffuse * tint * weight, distance);
     specular = float4(light.specular * tint * weight, distance);
@@ -126,7 +136,12 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     float4 diffuse, specular;
-    shade(pixel, diffuse, specular);
+    LightSample picked;
+    shade(pixel, diffuse, specular, picked);
     emissiveDiffuseOutput[pixel] = diffuse;
     emissiveSpecularOutput[pixel] = specular;
+
+    uint2 square = pixel / SAMPLE_SPACING;
+    if (all(pixel == sampledPixel(square, frame.frameIndex)))
+        lightSampleOutput[square] = picked.pack();
 }

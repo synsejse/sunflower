@@ -86,6 +86,8 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.denoiseDiffuse = value),
                         this.toggle("denoise_specular", c -> c.denoiseSpecular,
                                 (c, value) -> c.denoiseSpecular = value),
+                        this.toggle("light_change_detection", c -> c.lightChangeDetection,
+                                (c, value) -> c.lightChangeDetection = value),
                         this.slider("default_roughness", c -> c.defaultRoughness,
                                 (c, value) -> c.defaultRoughness = value, 0.05f, 1, SLIDER_STEP, this::decimals),
                         this.slider("sun_intensity", c -> c.sunIntensity, (c, value) -> c.sunIntensity = value,

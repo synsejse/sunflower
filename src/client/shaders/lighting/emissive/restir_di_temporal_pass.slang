@@ -7,9 +7,12 @@ import lighting.direct_light;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
+import lighting.reservoir_history;
 
-[[vk::binding(5, 1)]] StructuredBuffer<PackedReservoir> prevReservoirs;
-[[vk::binding(6, 1)]] RWStructuredBuffer<PackedReservoir> reservoirs;
+// Last frame's, see lightConfidence.
+[[vk::binding(5, 1)]] Texture2D<float> prevLightConfidence;
+[[vk::binding(6, 1)]] StructuredBuffer<PackedReservoir> prevReservoirs;
+[[vk::binding(7, 1)]] RWStructuredBuffer<PackedReservoir> reservoirs;
 
 static const uint RANDOM_STREAM = 0;
 static const uint CANDIDATES = 8;
@@ -53,7 +56,8 @@ Reservoir loadPrevious(uint2 pixel, VisibleSurface surface)
     if (!surface.isLike(previous.normal, previous.viewZ, surface.viewZ + motion.z))
         return Reservoir.none();
 
-    previous.confidence = min(previous.confidence, MAX_CONFIDENCE);
+    previous.confidence = min(previous.confidence, confidenceLimit(surface, MAX_CONFIDENCE))
+        * lightConfidence(prevLightConfidence, prevPixel);
     return previous;
 }
 

@@ -43,7 +43,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS;
+        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -74,6 +74,8 @@ public final class FrameUniforms implements AutoCloseable {
     /** Whether the previous frame left averages over time behind, of what is in the air and of the picture. */
     private boolean hadSmoothVolumetrics;
     private boolean hadAntiAliasing;
+    /** Whether it left behind where the light of emissive blocks had changed. */
+    private boolean hadLightChanges;
     /** What the camera was in on the previous frame. */
     private @Nullable FogType previousFogType;
     private boolean closed;
@@ -102,7 +104,7 @@ public final class FrameUniforms implements AutoCloseable {
      * @param pixelSpread  how much wider a pixel gets per block of distance
      * @param imagesAreNew whether {@code targets} holds no previous frame. Motion vectors don't depend on the size of
      *                     the images, so they stay valid even then.
-     * @param hasDenoiser  whether noisy shadows of the sun can be smoothed
+     * @param hasDenoiser  whether noisy light and shadows can be smoothed
      */
     public FrameView write(int frame, CameraView view, float pixelSpread, LevelRenderState state, FrameTargets targets,
                            boolean imagesAreNew, boolean hasDenoiser) {
@@ -210,21 +212,26 @@ public final class FrameUniforms implements AutoCloseable {
         boolean smoothVolumetrics = volumetrics && config.denoiseVolumetrics;
         boolean keepsVolumetrics = smoothVolumetrics && this.hadSmoothVolumetrics
                 && sameSurroundings && !timeJumped;
+        boolean diffuseLight = emissiveLights || config.diffuseGi;
+        boolean specularLight = emissiveLights || config.specularReflections;
+        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
+        boolean denoisesSpecular = specularLight && config.denoiseSpecular;
+        boolean lightChanges = config.lightChangeDetection && emissiveLights && hasDenoiser
+                && (denoisesDiffuse || denoisesSpecular);
         out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
                 | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings && sameMedium)
-                | Kept.CLOUDS.bitIf(cloudHistory));
+                | Kept.CLOUDS.bitIf(cloudHistory)
+                | Kept.LIGHT_CONFIDENCE.bitIf(lightChanges && this.hadLightChanges && sameSurroundings));
         this.hadSmoothVolumetrics = smoothVolumetrics;
         this.hadAntiAliasing = antiAliases;
+        this.hadLightChanges = lightChanges;
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
 
-        boolean diffuseLight = emissiveLights || config.diffuseGi;
-        boolean specularLight = emissiveLights || config.specularReflections;
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, radianceCache, translucentLight,
-                restirGi,
-                diffuseLight && config.denoiseDiffuse, specularLight && config.denoiseSpecular,
-                softSunShadow, volumetrics, clouds, timeJumped, wind, jitter, antiAliases);
+                restirGi, denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds,
+                timeJumped, wind, jitter, antiAliases);
     }
 
     /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */

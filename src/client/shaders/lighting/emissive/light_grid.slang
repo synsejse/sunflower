@@ -10,7 +10,8 @@ import geometry.ray_traversal;
 import geometry.terrain;
 import translucency.translucent_rays;
 
-// Words: offsets of entries, clusters, emitters and hash table, and the hash table's size in bits. From CELLS on, two
+// Words: offsets of entries, clusters, emitters and hash table, the hash table's size in bits, whether this is the
+// first frame with these emitters, and whether it is the first with a light in the player's hand. From CELLS on, two
 // words for each cell: its first entry and how many it has.
 [[vk::binding(4, 0)]] ByteAddressBuffer lightGrid;
 
@@ -20,8 +21,11 @@ static const int3 CELL_COUNT = int3(32, 16, 32);
 static const uint CELLS = 8;
 static const uint CELL_WORDS = 2;
 static const uint ENTRY_WORDS = 3;
-static const uint EMITTER_WORDS = 11;
+static const uint EMITTER_WORDS = 12;
 static const uint EMITTER_HAZE_WORD = 8;
+static const uint EMITTER_NEW_WORD = 11;
+static const uint NEW_GRID_WORD = 5;
+static const uint NEW_HELD_LIGHT_WORD = 6;
 static const uint TABLE_WORDS = 2;
 static const uint CLUSTER_COUNT_BITS = 8;
 static const uint ENTRY_CLUSTER_BITS = 20;
@@ -184,6 +188,19 @@ public bool emitterOf(uint key, out Emitter emitter)
 
     emitter = loadEmitter(index);
     return true;
+}
+
+// Whether a key stands for a light that is there in this frame for the first time, as far as the grid can tell. It
+// can't for those of entities.
+public bool isNewEmitter(uint key)
+{
+    if (key == HELD_KEY)
+        return word(NEW_HELD_LIGHT_WORD) != 0;
+    if (word(NEW_GRID_WORD) == 0 || key >= FIRST_ENTITY_KEY)
+        return false;
+
+    uint index = findEmitter(key);
+    return index != NO_EMITTER && word(word(2) + index * EMITTER_WORDS + EMITTER_NEW_WORD) != 0;
 }
 
 // All emitters that reach the cell a position lies in.

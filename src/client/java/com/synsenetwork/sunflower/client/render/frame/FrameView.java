@@ -15,6 +15,7 @@ import org.joml.Vector2fc;
  * @param restirGi       whether {@code restir_gi_spatial_pass.slang} finishes {@code Target.DIFFUSE}
  * @param denoisesDiffuse  whether {@code FrameDenoisers} should smooth {@code Target.DIFFUSE}
  * @param denoisesSpecular the same for {@code Target.SPECULAR}
+ * @param lightChanges   whether {@code Target.LIGHT_CONFIDENCE} tells the denoiser where to forget the past
  * @param softSunShadow  whether {@code Target.SUN_SHADOW} needs it to, as each ray goes to another part of the sun
  * @param volumetrics    whether anything in the air gives or scatters light
  * @param clouds         whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
@@ -25,6 +26,6 @@ import org.joml.Vector2fc;
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                  boolean radianceCache, boolean translucentLight, boolean restirGi, boolean denoisesDiffuse,
-                 boolean denoisesSpecular, boolean softSunShadow, boolean volumetrics, boolean clouds,
-                 boolean timeJumped, FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
+                 boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean volumetrics,
+                 boolean clouds, boolean timeJumped, FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
 }

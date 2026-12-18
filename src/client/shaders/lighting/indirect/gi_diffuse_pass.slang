@@ -11,16 +11,19 @@ import geometry.terrain;
 import lighting.indirect.gi_bounce;
 import lighting.indirect.gi_reservoir;
 import lighting.radiance_cache.radiance_cache;
+import lighting.reservoir_history;
 import lighting.surface_lighting;
 import material.brdf;
 import translucency.translucent_rays;
 
 // Empty without Feature.EmissiveLights.
 [[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
+// Last frame's, see lightConfidence. What lamps cast on a surface they also cast on what it gets its light from.
+[[vk::binding(6, 1)]] Texture2D<float> prevLightConfidence;
 // Only without Feature.RestirGi, the buffers only with it.
-[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
-[[vk::binding(7, 1)]] StructuredBuffer<PackedGiReservoir> prevReservoirs;
-[[vk::binding(8, 1)]] RWStructuredBuffer<PackedGiReservoir> reservoirs;
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
+[[vk::binding(8, 1)]] StructuredBuffer<PackedGiReservoir> prevReservoirs;
+[[vk::binding(9, 1)]] RWStructuredBuffer<PackedGiReservoir> reservoirs;
 
 static const uint RANDOM_STREAM = 2;
 static const uint RESAMPLING_STREAM = 6;
@@ -28,6 +31,8 @@ static const uint RESAMPLING_STREAM = 6;
 static const uint2 NOISE_OFFSET = uint2(19, 47);
 // Frames that the past may count for. More would be smoother, but slower to notice changes.
 static const float MAX_CONFIDENCE = 20;
+// A sample that keeps being picked would show light that is long gone. After so many frames it has to make way.
+static const uint MAX_AGE = 30;
 // How much Frame.cloudLightChange may add up to over these frames. Nothing is left after someone has set the clock.
 static const float MAX_LIGHT_CHANGE = 0.1;
 
@@ -70,7 +75,8 @@ GiSample traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel)
 // visible then, or if what it had found can't be used from where it is now.
 GiReservoir loadPrevious(uint2 pixel, VisibleSurface surface)
 {
-    float maxConfidence = min(MAX_CONFIDENCE, floor(MAX_LIGHT_CHANGE / max(frame.cloudLightChange, 1e-6)));
+    float maxConfidence = min(confidenceLimit(surface, MAX_CONFIDENCE),
+        floor(MAX_LIGHT_CHANGE / max(frame.cloudLightChange, 1e-6)));
     if (!frame.has(Feature::GiReservoirHistory) || maxConfidence < 1)
         return GiReservoir.none();
 
@@ -80,17 +86,24 @@ GiReservoir loadPrevious(uint2 pixel, VisibleSurface surface)
         return GiReservoir.none();
 
     uint2 prevPixel = min(uint2(prevUv * frame.size), frame.size - 1);
-    GiReservoir previous = GiReservoir.unpack(prevReservoirs[prevPixel.x + prevPixel.y * frame.size.x]);
+    GiReservoir previous = GiReservoir.none();
+    int2 other = swapped(prevPixel);
+    if (all(other >= 0) && all(other < int2(frame.size)))
+        previous = GiReservoir.unpack(prevReservoirs[other.x + other.y * frame.size.x]);
+    // At the edge of a surface the other pixel is on the next one.
     if (!surface.isLike(previous.normal, previous.viewZ, surface.viewZ + motion.z))
+        previous = GiReservoir.unpack(prevReservoirs[prevPixel.x + prevPixel.y * frame.size.x]);
+    if (!surface.isLike(previous.normal, previous.viewZ, surface.viewZ + motion.z) || previous.age >= MAX_AGE)
         return GiReservoir.none();
 
+    previous.age++;
     if (!previous.sample.isSky)
     {
         previous.sample.point -= frame.cameraDelta;
         if (!isFairJacobian(previous.sample.solidAngleFrom(surface.position) / previous.solidAngle))
             return GiReservoir.none();
     }
-    previous.confidence = min(previous.confidence, maxConfidence);
+    previous.confidence = min(previous.confidence, maxConfidence) * lightConfidence(prevLightConfidence, prevPixel);
     return previous;
 }
 
@@ -115,6 +128,7 @@ GiReservoir resample(uint2 pixel, VisibleSurface surface, GiSample current, out 
     if (isCurrent)
     {
         result.sample = current;
+        result.age = 0;
         density = currentDensity;
     }
 

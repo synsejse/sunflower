@@ -50,6 +50,8 @@
 	"sunflower.config.denoise_diffuse.desc": "Smooth indirect light and the light of emissive blocks over time and between neighbouring pixels, with NVIDIA's denoiser. Without it, both show the noise of their few rays.",
 	"sunflower.config.denoise_specular": "Denoise Reflections (NRD)",
 	"sunflower.config.denoise_specular.desc": "Smooth reflections and the highlights of emissive blocks in the same way.",
+	"sunflower.config.light_change_detection": "React to Light Changes",
+	"sunflower.config.light_change_detection.desc": "Tell the denoiser where the light of emissive blocks has changed: a torch that is placed, broken, carried along or hidden behind a door. It then starts over there instead of fading from the old light for a moment. Needs emissive lights and one of the two denoisers.",
 	"sunflower.config.default_roughness": "Surface Roughness",
 	"sunflower.config.default_roughness.desc": "How rough all surfaces are while Integrated PBR+ is off. Low values make them shine like polished stone, 1 makes them matte.",
 	"sunflower.config.integrated_pbr": "Integrated PBR+",
@@ -195,5 +197,7 @@
 	"sunflower.config.debug_view.volumetrics.desc": "What the air scatters and gives off: lightshafts, the glow around lights, the Nether's storm, and the End's beams.",
 	"sunflower.config.debug_view.radiance_cache": "Radiance Cache",
 	"sunflower.config.debug_view.radiance_cache.desc": "The light that the radiance cache has for each place, without surface colors. Magenta where it has none yet, and on everything that moves.",
+	"sunflower.config.debug_view.light_change": "Light Changes",
+	"sunflower.config.debug_view.light_change.desc": "How much of the past the denoiser keeps: white where the light of emissive blocks is as it was, darker where it has just changed. Magenta without that setting.",
 	"sunflower.config.chunks": "%s chunks"
 }

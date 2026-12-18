@@ -43,7 +43,7 @@ public record NrdRelaxSettings(int historyFrames, int fastHistoryFrames) impleme
         out.putInt(5); // atrousIterationNum
         out.putFloat(0).putFloat(0); // minLuminanceWeight
         out.putFloat(0.003f); // depthThreshold
-        out.putFloat(0).putFloat(0).putFloat(0); // confidenceDriven..., which need an input that our build leaves out
+        out.putFloat(0).putFloat(0).putFloat(0); // confidenceDriven...
         out.putFloat(0.5f); // luminanceEdgeStoppingRelaxation
         out.putFloat(0.3f); // normalEdgeStoppingRelaxation
         out.putFloat(1); // roughnessEdgeStoppingRelaxation

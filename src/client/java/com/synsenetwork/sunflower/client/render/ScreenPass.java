@@ -44,16 +44,20 @@ final class ScreenPass implements AutoCloseable {
                 List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.DEPTH),
                 Reservoirs.NONE),
         /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
-        RESTIR_DI_TEMPORAL("lighting/emissive/restir_di_temporal_pass", FrameTargets.SURFACE, List.of(), Reservoirs.DI),
-        /** Picks again among the neighbours' picks, and lights the surface with the result. */
+        RESTIR_DI_TEMPORAL("lighting/emissive/restir_di_temporal_pass", FrameTargets.SURFACE,
+                List.of(Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.DI, 1),
+        /**
+         * Picks again among the neighbours' picks, and lights the surface with the result. Keeps the pick of one pixel
+         * in every square.
+         */
         RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass", FrameTargets.SURFACE,
-                List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR), Reservoirs.DI),
+                List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR, Target.LIGHT_SAMPLE), Reservoirs.DI),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
          * adds that of emissive blocks. With ReSTIR GI it instead picks between that light and last frame's pick.
          */
         GI_DIFFUSE("lighting/indirect/gi_diffuse_pass", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
-                List.of(Target.DIFFUSE), Reservoirs.GI),
+                List.of(Target.LIGHT_CONFIDENCE), List.of(Target.DIFFUSE), Reservoirs.GI, 1),
         /** Picks again among the neighbours' picks, and lights the surface with the result and with emissive blocks. */
         RESTIR_GI_SPATIAL("lighting/indirect/restir_gi_spatial_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
@@ -83,14 +87,25 @@ final class ScreenPass implements AutoCloseable {
                 Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
         /** Marches through the clouds in front of each surface, a quarter of them a frame. Traces nothing. */
         CAMERA_CLOUDS("sky/camera_clouds_pass", List.of(Target.VIEW_Z), List.of(Target.CLOUDS, Target.CLOUD_RECORD),
-                List.of(Target.CLOUDS, Target.CLOUD_RECORD), Reservoirs.NONE, 2);
+                List.of(Target.CLOUDS, Target.CLOUD_RECORD), Reservoirs.NONE, 2),
+        /**
+         * Lights one pixel of every square once more with the emissive block that the previous frame had kept for it,
+         * to find out where that light has changed.
+         */
+        LIGHT_CHANGE("lighting/emissive/light_change_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.LIGHT_SAMPLE)),
+                List.of(Target.LIGHT_SAMPLE), List.of(Target.LIGHT_CHANGE), Reservoirs.DI, 1),
+        /** Turns that into how much of the past the denoiser may keep. Traces nothing. */
+        LIGHT_CONFIDENCE("lighting/emissive/light_confidence_pass",
+                List.of(Target.MOTION_VECTORS, Target.LIGHT_CHANGE), List.of(Target.LIGHT_CONFIDENCE),
+                List.of(Target.LIGHT_CONFIDENCE), Reservoirs.NONE, 1);
 
         private final String file;
         /** In the order of the shader's bindings in set 1. */
         private final List<Target> inputs;
         /** Follow the inputs, as the previous frame left them. */
         private final List<Target> previousInputs;
-        /** Follow these. All of the same size, that of the screen if there are none. */
+        /** Follow these. The first one's size is how many threads there are, the screen's if there are none. */
         private final List<Target> outputs;
         /** Follow the outputs, last frame's and then this frame's. */
         private final Reservoirs reservoirs;

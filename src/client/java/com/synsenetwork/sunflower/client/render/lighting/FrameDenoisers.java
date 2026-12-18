@@ -27,7 +27,8 @@ import java.util.Map;
 
 /**
  * Turns noisy light into smooth images of its own, with NVIDIA's NRD: {@code DIFFUSE} and {@code SPECULAR} with RELAX,
- * and {@code SUN_SHADOW} with SIGMA. Only takes memory for what is switched on.
+ * and {@code SUN_SHADOW} with SIGMA. RELAX forgets the past where {@code LIGHT_CONFIDENCE} says that the light has
+ * changed. Only takes memory for what is switched on.
  */
 public final class FrameDenoisers implements AutoCloseable {
     /** @param bytes 0 while it is off */
@@ -130,7 +131,7 @@ public final class FrameDenoisers implements AutoCloseable {
 
         // They don't depend on each other, so the GPU may overlap them.
         if (this.sunShadow.nrd != null) {
-            NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.sunShadow.isNew);
+            NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.sunShadow.isNew, false);
             var settings = new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES);
             this.sunShadow.record(cb, frame, nrdFrame, settings, targets);
             this.ctx.profiler.mark(cb, "shadow denoiser");
@@ -139,20 +140,22 @@ public final class FrameDenoisers implements AutoCloseable {
             int fastFrames = Math.max(Math.round(FAST_HISTORY_SECONDS * fps), MIN_FAST_HISTORY_FRAMES);
             int frames = Math.clamp(
                     Math.round(HISTORY_SECONDS * fps), fastFrames + 1, NrdRelaxSettings.MAX_HISTORY_FRAMES);
-            NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.light.isNew);
+            NrdFrame nrdFrame = this.nrdFrame(
+                    view, previous, frameMs, restarts || this.light.isNew, view.lightChanges());
             this.light.record(cb, frame, nrdFrame, new NrdRelaxSettings(frames, fastFrames), targets);
             this.ctx.profiler.mark(cb, "denoiser");
         }
         return true;
     }
 
-    private NrdFrame nrdFrame(FrameView view, FrameView previous, float frameMs, boolean restarts) {
+    private NrdFrame nrdFrame(FrameView view, FrameView previous, float frameMs, boolean restarts,
+                              boolean hasConfidence) {
         CameraView camera = view.camera();
         CameraView previousCamera = previous.camera();
         return new NrdFrame(
                 camera.viewToNrdClip(), camera.worldToView(camera.camera()),
                 previousCamera.viewToNrdClip(), previousCamera.worldToView(camera.camera()),
-                view.jitter(), previous.jitter(), this.frameIndex, frameMs, restarts);
+                view.jitter(), previous.jitter(), this.frameIndex, frameMs, restarts, hasConfidence);
     }
 
     /** What the rest of the frame has to read in place of some targets. */
@@ -228,7 +231,10 @@ public final class FrameDenoisers implements AutoCloseable {
                     NrdResource.IN_MV, targets.image(Target.MOTION_VECTORS),
                     NrdResource.IN_NORMAL_ROUGHNESS, targets.image(Target.NORMAL_ROUGHNESS),
                     NrdResource.IN_VIEWZ, targets.image(Target.VIEW_Z),
-                    NrdResource.IN_PENUMBRA, targets.image(Target.SUN_PENUMBRA)));
+                    NrdResource.IN_PENUMBRA, targets.image(Target.SUN_PENUMBRA),
+                    // One for both: what changes the light of emissive blocks changes their highlights too.
+                    NrdResource.IN_DIFF_CONFIDENCE, targets.image(Target.LIGHT_CONFIDENCE),
+                    NrdResource.IN_SPEC_CONFIDENCE, targets.image(Target.LIGHT_CONFIDENCE)));
             this.outputs.forEach((target, output) -> {
                 images.put(INPUTS.get(target), targets.image(target));
                 images.put(OUTPUTS.get(target), output);

@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * The images between the passes of a frame, as large as the traced picture or half as wide and high, all in
+ * The images between the passes of a frame, as large as the traced picture or a fraction of it, all in
  * {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs.
  * Encodings that shaders share are in {@code frame.slang}; normals, view depth and motion vectors are laid out in
  * standard denoiser-ready conventions for later denoising and upscaling.
@@ -61,6 +61,18 @@ public final class FrameTargets implements AutoCloseable {
         EMISSIVE_DIFFUSE("emissive diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** The same for the highlight. What its reflectance takes away is still missing. */
         EMISSIVE_SPECULAR("emissive specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /**
+         * Which emissive block lit one pixel of every square, and how much, {@code LightSample} in
+         * {@code light_sample.slang}. The next frame compares itself to it.
+         */
+        LIGHT_SAMPLE("light sample", VK12.VK_FORMAT_R32G32B32A32_UINT, 3),
+        /** How much of that light has come or gone since the previous frame, and how much there is or was. */
+        LIGHT_CHANGE("light change", VK12.VK_FORMAT_R16G16_SFLOAT, 3),
+        /**
+         * How much of the past {@code FrameDenoisers} may keep, 1 where the light of emissive blocks is as it was. The
+         * next frame adds to it.
+         */
+        LIGHT_CONFIDENCE("light confidence", VK12.VK_FORMAT_R8_UNORM, 12),
         /** All diffuse light except direct sun, linear RGB, before surface albedo. */
         DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** All reflected radiance except direct sun, linear RGB, before specular reflectance. */
@@ -142,8 +154,8 @@ public final class FrameTargets implements AutoCloseable {
 
     /** What the next frame reads once more. There are two of each, which take turns. */
     private static final Set<Target> KEPT = EnumSet.of(
-            Target.AIR_SUNLIGHT, Target.AIR_GLOW, Target.CLOUDS, Target.CLOUD_RECORD, Target.ANTI_ALIASED,
-            Target.DEPTH);
+            Target.LIGHT_SAMPLE, Target.LIGHT_CONFIDENCE, Target.AIR_SUNLIGHT, Target.AIR_GLOW, Target.CLOUDS,
+            Target.CLOUD_RECORD, Target.ANTI_ALIASED, Target.DEPTH);
 
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
