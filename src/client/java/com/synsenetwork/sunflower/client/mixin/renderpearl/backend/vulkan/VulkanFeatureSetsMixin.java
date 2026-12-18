@@ -23,6 +23,7 @@ public abstract class VulkanFeatureSetsMixin {
     private static Set<FeatureSet> sunflower$addOptionalFeatures(Set<FeatureSet> original) {
         Set<FeatureSet> sets = new ObjectOpenHashSet<>(original);
         sets.add(RayTracingFeatures.MEMORY_BUDGET);
+        sets.add(RayTracingFeatures.FSR_3);
         sets.add(RayTracingFeatures.FSR_4);
         sets.add(RayTracingFeatures.FSR_4_FRAME_GENERATION);
         return sets;

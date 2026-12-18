@@ -125,15 +125,23 @@ final class FfxApi {
             desc.set(ADDRESS, VERSIONS_NAMES, names);
             this.check((int) this.query.invokeExact(MemorySegment.NULL, desc), "ffxQuery");
 
-            var found = new StringJoiner(", ");
+            // The newest of the generation, as FSR 3 comes after FSR 2.
+            String newest = null;
+            long newestId = 0;
+            var listed = new StringJoiner(", ", "[", "]");
             for (int i = 0; i < count.get(JAVA_LONG, 0); i++) {
                 String name = names.getAtIndex(ADDRESS, i).reinterpret(Long.MAX_VALUE).getString(0);
-                if (name.startsWith(version.family)) {
-                    return ids.getAtIndex(JAVA_LONG, i);
+                listed.add(name);
+                if (version.holds(name) && (newest == null || name.compareTo(newest) > 0)) {
+                    newest = name;
+                    newestId = ids.getAtIndex(JAVA_LONG, i);
                 }
-                found.add(name);
             }
-            throw new IllegalStateException(this.name + " has no " + version + " for this GPU, only: " + found);
+
+            if (newest == null) {
+                throw new IllegalStateException(this.name + " has no " + version + " for this GPU, only " + listed);
+            }
+            return newestId;
         } catch (Throwable e) {
             throw this.failure("ffxQuery", e);
         }

@@ -50,7 +50,8 @@ final class FsrFrameGeneration implements FrameGeneration {
             public void record(VkCommandBuffer cb, Frame frame) {
                 var library = FsrFrameGeneration.this.library;
                 var camera = FsrFrameGeneration.this.camera(frame.view(), frame.anchor());
-                library.prepare(context, cb, frame.number(), frame.depth(), frame.motion(), camera, frame.resets());
+                library.prepare(context, cb, frame.number(), frame.depth(), frame.motion(), camera,
+                        frame.frameSeconds(), frame.resets());
                 library.generate(context, cb, frame.number(), frame.finishedPicture(), frame.between(), frame.resets());
             }
 

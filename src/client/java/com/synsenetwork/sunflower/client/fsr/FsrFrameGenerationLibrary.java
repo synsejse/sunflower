@@ -27,9 +27,9 @@ public final class FsrFrameGenerationLibrary {
     private static final NativeLibrary FSR_4 = new NativeLibrary("FSR 4 frame generation",
             "sunflower.fsr4FrameGenerationLib", "SUNFLOWER_FSR4_FG_LIB", "amd_fidelityfx_framegeneration_vk.so",
             "amd_fidelityfx_framegeneration_vk.dll");
-    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1 frame generation",
-            "sunflower.fsr3FrameGenerationLib", "SUNFLOWER_FSR3_FG_LIB", "amd_fidelityfx_vk.so",
-            "amd_fidelityfx_framegeneration_vk.dll");
+    /** On Linux the library of {@code FsrLibrary}, which holds both effects. */
+    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1 frame generation", "sunflower.fsr3Lib",
+            "SUNFLOWER_FSR3_LIB", "amd_fidelityfx_vk.so", "amd_fidelityfx_framegeneration_vk.dll");
 
     /** {@code ffxCreateContextDescFrameGeneration} */
     private static final long CREATE_TYPE = 0x20001;
@@ -51,6 +51,7 @@ public final class FsrFrameGenerationLibrary {
     private static final long CONFIGURE_BYTES = 144;
     private static final long CONFIGURE_ENABLED = 56;
     private static final long CONFIGURE_HUDLESS_COLOR = 64;
+    private static final long CONFIGURE_GENERATION_RECT = 120;
 
     /** {@code ffxDispatchDescFrameGenerationPrepareV2}. What is left at 0 here, the library makes no use of. */
     private static final long PREPARE_TYPE = 0x2000c;
@@ -59,6 +60,7 @@ public final class FsrFrameGenerationLibrary {
     private static final long PREPARE_COMMAND_LIST = 32;
     private static final long PREPARE_RENDER_SIZE = 40;
     private static final long PREPARE_MOTION_VECTOR_SCALE = 56;
+    private static final long PREPARE_FRAME_TIME_DELTA = 64;
     private static final long PREPARE_RESET = 68;
     private static final long PREPARE_CAMERA_NEAR = 72;
     private static final long PREPARE_CAMERA_FAR = 76;
@@ -71,10 +73,7 @@ public final class FsrFrameGenerationLibrary {
     private static final long PREPARE_CAMERA_RIGHT = 208;
     private static final long PREPARE_CAMERA_FORWARD = 220;
 
-    /**
-     * {@code ffxDispatchDescFrameGeneration}. The transfer function stays 0, which is sRGB, and so does the rectangle,
-     * which then is the whole picture.
-     */
+    /** {@code ffxDispatchDescFrameGeneration}. The transfer function stays 0, which is sRGB. */
     private static final long GENERATE_TYPE = 0x20003;
     private static final long GENERATE_BYTES = 312;
     private static final long GENERATE_COMMAND_LIST = 16;
@@ -82,7 +81,13 @@ public final class FsrFrameGenerationLibrary {
     private static final long GENERATE_OUTPUTS = 72;
     private static final long GENERATE_FRAME_COUNT = 264;
     private static final long GENERATE_RESET = 268;
+    private static final long GENERATE_GENERATION_RECT = 284;
     private static final long GENERATE_FRAME_ID = 304;
+
+    /** {@code FfxApiRect2D}, after its left and top edge. */
+    private static final long RECT_WIDTH = 8;
+    private static final long RECT_HEIGHT = 12;
+    private static final float MILLIS_PER_SECOND = 1000;
 
     /**
      * Where a frame was seen from, in any space that stays the same from frame to frame. The projection is that of the
@@ -153,6 +158,7 @@ public final class FsrFrameGenerationLibrary {
             MemorySegment desc = arena.allocate(CONFIGURE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CONFIGURE_TYPE);
             desc.set(JAVA_BOOLEAN, CONFIGURE_ENABLED, true);
+            this.wholePicture(desc, CONFIGURE_GENERATION_RECT, withoutHud);
             this.api.describe(desc, CONFIGURE_HUDLESS_COLOR, withoutHud.handle, withoutHud.width, withoutHud.height,
                     FfxApi.FORMAT_RGBA8, FfxApi.USAGE_READ_ONLY);
             this.api.configure(context, desc);
@@ -167,10 +173,11 @@ public final class FsrFrameGenerationLibrary {
      * @param depth  {@code R32_SFLOAT}: reverse-Z
      * @param motion {@code R16G16B16A16_SFLOAT}: where each pixel was in the last frame minus where it is, in UV and
      *               without the jitter, of the same size
-     * @param resets whether the frames before show something else
+     * @param frameSeconds since the frame before
+     * @param resets       whether the frames before show something else
      */
     public void prepare(MemorySegment context, VkCommandBuffer cb, long frameNumber, SunflowerImage depth,
-                        SunflowerImage motion, Camera camera, boolean resets) {
+                        SunflowerImage motion, Camera camera, float frameSeconds, boolean resets) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(PREPARE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, PREPARE_TYPE);
@@ -181,6 +188,7 @@ public final class FsrFrameGenerationLibrary {
             // What turns the motion vectors into pixels.
             desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE, depth.width);
             desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE + Float.BYTES, depth.height);
+            desc.set(JAVA_FLOAT, PREPARE_FRAME_TIME_DELTA, frameSeconds * MILLIS_PER_SECOND);
             desc.set(JAVA_BOOLEAN, PREPARE_RESET, resets);
             desc.set(JAVA_FLOAT, PREPARE_CAMERA_NEAR, camera.nearDistance());
             desc.set(JAVA_FLOAT, PREPARE_CAMERA_FAR, camera.farDistance());
@@ -218,9 +226,16 @@ public final class FsrFrameGenerationLibrary {
                     FfxApi.FORMAT_RGBA8, FfxApi.USAGE_STORAGE);
             desc.set(JAVA_INT, GENERATE_FRAME_COUNT, 1);
             desc.set(JAVA_BOOLEAN, GENERATE_RESET, resets);
+            this.wholePicture(desc, GENERATE_GENERATION_RECT, between);
             desc.set(JAVA_LONG, GENERATE_FRAME_ID, frameNumber);
             this.api.dispatch(context, desc);
         }
+    }
+
+    /** FSR 3.1 takes an empty rectangle for no picture at all, where FSR 4 takes it for the whole one. */
+    private void wholePicture(MemorySegment desc, long rectOffset, SunflowerImage picture) {
+        desc.set(JAVA_INT, rectOffset + RECT_WIDTH, picture.width);
+        desc.set(JAVA_INT, rectOffset + RECT_HEIGHT, picture.height);
     }
 
     private void set(MemorySegment desc, long offset, Vector3fc vector) {

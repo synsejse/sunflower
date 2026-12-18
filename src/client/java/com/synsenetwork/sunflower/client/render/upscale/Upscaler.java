@@ -122,6 +122,8 @@ public final class Upscaler implements AutoCloseable {
         float frameSeconds = (now - this.lastRecordNanos) / NANOS_PER_SECOND;
         this.lastRecordNanos = now;
 
+        // A vendor's library says nothing about the stages that its first and last commands run at.
+        this.ctx.barriers.full(cb);
         try {
             this.context.record(cb, new Upscaling.Frame(targets.color(frame), targets.image(Target.DEPTH),
                     targets.image(Target.MOTION_VECTORS), this.picture, view.camera(), view.jitter(), frameSeconds,
@@ -130,6 +132,7 @@ public final class Upscaler implements AutoCloseable {
             // This frame's picture is lost. The next one is traced in full again.
             this.upscalings.giveUp(this.kind, e);
         }
+        this.ctx.barriers.full(cb);
 
         this.restarts = false;
         this.ctx.profiler.mark(cb, "upscaling");

@@ -81,6 +81,20 @@ public final class RayTracingFeatures {
     );
 
     /**
+     * What the shaders of AMD's FSR 3.1 declare, upscaling and frame generation alike, beyond {@link #SUNFLOWER_RT}.
+     * Any GPU that traces rays has it.
+     */
+    public static final FeatureSet FSR_3 = new FeatureSet(
+            "FSR 3.1",
+            Set.of(),
+            Stream.of(
+                    features(VulkanFeatureSets.VK10_FEATURES_STRUCT, "shaderInt16"),
+                    features(VulkanFeatureSets.VK12_FEATURES_STRUCT, "shaderFloat16"),
+                    features(SUBGROUP_SIZE_CONTROL, "subgroupSizeControl", "computeFullSubgroups")
+            ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
+    );
+
+    /**
      * What the shaders of AMD's FSR 4 declare, the network that runs in 8-bit floats (see {@code FsrLibrary}). The
      * library can only use what the device was created with, and tells no other way than by failing.
      */

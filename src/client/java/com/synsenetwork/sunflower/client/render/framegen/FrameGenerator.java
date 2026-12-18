@@ -30,6 +30,7 @@ public final class FrameGenerator implements AutoCloseable {
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R8G8B8A8_UNORM;
     /** Positions go to the vendors as floats, which get too coarse far from where they are counted from. */
     private static final double MAX_ANCHOR_DISTANCE = 4096;
+    private static final float NANOS_PER_SECOND = 1e9f;
 
     /** What the frame that is being drawn shows of the world. */
     private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view) {
@@ -53,6 +54,7 @@ public final class FrameGenerator implements AutoCloseable {
     /** Where the camera positions that the vendors get are counted from. */
     private Vec3 anchor = Vec3.ZERO;
     private long frameNumber;
+    private long lastRecordNanos;
     /** Whether the next frame has nothing to do with those before. */
     private boolean restarts = true;
     private boolean closed;
@@ -202,10 +204,14 @@ public final class FrameGenerator implements AutoCloseable {
             this.restarts = true;
         }
 
+        long now = System.nanoTime();
+        float frameSeconds = (now - this.lastRecordNanos) / NANOS_PER_SECOND;
+        this.lastRecordNanos = now;
+
         try {
             this.frameNumber++;
             this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, traced.depth(), traced.motion(),
-                    traced.view(), this.anchor, mainColorImage, this.between, this.restarts));
+                    traced.view(), this.anchor, frameSeconds, mainColorImage, this.between, this.restarts));
         } catch (IllegalStateException e) {
             this.generations.giveUp(this.kind, e);
             return null;

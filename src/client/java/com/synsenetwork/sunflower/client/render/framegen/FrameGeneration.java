@@ -43,11 +43,12 @@ public interface FrameGeneration {
      * @param view            where the frame is seen from
      * @param anchor          the place in the world that camera positions are to be counted from, as floats get too
      *                        coarse far from the origin. It only changes with {@code resets}.
+     * @param frameSeconds    since the frame before
      * @param finishedPicture vanilla's main target with everything on it
      * @param between         where the result goes
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
     record Frame(long number, SunflowerImage depth, SunflowerImage motion, CameraView view, Vec3 anchor,
-                 long finishedPicture, SunflowerImage between, boolean resets) {
+                 float frameSeconds, long finishedPicture, SunflowerImage between, boolean resets) {
     }
 }

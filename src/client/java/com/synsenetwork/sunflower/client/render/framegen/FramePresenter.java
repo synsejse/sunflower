@@ -209,6 +209,8 @@ public final class FramePresenter implements AutoCloseable {
         // Vanilla has just drawn its HUD.
         this.ctx.barriers.full(cb);
         SunflowerImage between = this.generator.record(cb, mainColorImage);
+        // A vendor's library ends at a stage of its own, and vanilla reads its main target again after this.
+        this.ctx.barriers.full(cb);
         // The image has to be shown now that it is acquired: without a picture for it, the frame itself twice.
         long source = between != null ? between.handle : mainColorImage;
         long swapchainImage = swapchainImages.getLong(imageIndex);
