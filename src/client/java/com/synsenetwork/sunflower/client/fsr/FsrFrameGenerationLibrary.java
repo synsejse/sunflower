@@ -16,16 +16,20 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
- * The frame generation part of AMD's FSR API, called through {@code java.lang.foreign}. What answers it here is
- * fsr4fg-vk, an independent library for Linux that runs the shaders and the network of AMD's FSR Frame Generation 4.0.2
- * ({@code nix/fsr4fg.nix}). It only makes the picture between two frames: showing it is up to the caller.
+ * The frame generation part of AMD's FSR API, called through {@code java.lang.foreign}, for one generation of FSR. On
+ * Windows AMD's own library answers it, which holds both. On Linux FSR 4 is fsr4fg-vk, an independent library that
+ * runs the shaders and the network of AMD's FSR Frame Generation 4.0.2 ({@code nix/fsr4fg.nix}), and FSR 3.1 is AMD's
+ * own code ({@code nix/fsr3.nix}). It only makes the picture between two frames: showing it is up to the caller.
  *
  * <p>All byte offsets are those of {@code ffx_framegeneration.h} in the FidelityFX SDK 2.4 on x86-64.
  */
 public final class FsrFrameGenerationLibrary {
-    /** {@code nix/fsr4fg.nix} builds the one for Linux. */
-    private static final NativeLibrary LIBRARY = new NativeLibrary("FSR frame generation",
-            "sunflower.fsr4FrameGenerationLib", "SUNFLOWER_FSR4_FG_LIB", "amd_fidelityfx_framegeneration_vk.so", null);
+    private static final NativeLibrary FSR_4 = new NativeLibrary("FSR 4 frame generation",
+            "sunflower.fsr4FrameGenerationLib", "SUNFLOWER_FSR4_FG_LIB", "amd_fidelityfx_framegeneration_vk.so",
+            "amd_fidelityfx_framegeneration_vk.dll");
+    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1 frame generation",
+            "sunflower.fsr3FrameGenerationLib", "SUNFLOWER_FSR3_FG_LIB", "amd_fidelityfx_vk.so",
+            "amd_fidelityfx_framegeneration_vk.dll");
 
     /** {@code ffxCreateContextDescFrameGeneration} */
     private static final long CREATE_TYPE = 0x20001;
@@ -92,28 +96,32 @@ public final class FsrFrameGenerationLibrary {
     }
 
     private final FfxApi api;
+    private final VkDevice device;
+    private final long versionId;
 
-    private FsrFrameGenerationLibrary(FfxApi api) {
+    private FsrFrameGenerationLibrary(FfxApi api, FsrVersion version, VkDevice device) {
         this.api = api;
+        this.device = device;
+        this.versionId = api.versionId(CREATE_TYPE, device, version);
     }
 
-    /** @throws IllegalStateException if the library is missing or lacks a function */
-    public static FsrFrameGenerationLibrary load() {
-        return new FsrFrameGenerationLibrary(FfxApi.load(LIBRARY));
+    /** @throws IllegalStateException if the library is missing, lacks a function, or has no such FSR for the device */
+    public static FsrFrameGenerationLibrary load(FsrVersion version, VkDevice device) {
+        return new FsrFrameGenerationLibrary(FfxApi.load(version == FsrVersion.FSR_4 ? FSR_4 : FSR_3), version,
+                device);
     }
 
     /**
      * What makes pictures of one size from frames traced at another. It keeps the last picture and images of its own.
      * The pictures are {@code R8G8B8A8_UNORM} with sRGB values, like vanilla's main target.
      *
-     * @throws IllegalStateException if the device can't run the network, or was created without what it needs
+     * @throws IllegalStateException if the device can't run it, or was created without what it needs
      */
-    public MemorySegment createContext(VkDevice device, int tracedWidth, int tracedHeight, int pictureWidth,
-                                       int pictureHeight) {
+    public MemorySegment createContext(int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment withoutHud = arena.allocate(HUDLESS_BYTES, ADDRESS.byteAlignment());
             withoutHud.set(JAVA_LONG, FfxApi.HEADER_TYPE, HUDLESS_TYPE);
-            withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, device));
+            withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.versionId));
             withoutHud.set(JAVA_INT, HUDLESS_FORMAT, FfxApi.FORMAT_RGBA8);
 
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());

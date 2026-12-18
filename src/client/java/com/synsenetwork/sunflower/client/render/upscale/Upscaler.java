@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.upscale;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
@@ -22,6 +23,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  */
 public final class Upscaler implements AutoCloseable {
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
+    private static final float NANOS_PER_SECOND = 1e9f;
 
     private final SunflowerVulkanContext ctx;
     private final Choices<UpscalerKind, Upscaling> upscalings;
@@ -34,12 +36,14 @@ public final class Upscaler implements AutoCloseable {
     private int tracedHeight;
     /** Whether the next frame has nothing to do with those before. */
     private boolean restarts;
+    private long lastRecordNanos;
     private boolean closed;
 
     public Upscaler(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         this.upscalings = new Choices<>(UpscalerKind.class, "upscaling", kind -> switch (kind) {
-            case FSR_4 -> FsrUpscaling.load(ctx);
+            case FSR_4 -> FsrUpscaling.load(ctx, FsrVersion.FSR_4);
+            case FSR_3 -> FsrUpscaling.load(ctx, FsrVersion.FSR_3);
         });
     }
 
@@ -105,9 +109,14 @@ public final class Upscaler implements AutoCloseable {
      * @return the scene's linear light at the size of the picture
      */
     public SunflowerImage record(VkCommandBuffer cb, int frame, FrameTargets targets, FrameView view) {
+        long now = System.nanoTime();
+        float frameSeconds = (now - this.lastRecordNanos) / NANOS_PER_SECOND;
+        this.lastRecordNanos = now;
+
         try {
             this.context.record(cb, new Upscaling.Frame(targets.color(frame), targets.image(Target.DEPTH),
-                    targets.image(Target.MOTION_VECTORS), this.picture, view.jitter(), this.restarts));
+                    targets.image(Target.MOTION_VECTORS), this.picture, view.camera(), view.jitter(), frameSeconds,
+                    this.restarts));
         } catch (IllegalStateException e) {
             // This frame's picture is lost. The next one is traced in full again.
             this.upscalings.giveUp(this.kind, e);

@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.framegen;
 
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
+import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
@@ -59,7 +60,8 @@ public final class FrameGenerator implements AutoCloseable {
     public FrameGenerator(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         this.generations = new Choices<>(FrameGeneratorKind.class, "frame generation", kind -> switch (kind) {
-            case FSR_4 -> FsrFrameGeneration.load(ctx);
+            case FSR_4 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_4);
+            case FSR_3 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_3);
         });
     }
 

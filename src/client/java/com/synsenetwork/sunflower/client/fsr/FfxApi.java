@@ -9,6 +9,7 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.util.StringJoiner;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -29,12 +30,28 @@ final class FfxApi {
     static final long HEADER_TYPE = 0;
     static final long HEADER_NEXT = 8;
 
-    /** {@code ffxCreateBackendVKDesc} */
+    /** {@code ffxCreateBackendVKDesc}, whose three handles are a {@code VkDeviceContext}. */
     private static final long BACKEND_TYPE = 0x1000003;
     private static final long BACKEND_BYTES = 40;
     private static final long BACKEND_DEVICE = 16;
     private static final long BACKEND_PHYSICAL_DEVICE = 24;
     private static final long BACKEND_GET_DEVICE_PROC_ADDR = 32;
+
+    /** {@code ffxQueryDescGetVersions} */
+    private static final long VERSIONS_TYPE = 4;
+    private static final long VERSIONS_BYTES = 56;
+    private static final long VERSIONS_CREATE_TYPE = 16;
+    private static final long VERSIONS_DEVICE = 24;
+    private static final long VERSIONS_COUNT = 32;
+    private static final long VERSIONS_IDS = 40;
+    private static final long VERSIONS_NAMES = 48;
+    /** More than any library has of one effect. */
+    private static final int MAX_VERSIONS = 16;
+
+    /** {@code ffxOverrideVersion} */
+    private static final long OVERRIDE_TYPE = 5;
+    private static final long OVERRIDE_BYTES = 24;
+    private static final long OVERRIDE_VERSION_ID = 16;
 
     /** {@code FfxApiResource}, with its {@code FfxApiResourceDescription}. */
     private static final long RESOURCE_HANDLE = 0;
@@ -62,6 +79,7 @@ final class FfxApi {
     private final MethodHandle createContext;
     private final MethodHandle destroyContext;
     private final MethodHandle configure;
+    private final MethodHandle query;
     private final MethodHandle dispatch;
 
     private FfxApi(String name, SymbolLookup symbols) {
@@ -73,6 +91,8 @@ final class FfxApi {
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         this.configure = linker.downcallHandle(symbols.findOrThrow("ffxConfigure"),
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+        this.query = linker.downcallHandle(symbols.findOrThrow("ffxQuery"),
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         this.dispatch = linker.downcallHandle(symbols.findOrThrow("ffxDispatch"),
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
     }
@@ -82,8 +102,57 @@ final class FfxApi {
         return library.bind(symbols -> new FfxApi(library.name(), symbols));
     }
 
-    /** The device for the end of the chain of structs that describes a new context. */
-    MemorySegment backend(Arena arena, VkDevice device) {
+    /**
+     * Which of the library's versions of an effect is the given generation of FSR.
+     *
+     * @param createType that of the struct that describes a new context of the effect
+     * @return what {@link #backend} takes
+     * @throws IllegalStateException if the library has none of that generation for the device
+     */
+    long versionId(long createType, VkDevice device, FsrVersion version) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment count = arena.allocate(JAVA_LONG);
+            MemorySegment ids = arena.allocate(JAVA_LONG, MAX_VERSIONS);
+            MemorySegment names = arena.allocate(ADDRESS, MAX_VERSIONS);
+            count.set(JAVA_LONG, 0, MAX_VERSIONS);
+
+            MemorySegment desc = arena.allocate(VERSIONS_BYTES, ADDRESS.byteAlignment());
+            desc.set(JAVA_LONG, HEADER_TYPE, VERSIONS_TYPE);
+            desc.set(JAVA_LONG, VERSIONS_CREATE_TYPE, createType);
+            desc.set(ADDRESS, VERSIONS_DEVICE, this.deviceBackend(arena, device).asSlice(BACKEND_DEVICE));
+            desc.set(ADDRESS, VERSIONS_COUNT, count);
+            desc.set(ADDRESS, VERSIONS_IDS, ids);
+            desc.set(ADDRESS, VERSIONS_NAMES, names);
+            this.check((int) this.query.invokeExact(MemorySegment.NULL, desc), "ffxQuery");
+
+            var found = new StringJoiner(", ");
+            for (int i = 0; i < count.get(JAVA_LONG, 0); i++) {
+                String name = names.getAtIndex(ADDRESS, i).reinterpret(Long.MAX_VALUE).getString(0);
+                if (name.startsWith(version.family)) {
+                    return ids.getAtIndex(JAVA_LONG, i);
+                }
+                found.add(name);
+            }
+            throw new IllegalStateException(this.name + " has no " + version + " for this GPU, only: " + found);
+        } catch (Throwable e) {
+            throw this.failure("ffxQuery", e);
+        }
+    }
+
+    /**
+     * The end of the chain of structs that describes a new context: which version it is to be, and the device.
+     *
+     * @param versionId from {@link #versionId}
+     */
+    MemorySegment backend(Arena arena, VkDevice device, long versionId) {
+        MemorySegment override = arena.allocate(OVERRIDE_BYTES, ADDRESS.byteAlignment());
+        override.set(JAVA_LONG, HEADER_TYPE, OVERRIDE_TYPE);
+        override.set(ADDRESS, HEADER_NEXT, this.deviceBackend(arena, device));
+        override.set(JAVA_LONG, OVERRIDE_VERSION_ID, versionId);
+        return override;
+    }
+
+    private MemorySegment deviceBackend(Arena arena, VkDevice device) {
         MemorySegment backend = arena.allocate(BACKEND_BYTES, ADDRESS.byteAlignment());
         backend.set(JAVA_LONG, HEADER_TYPE, BACKEND_TYPE);
         backend.set(JAVA_LONG, BACKEND_DEVICE, device.address());

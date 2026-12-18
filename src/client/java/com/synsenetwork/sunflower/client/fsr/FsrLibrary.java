@@ -15,15 +15,18 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
- * The upscaling part of AMD's FSR API, called through {@code java.lang.foreign}. What answers it here is fsr4up-vk, an
- * independent library for Linux that runs the shaders and the network of AMD's FSR 4.1.2 ({@code nix/fsr4up.nix}).
+ * The upscaling part of AMD's FSR API, called through {@code java.lang.foreign}, for one generation of FSR. On Windows
+ * AMD's own library answers it, which holds both. On Linux FSR 4 is fsr4up-vk, an independent library that runs the
+ * shaders and the network of AMD's FSR 4.1.2 ({@code nix/fsr4up.nix}), and FSR 3.1 is AMD's own code
+ * ({@code nix/fsr3.nix}).
  *
  * <p>All byte offsets are those of {@code ffx_upscale.h} in the FidelityFX SDK 2.4 on x86-64.
  */
 public final class FsrLibrary {
-    /** {@code nix/fsr4up.nix} builds the one for Linux. */
-    private static final NativeLibrary LIBRARY = new NativeLibrary("FSR 4", "sunflower.fsr4Lib", "SUNFLOWER_FSR4_LIB",
-            "amd_fidelityfx_upscaler_vk.so", null);
+    private static final NativeLibrary FSR_4 = new NativeLibrary("FSR 4", "sunflower.fsr4Lib", "SUNFLOWER_FSR4_LIB",
+            "amd_fidelityfx_upscaler_vk.so", "amd_fidelityfx_upscaler_vk.dll");
+    private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1", "sunflower.fsr3Lib", "SUNFLOWER_FSR3_LIB",
+            "amd_fidelityfx_vk.so", "amd_fidelityfx_upscaler_vk.dll");
 
     /** {@code ffxCreateContextDescUpscale} */
     private static final long CREATE_TYPE = 0x10000;
@@ -35,8 +38,10 @@ public final class FsrLibrary {
     private static final int HIGH_DYNAMIC_RANGE = 1;
     /** {@code FFX_UPSCALE_ENABLE_DEPTH_INVERTED}: reverse-Z. */
     private static final int DEPTH_INVERTED = 1 << 3;
+    /** {@code FFX_UPSCALE_ENABLE_AUTO_EXPOSURE}: it works out how bright the frame is by itself. */
+    private static final int AUTO_EXPOSURE = 1 << 5;
 
-    /** {@code ffxDispatchDescUpscale}. What is left at 0 here, FSR 4 makes no use of. */
+    /** {@code ffxDispatchDescUpscale}. The exposure and the two masks stay empty, and there is no sharpening. */
     private static final long DISPATCH_TYPE = 0x10001;
     private static final long DISPATCH_BYTES = 432;
     private static final long DISPATCH_COMMAND_LIST = 16;
@@ -48,33 +53,67 @@ public final class FsrLibrary {
     private static final long DISPATCH_MOTION_VECTOR_SCALE = 368;
     private static final long DISPATCH_RENDER_SIZE = 376;
     private static final long DISPATCH_UPSCALE_SIZE = 384;
+    private static final long DISPATCH_FRAME_TIME_DELTA = 400;
     private static final long DISPATCH_PRE_EXPOSURE = 404;
     private static final long DISPATCH_RESET = 408;
+    private static final long DISPATCH_CAMERA_NEAR = 412;
+    private static final long DISPATCH_CAMERA_FAR = 416;
+    private static final long DISPATCH_CAMERA_FOV = 420;
+    private static final long DISPATCH_VIEW_SPACE_TO_METERS = 424;
+    private static final float MILLIS_PER_SECOND = 1000;
 
-    private final FfxApi api;
-
-    private FsrLibrary(FfxApi api) {
-        this.api = api;
+    /**
+     * What one frame is upscaled from.
+     *
+     * @param color         {@code R16G16B16A16_SFLOAT}: linear light, as traced
+     * @param depth         {@code R32_SFLOAT}: reverse-Z, of the same size
+     * @param motion        {@code R16G16B16A16_SFLOAT}: where each pixel was in the last frame minus where it is, in UV
+     *                      and without the jitter
+     * @param picture       {@code R16G16B16A16_SFLOAT}: where the result goes
+     * @param jitterX       how far the frame's picture is off where its pixels are, in traced pixels: the opposite of
+     *                      where the camera rays went through them
+     * @param nearDistance  of the projection that the depth is from, as the far one
+     * @param verticalAngle of the whole traced picture, in radians
+     * @param frameSeconds  since the frame before
+     * @param resets        whether the frames before show something else
+     */
+    public record Frame(SunflowerImage color, SunflowerImage depth, SunflowerImage motion, SunflowerImage picture,
+                        float jitterX, float jitterY, float nearDistance, float farDistance, float verticalAngle,
+                        float frameSeconds, boolean resets) {
     }
 
-    /** @throws IllegalStateException if the library is missing or lacks a function */
-    public static FsrLibrary load() {
-        return new FsrLibrary(FfxApi.load(LIBRARY));
+    private final FfxApi api;
+    private final FsrVersion version;
+    private final VkDevice device;
+    private final long versionId;
+
+    private FsrLibrary(FfxApi api, FsrVersion version, VkDevice device) {
+        this.api = api;
+        this.version = version;
+        this.device = device;
+        this.versionId = api.versionId(CREATE_TYPE, device, version);
+    }
+
+    /** @throws IllegalStateException if the library is missing, lacks a function, or has no such FSR for the device */
+    public static FsrLibrary load(FsrVersion version, VkDevice device) {
+        return new FsrLibrary(FfxApi.load(version == FsrVersion.FSR_4 ? FSR_4 : FSR_3), version, device);
     }
 
     /**
      * An upscaler from one size to another. It takes linear light and reverse-Z depth, and keeps images of its own at
      * the picture's size.
      *
-     * @throws IllegalStateException if the device can't run FSR 4, or was created without what it needs
+     * @throws IllegalStateException if the device can't run it, or was created without what it needs
      */
-    public MemorySegment createContext(VkDevice device, int renderWidth, int renderHeight, int pictureWidth,
-                                       int pictureHeight) {
+    public MemorySegment createContext(int renderWidth, int renderHeight, int pictureWidth, int pictureHeight) {
+        // FSR 4's network was trained on what it gets here. FSR 3.1 has thresholds that only fit a known brightness.
+        int flags = HIGH_DYNAMIC_RANGE | DEPTH_INVERTED | (this.version == FsrVersion.FSR_3 ? AUTO_EXPOSURE : 0);
+
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CREATE_TYPE);
-            desc.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, device));
-            desc.set(JAVA_INT, CREATE_FLAGS, HIGH_DYNAMIC_RANGE | DEPTH_INVERTED);
+            desc.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.versionId));
+            desc.set(JAVA_INT, CREATE_FLAGS, flags);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE, renderWidth);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE + Integer.BYTES, renderHeight);
             desc.set(JAVA_INT, CREATE_MAX_UPSCALE_SIZE, pictureWidth);
@@ -91,28 +130,22 @@ public final class FsrLibrary {
     /**
      * Records the upscaling of one frame. The library orders it after everything recorded before and leaves the images
      * in {@code VK_IMAGE_LAYOUT_GENERAL}, but binds pipelines and descriptor sets of its own.
-     *
-     * @param color   {@code R16G16B16A16_SFLOAT}: linear light, as traced
-     * @param depth   {@code R32_SFLOAT}: reverse-Z, of the same size
-     * @param motion  {@code R16G16B16A16_SFLOAT}: where each pixel was in the last frame minus where it is, in UV and
-     *                without the jitter
-     * @param picture {@code R16G16B16A16_SFLOAT}: where the result goes
-     * @param jitterX how far the frame's picture is off where its pixels are, in traced pixels: the opposite of where
-     *                the camera rays went through them
-     * @param resets  whether the frames before show something else
      */
-    public void dispatch(MemorySegment context, VkCommandBuffer cb, SunflowerImage color, SunflowerImage depth,
-                         SunflowerImage motion, SunflowerImage picture, float jitterX, float jitterY, boolean resets) {
+    public void dispatch(MemorySegment context, VkCommandBuffer cb, Frame frame) {
+        SunflowerImage color = frame.color();
+        SunflowerImage picture = frame.picture();
+
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(DISPATCH_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, DISPATCH_TYPE);
             desc.set(JAVA_LONG, DISPATCH_COMMAND_LIST, cb.address());
             this.describe(desc, DISPATCH_COLOR, color, FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_READ_ONLY);
-            this.describe(desc, DISPATCH_DEPTH, depth, FfxApi.FORMAT_R32F, FfxApi.USAGE_READ_ONLY);
-            this.describe(desc, DISPATCH_MOTION_VECTORS, motion, FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_READ_ONLY);
+            this.describe(desc, DISPATCH_DEPTH, frame.depth(), FfxApi.FORMAT_R32F, FfxApi.USAGE_READ_ONLY);
+            this.describe(desc, DISPATCH_MOTION_VECTORS, frame.motion(), FfxApi.FORMAT_RGBA16F,
+                    FfxApi.USAGE_READ_ONLY);
             this.describe(desc, DISPATCH_OUTPUT, picture, FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_STORAGE);
-            desc.set(JAVA_FLOAT, DISPATCH_JITTER_OFFSET, jitterX);
-            desc.set(JAVA_FLOAT, DISPATCH_JITTER_OFFSET + Float.BYTES, jitterY);
+            desc.set(JAVA_FLOAT, DISPATCH_JITTER_OFFSET, frame.jitterX());
+            desc.set(JAVA_FLOAT, DISPATCH_JITTER_OFFSET + Float.BYTES, frame.jitterY());
             // What turns the motion vectors into traced pixels.
             desc.set(JAVA_FLOAT, DISPATCH_MOTION_VECTOR_SCALE, color.width);
             desc.set(JAVA_FLOAT, DISPATCH_MOTION_VECTOR_SCALE + Float.BYTES, color.height);
@@ -120,8 +153,13 @@ public final class FsrLibrary {
             desc.set(JAVA_INT, DISPATCH_RENDER_SIZE + Integer.BYTES, color.height);
             desc.set(JAVA_INT, DISPATCH_UPSCALE_SIZE, picture.width);
             desc.set(JAVA_INT, DISPATCH_UPSCALE_SIZE + Integer.BYTES, picture.height);
+            desc.set(JAVA_FLOAT, DISPATCH_FRAME_TIME_DELTA, frame.frameSeconds() * MILLIS_PER_SECOND);
             desc.set(JAVA_FLOAT, DISPATCH_PRE_EXPOSURE, 1);
-            desc.set(JAVA_BOOLEAN, DISPATCH_RESET, resets);
+            desc.set(JAVA_BOOLEAN, DISPATCH_RESET, frame.resets());
+            desc.set(JAVA_FLOAT, DISPATCH_CAMERA_NEAR, frame.nearDistance());
+            desc.set(JAVA_FLOAT, DISPATCH_CAMERA_FAR, frame.farDistance());
+            desc.set(JAVA_FLOAT, DISPATCH_CAMERA_FOV, frame.verticalAngle());
+            desc.set(JAVA_FLOAT, DISPATCH_VIEW_SPACE_TO_METERS, 1);
             this.api.dispatch(context, desc);
         }
     }

@@ -60,6 +60,23 @@ public record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld
         return new Matrix4f().scaling(1, -1, 1).mul(this.worldToClip).mul(this.viewToWorld());
     }
 
+    /**
+     * The planes and the angle of that projection.
+     *
+     * @param verticalAngle of the whole picture, in radians
+     */
+    public record Lens(float nearDistance, float farDistance, float verticalAngle) {
+    }
+
+    public Lens lens() {
+        // Vanilla's reverse-Z projection: depth is near * (far - z) / ((far - near) * z).
+        Matrix4f viewToClip = this.worldToClip.mul(this.viewToWorld(), new Matrix4f());
+        float nearDistance = viewToClip.m32() / (viewToClip.m22() + 1);
+        float farDistance = viewToClip.m32() / viewToClip.m22();
+        float verticalAngle = 2 * (float) Math.atan(1 / viewToClip.m11());
+        return new Lens(nearDistance, farDistance, verticalAngle);
+    }
+
     /** From a view space as that of {@link #worldToView} to positions relative to {@link #camera}. */
     public Matrix4f viewToWorld() {
         return this.worldToView(this.camera).invertAffine();
