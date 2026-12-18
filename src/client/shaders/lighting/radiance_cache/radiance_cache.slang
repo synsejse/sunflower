@@ -40,6 +40,9 @@ public static const uint WARM_SAMPLES = 16;
 // Where cells double their size, from half a block on.
 static const float2 LEVEL_DISTANCES = float2(32, 96);
 static const float SMALLEST_CELL = 0.5;
+// A place gets the cells of another level as the camera moves, and those would start cold. This close to where two
+// levels meet, translucent_light_pass.slang fills both.
+static const float LEVEL_OVERLAP = 8;
 // Moves positions from the surface into the block behind it, whose cell then belongs to nothing on the other side.
 static const float INTO_BLOCK = 0.01;
 
@@ -115,10 +118,23 @@ uint scramble(uint value)
     return value ^ value >> 16;
 }
 
-uint levelAt(float3 position)
+public uint levelAt(float3 position)
 {
     float distance = length(position);
     return distance < LEVEL_DISTANCES.x ? 0 : distance < LEVEL_DISTANCES.y ? 1 : 2;
+}
+
+// The level beyond the nearest place where two levels meet, or the position's own if that is further than
+// LEVEL_OVERLAP.
+public uint levelAcross(float3 position)
+{
+    float distance = length(position);
+    for (uint level = 0; level < 2; level++)
+    {
+        if (abs(distance - LEVEL_DISTANCES[level]) < LEVEL_OVERLAP)
+            return distance < LEVEL_DISTANCES[level] ? level + 1 : level;
+    }
+    return levelAt(position);
 }
 
 // Where a surface lies on the grid of the smallest cells, the same for a place wherever the camera is. With
@@ -156,10 +172,10 @@ public struct CacheCell
         this = CacheCell(halfBlocksAt(position, normal), levelAt(position), normal, content);
     }
 
-    // For CellContent::Translucent.
-    public __init(float3 position, float3 normal)
+    // For CellContent::Translucent, on levelAt or levelAcross.
+    public __init(float3 position, float3 normal, uint level)
     {
-        this = CacheCell(halfBlocksAt(position, normal), levelAt(position), normal, CellContent::Translucent);
+        this = CacheCell(halfBlocksAt(position, normal), level, normal, CellContent::Translucent);
     }
 
     __init(uint3 halfBlocks, uint level, float3 normal, CellContent content)

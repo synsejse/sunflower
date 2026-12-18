@@ -57,7 +57,10 @@ void resolve(uint slot, uint tag, uint count)
     samples.Store3(sumsAddress, uint3(0));
     samples.Store4(sumsAddress + 12, uint4(0));
 
-    uint total = 1;
+    // Nothing takes its light from water and glass, so their cells have nothing to wait for and count every sample
+    // from the first frame on.
+    bool lightsOthers = contentOf(slot, tag != 0 ? tag : samples.Load(CLAIMS + slot * 4)) != CellContent::Translucent;
+    uint total = lightsOthers ? 1 : count;
     float recentShare = 1;
     float scatter = INITIAL_SCATTER;
     if (tag != 0)
@@ -79,11 +82,10 @@ void resolve(uint slot, uint tag, uint count)
 
         // Surfaces that light each other would keep the light of a lamp for seconds after it is gone. So they start
         // over and stay cold for long enough that all of them forget it, for which each frame counts as one sample.
-        // Nothing takes its light from water and glass, and the sun's inside of water comes and goes with each sample.
-        total = history + (previous.samples < WARM_SAMPLES ? 1 : count);
+        // The sun's light inside of water comes and goes with each sample, which is no reason for its cells to do so.
+        total = history + (lightsOthers && previous.samples < WARM_SAMPLES ? 1 : count);
         float average = luminance(direct);
         recentShare = recentDirect / max(average, MIN_AVERAGE);
-        bool lightsOthers = contentOf(slot, tag) != CellContent::Translucent;
         if (lightsOthers && recentShare < LOST_LIGHT
             && average > max(MIN_DIRECT_SHARE * luminance(indirect), MIN_AVERAGE))
         {

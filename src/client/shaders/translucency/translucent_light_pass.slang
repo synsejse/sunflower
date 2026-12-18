@@ -131,7 +131,8 @@ void main(uint2 block : SV_DispatchThreadID)
     SceneHit hit = layers.hits[layer];
     float3 direction = path.directionAt(hit.distance);
     Surface surface = hit.surface(direction);
-    CacheCell cell = CacheCell(surface.position, lightNormalOf(surface));
+    uint level = levelAt(surface.position);
+    CacheCell cell = CacheCell(surface.position, lightNormalOf(surface), level);
     if (random.next() * cell.pixels(hit.distance) > CELL_SAMPLES * BLOCK_SIZE * BLOCK_SIZE)
         return;
 
@@ -142,7 +143,16 @@ void main(uint2 block : SV_DispatchThreadID)
         float end = layer + 1 < layers.count ? layers.hits[layer + 1].distance : path.distance;
         sun = sunInWater(query, surface, path.directionAt(end), end - hit.distance, random);
     }
-    cell.add(cell.load(), lamps + sun, luminance(sun), bouncedLight(query, surface, random));
+    float3 bounced = bouncedLight(query, surface, random);
+    cell.add(cell.load(), lamps + sun, luminance(sun), bounced);
+
+    // The cell that takes over here once the camera has come closer or moved away must not be cold by then.
+    uint levelBeyond = levelAcross(surface.position);
+    if (levelBeyond != level)
+    {
+        CacheCell next = CacheCell(surface.position, lightNormalOf(surface), levelBeyond);
+        next.add(next.load(), lamps + sun, luminance(sun), bounced);
+    }
 
     // What the surface reflects may be out of the camera's sight. This is for the cells there.
     if (frame.has(Feature::SpecularReflections))
