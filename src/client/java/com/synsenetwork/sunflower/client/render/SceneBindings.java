@@ -27,6 +27,7 @@ public final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
     private static final int SKY_PALETTE_BYTES = 256;
 
+    /** What a slot's set points to, so that only what is another object than last time is written again. */
     private static final class Bound {
         SunflowerBuffer records;
         SunflowerBuffer grid;

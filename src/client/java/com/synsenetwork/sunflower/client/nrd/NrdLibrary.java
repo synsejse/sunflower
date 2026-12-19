@@ -57,6 +57,10 @@ public final class NrdLibrary {
     record Dispatches(MemorySegment array, int count) {
     }
 
+    /** What {@link #checkLibrary} reads from a build that it accepts. */
+    private record LibraryInfo(BindingOffsets offsets, String version) {
+    }
+
     private final MethodHandle getLibraryDesc;
     private final MethodHandle getDenoiserString;
     private final MethodHandle createInstance;
@@ -65,10 +69,8 @@ public final class NrdLibrary {
     private final MethodHandle setCommonSettings;
     private final MethodHandle setDenoiserSettings;
     private final MethodHandle getComputeDispatches;
-    private record LibraryInfo(BindingOffsets offsets, String version) {
-    }
-
     final BindingOffsets bindingOffsets;
+    /** As the library reports it, such as {@code 4.18.1}. */
     public final String version;
 
     private NrdLibrary(SymbolLookup symbols) {

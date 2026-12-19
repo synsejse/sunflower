@@ -308,7 +308,6 @@ void main(uint3 cell : SV_DispatchThreadID, uint3 groupThread : SV_GroupThreadID
             if (hasGlow)
                 glow += glowAlong(query, segment, random.next2(), random) / samples;
         }
-
     }
 
     // Sun visibility is near [0,1]. Lamp power varies by orders of magnitude, so compare relative changes.

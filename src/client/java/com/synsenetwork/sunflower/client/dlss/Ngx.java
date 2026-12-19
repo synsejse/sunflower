@@ -39,6 +39,9 @@ public final class Ngx implements AutoCloseable {
     private static final String PROJECT_ID = "5c1f3a8e-2d47-4b9a-9e61-7a0d3c5b8f24";
     private static final String ENGINE_VERSION = "1.0";
     private static final String DATA_FOLDER = "sunflower/ngx";
+    /** Written next to the library by {@code nix/natives.nix}. */
+    private static final String SDK_VERSION_FILE = "dlss-sdk-version";
+    private static final String UNKNOWN_SDK_VERSION = "Unknown";
     /** {@code NVSDK_NGX_LOGGING_LEVEL_VERBOSE} */
     private static final int LOG_LEVEL_VERBOSE = 2;
 
@@ -52,18 +55,25 @@ public final class Ngx implements AutoCloseable {
     private @Nullable NgxParameters capabilities;
     private boolean closed;
 
-    /** The packaged SDK is known even if the driver cannot load NGX. Third-party folders may omit it. */
-    public String sdkVersion() {
-        var file = NgxLibrary.LIBRARY.folder().resolve("dlss-sdk-version");
-        try {
-            return Files.isRegularFile(file) ? Files.readString(file).strip() : "Unknown";
-        } catch (IOException e) {
-            return "Unknown";
-        }
-    }
-
     public Ngx(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
+    }
+
+    /**
+     * The version of the SDK that {@code nix/natives.nix} has packed, which is known even where the driver can't load
+     * NGX. A folder of libraries from elsewhere may come without it.
+     */
+    public String sdkVersion() {
+        Path file = NgxLibrary.LIBRARY.folder().resolve(SDK_VERSION_FILE);
+        if (!Files.isRegularFile(file)) {
+            return UNKNOWN_SDK_VERSION;
+        }
+
+        try {
+            return Files.readString(file).strip();
+        } catch (IOException e) {
+            return UNKNOWN_SDK_VERSION;
+        }
     }
 
     /**

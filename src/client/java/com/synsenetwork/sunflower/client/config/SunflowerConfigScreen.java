@@ -247,7 +247,7 @@ public final class SunflowerConfigScreen {
                         this.option("anisotropic_filter", c -> c.anisotropicFilter,
                                         (c, value) -> c.anisotropicFilter = value)
                                 .controller(opt -> CyclingListControllerBuilder.create(opt)
-                                        .values(1, 2, 4, 8, SunflowerConfig.MAX_ANISOTROPY)
+                                        .values(SunflowerConfig.ANISOTROPY_LEVELS)
                                         .formatValue(value -> value == 1
                                                 ? Component.translatable("options.off")
                                                 : Component.literal(value + "x")))
@@ -289,7 +289,8 @@ public final class SunflowerConfigScreen {
                 .text(Component.translatable("sunflower.report.open"))
                 .description(this.description("device_report"))
                 .available(renderer != null)
-                .action((screen, button) -> Minecraft.getInstance().gui.setScreen(new DeviceReportScreen(screen, renderer)))
+                .action((screen, button) ->
+                        Minecraft.getInstance().gui.setScreen(new DeviceReportScreen(screen, renderer)))
                 .build();
     }
 

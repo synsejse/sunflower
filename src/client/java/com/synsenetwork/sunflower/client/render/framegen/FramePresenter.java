@@ -101,7 +101,8 @@ public final class FramePresenter implements AutoCloseable {
 
     private boolean isWanted() {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        return !this.closed && config.enabled && config.frameGeneration && this.generator.isAvailable(config.frameGenerator);
+        return !this.closed && config.enabled && config.frameGeneration
+                && this.generator.isAvailable(config.frameGenerator);
     }
 
     /** Whether the frames that are traced from now on get a generated picture before them. */
@@ -109,6 +110,7 @@ public final class FramePresenter implements AutoCloseable {
         return this.isWanted() && this.hasSpareImages;
     }
 
+    /** Why the swapchain shows no generated frames, or {@code null} if it does or could. */
     public @Nullable String presentationIssue() {
         if (this.spareImageFailure != null) {
             return this.spareImageFailure;

@@ -77,16 +77,16 @@ public final class WavingFoliage implements AutoCloseable {
 
     private final SunflowerVulkanContext ctx;
     private final BlasBatch batch;
-    private long revision;
-    private long terrainRevision;
-    private Vec3 settledCamera;
-    private List<Update> settled = List.of();
-
-    public long revision() {
-        return this.revision;
-    }
     /** By {@link SectionBlas#layers()}, the one part of it that compaction doesn't replace. */
     private Map<List<SectionGeometry.Layer>, Moving> moving = new IdentityHashMap<>();
+    private long revision;
+    /**
+     * The last pick, for as long as the camera stays where it was and the terrain as it was, see {@link #reselect}.
+     * Empty with a {@code null} camera if the next frame has to pick again.
+     */
+    private List<Update> settled = List.of();
+    private @Nullable Vec3 settledCamera;
+    private long settledTerrainRevision;
 
     public WavingFoliage(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
@@ -100,6 +100,11 @@ public final class WavingFoliage implements AutoCloseable {
 
     public int instanceCount() {
         return this.moving.size();
+    }
+
+    /** Changes whenever other foliage moves than before, or a structure of it is new. */
+    public long revision() {
+        return this.revision;
     }
 
     public Stats stats() {
@@ -122,30 +127,9 @@ public final class WavingFoliage implements AutoCloseable {
             return;
         }
 
-        List<Update> updates = this.settled;
-        if (!camera.equals(this.settledCamera) || this.terrainRevision != sections.revision()) {
-            updates = this.select(sections, camera);
-            Map<List<SectionGeometry.Layer>, Moving> next = new IdentityHashMap<>();
-            boolean starts = false;
-            for (Update update : updates) {
-                next.put(update.rest.layers(), update.moving);
-                starts |= update.starts;
-            }
-            this.moving.forEach((layers, section) -> {
-                if (!next.containsKey(layers)) {
-                    section.close();
-                }
-            });
-            boolean changed = starts || next.size() != this.moving.size();
-            if (changed) {
-                this.revision++;
-            }
-            this.moving = next;
-            // Another selection may admit more starts or change the hysteresis preference.
-            this.settledCamera = changed ? null : camera;
-            this.terrainRevision = sections.revision();
-            this.settled = changed ? List.of() : updates;
-        }
+        boolean isSettled = camera.equals(this.settledCamera)
+                && this.settledTerrainRevision == sections.revision();
+        List<Update> updates = isSettled ? this.settled : this.reselect(sections, camera);
         if (updates.isEmpty()) {
             return;
         }
@@ -162,6 +146,38 @@ public final class WavingFoliage implements AutoCloseable {
             }
         }
         this.batch.record(cb);
+    }
+
+    /**
+     * Picks anew what moves, and frees what no longer does. The pick only counts as settled once it has changed
+     * nothing: after a change, the next one may let more foliage start, or prefer what has just begun to move.
+     */
+    private List<Update> reselect(SectionBlasManager sections, Vec3 camera) {
+        List<Update> updates = this.select(sections, camera);
+        Map<List<SectionGeometry.Layer>, Moving> next = new IdentityHashMap<>();
+        boolean starts = false;
+        for (Update update : updates) {
+            next.put(update.rest.layers(), update.moving);
+            starts |= update.starts;
+        }
+        this.moving.forEach((layers, section) -> {
+            if (!next.containsKey(layers)) {
+                section.close();
+            }
+        });
+
+        boolean changed = starts || next.size() != this.moving.size();
+        this.moving = next;
+        this.settledTerrainRevision = sections.revision();
+        if (changed) {
+            this.revision++;
+            this.settled = List.of();
+            this.settledCamera = null;
+        } else {
+            this.settled = updates;
+            this.settledCamera = camera;
+        }
+        return updates;
     }
 
     /** Picks the nearest foliage, preferring what moves already. */
@@ -262,11 +278,12 @@ public final class WavingFoliage implements AutoCloseable {
 
     /** Lets everything come to rest, as {@link SectionBlasManager#clear} has to as well. */
     public void clear() {
-        this.settledCamera = null;
         this.settled = List.of();
+        this.settledCamera = null;
         if (this.moving.isEmpty()) {
             return;
         }
+
         this.revision++;
         this.moving.values().forEach(Moving::close);
         this.moving.clear();

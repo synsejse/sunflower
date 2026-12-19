@@ -14,15 +14,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Profiles go through YACL's pending values so Save and Cancel work just as for manual edits. */
+/**
+ * Settings as text, kept in files under a name or passed through the clipboard. Taking a profile sets YACL's
+ * pending values, so Save and Cancel treat it as they treat edits made by hand.
+ */
 final class SettingsProfiles {
     private static final String FORMAT = "sunflower-1";
     private static final int MAX_LENGTH = 32_768;
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}_ -]{1,32}");
+    private static final String FILE_PREFIX = "profile-";
+    private static final String FILE_SUFFIX = ".json";
 
     private final Map<String, Option<?>> options;
     private final Path directory = FabricLoader.getInstance().getConfigDir().resolve("sunflower/profiles");
@@ -38,20 +44,15 @@ final class SettingsProfiles {
 
         try (var files = Files.list(this.directory)) {
             return files.map(file -> file.getFileName().toString())
-                    .filter(name -> name.startsWith("profile-") && name.endsWith(".json"))
-                    .map(name -> name.substring("profile-".length(), name.length() - ".json".length()))
+                    .filter(name -> name.startsWith(FILE_PREFIX) && name.endsWith(FILE_SUFFIX))
+                    .map(name -> name.substring(FILE_PREFIX.length(), name.length() - FILE_SUFFIX.length()))
                     .filter(NAME.asMatchPredicate())
-                    .sorted(String.CASE_INSENSITIVE_ORDER).toList();
+                    .sorted(String.CASE_INSENSITIVE_ORDER)
+                    .toList();
         }
     }
 
-    private Path file(String name) {
-        if (name.isBlank() || !NAME.matcher(name).matches()) {
-            throw new IllegalArgumentException("Invalid profile name");
-        }
-        return this.directory.resolve("profile-" + name + ".json");
-    }
-
+    /** Never replaces a profile, which {@link java.nio.file.FileAlreadyExistsException} says. */
     void save(String name) throws IOException {
         Files.createDirectories(this.directory);
         Files.writeString(this.file(name), this.exportSettings(), StandardOpenOption.CREATE_NEW);
@@ -62,6 +63,7 @@ final class SettingsProfiles {
         if (Files.size(path) > MAX_LENGTH) {
             throw new IllegalArgumentException("Profile too large");
         }
+
         this.apply(Files.readString(path));
     }
 
@@ -76,12 +78,14 @@ final class SettingsProfiles {
                 default -> throw new IllegalStateException("Unsupported setting " + key);
             }
         });
+
         var profile = new JsonObject();
         profile.addProperty("format", FORMAT);
         profile.add("settings", settings);
         return profile.toString();
     }
 
+    /** @throws IllegalArgumentException for text that is no profile, before any setting has changed */
     void apply(String text) {
         if (text.isBlank() || text.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Invalid profile length");
@@ -89,14 +93,13 @@ final class SettingsProfiles {
 
         var changes = new ArrayList<Runnable>();
         try {
-            var profile = JsonParser.parseString(text);
-            if (!profile.isJsonObject() || !new JsonPrimitive(FORMAT).equals(profile.getAsJsonObject().get("format"))
-                    || !(profile.getAsJsonObject().get("settings") instanceof JsonObject settings)
+            if (!(JsonParser.parseString(text) instanceof JsonObject profile)
+                    || !new JsonPrimitive(FORMAT).equals(profile.get("format"))
+                    || !(profile.get("settings") instanceof JsonObject settings)
                     || settings.size() == 0) {
                 throw new IllegalArgumentException("Invalid profile");
             }
 
-            // Decode everything before changing even one live toggle.
             for (var entry : settings.entrySet()) {
                 var option = this.options.get(entry.getKey());
                 if (option == null || !(entry.getValue() instanceof JsonPrimitive value)) {
@@ -107,24 +110,27 @@ final class SettingsProfiles {
         } catch (JsonParseException | ArithmeticException e) {
             throw new IllegalArgumentException("Malformed profile", e);
         }
+
         changes.forEach(Runnable::run);
     }
 
+    private Path file(String name) {
+        if (name.isBlank() || !NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("Invalid profile name");
+        }
+        return this.directory.resolve(FILE_PREFIX + name + FILE_SUFFIX);
+    }
+
+    /** Reads a value as the type that the option has now, and only sets it when run. */
     @SuppressWarnings("unchecked") // Each branch decodes the concrete type of this option's pending value.
     private <T> Runnable change(Option<T> option, JsonPrimitive value) {
         Object decoded = switch (option.pendingValue()) {
             case Boolean ignored when value.isBoolean() -> value.getAsBoolean();
             case Color ignored when value.isNumber() -> new Color(value.getAsBigDecimal().intValueExact(), true);
-            case Enum<?> choice when value.isString() -> {
-                Object match = null;
-                for (var constant : choice.getDeclaringClass().getEnumConstants()) {
-                    if (constant.name().equals(value.getAsString())) {
-                        match = constant;
-                        break;
-                    }
-                }
-                yield match;
-            }
+            case Enum<?> choice when value.isString() -> Arrays.stream(choice.getDeclaringClass().getEnumConstants())
+                    .filter(constant -> constant.name().equals(value.getAsString()))
+                    .findFirst()
+                    .orElse(null);
             case Integer ignored when value.isNumber() -> value.getAsBigDecimal().intValueExact();
             case Float ignored when value.isNumber() -> value.getAsFloat();
             default -> null;
@@ -132,16 +138,19 @@ final class SettingsProfiles {
         if (decoded == null) {
             throw new IllegalArgumentException("Invalid option value");
         }
+
+        // The only number that is not on a slider is the texture filter, which cycles through its levels.
         if (decoded instanceof Number number) {
-            double n = number.doubleValue();
             if (option.controller() instanceof ISliderController<?> slider) {
-                if (!Double.isFinite(n) || n < slider.min() || n > slider.max()) {
+                double amount = number.doubleValue();
+                if (!Double.isFinite(amount) || amount < slider.min() || amount > slider.max()) {
                     throw new IllegalArgumentException("Slider out of range");
                 }
-            } else if (!List.of(1, 2, 4, 8, SunflowerConfig.MAX_ANISOTROPY).contains(number)) {
+            } else if (!SunflowerConfig.ANISOTROPY_LEVELS.contains(number)) {
                 throw new IllegalArgumentException("Invalid texture filter");
             }
         }
+
         return () -> option.requestSet((T) decoded);
     }
 }

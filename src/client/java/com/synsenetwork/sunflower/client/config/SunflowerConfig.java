@@ -7,11 +7,14 @@ import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.awt.Color;
+import java.util.List;
 
 /** Persistent client settings stored at {@code config/sunflower.json5}. */
 public final class SunflowerConfig {
     /** Of {@link #anisotropicFilter}. */
     public static final int MAX_ANISOTROPY = 16;
+    /** What {@link #anisotropicFilter} can be. */
+    public static final List<Integer> ANISOTROPY_LEVELS = List.of(1, 2, 4, 8, MAX_ANISOTROPY);
     /** Of {@link #frameWarpOverscan}. */
     public static final int MAX_FRAME_WARP_OVERSCAN = 20;
 

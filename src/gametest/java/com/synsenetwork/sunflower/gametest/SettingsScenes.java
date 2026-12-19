@@ -11,59 +11,87 @@ import dev.isxander.yacl3.gui.YACLScreen;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.UUID;
 
+/** The settings screen and the screens behind its buttons, driven the way a player's clicks drive them. */
 final class SettingsScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+    private static final int TAB_COUNT = 7;
+    private static final int GENERAL_TAB = 0;
+    private static final int PERFORMANCE_TAB = 1;
+    private static final int DIAGNOSTICS_TAB = 6;
+    private static final float SAVED_STRENGTH = 0.25f;
+
     SettingsScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
 
+    /** F9, its tabs, the device report, an upscaler that this device lacks, and profiles there and back. */
     void settings() {
         this.context.getInput().pressKey(InputConstants.KEY_F9);
         this.context.waitTicks(6);
         this.screenshot("settings_general");
         var menu = this.context.computeOnClient(client -> (YACLScreen) client.gui.screen());
-        if (menu == null || menu.config.categories().size() != 7) {
+        if (menu == null || menu.config.categories().size() != TAB_COUNT) {
             throw new AssertionError("F9 did not open the seven settings tabs");
         }
-        this.context.runOnClient(client -> menu.tabNavigationBar.selectTab(1, false));
+
+        this.context.runOnClient(client -> menu.tabNavigationBar.selectTab(DIAGNOSTICS_TAB, false));
+        this.context.waitTicks(4);
+        this.screenshot("settings_diagnostics");
+
+        this.context.runOnClient(client -> menu.tabNavigationBar.selectTab(PERFORMANCE_TAB, false));
         this.context.waitTicks(4);
         this.screenshot("settings_performance");
-        var config = SunflowerConfig.HANDLER.instance();
+
+        this.deviceReport(menu);
+        this.unsupportedUpscaler(menu);
+        this.profiles(menu);
+    }
+
+    private void deviceReport(YACLScreen menu) {
         this.context.runOnClient(client -> {
-            var action = (ButtonOption) menu.config.categories().get(1).groups().stream()
-                    .flatMap(group -> group.options().stream()).filter(ButtonOption.class::isInstance)
-                    .findFirst().orElseThrow();
-            action.action().accept(menu, action);
-            var report = SunflowerRenderer.instance().deviceReport().shareable();
-            if (!report.contains("Vulkan: ") || !report.contains("NRD: ") || !report.contains("Trace to display")
-                    || !report.contains("Frame generation support") || report.contains(System.getProperty("user.home"))) {
+            ButtonOption open = this.firstButton(menu, PERFORMANCE_TAB);
+            open.action().accept(menu, open);
+
+            String report = SunflowerRenderer.instance().deviceReport().shareable();
+            boolean isComplete = report.contains("Vulkan: ") && report.contains("NRD: ")
+                    && report.contains("Trace to display") && report.contains("Frame generation support");
+            if (!isComplete || report.contains(System.getProperty("user.home"))) {
                 throw new AssertionError("Incomplete or unsanitized report");
             }
-            org.slf4j.LoggerFactory.getLogger("sunflower-gametest").info("Device report\n{}", report);
+            LOGGER.info("Device report\n{}", report);
         });
         this.context.waitTicks(4);
         this.screenshot("settings_device");
+        this.context.runOnClient(client -> client.gui.screen().onClose());
+    }
+
+    /** Only where there is no DLSS, which then has to leave the picture at its native size and say so. */
+    private void unsupportedUpscaler(YACLScreen menu) {
+        var config = SunflowerConfig.HANDLER.instance();
         this.context.runOnClient(client -> {
-            client.gui.screen().onClose();
-            var renderer = SunflowerRenderer.instance();
-            if (renderer.upscaler().whyNot(UpscalerKind.DLSS) != null) {
+            if (SunflowerRenderer.instance().upscaler().whyNot(UpscalerKind.DLSS) != null) {
                 this.option(menu, "upscaler", UpscalerKind.class).requestSet(UpscalerKind.DLSS);
                 this.option(menu, "upscaling", UpscalingMode.class).requestSet(UpscalingMode.PERFORMANCE);
             }
         });
         this.context.waitTicks(10);
+
         this.context.runOnClient(client -> {
             if (config.upscaling == UpscalingMode.PERFORMANCE && config.upscaler == UpscalerKind.DLSS) {
                 var renderer = SunflowerRenderer.instance();
-                var report = renderer.deviceReport().shareable();
+                String report = renderer.deviceReport().shareable();
                 if (renderer.currentFrame().upscaler() != null || !report.contains("Native fallback")
                         || !this.option(menu, "taa", Boolean.class).available()) {
                     throw new AssertionError("Unsupported DLSS was not reported as native fallback");
@@ -71,46 +99,59 @@ final class SettingsScenes extends SceneGroup {
             }
             menu.undo();
         });
+    }
+
+    /** Leaves the settings and the profile folder as they were. */
+    private void profiles(YACLScreen menu) {
+        var config = SunflowerConfig.HANDLER.instance();
         boolean bloom = config.bloom;
         float strength = config.bloomStrength;
         String name = "Test-" + UUID.randomUUID().toString().substring(0, 12);
         var file = FabricLoader.getInstance().getConfigDir().resolve("sunflower/profiles/profile-" + name + ".json");
+
         try {
             this.context.runOnClient(client -> {
                 this.option(menu, "bloom", Boolean.class).requestSet(true);
-                this.option(menu, "bloom_strength", Float.class).requestSet(0.25f);
+                this.option(menu, "bloom_strength", Float.class).requestSet(SAVED_STRENGTH);
                 this.option(menu, "bloom", Boolean.class).requestSet(false);
-                if (this.option(menu, "bloom_strength", Float.class).available() || config.bloomStrength != 0.25f) {
+                if (this.option(menu, "bloom_strength", Float.class).available()
+                        || config.bloomStrength != SAVED_STRENGTH) {
                     throw new AssertionError("A disabled slider lost its pending value");
                 }
-                this.manageProfiles(menu, name);
+
+                this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "save");
             });
             this.context.waitTicks(4);
             this.screenshot("settings_profiles");
+
             this.context.runOnClient(client -> {
                 client.gui.screen().onClose();
                 this.option(menu, "bloom", Boolean.class).requestSet(true);
                 this.option(menu, "bloom_strength", Float.class).requestSet(0.1f);
-                this.manageProfiles(menu, name);
+                this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() != menu || config.bloom || config.bloomStrength != 0.25f) {
+                if (client.gui.screen() != menu || config.bloom || config.bloomStrength != SAVED_STRENGTH) {
                     throw new AssertionError("Named profile did not round-trip");
                 }
+
                 menu.undo();
                 if (config.bloom != bloom || config.bloomStrength != strength) {
                     throw new AssertionError("Undo did not restore settings");
                 }
             });
+
+            // A strength that no slider reaches. The profile screen has to stay open and nothing may change.
             Files.writeString(file, """
                     {"format":"sunflower-1","settings":{"bloom":false,"bloom_strength":100}}
                     """);
             this.context.runOnClient(client -> {
-                this.manageProfiles(menu, name);
+                this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
                 if (client.gui.screen() == menu || config.bloom != bloom || config.bloomStrength != strength) {
                     throw new AssertionError("Invalid profile was applied");
                 }
+
                 client.gui.screen().onClose();
                 menu.onClose();
             });
@@ -125,23 +166,32 @@ final class SettingsScenes extends SceneGroup {
         }
     }
 
+    /** The one button of a tab, which opens another screen. */
+    private ButtonOption firstButton(YACLScreen menu, int tab) {
+        return (ButtonOption) menu.config.categories().get(tab).groups().stream()
+                .flatMap(group -> group.options().stream())
+                .filter(ButtonOption.class::isInstance)
+                .findFirst().orElseThrow();
+    }
+
+    /** An option by its key in the language file, of which the value has to be of that type. */
     @SuppressWarnings("unchecked")
     private <T> Option<T> option(YACLScreen menu, String key, Class<T> type) {
-        var option = menu.config.categories().stream().flatMap(category -> category.groups().stream())
+        String label = Component.translatable("sunflower.config." + key).getString();
+        var option = menu.config.categories().stream()
+                .flatMap(category -> category.groups().stream())
                 .flatMap(group -> group.options().stream())
-                .filter(o -> o.name().getString().equals(Component.translatable("sunflower.config." + key).getString()))
+                .filter(candidate -> candidate.name().getString().equals(label))
                 .findFirst().orElseThrow();
         type.cast(option.pendingValue());
         return (Option<T>) option;
     }
 
-    private void manageProfiles(YACLScreen menu, String name) {
-        var action = (ButtonOption) menu.config.categories().getFirst().groups().stream()
-                .flatMap(group -> group.options().stream())
-                .filter(ButtonOption.class::isInstance).findFirst().orElseThrow();
-        action.action().accept(menu, action);
-        var screen = net.minecraft.client.Minecraft.getInstance().gui.screen();
-        screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
+    private void openProfiles(YACLScreen menu, String name) {
+        ButtonOption open = this.firstButton(menu, GENERAL_TAB);
+        open.action().accept(menu, open);
+        Minecraft.getInstance().gui.screen().children().stream()
+                .filter(EditBox.class::isInstance).map(EditBox.class::cast)
                 .findFirst().orElseThrow().setValue(name);
     }
 

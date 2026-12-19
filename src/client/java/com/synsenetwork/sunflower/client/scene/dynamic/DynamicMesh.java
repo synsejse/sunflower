@@ -50,6 +50,7 @@ public final class DynamicMesh {
     private float[] positions = new float[INITIAL_VERTICES * POSITION_FLOATS];
     /** Where each vertex was last frame, relative to last frame's camera. */
     private float[] previousPositions = new float[INITIAL_VERTICES * POSITION_FLOATS];
+    /** {@link #positions} of last frame's mesh, which the ones above are copied from. */
     private float[] lastPositions = new float[INITIAL_VERTICES * POSITION_FLOATS];
     private int vertexCount;
 
@@ -57,6 +58,7 @@ public final class DynamicMesh {
         this.bucketIndices.defaultReturnValue(-1);
     }
 
+    /** Empties the mesh, of which the positions stay for {@link #copyPreviousPositions}. */
     void beginFrame() {
         float[] reuse = this.lastPositions;
         this.lastPositions = this.positions;

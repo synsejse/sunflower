@@ -33,8 +33,9 @@ public final class DescriptorSets implements AutoCloseable {
     private final long pool;
     private final long[] sets = new long[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     final long layout;
-    private boolean closed;
+    /** Scratch of {@link #images}, kept between frames since the array is too long for the stack. */
     private VkDescriptorImageInfo.Buffer imageInfos;
+    private boolean closed;
 
     public DescriptorSets(SunflowerVulkanContext ctx, int stages, Binding... bindings) {
         this.ctx = ctx;
@@ -103,6 +104,7 @@ public final class DescriptorSets implements AutoCloseable {
             }
             this.imageInfos = VkDescriptorImageInfo.calloc(this.bindings[binding].count);
         }
+
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var images = this.imageInfos.limit(count);
             for (int i = 0; i < count; i++) {

@@ -87,10 +87,6 @@ public final class FsrLibrary {
     private final VkDevice device;
     private final FfxApi.EffectVersion effect;
 
-    public String effectVersion() {
-        return this.effect.name();
-    }
-
     private FsrLibrary(FfxApi api, FsrVersion version, VkDevice device) {
         this.api = api;
         this.version = version;
@@ -101,6 +97,11 @@ public final class FsrLibrary {
     /** @throws IllegalStateException if the library is missing, lacks a function, or has no such FSR for the device */
     public static FsrLibrary load(FsrVersion version, VkDevice device) {
         return new FsrLibrary(FfxApi.load(version == FsrVersion.FSR_4 ? FSR_4 : FSR_3), version, device);
+    }
+
+    /** The upscaler that the library has for this device, as it names it. */
+    public String effectVersion() {
+        return this.effect.name();
     }
 
     /**

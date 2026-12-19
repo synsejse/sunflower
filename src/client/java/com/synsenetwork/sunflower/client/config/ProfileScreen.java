@@ -12,7 +12,25 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.List;
 
+/** Saves the settings under a name, loads them again, and passes them through the clipboard as text. */
 final class ProfileScreen extends Screen {
+    private static final int MAX_HALF_WIDTH = 150;
+    private static final int SIDE_MARGIN = 12;
+    private static final int ROW_HEIGHT = 20;
+    private static final int ROW_STEP = 24;
+    private static final int COLUMN_GAP = 4;
+    private static final int BACK_WIDTH = 150;
+    private static final int MAX_NAME_LENGTH = 32;
+
+    // From the middle of the screen: the title, the name, two rows of buttons, the status and Back.
+    private static final int TITLE_Y = -73;
+    private static final int NAME_Y = -49;
+    private static final int BUTTONS_Y = -23;
+    private static final int STATUS_Y = 31;
+    private static final int BACK_Y = 50;
+    private static final int TITLE_COLOR = 0xFFFFFFFF;
+    private static final int STATUS_COLOR = 0xFFDDDDDD;
+
     private final Screen parent;
     private final SettingsProfiles profiles;
     private EditBox name;
@@ -27,45 +45,76 @@ final class ProfileScreen extends Screen {
 
     @Override
     protected void init() {
-        int x = this.width / 2;
-        int y = this.height / 2 - 49;
-        int half = Math.min(150, x - 12);
         try {
             this.saved = this.profiles.names();
         } catch (IOException e) {
             this.status = Component.translatable("sunflower.profiles.failed");
         }
+
+        int middleX = this.width / 2;
+        int middleY = this.height / 2;
+        int half = Math.min(MAX_HALF_WIDTH, middleX - SIDE_MARGIN);
+        int left = middleX - half;
+        int right = middleX + COLUMN_GAP / 2;
+        int columnWidth = half - COLUMN_GAP / 2;
+
+        // The arrows step through the saved names, so that one loads without typing it.
+        int nameY = middleY + NAME_Y;
+        int nameInset = ROW_HEIGHT + COLUMN_GAP;
         this.addRenderableWidget(Button.builder(Component.literal("<"), button -> this.select(-1))
                 .tooltip(Tooltip.create(Component.translatable("sunflower.profiles.previous")))
-                .bounds(x - half, y, 20, 20).build());
+                .bounds(left, nameY, ROW_HEIGHT, ROW_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.literal(">"), button -> this.select(1))
                 .tooltip(Tooltip.create(Component.translatable("sunflower.profiles.next")))
-                .bounds(x + half - 20, y, 20, 20).build());
-        this.name = this.addRenderableWidget(new EditBox(this.font, x - half + 24, y, half * 2 - 48, 20,
-                this.name, Component.translatable("sunflower.profiles.name")));
-        this.name.setMaxLength(32);
+                .bounds(middleX + half - ROW_HEIGHT, nameY, ROW_HEIGHT, ROW_HEIGHT).build());
+        this.name = this.addRenderableWidget(new EditBox(this.font, left + nameInset, nameY,
+                2 * (half - nameInset), ROW_HEIGHT, this.name, Component.translatable("sunflower.profiles.name")));
+        this.name.setMaxLength(MAX_NAME_LENGTH);
         this.name.setHint(Component.translatable("sunflower.profiles.name"));
         this.name.setResponder(value -> this.status = Component.translatable("sunflower.profiles.hint"));
-        this.addRenderableWidget(Button.builder(Component.translatable("sunflower.profiles.save"), button -> this.save())
-                .bounds(x - half, y + 26, half - 2, 20).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("sunflower.profiles.load"), button -> this.load(false))
-                .bounds(x + 2, y + 26, half - 2, 20).build());
+
+        int filesY = middleY + BUTTONS_Y;
+        this.addRenderableWidget(Button.builder(
+                        Component.translatable("sunflower.profiles.save"), button -> this.save())
+                .bounds(left, filesY, columnWidth, ROW_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(
+                        Component.translatable("sunflower.profiles.load"), button -> this.load(false))
+                .bounds(right, filesY, columnWidth, ROW_HEIGHT).build());
+
+        int clipboardY = filesY + ROW_STEP;
         this.addRenderableWidget(Button.builder(Component.translatable("sunflower.profiles.export"), button -> {
             this.minecraft.keyboardHandler.setClipboard(this.profiles.exportSettings());
             this.status = Component.translatable("sunflower.profiles.copied");
-        }).bounds(x - half, y + 50, half - 2, 20).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("sunflower.profiles.import"), button -> this.load(true))
-                .bounds(x + 2, y + 50, half - 2, 20).build());
+        }).bounds(left, clipboardY, columnWidth, ROW_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(
+                        Component.translatable("sunflower.profiles.import"), button -> this.load(true))
+                .bounds(right, clipboardY, columnWidth, ROW_HEIGHT).build());
+
         this.addRenderableWidget(Button.builder(CommonComponents.GUI_BACK, button -> this.onClose())
-                .bounds(x - 75, y + 99, 150, 20).build());
+                .bounds(middleX - BACK_WIDTH / 2, middleY + BACK_Y, BACK_WIDTH, ROW_HEIGHT).build());
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        graphics.centeredText(this.font, this.title, this.width / 2, this.height / 2 + TITLE_Y, TITLE_COLOR);
+        graphics.centeredText(this.font, this.status, this.width / 2, this.height / 2 + STATUS_Y, STATUS_COLOR);
+    }
+
+    @Override
+    public void onClose() {
+        this.minecraft.gui.setScreen(this.parent);
     }
 
     private void select(int step) {
         if (this.saved.isEmpty()) {
             return;
         }
+
+        // A name that is not saved is before the first one, so going back from it gives the last.
         int index = this.saved.indexOf(this.name.getValue());
-        int next = index == -1 && step < 0 ? this.saved.size() - 1 : Math.floorMod(index + step, this.saved.size());
+        boolean wrapsToLast = index == -1 && step < 0;
+        int next = wrapsToLast ? this.saved.size() - 1 : Math.floorMod(index + step, this.saved.size());
         this.name.setValue(this.saved.get(next));
     }
 
@@ -96,17 +145,5 @@ final class ProfileScreen extends Screen {
         } catch (IOException e) {
             this.status = Component.translatable("sunflower.profiles.failed");
         }
-    }
-
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
-        graphics.centeredText(this.font, this.title, this.width / 2, this.height / 2 - 73, 0xFFFFFFFF);
-        graphics.centeredText(this.font, this.status, this.width / 2, this.height / 2 + 31, 0xFFDDDDDD);
-    }
-
-    @Override
-    public void onClose() {
-        this.minecraft.gui.setScreen(this.parent);
     }
 }

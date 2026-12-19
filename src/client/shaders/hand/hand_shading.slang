@@ -111,8 +111,8 @@ float4 heldLayer(SceneHit hit, float3 direction, EyeLight eye)
 
 // What one camera ray shows of the hands as the display shows it, multiplied by its alpha. `light` is the same before
 // it is graded, with what the glow takes of it.
-float4 shownAlong<let translucent : bool>(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, EyeLight eye, float exposure,
-                  out float3 light)
+float4 shownAlong<let translucent : bool>(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, EyeLight eye,
+                                          float exposure, out float3 light)
 {
     light = 0;
     RayFootprint footprint = RayFootprint.cone(frame.pixelSpread);

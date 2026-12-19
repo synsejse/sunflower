@@ -72,6 +72,8 @@ public final class TlasBuilder implements AutoCloseable {
         private SunflowerBuffer records;
         private AccelerationStructure structure;
         private long scratchBytes;
+
+        // What the buffers hold from this slot's last frame, which the next one only patches.
         private Vec3 camera;
         private long terrainRevision;
         private long foliageRevision;
@@ -222,74 +224,91 @@ public final class TlasBuilder implements AutoCloseable {
         }
     }
 
+    /**
+     * Writes only what changed since this slot's last frame. A section that is the same only gets its new place
+     * relative to the camera, and nothing is written while the camera and the scene stand.
+     */
     private void writeTerrain(Slot slot, SectionBlasManager sections, WavingFoliage foliage, Vec3 camera,
                               ByteBuffer instances, ByteBuffer records) {
-        boolean moved = !camera.equals(slot.camera);
-        if (!moved && slot.terrainRevision == sections.revision() && slot.foliageRevision == foliage.revision()) {
+        boolean cameraMoved = !camera.equals(slot.camera);
+        if (!cameraMoved && slot.terrainRevision == sections.revision()
+                && slot.foliageRevision == foliage.revision()) {
             return;
         }
+
         slot.terrainRevision = sections.revision();
         slot.foliageRevision = foliage.revision();
         int count = sections.instanceCount();
         int nextMoving = count;
+
         for (int i = 0; i < count; i++) {
             SectionBlas blas = sections.instance(i);
             WavingFoliage.Moving moving = foliage.moving(blas);
             boolean changed = slot.previous[i] != blas || slot.wasMoving[i] != (moving != null);
-            if (!changed && !moved && moving == null) {
+            if (!changed && !cameraMoved && moving == null) {
                 continue;
             }
 
             float x = (float) (blas.origin().getX() - camera.x);
             float y = (float) (blas.origin().getY() - camera.y);
             float z = (float) (blas.origin().getZ() - camera.z);
-            int first = i * TERRAIN_STRIDE;
+            int firstRecord = i * TERRAIN_STRIDE;
+            int layerCount = blas.layers().size();
+
             if (changed) {
+                // Foliage that moves is there twice, and takes its shadows from how it is at rest.
                 int mask = switch (blas.kind()) {
                     case STILL -> MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
                     case WAVING -> moving != null ? MASK_FOLIAGE_SHADOW : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
                     case TRANSLUCENT -> MASK_TRANSLUCENT;
                 };
                 instances.position(i * INSTANCE_BYTES);
-                records.position(first * RECORD_BYTES);
-                this.putInstance(instances, x, y, z, first, mask, 0, blas.structure());
-                for (int layerIndex = 0; layerIndex < blas.layers().size(); layerIndex++) {
+                records.position(firstRecord * RECORD_BYTES);
+                this.putInstance(instances, x, y, z, firstRecord, mask, 0, blas.structure());
+                for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
                     SectionGeometry.Layer layer = blas.layers().get(layerIndex);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
                             layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0,
                             SurfaceMaterial.UNKNOWN, blas.materialAddress(layerIndex));
                 }
+
                 slot.previous[i] = blas;
                 slot.wasMoving[i] = moving != null;
-            } else if (moved) {
-                int transform = i * INSTANCE_BYTES;
-                instances.putFloat(transform + TRANSLATION_X, x)
-                        .putFloat(transform + TRANSLATION_Y, y)
-                        .putFloat(transform + TRANSLATION_Z, z);
-                for (int layer = 0; layer < blas.layers().size(); layer++) {
-                    int origin = (first + layer) * RECORD_BYTES + RECORD_ORIGIN;
-                    records.putFloat(origin, x).putFloat(origin + Float.BYTES, y).putFloat(origin + 2 * Float.BYTES, z);
+            } else if (cameraMoved) {
+                int translation = i * INSTANCE_BYTES;
+                instances.putFloat(translation + TRANSLATION_X, x)
+                        .putFloat(translation + TRANSLATION_Y, y)
+                        .putFloat(translation + TRANSLATION_Z, z);
+                for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
+                    int origin = (firstRecord + layerIndex) * RECORD_BYTES + RECORD_ORIGIN;
+                    records.putFloat(origin, x)
+                            .putFloat(origin + Float.BYTES, y)
+                            .putFloat(origin + 2 * Float.BYTES, z);
                 }
             }
 
-            // Refitted foliage follows the stable terrain prefix. Its resting copy still casts foliage shadows.
-            if (moving != null) {
-                int start = nextMoving * TERRAIN_STRIDE;
-                instances.position(nextMoving++ * INSTANCE_BYTES);
-                records.position(start * RECORD_BYTES);
-                this.putInstance(instances, x, y, z, start, MASK_OPAQUE, 0, moving.structure());
-                for (int j = 0; j < blas.layers().size(); j++) {
-                    SectionGeometry.Layer layer = moving.layers().get(j);
-                    this.putRecord(records, layer.bufferAddress(), blas.layers().get(j).vertexAddress(), x, y, z,
-                            layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
-                            GeometryFlags.WAVING, SurfaceMaterial.UNKNOWN, blas.materialAddress(j));
-                }
+            if (moving == null) {
+                continue;
             }
+
+            // What moves is refitted every frame, so it comes after the terrain, whose places stay.
+            int firstMovingRecord = nextMoving * TERRAIN_STRIDE;
+            instances.position(nextMoving * INSTANCE_BYTES);
+            records.position(firstMovingRecord * RECORD_BYTES);
+            this.putInstance(instances, x, y, z, firstMovingRecord, MASK_OPAQUE, 0, moving.structure());
+            for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
+                SectionGeometry.Layer layer = moving.layers().get(layerIndex);
+                this.putRecord(records, layer.bufferAddress(), blas.layers().get(layerIndex).vertexAddress(),
+                        x, y, z, layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
+                        GeometryFlags.WAVING, SurfaceMaterial.UNKNOWN, blas.materialAddress(layerIndex));
+            }
+            nextMoving++;
         }
 
         if (nextMoving != count + foliage.instanceCount()) {
             throw new IllegalStateException("Moving foliage no longer matches the terrain");
         }
+
         if (count < slot.previousCount) {
             Arrays.fill(slot.previous, count, slot.previousCount, null);
         }

@@ -30,9 +30,8 @@ import org.joml.Vector2fc;
  * @param smoothedFps    traced frames per second for NRD and the air grid
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
-                 boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular, boolean lightChanges,
-                 boolean softSunShadow, boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
-                 boolean rainPuddles,
-                 int cachePathSpacing, FoliageWind wind, Vector2fc jitter, boolean antiAliases,
-                 float frameMs, float smoothedFps) {
+                        boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular,
+                        boolean lightChanges, boolean softSunShadow, boolean volumetrics, boolean clouds,
+                        boolean hasHistory, boolean timeJumped, boolean rainPuddles, int cachePathSpacing,
+                        FoliageWind wind, Vector2fc jitter, boolean antiAliases, float frameMs, float smoothedFps) {
 }

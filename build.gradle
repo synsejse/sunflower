@@ -96,6 +96,7 @@ interface ShaderCommand extends WorkParameters {
 	ListProperty<String> getArguments()
 }
 
+/** One slangc run, as a unit of work so that several go at once. */
 abstract class CompileShader implements WorkAction<ShaderCommand> {
 	@Inject
 	abstract ExecOperations getExec()
@@ -106,8 +107,15 @@ abstract class CompileShader implements WorkAction<ShaderCommand> {
 	}
 }
 
-/** Keep the last working shader set available to F10 until every changed entry point compiles. */
+/**
+ * Compiles every .slang file with an entry point to one SPIR-V module holding all of its entry points, and only
+ * those of which the file or one that it imports has changed. The modules of the last build that worked stay where
+ * they are until every one of this build has compiled, so that F10 never loads half of a change.
+ */
 abstract class CompileShaders extends DefaultTask {
+	/** Enough at once to be fast, and few enough that the compilers fit in memory beside the game. */
+	private static final int CONCURRENT_COMPILERS = 4
+
 	@InputFiles
 	@PathSensitive(PathSensitivity.RELATIVE)
 	abstract ConfigurableFileCollection getSources()
@@ -121,6 +129,7 @@ abstract class CompileShaders extends DefaultTask {
 	@Input
 	abstract Property<String> getCompilerVersion()
 
+	/** For each module, the hashes of the sources that it was compiled from, with the compiler that did it. */
 	@LocalState
 	abstract RegularFileProperty getManifest()
 
@@ -134,38 +143,39 @@ abstract class CompileShaders extends DefaultTask {
 		def index = manifest.get().asFile
 		def stage = temporaryDir
 		def options = ["-target", "spirv", "-profile", "spirv_1_5",
-			// sm_5_1 covers NonUniformResourceIndex.
+			// sm_5_1 covers NonUniformResourceIndex; slangc warns about capabilities it has to add itself.
 			"-capability", "spvRayQueryKHR+sm_5_1",
 			"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2"]
 		def compiler = [version: compilerVersion.get(), options: options]
 		def previous = index.isFile() ? new groovy.json.JsonSlurper().parse(index) : [:]
+
 		def hashes = [:]
-		def entries = []
+		def entryPoints = []
 		sources.files.each { source ->
 			def name = root.relativePath(source)
 			hashes[name] = java.security.MessageDigest.getInstance("SHA-256").digest(source.bytes).encodeHex().toString()
 			if (source.text =~ /\[shader\("(compute|vertex|fragment)"\)]/) {
-				entries.add(name)
+				entryPoints.add(name)
 			}
 		}
 
 		def modules = [:]
 		def changed = []
-		entries.each { name ->
+		entryPoints.each { name ->
 			def output = name.replaceAll(/\.slang$/, ".spv")
 			def dependencies = previous.modules?.get(output)
-			if (compiler == previous.compiler && new File(out, output).isFile() &&
-					dependencies && dependencies.every { file, hash -> hashes[file] == hash }) {
+			def isCurrent = compiler == previous.compiler && new File(out, output).isFile() &&
+				dependencies && dependencies.every { file, hash -> hashes[file] == hash }
+			if (isCurrent) {
 				modules[output] = dependencies
 			} else {
 				changed.add([source: name, output: output])
 			}
 		}
 
-		logger.lifecycle("Compiling {} of {} shaders", changed.size(), entries.size())
-		// Bound peak memory on machines with many Gradle workers.
+		logger.lifecycle("Compiling {} of {} shaders", changed.size(), entryPoints.size())
 		def queue = workers.noIsolation()
-		changed.collate(4).each { batch ->
+		changed.collate(CONCURRENT_COMPILERS).each { batch ->
 			batch.each { entry ->
 				def binary = new File(stage, entry.output)
 				binary.parentFile.mkdirs()
@@ -176,7 +186,8 @@ abstract class CompileShaders extends DefaultTask {
 			queue.await()
 		}
 
-		// slangc lists absolute paths for all transitive imports. Only store source-relative paths in the index.
+		// slangc names every file that a module imports, however indirectly, by its absolute path. The index
+		// keeps them relative to the sources.
 		changed.each { entry ->
 			def depfile = new File(stage, entry.output + ".d")
 			def paths = depfile.text.replace("\\ ", " ").split(java.util.regex.Pattern.quote(root.path + File.separator))
@@ -187,12 +198,15 @@ abstract class CompileShaders extends DefaultTask {
 			modules[entry.output] = hashes.subMap(dependencies)
 		}
 
+		// Only now that all of them compiled does any of them replace its file.
 		changed.each { entry ->
 			def target = new File(out, entry.output)
 			target.parentFile.mkdirs()
 			java.nio.file.Files.move(new File(stage, entry.output).toPath(), target.toPath(),
 				java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
 		}
+
+		// A source that is gone, or has no entry point any more, leaves a module behind.
 		if (out.exists()) {
 			out.eachFileRecurse { file ->
 				if (file.name.endsWith(".spv") && !modules.containsKey(out.relativePath(file))) {
@@ -200,6 +214,7 @@ abstract class CompileShaders extends DefaultTask {
 				}
 			}
 		}
+
 		index.parentFile.mkdirs()
 		index.text = groovy.json.JsonOutput.toJson([compiler: compiler, modules: modules])
 	}

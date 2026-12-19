@@ -91,6 +91,7 @@ public final class FrameTargets implements AutoCloseable {
         LIGHT_FOG("colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /** How many blocks the camera can see in each column of {@code air_grid.slang}. */
         AIR_REACH("reach of the air", VK12.VK_FORMAT_R32_SFLOAT, 8),
+        /** That reach, widened by the columns next to each one. */
         AIR_VISIBILITY("air neighbourhood reach", VK12.VK_FORMAT_R32_SFLOAT, 8),
         /**
          * How much light of the sun, the moon, or the End reaches the air in each cell of {@code air_grid.slang}, and
@@ -175,7 +176,9 @@ public final class FrameTargets implements AutoCloseable {
     /** Those of {@link #KEPT} that the previous frame wrote. */
     private final Map<Target, SunflowerImage> previousImages = new EnumMap<>(Target.class);
     /**
-     * The scene's linear light. Only the motion reprojection view needs both frames at full size.
+     * The scene's linear light of this frame and of the previous one. The first is null while that light is in
+     * the image of {@link Target#EMISSIVE_DIFFUSE}, and the second is one texel unless the motion reprojection
+     * view reads it, for which the two take turns.
      */
     private final SunflowerImage[] colors = new SunflowerImage[2];
     /** Which emissive block lights each pixel, also in turns. */
@@ -191,10 +194,12 @@ public final class FrameTargets implements AutoCloseable {
         this.ctx = ctx;
     }
 
-    /** Readies the images for a frame. Returns whether they are new, so that none of them holds a previous frame. */
+    /**
+     * Readies the images for a frame. Those that only a setting or a debug view reads exist only under it.
+     *
+     * @return whether the images are new, so that none of them holds a previous frame
+     */
     public boolean beginFrame(int newWidth, int newHeight, DebugView view, boolean taa, boolean warp) {
-        boolean needsDebug = view != DebugView.NONE;
-        boolean needsPreviousColor = view == DebugView.MOTION_REPROJECTION;
         boolean resized = this.width != newWidth || this.height != newHeight;
         if (resized) {
             this.release();
@@ -203,48 +208,62 @@ public final class FrameTargets implements AutoCloseable {
             this.previousImages.replaceAll(this.images::put);
         }
 
-        if (warp && !this.previousImages.containsKey(Target.DEPTH)) {
-            // The currently displayed depth becomes history when warp is enabled without a resize.
-            this.previousImages.put(Target.DEPTH, this.images.put(Target.DEPTH, this.create(Target.DEPTH, "depth")));
-        } else if (!warp && this.previousImages.containsKey(Target.DEPTH)) {
+        // Only frame warp reads the previous depth. What is shown now becomes that when warp goes on.
+        boolean keepsDepth = this.previousImages.containsKey(Target.DEPTH);
+        if (warp && !keepsDepth) {
+            SunflowerImage shown = this.images.put(Target.DEPTH, this.create(Target.DEPTH, Target.DEPTH.label));
+            this.previousImages.put(Target.DEPTH, shown);
+        } else if (!warp && keepsDepth) {
             this.previousImages.remove(Target.DEPTH).close();
         }
 
-        if (taa && !this.images.containsKey(Target.ANTI_ALIASED)) {
+        boolean antiAliases = this.images.containsKey(Target.ANTI_ALIASED);
+        if (taa && !antiAliases) {
             this.images.put(Target.ANTI_ALIASED, this.create(Target.ANTI_ALIASED, Target.ANTI_ALIASED.label));
-            this.previousImages.put(Target.ANTI_ALIASED, this.create(Target.ANTI_ALIASED, "previous anti-aliased scene"));
-        } else if (!taa && this.images.containsKey(Target.ANTI_ALIASED)) {
+            this.previousImages.put(Target.ANTI_ALIASED,
+                    this.create(Target.ANTI_ALIASED, "previous " + Target.ANTI_ALIASED.label));
+        } else if (!taa && antiAliases) {
             this.images.remove(Target.ANTI_ALIASED).close();
             this.previousImages.remove(Target.ANTI_ALIASED).close();
         }
 
-        // Composite always binds both descriptors, even when the shader won't access them.
+        boolean needsDebug = view != DebugView.NONE;
         if (resized || this.debug != needsDebug) {
-            this.debug = needsDebug;
-            SunflowerImage old = this.images.put(Target.DEBUG, needsDebug ? this.create(Target.DEBUG, Target.DEBUG.label)
-                    : new SunflowerImage(this.ctx, "unused debug output", Target.DEBUG.format, 1, 1, USAGE));
+            SunflowerImage old = this.images.put(Target.DEBUG,
+                    needsDebug ? this.create(Target.DEBUG, Target.DEBUG.label) : this.placeholder(Target.DEBUG));
             if (old != null) {
                 old.close();
             }
+            this.debug = needsDebug;
         }
-        // Raw diffuse dies at the composite barrier, except in its debug view. Reprojection needs two colors.
-        boolean separateColor = needsPreviousColor || view == DebugView.RESTIR_DI;
-        if (separateColor && this.colors[0] == null) {
+
+        // Composite is the last to read the emissive diffuse light, so the scene's light takes its image. The
+        // view of that light still shows it, and so does the reprojection view, which also keeps a frame.
+        boolean needsPreviousColor = view == DebugView.MOTION_REPROJECTION;
+        boolean needsOwnColor = needsPreviousColor || view == DebugView.RESTIR_DI;
+        if (needsOwnColor && this.colors[0] == null) {
             this.colors[0] = this.create(Target.EMISSIVE_DIFFUSE, "scene light");
-        } else if (!separateColor && this.colors[0] != null) {
+        } else if (!needsOwnColor && this.colors[0] != null) {
             this.colors[0].close();
             this.colors[0] = null;
         }
+
         boolean historyChanged = this.reprojection != needsPreviousColor;
         if (resized || historyChanged) {
             if (!resized) {
                 this.colors[1].close();
             }
             this.reprojection = needsPreviousColor;
-            this.colors[1] = new SunflowerImage(this.ctx, "previous scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
+            this.colors[1] = new SunflowerImage(this.ctx, "previous scene light", Target.EMISSIVE_DIFFUSE.format,
                     needsPreviousColor ? newWidth : 1, needsPreviousColor ? newHeight : 1, USAGE);
         }
+
         return resized || historyChanged;
+    }
+
+    /** One texel for a binding that composite has but does not read this frame. */
+    private SunflowerImage placeholder(Target target) {
+        return new SunflowerImage(this.ctx, "unused " + target.label, target.format, 1, 1, USAGE);
     }
 
     private void allocate(int newWidth, int newHeight) {
@@ -272,6 +291,7 @@ public final class FrameTargets implements AutoCloseable {
         if (view.emissiveLights() == (this.reservoirs[0] != null)) {
             return;
         }
+
         for (int i = 0; i < this.reservoirs.length; i++) {
             if (view.emissiveLights()) {
                 this.reservoirs[i] = SunflowerBuffer.deviceLocal(this.ctx, "reservoirs " + i,
@@ -287,6 +307,7 @@ public final class FrameTargets implements AutoCloseable {
         if (enabled == this.previousImages.containsKey(history) && this.images.containsKey(sampled)) {
             return;
         }
+
         for (Target target : group) {
             SunflowerImage image = this.images.remove(target);
             SunflowerImage previous = this.previousImages.remove(target);
@@ -303,8 +324,7 @@ public final class FrameTargets implements AutoCloseable {
                     this.previousImages.put(target, this.create(target, "previous " + target.label));
                 }
             } else if (!target.isVolume() && target != Target.AIR_REACH && target != Target.AIR_VISIBILITY) {
-                // Composite still needs valid sampled descriptors even when its branch is disabled.
-                this.images.put(target, new SunflowerImage(this.ctx, "unused " + target.label, target.format, 1, 1, USAGE));
+                this.images.put(target, this.placeholder(target));
             }
         }
     }

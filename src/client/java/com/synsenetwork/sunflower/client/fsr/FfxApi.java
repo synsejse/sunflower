@@ -23,6 +23,12 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * {@code ffx_api_types.h}, {@code ffx_api_vk.h}).
  */
 final class FfxApi {
+    /**
+     * One of the versions of an effect that a library holds.
+     *
+     * @param id   what {@link #backend} takes
+     * @param name what the library calls it, such as {@code 4.0.2}
+     */
     record EffectVersion(long id, String name) {
     }
 
@@ -109,7 +115,7 @@ final class FfxApi {
      * Which of the library's versions of an effect is the given generation of FSR.
      *
      * @param createType that of the struct that describes a new context of the effect
-     * @return what {@link #backend} takes
+     * @return the newest one of that generation
      * @throws IllegalStateException if the library has none of that generation for the device
      */
     EffectVersion selectVersion(long createType, VkDevice device, FsrVersion version) {

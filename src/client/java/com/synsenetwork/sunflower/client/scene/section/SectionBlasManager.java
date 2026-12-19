@@ -39,6 +39,21 @@ public final class SectionBlasManager implements AutoCloseable {
     }
 
     /** A mesh vanilla started using, or with {@code geometry == null}, one it released. */
+    /**
+     * A BLAS and its place in {@link #terrain}. Mutable so that a pending compaction finds the BLAS wherever a removal
+     * has moved it, and can swap in the compacted one.
+     */
+    static final class Entry {
+        /** -1 once the section is gone. */
+        int index;
+        SectionBlas blas;
+
+        Entry(int index, SectionBlas blas) {
+            this.index = index;
+            this.blas = blas;
+        }
+    }
+
     private record Event(SectionMesh mesh, SectionGeometry geometry) {
     }
 
@@ -54,24 +69,12 @@ public final class SectionBlasManager implements AutoCloseable {
     private final Queue<Event> events = new ConcurrentLinkedQueue<>();
     private final Map<SectionMesh, SectionGeometry> waiting = new IdentityHashMap<>();
     private final Map<SectionMesh, List<Entry>> built = new IdentityHashMap<>();
+    /**
+     * Every BLAS of {@link #built} in one row without gaps, which {@code TlasBuilder} keeps its instances in the order
+     * of. Removing one moves the last one into its place, so that all others stay where they are.
+     */
     private final List<Entry> terrain = new ArrayList<>();
     private long revision;
-
-    /** Changes whenever the dense instance order or any of its BLASes changes. */
-    public long revision() {
-        return this.revision;
-    }
-
-    /** A pending compaction follows the entry even when a removal moves it into a different slot. */
-    static final class Entry {
-        int index;
-        SectionBlas blas;
-
-        Entry(int index, SectionBlas blas) {
-            this.index = index;
-            this.blas = blas;
-        }
-    }
 
     public SectionBlasManager(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
@@ -102,11 +105,16 @@ public final class SectionBlasManager implements AutoCloseable {
         this.events.add(new Event(mesh, null));
     }
 
+    /** Changes whenever the order of the instances or any of their BLASes does. */
+    public long revision() {
+        return this.revision;
+    }
+
     public int instanceCount() {
         return this.terrain.size();
     }
 
-    /** Dense instance order, stable across additions, compactions and unrelated removals. */
+    /** The BLAS at a place below {@link #instanceCount}. It stays there until its own section goes. */
     public SectionBlas instance(int index) {
         return this.terrain.get(index).blas;
     }
@@ -148,16 +156,7 @@ public final class SectionBlasManager implements AutoCloseable {
             this.waiting.remove(event.mesh);
             List<Entry> previous = this.built.remove(event.mesh);
             if (previous != null) {
-                for (Entry removed : previous) {
-                    Entry last = this.terrain.removeLast();
-                    if (last != removed) {
-                        last.index = removed.index;
-                        this.terrain.set(last.index, last);
-                    }
-                    this.revision++;
-                    removed.index = -1;
-                    removed.blas.close();
-                }
+                previous.forEach(this::remove);
             }
             if (event.geometry != null) {
                 this.waiting.put(event.mesh, event.geometry);
@@ -207,6 +206,19 @@ public final class SectionBlasManager implements AutoCloseable {
         this.batch.record(cb);
         this.ctx.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, builds);
+    }
+
+    /** Takes a BLAS out of {@link #terrain}, where the last one gets its place. */
+    private void remove(Entry removed) {
+        Entry last = this.terrain.removeLast();
+        if (last != removed) {
+            last.index = removed.index;
+            this.terrain.set(last.index, last);
+        }
+
+        removed.index = -1;
+        removed.blas.close();
+        this.revision++;
     }
 
     private SectionBlas prepare(SectionGeometry geometry, Kind kind, List<SectionGeometry.Layer> layers) {

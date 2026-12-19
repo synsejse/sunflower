@@ -46,6 +46,7 @@ public final class LightGridBuilder {
     record Section(BlockPos origin, List<BlockPos> blocks, List<Emitter> emitters) {
     }
 
+    /** A grid and the words of {@code light_grid.slang} that hold it, to be copied to a buffer as they are. */
     record Upload(Grid grid, int[] words) {
     }
 
@@ -76,6 +77,7 @@ public final class LightGridBuilder {
     private final BlockPos origin;
     private final List<Section> sections;
     private final @Nullable Grid previous;
+    // Scratch of the alias tables, as long as the cell with the most emitters needs.
     private float[] thresholds;
     private int[] aliases;
     private int[] queue;
