@@ -1,3 +1,5 @@
+import org.gradle.workers.*
+
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
@@ -90,7 +92,21 @@ loom.runs.named("clientGameTest") {
 	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")
 }
 
-/** Compiles every .slang file with an entry point to one SPIR-V module holding all of its entry points. */
+interface ShaderCommand extends WorkParameters {
+	ListProperty<String> getArguments()
+}
+
+abstract class CompileShader implements WorkAction<ShaderCommand> {
+	@Inject
+	abstract ExecOperations getExec()
+
+	@Override
+	void execute() {
+		exec.exec { commandLine parameters.arguments.get() }
+	}
+}
+
+/** Keep the last working shader set available to F10 until every changed entry point compiles. */
 abstract class CompileShaders extends DefaultTask {
 	@InputFiles
 	@PathSensitive(PathSensitivity.RELATIVE)
@@ -102,29 +118,90 @@ abstract class CompileShaders extends DefaultTask {
 	@OutputDirectory
 	abstract DirectoryProperty getOutputDir()
 
-	@Inject
-	abstract ExecOperations getExec()
+	@Input
+	abstract Property<String> getCompilerVersion()
+
+	@LocalState
+	abstract RegularFileProperty getManifest()
 
 	@Inject
-	abstract FileSystemOperations getFiles()
+	abstract WorkerExecutor getWorkers()
 
 	@TaskAction
 	void compile() {
 		def root = sourceDir.get().asFile
 		def out = outputDir.get().asFile
-		files.delete { delete(out) }
-
-		sources.files.findAll { it.text =~ /\[shader\("(compute|vertex|fragment)"\)]/ }.each { shader ->
-			def spirv = new File(out, root.relativePath(shader).replaceAll(/\.slang$/, ".spv"))
-			spirv.parentFile.mkdirs()
-			exec.exec {
-				commandLine "slangc", shader, "-I", root, "-o", spirv,
-					"-target", "spirv", "-profile", "spirv_1_5",
-					// sm_5_1 covers NonUniformResourceIndex; slangc warns about capabilities it has to add itself.
-					"-capability", "spvRayQueryKHR+sm_5_1",
-					"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2"
+		def index = manifest.get().asFile
+		def stage = temporaryDir
+		def options = ["-target", "spirv", "-profile", "spirv_1_5",
+			// sm_5_1 covers NonUniformResourceIndex.
+			"-capability", "spvRayQueryKHR+sm_5_1",
+			"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2"]
+		def compiler = [version: compilerVersion.get(), options: options]
+		def previous = index.isFile() ? new groovy.json.JsonSlurper().parse(index) : [:]
+		def hashes = [:]
+		def entries = []
+		sources.files.each { source ->
+			def name = root.relativePath(source)
+			hashes[name] = java.security.MessageDigest.getInstance("SHA-256").digest(source.bytes).encodeHex().toString()
+			if (source.text =~ /\[shader\("(compute|vertex|fragment)"\)]/) {
+				entries.add(name)
 			}
 		}
+
+		def modules = [:]
+		def changed = []
+		entries.each { name ->
+			def output = name.replaceAll(/\.slang$/, ".spv")
+			def dependencies = previous.modules?.get(output)
+			if (compiler == previous.compiler && new File(out, output).isFile() &&
+					dependencies && dependencies.every { file, hash -> hashes[file] == hash }) {
+				modules[output] = dependencies
+			} else {
+				changed.add([source: name, output: output])
+			}
+		}
+
+		logger.lifecycle("Compiling {} of {} shaders", changed.size(), entries.size())
+		// Bound peak memory on machines with many Gradle workers.
+		def queue = workers.noIsolation()
+		changed.collate(4).each { batch ->
+			batch.each { entry ->
+				def binary = new File(stage, entry.output)
+				binary.parentFile.mkdirs()
+				def command = ["slangc", new File(root, entry.source).path, "-I", root.path, "-o", binary.path,
+					"-depfile", binary.path + ".d"] + options
+				queue.submit(CompileShader) { arguments.set(command) }
+			}
+			queue.await()
+		}
+
+		// slangc lists absolute paths for all transitive imports. Only store source-relative paths in the index.
+		changed.each { entry ->
+			def depfile = new File(stage, entry.output + ".d")
+			def paths = depfile.text.replace("\\ ", " ").split(java.util.regex.Pattern.quote(root.path + File.separator))
+			def dependencies = paths.drop(1).collect { it.trim() }
+			if (!dependencies.contains(entry.source) || !hashes.keySet().containsAll(dependencies)) {
+				throw new GradleException("Unexpected Slang dependencies in " + depfile)
+			}
+			modules[entry.output] = hashes.subMap(dependencies)
+		}
+
+		changed.each { entry ->
+			def target = new File(out, entry.output)
+			target.parentFile.mkdirs()
+			java.nio.file.Files.move(new File(stage, entry.output).toPath(), target.toPath(),
+				java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+		}
+		if (out.exists()) {
+			out.eachFileRecurse { file ->
+				if (file.name.endsWith(".spv") && !modules.containsKey(out.relativePath(file))) {
+					java.nio.file.Files.delete(file.toPath())
+				}
+			}
+		}
+		index.parentFile.mkdirs()
+		index.text = groovy.json.JsonOutput.toJson([compiler: compiler, modules: modules])
 	}
 }
 
@@ -152,6 +229,8 @@ def compileShaders = tasks.register("compileShaders", CompileShaders) {
 	sourceDir = layout.projectDirectory.dir("src/client/shaders")
 	sources.from(fileTree("src/client/shaders") { include "**/*.slang" })
 	outputDir = shaderDir
+	compilerVersion = providers.exec { commandLine "slangc", "-version" }.standardError.asText
+	manifest = layout.buildDirectory.file("shader-dependencies.json")
 }
 
 processClientResources {

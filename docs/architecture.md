@@ -558,7 +558,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 
 ### `shaders/` — Slang Pipeline
 
-`build.gradle` compiles every `.slang` file containing a `[shader("compute"|"vertex"|"fragment")]` attribute into `build/generated/shaders/assets/sunflower/shaders/*.spv` (SPIR-V 1.5, column-major matrices, `spvRayQueryKHR` + `sm_5_1` for non-uniform indexing, `-O2`).
+`build.gradle` compiles every `.slang` file containing a `[shader("compute"|"vertex"|"fragment")]` attribute into `build/generated/shaders/assets/sunflower/shaders/*.spv` (SPIR-V 1.5, column-major matrices, `spvRayQueryKHR` + `sm_5_1` for non-uniform indexing, `-O2`). The compiler's dependency files track transitive imports in `build/shader-dependencies.json`. Gradle checks their content hashes and the compiler version and options, then compiles up to four changed modules at a time. F10 keeps the last successful binaries on a compile failure. After all workers succeed, each rebuilt module replaces its file atomically and obsolete entry points are removed.
 
 Passes (compute, `8×8` workgroups unless noted):
 
