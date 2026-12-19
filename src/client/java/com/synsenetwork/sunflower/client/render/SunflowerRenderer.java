@@ -435,7 +435,8 @@ public final class SunflowerRenderer implements AutoCloseable {
 
             if (!showsDebugView) {
                 this.ctx.barriers.computeToCompute(cb);
-                this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
+                this.passes.post.record(
+                        cb, this.frame, this.targets, scene, upscales, target.width, target.height);
             }
             if (this.handArea != null) {
                 this.passes.hands.record(

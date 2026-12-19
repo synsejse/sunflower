@@ -14,7 +14,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## Anti-Aliasing
 
-- **A softer picture**: TAA and FXAA together take some sharpness from distant textures. Sharpening is twice as strong with TAA to make up for part of that.
+- **A softer picture**: TAA and FXAA together take some sharpness from distant textures. Sharpening is twice as strong with TAA to make up for part of that. Neither applies to an upscaler's picture.
 - **Fast things are rougher**: What moves by 8 pixels per frame or more keeps less of its average, so that it leaves no trail. Surfaces that have just come into view have the edges of a single frame, which only FXAA smooths.
 - **Water and glass move with what lies behind them**: They have no motion of their own, so waves and reflections in them are softened while the camera moves.
 - **What vanilla draws isn't smoothed**: Text, outlines, and the HUD come after the traced picture.

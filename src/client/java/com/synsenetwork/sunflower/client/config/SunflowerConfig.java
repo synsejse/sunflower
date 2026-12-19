@@ -161,11 +161,12 @@ public final class SunflowerConfig {
             + "Softens the picture a little.")
     public boolean taa = true;
 
-    @SerialEntry(comment = "Smooth the edges that are left in each finished frame (FXAA).")
+    @SerialEntry(comment = "Smooth the edges that are left in each finished frame (FXAA). An upscaler does that "
+            + "itself, so it has no effect with upscaling.")
     public boolean fxaa = true;
 
     @SerialEntry(comment = "Experimental: trace fewer pixels and let an upscaler make the picture from them, in place "
-            + "of TAA (OFF, NATIVE for the full size, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE).")
+            + "of TAA and FXAA (OFF, NATIVE for the full size, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE).")
     public UpscalingMode upscaling = UpscalingMode.OFF;
 
     @SerialEntry(comment = "Whose upscaler that is (FSR_4, FSR_3, DLSS). Each needs a GPU that runs it and its "

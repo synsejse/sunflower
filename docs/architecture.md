@@ -328,8 +328,8 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 2. `bloom_extract_pass.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample_pass.slang` halves the result further, down to a pyramid of mips.
 3. `bloom_blur_pass.slang` blurs six of them into tiles of one image.
 4. `post_grade_pass.slang` mixes the bloom in, applies the exposure, and then Complementary's tonemapping and color grading. Alpha is the luma of the result.
-5. `fxaa_pass.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur.
-6. `post_final_pass.slang` sharpens, more so after TAA, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
+5. `fxaa_pass.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur. It is left out after an upscaler, which has smoothed every edge and whose detail it would only blur.
+6. `post_final_pass.slang` sharpens, twice as much after TAA to make up for what that softens, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
 
 ### Frame Warp
 

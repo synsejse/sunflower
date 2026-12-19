@@ -66,9 +66,9 @@ public final class PostProcessPass implements AutoCloseable {
     private static final int LAST_TILE_LOD = 7;
 
     /** Complementary's default, which makes up for what its temporal anti-aliasing softens. */
-    private static final float SHARPENING = 5;
-    /** Halved as Complementary does, as more would bring out jagged edges. */
-    private static final float SHARPENING_WITHOUT_TAA = 2.5f;
+    private static final float SHARPENING_AFTER_TAA = 5;
+    /** Halved as Complementary does, as more would bring out jagged edges. An upscaler's picture needs no more either. */
+    private static final float SHARPENING = 2.5f;
 
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
     private static final int LIGHT_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -167,13 +167,15 @@ public final class PostProcessPass implements AutoCloseable {
      * The caller has to order what it does with the finished picture after this.
      *
      * @param scene       the linear light to start from
+     * @param upscaled    whether an upscaler made the scene, which has smoothed every edge by then: FXAA would only
+     *                    blur what it has just made out, and there is no TAA to sharpen against
      * @param shownWidth  how much of the middle the display shows, in pixels. It gets the dark corners.
      * @param shownHeight the same upwards
      */
-    public void record(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene, int shownWidth,
-                       int shownHeight) {
+    public void record(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene, boolean upscaled,
+                       int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.writeSettings(frame, config, shownWidth, shownHeight);
+        this.writeSettings(frame, config, upscaled, shownWidth, shownHeight);
         if (config.eyeAdaptation) {
             this.eyeAdaptation.record(cb, frame, this.settings[frame], scene);
             this.ctx.barriers.computeToCompute(cb);
@@ -192,7 +194,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         SunflowerImage finished = this.graded;
-        if (config.fxaa) {
+        if (config.fxaa && !upscaled) {
             ComputePipeline fxaa = this.pipelines.get(Stage.FXAA);
             fxaa.descriptors.image(0, this.graded.view, this.sampler);
             fxaa.descriptors.image(1, this.antiAliased.view, 0);
@@ -233,8 +235,9 @@ public final class PostProcessPass implements AutoCloseable {
         this.ctx.profiler.mark(cb, "bloom");
     }
 
-    private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {
-        float sharpening = config.taa ? SHARPENING : SHARPENING_WITHOUT_TAA;
+    private void writeSettings(int frame, SunflowerConfig config, boolean upscaled, int shownWidth,
+                               int shownHeight) {
+        float sharpening = config.taa && !upscaled ? SHARPENING_AFTER_TAA : SHARPENING;
         this.settings[frame].mapped()
                 .putFloat(config.bloomStrength)
                 .putFloat(config.saturation)
