@@ -32,13 +32,18 @@ static const float SAMPLES = 24;
 static const uint MIN_MARCHES = 2;
 public static const uint MAX_MARCHES = 8;
 
-static const float SHADOW_NOISE_SCALE = 0.0002;
-static const float SHADOW_BLOCKS_PER_SECOND = 4;
-static const float SHADOW_BLUR = 0.002;
-static const float2 SHADOW_OFFSETS[8] = {
-    float2(0, 1), float2(0.7071, 0.7071), float2(1, 0), float2(0.7071, -0.7071),
-    float2(0, -1), float2(-0.7071, -0.7071), float2(-1, 0), float2(-0.7071, 0.7071)
-};
+// The share of the sun's or the moon's light that the thickest cloud keeps off the ground. Some always gets through.
+static const float SHADOW_STRENGTH = 0.7;
+// How high the light has to stand for its shadows, as the sine of its height above the horizon: none below the first
+// and all of them from the second on. Lower than that it comes through clouds that are thousands of blocks away, which
+// a flat layer tells nothing about.
+static const float SHADOW_MIN_SLOPE = 0.1;
+static const float SHADOW_FULL_SLOPE = 0.3;
+// A step of a march counts a cloud as opaque from this density on.
+static const float THICK_DENSITY = 0.125;
+// Shadows leave out the finer octaves. Light that has come through a whole cloud shows none of what is a few blocks
+// wide in it, and a single point of the noise would put that on the ground as blotches.
+static const uint SHADOW_OCTAVES = 2;
 
 // Of camera rays.
 public static const float CLOUD_STEP_BLOCKS = 32;
@@ -136,7 +141,7 @@ public struct CloudSpan
 
 // At a position relative to the camera. `height` is the position's real one and `depth` how far it lies below the eye.
 // Nothing is there unless the result is positive.
-float cloudDensity(Detail detail, float3 position, float height, float depth)
+float cloudDensity(Detail detail, float3 position, float height, float depth, uint octaves = OCTAVES)
 {
     float2 origin = frame.cloudOrigin;
     float3 coordinate = float3(position.x + origin.x, height, position.z + origin.y) * NOISE_SCALE;
@@ -144,7 +149,7 @@ float cloudDensity(Detail detail, float3 position, float height, float depth)
     float noise = 0;
     float weight = 1;
     float weightSum = 0;
-    for (uint octave = 0; octave < OCTAVES; octave++)
+    for (uint octave = 0; octave < octaves; octave++)
     {
         noise += noise3D(coordinate - float3(0, 0, wind)) * weight;
         weightSum += weight;
@@ -241,7 +246,7 @@ CloudLayer marchClouds(Detail detail, CloudRay ray, uint marches, float noise)
                 continue;
 
             firstHit = min(firstHit, distance);
-            float thickness = min(density * 8, 1);
+            float thickness = min(density / THICK_DENSITY, 1);
             float lit = (height - bottom) / (2 * detail.halfHeight);
             lit *= 1 + 0.2 * silverLining * (1 - thickness) + glare;
             float3 sampleColor = (skyPalette.cloudAmbient * (0.4 + 0.6 * lit) + skyPalette.cloudLight * lit) * shade;
@@ -326,19 +331,21 @@ public CloudLayer reflectedClouds(float3 position, float3 direction, float noise
     return clouds;
 }
 
-// How much light of the sun or the moon reaches a position relative to the camera. As in Complementary Shaders, these
-// shadows drift with the wind but don't belong to the clouds in the sky.
+// How much light of the sun or the moon reaches a position relative to the camera: what the cloud leaves of it that
+// its way goes through, in the middle of the layer. So the shadows lie where the clouds in the sky put them, which
+// those of Complementary Shaders don't.
 public float cloudShadow(float3 position)
 {
     if (!frame.has(Feature::CloudShadows))
         return 1;
 
-    float2 coordinate = position.xz + frame.cloudOrigin + (frame.cameraWorldPosition.y + position.y) * 0.25;
-    coordinate.y -= SHADOW_BLOCKS_PER_SECOND * frame.cloudSeconds;
-    coordinate *= SHADOW_NOISE_SCALE;
+    float3 toLight = frame.lightDirection;
+    float rise = frame.cloudAltitude - (frame.cameraWorldPosition.y + position.y);
+    float strength = SHADOW_STRENGTH * smoothstep(SHADOW_MIN_SLOPE, SHADOW_FULL_SLOPE, toLight.y);
+    if (rise <= 0 || strength <= 0)
+        return 1;
 
-    float sum = 0;
-    for (uint i = 0; i < 8; i++)
-        sum += sampleNoise(coordinate + SHADOW_BLUR * SHADOW_OFFSETS[i]).b;
-    return smoothstep(0, 1, pow2(min(sum * 0.2, 1)));
+    float3 inLayer = position + toLight * (rise / toLight.y);
+    float density = cloudDensity(CAMERA_DETAIL, inLayer, frame.cloudAltitude, 0, SHADOW_OCTAVES);
+    return 1 - strength * saturate(density / THICK_DENSITY);
 }

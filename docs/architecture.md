@@ -254,6 +254,8 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 `composite_pass.slang` applies blindness, the aurora's glow, and the haze of snowstorms and sandstorms, which need nothing but the average. Reflections take a single march without history (`reflectedClouds`).
 
+**Their shadows** (`cloudShadow`, with `Feature.CloudShadows`) follow the light from a surface up to the middle of the layer and take the density of the cloud there, from the same noise with only its 2 largest octaves: a single point of all 4 puts blotches a few blocks wide on the ground. The thickest cloud keeps 70 % of the sun or moon away. Below a height of 17° the shadows fade and below 6° there are none, as the light then comes through clouds thousands of blocks away. Complementary takes them from another noise that drifts by itself, so its shadows don't belong to any cloud.
+
 ### Hands
 
 Vanilla draws the player's hands over the finished picture with a single light level. Here they are traced and lit by the world, but still a layer over the picture (`tracedHands`, `HandLayerPass`). The traced picture has all of the world that way, also behind the hands, which the [frame warp](#frame-warp) and [generated frames](#frame-generation-experimental) need: both show what a hand has hidden a moment ago.
