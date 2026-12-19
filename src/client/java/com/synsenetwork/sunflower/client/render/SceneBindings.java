@@ -11,6 +11,7 @@ import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
@@ -26,6 +27,13 @@ public final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
     private static final int SKY_PALETTE_BYTES = 256;
 
+    private static final class Bound {
+        SunflowerBuffer records;
+        SunflowerBuffer grid;
+        SunflowerImage refraction;
+    }
+
+    private final Bound[] bound = new Bound[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private final FrameUniforms uniforms;
     private final TlasBuilder tlas;
     private final TextureTable textures;
@@ -66,20 +74,36 @@ public final class SceneBindings implements AutoCloseable {
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
     }
 
-    /** Needed every frame because all of it but the uniforms may have been recreated. */
+    /** Only the idle slot may be updated. Object identity also catches recycled Vulkan handles. */
     void write(int frame, FrameTargets targets) {
-        this.descriptors.buffer(frame, 0, this.uniforms.buffer(frame));
-        this.descriptors.accelerationStructure(frame, 1, this.tlas.structure(frame));
-        this.descriptors.buffer(frame, 2, this.tlas.records(frame));
+        Bound slot = this.bound[frame];
+        if (slot == null) {
+            slot = new Bound();
+            this.bound[frame] = slot;
+            this.descriptors.buffer(frame, 0, this.uniforms.buffer(frame));
+            this.noise.write(this.descriptors, frame, 5);
+            this.waves.write(this.descriptors, frame, 6);
+            this.descriptors.buffer(frame, 8, this.effects.buffer(frame));
+            this.descriptors.buffer(frame, 9, this.skyPalette);
+            this.descriptors.buffer(frame, 10, this.radianceCache.entries());
+            this.descriptors.buffer(frame, 11, this.radianceCache.samples());
+        }
+
+        // TlasBuilder.grow replaces the structure and records together.
+        if (slot.records != this.tlas.records(frame)) {
+            slot.records = this.tlas.records(frame);
+            this.descriptors.accelerationStructure(frame, 1, this.tlas.structure(frame));
+            this.descriptors.buffer(frame, 2, slot.records);
+        }
+        if (slot.grid != this.lights.buffer()) {
+            slot.grid = this.lights.buffer();
+            this.descriptors.buffer(frame, 4, slot.grid);
+        }
+        if (slot.refraction != targets.image(Target.REFRACTION)) {
+            slot.refraction = targets.image(Target.REFRACTION);
+            this.descriptors.image(frame, 7, slot.refraction.view, 0);
+        }
         this.textures.write(this.descriptors, frame, 3);
-        this.descriptors.buffer(frame, 4, this.lights.buffer(frame));
-        this.noise.write(this.descriptors, frame, 5);
-        this.waves.write(this.descriptors, frame, 6);
-        this.descriptors.image(frame, 7, targets.image(Target.REFRACTION).view, 0);
-        this.descriptors.buffer(frame, 8, this.effects.buffer(frame));
-        this.descriptors.buffer(frame, 9, this.skyPalette);
-        this.descriptors.buffer(frame, 10, this.radianceCache.entries());
-        this.descriptors.buffer(frame, 11, this.radianceCache.samples());
     }
 
     @Override

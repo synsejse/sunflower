@@ -27,10 +27,6 @@ public final class LightGridBuilder {
     private static final int CELL_WORDS = 2;
     private static final int ENTRY_WORDS = 3;
     private static final int EMITTER_WORDS = 12;
-    /** Whether this is the first frame that a buffer's emitters are drawn from. {@link LightGrid} fills it in. */
-    static final int NEW_GRID_WORD = 5;
-    /** Whether the player holds a light that it didn't in the frame before. Also {@link LightGrid}'s. */
-    static final int NEW_HELD_LIGHT_WORD = 6;
     private static final int TABLE_WORDS = 2;
     private static final int CLUSTER_BLOCKS = 4;
     private static final int CLUSTER_COUNT_BITS = 8;
@@ -50,11 +46,13 @@ public final class LightGridBuilder {
     record Section(BlockPos origin, List<BlockPos> blocks, List<Emitter> emitters) {
     }
 
+    record Upload(Grid grid, int[] words) {
+    }
+
     /**
-     * @param words the contents of the storage buffer
      * @param keys  {@link #blockKey} of every emitter
      */
-    record Grid(BlockPos origin, int[] words, int emitterCount, IntSet keys) {
+    record Grid(BlockPos origin, int emitterCount, IntSet keys) {
         /** Whether a block is one that this grid would have had an emitter for. */
         boolean covers(BlockPos block) {
             BlockPos offset = block.subtract(this.origin);
@@ -78,6 +76,9 @@ public final class LightGridBuilder {
     private final BlockPos origin;
     private final List<Section> sections;
     private final @Nullable Grid previous;
+    private float[] thresholds;
+    private int[] aliases;
+    private int[] queue;
 
     /**
      * @param origin   the corner of the grid with the smallest coordinates
@@ -94,7 +95,7 @@ public final class LightGridBuilder {
         return block.getX() & 0x7FF | (block.getZ() & 0x7FF) << 11 | (block.getY() & 0x3FF) << 22;
     }
 
-    Grid build() {
+    Upload build() {
         List<PlacedEmitter> emitters = new ArrayList<>();
         List<Cluster> clusters = this.group(emitters);
 
@@ -133,6 +134,10 @@ public final class LightGridBuilder {
         words[3] = tableOffset;
         words[4] = tableBits;
 
+        int largest = Arrays.stream(counts).max().orElse(0);
+        this.thresholds = new float[largest];
+        this.aliases = new int[largest];
+        this.queue = new int[largest];
         for (int cell = 0; cell < cellCount; cell++) {
             words[cellsOffset + cell * CELL_WORDS] = firstEntries[cell];
             words[cellsOffset + cell * CELL_WORDS + 1] = counts[cell];
@@ -155,7 +160,7 @@ public final class LightGridBuilder {
             this.writeEmitter(words, emittersOffset + i * EMITTER_WORDS, placed, isNew);
             this.writeTableSlot(words, tableOffset, tableBits, key, i);
         }
-        return new Grid(this.origin, words, emitters.size(), keys);
+        return new Upload(new Grid(this.origin, emitters.size(), keys), words);
     }
 
     /** Sorts all emitters within the grid by cluster into {@code sorted}. */
@@ -252,9 +257,6 @@ public final class LightGridBuilder {
             total += weights[first + i];
         }
 
-        float[] thresholds = new float[count];
-        int[] aliases = new int[count];
-        int[] queue = new int[count];
         int small = 0;
         int large = count;
         for (int i = 0; i < count; i++) {

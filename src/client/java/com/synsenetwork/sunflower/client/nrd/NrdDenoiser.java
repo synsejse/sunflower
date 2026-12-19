@@ -87,7 +87,7 @@ public final class NrdDenoiser implements AutoCloseable {
             return false;
         }
 
-        this.closeImages();
+        this.releaseImages();
         this.width = newWidth;
         this.height = newHeight;
         this.allocatePool(this.permanentPool, this.instance.permanentPool, "NRD permanent ");
@@ -107,10 +107,13 @@ public final class NrdDenoiser implements AutoCloseable {
         var dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
         MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
 
-        for (int i = 0; i < dispatches.size(); i++) {
-            var dispatch = dispatches.get(i);
-            long constantsOffset = (long) (frame * this.instance.maxDispatches + i) * this.constantsStride;
-            mapped.asSlice(constantsOffset).copyFrom(dispatch.constants());
+        long constantsOffset = 0;
+        for (int i = 0; i < dispatches.count(); i++) {
+            var dispatch = this.instance.dispatch(dispatches, i);
+            if (i == 0 || !dispatch.reuseConstants()) {
+                constantsOffset = ((long) frame * this.instance.maxDispatches + i) * this.constantsStride;
+                mapped.asSlice(constantsOffset).copyFrom(dispatch.constants());
+            }
 
             if (i > 0) {
                 this.ctx.barriers.computeToCompute(cb);
@@ -131,26 +134,25 @@ public final class NrdDenoiser implements AutoCloseable {
 
     private void pushDescriptors(VkCommandBuffer cb, NrdInstance.Dispatch dispatch, long constantsOffset,
                                  Map<NrdResource, SunflowerImage> images) {
-        var resources = dispatch.resources();
         int textureBinding = this.bindings.textures();
         int storageBinding = this.bindings.storageTextures();
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var writes = VkWriteDescriptorSet.calloc(resources.size() + 1, stack);
-            for (int i = 0; i < resources.size(); i++) {
-                var resource = resources.get(i);
-                SunflowerImage image = switch (resource.type()) {
-                    case PERMANENT_POOL -> this.permanentPool.get(resource.poolIndex());
-                    case TRANSIENT_POOL -> this.transientPool.get(resource.poolIndex());
-                    default -> images.get(resource.type());
+            var writes = VkWriteDescriptorSet.calloc(dispatch.resourceCount() + 1, stack);
+            for (int i = 0; i < dispatch.resourceCount(); i++) {
+                var type = dispatch.type(i);
+                SunflowerImage image = switch (type) {
+                    case PERMANENT_POOL -> this.permanentPool.get(dispatch.poolIndex(i));
+                    case TRANSIENT_POOL -> this.transientPool.get(dispatch.poolIndex(i));
+                    default -> images.get(type);
                 };
                 if (image == null) {
-                    throw new IllegalArgumentException("NRD needs " + resource.type());
+                    throw new IllegalArgumentException("NRD needs " + type);
                 }
 
                 writes.get(i).sType$Default()
-                        .dstBinding(resource.isStorage() ? storageBinding++ : textureBinding++)
-                        .descriptorType(resource.isStorage()
+                        .dstBinding(dispatch.isStorage(i) ? storageBinding++ : textureBinding++)
+                        .descriptorType(dispatch.isStorage(i)
                                 ? VK14.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
                                 : VK14.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)
                         .descriptorCount(1)
@@ -158,7 +160,7 @@ public final class NrdDenoiser implements AutoCloseable {
                                 .imageView(image.view)
                                 .imageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL));
             }
-            writes.get(resources.size()).sType$Default()
+            writes.get(dispatch.resourceCount()).sType$Default()
                     .dstBinding(this.bindings.constants())
                     .descriptorType(VK14.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER)
                     .descriptorCount(1)
@@ -252,7 +254,9 @@ public final class NrdDenoiser implements AutoCloseable {
         };
     }
 
-    private void closeImages() {
+    public void releaseImages() {
+        this.width = 0;
+        this.height = 0;
         this.permanentPool.forEach(SunflowerImage::close);
         this.transientPool.forEach(SunflowerImage::close);
         this.permanentPool.clear();
@@ -266,7 +270,7 @@ public final class NrdDenoiser implements AutoCloseable {
         }
 
         this.closed = true;
-        this.closeImages();
+        this.releaseImages();
         this.constants.close();
         this.ctx.queueForDestroy(() -> {
             var device = this.ctx.vkDevice();

@@ -85,7 +85,10 @@ float3 versatile(float3 scene)
 [shader("fragment")]
 float4 fragmentMain(LineVertex input) : SV_Target
 {
-    float3 scene = sceneColor.Load(int3(int2(input.clip.xy), 0)).rgb;
+    uint2 size;
+    sceneColor.GetDimensions(size.x, size.y);
+    uint2 margin = (size - uint2(outline.screenSize)) / 2;
+    float3 scene = sceneColor.Load(int3(uint2(input.clip.xy) + margin, 0)).rgb;
     if (outline.style == STYLE_VERSATILE)
         return float4(versatile(scene), 1);
 

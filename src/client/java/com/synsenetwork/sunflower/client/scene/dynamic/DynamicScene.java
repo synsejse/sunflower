@@ -70,9 +70,7 @@ public final class DynamicScene implements AutoCloseable {
     /** Entities that vanilla does not draw but that still cast a shadow. */
     private final List<EntityRenderState> hiddenShadowCasters = new ArrayList<>();
 
-    // Last frame's mesh and objects, swapped with the current ones when a frame begins.
-    private DynamicMesh mesh = new DynamicMesh();
-    private DynamicMesh previousMesh = new DynamicMesh();
+    private final DynamicMesh mesh = new DynamicMesh();
     private Long2ObjectMap<TrackedObject> objects = new Long2ObjectOpenHashMap<>();
     private Long2ObjectMap<TrackedObject> previousObjects = new Long2ObjectOpenHashMap<>();
     /** FrameUniforms keeps the matching previous matrices; SunflowerRenderer.resetHistory clears both. */
@@ -100,10 +98,7 @@ public final class DynamicScene implements AutoCloseable {
 
     /** Starts over with a frame that is seen from {@code camera}. The texture table must have begun its frame. */
     public void beginFrame(Vec3 camera) {
-        DynamicMesh oldestMesh = this.previousMesh;
-        this.previousMesh = this.mesh;
-        this.mesh = oldestMesh;
-        this.mesh.clear();
+        this.mesh.beginFrame();
 
         Long2ObjectMap<TrackedObject> oldestObjects = this.previousObjects;
         this.previousObjects = this.objects;
@@ -202,7 +197,7 @@ public final class DynamicScene implements AutoCloseable {
             this.objects.put(key, new TrackedObject(firstVertex, vertexCount, this.objectOrigin));
         }
         if (previous != null && previous.vertexCount == vertexCount) {
-            this.mesh.copyPreviousPositions(firstVertex, vertexCount, this.previousMesh, previous.firstVertex);
+            this.mesh.copyPreviousPositions(firstVertex, vertexCount, previous.firstVertex);
             return;
         }
 
@@ -306,7 +301,6 @@ public final class DynamicScene implements AutoCloseable {
     /** Forgets all objects, whose ids mean something else in the next world. */
     public void clear() {
         this.mesh.clear();
-        this.previousMesh.clear();
         this.objects.clear();
         this.previousObjects.clear();
         this.hiddenShadowCasters.clear();

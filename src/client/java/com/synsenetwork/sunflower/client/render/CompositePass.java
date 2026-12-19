@@ -62,6 +62,10 @@ final class CompositePass implements AutoCloseable {
         }
         for (int i = 0; i < INPUTS.size(); i++) {
             Target input = INPUTS.get(i);
+            if (input == Target.EMISSIVE_DIFFUSE && targets.color(frame) == targets.image(input)) {
+                // Only the ReSTIR debug view samples raw DI. Keep the output out of the sampled bindings.
+                input = Target.DIFFUSE;
+            }
             descriptors.image(FIRST_INPUT_BINDING + i, smooth.getOrDefault(input, targets.image(input)).view, 0);
         }
         descriptors.image(PREVIOUS_COLOR_BINDING, targets.previousColor(frame).view, linear.vkSampler());

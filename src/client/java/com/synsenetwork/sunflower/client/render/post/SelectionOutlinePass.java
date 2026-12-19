@@ -85,11 +85,11 @@ public final class SelectionOutlinePass implements AutoCloseable {
      * Draws what was captured for this frame, if anything.
      *
      * @param scene       what the colour target already shows
-     * @param targetColor view of vanilla's {@code RGBA8} colour target, as large as {@code scene}
+     * @param targetColor view of vanilla's {@code RGBA8} colour target, centered in {@code scene}
      * @param targetDepth view of its depth target, which already holds the traced depth
      */
     public void write(VkCommandBuffer cb, int frame, SunflowerImage scene, long targetColor, long targetDepth,
-                      Matrix4fc worldToClip, Vec3 camera) {
+                      int width, int height, Matrix4fc worldToClip, Vec3 camera) {
         if (this.edgeCount == 0) {
             return;
         }
@@ -103,13 +103,13 @@ public final class SelectionOutlinePass implements AutoCloseable {
         // After the copy into the colour target and the draw that filled the depth target.
         this.ctx.barriers.outputToOverlay(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            this.pipeline.draw(cb, scene.width, scene.height, targetColor, targetDepth,
-                    this.pushConstants(stack, scene, worldToClip, camera), VERTICES_PER_EDGE, edgeCount);
+            this.pipeline.draw(cb, width, height, targetColor, targetDepth,
+                    this.pushConstants(stack, width, height, worldToClip, camera), VERTICES_PER_EDGE, edgeCount);
         }
         this.ctx.profiler.mark(cb, "selection outline");
     }
 
-    private ByteBuffer pushConstants(MemoryStack stack, SunflowerImage scene, Matrix4fc worldToClip, Vec3 camera) {
+    private ByteBuffer pushConstants(MemoryStack stack, int width, int height, Matrix4fc worldToClip, Vec3 camera) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         float red = config.selectionOutlineBrightness;
         float green = red;
@@ -131,8 +131,8 @@ public final class SelectionOutlinePass implements AutoCloseable {
                 .putFloat(OFFSET_COLOR + 4, green)
                 .putFloat(OFFSET_COLOR + 8, blue)
                 .putInt(OFFSET_COLOR + 12, config.selectionOutline.ordinal());
-        out.putFloat(OFFSET_SCREEN_SIZE, scene.width)
-                .putFloat(OFFSET_SCREEN_SIZE + 4, scene.height)
+        out.putFloat(OFFSET_SCREEN_SIZE, width)
+                .putFloat(OFFSET_SCREEN_SIZE + 4, height)
                 .putFloat(OFFSET_SCREEN_SIZE + 8, LINE_WIDTH_PIXELS)
                 .putFloat(OFFSET_SCREEN_SIZE + 12, (float) (rainbowPhase - Math.floor(rainbowPhase)));
         return out;

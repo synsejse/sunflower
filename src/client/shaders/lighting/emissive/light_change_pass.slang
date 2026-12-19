@@ -15,7 +15,6 @@ import lighting.emissive.light_sample;
 // How much light has come or gone, and how much there is or was: whichever is more.
 [[vk::binding(8, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> lightChangeOutput;
 [[vk::binding(9, 1)]] StructuredBuffer<PackedReservoir> prevReservoirs;
-// Binding 10 has this frame's.
 
 // Finds the pixel of a square that was the one to keep its pick last frame, and where it was then. Its neighbours
 // then were other pixels' places, so at most a few of a square are, and mostly one.

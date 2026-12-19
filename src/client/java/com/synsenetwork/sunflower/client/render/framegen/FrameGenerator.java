@@ -152,8 +152,10 @@ public final class FrameGenerator implements AutoCloseable {
      * what the network is to move. Everything else that the finished frame shows, the network takes from there as it
      * is. Only if {@link #isGenerating}. The caller has to order it after vanilla's draws, and whatever else it draws
      * there after this.
+     *
+     * @return the borrowed view for compositing the hands this frame
      */
-    public void keepWorldPicture(VkCommandBuffer cb, long mainColorImage) {
+    public long keepWorldPicture(VkCommandBuffer cb, long mainColorImage) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
@@ -164,6 +166,7 @@ public final class FrameGenerator implements AutoCloseable {
                     this.worldPicture.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
         }
         this.keptWorldPicture = true;
+        return this.worldPicture.view;
     }
 
     /**

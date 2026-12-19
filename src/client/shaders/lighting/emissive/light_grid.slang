@@ -10,9 +10,8 @@ import geometry.ray_traversal;
 import geometry.terrain;
 import translucency.translucent_rays;
 
-// Words: offsets of entries, clusters, emitters and hash table, the hash table's size in bits, whether this is the
-// first frame with these emitters, and whether it is the first with a light in the player's hand. From CELLS on, two
-// words for each cell: its first entry and how many it has.
+// Immutable per grid revision. Five header words give four offsets and the hash table size in bits.
+// Each cell holds its first entry and entry count.
 [[vk::binding(4, 0)]] ByteAddressBuffer lightGrid;
 
 // All mirrored in LightGridBuilder.
@@ -24,8 +23,6 @@ static const uint ENTRY_WORDS = 3;
 static const uint EMITTER_WORDS = 12;
 static const uint EMITTER_HAZE_WORD = 8;
 static const uint EMITTER_NEW_WORD = 11;
-static const uint NEW_GRID_WORD = 5;
-static const uint NEW_HELD_LIGHT_WORD = 6;
 static const uint TABLE_WORDS = 2;
 static const uint CLUSTER_COUNT_BITS = 8;
 static const uint ENTRY_CLUSTER_BITS = 20;
@@ -195,8 +192,8 @@ public bool emitterOf(uint key, out Emitter emitter)
 public bool isNewEmitter(uint key)
 {
     if (key == HELD_KEY)
-        return word(NEW_HELD_LIGHT_WORD) != 0;
-    if (word(NEW_GRID_WORD) == 0 || key >= FIRST_ENTITY_KEY)
+        return frame.has(Feature::NewHeldLight);
+    if (!frame.has(Feature::NewGrid) || key >= FIRST_ENTITY_KEY)
         return false;
 
     uint index = findEmitter(key);

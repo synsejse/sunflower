@@ -112,7 +112,7 @@ public final class PostProcessPass implements AutoCloseable {
      *
      * @return whether the images are new, so that none of them holds a previous frame
      */
-    public boolean beginFrame(int width, int height, boolean fxaa) {
+    public boolean beginFrame(int width, int height, boolean fxaa, boolean warp) {
         boolean resized = this.display == null || this.display.width != width || this.display.height != height;
         if (resized) {
             this.release();
@@ -124,10 +124,18 @@ public final class PostProcessPass implements AutoCloseable {
             this.antiAliased = null;
         }
 
-        if (!resized) {
+        if (warp && this.previousDisplay == null) {
+            this.previousDisplay = this.createDisplay(1, width, height);
+        } else if (!warp && this.previousDisplay != null) {
+            this.previousDisplay.close();
+            this.previousDisplay = null;
+        }
+        if (!resized && warp) {
             SunflowerImage finished = this.display;
             this.display = this.previousDisplay;
             this.previousDisplay = finished;
+        }
+        if (!resized) {
             return false;
         }
 
@@ -139,7 +147,6 @@ public final class PostProcessPass implements AutoCloseable {
                 (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
         this.graded = new SunflowerImage(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
         this.display = this.createDisplay(0, width, height);
-        this.previousDisplay = this.createDisplay(1, width, height);
         return true;
     }
 
@@ -256,6 +263,11 @@ public final class PostProcessPass implements AutoCloseable {
         descriptors.image(1, scene.view, 0);
         descriptors.image(2, targets.image(Target.VIEW_Z).view, 0);
         descriptors.image(3, targets.image(Target.TRANSLUCENT_ADD).view, 0);
+    }
+
+    /** After the final post pass the hands can overwrite this at display coordinates, ignoring any overscan. */
+    public SunflowerImage handLightScratch() {
+        return this.graded;
     }
 
     public long imageBytes() {

@@ -14,7 +14,7 @@ import sky.atmosphere;
 import translucency.water_glass;
 
 [[vk::binding(0, 1)]] Texture2D<float> viewZImage;
-// See air_reach_pass.slang.
+// See air_visibility_pass.slang.
 [[vk::binding(1, 1)]] Texture2D<float> reachImage;
 [[vk::binding(2, 1)]] Sampler3D<float4> prevSunlight;
 [[vk::binding(3, 1)]] Sampler3D<float4> prevGlow;
@@ -237,11 +237,7 @@ Segment segmentIn(uint3 cell, float2 noise)
 // Whether any pixel shows air of a cell, or of one next to it that it is blended with.
 bool isSeen(uint3 cell)
 {
-    float reach = 0;
-    for (int y = -1; y <= 1; y++)
-        for (int x = -1; x <= 1; x++)
-            reach = max(reach, reachImage[clamp(int2(cell.xy) + int2(x, y), 0, int2(gridColumns()) - 1)]);
-    return sliceStart(max(cell.z, 1) - 1) <= reach;
+    return sliceStart(max(cell.z, 1) - 1) <= reachImage[cell.xy];
 }
 
 // Compare each sample with its own reprojected history. This keeps a stationary edge from looking like a

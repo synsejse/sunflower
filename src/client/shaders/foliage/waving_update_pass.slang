@@ -2,7 +2,7 @@
 import foliage.waving;
 import geometry.vertex_light_word;
 
-// Mirrored in WavingFoliage.displace, 64 bytes.
+// Mirrored in WavingFoliage.displace, 68 bytes.
 struct WavingUpdate
 {
     FoliageWind wind;
@@ -11,6 +11,7 @@ struct WavingUpdate
     uint vertexCount;
     uint2 source;
     uint2 target;
+    uint initialize;
 };
 
 [[vk::push_constant]] ConstantBuffer<WavingUpdate> push;
@@ -34,6 +35,10 @@ void main(uint vertex : SV_DispatchThreadID)
     target[0] = asuint(position.x);
     target[1] = asuint(position.y);
     target[2] = asuint(position.z);
+    // The moving buffer lives as long as this source mesh. Only positions change on refits.
+    if (push.initialize == 0)
+        return;
+
     for (uint word = 3; word < VERTEX_WORDS; word++)
         target[word] = source[word];
 }

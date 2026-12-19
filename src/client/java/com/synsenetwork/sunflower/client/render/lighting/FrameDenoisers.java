@@ -156,6 +156,13 @@ public final class FrameDenoisers implements AutoCloseable {
         return all;
     }
 
+    /** Keep the compiled pipelines when switching back to vanilla. */
+    public void releaseImages() {
+        this.resetHistory();
+        this.light.releaseImages();
+        this.sunShadow.releaseImages();
+    }
+
     public Stats stats() {
         return new Stats(this.isAvailable(), this.light.sizeBytes() + this.sunShadow.sizeBytes());
     }
@@ -227,6 +234,13 @@ public final class FrameDenoisers implements AutoCloseable {
         long sizeBytes() {
             long outputBytes = this.outputs.values().stream().mapToLong(image -> image.sizeBytes).sum();
             return outputBytes + (this.nrd != null ? this.nrd.sizeBytes() : 0);
+        }
+
+        void releaseImages() {
+            this.closeOutputs();
+            if (this.nrd != null) {
+                this.nrd.releaseImages();
+            }
         }
 
         private void closeOutputs() {

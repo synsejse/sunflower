@@ -32,6 +32,20 @@ public final class GpuProfiler implements AutoCloseable {
     private final Map<String, Double> totalMs = new LinkedHashMap<>();
     private int frame;
     private int measuredFrames;
+    private final Map<String, Long> counters = new LinkedHashMap<>();
+
+    public void count(String name, long amount) {
+        if (ENABLED) {
+            this.counters.merge(name, amount, Long::sum);
+        }
+    }
+
+    /** VMA placement can differ for two allocations with the same usage. */
+    public void allocation(String label, int type, long bytes, boolean mapped) {
+        if (ENABLED) {
+            this.count(label + " bytes (type " + type + (mapped ? ", mapped)" : ")"), bytes);
+        }
+    }
 
     GpuProfiler(SunflowerVulkanContext ctx, double nsPerTick) {
         this.ctx = ctx;
@@ -107,6 +121,8 @@ public final class GpuProfiler implements AutoCloseable {
         Sunflower.LOGGER.info("GPU {} ms: {}", this.format(sumMs), this.totalMs.entrySet().stream()
                 .map(entry -> entry.getKey() + " " + this.format(entry.getValue()))
                 .collect(Collectors.joining(", ")));
+        Sunflower.LOGGER.info("Sunflower totals over {} frames {}", this.measuredFrames, this.counters);
+        this.counters.clear();
         this.totalMs.clear();
         this.measuredFrames = 0;
     }

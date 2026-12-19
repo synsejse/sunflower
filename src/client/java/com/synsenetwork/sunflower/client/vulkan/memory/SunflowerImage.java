@@ -78,6 +78,7 @@ public final class SunflowerImage implements AutoCloseable {
             this.handle = pImage.get(0);
             this.allocation = pAllocation.get(0);
             this.sizeBytes = allocationResult.size();
+            ctx.profiler.allocation(label, allocationResult.memoryType(), this.sizeBytes, false);
 
             var viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(this.handle)

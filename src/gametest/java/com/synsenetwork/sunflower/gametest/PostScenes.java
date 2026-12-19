@@ -35,6 +35,23 @@ final class PostScenes extends SceneGroup {
             throw new AssertionError("Disabling TAA and FXAA did not free their images");
         }
 
+        this.configure(config -> {
+            config.clouds = false;
+            config.volumetricLight = false;
+            config.coloredLightFog = false;
+            config.emissiveLights = false;
+        });
+        var inactive = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        if (inactive.targetBytes() >= reduced || inactive.reservoirBytes() != 0) {
+            throw new AssertionError("Inactive lighting targets still allocated");
+        }
+        this.configure(config -> {
+            config.clouds = defaults.clouds;
+            config.volumetricLight = defaults.volumetricLight;
+            config.coloredLightFog = defaults.coloredLightFog;
+            config.emissiveLights = defaults.emissiveLights;
+            config.debugView = DebugView.RESTIR_DI;
+        });
         this.configure(config -> config.debugView = DebugView.MOTION_REPROJECTION);
         this.configure(config -> config.debugView = DebugView.ALBEDO);
         this.configure(config -> {

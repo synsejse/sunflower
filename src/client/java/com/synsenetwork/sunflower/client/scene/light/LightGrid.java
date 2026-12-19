@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Objects;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * {@link #sectionChanged}.
  */
 public final class LightGrid implements AutoCloseable {
-    /** Emitter count of the current grid and GPU buffer bytes across all in-flight slots. */
+    /** Emitter count of the current grid and its GPU buffer size. */
     public record Stats(int emitterCount, long bufferBytes) {
     }
 
@@ -61,11 +61,11 @@ public final class LightGrid implements AutoCloseable {
     private final LongLinkedOpenHashSet unread = new LongLinkedOpenHashSet();
     /** Only sections with emitters in them. */
     private final Long2ObjectMap<LightGridBuilder.Section> sections = new Long2ObjectOpenHashMap<>();
-    private final SunflowerBuffer[] buffers = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
-    /** What {@link #buffers} hold. */
-    private final LightGridBuilder.Grid[] uploaded = new LightGridBuilder.Grid[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private SunflowerBuffer buffer;
+    private boolean replaced;
+    private boolean newHeldLight;
     private Level level;
-    private @Nullable CompletableFuture<LightGridBuilder.Grid> building;
+    private @Nullable CompletableFuture<LightGridBuilder.Upload> building;
     private LightGridBuilder.@Nullable Grid grid;
     private @Nullable HeldLight heldLight;
     private BlockPos center = BlockPos.ZERO;
@@ -75,9 +75,7 @@ public final class LightGrid implements AutoCloseable {
         this.ctx = ctx;
         this.blockEmitters = blockEmitters;
         this.entityLights = entityLights;
-        for (int i = 0; i < this.buffers.length; i++) {
-            this.buffers[i] = this.allocate(LightGridBuilder.HEADER_WORDS * Integer.BYTES);
-        }
+        this.buffer = this.allocate(LightGridBuilder.HEADER_WORDS * Integer.BYTES);
     }
 
     /** Records that blocks in a section may have changed. Safe to call from any thread. */
@@ -85,8 +83,16 @@ public final class LightGrid implements AutoCloseable {
         this.changes.add(sectionNode);
     }
 
-    public SunflowerBuffer buffer(int frame) {
-        return this.buffers[frame];
+    public SunflowerBuffer buffer() {
+        return this.buffer;
+    }
+
+    public boolean replaced() {
+        return this.replaced;
+    }
+
+    public boolean newHeldLight() {
+        return this.newHeldLight;
     }
 
     /** The grid's corner with the smallest coordinates, or {@code null} as long as there is no grid for this world. */
@@ -100,15 +106,11 @@ public final class LightGrid implements AutoCloseable {
     }
 
     public Stats stats() {
-        long bytes = 0;
-        for (SunflowerBuffer buffer : this.buffers) {
-            bytes += buffer.sizeBytes;
-        }
-        return new Stats(this.grid != null ? this.grid.emitterCount() : 0, bytes);
+        return new Stats(this.grid != null ? this.grid.emitterCount() : 0, this.buffer.sizeBytes);
     }
 
     /** Catches up with changed sections and the camera. The grid itself is built in the background. */
-    public void update(LocalPlayer player, float partialTicks, Vec3 camera, int frame) {
+    public void update(LocalPlayer player, float partialTicks, Vec3 camera) {
         if (player.level() != this.level) {
             this.clear();
             this.level = player.level();
@@ -126,10 +128,19 @@ public final class LightGrid implements AutoCloseable {
         }
 
         // Only then can light_grid.slang tell what was there last frame.
-        boolean replaced = false;
+        this.newHeldLight = this.heldLight != null && !heldLightBefore;
+        this.replaced = false;
         if (this.building != null && this.building.isDone()) {
-            replaced = this.grid != null;
-            this.grid = this.building.join();
+            this.replaced = this.grid != null;
+            var upload = this.building.join();
+            // The previous revision can still be in use by another frame. close defers destruction.
+            SunflowerBuffer next = this.allocate((long) upload.words().length * Integer.BYTES);
+            next.mapped().asIntBuffer().put(upload.words());
+            this.buffer.close();
+            this.ctx.profiler.count("light grid uploads", 1);
+            this.ctx.profiler.count("light grid upload bytes", next.sizeBytes);
+            this.buffer = next;
+            this.grid = upload.grid();
             this.building = null;
         }
         boolean drifted = Math.abs(camera.x - this.center.getX()) > MAX_DRIFT_BLOCKS
@@ -138,14 +149,6 @@ public final class LightGrid implements AutoCloseable {
         if (this.building == null && (this.outdated || drifted || this.grid == null)) {
             this.startBuilding(camera);
         }
-
-        if (this.grid != null && this.uploaded[frame] != this.grid) {
-            this.upload(frame);
-        }
-        this.buffers[frame].mapped()
-                .putInt(LightGridBuilder.NEW_GRID_WORD * Integer.BYTES, replaced ? 1 : 0)
-                .putInt(LightGridBuilder.NEW_HELD_LIGHT_WORD * Integer.BYTES,
-                        this.heldLight != null && !heldLightBefore ? 1 : 0);
     }
 
     private @Nullable HeldLight findHeldLight(LocalPlayer player, float partialTicks) {
@@ -171,7 +174,7 @@ public final class LightGrid implements AutoCloseable {
         LightGridBuilder.Section previous = section != null
                 ? this.sections.put(node, section)
                 : this.sections.remove(node);
-        this.outdated |= section != null || previous != null;
+        this.outdated |= !Objects.equals(section, previous);
     }
 
     private LightGridBuilder.@Nullable Section findEmitters(long node) {
@@ -253,18 +256,6 @@ public final class LightGrid implements AutoCloseable {
                 new LightGridBuilder(origin, nearby, this.grid)::build, Util.backgroundExecutor());
     }
 
-    private void upload(int frame) {
-        int[] words = this.grid.words();
-        long neededBytes = (long) words.length * Integer.BYTES;
-        if (this.buffers[frame].sizeBytes < neededBytes) {
-            this.buffers[frame].close();
-            this.buffers[frame] = this.allocate(Long.highestOneBit(neededBytes) * 2);
-        }
-
-        this.buffers[frame].mapped().asIntBuffer().put(words);
-        this.uploaded[frame] = this.grid;
-    }
-
     private SunflowerBuffer allocate(long sizeBytes) {
         return SunflowerBuffer.hostVisible(this.ctx, "light grid", sizeBytes, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
@@ -276,7 +267,6 @@ public final class LightGrid implements AutoCloseable {
     public void clear() {
         this.level = null;
         this.heldLight = null;
-        Arrays.fill(this.uploaded, null);
         this.sections.clear();
         this.building = null;
         this.grid = null;
@@ -286,8 +276,6 @@ public final class LightGrid implements AutoCloseable {
     @Override
     public void close() {
         this.clear();
-        for (SunflowerBuffer buffer : this.buffers) {
-            buffer.close();
-        }
+        this.buffer.close();
     }
 }

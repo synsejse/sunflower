@@ -1,5 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
+import com.synsenetwork.sunflower.client.scene.GeometryFlags;
+import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -31,6 +33,10 @@ public final class DynamicMesh {
 
     /** Triangles that share one BLAS geometry and one {@code GeometryRecord}. */
     public record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, SurfaceMaterial material) {
+        public boolean needsMotion() {
+            return this.mask != TlasBuilder.MASK_SHADOW_ONLY
+                    && (this.flags & GeometryFlags.HAND) == 0;
+        }
     }
 
     private final Object2IntOpenHashMap<Bucket> bucketIndices = new Object2IntOpenHashMap<>();
@@ -44,10 +50,18 @@ public final class DynamicMesh {
     private float[] positions = new float[INITIAL_VERTICES * POSITION_FLOATS];
     /** Where each vertex was last frame, relative to last frame's camera. */
     private float[] previousPositions = new float[INITIAL_VERTICES * POSITION_FLOATS];
+    private float[] lastPositions = new float[INITIAL_VERTICES * POSITION_FLOATS];
     private int vertexCount;
 
     DynamicMesh() {
         this.bucketIndices.defaultReturnValue(-1);
+    }
+
+    void beginFrame() {
+        float[] reuse = this.lastPositions;
+        this.lastPositions = this.positions;
+        this.positions = reuse.length == this.positions.length ? reuse : new float[this.lastPositions.length];
+        this.clear();
     }
 
     void clear() {
@@ -163,8 +177,8 @@ public final class DynamicMesh {
     }
 
     /** Takes last frame's positions from the same object in last frame's mesh, limbs and all. */
-    void copyPreviousPositions(int firstVertex, int count, DynamicMesh previous, int previousFirstVertex) {
-        System.arraycopy(previous.positions, previousFirstVertex * POSITION_FLOATS,
+    void copyPreviousPositions(int firstVertex, int count, int previousFirstVertex) {
+        System.arraycopy(this.lastPositions, previousFirstVertex * POSITION_FLOATS,
                 this.previousPositions, firstVertex * POSITION_FLOATS, count * POSITION_FLOATS);
     }
 

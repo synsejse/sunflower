@@ -78,7 +78,8 @@ final class BlasCompactor implements AutoCloseable {
      * Polls completed query batches without waiting and records compacting copies for every BLAS still alive.
      * Replaced originals are queued for deferred destruction.
      */
-    void compactReady(VkCommandBuffer cb) {
+    boolean compactReady(VkCommandBuffer cb) {
+        boolean changed = false;
         while (!this.pending.isEmpty()) {
             Batch batch = this.pending.peekFirst();
             int count = batch.entries.size();
@@ -89,18 +90,19 @@ final class BlasCompactor implements AutoCloseable {
                         this.ctx.vkDevice(), batch.queryPool, 0, count, results, QUERY_RESULT_STRIDE_BYTES,
                         VK12.VK_QUERY_RESULT_64_BIT | VK12.VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
                 if (status == VK12.VK_NOT_READY) {
-                    return;
+                    return changed;
                 }
                 this.ctx.check(status, "Failed to read BLAS compaction query results");
 
                 for (int i = 0; i < count; i++) {
                     if (results.get(i * LONGS_PER_QUERY_RESULT + 1) == 0) {
-                        return;
+                        return changed;
                     }
                 }
 
                 this.pending.removeFirst();
                 this.recordCompactions(cb, batch, results);
+                changed = true;
             } finally {
                 MemoryUtil.memFree(results);
             }
@@ -108,6 +110,7 @@ final class BlasCompactor implements AutoCloseable {
             long finishedPool = batch.queryPool;
             this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), finishedPool, null));
         }
+        return changed;
     }
 
     private void recordCompactions(VkCommandBuffer cb, Batch batch, LongBuffer results) {

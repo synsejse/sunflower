@@ -3,6 +3,14 @@
 
 [[vk::binding(0)]] Texture2D<float> tracedDepth;
 
+// Full picture dimensions and the overscan on each side, from DepthCopyPass.
+struct Crop
+{
+    uint2 size;
+    uint2 margin;
+};
+[[vk::push_constant]] ConstantBuffer<Crop> crop;
+
 struct Corner
 {
     float4 position : SV_Position;
@@ -22,5 +30,8 @@ float fragmentMain(Corner corner) : SV_Depth
 {
     uint2 size;
     tracedDepth.GetDimensions(size.x, size.y);
-    return tracedDepth.Load(int3(min(uint2(corner.uv * size), size - 1), 0));
+    float2 uv = corner.uv;
+    if (any(crop.margin != 0))
+        uv = (corner.position.xy + crop.margin) / crop.size;
+    return tracedDepth.Load(int3(min(uint2(uv * size), size - 1), 0));
 }

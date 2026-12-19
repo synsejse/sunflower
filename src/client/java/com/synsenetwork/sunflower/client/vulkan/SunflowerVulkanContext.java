@@ -87,6 +87,13 @@ public final class SunflowerVulkanContext {
                     limits.maxPerStageDescriptorSamplers(), limits.maxDescriptorSetSamplers());
 
             this.profiler = new GpuProfiler(this, limits.timestampPeriod());
+            if (this.profiler.isEnabled()) {
+                for (int i = 0; i < memoryProperties.memoryTypeCount(); i++) {
+                    var type = memoryProperties.memoryTypes(i);
+                    Sunflower.LOGGER.info("Vulkan memory type {} heap {} flags 0x{}", i, type.heapIndex(),
+                            Integer.toHexString(type.propertyFlags()));
+                }
+            }
             this.scratchAlignment = accelerationStructures.minAccelerationStructureScratchOffsetAlignment();
             int version = properties.properties().apiVersion();
             Sunflower.LOGGER.info("Ray tracing on {} with Vulkan {}.{}.{}: up to {} instances and {} primitives, scratch alignment {}",

@@ -83,10 +83,12 @@ public final class RadianceCache implements AutoCloseable {
      */
     public void update(VkCommandBuffer cb, int frame, ComputePipeline resolve) {
         if (!this.isCurrent) {
-            VK12.vkCmdFillBuffer(cb, this.entries.handle, 0, VK12.VK_WHOLE_SIZE, 0);
+            VK12.vkCmdFillBuffer(cb, this.entries.handle, 0, TAGS_BYTES, 0);
             VK12.vkCmdFillBuffer(cb, this.samples.handle, 0, VK12.VK_WHOLE_SIZE, 0);
             this.ctx.barriers.clearToCompute(cb);
+            // Zero tags hide stale payloads. There are no samples to resolve or tags to census yet.
             this.isCurrent = true;
+            return;
         }
 
         resolve.descriptors.buffer(0, this.entries);

@@ -328,6 +328,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.passes.warp.release();
             this.passes.hands.release();
             this.passes.post.release();
+            this.denoiser.releaseImages();
             this.targets.release();
         }
         if (minecraft.levelExtractor != null) {
@@ -378,9 +379,11 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
         boolean nativePicture = !upscales && !showsDebugView;
-        boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight, debugView, nativePicture && config.taa);
-        imagesAreNew |= this.passes.post.beginFrame(pictureWidth, pictureHeight, nativePicture && config.fxaa);
-        if (config.frameWarp && !showsDebugView) {
+        boolean keepEdges = config.frameWarp && !showsDebugView;
+        boolean imagesAreNew = this.targets.beginFrame(
+                tracedWidth, tracedHeight, debugView, nativePicture && config.taa, keepEdges);
+        imagesAreNew |= this.passes.post.beginFrame(pictureWidth, pictureHeight, nativePicture && config.fxaa, keepEdges);
+        if (keepEdges) {
             this.passes.warp.resize(target.width, target.height);
         } else {
             this.passes.warp.release();
@@ -395,7 +398,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         var minecraft = Minecraft.getInstance();
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos, this.frame);
+        this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos);
         if (SunflowerConfig.HANDLER.instance().entityDynamicLights) {
             this.entityLights.update(minecraft.level, partialTicks, state.cameraRenderState.pos);
         } else {
@@ -419,6 +422,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (!view.hasHistory()) {
             this.resetPictureHistory();
         }
+        this.targets.prepareLighting(view);
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 
@@ -432,8 +436,11 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.begin(cb, this.frame);
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
+            this.ctx.profiler.mark(cb, "terrain");
             this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
+            this.ctx.profiler.mark(cb, "foliage");
             this.dynamic.build(cb, this.frame);
+            this.ctx.profiler.mark(cb, "dynamic geometry");
             this.ctx.barriers.buildToBuild(cb);
             this.tlas.build(cb, this.frame, this.sections, this.foliage, this.dynamic, camera);
             this.sceneBindings.write(this.frame, this.targets);
@@ -462,10 +469,11 @@ public final class SunflowerRenderer implements AutoCloseable {
                 boolean translucent = this.dynamic.blases().stream()
                         .anyMatch(blas -> blas.mask() == TlasBuilder.MASK_HAND_TRANSLUCENT);
                 this.passes.hands.record(cb, this.frame, this.handArea, translucent,
-                        this.lights.heldLight() != null, this.passes.post.exposure());
+                        this.lights.heldLight() != null, this.passes.post.exposure(),
+                        this.passes.post.handLightScratch());
             }
             if (!warps) {
-                this.show(cb, target, traced, shown);
+                this.show(cb, target, traced, shown, ahead);
             }
         });
 
@@ -475,7 +483,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
                 this.ctx.profiler.mark(cb, "idle for late latch");
-                this.show(cb, target, traced, latched);
+                this.show(cb, target, traced, latched, ahead);
             });
         }
         this.previousPicture = showsDebugView ? null : traced;
@@ -516,15 +524,22 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
+        this.passes.hands.prepareBackdrop(generates);
         this.ctx.runTransient(cb -> {
             // Vanilla has just drawn its overlays there.
             this.ctx.barriers.full(cb);
             long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
+            this.ctx.profiler.mark(cb, "world overlays");
+            long backdrop = VK12.VK_NULL_HANDLE;
             if (generates) {
-                this.frameGenerator.keepWorldPicture(cb, colorImage);
+                backdrop = this.frameGenerator.keepWorldPicture(cb, colorImage);
                 this.ctx.barriers.copyToOverlay(cb);
+                this.ctx.profiler.count("generation snapshot pixels", (long) target.width * target.height);
+                this.ctx.profiler.mark(cb, "generation snapshot");
             }
-            this.passes.hands.draw(cb, colorImage, ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView());
+            this.passes.hands.draw(cb, backdrop, colorImage,
+                    ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView());
+            this.ctx.profiler.mark(cb, "hand overlay");
         });
     }
 
@@ -549,12 +564,12 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     /**
-     * Puts what {@code view} sees of the traced picture where vanilla draws everything else on top. That goes through
-     * the warp even without a turn if the picture is larger than the display, and cuts out its middle.
+     * With no lead or late turn, widening only added an integer margin. Crop it during the existing copy.
+     * Keep the full traced picture for the next turn and for frame generation.
      */
-    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view) {
+    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view, CameraView ahead) {
         TracedPicture picture = traced;
-        if (view != traced.view()) {
+        if (view != ahead) {
             boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
             this.ctx.barriers.computeToCompute(cb);
             picture = this.passes.warp.record(cb, this.frame, traced, this.previousPicture, view, tintsEdges);
@@ -568,10 +583,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
         this.ctx.barriers.computeToOutput(cb);
-        this.copyColor(cb, picture.color(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-        this.passes.depthWriter.write(cb, picture.depth(), targetDepth, target.width, target.height);
+        this.copyColor(cb, picture.color(), target);
+        this.passes.depthWriter.write(cb, picture.depth(), targetDepth, target.width, target.height,
+                picture.color().width, picture.color().height);
         this.passes.selectionOutline.write(cb, this.frame, picture.color(), targetColor, targetDepth,
-                picture.view().worldToClip(), picture.view().camera());
+                target.width, target.height, view.worldToClip(), view.camera());
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them, and denoises what it can. */
@@ -593,7 +609,14 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
+        }
+        if (view.emissiveLights() || view.volumetrics()) {
             this.ctx.barriers.computeToCompute(cb);
+        }
+        if (view.volumetrics()) {
+            screen.get(Shader.AIR_VISIBILITY).record(cb, this.frame, this.targets);
+        }
+        if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_SPATIAL).record(cb, this.frame, this.targets);
         }
         this.ctx.barriers.computeToCompute(cb);
@@ -632,12 +655,14 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
     }
 
-    private void copyColor(VkCommandBuffer cb, SunflowerImage source, long targetImage) {
+    private void copyColor(VkCommandBuffer cb, SunflowerImage source, RenderTarget target) {
+        long targetImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.extent().set(source.width, source.height, 1);
+            region.srcOffset().set((source.width - target.width) / 2, (source.height - target.height) / 2, 0);
+            region.extent().set(target.width, target.height, 1);
 
             VK12.vkCmdCopyImage(cb, source.handle, VK12.VK_IMAGE_LAYOUT_GENERAL,
                     targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL, region);

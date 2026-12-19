@@ -73,6 +73,8 @@ public final class TlasBuilder implements AutoCloseable {
         private AccelerationStructure structure;
         private long scratchBytes;
         private Vec3 camera;
+        private long terrainRevision;
+        private long foliageRevision;
         private SectionBlas[] previous;
         private boolean[] wasMoving;
         private int previousCount;
@@ -90,6 +92,7 @@ public final class TlasBuilder implements AutoCloseable {
             this.structure = null;
             this.instanceCapacity = 0;
             this.recordCapacity = 0;
+            this.camera = null;
             this.previous = null;
             this.wasMoving = null;
             this.previousCount = 0;
@@ -222,6 +225,11 @@ public final class TlasBuilder implements AutoCloseable {
     private void writeTerrain(Slot slot, SectionBlasManager sections, WavingFoliage foliage, Vec3 camera,
                               ByteBuffer instances, ByteBuffer records) {
         boolean moved = !camera.equals(slot.camera);
+        if (!moved && slot.terrainRevision == sections.revision() && slot.foliageRevision == foliage.revision()) {
+            return;
+        }
+        slot.terrainRevision = sections.revision();
+        slot.foliageRevision = foliage.revision();
         int count = sections.instanceCount();
         int nextMoving = count;
         for (int i = 0; i < count; i++) {
@@ -292,6 +300,7 @@ public final class TlasBuilder implements AutoCloseable {
     /** Release the CPU references when the scene disappears, even if no more frames are traced. */
     public void clear() {
         for (Slot slot : this.slots) {
+            slot.camera = null;
             if (slot.previousCount > 0) {
                 Arrays.fill(slot.previous, 0, slot.previousCount, null);
                 slot.previousCount = 0;
@@ -311,7 +320,8 @@ public final class TlasBuilder implements AutoCloseable {
             this.putInstance(instances, 0, 0, 0, recordIndex, mask, instanceFlags, blas.structure());
             for (DynamicBlas.Geometry geometry : blas.geometries()) {
                 DynamicMesh.Bucket bucket = geometry.bucket();
-                this.putRecord(records, blas.vertexAddress(), blas.previousPositionAddress(), 0, 0, 0,
+                this.putRecord(records, blas.vertexAddress(),
+                        bucket.needsMotion() ? blas.previousPositionAddress() : NO_PREVIOUS_POSITIONS, 0, 0, 0,
                         geometry.firstVertex(), bucket.layer(), bucket.textureIndex(), bucket.flags(),
                         bucket.material(), NO_MATERIAL_BUFFER);
                 recordIndex++;

@@ -23,7 +23,7 @@ import java.util.Locale;
 final class ScreenPass implements AutoCloseable {
     /** Whether a shader uses those of emissive blocks. */
     private enum Reservoirs {
-        NONE, DI
+        NONE, PREVIOUS, CURRENT, BOTH
     }
 
     /** The shaders, in the order they run. */
@@ -45,13 +45,13 @@ final class ScreenPass implements AutoCloseable {
                 Reservoirs.NONE),
         /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
         RESTIR_DI_TEMPORAL("lighting/emissive/restir_di_temporal_pass", FrameTargets.SURFACE,
-                List.of(Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.DI, 1),
+                List.of(Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.BOTH, 1),
         /**
          * Picks again among the neighbours' picks, and lights the surface with the result. Keeps the pick of one pixel
          * in every square.
          */
         RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass", FrameTargets.SURFACE,
-                List.of(Target.EMISSIVE_DIFFUSE, Target.EMISSIVE_SPECULAR, Target.LIGHT_SAMPLE), Reservoirs.DI),
+                List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE), Reservoirs.CURRENT),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
          * adds that of emissive blocks.
@@ -60,7 +60,7 @@ final class ScreenPass implements AutoCloseable {
                 List.of(Target.DIFFUSE), Reservoirs.NONE),
         /** The same for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
+                FrameTargets.SURFACE,
                 List.of(Target.SPECULAR), Reservoirs.NONE),
         /**
          * Follows light from one pixel of each block to the next, for the {@code RadianceCache}. The frame decides how
@@ -74,8 +74,10 @@ final class ScreenPass implements AutoCloseable {
                 concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)), List.of(), Reservoirs.NONE),
         /** Finds out which cells of the next one can be seen. Traces nothing. */
         AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
+        AIR_VISIBILITY("air/air_visibility_pass", List.of(Target.AIR_REACH), List.of(Target.AIR_VISIBILITY),
+                Reservoirs.NONE),
         /** Traces shadow rays from the air to the sun and to emissive blocks, for a grid of cells before the camera. */
-        AIR_LIGHT("air/air_light_pass", List.of(Target.VIEW_Z, Target.AIR_REACH),
+        AIR_LIGHT("air/air_light_pass", List.of(Target.VIEW_Z, Target.AIR_VISIBILITY),
                 List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW),
                 Reservoirs.NONE, 1),
         /**
@@ -93,7 +95,7 @@ final class ScreenPass implements AutoCloseable {
          */
         LIGHT_CHANGE("lighting/emissive/light_change_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.LIGHT_SAMPLE)),
-                List.of(Target.LIGHT_SAMPLE), List.of(Target.LIGHT_CHANGE), Reservoirs.DI, 1),
+                List.of(Target.LIGHT_SAMPLE), List.of(Target.LIGHT_CHANGE), Reservoirs.PREVIOUS, 1),
         /** Turns that into how much of the past the denoiser may keep. Traces nothing. */
         LIGHT_CONFIDENCE("lighting/emissive/light_confidence_pass",
                 List.of(Target.MOTION_VECTORS, Target.LIGHT_CHANGE), List.of(Target.LIGHT_CONFIDENCE),
@@ -157,7 +159,8 @@ final class ScreenPass implements AutoCloseable {
         bindings.addAll(Collections.nCopies(
                 shader.outputs.size(), Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)));
         if (shader.reservoirs != Reservoirs.NONE) {
-            bindings.addAll(Collections.nCopies(2, Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)));
+            bindings.addAll(Collections.nCopies(shader.reservoirs == Reservoirs.BOTH ? 2 : 1,
+                    Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)));
         }
         this.pipeline = new ComputePipeline(ctx, shader.file, scene.descriptors, bindings.toArray(Binding[]::new));
     }
@@ -180,8 +183,11 @@ final class ScreenPass implements AutoCloseable {
         for (Target output : this.shader.outputs) {
             descriptors.image(binding++, targets.image(output).view, 0);
         }
-        if (this.shader.reservoirs == Reservoirs.DI) {
+        Reservoirs reservoirs = this.shader.reservoirs;
+        if (reservoirs == Reservoirs.PREVIOUS || reservoirs == Reservoirs.BOTH) {
             descriptors.buffer(binding++, targets.previousReservoirs(frame));
+        }
+        if (reservoirs == Reservoirs.CURRENT || reservoirs == Reservoirs.BOTH) {
             descriptors.buffer(binding, targets.reservoirs(frame));
         }
 

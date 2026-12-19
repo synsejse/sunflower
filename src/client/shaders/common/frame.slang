@@ -45,6 +45,8 @@ public enum Feature : uint
     RainPuddles,
     SpecialPortals,
     PortalEdgeEffect,
+    NewGrid,
+    NewHeldLight,
 };
 
 // What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept.

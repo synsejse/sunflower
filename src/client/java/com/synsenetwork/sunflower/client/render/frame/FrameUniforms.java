@@ -34,7 +34,7 @@ public final class FrameUniforms implements AutoCloseable {
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT;
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, NEW_GRID, NEW_HELD_LIGHT;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -191,7 +191,9 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.TEXTURE_RELIEF.bitIf(config.textureRelief)
                 | Feature.RAIN_PUDDLES.bitIf(config.rainPuddles)
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
-                | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect);
+                | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
+                | Feature.NEW_GRID.bitIf(this.lights.replaced())
+                | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight());
 
         var out = new Std140Writer(this.buffers[frame].mapped());
         out.put(view.worldToClip()).put(view.clipToWorld()).put(previous.worldToClip());

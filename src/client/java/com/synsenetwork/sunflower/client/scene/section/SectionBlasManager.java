@@ -54,6 +54,12 @@ public final class SectionBlasManager implements AutoCloseable {
     private final Map<SectionMesh, SectionGeometry> waiting = new IdentityHashMap<>();
     private final Map<SectionMesh, List<Entry>> built = new IdentityHashMap<>();
     private final List<Entry> terrain = new ArrayList<>();
+    private long revision;
+
+    /** Changes whenever the dense instance order or any of its BLASes changes. */
+    public long revision() {
+        return this.revision;
+    }
 
     /** A pending compaction follows the entry even when a removal moves it into a different slot. */
     static final class Entry {
@@ -147,6 +153,7 @@ public final class SectionBlasManager implements AutoCloseable {
                         last.index = removed.index;
                         this.terrain.set(last.index, last);
                     }
+                    this.revision++;
                     removed.index = -1;
                     removed.blas.close();
                 }
@@ -156,7 +163,9 @@ public final class SectionBlasManager implements AutoCloseable {
             }
         }
 
-        this.compactor.compactReady(cb);
+        if (this.compactor.compactReady(cb)) {
+            this.revision++;
+        }
 
         if (this.waiting.isEmpty()) {
             return;
@@ -192,6 +201,8 @@ public final class SectionBlasManager implements AutoCloseable {
             return;
         }
 
+        this.revision++;
+        this.ctx.profiler.count("terrain BLAS builds", builds.size());
         this.batch.record(cb);
         this.ctx.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, builds);
@@ -218,6 +229,7 @@ public final class SectionBlasManager implements AutoCloseable {
         for (Entry entry : this.terrain) {
             entry.blas.close();
         }
+        this.revision++;
         this.terrain.clear();
         this.built.clear();
     }

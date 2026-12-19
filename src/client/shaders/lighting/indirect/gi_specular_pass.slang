@@ -17,9 +17,8 @@ import material.material_response;
 import sky.clouds;
 import sky.sky;
 
-// Empty without Feature.EmissiveLights.
-[[vk::binding(5, 1)]] Texture2D<float4> emissiveSpecularImage;
-[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specularOutput;
+// Spatial DI wrote this pixel's emissive highlight before the compute barrier.
+[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specularOutput;
 
 static const uint RANDOM_STREAM = 4;
 // Sets the ray apart from that of gi_diffuse_pass.slang and from the sun's, which use the same noise.
@@ -113,6 +112,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (isGlossy(pixel))
         bounce = traceSpecular(pixel, loadVisibleSurface(pixel));
     if (frame.has(Feature::EmissiveLights))
-        bounce.radiance += clampRadiance(emissiveSpecularImage[pixel].rgb);
+        bounce.radiance += clampRadiance(specularOutput[pixel].rgb);
     specularOutput[pixel] = float4(denoisableLight(bounce.radiance), bounce.distance);
 }

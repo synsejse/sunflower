@@ -49,6 +49,7 @@ public final class SunflowerBuffer implements AutoCloseable {
             this.handle = pBuffer.get(0);
             this.allocation = pAllocation.get(0);
             this.mapped = result.pMappedData();
+            ctx.profiler.allocation(label, result.memoryType(), result.size(), this.mapped != 0);
         }
 
         ctx.label(VK12.VK_OBJECT_TYPE_BUFFER, this.handle, "Sunflower " + label);

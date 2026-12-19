@@ -37,7 +37,7 @@ import java.util.Map;
 public final class WavingFoliage implements AutoCloseable {
     public static final String SHADER = "foliage/waving_update_pass";
     /** Of {@code WavingUpdate} in {@code waving_update_pass.slang}. */
-    public static final int PUSH_CONSTANT_BYTES = FoliageWind.SIZE_BYTES + 32;
+    public static final int PUSH_CONSTANT_BYTES = FoliageWind.SIZE_BYTES + 36;
 
     private static final int VERTICES_PER_GROUP = 64;
     /** Waves have faded out at this distance, {@code WAVE_END} in {@code waving.slang}. */
@@ -77,6 +77,14 @@ public final class WavingFoliage implements AutoCloseable {
 
     private final SunflowerVulkanContext ctx;
     private final BlasBatch batch;
+    private long revision;
+    private long terrainRevision;
+    private Vec3 settledCamera;
+    private List<Update> settled = List.of();
+
+    public long revision() {
+        return this.revision;
+    }
     /** By {@link SectionBlas#layers()}, the one part of it that compaction doesn't replace. */
     private Map<List<SectionGeometry.Layer>, Moving> moving = new IdentityHashMap<>();
 
@@ -109,18 +117,35 @@ public final class WavingFoliage implements AutoCloseable {
     /** Records this frame's movement. Requires an updated {@code sections} and a barrier before the TLAS build. */
     public void update(VkCommandBuffer cb, AddressComputePipeline pipeline, SectionBlasManager sections,
                        FoliageWind wind, Vec3 camera) {
-        List<Update> updates = wind.isStill() ? List.of() : this.select(sections, camera);
-
-        Map<List<SectionGeometry.Layer>, Moving> next = new IdentityHashMap<>();
-        for (Update update : updates) {
-            next.put(update.rest.layers(), update.moving);
+        if (wind.isStill()) {
+            this.clear();
+            return;
         }
-        this.moving.forEach((layers, section) -> {
-            if (!next.containsKey(layers)) {
-                section.close();
+
+        List<Update> updates = this.settled;
+        if (!camera.equals(this.settledCamera) || this.terrainRevision != sections.revision()) {
+            updates = this.select(sections, camera);
+            Map<List<SectionGeometry.Layer>, Moving> next = new IdentityHashMap<>();
+            boolean starts = false;
+            for (Update update : updates) {
+                next.put(update.rest.layers(), update.moving);
+                starts |= update.starts;
             }
-        });
-        this.moving = next;
+            this.moving.forEach((layers, section) -> {
+                if (!next.containsKey(layers)) {
+                    section.close();
+                }
+            });
+            boolean changed = starts || next.size() != this.moving.size();
+            if (changed) {
+                this.revision++;
+            }
+            this.moving = next;
+            // Another selection may admit more starts or change the hysteresis preference.
+            this.settledCamera = changed ? null : camera;
+            this.terrainRevision = sections.revision();
+            this.settled = changed ? List.of() : updates;
+        }
         if (updates.isEmpty()) {
             return;
         }
@@ -227,7 +252,8 @@ public final class WavingFoliage implements AutoCloseable {
                     SectionGeometry.Layer target = update.moving.layers.get(i);
                     push.putInt(FoliageWind.SIZE_BYTES + 12, target.vertexCount())
                             .putLong(FoliageWind.SIZE_BYTES + 16, update.rest.layers().get(i).vertexAddress())
-                            .putLong(FoliageWind.SIZE_BYTES + 24, target.vertexAddress());
+                            .putLong(FoliageWind.SIZE_BYTES + 24, target.vertexAddress())
+                            .putInt(FoliageWind.SIZE_BYTES + 32, update.starts ? 1 : 0);
                     pipeline.dispatch(cb, push, (target.vertexCount() + VERTICES_PER_GROUP - 1) / VERTICES_PER_GROUP);
                 }
             }
@@ -236,6 +262,12 @@ public final class WavingFoliage implements AutoCloseable {
 
     /** Lets everything come to rest, as {@link SectionBlasManager#clear} has to as well. */
     public void clear() {
+        this.settledCamera = null;
+        this.settled = List.of();
+        if (this.moving.isEmpty()) {
+            return;
+        }
+        this.revision++;
         this.moving.values().forEach(Moving::close);
         this.moving.clear();
     }

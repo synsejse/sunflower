@@ -96,13 +96,11 @@ public final class HandLayerPass implements AutoCloseable {
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
     /** Only {@code null} if it has failed to load. */
     private GraphicsPipeline overlay;
-    /** As large as the display, like the next two. All images are {@code null} until the first resize. */
+    /** As large as the display. All images are {@code null} until the first resize. */
     private SunflowerImage picture;
-    /** The hands before they are graded, which their glow is made from. */
-    private SunflowerImage light;
     /** What vanilla's main target shows where the layer goes, before it does. */
     private SunflowerImage behind;
-    /** {@link #light} in half its size, in a quarter, and so on. */
+    /** The hand light in half its size, in a quarter, and so on. */
     private SunflowerImage pyramid;
     private SunflowerImage glow;
     /** This frame's hands, {@code null} once they are drawn or if there are none. */
@@ -144,10 +142,6 @@ public final class HandLayerPass implements AutoCloseable {
 
         this.release();
         this.picture = new SunflowerImage(this.ctx, "hands", PICTURE_FORMAT, width, height, USAGE);
-        this.light = new SunflowerImage(this.ctx, "light of the hands", LIGHT_FORMAT, width, height, USAGE);
-        this.behind = new SunflowerImage(this.ctx, "picture behind the hands", PICTURE_FORMAT, width, height,
-                VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-
         int halfWidth = Math.max(width / 2, 1);
         int halfHeight = Math.max(height / 2, 1);
         int levels = new BloomPyramid(width, height).levels();
@@ -175,10 +169,11 @@ public final class HandLayerPass implements AutoCloseable {
      * @param area       where the display shows them
      * @param translucent whether the TLAS contains translucent hand geometry
      * @param holdsLight whether one of them holds something that lights the world
+     * @param light      borrowed post-processing scratch at least as large as the display
      * @param exposure   what {@code PostProcessPass} exposes this frame's picture by
      */
     public void record(VkCommandBuffer cb, int frame, HandArea area, boolean translucent, boolean holdsLight,
-                       SunflowerBuffer exposure) {
+                       SunflowerBuffer exposure, SunflowerImage light) {
         long now = System.nanoTime();
         float secondsPassed = this.lastLightNs == 0
                 ? NO_PREVIOUS_FRAME
@@ -214,20 +209,20 @@ public final class HandLayerPass implements AutoCloseable {
         lit.descriptors.buffer(1, this.eyeLight);
         lit.descriptors.buffer(2, exposure);
         lit.descriptors.image(3, this.picture.view, 0);
-        lit.descriptors.image(4, this.light.view, 0);
+        lit.descriptors.image(4, light.view, 0);
         lit.dispatch(cb, frame, area.width(), area.height());
 
         if (glows) {
             this.ctx.barriers.computeToCompute(cb);
-            this.recordGlow(cb, frame);
+            this.recordGlow(cb, frame, light);
         }
         this.ctx.profiler.mark(cb, "hands");
     }
 
-    private void recordGlow(VkCommandBuffer cb, int frame) {
+    private void recordGlow(VkCommandBuffer cb, int frame, SunflowerImage light) {
         ComputePipeline source = this.pipelines.get(Stage.GLOW_SOURCE);
         source.descriptors.buffer(0, this.settings[frame]);
-        source.descriptors.image(1, this.light.view, 0);
+        source.descriptors.image(1, light.view, 0);
         source.descriptors.image(2, this.pyramid.levelView(0), 0);
         source.dispatch(cb, frame, this.pyramid.width, this.pyramid.height);
         this.ctx.barriers.computeToCompute(cb);
@@ -248,14 +243,27 @@ public final class HandLayerPass implements AutoCloseable {
         blur.dispatch(cb, frame, this.glow.width, this.glow.height);
     }
 
+    /** The frame generator already keeps exactly the picture the hands blend over. */
+    public void prepareBackdrop(boolean generates) {
+        if (generates && this.behind != null) {
+            this.behind.close();
+            this.behind = null;
+        } else if (!generates && this.hands != null && this.behind == null) {
+            this.behind = new SunflowerImage(this.ctx, "picture behind the hands", PICTURE_FORMAT,
+                    this.picture.width, this.picture.height,
+                    VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        }
+    }
+
     /**
      * Lays the hands of the last {@link #record} over vanilla's main target, which is as large as the display, once.
      * Does nothing without any. The caller has to order it after whatever else has drawn there or read from there.
      *
+     * @param backdrop freshly copied world view, or zero to copy the covered area here
      * @param targetImage its {@code RGBA8} colour image, in {@code VK_IMAGE_LAYOUT_GENERAL}
      * @param targetView  a view of that
      */
-    public void draw(VkCommandBuffer cb, long targetImage, long targetView) {
+    public void draw(VkCommandBuffer cb, long backdrop, long targetImage, long targetView) {
         Hands drawn = this.hands;
         this.hands = null;
         if (drawn == null) {
@@ -266,18 +274,23 @@ public final class HandLayerPass implements AutoCloseable {
         // A glow reaches further than the hands, and nothing says how far.
         HandArea covered = drawn.glow() ? new HandArea(0, 0, this.picture.width, this.picture.height) : area;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var region = VkImageCopy.calloc(1, stack);
-            region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.srcOffset().set(covered.x(), covered.y(), 0);
-            region.dstOffset().set(covered.x(), covered.y(), 0);
-            region.extent().set(covered.width(), covered.height(), 1);
-            VK12.vkCmdCopyImage(cb, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
-                    this.behind.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
-            this.ctx.barriers.copyToOverlay(cb);
+            if (backdrop == VK12.VK_NULL_HANDLE) {
+                var region = VkImageCopy.calloc(1, stack);
+                region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+                region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+                region.srcOffset().set(covered.x(), covered.y(), 0);
+                region.dstOffset().set(covered.x(), covered.y(), 0);
+                region.extent().set(covered.width(), covered.height(), 1);
+                VK12.vkCmdCopyImage(cb, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
+                        this.behind.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
+                this.ctx.barriers.copyToOverlay(cb);
+                this.ctx.profiler.count("hand copy pixels", (long) covered.width() * covered.height());
+                this.ctx.profiler.mark(cb, "hand copy");
+                backdrop = this.behind.view;
+            }
 
             this.overlay.descriptors.image(0, this.picture.view, 0);
-            this.overlay.descriptors.image(1, this.behind.view, 0);
+            this.overlay.descriptors.image(1, backdrop, 0);
             this.overlay.descriptors.image(2, this.glow.view, this.sampler);
             ByteBuffer pushConstants = stack.calloc(LAYER_BYTES)
                     .putInt(area.x()).putInt(area.y())
@@ -301,14 +314,13 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     private Stream<SunflowerImage> images() {
-        return Stream.of(this.picture, this.light, this.behind, this.pyramid, this.glow).filter(Objects::nonNull);
+        return Stream.of(this.picture, this.behind, this.pyramid, this.glow).filter(Objects::nonNull);
     }
 
     public void release() {
         this.images().forEach(SunflowerImage::close);
         this.hands = null;
         this.picture = null;
-        this.light = null;
         this.behind = null;
         this.pyramid = null;
         this.glow = null;

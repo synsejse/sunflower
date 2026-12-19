@@ -148,6 +148,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
             firstVertex += bucketVertexCounts[bucket];
         }
 
+        long uploaded = 0;
         IntBuffer vertices = slot.vertices.mapped().asIntBuffer();
         FloatBuffer previousPositions = slot.previousPositions.mapped().asFloatBuffer();
         for (int run = 0; run < mesh.runCount(); run++) {
@@ -156,12 +157,18 @@ final class DynamicBlasBuilder implements AutoCloseable {
             int target = nextVertices[mesh.runBucket(run)];
             nextVertices[mesh.runBucket(run)] += count;
 
+            uploaded += (long) count * DynamicMesh.VERTEX_BYTES;
             vertices.put(target * DynamicMesh.VERTEX_INTS, mesh.vertices(),
                     source * DynamicMesh.VERTEX_INTS, count * DynamicMesh.VERTEX_INTS);
+            if (!mesh.buckets().get(mesh.runBucket(run)).needsMotion()) {
+                continue;
+            }
+            uploaded += (long) count * DynamicMesh.POSITION_BYTES;
             previousPositions.put(target * DynamicMesh.POSITION_FLOATS, mesh.previousPositions(),
                     source * DynamicMesh.POSITION_FLOATS, count * DynamicMesh.POSITION_FLOATS);
         }
 
+        this.ctx.profiler.count("dynamic upload bytes", uploaded);
         return geometries;
     }
 

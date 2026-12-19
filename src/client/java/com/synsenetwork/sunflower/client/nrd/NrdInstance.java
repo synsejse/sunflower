@@ -2,12 +2,12 @@ package com.synsenetwork.sunflower.client.nrd;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.foreign.ValueLayout.JAVA_SHORT;
@@ -47,6 +47,7 @@ final class NrdInstance implements AutoCloseable {
     private static final long DISPATCH_RESOURCE_COUNT = 24;
     private static final long DISPATCH_CONSTANTS = 32;
     private static final long DISPATCH_CONSTANT_BYTES = 40;
+    private static final long DISPATCH_MATCHES_PREVIOUS = 44;
     private static final long DISPATCH_PIPELINE = 46;
     private static final long DISPATCH_GROUPS_X = 48;
     private static final long DISPATCH_GROUPS_Y = 50;
@@ -66,15 +67,20 @@ final class NrdInstance implements AutoCloseable {
     record PoolTexture(int format, int downsampleFactor) {
     }
 
-    /** @param poolIndex which image of the pool, if {@code type} is one */
-    record Resource(boolean isStorage, NrdResource type, int poolIndex) {
-    }
+    /** Borrowed from NRD until the next dispatch query on this instance. */
+    record Dispatch(int pipeline, MemorySegment resources, int resourceCount, MemorySegment constants,
+                    boolean reuseConstants, int groupsX, int groupsY) {
+        boolean isStorage(int index) {
+            return this.resources.get(JAVA_INT, index * RESOURCE_BYTES) != 0;
+        }
 
-    /**
-     * @param resources first those to sample, then those to store to, each kind in the order of its bindings
-     * @param constants owned by the instance, valid until its next {@link #dispatches}
-     */
-    record Dispatch(int pipeline, List<Resource> resources, MemorySegment constants, int groupsX, int groupsY) {
+        NrdResource type(int index) {
+            return RESOURCE_TYPES[this.resources.get(JAVA_INT, index * RESOURCE_BYTES + RESOURCE_TYPE)];
+        }
+
+        int poolIndex(int index) {
+            return this.resources.get(JAVA_SHORT, index * RESOURCE_BYTES + RESOURCE_POOL_INDEX);
+        }
     }
 
     private final NrdLibrary library;
@@ -115,30 +121,23 @@ final class NrdInstance implements AutoCloseable {
     }
 
     /** What to run this frame, in order. */
-    List<Dispatch> dispatches(NrdFrame frame, NrdSettings settings, int width, int height) {
-        NrdLibrary.Dispatches dispatches;
+    NrdLibrary.Dispatches dispatches(NrdFrame frame, NrdSettings settings, int width, int height) {
         try (Arena arena = Arena.ofConfined()) {
-            dispatches = this.library.dispatches(
+            return this.library.dispatches(
                     this.handle, frame.write(arena, width, height), settings.write(arena), DISPATCH_BYTES);
         }
+    }
 
-        List<Dispatch> result = new ArrayList<>(dispatches.count());
-        for (int i = 0; i < dispatches.count(); i++) {
-            MemorySegment desc = dispatches.array().asSlice(i * DISPATCH_BYTES, DISPATCH_BYTES);
-            var resources = this.array(desc, DISPATCH_RESOURCES, DISPATCH_RESOURCE_COUNT, RESOURCE_BYTES)
-                    .map(resource -> new Resource(
-                            resource.get(JAVA_INT, 0) != 0,
-                            RESOURCE_TYPES[resource.get(JAVA_INT, RESOURCE_TYPE)],
-                            resource.get(JAVA_SHORT, RESOURCE_POOL_INDEX)))
-                    .toList();
-            result.add(new Dispatch(
-                    desc.get(JAVA_SHORT, DISPATCH_PIPELINE),
-                    resources,
-                    desc.get(ADDRESS, DISPATCH_CONSTANTS).reinterpret(desc.get(JAVA_INT, DISPATCH_CONSTANT_BYTES)),
-                    desc.get(JAVA_SHORT, DISPATCH_GROUPS_X),
-                    desc.get(JAVA_SHORT, DISPATCH_GROUPS_Y)));
-        }
-        return result;
+    Dispatch dispatch(NrdLibrary.Dispatches sequence, int index) {
+        MemorySegment desc = sequence.array().asSlice(index * DISPATCH_BYTES, DISPATCH_BYTES);
+        int count = desc.get(JAVA_INT, DISPATCH_RESOURCE_COUNT);
+        return new Dispatch(
+                desc.get(JAVA_SHORT, DISPATCH_PIPELINE),
+                desc.get(ADDRESS, DISPATCH_RESOURCES).reinterpret(count * RESOURCE_BYTES), count,
+                desc.get(ADDRESS, DISPATCH_CONSTANTS).reinterpret(desc.get(JAVA_INT, DISPATCH_CONSTANT_BYTES)),
+                desc.get(JAVA_BYTE, DISPATCH_MATCHES_PREVIOUS) != 0,
+                desc.get(JAVA_SHORT, DISPATCH_GROUPS_X),
+                desc.get(JAVA_SHORT, DISPATCH_GROUPS_Y));
     }
 
     private List<PoolTexture> pool(MemorySegment desc, long pointerOffset, long countOffset) {

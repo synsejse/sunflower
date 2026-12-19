@@ -12,8 +12,7 @@ import lighting.emissive.light_sample;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveSpecularOutput;
 // What lit one pixel of every square, for light_change_pass.slang.
 [[vk::binding(7, 1)]] [[vk::image_format("rgba32ui")]] RWTexture2D<uint4> lightSampleOutput;
-// Binding 8 has last frame's.
-[[vk::binding(9, 1)]] StructuredBuffer<PackedReservoir> reservoirs;
+[[vk::binding(8, 1)]] StructuredBuffer<PackedReservoir> reservoirs;
 
 static const uint RANDOM_STREAM = 1;
 static const uint NEIGHBORS = 4;
