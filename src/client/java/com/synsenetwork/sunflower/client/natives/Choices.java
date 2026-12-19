@@ -61,14 +61,19 @@ public final class Choices<K extends Enum<K>, T> {
         return this.reasons.get(kind);
     }
 
-    /** Check library support without creating a rendering context or changing the selected vendor. */
+    /**
+     * Whether the library and the device can run it, without creating a rendering context or changing which
+     * vendor is selected.
+     *
+     * @return its version, or that it is unavailable and why
+     */
     public String status(K kind, Function<T, String> describe) {
         T feature = this.get(kind);
         if (feature == null) {
             return "Unavailable (" + this.reasons.get(kind) + ")";
         }
         String version = describe.apply(feature);
-        return version.isEmpty() ? "Available" : "Available (" + version + ")";
+        return version.isEmpty() ? "Available" : version;
     }
 
     /** For one that has failed while it ran. */

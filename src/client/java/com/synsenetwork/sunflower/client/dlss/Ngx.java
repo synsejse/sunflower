@@ -138,16 +138,15 @@ public final class Ngx implements AutoCloseable {
             var properties = VkPhysicalDeviceProperties.malloc(stack);
             VK12.vkGetPhysicalDeviceProperties(device.getPhysicalDevice(), properties);
             if (properties.vendorID() != NVIDIA_VENDOR_ID) {
-                throw new IllegalStateException("it needs an NVIDIA GPU, and this is "
-                        + properties.deviceNameString());
+                throw new IllegalStateException("requires an NVIDIA GPU");
             }
         }
 
         VKCapabilitiesDevice capabilities = device.getCapabilities();
         if (!capabilities.VK_NVX_binary_import || !capabilities.VK_NVX_image_view_handle) {
-            throw new IllegalStateException("the device was created without "
-                    + NVXBinaryImport.VK_NVX_BINARY_IMPORT_EXTENSION_NAME + " and "
-                    + NVXImageViewHandle.VK_NVX_IMAGE_VIEW_HANDLE_EXTENSION_NAME + ", which the driver doesn't offer");
+            throw new IllegalStateException("driver lacks "
+                    + NVXBinaryImport.VK_NVX_BINARY_IMPORT_EXTENSION_NAME + " or "
+                    + NVXImageViewHandle.VK_NVX_IMAGE_VIEW_HANDLE_EXTENSION_NAME);
         }
 
         NgxLibrary loaded = NgxLibrary.load();
@@ -155,7 +154,7 @@ public final class Ngx implements AutoCloseable {
         try {
             Files.createDirectories(data);
         } catch (IOException e) {
-            throw new IllegalStateException("NGX can't have " + data + " for its logs", e);
+            throw new IllegalStateException("cannot create NGX log folder " + data, e);
         }
 
         // The upcall lives as long as the game, as NGX may log from its own threads until it is shut down.
@@ -167,7 +166,7 @@ public final class Ngx implements AutoCloseable {
             logCallback = Linker.nativeLinker().upcallStub(log,
                     FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT, JAVA_INT), forever);
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Can't hand NGX a log callback", e);
+            throw new IllegalStateException("cannot create NGX log callback", e);
         }
 
         this.dataPath = data.toString();
@@ -196,17 +195,15 @@ public final class Ngx implements AutoCloseable {
         if (this.capabilities.getInt(feature.prefix + ".NeedsUpdatedDriver").orElse(0) != 0) {
             int major = this.capabilities.getUnsigned(feature.prefix + ".MinDriverVersionMajor").orElse(0);
             int minor = this.capabilities.getUnsigned(feature.prefix + ".MinDriverVersionMinor").orElse(0);
-            throw new IllegalStateException("the driver is too old, it needs " + major + "." + minor + " or newer");
+            throw new IllegalStateException("requires driver " + major + "." + minor + " or newer");
         }
 
         var initResult = this.capabilities.getInt(feature.prefix + ".FeatureInitResult");
         if (initResult.isPresent() && NgxLibrary.failed(initResult.getAsInt())) {
-            throw new IllegalStateException("the driver couldn't load it: "
-                    + NgxLibrary.describe(initResult.getAsInt()) + ". Is its library in " + this.library.folder()
-                    + "?");
+            throw new IllegalStateException("driver failed to load it from " + this.library.folder() + ": "
+                    + NgxLibrary.describe(initResult.getAsInt()));
         }
-        throw new IllegalStateException("the driver says it isn't available. Is its library in "
-                + this.library.folder() + "?");
+        throw new IllegalStateException("driver reports it unavailable, library folder " + this.library.folder());
     }
 
     /** Whether the device was created with an extension, by the flag that LWJGL keeps under its name. */

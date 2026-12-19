@@ -39,7 +39,7 @@ public record NativeLibrary(String name, @Nullable String linuxFile, @Nullable S
         try {
             return binding.apply(SymbolLookup.libraryLookup(path, Arena.global()));
         } catch (IllegalArgumentException | NoSuchElementException e) {
-            throw new IllegalStateException("Can't use " + this.name + " from " + path, e);
+            throw new IllegalStateException("failed to load " + this.name + " from " + path, e);
         }
     }
 
@@ -56,13 +56,13 @@ public record NativeLibrary(String name, @Nullable String linuxFile, @Nullable S
             default -> null;
         };
         if (file == null) {
-            throw new IllegalStateException("There is no " + this.name + " for this system");
+            throw new IllegalStateException("no " + this.name + " build for this system");
         }
 
         Path folder = this.folder();
         Path path = folder.resolve(file);
         if (!Files.isRegularFile(path)) {
-            throw new IllegalStateException(this.name + " is missing: its file " + file + " belongs in " + folder);
+            throw new IllegalStateException(this.name + " missing: " + path);
         }
         return path;
     }

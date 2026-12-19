@@ -12,6 +12,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 
@@ -88,59 +89,75 @@ public final class DeviceReport {
             state = frame == null ? "Starting" : "Active";
         }
 
+        // Without a traced frame there is only what the settings ask for.
+        FrameStatus traced = this.renderer.isEnabled() && inWorld ? frame : null;
+        String upscalingIssue = traced != null ? this.upscalingIssue(traced) : null;
+        String generationIssue = traced != null ? this.generationIssue(traced) : null;
+
         this.heading("Rendering");
         this.line("Renderer", state);
-        this.line("Upscaling requested", this.config.upscaling == UpscalingMode.OFF
-                ? "Off"
-                : this.config.upscaler.getDisplayName().getString() + " "
-                        + this.config.upscaling.getDisplayName().getString());
-        this.line("Generation requested", this.config.frameGeneration
-                ? this.config.frameGenerator.getDisplayName().getString()
-                : "Off");
+        if (traced != null) {
+            this.line("Resolution", traced.resolution());
+            this.line("Frame rate", traced.rate());
+        }
+        if (traced != null && traced.view() != DebugView.NONE) {
+            this.line("Debug view", traced.view().getDisplayName().getString());
+        }
+
+        String upscaling = this.config.upscaler.getDisplayName().getString() + " "
+                + this.config.upscaling.getDisplayName().getString();
+        String generation = this.config.frameGenerator.getDisplayName().getString();
+        this.line("Upscaling",
+                this.config.upscaling == UpscalingMode.OFF ? "Off" : this.orIssue(upscaling, upscalingIssue));
+        this.line("Frame generation",
+                this.config.frameGeneration ? this.orIssue(generation, generationIssue) : "Off");
+        if (traced != null && this.config.frameGeneration && generationIssue == null) {
+            var pacing = this.stats.generation();
+            this.line("Pacing", String.format(Locale.ROOT, "%.0f presents/s, %.2f ms midpoint error, %d late/s",
+                    pacing.shownPerSecond(), pacing.offPaceMs(), pacing.lateFrames()));
+        }
+
+        if (traced != null && this.config.frameWarp) {
+            this.line("Frame warp", this.stats.warp().active()
+                    ? "Active (+" + this.stats.warp().overscanPercent() + "%)"
+                    : "Idle");
+        } else if (traced != null) {
+            this.line("Frame warp", "Off");
+        }
         this.line("NRD", nrd);
-
-        if (!this.renderer.isEnabled() || !inWorld || frame == null) {
-            return;
-        }
-
-        String warp = "Off";
-        if (this.config.frameWarp) {
-            warp = this.stats.warp().active() ? "Active (+" + this.stats.warp().overscanPercent() + "%)" : "Idle";
-        }
-        this.line("Trace to display", frame.resolution());
-        this.line("Processing", frame.processing());
-        this.line("Frame rate", frame.rate());
-        this.line("Frame warp", warp);
-
-        if (frame.view() != DebugView.NONE) {
-            this.line("Debug view", "Bypasses upscaling, frame warp and generation");
-            return;
-        }
-
-        if (this.config.upscaling != UpscalingMode.OFF && frame.upscaler() == null) {
-            String reason = this.renderer.upscaler().whyNot(this.config.upscaler);
-            this.line("Native fallback", reason != null ? reason : "Waiting for the next traced frame");
-        }
-        if (this.config.frameGeneration) {
-            this.appendGeneration(frame);
-        }
     }
 
-    /** Says why no frames are generated, which is the device, then the swapchain, then only that none came yet. */
-    private void appendGeneration(FrameStatus frame) {
+    private String orIssue(String wanted, @Nullable String issue) {
+        return issue == null ? wanted : wanted + ", not running (" + issue + ")";
+    }
+
+    /** @return why a frame was traced as large as it is shown although the settings ask for less, if so */
+    private @Nullable String upscalingIssue(FrameStatus traced) {
+        if (this.config.upscaling == UpscalingMode.OFF || traced.upscaler() != null) {
+            return null;
+        }
+        if (traced.view() != DebugView.NONE) {
+            return "debug view";
+        }
+
+        String reason = this.renderer.upscaler().whyNot(this.config.upscaler);
+        return reason != null ? reason : "waiting for a traced frame";
+    }
+
+    /** @return why no frames are generated: the device, then the swapchain, then only that none came yet */
+    private @Nullable String generationIssue(FrameStatus traced) {
+        if (!this.config.frameGeneration) {
+            return null;
+        }
+        if (traced.view() != DebugView.NONE) {
+            return "debug view";
+        }
+
         String reason = this.renderer.frameGenerator().whyNot(this.config.frameGenerator);
         if (reason == null) {
             reason = this.renderer.framePresenter().presentationIssue();
         }
-        if (reason != null || frame.generator() == null) {
-            this.line("Generation inactive", reason != null ? reason : "Waiting for a generated frame");
-            return;
-        }
-
-        var generation = this.stats.generation();
-        this.line("Generation active", frame.generator().getDisplayName().getString());
-        this.line("Pacing", String.format(Locale.ROOT, "%.0f presents/s, %.2f ms midpoint error, %d late/s",
-                generation.shownPerSecond(), generation.offPaceMs(), generation.lateFrames()));
+        return reason != null || traced.generator() != null ? reason : "waiting for a generated frame";
     }
 
     private void appendSupport(String dlssSdk) {
@@ -154,10 +171,6 @@ public final class DeviceReport {
             this.line(kind.getDisplayName().getString(), this.renderer.frameGenerator().status(kind));
         }
         this.line("Packaged DLSS SDK", dlssSdk);
-
-        this.text.append(Component.literal("\nAvailable means the library and device checks passed. "
-                + "Rendering can still fail when creating a context or presenting a frame.")
-                .withStyle(ChatFormatting.GRAY));
     }
 
     private void heading(String title) {

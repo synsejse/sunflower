@@ -260,7 +260,7 @@ public final class NgxLibrary {
             int result = (int) this.getFeatureRequirements.invokeExact(MemorySegment.ofAddress(instance),
                     MemorySegment.ofAddress(physicalDevice), discoveryInfo, requirement);
             if (failed(result)) {
-                return new Requirement(false, "the driver can't tell whether it runs, " + describe(result));
+                return new Requirement(false, "driver requirement query failed: " + describe(result));
             }
 
             int unsupported = requirement.get(JAVA_INT, REQUIREMENT_SUPPORTED);
@@ -270,20 +270,20 @@ public final class NgxLibrary {
 
             List<String> reasons = new ArrayList<>();
             if ((unsupported & UNSUPPORTED_DRIVER) != 0) {
-                reasons.add("the driver is too old");
+                reasons.add("driver too old");
             }
             if ((unsupported & UNSUPPORTED_ADAPTER) != 0) {
-                reasons.add("the GPU is too old (it needs NVIDIA architecture 0x"
-                        + Integer.toHexString(requirement.get(JAVA_INT, REQUIREMENT_MIN_ARCHITECTURE)) + " or newer)");
+                reasons.add("requires GPU architecture 0x"
+                        + Integer.toHexString(requirement.get(JAVA_INT, REQUIREMENT_MIN_ARCHITECTURE)) + " or newer");
             }
             if ((unsupported & UNSUPPORTED_OS) != 0) {
-                reasons.add("the system is too old (it needs " + requirement.getString(REQUIREMENT_MIN_OS) + ")");
+                reasons.add("requires OS " + requirement.getString(REQUIREMENT_MIN_OS) + " or newer");
             }
             if ((unsupported & UNSUPPORTED_NOT_IMPLEMENTED) != 0) {
-                reasons.add("this driver doesn't have it on this system");
+                reasons.add("not implemented by this driver");
             }
             if (reasons.isEmpty()) {
-                reasons.add("the driver can't find out whether it runs (0x" + Integer.toHexString(unsupported) + ")");
+                reasons.add("driver requirement unknown (0x" + Integer.toHexString(unsupported) + ")");
             }
             return new Requirement(false, String.join(", ", reasons));
         } catch (Throwable e) {

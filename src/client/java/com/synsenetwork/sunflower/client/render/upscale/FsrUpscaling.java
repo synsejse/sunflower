@@ -25,7 +25,7 @@ final class FsrUpscaling implements Upscaling {
         var capabilities = ctx.vkDevice().getCapabilities();
         if (version == FsrVersion.FSR_4
                 && (!capabilities.VK_KHR_cooperative_matrix || !capabilities.VK_EXT_shader_float8)) {
-            throw new IllegalStateException("the device lacks what its network needs");
+            throw new IllegalStateException("device lacks VK_KHR_cooperative_matrix or VK_EXT_shader_float8");
         }
         return new FsrUpscaling(FsrLibrary.load(version, ctx.vkDevice()));
     }

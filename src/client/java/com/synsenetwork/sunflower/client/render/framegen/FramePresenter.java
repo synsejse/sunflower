@@ -115,7 +115,7 @@ public final class FramePresenter implements AutoCloseable {
         if (this.spareImageFailure != null) {
             return this.spareImageFailure;
         }
-        return this.hasSpareImages ? this.skippedFrame : "Waiting for swapchain recreation";
+        return this.hasSpareImages ? this.skippedFrame : "waiting for swapchain recreation";
     }
 
     /** Runs something that uses vanilla's queue or swapchain. Safe to call from any thread. */
@@ -145,7 +145,7 @@ public final class FramePresenter implements AutoCloseable {
         if (surfaceMaximum != 0 && count > surfaceMaximum) {
             Sunflower.LOGGER.warn("No frame generation: it takes {} swapchain images, and the surface has {} at most",
                     count, surfaceMaximum);
-            this.spareImageFailure = "Needs " + count + " swapchain images, surface allows " + surfaceMaximum;
+            this.spareImageFailure = "needs " + count + " swapchain images, surface allows " + surfaceMaximum;
             return vanillaCount;
         }
 
@@ -213,7 +213,7 @@ public final class FramePresenter implements AutoCloseable {
                     pImageIndex);
             // Whatever is wrong with the swapchain, vanilla finds out when it acquires or presents.
             if (result != VK12.VK_SUCCESS && result != KHRSwapchain.VK_SUBOPTIMAL_KHR) {
-                this.skippedFrame = "Swapchain image acquisition returned " + result;
+                this.skippedFrame = "swapchain image acquisition returned " + result;
                 this.generator.skipFrame();
                 return;
             }

@@ -66,7 +66,7 @@ final class SettingsScenes extends SceneGroup {
 
             String report = SunflowerRenderer.instance().deviceReport().shareable();
             boolean isComplete = report.contains("Vulkan: ") && report.contains("NRD: ")
-                    && report.contains("Trace to display") && report.contains("Frame generation support");
+                    && report.contains("Resolution: ") && report.contains("Frame generation support");
             if (!isComplete || report.contains(System.getProperty("user.home"))) {
                 throw new AssertionError("Incomplete or unsanitized report");
             }
@@ -92,9 +92,9 @@ final class SettingsScenes extends SceneGroup {
             if (config.upscaling == UpscalingMode.PERFORMANCE && config.upscaler == UpscalerKind.DLSS) {
                 var renderer = SunflowerRenderer.instance();
                 String report = renderer.deviceReport().shareable();
-                if (renderer.currentFrame().upscaler() != null || !report.contains("Native fallback")
+                if (renderer.currentFrame().upscaler() != null || !report.contains("not running")
                         || !this.option(menu, "taa", Boolean.class).available()) {
-                    throw new AssertionError("Unsupported DLSS was not reported as native fallback");
+                    throw new AssertionError("Unsupported DLSS was not reported as not running");
                 }
             }
             menu.undo();
