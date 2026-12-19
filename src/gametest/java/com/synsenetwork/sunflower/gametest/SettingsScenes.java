@@ -2,6 +2,9 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.config.UpscalerKind;
+import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.gui.YACLScreen;
@@ -34,6 +37,40 @@ final class SettingsScenes extends SceneGroup {
         this.context.waitTicks(4);
         this.screenshot("settings_performance");
         var config = SunflowerConfig.HANDLER.instance();
+        this.context.runOnClient(client -> {
+            var action = (ButtonOption) menu.config.categories().get(1).groups().stream()
+                    .flatMap(group -> group.options().stream()).filter(ButtonOption.class::isInstance)
+                    .findFirst().orElseThrow();
+            action.action().accept(menu, action);
+            var report = SunflowerRenderer.instance().deviceReport().shareable();
+            if (!report.contains("Vulkan: ") || !report.contains("NRD: ") || !report.contains("Trace to display")
+                    || !report.contains("Frame generation support") || report.contains(System.getProperty("user.home"))) {
+                throw new AssertionError("Incomplete or unsanitized report");
+            }
+            org.slf4j.LoggerFactory.getLogger("sunflower-gametest").info("Device report\n{}", report);
+        });
+        this.context.waitTicks(4);
+        this.screenshot("settings_device");
+        this.context.runOnClient(client -> {
+            client.gui.screen().onClose();
+            var renderer = SunflowerRenderer.instance();
+            if (renderer.upscaler().whyNot(UpscalerKind.DLSS) != null) {
+                this.option(menu, "upscaler", UpscalerKind.class).requestSet(UpscalerKind.DLSS);
+                this.option(menu, "upscaling", UpscalingMode.class).requestSet(UpscalingMode.PERFORMANCE);
+            }
+        });
+        this.context.waitTicks(10);
+        this.context.runOnClient(client -> {
+            if (config.upscaling == UpscalingMode.PERFORMANCE && config.upscaler == UpscalerKind.DLSS) {
+                var renderer = SunflowerRenderer.instance();
+                var report = renderer.deviceReport().shareable();
+                if (renderer.currentFrame().upscaler() != null || !report.contains("Native fallback")
+                        || !this.option(menu, "taa", Boolean.class).available()) {
+                    throw new AssertionError("Unsupported DLSS was not reported as native fallback");
+                }
+            }
+            menu.undo();
+        });
         boolean bloom = config.bloom;
         float strength = config.bloomStrength;
         String name = "Test-" + UUID.randomUUID().toString().substring(0, 12);

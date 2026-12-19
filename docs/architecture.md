@@ -395,7 +395,7 @@ src/
 ├── main/java/com/synsenetwork/sunflower/
 │   └── Sunflower.java                    # Mod ID & logger
 ├── client/java/com/synsenetwork/sunflower/client/
-│   ├── SunflowerClient.java              # Lifecycle hooks, F7/F8/F10 keys, BEFORE_RENDER_PASS hook
+│   ├── SunflowerClient.java              # Lifecycle hooks, F7/F8/F9/F10 keys, BEFORE_RENDER_PASS hook
 │   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
 │   ├── mixin/                            # Hooks into vanilla, in folders like its packages
 │   ├── vulkan/                           # Vulkan 1.4 on vanilla's device
@@ -452,7 +452,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
   - `VulkanGpuSurfaceMixin`, `VulkanQueueSubmissionMixin` — let `FramePresenter` show a second swapchain image per frame and keep vanilla's submissions off the queue while the pacer presents, see [Frame Generation](#frame-generation-experimental). `GameRendererMixin` also says when the world is drawn in full, before `render3dHud` and before the GUI.
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
-  - `DebugEntrySystemSpecsMixin` — appends VRAM, BLAS compaction, and RT buffer telemetry directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
+  - `DebugEntrySystemSpecsMixin` — appends the enabled Sunflower diagnostic sections directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
 
 ### `config/` — Settings & Persistence
 
@@ -500,7 +500,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `BundledNatives` — unpacks the libraries that a jar built for one system carries under `natives/<system>` into the game's folder, once per build of them (their `version` file), when the client starts.
 
 All libraries come from `nix/natives.nix`, which makes one folder per system (`-A linux`, `-A windows`, both built on Linux): NRD (`nix/nrd.nix`, cross-compiled with MinGW for Windows), FSR 4 (`nix/linux/fsr4up.nix`, `nix/linux/fsr4fg.nix`, and AMD's own DLLs for Windows, `nix/windows/fsr.nix`), FSR 3.1 (`nix/linux/fsr3.nix`; in AMD's DLLs on Windows), and NGX with DLSS (`nix/linux/ngx.nix`, `nix/windows/ngx.nix`, both from `nix/dlss-sdk.nix`). Recipes for one system are in its folder, and what serves both is in `nix/` itself. It reads the names of the functions that the Java of `nrd/`, `fsr/`, and `dlss/` looks up (`findOrThrow`, `bind(symbols, …)`) and fails unless the library exports each. `shell.nix` sets `SUNFLOWER_NATIVES` to the folder for Linux, which `build.gradle` hands to the dev runs. `./gradlew linuxJar windowsJar` packs the mod with a folder into `build/libs/sunflower-<version>-<system>.jar`, and `./gradlew runLinuxJar` runs that jar in a game folder of its own, `build/run/jar`, as a player would have it.
-- `Choices` — the vendors' ways of doing one thing that a setting chooses between: loads each when it is first chosen, and gives it up for the session once the machine can't run it or it has failed.
+- `Choices` — the vendors' ways of doing one thing that a setting chooses between: loads each on first selection or explicit compatibility check, and gives it up for the session once the machine can't run it or it has failed.
 
 ### `nrd/` — NVIDIA Real-time Denoisers
 
@@ -557,6 +557,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
+- `DeviceReport` takes an explicit render-thread snapshot from `FrameStatus`, `RendererStats` and the vendor loaders. NRD and FSR versions come from their libraries. The platform package records its DLSS SDK release in `dlss-sdk-version`. Frame generation is reported after a successful dispatch, separately from swapchain support and measured presents.
 - `RendererStats` — caches a snapshot for F3 for 250 ms. `FrameStatus` records actual dimensions and processing and measures intervals between traced frames. The optional memory section enables the radiance cache census while visible.
 
 ### `shaders/` — Slang Pipeline

@@ -65,7 +65,11 @@ public final class NrdLibrary {
     private final MethodHandle setCommonSettings;
     private final MethodHandle setDenoiserSettings;
     private final MethodHandle getComputeDispatches;
+    private record LibraryInfo(BindingOffsets offsets, String version) {
+    }
+
     final BindingOffsets bindingOffsets;
+    public final String version;
 
     private NrdLibrary(SymbolLookup symbols) {
         // C++ references are pointers, and every enum is a uint32_t.
@@ -79,7 +83,9 @@ public final class NrdLibrary {
         this.setDenoiserSettings = this.bind(symbols, "SetDenoiserSettings", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
         this.getComputeDispatches = this.bind(symbols, "GetComputeDispatches",
                 JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
-        this.bindingOffsets = this.checkLibrary();
+        var info = this.checkLibrary();
+        this.bindingOffsets = info.offsets();
+        this.version = info.version();
     }
 
     /** @throws IllegalStateException if the library is missing, or not the build that this package describes */
@@ -149,7 +155,7 @@ public final class NrdLibrary {
     }
 
     /** Guards the hardcoded offsets, enum values and G-buffer encodings against any other build of NRD. */
-    private BindingOffsets checkLibrary() {
+    private LibraryInfo checkLibrary() {
         MemorySegment desc;
         try {
             desc = ((MemorySegment) this.getLibraryDesc.invokeExact()).reinterpret(LIBRARY_DESC_BYTES);
@@ -180,8 +186,9 @@ public final class NrdLibrary {
         }
 
         Sunflower.LOGGER.info("Loaded NRD {}.{}.{}", major, minor, build);
-        return new BindingOffsets(desc.get(JAVA_INT, 0), desc.get(JAVA_INT, 4), desc.get(JAVA_INT, 8),
-                desc.get(JAVA_INT, 12));
+        var offsets = new BindingOffsets(desc.get(JAVA_INT, 0), desc.get(JAVA_INT, 4),
+                desc.get(JAVA_INT, 8), desc.get(JAVA_INT, 12));
+        return new LibraryInfo(offsets, major + "." + minor + "." + build);
     }
 
     private MethodHandle bind(SymbolLookup symbols, String function, ValueLayout result, MemoryLayout... arguments) {

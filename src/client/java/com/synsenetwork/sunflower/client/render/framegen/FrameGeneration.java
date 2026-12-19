@@ -11,6 +11,11 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * share, and {@link FramePresenter} shows the result.
  */
 public interface FrameGeneration {
+    /** Runtime effect version if the vendor reports one. */
+    default String version() {
+        return "";
+    }
+
     /**
      * What it keeps from frame to frame for pictures of one size. The pictures are {@code R8G8B8A8_UNORM} with sRGB
      * values, like vanilla's main target.

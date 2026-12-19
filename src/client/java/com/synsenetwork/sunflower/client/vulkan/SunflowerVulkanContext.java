@@ -54,6 +54,7 @@ public final class SunflowerVulkanContext {
     private final boolean hasMemoryBudget;
     public final Barriers barriers = new Barriers();
     public final GpuProfiler profiler;
+    public final String apiVersion;
 
     public SunflowerVulkanContext() {
         this.device = (VulkanDevice) ((FrontendGpuDeviceAccessor) RenderSystem.getDevice()).sunflower$backend();
@@ -96,6 +97,8 @@ public final class SunflowerVulkanContext {
             }
             this.scratchAlignment = accelerationStructures.minAccelerationStructureScratchOffsetAlignment();
             int version = properties.properties().apiVersion();
+            this.apiVersion = VK12.VK_API_VERSION_MAJOR(version) + "." + VK12.VK_API_VERSION_MINOR(version)
+                    + "." + VK12.VK_API_VERSION_PATCH(version);
             Sunflower.LOGGER.info("Ray tracing on {} with Vulkan {}.{}.{}: up to {} instances and {} primitives, scratch alignment {}",
                     properties.properties().deviceNameString(), VK12.VK_API_VERSION_MAJOR(version),
                     VK12.VK_API_VERSION_MINOR(version), VK12.VK_API_VERSION_PATCH(version),

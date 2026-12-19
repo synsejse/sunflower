@@ -52,6 +52,7 @@ public final class FrameDenoisers implements AutoCloseable {
 
     private final SunflowerVulkanContext ctx;
     private final @Nullable NrdLibrary library;
+    private final @Nullable String failure;
     private final Denoiser light = new Denoiser();
     private final Denoiser sunShadow = new Denoiser();
     /** {@code null} if the next frame has nothing to go on. */
@@ -63,12 +64,26 @@ public final class FrameDenoisers implements AutoCloseable {
         this.ctx = ctx;
 
         NrdLibrary loaded = null;
+        String problem = null;
         try {
             loaded = NrdLibrary.load();
         } catch (IllegalStateException e) {
+            problem = e.getMessage();
             Sunflower.LOGGER.error("Light stays noisy without NVIDIA's denoiser", e);
         }
         this.library = loaded;
+        this.failure = problem;
+    }
+
+    public String status() {
+        if (this.library == null) {
+            return "Unavailable (" + this.failure + ")";
+        }
+        String active = this.light.nrd != null ? "RELAX" : "";
+        if (this.sunShadow.nrd != null) {
+            active = active.isEmpty() ? "SIGMA" : active + " + SIGMA";
+        }
+        return this.library.version + (active.isEmpty() ? " (idle)" : " (" + active + ")");
     }
 
     /** Whether there is anything to denoise with. */

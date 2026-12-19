@@ -35,6 +35,11 @@ final class FsrFrameGeneration implements FrameGeneration {
     }
 
     @Override
+    public String version() {
+        return this.library.effectVersion();
+    }
+
+    @Override
     public Context createContext(int pictureWidth, int pictureHeight, SunflowerImage worldPicture) {
         // The depth and motion that FSR gets are as large as the picture.
         MemorySegment context = this.library.createContext(pictureWidth, pictureHeight, pictureWidth, pictureHeight);

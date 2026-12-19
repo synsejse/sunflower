@@ -23,6 +23,9 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * {@code ffx_api_types.h}, {@code ffx_api_vk.h}).
  */
 final class FfxApi {
+    record EffectVersion(long id, String name) {
+    }
+
     /** {@code FFX_API_RETURN_OK} */
     private static final int OK = 0;
 
@@ -109,7 +112,7 @@ final class FfxApi {
      * @return what {@link #backend} takes
      * @throws IllegalStateException if the library has none of that generation for the device
      */
-    long versionId(long createType, VkDevice device, FsrVersion version) {
+    EffectVersion selectVersion(long createType, VkDevice device, FsrVersion version) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment count = arena.allocate(JAVA_LONG);
             MemorySegment ids = arena.allocate(JAVA_LONG, MAX_VERSIONS);
@@ -141,7 +144,7 @@ final class FfxApi {
             if (newest == null) {
                 throw new IllegalStateException(this.name + " has no " + version + " for this GPU, only " + listed);
             }
-            return newestId;
+            return new EffectVersion(newestId, newest);
         } catch (Throwable e) {
             throw this.failure("ffxQuery", e);
         }
@@ -150,7 +153,7 @@ final class FfxApi {
     /**
      * The end of the chain of structs that describes a new context: which version it is to be, and the device.
      *
-     * @param versionId from {@link #versionId}
+     * @param versionId from {@link #selectVersion}
      */
     MemorySegment backend(Arena arena, VkDevice device, long versionId) {
         MemorySegment override = arena.allocate(OVERRIDE_BYTES, ADDRESS.byteAlignment());

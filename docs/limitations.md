@@ -62,7 +62,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Reflections in water and glass aren't denoised**: They are sharp, so only what little noise their light has remains, which TAA averages.
 - **Soft shadows on leaves and grass are grainier**: SIGMA blurs across one surface at a time, and those of foliage are a few pixels large. TAA takes most of that grain away. Behind several things at different distances, a shadow has the softness of the nearest one. Shadows in the air, on translucent surfaces, and in reflections stay sharp.
 - **Denoised light softens and lags**: Edges of the shadows of lamps get slightly softer. Light that changes without the clock and isn't noticed as a change of a lamp's light (see above) fades over up to half a second, on top of ReSTIR's own delay. While the screen wobbles from nausea, the denoiser assumes a straight picture.
-- **The denoiser only comes with the Nix shell**: `nix/nrd.nix` has only been built for x86-64 Linux, and the library isn't part of the jar. Without it, an error is logged, F3 says `NRD: missing`, light stays noisy, and sun shadows stay sharp.
+- **Denoiser availability.** The Linux and Windows jars include NRD. A missing or incompatible library leaves light noisy and sun shadows sharp. F3 reports that NRD is unavailable and System & Compatibility shows the loader error.
 - **Finding changes of light costs 0.3–0.5 ms** at 2560×1440 (0.1–0.4 ms for the comparing pass, more where shadow rays cross stained glass, and 0.1–0.2 ms for the confidence), and about 4 MB.
 - **Denoising is expensive**: RELAX takes 3.0 ms and SIGMA 0.9 ms of a frame at 1920×1080 with the frame warp's margin of 8 % (RX 9060 XT), and they take about 109 and 34 MB at 1280×720.
 - **Wind**: Foliage further away than 48 blocks stands still, as does what exceeds 262,144 quads. Lava doesn't wave.
@@ -156,6 +156,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## Edge Cases & Platform Limits
 
+- **Device reports** check libraries and driver support without creating every vendor context. Only an actual render tests dispatch and presentation. A native failure remains cached until Minecraft restarts. The DLSS SDK number describes the package, which can differ from the driver implementation.
 - **Hardware requirement**: Requires a Vulkan 1.4 GPU and driver supporting `hostImageCopy`, `VK_KHR_ray_query`, and `VK_KHR_acceleration_structure`. On Windows, AMD's driver has all of them since Adrenalin 25.11.1.
 - **Motion vector gaps**: Particles count as standing still in the world. Translucent surfaces have none of their own: a pixel has the motion of what lies behind the water or glass. Animated textures (water, fire) and moving shadows don't show up in them either.
 - **Reprojection view shows texel edges**: It samples the previous frame bilinearly while block textures are sampled with nearest filtering, so thin lines along texel edges are expected under motion. Wide bands or whole surfaces lighting up are not.

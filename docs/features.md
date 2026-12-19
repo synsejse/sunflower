@@ -94,6 +94,7 @@ This document tracks what Sunflower currently renders and supports on `main`.
 - **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (persisted in `sunflower.json5`, remeshes sections to switch vertex shading).
 - **`F8`**: Toggles the frame warp (persisted too), to compare how the mouse feels with and without it.
 - **`F10`**: Hot-reloads compiled SPIR-V shaders from `build/generated/shaders` after running `./gradlew compileShaders`, keeping the previous pipelines if reloading fails.
+- **System & Compatibility** opens from Performance and Diagnostics. It shows the GPU, driver, Vulkan version, memory budget, processing choices, active modes, presentation issues, and native library availability. Refresh takes a new snapshot. Copy Report copies plain text for troubleshooting.
 - **F3 diagnostics** appear under System Specs. The overview shows the actual trace and output sizes, upscaling, traced FPS and frame interval, VRAM, warp and generated presentation rate. Two independent options add GPU pass times with mesh and light grid upload rates, and memory with triangle counts, pending builds and compactions, and radiance cache occupancy.
 - **Profiling** with `-Psunflower.profile` reports memory types and heaps, allocation bytes by resource, dynamic and grid uploads, descriptor writes, terrain builds and copy areas alongside GPU timings.
 - **Validation & muted runs**: Gradle switches `-Psunflower.validation` (core + sync validation layers), `-Psunflower.mute` (`ALSOFT_DRIVERS=null`), and `-Psunflower.world=<save>`.

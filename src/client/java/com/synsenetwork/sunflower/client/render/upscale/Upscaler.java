@@ -50,6 +50,10 @@ public final class Upscaler implements AutoCloseable {
         });
     }
 
+    public String status(UpscalerKind kind) {
+        return this.upscalings.status(kind, Upscaling::version);
+    }
+
     /**
      * Loads it if it wasn't.
      *

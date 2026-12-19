@@ -52,6 +52,16 @@ public final class Ngx implements AutoCloseable {
     private @Nullable NgxParameters capabilities;
     private boolean closed;
 
+    /** The packaged SDK is known even if the driver cannot load NGX. Third-party folders may omit it. */
+    public String sdkVersion() {
+        var file = NgxLibrary.LIBRARY.folder().resolve("dlss-sdk-version");
+        try {
+            return Files.isRegularFile(file) ? Files.readString(file).strip() : "Unknown";
+        } catch (IOException e) {
+            return "Unknown";
+        }
+    }
+
     public Ngx(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
     }

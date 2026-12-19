@@ -120,6 +120,10 @@ final class PostScenes extends SceneGroup {
             throw new AssertionError("Missing frame pacing statistics");
         }
         if (stats.shownPerSecond() > 0) {
+            var status = this.context.computeOnClient(client -> SunflowerRenderer.instance().currentFrame());
+            if (status.generator() != FrameGeneratorKind.FSR_3) {
+                throw new AssertionError("Missing active FSR generation in diagnostics");
+            }
             this.context.runOnClient(client -> {
                 var mode = client.getWindow().getActiveVideoMode();
                 int limit = client.gameRenderer.gameRenderState().framerateLimit;

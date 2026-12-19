@@ -208,6 +208,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.targets.generation();
     }
 
+    public DeviceReport deviceReport() {
+        return new DeviceReport(this, this.ctx.apiVersion, this.denoiser.status(), this.ngx.sdkVersion());
+    }
+
     public @Nullable FrameStatus currentFrame() {
         return this.lastFrame;
     }
@@ -511,7 +515,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         long now = System.nanoTime();
         var upscaler = upscales ? config.upscaler : null;
-        var generator = this.frameGenerator.isGenerating() ? config.frameGenerator : null;
+        var generator = this.frameGenerator.lastGenerated();
         var previous = this.lastFrame;
         if (previous == null || previous.tracedWidth() != tracedWidth || previous.tracedHeight() != tracedHeight
                 || previous.width() != target.width || previous.height() != target.height || previous.view() != debugView

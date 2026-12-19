@@ -70,7 +70,8 @@ public final class FramePresenter implements AutoCloseable {
     /** Whether the swapchain has {@link #SPARE_IMAGES} more than the surface's minimum. */
     private boolean hasSpareImages;
     /** Whether the surface can't have as many images as this takes. */
-    private boolean sparesRefused;
+    private @Nullable String spareImageFailure;
+    private @Nullable String skippedFrame;
     private @Nullable Between pending;
     private boolean closed;
 
@@ -108,6 +109,13 @@ public final class FramePresenter implements AutoCloseable {
         return this.isWanted() && this.hasSpareImages;
     }
 
+    public @Nullable String presentationIssue() {
+        if (this.spareImageFailure != null) {
+            return this.spareImageFailure;
+        }
+        return this.hasSpareImages ? this.skippedFrame : "Waiting for swapchain recreation";
+    }
+
     /** Runs something that uses vanilla's queue or swapchain. Safe to call from any thread. */
     public void exclusively(Runnable work) {
         this.pacer.exclusively(() -> {
@@ -125,7 +133,8 @@ public final class FramePresenter implements AutoCloseable {
      */
     public int imageCount(int vanillaCount, int surfaceMinimum, int surfaceMaximum) {
         this.hasSpareImages = false;
-        this.sparesRefused = false;
+        this.spareImageFailure = null;
+        this.skippedFrame = null;
         if (!this.isWanted()) {
             return vanillaCount;
         }
@@ -134,7 +143,7 @@ public final class FramePresenter implements AutoCloseable {
         if (surfaceMaximum != 0 && count > surfaceMaximum) {
             Sunflower.LOGGER.warn("No frame generation: it takes {} swapchain images, and the surface has {} at most",
                     count, surfaceMaximum);
-            this.sparesRefused = true;
+            this.spareImageFailure = "Needs " + count + " swapchain images, surface allows " + surfaceMaximum;
             return vanillaCount;
         }
 
@@ -144,7 +153,7 @@ public final class FramePresenter implements AutoCloseable {
 
     /** Whether the swapchain was made for another state of the setting, with too few images or more than needed. */
     public boolean wantsOtherSwapchain() {
-        return this.isWanted() ? !this.hasSpareImages && !this.sparesRefused : this.hasSpareImages;
+        return this.isWanted() ? !this.hasSpareImages && this.spareImageFailure == null : this.hasSpareImages;
     }
 
     /**
@@ -183,6 +192,7 @@ public final class FramePresenter implements AutoCloseable {
                             long[] presentSemaphores, int swapchainWidth, int swapchainHeight, long mainColorImage,
                             int mainWidth, int mainHeight) {
         this.pending = null;
+        this.skippedFrame = null;
         if (this.closed || !this.generator.isReady(mainWidth, mainHeight)) {
             return;
         }
@@ -201,6 +211,7 @@ public final class FramePresenter implements AutoCloseable {
                     pImageIndex);
             // Whatever is wrong with the swapchain, vanilla finds out when it acquires or presents.
             if (result != VK12.VK_SUCCESS && result != KHRSwapchain.VK_SUBOPTIMAL_KHR) {
+                this.skippedFrame = "Swapchain image acquisition returned " + result;
                 this.generator.skipFrame();
                 return;
             }

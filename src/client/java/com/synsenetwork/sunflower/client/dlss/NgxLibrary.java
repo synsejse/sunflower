@@ -36,7 +36,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  */
 public final class NgxLibrary {
     /** {@code nix/linux/ngx.nix} builds the one for Linux, {@code nix/windows/ngx.nix} the one for Windows. */
-    private static final NativeLibrary LIBRARY = new NativeLibrary("NGX", "libnvsdk_ngx.so", "nvsdk_ngx.dll");
+    static final NativeLibrary LIBRARY = new NativeLibrary("NGX", "libnvsdk_ngx.so", "nvsdk_ngx.dll");
 
     /** {@code NVSDK_NGX_Version_API}: the SDK version that the structs are of. */
     static final int SDK_VERSION = 0x15;

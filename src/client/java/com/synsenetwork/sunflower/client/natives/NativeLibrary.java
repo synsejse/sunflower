@@ -43,6 +43,11 @@ public record NativeLibrary(String name, @Nullable String linuxFile, @Nullable S
         }
     }
 
+    public Path folder() {
+        String given = System.getProperty(FOLDER_PROPERTY, System.getenv(FOLDER_VARIABLE));
+        return given != null ? Path.of(given) : FabricLoader.getInstance().getGameDir().resolve(FOLDER);
+    }
+
     /** @throws IllegalStateException if there is none for this system, or the folder lacks it */
     public Path path() {
         String file = switch (Platform.get()) {
@@ -54,8 +59,7 @@ public record NativeLibrary(String name, @Nullable String linuxFile, @Nullable S
             throw new IllegalStateException("There is no " + this.name + " for this system");
         }
 
-        String given = System.getProperty(FOLDER_PROPERTY, System.getenv(FOLDER_VARIABLE));
-        Path folder = given != null ? Path.of(given) : FabricLoader.getInstance().getGameDir().resolve(FOLDER);
+        Path folder = this.folder();
         Path path = folder.resolve(file);
         if (!Files.isRegularFile(path)) {
             throw new IllegalStateException(this.name + " is missing: its file " + file + " belongs in " + folder);

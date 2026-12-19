@@ -31,6 +31,11 @@ final class FsrUpscaling implements Upscaling {
     }
 
     @Override
+    public String version() {
+        return this.library.effectVersion();
+    }
+
+    @Override
     public Context createContext(UpscalingMode mode, int tracedWidth, int tracedHeight, int pictureWidth,
                                  int pictureHeight) {
         MemorySegment context = this.library.createContext(tracedWidth, tracedHeight, pictureWidth, pictureHeight);

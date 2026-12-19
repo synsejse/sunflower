@@ -91,6 +91,7 @@ public final class SunflowerConfigScreen {
     private ConfigCategory performance() {
         return this.category("performance",
                 this.group("resolution",
+                        this.reportButton(),
                         this.option("upscaler", c -> c.upscaler, (c, value) -> c.upscaler = value)
                                 .description(kind -> this.description("upscaler",
                                         this.unavailable(renderer -> renderer.upscaler().whyNot(kind))))
@@ -268,6 +269,7 @@ public final class SunflowerConfigScreen {
     private ConfigCategory diagnostics() {
         return this.category("diagnostics",
                 this.group("debug",
+                        this.reportButton(),
                         this.toggle("debug_overview", c -> c.debugOverview, (c, value) -> c.debugOverview = value),
                         this.toggle("debug_performance", c -> c.debugPerformance,
                                 (c, value) -> c.debugPerformance = value),
@@ -276,6 +278,17 @@ public final class SunflowerConfigScreen {
                                 .description(view -> this.description("debug_view", view.description()))
                                 .controller(opt -> EnumControllerBuilder.create(opt).enumClass(DebugView.class))
                                 .build()));
+    }
+
+    private ButtonOption reportButton() {
+        var renderer = SunflowerRenderer.instance();
+        return ButtonOption.createBuilder()
+                .name(Component.translatable("sunflower.config.device_report"))
+                .text(Component.translatable("sunflower.report.open"))
+                .description(this.description("device_report"))
+                .available(renderer != null)
+                .action((screen, button) -> Minecraft.getInstance().gui.setScreen(new DeviceReportScreen(screen, renderer)))
+                .build();
     }
 
     private ConfigCategory category(String name, OptionGroup... groups) {

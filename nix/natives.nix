@@ -74,6 +74,9 @@ let
       cp -r ${source} "$out/licenses/${name}"
     '') licences)}
 
+    # NGX reports driver support separately from the SDK release bundled alongside it.
+    echo "${if system == "linux" then ngx.version else ngxWindows.version}" > "$out/dlss-sdk-version"
+
     # Names this very folder, so that the game can tell whether it has unpacked it already.
     basename "$out" > "$out/version"
   '';

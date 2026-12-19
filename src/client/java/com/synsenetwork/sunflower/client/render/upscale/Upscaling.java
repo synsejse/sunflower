@@ -12,6 +12,11 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * the same images. {@link Upscaler} picks one and owns what they share.
  */
 public interface Upscaling {
+    /** Runtime effect version if the vendor reports one. */
+    default String version() {
+        return "";
+    }
+
     /** The picture's width over the traced one in a mode, and the same upwards. AMD's unless the vendor has its own. */
     default float ratio(UpscalingMode mode) {
         return mode.ratio;

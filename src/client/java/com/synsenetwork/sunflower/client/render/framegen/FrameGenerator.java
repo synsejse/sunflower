@@ -41,6 +41,7 @@ public final class FrameGenerator implements AutoCloseable {
     private final Choices<FrameGeneratorKind, FrameGeneration> generations;
     /** Whose {@link #context} it is. */
     private @Nullable FrameGeneratorKind kind;
+    private @Nullable FrameGeneratorKind lastGenerated;
     /** {@code null} while off, together with the images. */
     private FrameGeneration.@Nullable Context context;
     private @Nullable SunflowerImage between;
@@ -73,6 +74,10 @@ public final class FrameGenerator implements AutoCloseable {
     /** Whether frames can be generated with it at all. */
     public boolean isAvailable(FrameGeneratorKind kind) {
         return this.generations.get(kind) != null;
+    }
+
+    public String status(FrameGeneratorKind kind) {
+        return this.generations.status(kind, FrameGeneration::version);
     }
 
     /**
@@ -139,7 +144,13 @@ public final class FrameGenerator implements AutoCloseable {
 
     /** Keeps the next frame from being compared to the last one, which showed something else. */
     public void resetHistory() {
+        this.lastGenerated = null;
         this.restarts = true;
+    }
+
+    /** The last completed dispatch, as this frame is generated only after F3 has been drawn. */
+    public @Nullable FrameGeneratorKind lastGenerated() {
+        return this.lastGenerated;
     }
 
     /** Whether {@link #keepWorldPicture} has a picture to keep for the frame that is being drawn. */
@@ -177,6 +188,7 @@ public final class FrameGenerator implements AutoCloseable {
         this.hasWorldPicture = this.keptWorldPicture;
         this.keptWorldPicture = false;
         if (!this.hasWorldPicture) {
+            this.lastGenerated = null;
             this.scene = null;
             // The next picture has no frame before it that it could lie between.
             this.restarts = true;
@@ -191,6 +203,7 @@ public final class FrameGenerator implements AutoCloseable {
 
     /** For a frame that can't be shown twice after all. The next picture then has nothing to lie between. */
     public void skipFrame() {
+        this.lastGenerated = null;
         this.scene = null;
         this.restarts = true;
     }
@@ -219,10 +232,12 @@ public final class FrameGenerator implements AutoCloseable {
             this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, traced.depth(), traced.motion(),
                     traced.view(), this.anchor, frameSeconds, mainColorImage, this.between, this.restarts));
         } catch (IllegalStateException e) {
+            this.lastGenerated = null;
             this.generations.giveUp(this.kind, e);
             return null;
         }
 
+        this.lastGenerated = this.kind;
         this.restarts = false;
         this.ctx.profiler.mark(cb, "frame generation");
         return this.between;
@@ -234,6 +249,7 @@ public final class FrameGenerator implements AutoCloseable {
 
     /** Frees the frame generation's state and the images, as when the setting is off. */
     public void release() {
+        this.lastGenerated = null;
         this.scene = null;
         if (this.between == null) {
             return;

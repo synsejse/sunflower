@@ -101,12 +101,16 @@ public final class FsrFrameGenerationLibrary {
 
     private final FfxApi api;
     private final VkDevice device;
-    private final long versionId;
+    private final FfxApi.EffectVersion effect;
+
+    public String effectVersion() {
+        return this.effect.name();
+    }
 
     private FsrFrameGenerationLibrary(FfxApi api, FsrVersion version, VkDevice device) {
         this.api = api;
         this.device = device;
-        this.versionId = api.versionId(CREATE_TYPE, device, version);
+        this.effect = api.selectVersion(CREATE_TYPE, device, version);
     }
 
     /** @throws IllegalStateException if the library is missing, lacks a function, or has no such FSR for the device */
@@ -125,7 +129,7 @@ public final class FsrFrameGenerationLibrary {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment withoutHud = arena.allocate(HUDLESS_BYTES, ADDRESS.byteAlignment());
             withoutHud.set(JAVA_LONG, FfxApi.HEADER_TYPE, HUDLESS_TYPE);
-            withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.versionId));
+            withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.effect.id()));
             withoutHud.set(JAVA_INT, HUDLESS_FORMAT, FfxApi.FORMAT_RGBA8);
 
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
