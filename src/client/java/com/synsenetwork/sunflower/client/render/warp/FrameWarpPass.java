@@ -59,7 +59,7 @@ public final class FrameWarpPass implements AutoCloseable {
             return;
         }
 
-        this.closeImages();
+        this.release();
         this.color = new SunflowerImage(this.ctx, "turned picture", VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height,
                 USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         this.depth = new SunflowerImage(this.ctx, "turned depth", VK12.VK_FORMAT_R32_SFLOAT, width, height, USAGE);
@@ -109,10 +109,12 @@ public final class FrameWarpPass implements AutoCloseable {
         return this.color == null ? 0 : this.color.sizeBytes + this.depth.sizeBytes;
     }
 
-    private void closeImages() {
+    public void release() {
         if (this.color != null) {
             this.color.close();
             this.depth.close();
+            this.color = null;
+            this.depth = null;
         }
     }
 
@@ -123,7 +125,7 @@ public final class FrameWarpPass implements AutoCloseable {
         }
 
         this.closed = true;
-        this.closeImages();
+        this.release();
         this.pipeline.close();
         Arrays.stream(this.settings).forEach(SunflowerBuffer::close);
         this.ctx.queueForDestroy(() -> VK12.vkDestroySampler(this.ctx.vkDevice(), this.sampler, null));

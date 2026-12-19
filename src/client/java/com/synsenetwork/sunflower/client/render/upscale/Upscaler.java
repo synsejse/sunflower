@@ -145,7 +145,7 @@ public final class Upscaler implements AutoCloseable {
         return this.picture == null ? 0 : this.picture.sizeBytes;
     }
 
-    private void release() {
+    public void release() {
         if (this.context == null) {
             return;
         }

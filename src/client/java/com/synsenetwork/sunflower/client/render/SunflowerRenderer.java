@@ -316,6 +316,15 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.releaseScene();
         this.enabled = desired;
+        if (!desired) {
+            this.frameGenerator.release();
+            this.passes.generationInputs.release();
+            this.upscaler.release();
+            this.passes.warp.release();
+            this.passes.hands.release();
+            this.passes.post.release();
+            this.targets.release();
+        }
         if (minecraft.levelExtractor != null) {
             minecraft.levelExtractor.allChanged();
         }
@@ -351,23 +360,28 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         // Debug views skip post-processing, the warp and generated frames, so that they show exact values.
-        DebugView debugView = SunflowerConfig.HANDLER.instance().debugView;
-        boolean showsDebugView = debugView != null && debugView != DebugView.NONE;
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
+        boolean showsDebugView = debugView != DebugView.NONE;
         this.generates = !showsDebugView && this.framePresenter.isActive();
         int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
         int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         boolean upscales = this.upscaler.beginFrame(
                 config.upscaler, showsDebugView ? null : config.upscaling, pictureWidth, pictureHeight);
         int tracedWidth = upscales ? this.upscaler.tracedWidth() : pictureWidth;
         int tracedHeight = upscales ? this.upscaler.tracedHeight() : pictureHeight;
 
         this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
-        boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight);
-        if (this.passes.post.beginFrame(pictureWidth, pictureHeight) || imagesAreNew) {
+        boolean nativePicture = !upscales && !showsDebugView;
+        boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight, debugView, nativePicture && config.taa);
+        if (this.passes.post.beginFrame(pictureWidth, pictureHeight, nativePicture && config.fxaa) || imagesAreNew) {
             this.previousPicture = null;
         }
-        this.passes.warp.resize(target.width, target.height);
+        if (config.frameWarp && !showsDebugView) {
+            this.passes.warp.resize(target.width, target.height);
+        } else {
+            this.passes.warp.release();
+        }
 
         boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
         CameraView shown = CameraView.of(this.projection, state.cameraRenderState);

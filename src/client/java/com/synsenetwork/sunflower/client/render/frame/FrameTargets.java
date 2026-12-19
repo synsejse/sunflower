@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
+import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
@@ -171,14 +172,15 @@ public final class FrameTargets implements AutoCloseable {
     /** Those of {@link #KEPT} that the previous frame wrote. */
     private final Map<Target, SunflowerImage> previousImages = new EnumMap<>(Target.class);
     /**
-     * The scene's linear light, before post-processing. Frames take turns, so the previous one is still there to
-     * compare to.
+     * The scene's linear light. Only the motion reprojection view needs both frames at full size.
      */
-    private final SunflowerImage[] colors = new SunflowerImage[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final SunflowerImage[] colors = new SunflowerImage[2];
     /** Which emissive block lights each pixel, also in turns. */
     private final SunflowerBuffer[] reservoirs = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
+    private boolean reprojection;
+    private boolean debug;
     private int generation;
     private boolean closed;
 
@@ -187,30 +189,67 @@ public final class FrameTargets implements AutoCloseable {
     }
 
     /** Readies the images for a frame. Returns whether they are new, so that none of them holds a previous frame. */
-    public boolean beginFrame(int newWidth, int newHeight) {
-        if (this.width == newWidth && this.height == newHeight) {
+    public boolean beginFrame(int newWidth, int newHeight, DebugView view, boolean taa) {
+        boolean needsDebug = view != DebugView.NONE;
+        boolean needsPreviousColor = view == DebugView.MOTION_REPROJECTION;
+        boolean resized = this.width != newWidth || this.height != newHeight;
+        if (resized) {
+            this.release();
+            this.allocate(newWidth, newHeight);
+        } else {
             this.previousImages.replaceAll(this.images::put);
-            return false;
         }
 
-        this.closeImages();
+        if (taa && !this.images.containsKey(Target.ANTI_ALIASED)) {
+            this.images.put(Target.ANTI_ALIASED, this.create(Target.ANTI_ALIASED, Target.ANTI_ALIASED.label));
+            this.previousImages.put(Target.ANTI_ALIASED, this.create(Target.ANTI_ALIASED, "previous anti-aliased scene"));
+        } else if (!taa && this.images.containsKey(Target.ANTI_ALIASED)) {
+            this.images.remove(Target.ANTI_ALIASED).close();
+            this.previousImages.remove(Target.ANTI_ALIASED).close();
+        }
+
+        // Composite always binds both descriptors, even when the shader won't access them.
+        if (resized || this.debug != needsDebug) {
+            this.debug = needsDebug;
+            SunflowerImage old = this.images.put(Target.DEBUG, needsDebug ? this.create(Target.DEBUG, Target.DEBUG.label)
+                    : new SunflowerImage(this.ctx, "unused debug output", Target.DEBUG.format, 1, 1, USAGE));
+            if (old != null) {
+                old.close();
+            }
+        }
+        boolean historyChanged = this.reprojection != needsPreviousColor;
+        if (resized || historyChanged) {
+            if (!resized) {
+                this.colors[1].close();
+            }
+            this.reprojection = needsPreviousColor;
+            this.colors[1] = new SunflowerImage(this.ctx, "previous scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
+                    needsPreviousColor ? newWidth : 1, needsPreviousColor ? newHeight : 1, USAGE);
+        }
+        return resized || historyChanged;
+    }
+
+    private void allocate(int newWidth, int newHeight) {
         this.width = newWidth;
         this.height = newHeight;
         this.generation++;
 
         for (Target target : Target.values()) {
+            if (target == Target.DEBUG || target == Target.ANTI_ALIASED) {
+                continue;
+            }
+
             this.images.put(target, this.create(target, target.label));
             if (KEPT.contains(target)) {
                 this.previousImages.put(target, this.create(target, "previous " + target.label));
             }
         }
-        for (int i = 0; i < this.colors.length; i++) {
-            this.colors[i] = new SunflowerImage(this.ctx, "scene light " + i, VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
-                    newWidth, newHeight, USAGE);
+        this.colors[0] = new SunflowerImage(this.ctx, "scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
+                newWidth, newHeight, USAGE);
+        for (int i = 0; i < this.reservoirs.length; i++) {
             this.reservoirs[i] = SunflowerBuffer.deviceLocal(this.ctx, "reservoirs " + i,
                     (long) newWidth * newHeight * RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }
-        return true;
     }
 
     public SunflowerImage image(Target target) {
@@ -223,11 +262,11 @@ public final class FrameTargets implements AutoCloseable {
     }
 
     public SunflowerImage color(int frame) {
-        return this.colors[frame];
+        return this.colors[this.reprojection ? frame % 2 : 0];
     }
 
     public SunflowerImage previousColor(int frame) {
-        return this.colors[(frame + this.colors.length - 1) % this.colors.length];
+        return this.colors[this.reprojection ? 1 - frame % 2 : 1];
     }
 
     public SunflowerBuffer reservoirs(int frame) {
@@ -276,7 +315,7 @@ public final class FrameTargets implements AutoCloseable {
                         target == Target.DEBUG ? SHOWN_USAGE : USAGE);
     }
 
-    private void closeImages() {
+    public void release() {
         if (this.images.isEmpty()) {
             return;
         }
@@ -298,6 +337,6 @@ public final class FrameTargets implements AutoCloseable {
         }
 
         this.closed = true;
-        this.closeImages();
+        this.release();
     }
 }

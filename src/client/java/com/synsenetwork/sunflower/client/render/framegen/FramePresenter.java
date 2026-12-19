@@ -97,7 +97,7 @@ public final class FramePresenter implements AutoCloseable {
 
     private boolean isWanted() {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        return !this.closed && config.frameGeneration && this.generator.isAvailable(config.frameGenerator);
+        return !this.closed && config.enabled && config.frameGeneration && this.generator.isAvailable(config.frameGenerator);
     }
 
     /** Whether the frames that are traced from now on get a generated picture before them. */

@@ -63,7 +63,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### G-Buffer
 
-`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics with half its width and height, rounded up (`Target.divisor`), and the light in the air, a volume of one texel per 8×8 pixels and 64 slices (`Target.depth`). `Frame.size` is that of the traced picture, and `Frame.pictureSize` that of the finished one, which only differ with [upscaling](#upscaling-experimental). A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. Together they take about 214 bytes per pixel, the reservoirs another 112, the images of `PostProcessPass` about 27, and those of `FrameWarpPass` 8 once it has turned a picture.
+`FrameTargets` owns the images between the passes and the reservoirs. They are as large as the traced picture, which is the screen plus the margin of the [frame warp](#frame-warp), except for the volumetrics with half its width and height, rounded up (`Target.divisor`), and the light in the air, a volume of one texel per 8×8 pixels and 64 slices (`Target.depth`). `Frame.size` is that of the traced picture, and `Frame.pictureSize` that of the finished one, which only differ with [upscaling](#upscaling-experimental). A `ScreenPass` runs once per texel of its outputs, or per block of them (`Shader.blockSize`). All images have `STORAGE | SAMPLED` usage, stay in `VK_IMAGE_LAYOUT_GENERAL`, and are recreated together on a resize. TAA and FXAA allocate only when active. The composite pass keeps separate 1×1 descriptors for unused debug output and previous scene color. Only the motion reprojection view needs two full-size color images. Disabling the renderer releases the frame targets, reservoirs, post-processing, hand, warp, upscaling and generation images through deferred destruction.
 
 | Image | Format | Contents |
 | --- | --- | --- |
@@ -92,10 +92,10 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `AIR_GLOW` × 2 | `R16G16B16A16_SFLOAT`, 1/8 size, 64 deep | light of emissive blocks in each cell, and `1`, or `0` in cells that nobody sees; in turns |
 | `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
 | `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
-| `ANTI_ALIASED` × 2 | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
+| `ANTI_ALIASED` × 2 when TAA runs | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
 | `DEPTH` × 2 | `R32_SFLOAT` | reverse-Z depth for `DepthCopyPass`; the two take turns, so the frame warp also has the previous one |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
-| scene light × 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; the two take turns, so the previous one can be compared to |
+| scene light × 1 or 2 | `R16G16B16A16_SFLOAT` | the composite pass' linear light, before post-processing; two take turns for motion reprojection |
 | reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`di_reservoir.slang`); last frame's and this one's |
 
 ### Materials

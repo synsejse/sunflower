@@ -2,6 +2,9 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.config.UpscalerKind;
+import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
@@ -10,6 +13,53 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 final class PostScenes extends SceneGroup {
     PostScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
+    }
+
+    /** Exercise changes at the same size, a smaller traced picture, and full teardown without saving settings. */
+    void optionalTargets() {
+        var defaults = new SunflowerConfig();
+        this.context.waitTicks(60);
+        this.configure(config -> {
+            config.taa = true;
+            config.fxaa = true;
+            config.frameWarp = false;
+        });
+        long full = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        this.configure(config -> {
+            config.taa = false;
+            config.fxaa = false;
+        });
+        long reduced = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        if (reduced >= full) {
+            throw new AssertionError("Disabling TAA and FXAA did not free their images");
+        }
+
+        this.configure(config -> config.debugView = DebugView.MOTION_REPROJECTION);
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+        this.configure(config -> {
+            config.debugView = DebugView.NONE;
+            config.upscaler = UpscalerKind.FSR_3;
+            config.upscaling = UpscalingMode.PERFORMANCE;
+        });
+        this.configure(config -> {
+            config.taa = defaults.taa;
+            config.fxaa = defaults.fxaa;
+            config.frameWarp = defaults.frameWarp;
+            config.upscaler = defaults.upscaler;
+            config.upscaling = defaults.upscaling;
+        });
+
+        for (boolean enabled : new boolean[]{false, true}) {
+            this.context.runOnClient(client -> {
+                SunflowerConfig.HANDLER.instance().enabled = enabled;
+                SunflowerRenderer.instance().applyConfig(client);
+            });
+            this.context.waitTicks(20);
+            long bytes = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+            if (enabled != (bytes > 0)) {
+                throw new AssertionError("Unexpected target memory after toggling ray tracing: " + bytes);
+            }
+        }
     }
 
     /** Every effect with and without it, then bloom in other surroundings. */

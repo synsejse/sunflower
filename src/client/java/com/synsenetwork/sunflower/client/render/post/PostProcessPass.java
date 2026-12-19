@@ -16,6 +16,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
@@ -111,15 +112,24 @@ public final class PostProcessPass implements AutoCloseable {
      *
      * @return whether the images are new, so that none of them holds a previous frame
      */
-    public boolean beginFrame(int width, int height) {
-        if (this.display != null && this.display.width == width && this.display.height == height) {
+    public boolean beginFrame(int width, int height, boolean fxaa) {
+        boolean resized = this.display == null || this.display.width != width || this.display.height != height;
+        if (resized) {
+            this.release();
+        }
+        if (fxaa && this.antiAliased == null) {
+            this.antiAliased = new SunflowerImage(this.ctx, "anti-aliased picture", LIGHT_FORMAT, width, height, USAGE);
+        } else if (!fxaa && this.antiAliased != null) {
+            this.antiAliased.close();
+            this.antiAliased = null;
+        }
+
+        if (!resized) {
             SunflowerImage finished = this.display;
             this.display = this.previousDisplay;
             this.previousDisplay = finished;
             return false;
         }
-
-        this.closeImages();
 
         this.pyramid = new SunflowerImage(this.ctx, "bloom pyramid", LIGHT_FORMAT, Math.max(width / 2, 1),
                 Math.max(height / 2, 1), USAGE, new BloomPyramid(width, height).levels());
@@ -128,7 +138,6 @@ public final class PostProcessPass implements AutoCloseable {
                 (int) Math.ceil(Math.min(width, BloomPyramid.MAX_REFERENCE_WIDTH) * TILES_WIDTH),
                 (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
         this.graded = new SunflowerImage(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
-        this.antiAliased = new SunflowerImage(this.ctx, "anti-aliased picture", LIGHT_FORMAT, width, height, USAGE);
         this.display = this.createDisplay(0, width, height);
         this.previousDisplay = this.createDisplay(1, width, height);
         return true;
@@ -183,7 +192,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         SunflowerImage finished = this.graded;
-        if (config.fxaa && !upscaled) {
+        if (this.antiAliased != null) {
             ComputePipeline fxaa = this.pipelines.get(Stage.FXAA);
             fxaa.descriptors.image(0, this.graded.view, this.sampler);
             fxaa.descriptors.image(1, this.antiAliased.view, 0);
@@ -257,11 +266,17 @@ public final class PostProcessPass implements AutoCloseable {
         return this.display == null
                 ? Stream.empty()
                 : Stream.of(this.pyramid, this.tiles, this.graded, this.antiAliased, this.display,
-                        this.previousDisplay);
+                        this.previousDisplay).filter(Objects::nonNull);
     }
 
-    private void closeImages() {
+    public void release() {
         this.images().forEach(SunflowerImage::close);
+        this.display = null;
+        this.previousDisplay = null;
+        this.antiAliased = null;
+        this.pyramid = null;
+        this.tiles = null;
+        this.graded = null;
     }
 
     @Override
@@ -271,7 +286,7 @@ public final class PostProcessPass implements AutoCloseable {
         }
 
         this.closed = true;
-        this.closeImages();
+        this.release();
         this.pipelines.values().forEach(ComputePipeline::close);
         if (this.eyeAdaptation != null) {
             this.eyeAdaptation.close();

@@ -142,7 +142,7 @@ public final class HandLayerPass implements AutoCloseable {
             return;
         }
 
-        this.closeImages();
+        this.release();
         this.picture = new SunflowerImage(this.ctx, "hands", PICTURE_FORMAT, width, height, USAGE);
         this.light = new SunflowerImage(this.ctx, "light of the hands", LIGHT_FORMAT, width, height, USAGE);
         this.behind = new SunflowerImage(this.ctx, "picture behind the hands", PICTURE_FORMAT, width, height,
@@ -304,8 +304,14 @@ public final class HandLayerPass implements AutoCloseable {
         return Stream.of(this.picture, this.light, this.behind, this.pyramid, this.glow).filter(Objects::nonNull);
     }
 
-    private void closeImages() {
+    public void release() {
         this.images().forEach(SunflowerImage::close);
+        this.hands = null;
+        this.picture = null;
+        this.light = null;
+        this.behind = null;
+        this.pyramid = null;
+        this.glow = null;
     }
 
     @Override
@@ -315,7 +321,7 @@ public final class HandLayerPass implements AutoCloseable {
         }
 
         this.closed = true;
-        this.closeImages();
+        this.release();
         this.pipelines.values().forEach(ComputePipeline::close);
         if (this.overlay != null) {
             this.overlay.close();
