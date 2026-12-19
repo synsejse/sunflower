@@ -28,11 +28,13 @@ final class ScreenPass implements AutoCloseable {
 
     /** The shaders, in the order they run. */
     enum Shader {
-        /** Traces the camera rays. */
+        /** Traces the camera rays. Only while rain may leave puddles, see {@code FrameView.rainPuddles}. */
         GBUFFER("geometry/gbuffer_pass", List.of(), List.of(
                 Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
                 Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL, Target.FOLIAGE_SUN_OFFSET),
                 Reservoirs.NONE),
+        /** The same in all other frames, without the puddles and the registers that they take. */
+        GBUFFER_DRY("geometry/gbuffer_dry_pass", GBUFFER),
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("lighting/sun/sun_shadow_pass", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
                 List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),
@@ -107,6 +109,11 @@ final class ScreenPass implements AutoCloseable {
 
         Shader(String file, List<Target> inputs, List<Target> outputs, Reservoirs reservoirs) {
             this(file, inputs, List.of(), outputs, reservoirs, 1);
+        }
+
+        /** Another shader for the images of {@code other}. */
+        Shader(String file, Shader other) {
+            this(file, other.inputs, other.previousInputs, other.outputs, other.reservoirs, other.blockSize);
         }
 
         Shader(String file, List<Target> inputs, List<Target> previousInputs, List<Target> outputs,

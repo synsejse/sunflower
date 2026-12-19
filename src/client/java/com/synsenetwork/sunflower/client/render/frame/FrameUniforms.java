@@ -58,6 +58,11 @@ public final class FrameUniforms implements AutoCloseable {
     private static final int UPSCALER_JITTER_FRAMES = 8;
 
     private static final Vector3fc NO_RADIANCE = new Vector3f();
+    /**
+     * Rain fades out without ever getting to nothing. Below this, {@code addPuddle} in wet_puddles.slang changes colors
+     * by less than a thousandth, which no image of the G-buffer can hold.
+     */
+    private static final float DRY_RAIN_FACTOR = 1 / 256F;
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -191,6 +196,8 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.blockKey(cameraBlock));
 
         boolean timeJumped = this.atmosphere.write(out, state, view);
+        boolean rainPuddles = config.rainPuddles && state.skyRenderState.skybox == Skybox.OVERWORLD
+                && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
         FoliageWind wind = this.atmosphere.wind(state, config);
         (this.previousWind != null ? this.previousWind : wind).write(out);
         this.previousWind = wind;
@@ -227,8 +234,8 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, timeJumped, wind,
-                jitter, antiAliases);
+                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, timeJumped,
+                rainPuddles, wind, jitter, antiAliases);
     }
 
     /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */

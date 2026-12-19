@@ -15,7 +15,7 @@ flowchart TD
     W --> F["TlasBuilder (camera-relative TLAS + GeometryRecords)"]
     Z --> F
     P["FrameUniforms, SceneEffects, WeatherColumns"] --> SP["sky_palette_pass.slang (colors of this moment)"]
-    F --> G["gbuffer_pass.slang (camera rays, refraction, materials, motion vectors)"]
+    F --> G["gbuffer_pass.slang or gbuffer_dry_pass.slang (camera rays, refraction, materials, motion vectors)"]
     SP --> G
     L --> G
     G --> S["sun_shadow_pass.slang (1 tinted shadow ray to the sun's disc)"]
@@ -537,7 +537,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
 - `SceneBindings` — descriptor set 0, written once per frame for all passes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
 - `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
-- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all twelve with the images they read, also from last frame, and write, in the order of their bindings.
+- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all sixteen with the images they read, also from last frame, and write, in the order of their bindings.
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `Upscaler`, `Upscaling`, `FsrUpscaling`, `DlssUpscaling` (`upscale/`) — see [Upscaling](#upscaling-experimental). `PictureSize` tells `FrameUniforms` how large the finished picture is.
@@ -559,7 +559,7 @@ Passes (compute, `8×8` workgroups unless noted):
 
 - `waving_update_pass.slang` — moves the foliage near the camera in the wind. Whatever looks up the block that a surface belongs to, like the noise of `addRelief`, needs its resting position (`loadResting`), as leaves bend across the border to the next block.
 - `sky_palette_pass.slang` — works out the colors of this moment, see [Sky](#sky). A single thread.
-- `gbuffer_pass.slang` — traces the camera ray, refracts it at water, and writes the G-buffer.
+- `gbuffer_pass.slang`, `gbuffer_dry_pass.slang` — trace the camera ray, refract it at water, and write the G-buffer. Both are `writeGBuffer` of `geometry/gbuffer.slang`, which takes whether rain may leave puddles as a parameter that is known when it compiles. With the rays that look for a roof above wet ground it needs 120 vector registers on an RX 9060 XT and without them 96, so 12 or 16 waves fit a SIMD, and the dry one is 8 % faster. `FrameUniforms` picks the dry one while there is no rain to speak of, puddles are turned off, or outside the Overworld (`FrameView.rainPuddles`).
 - `sun_shadow_pass.slang` — rebuilds each lit surface's position from `viewZ` and traces one shadow ray to a point of the light's disc, tinted by water and glass, see [Soft Sun Shadows](#soft-sun-shadows). Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
 - `translucency_pass.slang` — see [Translucency](#translucency).
 - `restir_di_temporal_pass.slang`, `restir_di_spatial_pass.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).

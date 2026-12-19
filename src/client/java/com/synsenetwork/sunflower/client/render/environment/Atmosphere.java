@@ -115,6 +115,11 @@ public final class Atmosphere {
     private Vector3fc lastSkyColor = NO_COLOR;
     private float lastRainFactor;
 
+    /** {@code frame.rainFactor} of the frame that was written last. */
+    public float rainFactor() {
+        return this.lastRainFactor;
+    }
+
     /** Makes the next frame take on its surroundings at once, as after a change of world. */
     public void reset() {
         this.lastCamera = null;

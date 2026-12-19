@@ -560,7 +560,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         // The G-buffer doesn't need the cache, so the GPU may overlap them.
         this.radianceCache.update(cb, this.frame, this.passes.radianceCacheResolve);
-        screen.get(Shader.GBUFFER).record(cb, this.frame, this.targets);
+        screen.get(view.rainPuddles() ? Shader.GBUFFER : Shader.GBUFFER_DRY).record(cb, this.frame, this.targets);
         this.ctx.barriers.computeToCompute(cb);
 
         // These don't depend on each other, so the GPU may overlap them.
