@@ -86,6 +86,8 @@ public final class FrameUniforms implements AutoCloseable {
     /** Whether the previous frame left averages over time behind, of what is in the air and of the picture. */
     private boolean hadSmoothVolumetrics;
     private boolean hadAntiAliasing;
+    private boolean wasUpscaled;
+    private boolean wasDebug;
     /** Whether it left behind where the light of emissive blocks had changed. */
     private boolean hadLightChanges;
     /** What the camera was in on the previous frame. */
@@ -126,8 +128,18 @@ public final class FrameUniforms implements AutoCloseable {
         var camera = state.cameraRenderState;
 
         CameraView previous = this.previousView != null ? this.previousView : view;
-        boolean hasHistory = this.previousView != null && !imagesAreNew;
+        boolean timeJumped = this.atmosphere.updateSun(state);
+        // Keep motion's previous coordinate system even when the picture itself is no longer comparable.
+        boolean debug = debugView != DebugView.NONE;
+        boolean hasHistory = this.previousView != null && !imagesAreNew && !timeJumped
+                && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS)
+                && view.forward().dot(previous.forward()) > 0
+                && camera.fogType == this.previousFogType
+                && this.wasUpscaled == picture.upscaled() && this.wasDebug == debug;
         this.previousView = view;
+        this.previousFogType = camera.fogType;
+        this.wasUpscaled = picture.upscaled();
+        this.wasDebug = debug;
         this.frameIndex++;
 
         // Vanilla's block light has to do until the grid of a new world is ready.
@@ -138,15 +150,7 @@ public final class FrameUniforms implements AutoCloseable {
         boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
         boolean reservoirHistory = hasHistory && emissiveLights && this.hadEmissiveLights;
         this.hadEmissiveLights = emissiveLights;
-        // A teleport may lead to other weather and light.
-        boolean sameSurroundings = hasHistory
-                && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS);
-        // Under water, the sky that clouds fade into is too bright until the composite pass dims it, and the whole
-        // picture has other colors. Averages of either side would show on the other one as a ghost.
-        boolean sameMedium = camera.fogType == this.previousFogType;
-        this.previousFogType = camera.fogType;
-        boolean cloudHistory = sameSurroundings && sameMedium && clouds
-                && Objects.equals(this.previousCloudAltitude, config.cloudAltitude);
+        boolean cloudHistory = hasHistory && clouds && Objects.equals(this.previousCloudAltitude, config.cloudAltitude);
         this.previousCloudAltitude = clouds ? config.cloudAltitude : null;
         int features = Feature.HISTORY.bitIf(hasHistory)
                 | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
@@ -202,7 +206,7 @@ public final class FrameUniforms implements AutoCloseable {
         BlockPos cameraBlock = BlockPos.containing(camera.pos);
         out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.blockKey(cameraBlock));
 
-        boolean timeJumped = this.atmosphere.write(out, state, view);
+        this.atmosphere.write(out, state, view);
         boolean rainPuddles = config.rainPuddles && state.skyRenderState.skybox == Skybox.OVERWORLD
                 && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
         FoliageWind wind = this.atmosphere.wind(state, config);
@@ -221,17 +225,16 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(softSunShadow ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
         boolean volumetrics = volumetricLight || coloredLightFog;
         boolean smoothVolumetrics = volumetrics && config.denoiseVolumetrics;
-        boolean keepsVolumetrics = smoothVolumetrics && this.hadSmoothVolumetrics
-                && sameSurroundings && !timeJumped;
+        boolean keepsVolumetrics = hasHistory && smoothVolumetrics && this.hadSmoothVolumetrics;
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
         boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular;
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
         out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
-                | Kept.PICTURE.bitIf(antiAliases && this.hadAntiAliasing && sameSurroundings && sameMedium)
+                | Kept.PICTURE.bitIf(hasHistory && antiAliases && this.hadAntiAliasing)
                 | Kept.CLOUDS.bitIf(cloudHistory)
-                | Kept.LIGHT_CONFIDENCE.bitIf(lightChanges && this.hadLightChanges && sameSurroundings));
+                | Kept.LIGHT_CONFIDENCE.bitIf(hasHistory && lightChanges && this.hadLightChanges));
         this.hadSmoothVolumetrics = smoothVolumetrics;
         this.hadAntiAliasing = antiAliases;
         this.hadLightChanges = lightChanges;
@@ -244,7 +247,7 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, timeJumped,
+                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, hasHistory, timeJumped,
                 rainPuddles, cachePathSpacing, wind, jitter, antiAliases);
     }
 

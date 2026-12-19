@@ -122,7 +122,7 @@ public final class FrameDenoisers implements AutoCloseable {
             return false;
         }
 
-        boolean restarts = this.previousView == null || view.timeJumped();
+        boolean restarts = this.previousView == null || !view.hasHistory();
         FrameView previous = restarts ? view : this.previousView;
         this.previousView = view;
         this.frameIndex++;

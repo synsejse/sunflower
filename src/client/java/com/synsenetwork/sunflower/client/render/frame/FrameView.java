@@ -17,6 +17,7 @@ import org.joml.Vector2fc;
  * @param softSunShadow  whether {@code Target.SUN_SHADOW} needs it to, as each ray goes to another part of the sun
  * @param volumetrics    whether anything in the air gives or scatters light
  * @param clouds         whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
+ * @param hasHistory     whether screen-space passes can reuse the previous view
  * @param timeJumped     whether light from previous frames belongs to another time of day
  * @param rainPuddles    whether rain may leave puddles on the ground, which only then are looked for
  * @param cachePathSpacing how many pixels in each direction share one path that finds light for the
@@ -28,6 +29,7 @@ import org.joml.Vector2fc;
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                  boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular, boolean lightChanges,
-                 boolean softSunShadow, boolean volumetrics, boolean clouds, boolean timeJumped, boolean rainPuddles,
+                 boolean softSunShadow, boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
+                 boolean rainPuddles,
                  int cachePathSpacing, FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
 }

@@ -287,6 +287,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.clear();
         this.uniforms.resetHistory();
         this.radianceCache.reset();
+        this.resetPictureHistory();
+    }
+
+    private void resetPictureHistory() {
         this.denoiser.resetHistory();
         this.upscaler.resetHistory();
         this.frameGenerator.resetHistory();
@@ -374,9 +378,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
         boolean nativePicture = !upscales && !showsDebugView;
         boolean imagesAreNew = this.targets.beginFrame(tracedWidth, tracedHeight, debugView, nativePicture && config.taa);
-        if (this.passes.post.beginFrame(pictureWidth, pictureHeight, nativePicture && config.fxaa) || imagesAreNew) {
-            this.previousPicture = null;
-        }
+        imagesAreNew |= this.passes.post.beginFrame(pictureWidth, pictureHeight, nativePicture && config.fxaa);
         if (config.frameWarp && !showsDebugView) {
             this.passes.warp.resize(target.width, target.height);
         } else {
@@ -413,6 +415,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         FrameView view = this.uniforms.write(
                 this.frame, tracedView, pixelSpread, state, this.targets,
                 new PictureSize(pictureWidth, pictureHeight, upscales), imagesAreNew, this.denoiser.isAvailable());
+        if (!view.hasHistory()) {
+            this.resetPictureHistory();
+        }
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 

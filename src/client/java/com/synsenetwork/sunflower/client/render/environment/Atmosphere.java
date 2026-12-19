@@ -111,7 +111,8 @@ public final class Atmosphere {
     private @Nullable Vec3 lastCamera;
     private long lastUpdateNs;
     private long lastCloudTicks;
-    private Vector3fc lastSun = new Vector3f();
+    private Vector3f sun = new Vector3f();
+    private float sunMovement;
     private Vector3fc lastSkyColor = NO_COLOR;
     private float lastRainFactor;
 
@@ -125,12 +126,16 @@ public final class Atmosphere {
         this.lastCamera = null;
     }
 
-    /**
-     * Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}.
-     *
-     * @return whether the time of day has jumped, so that light from before says nothing about this frame
-     */
-    public boolean write(Std140Writer out, LevelRenderState state, CameraView view) {
+    /** Advance the sun before deciding which histories the frame can read. */
+    public boolean updateSun(LevelRenderState state) {
+        Vector3f next = this.onOrbit(state.skyRenderState.sunAngle / Mth.TWO_PI);
+        this.sunMovement = next.distance(this.sun);
+        this.sun = next;
+        return this.sunMovement > SUN_JUMP;
+    }
+
+    /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
+    public void write(Std140Writer out, LevelRenderState state, CameraView view) {
         var minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
@@ -148,7 +153,7 @@ public final class Atmosphere {
         this.lastUpdateNs = now;
 
         float skyAngle = state.skyRenderState.sunAngle / Mth.TWO_PI;
-        Vector3f sun = this.onOrbit(skyAngle);
+        Vector3f sun = this.sun;
         float day = this.timeOfDay(Mth.frac(skyAngle + 0.25F));
         boolean moonlit = day >= MOONLIGHT_START && day <= MOONLIGHT_END;
         Vector3fc light = switch (skybox) {
@@ -215,9 +220,8 @@ public final class Atmosphere {
                 .put(rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - rainFactor) * rainy : 0F);
 
         // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
-        float sunMovement = sun.distance(this.lastSun);
         float lightChange = Math.max(Math.abs(rainFactor - this.lastRainFactor), Math.max(
-                sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
+                this.sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
         long cloudTicks = level.getOverworldClockTime() + CLOUD_START_TICKS;
         out.put(Math.floorMod(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND)
                 .put((float) Math.IEEEremainder(view.camera().x, CLOUD_PERIOD),
@@ -226,9 +230,7 @@ public final class Atmosphere {
                 .put(lightChange);
         this.lastCloudTicks = cloudTicks;
         this.lastRainFactor = rainFactor;
-        this.lastSun = sun;
         this.lastSkyColor = skyColor;
-        return sunMovement > SUN_JUMP;
     }
 
     /** How strong a rainbow would be without clouds. There is none at noon, when it would lie below the horizon. */
