@@ -67,10 +67,19 @@ public struct CachedLight
     public uint samples;
     // Where it is, NO_SLOT if there is no such cell yet.
     public uint slot;
+    // Whether what it holds is from before it lost its light, see CacheEntry.
+    public bool startsOver;
 
     public static CachedLight none()
     {
-        return { 0, 0, 0, NO_SLOT };
+        return { 0, 0, 0, NO_SLOT, false };
+    }
+
+    // Whether it holds any light at all that is still true. A single sample says little, which is enough for those who
+    // average many cells, as the rays for diffuse light do.
+    public bool hasLight()
+    {
+        return samples > 0 && !startsOver;
     }
 
     public bool isWarm()
@@ -205,7 +214,7 @@ public struct CacheCell
 
         uint slot = firstSlot() + index - 1;
         CacheEntry entry = CacheEntry(cacheEntries.Load4(ENTRIES + slot * ENTRY_BYTES));
-        return { entry.direct, entry.indirect, entry.samples, slot };
+        return { entry.direct, entry.indirect, entry.samples, slot, entry.startsOver };
     }
 
     // Finds a place for a cell that isn't in cacheEntries. Others that do the same at this moment find the same one.

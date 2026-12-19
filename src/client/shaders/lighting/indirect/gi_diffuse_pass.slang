@@ -1,5 +1,5 @@
-// Traces one ray for the light that a surface reflects evenly, lights what it hits, and adds the light of emissive
-// blocks from the ReSTIR DI passes.
+// Traces one ray for the light that a surface reflects evenly, takes the light on what it hits from the radiance cache,
+// and adds the light of emissive blocks from the ReSTIR DI passes.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
@@ -16,7 +16,6 @@ import translucency.translucent_rays;
 [[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
 
-static const uint RANDOM_STREAM = 2;
 // Sets the ray apart from that of gi_specular_pass.slang and from the sun's, which use the same noise.
 static const uint2 NOISE_OFFSET = uint2(19, 47);
 
@@ -30,15 +29,20 @@ struct DiffuseBounce
     bool isSky;
 };
 
-// What the surface that a ray hit sends back along it.
-float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, Reflector reflector, uint2 pixel)
+// What the surface that a ray hit sends back along it. Each pixel's ray ends in another cell every frame and the
+// denoiser averages them, so a cell's first sample will do. Where there is none yet, vanilla's light levels stand in
+// without the sun, as at the end of the cache's own paths: a shadow ray for those few took a third of this shader.
+float3 lightFrom(Reflector reflector)
 {
-    CachedLight cached = reflector.cachedLight();
-    if (cached.isWarm())
+    Surface surface = reflector.surface;
+    // What moves has no cell of its own and takes the light of the ground below it.
+    CachedLight cached = reflector.hit.hasFlag(FLAG_DYNAMIC)
+        ? groundLightBelow(surface.position)
+        : reflector.cachedLight();
+    if (cached.hasLight())
         return reflector.cachedRadiance(cached.total());
 
-    Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    return reflector.radiance(reflector.directLight(query, random) + reflector.standInIndirectLight());
+    return reflector.radiance(illumination(surface.normal, surface.skyLight, surface.blockLight));
 }
 
 DiffuseBounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel)
@@ -56,10 +60,8 @@ DiffuseBounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel)
 
     // Emissive blocks light the first surface directly already.
     Reflector reflector = Reflector(hit, direction, DIFFUSE_SPREAD, 0);
-    // One number less than direction and distance to keep while lightFrom traces. Anything more would take another
-    // step of registers, which leaves room for 12 instead of 16 waves at a time.
     float3 way = direction * hit.distance;
-    float3 light = lightFrom(query, reflector, pixel);
+    float3 light = lightFrom(reflector);
     return { clampRadiance(throughHaze(light, normalize(way), length(way))), way, false };
 }
 
