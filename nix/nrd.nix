@@ -20,8 +20,8 @@ let
   shaderMake = fetchFromGitHub {
     owner = "NVIDIA-RTX";
     repo = "ShaderMake";
-    rev = "3f01623a76b092ac127d2debd79a672f55d77665";
-    hash = "sha256-SjnjqFFoSuIOZKYNVEaDs6QzfHRE7zpOgKleEwUMJ0s=";
+    rev = "d7550f0fc69e724461eafbb0462467f2bec1b708";
+    hash = "sha256-eWhR0GhcO2P5xgS5OGz5iepVzZA1DTrUG6zbYI1dOCk=";
   };
   mathLib = fetchFromGitHub {
     owner = "NVIDIA-RTX";
@@ -51,13 +51,14 @@ let
 in
 stdenv.mkDerivation {
   pname = "nrd";
-  version = "4.18.0";
+  version = "4.18.1-unstable-2026-12-07";
 
   src = fetchFromGitHub {
     owner = "NVIDIA-RTX";
     repo = "NRD";
-    rev = "8f12a22fc90e6a3c7f5da4c9c3103633c842963a"; # v4.18.0
-    hash = "sha256-x2Gzdbx38mX0lF2lx1IV+l/qo2nFAd9t57dX680vADE=";
+    # No release has it yet: SIGMA's shadows hold still under a jittered camera from here on.
+    rev = "006f37a55a557c80f69a59d883787e37b0f56a9f";
+    hash = "sha256-S28ZEvyidGVleMeMjshNg+n3nUOumIZ6Cpu7DsuFSH4=";
   };
 
   # Without material IDs in the normal encoding, CompareMaterials is a scalar. HLSL casts that to a vector, but doesn't

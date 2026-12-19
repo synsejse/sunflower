@@ -17,7 +17,8 @@ import java.nio.ByteOrder;
  * @param worldToView     rigid: NRD inverts it as an orthonormal matrix
  * @param prevViewToClip  the previous frame's, like {@code viewToClip}
  * @param prevWorldToView the previous frame's, from this frame's world space
- * @param jitter          how far off the middle of their pixels this frame's camera rays go, in pixels
+ * @param jitter          how far off the middle of their pixels this frame's camera rays go, in pixels of the stored image
+ *                        ({@code frame.jitter} in frame.slang). SIGMA finds a pixel's history with this and the next
  * @param prevJitter      the previous frame's
  * @param index           one more than in the previous frame, unless {@code restarts}
  * @param frameMs         since the previous frame

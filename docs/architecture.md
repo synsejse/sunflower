@@ -197,6 +197,7 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 - **The nearest blocker counts**: the penumbra grows with the distance to it, so these rays look for the closest hit, unlike all other shadow rays.
 - **Tints** of water and glass go through SIGMA as a color (`SIGMA_SHADOW_TRANSLUCENCY`). It stores them with 8 bits per channel, so caustics are scaled down by `MAX_SHARE` and back up (`sun_visibility.slang`).
+- **The jitter counts**: SIGMA looks for a pixel's history where the camera ray went through it in this frame and in the last (`NrdFrame.jitter` and `prevJitter`, in pixels as `frame.jitter` has them in the stored image), which holds shadows still under TAA and the upscalers. That is in NRD from 4.18.1 on, which `nix/nrd.nix` pins by revision as no release has it.
 - **Sharp again**: without `softSunShadows` or without NRD, the ray goes to the light's middle and `composite_pass.slang` reads `SUN_SHADOW` itself.
 
 ### Translucency
