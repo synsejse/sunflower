@@ -69,9 +69,7 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 
 ---
 
-## Optimization Roadmap (TBD)
-
-Zero-quality-loss performance work planned next. Upscaling remains deferred until after these land.
+## Rendering optimizations
 
 - [x] **ReSTIR GI, removed again**: Diffuse indirect light reused what the rays of the last 20 frames and of up to 3 neighbours had found, which made the raw light 5 times less grainy. Once NRD's RELAX came after it, the picture had the same grain with and without it, standing and walking, while it took 4.2–4.6 ms at 2560×1440 and let light that was gone linger 2–3 times as long.
 - [x] **No switches for the radiance cache and for light changes**: Other effects stand on both, so they always run. The cache no longer needs `Indirect Light` either.
@@ -83,11 +81,17 @@ Zero-quality-loss performance work planned next. Upscaling remains deferred unti
 - [x] **Temporal 3D Grid for Volumetrics**: `air_light_pass.slang` finds the light of the sun and of emissive blocks in 8×8 pixel columns of 64 slices, averaged over time where it is in the world. `volumetric_pass.slang` adds it up for lightshafts, colored light fog, and End beams without rays of its own. The Nether's storm needs no light, so it is marched as before.
 - [x] **Temporal / Checkerboard Clouds**: `camera_clouds_pass.slang` takes one march for every fourth pixel per frame and averages 16 of them over time, moved along with camera and wind, instead of up to 8 marches for every pixel in `composite_pass.slang`. At 1920×1080, the clouds take 0.21 instead of 0.61 ms with half of the picture full of them, and 0.12 instead of 0.27 ms over the forest, with less grain and edges as sharp as before, for 27.5 MB more at 1280×720.
 - [x] **Split `gi_diffuse` / `gi_specular` + lightweight `candidateAlpha`**: Diffuse and specular GI are separate passes, and cutout tests only decode UVs and the vertex alpha. Both together take 3.66 instead of 4.26 ms at 1920×1080, all of it from the higher wave occupancy of `gi_diffuse`. The lighter cutout test made no measurable difference, and neither would a separate material for bounces, as the driver already drops what they don't use.
-- [ ] **Hi-Z Screen-Space Ray Tracing (SSRT) before BVH fallback** *(TBD)*: Trace short reflections and GI rays against a hierarchical depth pyramid first, falling back to hardware BVH traversal only on misses or disocclusions.
+- [x] **Hands and held lights** use an opaque shader when possible, skip empty columns between hands and build only sampled bloom levels.
+- [x] **Optional render targets** follow the active anti-aliasing, debug and warp modes. Turning off tracing releases frame images and reservoirs.
+- [x] **Temporal reuse** follows one camera and lighting history decision. Sun shafts and lamp glow react faster when nearby air cells agree on a change.
+- [x] **Terrain instances** keep stable positions across local edits. Camera movement updates translations, and moving foliage and dynamic geometry still refresh every frame.
 
-## Final Phase (Deferred)
+## Denoising, upscaling and frame generation
 
 - [x] **NVIDIA NRD denoising of diffuse light and reflections** with RELAX, which is made for ReSTIR. Takes 3.0 ms at 1920×1080.
 - [x] **Soft sun shadows** with NRD's SIGMA: rays to all of the sun's disc instead of its center. Takes 0.9 ms at 1920×1080.
 - [x] **Anti-aliasing** with TAA and FXAA, and an average over time for the volumetrics.
-- [ ] **Upscaling & frame generation** (FSR / DLSS / XeSS). Jitter and motion vectors are there since TAA.
+- [x] **FSR 4 and FSR 3.1** upscaling and frame generation are experimental and off by default. Frame generation has an optional refresh-rate limit and F3 pacing diagnostics.
+- [x] **DLSS** upscaling and generation are integrated and packaged for Linux and Windows.
+- [ ] **Hardware testing** remains open for DLSS on NVIDIA, both vendor paths on Windows, and frame pacing on variable-refresh displays. See [current limitations](limitations.md).
+- [ ] **XeSS** remains deferred.
