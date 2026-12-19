@@ -225,6 +225,8 @@ public struct Frame
     // How many pixels in each direction share one path that finds light for the radiance cache, see
     // FrameUniforms.CACHE_PATHS.
     public uint cachePathSpacing;
+    // Traced frames per second, smoothed by FrameUniforms for the denoisers and air_light_pass.slang.
+    public float smoothedFps;
 
     // Whether this, or any of these, is on.
     public bool has(Feature anyOf)

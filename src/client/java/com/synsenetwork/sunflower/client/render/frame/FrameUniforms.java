@@ -71,6 +71,13 @@ public final class FrameUniforms implements AutoCloseable {
     private static final int MIN_CACHE_PATH_SPACING = 2;
     private static final int MAX_CACHE_PATH_SPACING = 8;
 
+    private static final float NS_PER_MS = 1_000_000;
+    private static final float MS_PER_SECOND = 1000;
+    private static final float INITIAL_FRAME_MS = MS_PER_SECOND / 60;
+    /** Keeps a pause from counting as one very long frame, which would take seconds to smooth out again. */
+    private static final float MAX_FRAME_MS = 100;
+    private static final float SMOOTHING_SECONDS = 0.2f;
+
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
     private final SunflowerBuffer[] buffers = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
@@ -79,6 +86,8 @@ public final class FrameUniforms implements AutoCloseable {
     /** {@code null} together with the view. */
     private @Nullable FoliageWind previousWind;
     private int frameIndex;
+    private long lastFrameNs;
+    private float smoothedFrameMs = INITIAL_FRAME_MS;
     /** Whether the previous frame left reservoirs behind. */
     private boolean hadEmissiveLights;
     /** Of the clouds that the previous frame left behind, {@code null} if there were none. */
@@ -109,6 +118,8 @@ public final class FrameUniforms implements AutoCloseable {
     /** Makes the next frame its own predecessor, as after a change of world. */
     public void resetHistory() {
         this.previousView = null;
+        this.lastFrameNs = 0;
+        this.smoothedFrameMs = INITIAL_FRAME_MS;
         this.previousWind = null;
         this.atmosphere.reset();
     }
@@ -241,14 +252,28 @@ public final class FrameUniforms implements AutoCloseable {
         int cachePathSpacing = Math.clamp(
                 Math.round(Math.sqrt((double) targets.width() * targets.height() / CACHE_PATHS)),
                 MIN_CACHE_PATH_SPACING, MAX_CACHE_PATH_SPACING);
-        out.put(picture.width(), picture.height()).put(cachePathSpacing).alignToStruct();
+        float frameMs = this.frameMs();
+        float smoothedFps = MS_PER_SECOND / this.smoothedFrameMs;
+        out.put(picture.width(), picture.height()).put(cachePathSpacing).put(smoothedFps).alignToStruct();
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
                 denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, hasHistory, timeJumped,
-                rainPuddles, cachePathSpacing, wind, jitter, antiAliases);
+                rainPuddles, cachePathSpacing, wind, jitter, antiAliases, frameMs, smoothedFps);
+    }
+
+    /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */
+    private float frameMs() {
+        long now = System.nanoTime();
+        float frameMs = this.lastFrameNs == 0 ? INITIAL_FRAME_MS
+                : Math.clamp((now - this.lastFrameNs) / NS_PER_MS, 0.1f, MAX_FRAME_MS);
+        this.lastFrameNs = now;
+
+        float smoothedFps = MS_PER_SECOND / this.smoothedFrameMs;
+        this.smoothedFrameMs += (frameMs - this.smoothedFrameMs) / (1 + smoothedFps * SMOOTHING_SECONDS);
+        return frameMs;
     }
 
     /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */

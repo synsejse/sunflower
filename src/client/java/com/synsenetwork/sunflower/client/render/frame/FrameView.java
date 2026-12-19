@@ -26,10 +26,13 @@ import org.joml.Vector2fc;
  * @param jitter         how far off the middle of their pixels the camera rays go, in pixels
  * @param antiAliases    whether {@code TemporalAntiAliasingPass} averages the frames. The jitter is for that, or for
  *                       an upscaler in its place.
+ * @param frameMs        elapsed time for NRD, capped after a pause
+ * @param smoothedFps    traced frames per second for NRD and the air grid
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                  boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular, boolean lightChanges,
                  boolean softSunShadow, boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
                  boolean rainPuddles,
-                 int cachePathSpacing, FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
+                 int cachePathSpacing, FoliageWind wind, Vector2fc jitter, boolean antiAliases,
+                 float frameMs, float smoothedFps) {
 }

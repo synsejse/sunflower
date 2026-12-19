@@ -50,13 +50,6 @@ public final class FrameDenoisers implements AutoCloseable {
     private static final float FAST_HISTORY_SECONDS = 0.1f;
     private static final int MIN_FAST_HISTORY_FRAMES = 4;
 
-    private static final float NS_PER_MS = 1_000_000;
-    private static final float MS_PER_SECOND = 1000;
-    private static final float INITIAL_FRAME_MS = MS_PER_SECOND / 60;
-    /** Keeps a pause from counting as one very long frame, which would take seconds to smooth out again. */
-    private static final float MAX_FRAME_MS = 100;
-    private static final float SMOOTHING_SECONDS = 0.2f;
-
     private final SunflowerVulkanContext ctx;
     private final @Nullable NrdLibrary library;
     private final Denoiser light = new Denoiser();
@@ -64,8 +57,6 @@ public final class FrameDenoisers implements AutoCloseable {
     /** {@code null} if the next frame has nothing to go on. */
     private @Nullable FrameView previousView;
     private int frameIndex;
-    private long lastFrameNs;
-    private float smoothedFrameMs = INITIAL_FRAME_MS;
     private boolean closed;
 
     public FrameDenoisers(SunflowerVulkanContext ctx) {
@@ -126,8 +117,8 @@ public final class FrameDenoisers implements AutoCloseable {
         FrameView previous = restarts ? view : this.previousView;
         this.previousView = view;
         this.frameIndex++;
-        float frameMs = this.frameMs();
-        float fps = MS_PER_SECOND / this.smoothedFrameMs;
+        float frameMs = view.frameMs();
+        float fps = view.smoothedFps();
 
         // They don't depend on each other, so the GPU may overlap them.
         if (this.sunShadow.nrd != null) {
@@ -167,17 +158,6 @@ public final class FrameDenoisers implements AutoCloseable {
 
     public Stats stats() {
         return new Stats(this.isAvailable(), this.light.sizeBytes() + this.sunShadow.sizeBytes());
-    }
-
-    /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */
-    private float frameMs() {
-        long now = System.nanoTime();
-        float frameMs = Math.clamp((now - this.lastFrameNs) / NS_PER_MS, 0.1f, MAX_FRAME_MS);
-        this.lastFrameNs = now;
-
-        float smoothedFps = MS_PER_SECOND / this.smoothedFrameMs;
-        this.smoothedFrameMs += (frameMs - this.smoothedFrameMs) / (1 + smoothedFps * SMOOTHING_SECONDS);
-        return frameMs;
     }
 
     @Override

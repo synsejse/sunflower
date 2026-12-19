@@ -22,7 +22,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## Fog & Volumetrics
 
-- **Light in the air lags**: It is averaged over time, so the glow of a lamp that breaks takes about 32 frames to fade, and shafts 16. What comes into view at the edges of the screen starts out from 4 samples.
+- **Light in the air lags**: Changes that neighboring cells disagree on, such as a moving shadow edge, can still take time to settle. The averaging window reaches 32 frames for glow and 16 for shafts. What comes into view at the edges of the screen starts out from 4 samples.
 - **Shafts are a little soft**: The grid that holds them has a cell for every 8×8 pixels, and slices up to 6 blocks deep at a distance. Very thin shafts blur into each other, less so at high resolutions.
 - **The grid takes memory**: 32 bytes per cell, which is 118 MB at 2560×1440.
 - **Reflections of opaque surfaces have no fog**: They and indirect light see distant terrain without haze and without any translucent surface, so a polished floor doesn't show the water or glass above it. Reflections in water and glass have haze, but no lightshafts, storm, or beams.
