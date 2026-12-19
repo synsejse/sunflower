@@ -58,6 +58,8 @@ import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
 
+import java.util.Map;
+
 /**
  * Traces the world into vanilla's main colour and depth targets before vanilla draws overlays, hand, and HUD.
  * Lives from client start to client stop; render thread only, except for {@link #isEnabled},
@@ -474,7 +476,8 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.mark(cb, "acceleration structures");
 
             this.recordLight(cb, view);
-            this.passes.composite.record(cb, this.frame, this.targets, this.denoiser.outputs(), this.weather);
+            this.passes.composite.record(cb, this.frame, this.targets,
+                    debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);
             SunflowerImage scene = this.targets.color(this.frame);
             if (upscales) {
                 scene = this.upscaler.record(cb, this.frame, this.targets, view);

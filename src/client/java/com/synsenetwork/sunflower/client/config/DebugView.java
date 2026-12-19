@@ -5,21 +5,36 @@ import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
 
-/** What to show in place of the finished frame. The order is that of {@code DebugView} in {@code frame.slang}. */
+/**
+ * What to show in place of the finished frame: first the surfaces, then the light on them, then what is in front of
+ * them. The order is that of {@code DebugView} in {@code frame.slang}, and {@code composite_pass.slang} draws them.
+ */
 public enum DebugView implements NameableEnum {
     NONE,
     ALBEDO,
     NORMALS,
+    GEOMETRIC_NORMALS,
+    ROUGHNESS,
+    MATERIAL,
+    EMISSION,
+    LIGHT_LEVELS,
     VIEW_Z,
     MOTION_VECTORS,
     MOTION_REPROJECTION,
     SUN_SHADOW,
+    NOISY_SUN_SHADOW,
     RESTIR_DI,
     DIFFUSE_GI,
+    NOISY_DIFFUSE,
     SPECULAR_GI,
-    VOLUMETRICS,
+    NOISY_SPECULAR,
     RADIANCE_CACHE,
-    LIGHT_CHANGE;
+    LIGHT_CHANGE,
+    TRANSLUCENT,
+    TRANSMISSION,
+    REFRACTION,
+    VOLUMETRICS,
+    CLOUDS;
 
     private final String translationKey = "sunflower.config.debug_view." + this.name().toLowerCase(Locale.ROOT);
 
@@ -30,5 +45,10 @@ public enum DebugView implements NameableEnum {
 
     public Component description() {
         return Component.translatable(this.translationKey + ".desc");
+    }
+
+    /** Whether it shows light as it was traced, in place of what the denoisers make of it. */
+    public boolean showsNoisyLight() {
+        return this == NOISY_SUN_SHADOW || this == NOISY_DIFFUSE || this == NOISY_SPECULAR;
     }
 }

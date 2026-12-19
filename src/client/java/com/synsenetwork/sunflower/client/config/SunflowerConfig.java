@@ -267,7 +267,9 @@ public final class SunflowerConfig {
     public boolean debugMemory = false;
 
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
-            + "NORMALS, VIEW_Z, MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW, RESTIR_DI, "
-            + "DIFFUSE_GI, SPECULAR_GI, VOLUMETRICS, RADIANCE_CACHE).")
+            + "NORMALS, GEOMETRIC_NORMALS, ROUGHNESS, MATERIAL, EMISSION, LIGHT_LEVELS, VIEW_Z, MOTION_VECTORS, "
+            + "MOTION_REPROJECTION, SUN_SHADOW, NOISY_SUN_SHADOW, RESTIR_DI, DIFFUSE_GI, NOISY_DIFFUSE, SPECULAR_GI, "
+            + "NOISY_SPECULAR, RADIANCE_CACHE, LIGHT_CHANGE, TRANSLUCENT, TRANSMISSION, REFRACTION, VOLUMETRICS, "
+            + "CLOUDS).")
     public DebugView debugView = DebugView.NONE;
 }

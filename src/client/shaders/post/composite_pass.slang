@@ -20,7 +20,8 @@ import sky.clouds;
 import sky.night_sky;
 import sky.sky;
 
-// The order of CompositePass.INPUTS.
+// The order of CompositePass.INPUTS. For the debug views of noisy light, CompositePass leaves the sun shadow and both
+// kinds of light as they were traced, where they are otherwise what the denoisers have made of them.
 [[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
 [[vk::binding(6, 1)]] Texture2D<float4> translucentMulImage;
 [[vk::binding(7, 1)]] Texture2D<float4> sunShadowImage;
@@ -51,6 +52,8 @@ static const int UPSAMPLE_RADIUS = 3;
 static const float LIGHT_FOG_STRENGTH = 0.65;
 static const float3 DEBUG_SKY = 0.05;
 static const float3 DEBUG_UNKNOWN = float3(1, 0, 1);
+// Water moves what is behind it by a fraction of a block, which would be too dark to see.
+static const float DEBUG_REFRACTION_SCALE = 4;
 
 struct Pixel
 {
@@ -266,6 +269,23 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
         return sky ? DEBUG_SKY : pixel.albedo.rgb;
     case DebugView::Normals:
         return sky ? DEBUG_SKY : normalRoughnessImage[texel].xyz * 0.5 + 0.5;
+    case DebugView::GeometricNormals:
+        return sky ? DEBUG_SKY : unpackNormal(surfaceMetaImage[texel].rg) * 0.5 + 0.5;
+    case DebugView::Roughness:
+        return sky ? DEBUG_SKY : normalRoughnessImage[texel].w;
+    case DebugView::Material:
+    {
+        // As MaterialResponse.packed has them: smoothness, the strength of the highlight, and any Fresnel but Plain.
+        float4 packed = materialImage[texel];
+        return sky ? DEBUG_SKY : float3(packed.y, packed.w, packed.z > 0 ? 1 : 0);
+    }
+    case DebugView::Emission:
+        return sky ? 0 : toDisplay(emissionImage[texel].rgb);
+    case DebugView::LightLevels:
+    {
+        float4 meta = surfaceMetaImage[texel];
+        return sky ? DEBUG_SKY : float3(meta.a, 0, meta.b);
+    }
     case DebugView::ViewZ:
         return sky ? 0 : 1 / (1 + abs(viewZImage[texel]) * 0.04);
     case DebugView::MotionVectors:
@@ -277,19 +297,34 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
         return reprojectionError(texel, finalColor);
     case DebugView::SunShadow:
         return sky ? 0.2 : shownSunVisibility(sunShadowImage[texel]);
+    case DebugView::NoisySunShadow:
+        return sky ? 0.2 : tracedSunVisibility(sunShadowImage[texel]);
     case DebugView::RestirDi:
         return frame.has(Feature::EmissiveLights) ? toDisplay(emissiveDiffuseImage[texel].rgb) : 0;
     case DebugView::DiffuseGi:
+    case DebugView::NoisyDiffuse:
         return frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? toDisplay(diffuseImage[texel].rgb) : 0;
     case DebugView::SpecularGi:
+    case DebugView::NoisySpecular:
         return frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
             ? toDisplay(specularImage[texel].rgb)
             : 0;
+    case DebugView::Translucent:
+        // Gamma-encoded already, and black without a layer.
+        return translucentAddImage[texel].rgb;
+    case DebugView::Transmission:
+        return translucentMulImage[texel].rgb;
+    case DebugView::Refraction:
+        return saturate(abs(refractionImage[texel].xyz) * DEBUG_REFRACTION_SCALE);
     case DebugView::Volumetrics:
+    {
         float3 lightFog = volumetrics.lightFog * lightFogStrength() * 0.5;
         return frame.dimension == Dimension::Nether
             ? volumetrics.storm.light + lightFog
             : toDisplay(volumetrics.shafts + gammaToLinear(lightFog));
+    }
+    case DebugView::Clouds:
+        return frame.has(Feature::Clouds) ? cloudsImage[texel].rgb : 0;
     case DebugView::RadianceCache:
         return sky ? DEBUG_SKY : cachedLightAt(texel);
     case DebugView::LightChange:

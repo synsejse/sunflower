@@ -13,6 +13,7 @@ import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
 import dev.isxander.yacl3.api.controller.ColorControllerBuilder;
 import dev.isxander.yacl3.api.controller.CyclingListControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
+import dev.isxander.yacl3.api.controller.EnumDropdownControllerBuilder;
 import dev.isxander.yacl3.api.controller.FloatSliderControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
 import net.minecraft.ChatFormatting;
@@ -276,7 +277,8 @@ public final class SunflowerConfigScreen {
                         this.toggle("debug_memory", c -> c.debugMemory, (c, value) -> c.debugMemory = value),
                         this.option("debug_view", c -> c.debugView, (c, value) -> c.debugView = value)
                                 .description(view -> this.description("debug_view", view.description()))
-                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(DebugView.class))
+                                // Too many to click through one by one.
+                                .controller(EnumDropdownControllerBuilder::create)
                                 .build()));
     }
 

@@ -10,6 +10,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 
+import java.util.Locale;
+
 /** What happens to the finished picture. */
 final class PostScenes extends SceneGroup {
     PostScenes(ClientGameTestContext context, TestSingleplayerContext world) {
@@ -38,6 +40,19 @@ final class PostScenes extends SceneGroup {
             config.debugPerformance = false;
             config.debugMemory = false;
         });
+    }
+
+    /** Every debug view once, so that each one's bindings meet the validation layers. */
+    void debugViews() {
+        for (DebugView view : DebugView.values()) {
+            if (view == DebugView.NONE) {
+                continue;
+            }
+
+            this.configure(config -> config.debugView = view);
+            this.screenshot("debug_" + view.name().toLowerCase(Locale.ROOT));
+        }
+        this.configure(config -> config.debugView = DebugView.NONE);
     }
 
     /** Exercise changes at the same size, a smaller traced picture, and full teardown without saving settings. */

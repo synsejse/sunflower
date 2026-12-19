@@ -51,7 +51,7 @@ final class CompositePass implements AutoCloseable {
                 bindings.toArray(Binding[]::new));
     }
 
-    /** @param smooth what to read in place of some targets */
+    /** @param smooth what to read in place of some targets, empty for a debug view of the noisy ones */
     void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth,
                 WeatherColumns weather) {
         var descriptors = this.pipeline.descriptors;

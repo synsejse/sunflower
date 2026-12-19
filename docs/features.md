@@ -85,7 +85,11 @@ This document tracks what Sunflower currently renders and supports on `main`.
 - **Selection outline**: Complementary's styles: off, vanilla's, rainbow, a color of one's own, or versatile, which stands out from whatever is behind it.
 - **Camera and object motion vectors**: Per-pixel motion for terrain, sky, and dynamic geometry down to single limbs, including view bobbing. History resets on world and dimension changes, `F7`, and resizes.
 - **Frame warp (experimental)**: Like NVIDIA's Reflex 2, on any GPU. Waits until the frame is traced, reads the mouse again, and turns the finished picture to where the camera points by then, so that the time it takes to trace a frame no longer delays looking around. To keep the edges intact, it traces a margin around the screen (4 % more by default) and, while the camera turns, ahead of it to where it will probably look (60 % of the way). What is still missing is taken from the last picture if that shows it, and otherwise made up from what is next to it. Block outlines, cracks, and name tags turn along; the hands and the HUD stay sharp and in place. Only in first person with the mouse grabbed, and not with debug views. `Tint Frame Warp Edges` colors them: cyan for the last picture, magenta for what is made up.
-- **Debug views**: Albedo, normals, view depth, motion vectors, reprojection error, sun shadow, emissive light (ReSTIR DI), diffuse light, reflected light, volumetrics, the radiance cache (magenta where it knows nothing), and light changes (darker where the denoiser starts over) instead of the finished frame, switched live in the settings under **Debug**.
+- **Debug views**: One buffer of the frame instead of the finished picture, picked live from a list in the settings under **Debug**. There are 24 of them:
+  - *Surfaces*: albedo, shading normals, flat normals of the geometry, roughness, material (smoothness in red, highlight strength in green, blue for metals and other special reflections), emission, vanilla's light levels (block light in red, sky light in blue), view depth.
+  - *Motion*: motion vectors and the reprojection error.
+  - *Light*: sun shadow, emissive light (ReSTIR DI), diffuse light, reflected light, each of the three also as it is traced, before the denoiser, then the radiance cache (magenta where it knows nothing) and light changes (darker where the denoiser starts over).
+  - *Layers*: what translucent surfaces add, what they let through, how far they bend the view, volumetrics, and clouds.
 
 ## Controls & Configuration
 
