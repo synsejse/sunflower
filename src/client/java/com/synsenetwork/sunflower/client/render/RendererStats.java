@@ -125,8 +125,10 @@ public record RendererStats(
                     : "Warp: idle");
         }
         if (this.generation.enabled()) {
-            lines.add(String.format(Locale.ROOT, "Generated frames: %.0f fps shown | %.2f ms late",
-                    this.generation.shownPerSecond(), this.generation.offPaceMs()));
+            lines.add(String.format(Locale.ROOT,
+                    "Generation: %.0f presents/s | midpoint %.2f ms (peak %.2f) | %d late/s",
+                    this.generation.shownPerSecond(), this.generation.offPaceMs(), this.generation.peakMs(),
+                    this.generation.lateFrames()));
         }
         return lines;
     }

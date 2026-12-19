@@ -151,6 +151,8 @@ public final class SunflowerConfigScreen {
                                 .build(),
                         this.toggle("frame_generation", c -> c.frameGeneration,
                                 (c, value) -> c.frameGeneration = value),
+                        this.toggle("limit_generated_frames", c -> c.limitGeneratedFrames,
+                                (c, value) -> c.limitGeneratedFrames = value),
                         this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
                                 .description(kind -> this.description("frame_generator",
                                         this.unavailable(renderer -> renderer.frameGenerator().whyNot(kind))))

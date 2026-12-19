@@ -53,8 +53,17 @@ final class FramePacer implements AutoCloseable {
     private boolean stops;
     private final Thread thread = new Thread(this::run, "Sunflower frame pacer");
 
-    private volatile double averageShownNs;
+    // Owned by the pacer thread while any pair is outstanding. The render thread only resets it after draining.
+    private long lastBetweenNs;
+    private long lastTracedNs;
+    private double frameNs;
+    private long windowStartNs;
+    private double peakErrorNs;
+    private int lateFrames;
     private volatile double averageOffPaceNs;
+    private volatile double averageShownNs;
+    private volatile double lastPeakMs;
+    private volatile int lastLateFrames;
 
     FramePacer(SunflowerVulkanContext ctx, long finishedSemaphore) {
         this.ctx = ctx;
@@ -93,6 +102,9 @@ final class FramePacer implements AutoCloseable {
                     return;
                 }
             }
+            if (pairCount == 0 && this.lastBetweenNs != 0) {
+                this.resetTiming();
+            }
         }
     }
 
@@ -111,21 +123,27 @@ final class FramePacer implements AutoCloseable {
         }
     }
 
-    /** How many pictures a second were shown lately, generated ones included. */
-    double shownPerSecond() {
-        double shownNs = this.averageShownNs;
-        return shownNs > 0 ? NS_PER_SECOND / shownNs : 0;
+    FramePresenter.Stats stats(boolean active) {
+        double interval = this.averageShownNs;
+        return new FramePresenter.Stats(active, interval > 0 ? NS_PER_SECOND / interval : 0,
+                this.averageOffPaceNs / NS_PER_MS, this.lastPeakMs, this.lastLateFrames);
     }
 
-    /** How far off the middle between two generated pictures the traced ones were shown lately. */
-    double offPaceMs() {
-        return this.averageOffPaceNs / NS_PER_MS;
+    /** The next pair starts a new sequence after a non-generated frame, swapchain change or hitch. */
+    private void resetTiming() {
+        this.lastBetweenNs = 0;
+        this.lastTracedNs = 0;
+        this.frameNs = 0;
+        this.windowStartNs = 0;
+        this.peakErrorNs = 0;
+        this.lateFrames = 0;
+        this.averageShownNs = 0;
+        this.averageOffPaceNs = 0;
+        this.lastPeakMs = 0;
+        this.lastLateFrames = 0;
     }
 
     private void run() {
-        long lastBetweenNs = 0;
-        double frameNs = 0;
-
         while (true) {
             Pair pair;
             synchronized (this.waiting) {
@@ -144,25 +162,17 @@ final class FramePacer implements AutoCloseable {
 
             try {
                 this.awaitGpu(pair.finishedCount());
-                long betweenNs = System.nanoTime();
-                this.present(pair, pair.betweenIndex(), pair.betweenSemaphore());
-
-                long sinceLastNs = betweenNs - lastBetweenNs;
-                if (lastBetweenNs != 0 && sinceLastNs < MAX_FRAME_NS) {
-                    frameNs = frameNs == 0 ? sinceLastNs : frameNs + (sinceLastNs - frameNs) * AVERAGE_WEIGHT;
+                long betweenNs = this.present(pair, pair.betweenIndex(), pair.betweenSemaphore());
+                long dueNs = this.tracedDeadline(betweenNs);
+                this.sleepUntil(dueNs);
+                this.lastTracedNs = this.present(pair, pair.frameIndex(), pair.frameSemaphore());
+                if (this.frameNs > 0 && this.lastTracedNs - dueNs > NS_PER_MS) {
+                    this.lateFrames++;
                 }
-                lastBetweenNs = betweenNs;
-
-                long frameDueNs = betweenNs + (long) (frameNs / 2);
-                this.sleepUntil(frameDueNs);
-                long frameShownNs = System.nanoTime();
-                this.present(pair, pair.frameIndex(), pair.frameSemaphore());
-
-                this.averageShownNs = frameNs / 2;
-                this.averageOffPaceNs += (frameShownNs - frameDueNs - this.averageOffPaceNs) * AVERAGE_WEIGHT;
             } catch (RuntimeException e) {
                 // The render thread waits for every pair, so this thread has to go on.
                 Sunflower.LOGGER.error("Failed to show a generated frame", e);
+                this.resetTiming();
                 this.keepWorst(VK12.VK_ERROR_UNKNOWN);
             } finally {
                 synchronized (this.waiting) {
@@ -171,6 +181,36 @@ final class FramePacer implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /** The next generated present tells us where the preceding traced present should have landed. */
+    private long tracedDeadline(long betweenNs) {
+        long interval = betweenNs - this.lastBetweenNs;
+        if (this.lastBetweenNs == 0 || interval >= MAX_FRAME_NS) {
+            this.resetTiming();
+            this.lastBetweenNs = betweenNs;
+            this.windowStartNs = betweenNs;
+            return betweenNs;
+        }
+
+        // The first pair was presented back to back because there was no rate to predict yet.
+        if (this.frameNs > 0) {
+            double error = Math.abs((this.lastTracedNs - this.lastBetweenNs) - interval / 2.0);
+            this.averageOffPaceNs += (error - this.averageOffPaceNs) * AVERAGE_WEIGHT;
+            this.peakErrorNs = Math.max(this.peakErrorNs, error);
+        }
+        if (betweenNs - this.windowStartNs >= NS_PER_SECOND) {
+            this.lastPeakMs = this.peakErrorNs / NS_PER_MS;
+            this.lastLateFrames = this.lateFrames;
+            this.windowStartNs = betweenNs;
+            this.peakErrorNs = 0;
+            this.lateFrames = 0;
+        }
+
+        this.lastBetweenNs = betweenNs;
+        this.frameNs = this.frameNs == 0 ? interval : this.frameNs + (interval - this.frameNs) * AVERAGE_WEIGHT;
+        this.averageShownNs = this.frameNs / 2;
+        return betweenNs + (long) this.averageShownNs;
     }
 
     private void awaitGpu(long finishedCount) {
@@ -185,18 +225,27 @@ final class FramePacer implements AutoCloseable {
         }
     }
 
-    private void present(Pair pair, int imageIndex, long semaphore) {
-        int result = this.exclusively(() -> {
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                return KHRSwapchain.vkQueuePresentKHR(pair.queue(), VkPresentInfoKHR.calloc(stack).sType$Default()
-                        .pWaitSemaphores(stack.longs(semaphore))
-                        .swapchainCount(1)
-                        .pSwapchains(stack.longs(pair.swapchain()))
-                        .pImageIndices(stack.ints(imageIndex)));
+    /** Time the queue call itself, including any wait for the queue lock in the measured lateness. */
+    private long present(Pair pair, int imageIndex, long semaphore) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var info = VkPresentInfoKHR.calloc(stack).sType$Default()
+                    .pWaitSemaphores(stack.longs(semaphore))
+                    .swapchainCount(1)
+                    .pSwapchains(stack.longs(pair.swapchain()))
+                    .pImageIndices(stack.ints(imageIndex));
+            int result;
+            long submittedNs;
+            this.queueAndSwapchain.lock();
+            try {
+                submittedNs = System.nanoTime();
+                result = KHRSwapchain.vkQueuePresentKHR(pair.queue(), info);
+            } finally {
+                this.queueAndSwapchain.unlock();
             }
-        });
-        if (result != VK12.VK_SUCCESS) {
-            this.keepWorst(result);
+            if (result != VK12.VK_SUCCESS) {
+                this.keepWorst(result);
+            }
+            return submittedNs;
         }
     }
 

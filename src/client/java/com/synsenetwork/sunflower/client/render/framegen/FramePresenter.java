@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import it.unimi.dsi.fastutil.longs.LongList;
+import net.minecraft.client.Minecraft;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRSwapchain;
@@ -42,10 +43,12 @@ public final class FramePresenter implements AutoCloseable {
      * For F3.
      *
      * @param enabled        whether the setting is on and the device can do it
-     * @param shownPerSecond pictures on screen, generated ones included
-     * @param offPaceMs      how late the traced frames were shown, on average
+     * @param shownPerSecond presents per second, generated ones included
+     * @param offPaceMs      mean absolute distance from the midpoint of adjacent generated presents
+     * @param peakMs         largest midpoint error in the last complete second
+     * @param lateFrames     traced presents over 1 ms past their scheduled time in that second
      */
-    public record Stats(boolean enabled, double shownPerSecond, double offPaceMs) {
+    public record Stats(boolean enabled, double shownPerSecond, double offPaceMs, double peakMs, int lateFrames) {
     }
 
     /** The generated picture of the frame that vanilla is about to present. */
@@ -225,6 +228,16 @@ public final class FramePresenter implements AutoCloseable {
         encoder.signalSemaphore(presentSemaphores[imageIndex], 0, VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         encoder.signalSemaphore(this.finished, ++this.finishedCount, VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         this.pending = new Between(imageIndex, presentSemaphores[imageIndex], this.finishedCount);
+
+        // Vanilla reads this after presenting and refreshes it from the player's options before each extraction.
+        if (between != null && SunflowerConfig.HANDLER.instance().limitGeneratedFrames) {
+            Minecraft client = Minecraft.getInstance();
+            var mode = client.getWindow().getActiveVideoMode();
+            if (mode != null && mode.getRefreshRate() >= 2) {
+                var state = client.gameRenderer.gameRenderState();
+                state.framerateLimit = Math.min(state.framerateLimit, (int) (mode.getRefreshRate() / 2));
+            }
+        }
     }
 
     /** Upside down, as vanilla's main target has row 0 at the bottom of the screen. */
@@ -272,7 +285,7 @@ public final class FramePresenter implements AutoCloseable {
     }
 
     public Stats stats() {
-        return new Stats(this.isActive(), this.pacer.shownPerSecond(), this.pacer.offPaceMs());
+        return this.pacer.stats(this.isActive());
     }
 
     @Override

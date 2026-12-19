@@ -178,6 +178,10 @@ public final class SunflowerConfig {
             + "frames on screen and delays them by half a frame.")
     public boolean frameGeneration = false;
 
+    @SerialEntry(comment = "Cap traced FPS at half the display refresh rate while generating frames. "
+            + "A lower Minecraft limit still applies.")
+    public boolean limitGeneratedFrames = false;
+
     @SerialEntry(comment = "Whose frame generation that is (FSR_4, FSR_3, DLSS), under the same conditions as "
             + "the upscaler. DLSS needs an NVIDIA RTX 40 or newer.")
     public FrameGeneratorKind frameGenerator = FrameGeneratorKind.FSR_4;

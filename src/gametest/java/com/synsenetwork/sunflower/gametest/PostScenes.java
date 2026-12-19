@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
@@ -60,6 +61,47 @@ final class PostScenes extends SceneGroup {
                 throw new AssertionError("Unexpected target memory after toggling ray tracing: " + bytes);
             }
         }
+    }
+
+    /** FSR 3.1 can run with synchronization validation on the Linux test GPU. */
+    void framePacing() {
+        this.context.waitTicks(60);
+        var defaults = new SunflowerConfig();
+        this.configure(config -> {
+            config.frameGenerator = FrameGeneratorKind.FSR_3;
+            config.frameGeneration = true;
+            config.limitGeneratedFrames = true;
+        });
+        this.context.waitTicks(60);
+        var stats = this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
+        org.slf4j.LoggerFactory.getLogger("sunflower-gametest").info("Frame pacing {}", stats);
+        if (stats.enabled() && (stats.shownPerSecond() <= 0 || !Double.isFinite(stats.offPaceMs()))) {
+            throw new AssertionError("Missing frame pacing statistics");
+        }
+        if (stats.shownPerSecond() > 0) {
+            this.context.runOnClient(client -> {
+                var mode = client.getWindow().getActiveVideoMode();
+                int limit = client.gameRenderer.gameRenderState().framerateLimit;
+                if (mode != null && mode.getRefreshRate() >= 2 && limit > mode.getRefreshRate() / 2) {
+                    throw new AssertionError("Traced FPS exceeds half the refresh rate");
+                }
+            });
+        }
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+        var paused = this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
+        if (paused.shownPerSecond() != 0) {
+            throw new AssertionError("Frame generation kept stale timings in a debug view");
+        }
+
+        this.configure(config -> {
+            config.debugView = DebugView.NONE;
+            config.limitGeneratedFrames = false;
+        });
+        this.context.waitTicks(30);
+        this.configure(config -> {
+            config.frameGeneration = defaults.frameGeneration;
+            config.frameGenerator = defaults.frameGenerator;
+        });
     }
 
     /** Every effect with and without it, then bloom in other surroundings. */
