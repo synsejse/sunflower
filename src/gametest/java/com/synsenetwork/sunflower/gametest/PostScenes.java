@@ -73,6 +73,11 @@ final class PostScenes extends SceneGroup {
         this.screenshot("post_grading_saturation_0");
         this.configure(config -> {
             config.saturation = defaults.saturation;
+            config.hueKeeping = 1;
+        });
+        this.screenshot("post_grading_hues_kept");
+        this.configure(config -> {
+            config.hueKeeping = defaults.hueKeeping;
             config.vignette = false;
         });
         this.screenshot("post_grading_no_vignette");

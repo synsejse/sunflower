@@ -140,7 +140,7 @@ float4 shownAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, EyeLigh
         color = seenFromWater(color);
     float3 exposed = gammaToLinear(color) * exposure;
     light = exposed * shown.a;
-    return float4(graded(exposed * (1 - glowShare()), hand.saturation), 1) * shown.a;
+    return float4(graded(exposed * (1 - glowShare()), hand.saturation, hand.hueKeeping), 1) * shown.a;
 }
 
 [shader("compute")]

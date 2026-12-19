@@ -168,6 +168,8 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.distantLightBokeh = value),
                         this.slider("saturation", c -> c.saturation, (c, value) -> c.saturation = value,
                                 0, 2, SLIDER_STEP, this::percent),
+                        this.slider("hue_keeping", c -> c.hueKeeping, (c, value) -> c.hueKeeping = value,
+                                0, 1, SLIDER_STEP, this::percent),
                         this.toggle("vignette", c -> c.vignette, (c, value) -> c.vignette = value),
                         this.toggle("sharpening", c -> c.sharpening, (c, value) -> c.sharpening = value)),
                 this.group("effects",

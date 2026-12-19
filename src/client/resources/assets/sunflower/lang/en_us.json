@@ -152,6 +152,8 @@
 	"sunflower.config.distant_light_bokeh.desc": "Keep torches, lanterns and other lights bright from far away by widening them.",
 	"sunflower.config.saturation": "Saturation",
 	"sunflower.config.saturation.desc": "How colorful the picture is.",
+	"sunflower.config.hue_keeping": "Keep Hues",
+	"sunflower.config.hue_keeping.desc": "How much of its own hue a bright color keeps. At 0 %, orange turns yellow, red orange, and blue cyan as it gets brighter: lava and torches look hotter, portals pinker. At 100 %, lava stays orange and portals violet, and sunlit yellow leaves turn orange.",
 	"sunflower.config.vignette": "Vignette",
 	"sunflower.config.vignette.desc": "Darken the corners of the picture a little.",
 	"sunflower.config.sharpening": "Sharpening",

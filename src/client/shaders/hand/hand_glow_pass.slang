@@ -47,7 +47,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         sum += blurred(uv, tile.levelOf(float2(hand.displaySize))) * tile.lightShare();
     }
 
-    float3 shown = graded(sum * TILE_SHARE * glowShare(), hand.saturation);
+    float3 shown = graded(sum * TILE_SHARE * glowShare(), hand.saturation, hand.hueKeeping);
     if (hand.vignette != 0)
         shown = vignetted(shown, uv - 0.5);
     glowOutput[pixel] = float4(srgbToLinear(shown), 1);

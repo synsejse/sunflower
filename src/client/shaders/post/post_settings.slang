@@ -19,6 +19,8 @@ public struct PostSettings
     public float eyeAdaptation;
     // Since the last frame that did so, negative if there is none.
     public float secondsPassed;
+    // How much of its own hue a bright color keeps, see `graded`. 0 for what the tone curve makes of it.
+    public float hueKeeping;
 };
 
 [[vk::binding(0, 1)]] public ConstantBuffer<PostSettings> post;

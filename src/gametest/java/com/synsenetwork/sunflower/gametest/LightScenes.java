@@ -42,6 +42,9 @@ final class LightScenes extends SceneGroup {
         this.toggleHud();
         this.goTo(NOON, "200.5 -59 -6.5 0 12", 80);
         this.screenshot("lights");
+        this.configure(config -> config.hueKeeping = 1);
+        this.screenshot("lights_hues_kept");
+        this.configure(config -> config.hueKeeping = 0);
 
         this.configure(config -> config.emissiveLights = false);
         this.screenshot("lights_vanilla_levels");
@@ -90,6 +93,9 @@ final class LightScenes extends SceneGroup {
         this.screenshot("lights_torch_closeup");
         this.goTo(NOON, "203.5 -59 6.5 0 25", 30);
         this.screenshot("lights_lava_closeup");
+        this.configure(config -> config.hueKeeping = 1);
+        this.screenshot("lights_lava_closeup_hues_kept");
+        this.configure(config -> config.hueKeeping = 0);
 
         this.toggleHud();
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));

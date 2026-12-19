@@ -35,6 +35,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float exposure = frame.exposure;
     if (post.eyeAdaptation > 0)
         exposure *= exp2(adaptation[0]);
-    float3 shown = graded(color * exposure, post.saturation);
+    float3 shown = graded(color * exposure, post.saturation, post.hueKeeping);
     gradedOutput[pixel] = float4(shown, luma(shown));
 }

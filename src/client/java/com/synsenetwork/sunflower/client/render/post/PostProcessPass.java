@@ -248,7 +248,8 @@ public final class PostProcessPass implements AutoCloseable {
                 .putFloat((float) this.display.width / shownWidth)
                 .putFloat((float) this.display.height / shownHeight)
                 .putFloat(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
-                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation));
+                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation))
+                .putFloat(config.hueKeeping);
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */
