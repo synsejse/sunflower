@@ -1,6 +1,8 @@
 // Finds all water, glass, particles and the like in front of each surface of the G-buffer, lights them, traces what
 // they reflect, and lays them over each other. composite_pass.slang then puts the result over the surface.
 //
+// Only where the camera ray of the G-buffer pass has come by any, which it leaves in the alpha of translucentAddOutput.
+//
 // They are mixed gamma-encoded, as Complementary Shaders does.
 import air.air_layer;
 import air.fog;
@@ -134,6 +136,13 @@ void main(uint2 pixel : SV_DispatchThreadID)
 {
     if (any(pixel >= frame.size))
         return;
+
+    // The other image has no light and no distance in it already.
+    if (translucentAddOutput[pixel].a == 0)
+    {
+        translucentMulOutput[pixel] = 1;
+        return;
+    }
 
     RayQuery<RAY_FLAG_NONE> query;
     ViewPath path = viewPathOf(pixel);

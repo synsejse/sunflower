@@ -182,12 +182,13 @@ struct SharpCutoutFilter : IHitFilter
     }
 };
 
-// The same, and remembers the nearest water surface. Other translucent surfaces don't matter.
+// The same, and remembers the nearest water surface, and how far away the nearest translucent surface of any kind is.
 struct WaterFilter : IHitFilter
 {
     CutoutFilter cutout;
     SceneHit water = SceneHit.none();
     float waterMaskDistance = MAX_DISTANCE;
+    float translucentDistance = MAX_DISTANCE;
 
     [mutating]
     bool stopsAt(SceneHit hit)
@@ -200,6 +201,7 @@ struct WaterFilter : IHitFilter
         if (!hit.isTranslucent())
             return cutout.stopsAt(hit);
 
+        translucentDistance = min(translucentDistance, hit.distance);
         if (hit.distance < water.distance && isWater(hit.translucentBlock()))
             water = hit;
         return false;
@@ -215,14 +217,17 @@ public SceneHit trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3
     return traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
 }
 
-// The same for camera rays, with the nearest water on the way there or behind it.
+// The same for camera rays, with the nearest water on the way there or behind it. `translucentDistance` is how far
+// away the nearest translucent surface on the way there is, whether it shows or not, and 0 if there is none.
 public SceneHit traceWithWater(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
-                               RayFootprint footprint, out SceneHit water)
+                               RayFootprint footprint, out SceneHit water, out float translucentDistance)
 {
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     WaterFilter filter = { { direction, footprint } };
     SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
     water = filter.water.distance > filter.waterMaskDistance ? SceneHit.none() : filter.water;
+    // The ray may have come by some behind the surface before it found that.
+    translucentDistance = filter.translucentDistance < hit.distance ? max(filter.translucentDistance, 1e-3) : 0;
     return hit;
 }
 

@@ -74,7 +74,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `SURFACE_META` | `R8G8B8A8_UNORM` | octahedral geometric normal, sky light, block light |
 | `FOLIAGE_SUN_OFFSET` | `A2B10G10R10_UNORM_PACK32` | from foliage to where its sun shadow ray starts, which is where it would be without wind (`packSunOffset`); undefined for all other surfaces |
 | `REFRACTION` | `R32G32B32A32_SFLOAT` | how far water has moved the surface, or in the sky turned the ray, and the distance to that water (`0` without any) |
-| `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of all translucent surfaces, gamma-encoded, and the distance to the nearest (`0` without one) |
+| `TRANSLUCENT_ADD` | `R16G16B16A16_SFLOAT` | light of all translucent surfaces, gamma-encoded, and the distance to the nearest (`0` without one). The G-buffer pass writes the distance of whatever translucent its camera ray came by, for `translucency_pass.slang` to fill in |
 | `TRANSLUCENT_MUL` | `R8G8B8A8_UNORM` | what they leave of the light in the air behind them (RGB) and of the picture behind them (alpha) |
 | `EMISSION` | `B10G11R11_UFLOAT_PACK32` | light that the surface gives off, linear |
 | `MATERIAL` | `R8G8B8A8_UNORM` | how the surface answers light (`MaterialResponse` in `material_response.slang`) |
@@ -204,6 +204,8 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 ### Translucency
 
 `translucency_pass.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by a ray to the sun (water seen from the air by the sun's light in its cells instead) and by the [radiance cache](#radiance-cache), and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
+
+- **Only where there is something**: a ray that looks for translucent surfaces goes all the way to the opaque one or out of the world, and most pixels have none. The camera ray of the G-buffer pass comes by all of them anyway (`WaterFilter` in `ray_traversal.slang`), so it leaves the distance of the nearest in `TRANSLUCENT_ADD`, and `translucency_pass.slang` and `translucent_light_pass.slang` return at once where that is 0. That costs the G-buffer pass no register. Over a landscape without water the pass takes 0.9 instead of 2.2 ms at 2764×1556, and what is left is mostly that only 5 waves at a time read that distance.
 
 A few rays per pixel for lamps and bounced light would be too noisy on something this clear, and another denoiser too slow. So water, glass, ice, slime, and honey have cells of their own in the radiance cache:
 

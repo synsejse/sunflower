@@ -25,6 +25,8 @@ import translucency.water_glass;
 [[vk::binding(8, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> materialOutput;
 // Only for foliage.
 [[vk::binding(9, 1)]] [[vk::image_format("rgb10_a2")]] RWTexture2D<float4> foliageSunOffsetOutput;
+// Target.TRANSLUCENT_ADD, which translucency_pass.slang fills in where this pass has found something for it.
+[[vk::binding(10, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
 
 // How much farther or nearer than this frame's camera ray has met it a surface may be in the middle of the pixel.
 static const float MAX_STEADY_SHIFT = 0.1;
@@ -154,7 +156,10 @@ public void writeGBuffer<let mayBeWet : bool>(uint2 pixel)
     RayFootprint footprint = cameraFootprint(pixel);
     RayQuery<RAY_FLAG_NONE> query;
     SceneHit water;
-    SceneHit hit = traceWithWater(query, frame.eye, direction, footprint, water);
+    float translucentDistance;
+    SceneHit hit = traceWithWater(query, frame.eye, direction, footprint, water, translucentDistance);
+    // Most pixels have nothing translucent in front, and a ray that looks for it goes all the way for nothing.
+    translucentAddOutput[pixel] = float4(0, 0, 0, translucentDistance);
 
     // Waves turn the ray, so it has to look again for what is behind them.
     float waterDistance = 0;

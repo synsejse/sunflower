@@ -20,6 +20,9 @@ import translucency.translucent_rays;
 import translucency.view_path;
 import translucency.water_glass;
 
+// Target.TRANSLUCENT_ADD, for the distance of the nearest layer in its alpha.
+[[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
+
 static const uint RANDOM_STREAM = 8;
 // How many samples a cell should get each frame. Up close it covers far more pixels.
 static const float CELL_SAMPLES = 16;
@@ -116,7 +119,8 @@ void main(uint2 block : SV_DispatchThreadID)
     // Every pixel of the block gets its turn.
     uint spacing = frame.cachePathSpacing;
     uint2 pixel = block * spacing + uint2(spatiotemporalNoise(block, frame.frameIndex) * spacing);
-    if (any(pixel >= frame.size))
+    // 0 where translucency_pass.slang has found no layer.
+    if (any(pixel >= frame.size) || translucentAddImage[pixel].a == 0)
         return;
 
     RayQuery<RAY_FLAG_NONE> query;

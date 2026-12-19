@@ -31,7 +31,8 @@ final class ScreenPass implements AutoCloseable {
         /** Traces the camera rays. Only while rain may leave puddles, see {@code FrameView.rainPuddles}. */
         GBUFFER("geometry/gbuffer_pass", List.of(), List.of(
                 Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
-                Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL, Target.FOLIAGE_SUN_OFFSET),
+                Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL, Target.FOLIAGE_SUN_OFFSET,
+                Target.TRANSLUCENT_ADD),
                 Reservoirs.NONE),
         /** The same in all other frames, without the puddles and the registers that they take. */
         GBUFFER_DRY("geometry/gbuffer_dry_pass", GBUFFER),
@@ -69,7 +70,8 @@ final class ScreenPass implements AutoCloseable {
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(),
                 Reservoirs.NONE),
         /** Finds light on the water and glass in front of one pixel of each such block, for the same cache. */
-        TRANSLUCENT_LIGHT("translucency/translucent_light_pass", FrameTargets.SURFACE, List.of(), Reservoirs.NONE),
+        TRANSLUCENT_LIGHT("translucency/translucent_light_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)), List.of(), Reservoirs.NONE),
         /** Finds out which cells of the next one can be seen. Traces nothing. */
         AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
         /** Traces shadow rays from the air to the sun and to emissive blocks, for a grid of cells before the camera. */

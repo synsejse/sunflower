@@ -42,7 +42,11 @@ public final class FrameTargets implements AutoCloseable {
          * it has turned the ray. Then how far away the water is that did it, 0 without any.
          */
         REFRACTION("refraction", VK12.VK_FORMAT_R32G32B32A32_SFLOAT),
-        /** Light of all translucent surfaces, gamma-encoded, and how far away the nearest one is, 0 without one. */
+        /**
+         * Light of all translucent surfaces, gamma-encoded, and how far away the nearest one is, 0 without one. The
+         * G-buffer pass leaves the distance of whatever translucent its camera ray came by, and
+         * {@code translucency_pass.slang} only looks where that isn't 0.
+         */
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** What they leave of the light in the air behind them, and of the gamma-encoded picture behind them. */
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
