@@ -57,10 +57,8 @@ void resolve(uint slot, uint tag, uint count)
     samples.Store3(sumsAddress, uint3(0));
     samples.Store4(sumsAddress + 12, uint4(0));
 
-    // Nothing takes its light from water and glass, so their cells have nothing to wait for and count every sample
-    // from the first frame on.
-    bool lightsOthers = contentOf(slot, tag != 0 ? tag : samples.Load(CLAIMS + slot * 4)) != CellContent::Translucent;
-    uint total = lightsOthers ? 1 : count;
+    uint total = count;
+    bool startsOver = false;
     float recentShare = 1;
     float scatter = INITIAL_SCATTER;
     if (tag != 0)
@@ -82,14 +80,19 @@ void resolve(uint slot, uint tag, uint count)
 
         // Surfaces that light each other would keep the light of a lamp for seconds after it is gone. So they start
         // over and stay cold for long enough that all of them forget it, for which each frame counts as one sample.
-        // The sun's light inside of water comes and goes with each sample, which is no reason for its cells to do so.
-        total = history + (lightsOthers && previous.samples < WARM_SAMPLES ? 1 : count);
+        // A cell that has only just been found has nothing to forget, and is warm as soon as it has the samples.
+        // Nothing takes its light from water and glass, so their cells have nothing to wait for either. The sun's
+        // light inside of water also comes and goes with each sample, which is no reason for its cells to start over.
+        bool lightsOthers = contentOf(slot, tag) != CellContent::Translucent;
+        startsOver = previous.startsOver;
+        total = history + (startsOver ? 1 : count);
         float average = luminance(direct);
         recentShare = recentDirect / max(average, MIN_AVERAGE);
         if (lightsOthers && recentShare < LOST_LIGHT
             && average > max(MIN_DIRECT_SHARE * luminance(indirect), MIN_AVERAGE))
         {
             total = 0;
+            startsOver = true;
         }
     }
     else
@@ -98,7 +101,7 @@ void resolve(uint slot, uint tag, uint count)
         samples.Store(CLAIMS + slot * 4, 0u);
     }
 
-    CacheEntry entry = CacheEntry(direct, indirect, recentShare, scatter, min(total, CacheEntry.MAX_SAMPLES));
+    CacheEntry entry = CacheEntry(direct, indirect, recentShare, scatter, total, startsOver);
     Random random = Random(uint2(slot % BUCKETS_PER_ROW, slot / BUCKETS_PER_ROW), frame.frameIndex, RANDOM_STREAM);
     entries.Store4(entryAddress, entry.packed(random.next2()));
     entries.Store(SUNLIGHT + slot * 4, asuint(sunlight));

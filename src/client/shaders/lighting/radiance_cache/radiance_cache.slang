@@ -369,7 +369,9 @@ public SmoothLight smoothLight(float3 position, float3 normal, CellContent conte
 public struct CacheEntry
 {
     static const uint SAMPLES_BITS = 9;
-    public static const uint MAX_SAMPLES = (1u << SAMPLES_BITS) - 1;
+    static const uint SAMPLES_MASK = (1u << SAMPLES_BITS) - 1;
+    // The numbers above it are those below WARM_SAMPLES of a cell that starts over.
+    static const uint MAX_SAMPLES = SAMPLES_MASK - WARM_SAMPLES;
     static const uint FRAME_MASK = 0x7F;
     static const float MAX_RECENT_SHARE = 4;
     // Stored as a logarithm.
@@ -378,6 +380,9 @@ public struct CacheEntry
     public float3 direct;
     public float3 indirect;
     public uint samples;
+    // Whether it has lost its light and counts frames in `samples` until it is warm again, see
+    // radiance_cache_resolve_pass.slang.
+    public bool startsOver;
     // The luminance of `direct` over the last few frames only, as a share of that of `direct`.
     public float recentShare;
     // How far single samples of direct light are from each other: their variance over the square of the average.
@@ -389,7 +394,9 @@ public struct CacheEntry
         float2 middle = unpackHalf2x16ToFloat(words.y);
         direct = float3(unpackHalf2x16ToFloat(words.x), middle.x);
         indirect = float3(middle.y, unpackHalf2x16ToFloat(words.z));
-        samples = words.w & MAX_SAMPLES;
+        uint counted = words.w & SAMPLES_MASK;
+        startsOver = counted > MAX_SAMPLES;
+        samples = startsOver ? counted - MAX_SAMPLES - 1 : counted;
         latestFrame = words.w >> SAMPLES_BITS & FRAME_MASK;
         float2 packedStatistics = unpackUnorm4x8ToFloat(words.w).zw;
         recentShare = pow2(packedStatistics.x) * MAX_RECENT_SHARE;
@@ -397,13 +404,14 @@ public struct CacheEntry
     }
 
     // As of this frame.
-    public __init(float3 direct, float3 indirect, float recentShare, float scatter, uint samples)
+    public __init(float3 direct, float3 indirect, float recentShare, float scatter, uint samples, bool startsOver)
     {
         this.direct = direct;
         this.indirect = indirect;
         this.recentShare = recentShare;
         this.scatter = scatter;
-        this.samples = samples;
+        this.samples = min(samples, MAX_SAMPLES);
+        this.startsOver = startsOver && samples < WARM_SAMPLES;
         this.latestFrame = frame.frameIndex & FRAME_MASK;
     }
 
@@ -413,8 +421,9 @@ public struct CacheEntry
         float2 statistics = float2(sqrt(recentShare / MAX_RECENT_SHARE),
             (log2(max(scatter, 1e-6)) - SCATTER_OCTAVES.x) / (SCATTER_OCTAVES.y - SCATTER_OCTAVES.x));
         uint2 steps = uint2(saturate(statistics) * 255 + random);
+        uint counted = startsOver ? MAX_SAMPLES + 1 + samples : samples;
         return uint4(packHalf2x16(direct.xy), packHalf2x16(float2(direct.z, indirect.x)), packHalf2x16(indirect.yz),
-            samples | latestFrame << SAMPLES_BITS | min(steps.x, 255) << 16 | min(steps.y, 255) << 24);
+            counted | latestFrame << SAMPLES_BITS | min(steps.x, 255) << 16 | min(steps.y, 255) << 24);
     }
 
     // How many frames ago something was added. Has to be checked more often than every 128 frames.
