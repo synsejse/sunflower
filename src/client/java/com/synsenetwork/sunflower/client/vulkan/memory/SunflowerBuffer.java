@@ -24,7 +24,8 @@ public final class SunflowerBuffer implements AutoCloseable {
     public final long address;
     private boolean closed;
 
-    private SunflowerBuffer(SunflowerVulkanContext ctx, String label, long sizeBytes, int usage, boolean hostVisible) {
+    /** @param hostAccess how the CPU gets at it, one of VMA's {@code HOST_ACCESS} flags, or 0 if it doesn't */
+    private SunflowerBuffer(SunflowerVulkanContext ctx, String label, long sizeBytes, int usage, int hostAccess) {
         this.ctx = ctx;
         this.sizeBytes = sizeBytes;
 
@@ -34,9 +35,8 @@ public final class SunflowerBuffer implements AutoCloseable {
                     .usage(usage)
                     .sharingMode(VK12.VK_SHARING_MODE_EXCLUSIVE);
             var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
-            if (hostVisible) {
-                allocationInfo.flags(Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
-                                | Vma.VMA_ALLOCATION_CREATE_MAPPED_BIT)
+            if (hostAccess != 0) {
+                allocationInfo.flags(hostAccess | Vma.VMA_ALLOCATION_CREATE_MAPPED_BIT)
                         .requiredFlags(VK12.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
                                 | VK12.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             }
@@ -58,12 +58,18 @@ public final class SunflowerBuffer implements AutoCloseable {
     }
 
     public static SunflowerBuffer deviceLocal(SunflowerVulkanContext ctx, String label, long sizeBytes, int usage) {
-        return new SunflowerBuffer(ctx, label, sizeBytes, usage, false);
+        return new SunflowerBuffer(ctx, label, sizeBytes, usage, 0);
     }
 
     /** Persistently mapped and coherent: write through {@link #mapped()}, never read back. */
     public static SunflowerBuffer hostVisible(SunflowerVulkanContext ctx, String label, long sizeBytes, int usage) {
-        return new SunflowerBuffer(ctx, label, sizeBytes, usage, true);
+        return new SunflowerBuffer(
+                ctx, label, sizeBytes, usage, Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+    }
+
+    /** Persistently mapped, for reading through {@link #mapped()} what the GPU has copied into it. */
+    public static SunflowerBuffer hostReadable(SunflowerVulkanContext ctx, String label, long sizeBytes, int usage) {
+        return new SunflowerBuffer(ctx, label, sizeBytes, usage, Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT);
     }
 
     public ByteBuffer mapped() {

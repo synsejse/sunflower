@@ -1,10 +1,16 @@
 package com.synsenetwork.sunflower.client.render.lighting;
 
+import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
+import org.lwjgl.vulkan.VkBufferCopy;
 import org.lwjgl.vulkan.VkCommandBuffer;
+
+import java.nio.IntBuffer;
+import java.util.Locale;
 
 /**
  * The light on the surfaces around the camera, in a hash table of small cells of the world that outlives frames, so
@@ -17,7 +23,10 @@ public final class RadianceCache implements AutoCloseable {
 
     // Mirrored in radiance_cache.slang.
     private static final int BUCKETS = 1 << 16;
-    private static final int SLOTS = BUCKETS * 8;
+    private static final int BUCKET_SLOTS = 8;
+    private static final int SLOTS = BUCKETS * BUCKET_SLOTS;
+    /** The entries start with the tag of each slot, 0 for a free one. */
+    private static final long TAGS_BYTES = (long) SLOTS * Integer.BYTES;
     /** A tag, an entry, and how much of it is the sun's. */
     private static final int ENTRY_BYTES_PER_SLOT = 4 + 16 + 4;
     /** The tag of a new cell, how many samples it got, and their sums. */
@@ -25,11 +34,19 @@ public final class RadianceCache implements AutoCloseable {
 
     /** The resolve shader takes a bucket per thread, in rows of so many. */
     private static final int BUCKETS_PER_ROW = 256;
+    private static final int FRAMES_PER_CENSUS = 240;
 
     private final SunflowerVulkanContext ctx;
     /** Never change within a frame once {@link #update} is done. */
     private final SunflowerBuffer entries;
     private final SunflowerBuffer samples;
+    /**
+     * The tags as they were a census ago, to count how full the table is. A cell whose bucket is full has no place and
+     * stays unknown. Only with {@code -Psunflower.profile}, null otherwise.
+     */
+    private final SunflowerBuffer tagCopy;
+    private int framesSinceCensus;
+    private boolean hasTagCopy;
     /** Whether the previous frame kept the cells up to date. After a gap they can't tell how old they are. */
     private boolean isCurrent;
     private boolean closed;
@@ -37,8 +54,12 @@ public final class RadianceCache implements AutoCloseable {
     public RadianceCache(SunflowerVulkanContext ctx) {
         int usage = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         this.ctx = ctx;
-        this.entries = SunflowerBuffer.deviceLocal(
-                ctx, "radiance cache entries", (long) SLOTS * ENTRY_BYTES_PER_SLOT, usage);
+        this.entries = SunflowerBuffer.deviceLocal(ctx, "radiance cache entries",
+                (long) SLOTS * ENTRY_BYTES_PER_SLOT, usage | VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        this.tagCopy = ctx.profiler.isEnabled()
+                ? SunflowerBuffer.hostReadable(
+                        ctx, "radiance cache census", TAGS_BYTES, VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT)
+                : null;
         this.samples = SunflowerBuffer.deviceLocal(
                 ctx, "radiance cache samples", (long) SLOTS * SAMPLE_BYTES_PER_SLOT, usage);
     }
@@ -72,6 +93,39 @@ public final class RadianceCache implements AutoCloseable {
         resolve.descriptors.buffer(1, this.samples);
         resolve.dispatch(cb, frame, BUCKETS_PER_ROW, BUCKETS / BUCKETS_PER_ROW);
         this.ctx.profiler.mark(cb, RESOLVE_SHADER);
+
+        if (this.tagCopy != null && ++this.framesSinceCensus >= FRAMES_PER_CENSUS) {
+            this.framesSinceCensus = 0;
+            this.census(cb);
+        }
+    }
+
+    /** Logs how full the table was at the last census, long since copied, and copies the tags for the next one. */
+    private void census(VkCommandBuffer cb) {
+        if (this.hasTagCopy) {
+            IntBuffer tags = this.tagCopy.mapped().asIntBuffer();
+            int taken = 0;
+            int fullBuckets = 0;
+            for (int bucket = 0; bucket < BUCKETS; bucket++) {
+                int takenInBucket = 0;
+                for (int slot = 0; slot < BUCKET_SLOTS; slot++) {
+                    takenInBucket += tags.get(bucket * BUCKET_SLOTS + slot) != 0 ? 1 : 0;
+                }
+                taken += takenInBucket;
+                fullBuckets += takenInBucket == BUCKET_SLOTS ? 1 : 0;
+            }
+            Sunflower.LOGGER.info(String.format(Locale.ROOT,
+                    "Radiance cache: %.1f %% of %d cells taken, %.2f %% of %d buckets full",
+                    100.0 * taken / SLOTS, SLOTS, 100.0 * fullBuckets / BUCKETS, BUCKETS));
+        }
+
+        this.ctx.barriers.computeToCopy(cb);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VK12.vkCmdCopyBuffer(cb, this.entries.handle, this.tagCopy.handle,
+                    VkBufferCopy.calloc(1, stack).size(TAGS_BYTES));
+        }
+        this.ctx.barriers.copyToCompute(cb);
+        this.hasTagCopy = true;
     }
 
     public long sizeBytes() {
@@ -87,5 +141,8 @@ public final class RadianceCache implements AutoCloseable {
         this.closed = true;
         this.entries.close();
         this.samples.close();
+        if (this.tagCopy != null) {
+            this.tagCopy.close();
+        }
     }
 }

@@ -58,6 +58,24 @@ public final class Barriers {
                 VK14.VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     }
 
+    /** From dispatches that write a buffer to a copy of it. */
+    public void computeToCopy(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                VK14.VK_PIPELINE_STAGE_2_COPY_BIT,
+                VK14.VK_ACCESS_2_TRANSFER_READ_BIT);
+    }
+
+    /** From a copy of a buffer to the dispatches that write it next. */
+    public void copyToCompute(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COPY_BIT,
+                VK14.VK_ACCESS_2_TRANSFER_READ_BIT,
+                VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    }
+
     /** From dispatches that write vertices to the builds around these. */
     public void computeToBuild(VkCommandBuffer cb) {
         this.record(cb,

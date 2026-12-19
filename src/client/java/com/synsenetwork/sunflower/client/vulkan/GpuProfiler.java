@@ -50,6 +50,10 @@ public final class GpuProfiler implements AutoCloseable {
         }
     }
 
+    public boolean isEnabled() {
+        return ENABLED;
+    }
+
     /** Starts a frame's measurements, and collects those this frame in flight took the last time. */
     public void begin(VkCommandBuffer cb, int frame) {
         if (!ENABLED) {
