@@ -25,6 +25,7 @@ import org.lwjgl.vulkan.VkAccelerationStructureGeometryKHR;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -42,8 +43,15 @@ public final class TlasBuilder implements AutoCloseable {
     public static final int MASK_HAND = 16;
     public static final int MASK_HAND_TRANSLUCENT = 32;
 
+    // A BLAS contains at most one geometry per chunk layer. Fixed ranges keep other instances in place on edits.
+    private static final int TERRAIN_STRIDE = ChunkSectionLayer.values().length;
     private static final int MIN_CAPACITY = 1024;
     private static final int INSTANCE_BYTES = 64;
+    // Last column of VkTransformMatrixKHR (three float4 rows), then the float3 in terrain.slang's GeometryRecord.
+    private static final int TRANSLATION_X = 12;
+    private static final int TRANSLATION_Y = 28;
+    private static final int TRANSLATION_Z = 44;
+    private static final int RECORD_ORIGIN = 16;
     private static final int RECORD_BYTES = 64;
     private static final long NO_PREVIOUS_POSITIONS = 0;
     private static final long NO_MATERIAL_BUFFER = 0;
@@ -63,6 +71,11 @@ public final class TlasBuilder implements AutoCloseable {
         private SunflowerBuffer instances;
         private SunflowerBuffer records;
         private AccelerationStructure structure;
+        private long scratchBytes;
+        private Vec3 camera;
+        private SectionBlas[] previous;
+        private boolean[] wasMoving;
+        private int previousCount;
 
         private void close() {
             if (this.structure == null) {
@@ -77,6 +90,9 @@ public final class TlasBuilder implements AutoCloseable {
             this.structure = null;
             this.instanceCapacity = 0;
             this.recordCapacity = 0;
+            this.previous = null;
+            this.wasMoving = null;
+            this.previousCount = 0;
         }
     }
 
@@ -125,16 +141,12 @@ public final class TlasBuilder implements AutoCloseable {
     public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, WavingFoliage foliage,
                       DynamicScene dynamic, Vec3 camera) {
         List<DynamicBlas> dynamicBlases = dynamic.blases();
-        int instanceCount = dynamicBlases.size();
-        int recordCount = dynamicBlases.stream().mapToInt(blas -> blas.geometries().size()).sum();
-        for (List<SectionBlas> section : sections.sections()) {
-            instanceCount += section.size();
-            for (SectionBlas blas : section) {
-                // What moves is there twice, see write.
-                boolean moves = foliage.moving(blas) != null;
-                instanceCount += moves ? 1 : 0;
-                recordCount += blas.layers().size() * (moves ? 2 : 1);
-            }
+        int terrainInstances = sections.instanceCount() + foliage.instanceCount();
+        int terrainRecords = terrainInstances * TERRAIN_STRIDE;
+        int instanceCount = terrainInstances + dynamicBlases.size();
+        int recordCount = terrainRecords;
+        for (DynamicBlas blas : dynamicBlases) {
+            recordCount += blas.geometries().size();
         }
         this.lastInstanceCount = instanceCount;
         Slot slot = this.slots[frame];
@@ -153,18 +165,20 @@ public final class TlasBuilder implements AutoCloseable {
 
             if (slot.structure == null || slot.instanceCapacity < instanceCount || slot.recordCapacity < recordCount) {
                 int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
-                // A section has up to four instances with seven layers between them, dynamic BLASes any number of
-                // geometries.
+                // Terrain reserves fixed ranges. Dynamic records are packed after them.
                 this.grow(slot, info.get(0), instanceCapacity,
                         Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2));
             }
-            this.write(slot, sections, foliage, dynamicBlases, camera);
+            ByteBuffer instances = slot.instances.mapped();
+            ByteBuffer records = slot.records.mapped();
+            this.writeTerrain(slot, sections, foliage, camera, instances, records);
+            instances.position(terrainInstances * INSTANCE_BYTES);
+            records.position(terrainRecords * RECORD_BYTES);
+            this.writeDynamic(dynamicBlases, terrainRecords, instances, records);
 
             geometry.geometry().instances().data().deviceAddress(slot.instances.address);
             info.dstAccelerationStructure(slot.structure.handle);
-
-            long scratchBytes = this.querySizes(stack, info.get(0), instanceCount).buildScratchSize();
-            info.scratchData().deviceAddress(this.scratch.address(scratchBytes));
+            info.scratchData().deviceAddress(this.scratch.address(slot.scratchBytes));
 
             var range = VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(instanceCount);
             KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(cb, info, stack.pointers(range));
@@ -185,6 +199,8 @@ public final class TlasBuilder implements AutoCloseable {
         slot.close();
         slot.instanceCapacity = instanceCapacity;
         slot.recordCapacity = recordCapacity;
+        slot.previous = new SectionBlas[instanceCapacity];
+        slot.wasMoving = new boolean[instanceCapacity];
 
         int instanceUsage = VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
                 | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
@@ -195,54 +211,97 @@ public final class TlasBuilder implements AutoCloseable {
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
+            var sizes = this.querySizes(stack, info, instanceCapacity);
+            slot.scratchBytes = sizes.buildScratchSize();
             slot.structure = new AccelerationStructure(this.ctx, "TLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
-                    this.querySizes(stack, info, instanceCapacity).accelerationStructureSize());
+                    sizes.accelerationStructureSize());
         }
     }
 
-    private void write(Slot slot, SectionBlasManager sections, WavingFoliage foliage, List<DynamicBlas> dynamicBlases,
-                       Vec3 camera) {
-        ByteBuffer instances = slot.instances.mapped();
-        ByteBuffer records = slot.records.mapped();
-        int recordIndex = 0;
+    private void writeTerrain(Slot slot, SectionBlasManager sections, WavingFoliage foliage, Vec3 camera,
+                              ByteBuffer instances, ByteBuffer records) {
+        boolean moved = !camera.equals(slot.camera);
+        int count = sections.instanceCount();
+        int nextMoving = count;
+        for (int i = 0; i < count; i++) {
+            SectionBlas blas = sections.instance(i);
+            WavingFoliage.Moving moving = foliage.moving(blas);
+            boolean changed = slot.previous[i] != blas || slot.wasMoving[i] != (moving != null);
+            if (!changed && !moved && moving == null) {
+                continue;
+            }
 
-        for (List<SectionBlas> section : sections.sections()) {
-            for (SectionBlas blas : section) {
-                float x = (float) (blas.origin().getX() - camera.x);
-                float y = (float) (blas.origin().getY() - camera.y);
-                float z = (float) (blas.origin().getZ() - camera.z);
-
-                WavingFoliage.Moving moving = foliage.moving(blas);
-                if (moving != null) {
-                    this.putInstance(instances, x, y, z, recordIndex, MASK_OPAQUE, 0, moving.structure());
-                    for (int i = 0; i < blas.layers().size(); i++) {
-                        SectionGeometry.Layer layer = moving.layers().get(i);
-                        this.putRecord(records, layer.bufferAddress(), blas.layers().get(i).vertexAddress(), x, y, z,
-                                layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
-                                GeometryFlags.WAVING, SurfaceMaterial.UNKNOWN, blas.materialAddress(i));
-                        recordIndex++;
-                    }
-                }
-
+            float x = (float) (blas.origin().getX() - camera.x);
+            float y = (float) (blas.origin().getY() - camera.y);
+            float z = (float) (blas.origin().getZ() - camera.z);
+            int first = i * TERRAIN_STRIDE;
+            if (changed) {
                 int mask = switch (blas.kind()) {
                     case STILL -> MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
-                    // Foliage still takes its shadows from how it is at rest, see foliage.slang.
                     case WAVING -> moving != null ? MASK_FOLIAGE_SHADOW : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
                     case TRANSLUCENT -> MASK_TRANSLUCENT;
                 };
-                // No flags: vanilla's winding already matches Vulkan front-facing.
-                this.putInstance(instances, x, y, z, recordIndex, mask, 0, blas.structure());
-                for (int i = 0; i < blas.layers().size(); i++) {
-                    SectionGeometry.Layer layer = blas.layers().get(i);
+                instances.position(i * INSTANCE_BYTES);
+                records.position(first * RECORD_BYTES);
+                this.putInstance(instances, x, y, z, first, mask, 0, blas.structure());
+                for (int layerIndex = 0; layerIndex < blas.layers().size(); layerIndex++) {
+                    SectionGeometry.Layer layer = blas.layers().get(layerIndex);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
                             layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0,
-                            SurfaceMaterial.UNKNOWN, blas.materialAddress(i));
-                    recordIndex++;
+                            SurfaceMaterial.UNKNOWN, blas.materialAddress(layerIndex));
+                }
+                slot.previous[i] = blas;
+                slot.wasMoving[i] = moving != null;
+            } else if (moved) {
+                int transform = i * INSTANCE_BYTES;
+                instances.putFloat(transform + TRANSLATION_X, x)
+                        .putFloat(transform + TRANSLATION_Y, y)
+                        .putFloat(transform + TRANSLATION_Z, z);
+                for (int layer = 0; layer < blas.layers().size(); layer++) {
+                    int origin = (first + layer) * RECORD_BYTES + RECORD_ORIGIN;
+                    records.putFloat(origin, x).putFloat(origin + Float.BYTES, y).putFloat(origin + 2 * Float.BYTES, z);
+                }
+            }
+
+            // Refitted foliage follows the stable terrain prefix. Its resting copy still casts foliage shadows.
+            if (moving != null) {
+                int start = nextMoving * TERRAIN_STRIDE;
+                instances.position(nextMoving++ * INSTANCE_BYTES);
+                records.position(start * RECORD_BYTES);
+                this.putInstance(instances, x, y, z, start, MASK_OPAQUE, 0, moving.structure());
+                for (int j = 0; j < blas.layers().size(); j++) {
+                    SectionGeometry.Layer layer = moving.layers().get(j);
+                    this.putRecord(records, layer.bufferAddress(), blas.layers().get(j).vertexAddress(), x, y, z,
+                            layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
+                            GeometryFlags.WAVING, SurfaceMaterial.UNKNOWN, blas.materialAddress(j));
                 }
             }
         }
 
+        if (nextMoving != count + foliage.instanceCount()) {
+            throw new IllegalStateException("Moving foliage no longer matches the terrain");
+        }
+        if (count < slot.previousCount) {
+            Arrays.fill(slot.previous, count, slot.previousCount, null);
+        }
+        slot.previousCount = count;
+        slot.camera = camera;
+    }
+
+    /** Release the CPU references when the scene disappears, even if no more frames are traced. */
+    public void clear() {
+        for (Slot slot : this.slots) {
+            if (slot.previousCount > 0) {
+                Arrays.fill(slot.previous, 0, slot.previousCount, null);
+                slot.previousCount = 0;
+            }
+        }
+        this.lastInstanceCount = 0;
+    }
+
+    private void writeDynamic(List<DynamicBlas> dynamicBlases, int recordIndex, ByteBuffer instances,
+                              ByteBuffer records) {
         for (DynamicBlas blas : dynamicBlases) {
             int instanceFlags = blas.twoSided()
                     ? KHRAccelerationStructure.VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR

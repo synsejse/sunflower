@@ -13,7 +13,6 @@ import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -53,7 +52,19 @@ public final class SectionBlasManager implements AutoCloseable {
     /** Filled by vanilla's mesh workers as well as the render thread. */
     private final Queue<Event> events = new ConcurrentLinkedQueue<>();
     private final Map<SectionMesh, SectionGeometry> waiting = new IdentityHashMap<>();
-    private final Map<SectionMesh, List<SectionBlas>> built = new IdentityHashMap<>();
+    private final Map<SectionMesh, List<Entry>> built = new IdentityHashMap<>();
+    private final List<Entry> terrain = new ArrayList<>();
+
+    /** A pending compaction follows the entry even when a removal moves it into a different slot. */
+    static final class Entry {
+        int index;
+        SectionBlas blas;
+
+        Entry(int index, SectionBlas blas) {
+            this.index = index;
+            this.blas = blas;
+        }
+    }
 
     public SectionBlasManager(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
@@ -84,8 +95,13 @@ public final class SectionBlasManager implements AutoCloseable {
         this.events.add(new Event(mesh, null));
     }
 
-    public Collection<List<SectionBlas>> sections() {
-        return this.built.values();
+    public int instanceCount() {
+        return this.terrain.size();
+    }
+
+    /** Dense instance order, stable across additions, compactions and unrelated removals. */
+    public SectionBlas instance(int index) {
+        return this.terrain.get(index).blas;
     }
 
     public QuadIndexBuffer indices() {
@@ -93,27 +109,24 @@ public final class SectionBlasManager implements AutoCloseable {
     }
 
     public Stats stats() {
-        int blasCount = 0;
         int compactedCount = 0;
         long blasBytes = 0;
         long uncompactedBytes = 0;
         long triangleCount = 0;
         long materialBytes = 0;
 
-        for (List<SectionBlas> section : this.built.values()) {
-            for (SectionBlas blas : section) {
-                blasCount++;
-                if (blas.compacted()) {
-                    compactedCount++;
-                }
-                blasBytes += blas.structure().sizeBytes;
-                uncompactedBytes += blas.uncompactedSizeBytes();
-                triangleCount += blas.triangleCount();
-                materialBytes += blas.materials() != null ? blas.materials().sizeBytes() : 0;
+        for (Entry entry : this.terrain) {
+            SectionBlas blas = entry.blas;
+            if (blas.compacted()) {
+                compactedCount++;
             }
+            blasBytes += blas.structure().sizeBytes;
+            uncompactedBytes += blas.uncompactedSizeBytes();
+            triangleCount += blas.triangleCount();
+            materialBytes += blas.materials() != null ? blas.materials().sizeBytes() : 0;
         }
 
-        return new Stats(blasCount, compactedCount, this.compactor.pendingCount(),
+        return new Stats(this.terrain.size(), compactedCount, this.compactor.pendingCount(),
                 blasBytes, uncompactedBytes, triangleCount, this.batch.scratchBytes(), this.indices.sizeBytes(),
                 materialBytes);
     }
@@ -126,16 +139,24 @@ public final class SectionBlasManager implements AutoCloseable {
         Event event;
         while ((event = this.events.poll()) != null) {
             this.waiting.remove(event.mesh);
-            List<SectionBlas> previous = this.built.remove(event.mesh);
+            List<Entry> previous = this.built.remove(event.mesh);
             if (previous != null) {
-                previous.forEach(SectionBlas::close);
+                for (Entry removed : previous) {
+                    Entry last = this.terrain.removeLast();
+                    if (last != removed) {
+                        last.index = removed.index;
+                        this.terrain.set(last.index, last);
+                    }
+                    removed.index = -1;
+                    removed.blas.close();
+                }
             }
             if (event.geometry != null) {
                 this.waiting.put(event.mesh, event.geometry);
             }
         }
 
-        this.compactor.compactReady(cb, this.built);
+        this.compactor.compactReady(cb);
 
         if (this.waiting.isEmpty()) {
             return;
@@ -145,7 +166,7 @@ public final class SectionBlasManager implements AutoCloseable {
         order.sort(Comparator.comparing((Map.Entry<SectionMesh, SectionGeometry> e) -> !e.getValue().replacement())
                 .thenComparingDouble(e -> e.getValue().origin().distToCenterSqr(camera)));
 
-        List<BlasCompactor.Entry> builds = new ArrayList<>();
+        List<Entry> builds = new ArrayList<>();
         int maxNewSections = Math.max(1, SunflowerConfig.HANDLER.instance().blasBuildsPerFrame);
         int newSections = 0;
 
@@ -155,11 +176,13 @@ public final class SectionBlasManager implements AutoCloseable {
                 break;
             }
 
-            List<SectionBlas> section = new ArrayList<>(Kind.values().length);
+            List<Entry> section = new ArrayList<>(Kind.values().length);
             geometry.layers().forEach((kind, layers) -> {
                 SectionBlas blas = this.prepare(geometry, kind, layers);
-                section.add(blas);
-                builds.add(new BlasCompactor.Entry(entry.getKey(), blas));
+                var added = new Entry(this.terrain.size(), blas);
+                this.terrain.add(added);
+                section.add(added);
+                builds.add(added);
             });
             this.built.put(entry.getKey(), section);
             this.waiting.remove(entry.getKey());
@@ -192,9 +215,10 @@ public final class SectionBlasManager implements AutoCloseable {
         this.compactor.clear();
         this.events.clear();
         this.waiting.clear();
-        for (List<SectionBlas> section : this.built.values()) {
-            section.forEach(SectionBlas::close);
+        for (Entry entry : this.terrain) {
+            entry.blas.close();
         }
+        this.terrain.clear();
         this.built.clear();
     }
 

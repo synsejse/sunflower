@@ -272,6 +272,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     public void releaseScene() {
+        this.tlas.clear();
         this.sections.clear();
         this.foliage.clear();
         this.lights.clear();

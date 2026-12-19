@@ -90,6 +90,10 @@ public final class WavingFoliage implements AutoCloseable {
         return blas.kind() == Kind.WAVING ? this.moving.get(blas.layers()) : null;
     }
 
+    public int instanceCount() {
+        return this.moving.size();
+    }
+
     public Stats stats() {
         long triangleCount = 0;
         long bytes = this.batch.scratchBytes();
@@ -138,17 +142,16 @@ public final class WavingFoliage implements AutoCloseable {
     /** Picks the nearest foliage, preferring what moves already. */
     private List<Update> select(SectionBlasManager sections, Vec3 camera) {
         List<Candidate> candidates = new ArrayList<>();
-        for (List<SectionBlas> section : sections.sections()) {
-            for (SectionBlas blas : section) {
-                if (blas.kind() != Kind.WAVING) {
-                    continue;
-                }
+        for (int i = 0; i < sections.instanceCount(); i++) {
+            SectionBlas blas = sections.instance(i);
+            if (blas.kind() != Kind.WAVING) {
+                continue;
+            }
 
-                double distance = this.distance(blas.origin(), camera)
-                        - (this.moving.containsKey(blas.layers()) ? HYSTERESIS_BLOCKS : 0);
-                if (distance < REACH_BLOCKS) {
-                    candidates.add(new Candidate(blas, distance));
-                }
+            double distance = this.distance(blas.origin(), camera)
+                    - (this.moving.containsKey(blas.layers()) ? HYSTERESIS_BLOCKS : 0);
+            if (distance < REACH_BLOCKS) {
+                candidates.add(new Candidate(blas, distance));
             }
         }
         candidates.sort(Comparator.comparingDouble(Candidate::distance));
