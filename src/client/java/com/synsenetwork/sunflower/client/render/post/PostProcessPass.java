@@ -57,13 +57,9 @@ public final class PostProcessPass implements AutoCloseable {
     /** {@code PostSettings} in {@code post_settings.slang}. */
     private static final int SETTINGS_BYTES = 48;
 
-    // Mirrored in bloom_tiles.slang: the screen size that larger ones count as, the part of it that all tiles together
-    // take up, and how often the smallest tile halves the screen.
-    private static final int MAX_REFERENCE_WIDTH = 1920;
-    private static final int MAX_REFERENCE_HEIGHT = 1080;
+    // Fraction covered by the tiles in bloom_tiles.slang.
     private static final double TILES_WIDTH = 0.255;
     private static final double TILES_HEIGHT = 0.39;
-    private static final int LAST_TILE_LOD = 7;
 
     /** Complementary's default, which makes up for what its temporal anti-aliasing softens. */
     private static final float SHARPENING_AFTER_TAA = 5;
@@ -125,19 +121,12 @@ public final class PostProcessPass implements AutoCloseable {
 
         this.closeImages();
 
-        int halfWidth = Math.max(width / 2, 1);
-        int halfHeight = Math.max(height / 2, 1);
-        double enlargement = Math.max(1,
-                Math.max((double) width / MAX_REFERENCE_WIDTH, (double) height / MAX_REFERENCE_HEIGHT));
-        // The first level has already halved the screen once, so the last one's index is one less than its LOD.
-        int neededLevels = LAST_TILE_LOD + (int) Math.ceil(Math.log(enlargement) / Math.log(2));
-        int possibleLevels = Integer.SIZE - Integer.numberOfLeadingZeros(Math.max(halfWidth, halfHeight));
-        this.pyramid = new SunflowerImage(this.ctx, "bloom pyramid", LIGHT_FORMAT, halfWidth, halfHeight, USAGE,
-                Math.min(neededLevels, possibleLevels));
+        this.pyramid = new SunflowerImage(this.ctx, "bloom pyramid", LIGHT_FORMAT, Math.max(width / 2, 1),
+                Math.max(height / 2, 1), USAGE, new BloomPyramid(width, height).levels());
 
         this.tiles = new SunflowerImage(this.ctx, "bloom tiles", LIGHT_FORMAT,
-                (int) Math.ceil(Math.min(width, MAX_REFERENCE_WIDTH) * TILES_WIDTH),
-                (int) Math.ceil(Math.min(height, MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
+                (int) Math.ceil(Math.min(width, BloomPyramid.MAX_REFERENCE_WIDTH) * TILES_WIDTH),
+                (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
         this.graded = new SunflowerImage(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
         this.antiAliased = new SunflowerImage(this.ctx, "anti-aliased picture", LIGHT_FORMAT, width, height, USAGE);
         this.display = this.createDisplay(0, width, height);

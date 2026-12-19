@@ -113,6 +113,10 @@ public final class DynamicMesh {
         float minY = Float.POSITIVE_INFINITY;
         float maxX = Float.NEGATIVE_INFINITY;
         float maxY = Float.NEGATIVE_INFINITY;
+        float leftEdge = -1;
+        float rightEdge = 1;
+        float triangleMin = 1;
+        float triangleMax = -1;
         var clip = new Vector4f();
         for (int vertex = firstVertex; vertex < firstVertex + count; vertex++) {
             int offset = vertex * POSITION_FLOATS;
@@ -122,9 +126,24 @@ public final class DynamicMesh {
                 return new HandArea(0, 0, width, height);
             }
 
-            minX = Math.min(minX, clip.x / clip.w);
+            float x = clip.x / clip.w;
+            triangleMin = Math.min(triangleMin, x);
+            triangleMax = Math.max(triangleMax, x);
+            if ((vertex - firstVertex + 1) % VERTICES_PER_TRIANGLE == 0) {
+                // A triangle across the middle closes the gap, even if none of its vertices lie in it.
+                if (triangleMin <= 0) {
+                    leftEdge = Math.max(leftEdge, triangleMax);
+                }
+                if (triangleMax >= 0) {
+                    rightEdge = Math.min(rightEdge, triangleMin);
+                }
+                triangleMin = 1;
+                triangleMax = -1;
+            }
+
+            minX = Math.min(minX, x);
             minY = Math.min(minY, clip.y / clip.w);
-            maxX = Math.max(maxX, clip.x / clip.w);
+            maxX = Math.max(maxX, x);
             maxY = Math.max(maxY, clip.y / clip.w);
         }
 
@@ -132,7 +151,15 @@ public final class DynamicMesh {
         int bottom = Math.max((int) Math.floor((minY * 0.5f + 0.5f) * height) - 1, 0);
         int right = Math.min((int) Math.ceil((maxX * 0.5f + 0.5f) * width) + 1, width);
         int top = Math.min((int) Math.ceil((maxY * 0.5f + 0.5f) * height) + 1, height);
-        return right > left && top > bottom ? new HandArea(left, bottom, right - left, top - bottom) : null;
+        if (right <= left || top <= bottom) {
+            return null;
+        }
+
+        int gapStart = (int) Math.ceil((leftEdge * 0.5f + 0.5f) * width) + 1;
+        int gapEnd = (int) Math.floor((rightEdge * 0.5f + 0.5f) * width) - 1;
+        return gapStart < gapEnd && gapStart >= left && gapEnd <= right
+                ? new HandArea(left, bottom, right - left, top - bottom, gapStart, gapEnd)
+                : new HandArea(left, bottom, right - left, top - bottom);
     }
 
     /** Takes last frame's positions from the same object in last frame's mesh, limbs and all. */

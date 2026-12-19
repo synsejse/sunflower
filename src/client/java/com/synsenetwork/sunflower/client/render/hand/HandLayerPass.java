@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.hand;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
+import com.synsenetwork.sunflower.client.render.post.BloomPyramid;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
@@ -45,6 +46,7 @@ public final class HandLayerPass implements AutoCloseable {
         /** Gathers the light at the camera. */
         LIGHT("hand/hand_light_pass", UNIFORMS, BUFFER),
         /** Draws the hands in that light. */
+        OPAQUE("hand/hand_opaque_pass", UNIFORMS, BUFFER, BUFFER, OUTPUT, OUTPUT),
         HANDS("hand/hand_pass", UNIFORMS, BUFFER, BUFFER, OUTPUT, OUTPUT),
         /** Halves their light into the first level of a pyramid. */
         GLOW_SOURCE("hand/hand_glow_source_pass", UNIFORMS, IMAGE, OUTPUT),
@@ -148,7 +150,7 @@ public final class HandLayerPass implements AutoCloseable {
 
         int halfWidth = Math.max(width / 2, 1);
         int halfHeight = Math.max(height / 2, 1);
-        int levels = Integer.SIZE - Integer.numberOfLeadingZeros(Math.max(halfWidth, halfHeight));
+        int levels = new BloomPyramid(width, height).levels();
         this.pyramid = new SunflowerImage(
                 this.ctx, "light of the hands, halved", LIGHT_FORMAT, halfWidth, halfHeight, USAGE, levels);
         this.glow = new SunflowerImage(this.ctx, "glow of the hands", LIGHT_FORMAT,
@@ -171,10 +173,12 @@ public final class HandLayerPass implements AutoCloseable {
      * world's light and the exposure come from. The caller has to order {@link #draw} after this.
      *
      * @param area       where the display shows them
+     * @param translucent whether the TLAS contains translucent hand geometry
      * @param holdsLight whether one of them holds something that lights the world
      * @param exposure   what {@code PostProcessPass} exposes this frame's picture by
      */
-    public void record(VkCommandBuffer cb, int frame, HandArea area, boolean holdsLight, SunflowerBuffer exposure) {
+    public void record(VkCommandBuffer cb, int frame, HandArea area, boolean translucent, boolean holdsLight,
+                       SunflowerBuffer exposure) {
         long now = System.nanoTime();
         float secondsPassed = this.lastLightNs == 0
                 ? NO_PREVIOUS_FRAME
@@ -195,7 +199,9 @@ public final class HandLayerPass implements AutoCloseable {
                 .put(config.vignette ? 1 : 0)
                 .put(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
                 .put(glows ? config.bloomStrength : 0)
-                .put(glows && config.bloomFog ? 1 : 0);
+                .put(glows && config.bloomFog ? 1 : 0)
+                .put(area.gapStart())
+                .put(area.gapEnd());
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
         lightAtCamera.descriptors.buffer(0, this.settings[frame]);
@@ -203,7 +209,7 @@ public final class HandLayerPass implements AutoCloseable {
         lightAtCamera.dispatch(cb, frame, LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
         this.ctx.barriers.computeToCompute(cb);
 
-        ComputePipeline lit = this.pipelines.get(Stage.HANDS);
+        ComputePipeline lit = this.pipelines.get(translucent ? Stage.HANDS : Stage.OPAQUE);
         lit.descriptors.buffer(0, this.settings[frame]);
         lit.descriptors.buffer(1, this.eyeLight);
         lit.descriptors.buffer(2, exposure);

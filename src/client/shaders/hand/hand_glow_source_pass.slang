@@ -14,6 +14,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= size))
         return;
 
+    uint2 first = pixel * 2;
+    if (any(first + 1 < hand.areaCorner) || any(first >= hand.areaCorner + hand.areaSize)
+        || (first.x >= hand.gapStart && first.x + 1 < hand.gapEnd))
+    {
+        levelOutput[pixel] = 0;
+        return;
+    }
+
     float3 sum = 0;
     for (uint i = 0; i < 4; i++)
     {

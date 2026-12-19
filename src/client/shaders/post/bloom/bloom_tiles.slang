@@ -13,7 +13,7 @@ static const float MAX_BLOOM = 128;
 public struct BloomTile
 {
     public float2 offset;
-    // How much smaller than the screen it is. PostProcessPass.LAST_TILE_LOD is that of the last one.
+    // How much smaller than the screen it is. BloomPyramid.LAST_TILE_LOD is that of the last one.
     public float divisor;
     // Scales the encoded color.
     public float weight;

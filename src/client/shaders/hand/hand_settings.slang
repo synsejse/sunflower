@@ -20,6 +20,9 @@ public struct HandSettings
     // PostSettings.bloomStrength and bloomFog if the hands hold a light, which glows then. Both 0 otherwise.
     public float bloomStrength;
     public uint bloomFog;
+    // Half-open interval of empty columns between the hands, from DynamicMesh.screenArea.
+    public uint gapStart;
+    public uint gapEnd;
 };
 
 [[vk::binding(0, 1)]] public ConstantBuffer<HandSettings> hand;
