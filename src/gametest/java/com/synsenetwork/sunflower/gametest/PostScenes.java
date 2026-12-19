@@ -18,28 +18,30 @@ final class PostScenes extends SceneGroup {
         super(context, world);
     }
 
+    /** F3 has its numbers before it opens, and turning the setting off stops the measuring. */
     void diagnostics() {
-        this.context.waitTicks(60);
-        this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
         this.configure(config -> {
             config.debugPerformance = true;
             config.debugMemory = true;
         });
-        this.context.waitTicks(55);
+        this.context.waitTicks(60);
         var stats = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
-        if (stats.frame() == null || stats.frame().intervalMs() <= 0 || stats.timings().isEmpty()) {
-            throw new AssertionError("F3 has no traced frame or GPU timings: " + stats);
+        if (stats.frame() == null || stats.frame().intervalMs() <= 0 || stats.timings() == null
+                || stats.cacheOccupancy() == null) {
+            throw new AssertionError("No traced frame, GPU timings or cache census while F3 is closed: " + stats);
         }
+
+        this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
+        this.context.waitTicks(5);
         this.screenshot("diagnostics");
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
+
+        this.configure(config -> config.debugPerformance = false);
         this.context.waitTicks(15);
-        if (!this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().timings().isEmpty())) {
-            throw new AssertionError("GPU overlay still sampling after hiding F3");
+        if (this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().timings()) != null) {
+            throw new AssertionError("GPU timings are still measured with their setting off");
         }
-        this.configure(config -> {
-            config.debugPerformance = false;
-            config.debugMemory = false;
-        });
+        this.configure(config -> config.debugPerformance = true);
     }
 
     /** Every debug view once, so that each one's bindings meet the validation layers. */

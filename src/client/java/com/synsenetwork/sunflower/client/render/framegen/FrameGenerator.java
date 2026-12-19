@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
@@ -239,7 +240,7 @@ public final class FrameGenerator implements AutoCloseable {
 
         this.lastGenerated = this.kind;
         this.restarts = false;
-        this.ctx.profiler.mark(cb, "frame generation");
+        this.ctx.profiler.mark(cb, Section.GENERATION, "frame generation");
         return this.between;
     }
 

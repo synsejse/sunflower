@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.post;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
@@ -40,7 +41,7 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
         descriptors.image(4, targets.image(Target.ANTI_ALIASED).view, 0);
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
-        this.ctx.profiler.mark(cb, "temporal anti-aliasing");
+        this.ctx.profiler.mark(cb, Section.POST, "temporal anti-aliasing");
     }
 
     @Override

@@ -18,6 +18,7 @@ public final class SunflowerBuffer implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final long allocation;
     private final long mapped;
+    private final int memoryType;
     public final long handle;
     public final long sizeBytes;
     /** Unsigned 64-bit device address, or 0 without {@code SHADER_DEVICE_ADDRESS} usage. */
@@ -49,9 +50,13 @@ public final class SunflowerBuffer implements AutoCloseable {
             this.handle = pBuffer.get(0);
             this.allocation = pAllocation.get(0);
             this.mapped = result.pMappedData();
-            ctx.profiler.allocation(label, result.memoryType(), result.size(), this.mapped != 0);
+            this.memoryType = result.memoryType();
+            ctx.profiler.allocation(label, this.memoryType, result.size(), this.mapped != 0);
         }
 
+        if (this.mapped != 0) {
+            ctx.mappedBuffers.count(this.memoryType, sizeBytes);
+        }
         ctx.label(VK12.VK_OBJECT_TYPE_BUFFER, this.handle, "Sunflower " + label);
         this.address = (usage & VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) != 0
                 ? ctx.bufferAddress(this.handle)
@@ -84,6 +89,9 @@ public final class SunflowerBuffer implements AutoCloseable {
         }
 
         this.closed = true;
+        if (this.mapped != 0) {
+            this.ctx.mappedBuffers.count(this.memoryType, -this.sizeBytes);
+        }
         this.ctx.queueForDestroy(() -> Vma.vmaDestroyBuffer(this.ctx.vma(), this.handle, this.allocation));
     }
 }

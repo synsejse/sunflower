@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.framegen;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
@@ -111,7 +112,7 @@ public final class GenerationInputsPass implements AutoCloseable {
         descriptors.image(3, this.depth.view, 0);
         descriptors.image(4, this.motion.view, 0);
         this.pipeline.dispatch(cb, frame, this.depth.width, this.depth.height);
-        this.ctx.profiler.mark(cb, "generation inputs");
+        this.ctx.profiler.mark(cb, Section.GENERATION, "generation inputs");
     }
 
     public long imageBytes() {

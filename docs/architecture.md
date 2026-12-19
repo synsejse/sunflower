@@ -469,6 +469,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `Barriers` — the memory barriers within a frame, each named after the work it keeps apart, and those around a vendor's commands (`aroundVendorCommands`).
 - `EarlySubmit` — submits the frame so far and waits for it with a timeline semaphore of its own.
 - `SunflowerBuffer`, `SunflowerImage`, `AccelerationStructure`, `AccelerationScratchBuffer` — VMA-backed GPU resources (`AutoCloseable`, deferred destruction).
+- `MappedBuffers` — counts the bytes of the buffers that the CPU writes or reads by the memory type VMA gave each one, so that F3 can tell whether they take video memory (drivers that let the CPU reach it) or system memory. `ctx.mappedBuffers`.
 - `BlasBatch` — collects BLAS builds and refits with their scratch memory to record them in one call, for terrain, foliage, and dynamic geometry.
 - `Std140Writer` — writes uniform buffers one member after the other, aligned as Slang has them.
 - `ComputePipeline` — a compute shader with two descriptor sets. Set 0 is shared between pipelines, set 1 is each one's own.
@@ -477,7 +478,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass`, `SelectionOutlinePass`, and `HandLayerPass`.
-- `GpuProfiler` — records timestamps while F3 GPU timings are visible or `-Psunflower.profile` is set. F3 groups 16 frames of timestamp spans, including gaps between submissions. Logging reports individual passes over 120 frames independently.
+- `GpuProfiler` — records timestamps while the F3 timings are on in the settings or `-Psunflower.profile` is set, whether or not F3 is open. Every mark names its `Section` (geometry, lighting, denoising, upscaling, post, generation, and the gaps between submissions), and `timings()` gives the mean of 16 frames per section as numbers, which `RendererStats` turns into lines. Logging reports individual passes over 120 frames independently.
 
 ### `fsr/` — AMD FSR 4 and FSR 3.1
 
@@ -558,7 +559,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
 - `DeviceReport` takes an explicit render-thread snapshot from `FrameStatus`, `RendererStats` and the vendor loaders. NRD and FSR versions come from their libraries. The platform package records its DLSS SDK release in `dlss-sdk-version`. Frame generation is reported after a successful dispatch, separately from swapchain support and measured presents.
-- `RendererStats` — caches a snapshot for F3 for 250 ms. `FrameStatus` records actual dimensions and processing and measures intervals between traced frames. The optional memory section enables the radiance cache census while visible.
+- `RendererStats` — caches a snapshot for F3 for 250 ms and writes its lines: the overview, the GPU times, the scene, and Sunflower's VRAM with the mapped buffers last, each as a group after an empty line. `FrameStatus` records actual dimensions and processing, and `FrameStatusTracker` measures the intervals between traced frames that have the same setup. The memory section's setting keeps the radiance cache census running (2 MiB of tags copied every 240 frames and counted on the CPU 16 frames later), also while F3 is closed.
 
 ### `shaders/` — Slang Pipeline
 

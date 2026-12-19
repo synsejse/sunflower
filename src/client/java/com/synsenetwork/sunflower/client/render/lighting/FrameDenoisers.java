@@ -13,6 +13,7 @@ import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
@@ -140,7 +141,7 @@ public final class FrameDenoisers implements AutoCloseable {
             NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.sunShadow.isNew, false);
             var settings = new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES);
             this.sunShadow.record(cb, frame, nrdFrame, settings, targets);
-            this.ctx.profiler.mark(cb, "shadow denoiser");
+            this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
         }
         if (this.light.nrd != null) {
             int fastFrames = Math.max(Math.round(FAST_HISTORY_SECONDS * fps), MIN_FAST_HISTORY_FRAMES);
@@ -149,7 +150,7 @@ public final class FrameDenoisers implements AutoCloseable {
             NrdFrame nrdFrame = this.nrdFrame(
                     view, previous, frameMs, restarts || this.light.isNew, view.lightChanges());
             this.light.record(cb, frame, nrdFrame, new NrdRelaxSettings(frames, fastFrames), targets);
-            this.ctx.profiler.mark(cb, "denoiser");
+            this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
         return true;
     }

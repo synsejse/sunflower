@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
@@ -106,7 +107,7 @@ public final class SelectionOutlinePass implements AutoCloseable {
             this.pipeline.draw(cb, width, height, targetColor, targetDepth,
                     this.pushConstants(stack, width, height, worldToClip, camera), VERTICES_PER_EDGE, edgeCount);
         }
-        this.ctx.profiler.mark(cb, "selection outline");
+        this.ctx.profiler.mark(cb, Section.POST, "selection outline");
     }
 
     private ByteBuffer pushConstants(MemoryStack stack, int width, int height, Matrix4fc worldToClip, Vec3 camera) {

@@ -7,6 +7,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.mixin.renderpearl.frontend.FrontendGpuDeviceAccessor;
+import com.synsenetwork.sunflower.client.vulkan.memory.MappedBuffers;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderCode;
 import org.lwjgl.system.MemoryStack;
@@ -54,6 +55,7 @@ public final class SunflowerVulkanContext {
     private final boolean hasMemoryBudget;
     public final Barriers barriers = new Barriers();
     public final GpuProfiler profiler;
+    public final MappedBuffers mappedBuffers;
     public final String apiVersion;
 
     public SunflowerVulkanContext() {
@@ -88,6 +90,7 @@ public final class SunflowerVulkanContext {
                     limits.maxPerStageDescriptorSamplers(), limits.maxDescriptorSetSamplers());
 
             this.profiler = new GpuProfiler(this, limits.timestampPeriod());
+            this.mappedBuffers = new MappedBuffers(memoryProperties);
             if (this.profiler.isLogging()) {
                 for (int i = 0; i < memoryProperties.memoryTypeCount(); i++) {
                     var type = memoryProperties.memoryTypes(i);

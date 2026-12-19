@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.vulkan;
 
 import com.synsenetwork.sunflower.Sunflower;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -8,6 +9,7 @@ import org.lwjgl.vulkan.VkQueryPoolCreateInfo;
 
 import java.nio.LongBuffer;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,61 +17,170 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Logs how long the GPU takes for each part of a frame, averaged over many frames. F3 timing uses a shorter window and
- * never waits for a query. Command-line profiling keeps its own uninterrupted 120-frame reports.
+ * Measures how long the GPU takes for each part of a frame, without ever waiting for it. F3 gets the parts added up by
+ * {@link Section} and averaged over a few frames, for as long as its setting is on. With {@code -Psunflower.profile},
+ * the log gets every part by name and the counters, averaged over many frames.
  */
 public final class GpuProfiler implements AutoCloseable {
+    /** What F3 adds the parts of a frame up to. */
+    public enum Section {
+        GEOMETRY("Geometry"),
+        LIGHTING("Lighting"),
+        DENOISING("Denoising"),
+        UPSCALING("Upscaling"),
+        POST("Post-processing"),
+        GENERATION("Frame generation"),
+        /** Time in which the GPU has nothing of ours to do: vanilla's draws, and the wait for a late latch. */
+        GAPS("Vanilla + idle");
+
+        private final String label;
+
+        Section(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return this.label;
+        }
+    }
+
+    /**
+     * For F3.
+     *
+     * @param frames               how many frames the times are the average of
+     * @param sectionMs            the sections that took any time, in the order they first ran
+     * @param uploadMibPerSecond   what {@link #upload} was told of lately
+     */
+    public record Timings(int frames, Map<Section, Double> sectionMs, double uploadMibPerSecond) {
+        public double totalMs() {
+            return this.sectionMs.values().stream().mapToDouble(Double::doubleValue).sum();
+        }
+    }
+
+    private record Mark(Section section, String name) {
+    }
+
     private static final boolean LOGGING = Boolean.getBoolean("sunflower.profile");
-    private static final long UPLOAD_INTERVAL_NS = 500_000_000L;
-    private static final int OVERLAY_FRAMES = 16;
     private static final int MAX_MARKS = 64;
     private static final int FRAMES_PER_REPORT = 120;
+    /** Short enough for F3 to follow a change, long enough to read. */
+    private static final int FRAMES_PER_SAMPLE = 16;
+    private static final long UPLOAD_INTERVAL_NS = 500_000_000L;
     private static final double NS_PER_MS = 1_000_000;
+    private static final double NS_PER_SECOND = 1_000_000_000;
+    private static final double BYTES_PER_MIB = 1024 * 1024;
 
     private final SunflowerVulkanContext ctx;
     private final double nsPerTick;
+    /** {@code VK_NULL_HANDLE} until something is measured. */
     private final long[] pools = new long[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     /** By frame in flight: what ends at each timestamp but the first. */
-    private final List<List<String>> marks = new ArrayList<>();
-    private final Map<String, Double> totalMs = new LinkedHashMap<>();
+    private final List<List<Mark>> marks = new ArrayList<>();
     private int frame;
-    private int measuredFrames;
-    private final Map<String, Long> counters = new LinkedHashMap<>();
 
-    private final Map<String, Double> overlayMs = new LinkedHashMap<>();
-    private boolean overlay;
-    private int overlayFrames;
+    // For the log.
+    private final Map<String, Double> totalMs = new LinkedHashMap<>();
+    private final Map<String, Long> counters = new LinkedHashMap<>();
+    private int measuredFrames;
+
+    // For F3.
+    private final Map<Section, Double> sampledMs = new EnumMap<>(Section.class);
+    private boolean sampling;
+    private int sampledFrames;
     private long uploadedBytes;
-    private long uploadStart;
-    private double uploadRate;
-    private List<String> lines = List.of();
+    private long uploadStartNs;
+    private double uploadMibPerSecond;
+    private @Nullable Timings timings;
     private boolean closed;
 
-    public List<String> lines() {
-        return this.lines;
+    GpuProfiler(SunflowerVulkanContext ctx, double nsPerTick) {
+        this.ctx = ctx;
+        this.nsPerTick = nsPerTick;
+        for (int i = 0; i < this.pools.length; i++) {
+            this.marks.add(new ArrayList<>());
+        }
     }
 
+    public boolean isLogging() {
+        return LOGGING;
+    }
+
+    /** The last finished sample, {@code null} if there is none yet or F3's timings are off. */
+    public @Nullable Timings timings() {
+        return this.timings;
+    }
+
+    /** Adds to a total that the log reports. */
     public void count(String name, long amount) {
-        if (this.overlay && (name.equals("dynamic upload bytes") || name.equals("light grid upload bytes"))) {
-            this.uploadedBytes += amount;
-        }
         if (LOGGING) {
             this.counters.merge(name, amount, Long::sum);
         }
     }
 
-    /** VMA placement can differ for two allocations with the same usage. */
-    public void allocation(String label, int type, long bytes, boolean mapped) {
+    /** Counts bytes that the CPU has written for the GPU this frame, which F3 shows as a rate. */
+    public void upload(String name, long bytes) {
+        this.uploadedBytes += bytes;
+        this.count(name, bytes);
+    }
+
+    /** Counts an allocation by where VMA has put it, which can differ for two of the same usage. */
+    public void allocation(String label, int memoryType, long bytes, boolean mapped) {
         if (LOGGING) {
-            this.count(label + " bytes (type " + type + (mapped ? ", mapped)" : ")"), bytes);
+            this.count(label + " bytes (type " + memoryType + (mapped ? ", mapped)" : ")"), bytes);
         }
     }
 
-    GpuProfiler(SunflowerVulkanContext ctx, double nsPerTick) {
-        this.ctx = ctx;
-        this.nsPerTick = nsPerTick;
-        if (LOGGING) {
+    /**
+     * Starts a frame's measurements, and collects those this frame in flight took the last time.
+     *
+     * @param samples whether F3 wants the times, which the log gets either way
+     */
+    public void begin(VkCommandBuffer cb, int frame, boolean samples) {
+        if (samples != this.sampling) {
+            this.sampling = samples;
+            this.restartSampling();
+        }
+        if (!this.isMeasuring()) {
+            return;
+        }
+
+        if (this.pools[frame] == VK12.VK_NULL_HANDLE) {
             this.createPools();
+        }
+        this.frame = frame;
+        this.collect();
+        this.marks.get(frame).clear();
+        VK12.vkCmdResetQueryPool(cb, this.pools[frame], 0, MAX_MARKS);
+        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[frame], 0);
+    }
+
+    /** Ends what was recorded since the previous mark. Parts of the same name are added up. */
+    public void mark(VkCommandBuffer cb, Section section, String name) {
+        List<Mark> frameMarks = this.marks.get(this.frame);
+        if (!this.isMeasuring() || frameMarks.size() >= MAX_MARKS - 1) {
+            return;
+        }
+
+        frameMarks.add(new Mark(section, name));
+        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[this.frame],
+                frameMarks.size());
+    }
+
+    private boolean isMeasuring() {
+        return LOGGING || this.sampling;
+    }
+
+    private void restartSampling() {
+        this.timings = null;
+        this.sampledMs.clear();
+        this.sampledFrames = 0;
+        this.uploadedBytes = 0;
+        this.uploadStartNs = System.nanoTime();
+        this.uploadMibPerSecond = 0;
+
+        if (!LOGGING) {
+            // Whatever is still in flight was marked for the other state.
+            this.marks.forEach(List::clear);
         }
     }
 
@@ -82,114 +193,66 @@ public final class GpuProfiler implements AutoCloseable {
                                 .queryType(VK12.VK_QUERY_TYPE_TIMESTAMP)
                                 .queryCount(MAX_MARKS), null, pPool), "Failed to create timestamp queries");
                 this.pools[i] = pPool.get(0);
-                this.marks.add(new ArrayList<>());
             }
         }
-    }
-
-    public boolean isLogging() {
-        return LOGGING;
-    }
-
-    /** Starts a frame's measurements, and collects those this frame in flight took the last time. */
-    public void begin(VkCommandBuffer cb, int frame, boolean showTimings) {
-        if (showTimings != this.overlay) {
-            this.overlay = showTimings;
-            this.lines = List.of();
-            this.overlayFrames = 0;
-            this.uploadedBytes = 0;
-            this.uploadStart = System.nanoTime();
-            this.uploadRate = 0;
-            this.overlayMs.clear();
-            if (!LOGGING) {
-                this.marks.forEach(List::clear);
-            }
-            if (showTimings && this.marks.isEmpty()) {
-                this.createPools();
-            }
-        }
-        if (!LOGGING && !this.overlay) {
-            return;
-        }
-
-        if (this.overlay) {
-            long now = System.nanoTime();
-            if (now - this.uploadStart >= UPLOAD_INTERVAL_NS) {
-                this.uploadRate = this.uploadedBytes * 1e9 / (now - this.uploadStart) / (1024 * 1024);
-                this.uploadStart = now;
-                this.uploadedBytes = 0;
-            }
-        }
-        this.frame = frame;
-        this.collect();
-        this.marks.get(frame).clear();
-        VK12.vkCmdResetQueryPool(cb, this.pools[frame], 0, MAX_MARKS);
-        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[frame], 0);
-    }
-
-    /** Ends what was recorded since the previous mark. Parts of the same name are added up. */
-    public void mark(VkCommandBuffer cb, String name) {
-        if ((!LOGGING && !this.overlay) || this.marks.get(this.frame).size() >= MAX_MARKS - 1) {
-            return;
-        }
-
-        this.marks.get(this.frame).add(name);
-        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[this.frame],
-                this.marks.get(this.frame).size());
     }
 
     private void collect() {
-        List<String> names = this.marks.get(this.frame);
-        if (names.isEmpty()) {
+        List<Mark> frameMarks = this.marks.get(this.frame);
+        if (frameMarks.isEmpty()) {
             return;
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer ticks = stack.mallocLong(names.size() + 1);
-            int result = VK12.vkGetQueryPoolResults(this.ctx.vkDevice(), this.pools[this.frame], 0, names.size() + 1,
-                    ticks, Long.BYTES, VK12.VK_QUERY_RESULT_64_BIT);
+            LongBuffer ticks = stack.mallocLong(frameMarks.size() + 1);
+            int result = VK12.vkGetQueryPoolResults(this.ctx.vkDevice(), this.pools[this.frame], 0,
+                    frameMarks.size() + 1, ticks, Long.BYTES, VK12.VK_QUERY_RESULT_64_BIT);
             if (result != VK12.VK_SUCCESS) {
                 return;
             }
 
-            for (int i = 0; i < names.size(); i++) {
+            for (int i = 0; i < frameMarks.size(); i++) {
+                Mark mark = frameMarks.get(i);
                 double ms = (ticks.get(i + 1) - ticks.get(i)) * this.nsPerTick / NS_PER_MS;
                 if (LOGGING) {
-                    this.totalMs.merge(names.get(i), ms, Double::sum);
+                    this.totalMs.merge(mark.name, ms, Double::sum);
                 }
-                if (this.overlay) {
-                    String group = switch (names.get(i)) {
-                        case "terrain", "foliage", "dynamic geometry", "acceleration structures",
-                             "gbuffer", "gbuffer_dry" -> "Geometry";
-                        case "denoiser", "shadow denoiser" -> "Denoise";
-                        case "upscaling" -> "Upscale";
-                        case "composite", "eye adaptation", "bloom", "color grading", "temporal anti-aliasing",
-                             "frame warp", "selection outline", "hands", "hand copy", "hand overlay" -> "Post";
-                        case "frame generation", "generation snapshot", "generation inputs" -> "Generation";
-                        case "idle for late latch", "world overlays" -> "Gaps";
-                        default -> "Lighting";
-                    };
-                    this.overlayMs.merge(group, ms, Double::sum);
+                if (this.sampling) {
+                    this.sampledMs.merge(mark.section, ms, Double::sum);
                 }
             }
         }
 
-        if (this.overlay && ++this.overlayFrames == OVERLAY_FRAMES) {
-            double total = this.overlayMs.values().stream().mapToDouble(Double::doubleValue).sum();
-            var report = new ArrayList<String>();
-            report.add(String.format(Locale.ROOT, "GPU span %.2f ms (%d frames)", total / OVERLAY_FRAMES, OVERLAY_FRAMES));
-            for (var entry : this.overlayMs.entrySet()) {
-                report.add(String.format(Locale.ROOT, "%s  %.2f ms", entry.getKey(), entry.getValue() / OVERLAY_FRAMES));
-            }
-            report.add(String.format(Locale.ROOT, "Mesh + grid  %.2f MiB/s", this.uploadRate));
-            this.lines = List.copyOf(report);
-            this.overlayFrames = 0;
-            this.overlayMs.clear();
+        if (this.sampling) {
+            this.sample();
+        }
+        if (LOGGING) {
+            this.report();
+        }
+    }
+
+    private void sample() {
+        long now = System.nanoTime();
+        if (now - this.uploadStartNs >= UPLOAD_INTERVAL_NS) {
+            double seconds = (now - this.uploadStartNs) / NS_PER_SECOND;
+            this.uploadMibPerSecond = this.uploadedBytes / BYTES_PER_MIB / seconds;
+            this.uploadStartNs = now;
+            this.uploadedBytes = 0;
         }
 
-        if (!LOGGING) {
+        this.sampledFrames++;
+        if (this.sampledFrames < FRAMES_PER_SAMPLE) {
             return;
         }
+
+        var sectionMs = new EnumMap<Section, Double>(Section.class);
+        this.sampledMs.forEach((section, ms) -> sectionMs.put(section, ms / this.sampledFrames));
+        this.timings = new Timings(this.sampledFrames, sectionMs, this.uploadMibPerSecond);
+        this.sampledMs.clear();
+        this.sampledFrames = 0;
+    }
+
+    private void report() {
         this.measuredFrames++;
         if (this.measuredFrames < FRAMES_PER_REPORT) {
             return;
@@ -200,6 +263,7 @@ public final class GpuProfiler implements AutoCloseable {
                 .map(entry -> entry.getKey() + " " + this.format(entry.getValue()))
                 .collect(Collectors.joining(", ")));
         Sunflower.LOGGER.info("Sunflower totals over {} frames {}", this.measuredFrames, this.counters);
+
         this.counters.clear();
         this.totalMs.clear();
         this.measuredFrames = 0;
@@ -214,12 +278,12 @@ public final class GpuProfiler implements AutoCloseable {
         if (this.closed) {
             return;
         }
+
         this.closed = true;
         for (long pool : this.pools) {
-            if (pool == VK12.VK_NULL_HANDLE) {
-                continue;
+            if (pool != VK12.VK_NULL_HANDLE) {
+                this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), pool, null));
             }
-            this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), pool, null));
         }
     }
 }

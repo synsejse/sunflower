@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.post.BloomPyramid;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
@@ -45,8 +46,9 @@ public final class HandLayerPass implements AutoCloseable {
     private enum Stage {
         /** Gathers the light at the camera. */
         LIGHT("hand/hand_light_pass", UNIFORMS, BUFFER),
-        /** Draws the hands in that light. */
+        /** Draws the hands in that light, as long as nothing of them lets light through. */
         OPAQUE("hand/hand_opaque_pass", UNIFORMS, BUFFER, BUFFER, OUTPUT, OUTPUT),
+        /** Draws them with what they hold of glass and the like, in place of {@link #OPAQUE}. */
         HANDS("hand/hand_pass", UNIFORMS, BUFFER, BUFFER, OUTPUT, OUTPUT),
         /** Halves their light into the first level of a pyramid. */
         GLOW_SOURCE("hand/hand_glow_source_pass", UNIFORMS, IMAGE, OUTPUT),
@@ -216,7 +218,7 @@ public final class HandLayerPass implements AutoCloseable {
             this.ctx.barriers.computeToCompute(cb);
             this.recordGlow(cb, frame, light);
         }
-        this.ctx.profiler.mark(cb, "hands");
+        this.ctx.profiler.mark(cb, Section.POST, "hands");
     }
 
     private void recordGlow(VkCommandBuffer cb, int frame, SunflowerImage light) {
@@ -285,7 +287,7 @@ public final class HandLayerPass implements AutoCloseable {
                         this.behind.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
                 this.ctx.barriers.copyToOverlay(cb);
                 this.ctx.profiler.count("hand copy pixels", (long) covered.width() * covered.height());
-                this.ctx.profiler.mark(cb, "hand copy");
+                this.ctx.profiler.mark(cb, Section.POST, "hand copy");
                 backdrop = this.behind.view;
             }
 

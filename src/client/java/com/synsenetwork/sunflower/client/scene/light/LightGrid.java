@@ -61,8 +61,11 @@ public final class LightGrid implements AutoCloseable {
     private final LongLinkedOpenHashSet unread = new LongLinkedOpenHashSet();
     /** Only sections with emitters in them. */
     private final Long2ObjectMap<LightGridBuilder.Section> sections = new Long2ObjectOpenHashMap<>();
+    /** One buffer for each grid, written once, so that a frame in flight keeps the grid it was recorded with. */
     private SunflowerBuffer buffer;
+    /** Whether this frame's grid is another one than the previous frame's. */
     private boolean replaced;
+    /** Whether the hand holds a light that it did not hold in the previous frame. */
     private boolean newHeldLight;
     private Level level;
     private @Nullable CompletableFuture<LightGridBuilder.Upload> building;
@@ -115,6 +118,7 @@ public final class LightGrid implements AutoCloseable {
             this.clear();
             this.level = player.level();
         }
+
         boolean heldLightBefore = this.heldLight != null;
         this.heldLight = this.findHeldLight(player, partialTicks);
 
@@ -122,6 +126,7 @@ public final class LightGrid implements AutoCloseable {
         while ((changed = this.changes.poll()) != null) {
             this.unread.add(changed.longValue());
         }
+
         long deadlineNs = System.nanoTime() + SCAN_BUDGET_NS;
         while (!this.unread.isEmpty() && System.nanoTime() < deadlineNs) {
             this.read(this.unread.removeFirstLong());
@@ -132,17 +137,20 @@ public final class LightGrid implements AutoCloseable {
         this.replaced = false;
         if (this.building != null && this.building.isDone()) {
             this.replaced = this.grid != null;
-            var upload = this.building.join();
-            // The previous revision can still be in use by another frame. close defers destruction.
+            LightGridBuilder.Upload upload = this.building.join();
+            this.building = null;
+
+            // Another frame can still read the previous buffer, which close only queues for destruction.
             SunflowerBuffer next = this.allocate((long) upload.words().length * Integer.BYTES);
             next.mapped().asIntBuffer().put(upload.words());
             this.buffer.close();
-            this.ctx.profiler.count("light grid uploads", 1);
-            this.ctx.profiler.count("light grid upload bytes", next.sizeBytes);
             this.buffer = next;
             this.grid = upload.grid();
-            this.building = null;
+
+            this.ctx.profiler.count("light grid uploads", 1);
+            this.ctx.profiler.upload("light grid upload bytes", next.sizeBytes);
         }
+
         boolean drifted = Math.abs(camera.x - this.center.getX()) > MAX_DRIFT_BLOCKS
                 || Math.abs(camera.y - this.center.getY()) > MAX_DRIFT_BLOCKS
                 || Math.abs(camera.z - this.center.getZ()) > MAX_DRIFT_BLOCKS;

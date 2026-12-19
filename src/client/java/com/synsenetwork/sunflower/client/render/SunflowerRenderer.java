@@ -41,10 +41,10 @@ import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -120,9 +120,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private boolean closed;
     private RendererStats cachedStats;
     private long lastStatsUpdateNs;
-    private @Nullable FrameStatus lastFrame;
-    private long sampleStartNs;
-    private int tracedFrames;
+    private final FrameStatusTracker frameStatus = new FrameStatusTracker();
 
     private SunflowerRenderer() {
     }
@@ -214,8 +212,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         return new DeviceReport(this, this.ctx.apiVersion, this.denoiser.status(), this.ngx.sdkVersion());
     }
 
+    /** What the last traced frame was made of, {@code null} if none was traced since the world or the mode changed. */
     public @Nullable FrameStatus currentFrame() {
-        return this.lastFrame;
+        return this.frameStatus.status();
     }
 
     /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */
@@ -240,11 +239,11 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
                 this.denoiser.stats(),
-                this.uniforms.sizeBytes(),
+                this.ctx.mappedBuffers.stats(),
                 this.frameWarp.stats(),
                 this.framePresenter.stats(),
-                this.lastFrame,
-                this.ctx.profiler.lines(),
+                this.frameStatus.status(),
+                this.ctx.profiler.timings(),
                 this.radianceCache.occupancy());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
@@ -303,9 +302,7 @@ public final class SunflowerRenderer implements AutoCloseable {
      */
     public void resetHistory() {
         this.cachedStats = null;
-        this.lastFrame = null;
-        this.sampleStartNs = 0;
-        this.tracedFrames = 0;
+        this.frameStatus.reset();
         this.dynamic.clear();
         this.uniforms.resetHistory();
         this.radianceCache.reset();
@@ -342,8 +339,9 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.releaseScene();
         this.enabled = desired;
-        this.radianceCache.showOccupancy(false);
         if (!desired) {
+            // Everything that is as large as the screen, and what only statistics need. The pipelines stay.
+            this.radianceCache.countOccupancy(false);
             this.frameGenerator.release();
             this.passes.generationInputs.release();
             this.upscaler.release();
@@ -404,7 +402,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean keepEdges = config.frameWarp && !showsDebugView;
         boolean imagesAreNew = this.targets.beginFrame(
                 tracedWidth, tracedHeight, debugView, nativePicture && config.taa, keepEdges);
-        imagesAreNew |= this.passes.post.beginFrame(pictureWidth, pictureHeight, nativePicture && config.fxaa, keepEdges);
+        imagesAreNew |= this.passes.post.beginFrame(
+                pictureWidth, pictureHeight, nativePicture && config.fxaa, keepEdges);
         if (keepEdges) {
             this.passes.warp.resize(target.width, target.height);
         } else {
@@ -420,18 +419,16 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         var minecraft = Minecraft.getInstance();
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        boolean systemSpecs = (config.debugMemory || config.debugPerformance)
-                && minecraft.debugEntries.isCurrentlyEnabled(DebugScreenEntries.SYSTEM_SPECS)
-                && minecraft.getDebugOverlay().showDebugScreen();
-        this.radianceCache.showOccupancy(systemSpecs && config.debugMemory);
+        // Both go on while F3 is closed, so that it has its numbers the moment it opens.
+        this.radianceCache.countOccupancy(config.debugMemory);
         this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos);
-        if (SunflowerConfig.HANDLER.instance().entityDynamicLights) {
+        if (config.entityDynamicLights) {
             this.entityLights.update(minecraft.level, partialTicks, state.cameraRenderState.pos);
         } else {
             this.entityLights.clear();
         }
         // A debug view has no exposure to show them in, so vanilla draws its own on it.
-        this.tracesHands = SunflowerConfig.HANDLER.instance().tracedHands && !showsDebugView;
+        this.tracesHands = config.tracedHands && !showsDebugView;
         this.handArea = this.tracesHands ? this.captureHands(ahead, state.cameraRenderState, target) : null;
         if (this.handArea != null) {
             this.passes.hands.resize(target.width, target.height);
@@ -459,21 +456,21 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         this.ctx.runTransient(cb -> {
-            this.ctx.profiler.begin(cb, this.frame, systemSpecs && config.debugPerformance);
+            this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
-            this.ctx.profiler.mark(cb, "terrain");
+            this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
             this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
-            this.ctx.profiler.mark(cb, "foliage");
+            this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
             this.dynamic.build(cb, this.frame);
-            this.ctx.profiler.mark(cb, "dynamic geometry");
+            this.ctx.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
             this.ctx.barriers.buildToBuild(cb);
             this.tlas.build(cb, this.frame, this.sections, this.foliage, this.dynamic, camera);
             this.sceneBindings.write(this.frame, this.targets);
             this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
             this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
             this.ctx.barriers.sceneToTracing(cb);
-            this.ctx.profiler.mark(cb, "acceleration structures");
+            this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
 
             this.recordLight(cb, view);
             this.passes.composite.record(cb, this.frame, this.targets,
@@ -509,33 +506,15 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.beginGeneratedFrame(target, latched);
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
-                this.ctx.profiler.mark(cb, "idle for late latch");
+                this.ctx.profiler.mark(cb, Section.GAPS, "idle for late latch");
                 this.show(cb, target, traced, latched, ahead);
             });
         }
         this.previousPicture = showsDebugView ? null : traced;
         this.previousShown = latched;
 
-        long now = System.nanoTime();
-        var upscaler = upscales ? config.upscaler : null;
-        var generator = this.frameGenerator.lastGenerated();
-        var previous = this.lastFrame;
-        if (previous == null || previous.tracedWidth() != tracedWidth || previous.tracedHeight() != tracedHeight
-                || previous.width() != target.width || previous.height() != target.height || previous.view() != debugView
-                || previous.upscaler() != upscaler || previous.mode() != config.upscaling || previous.generator() != generator) {
-            this.sampleStartNs = now;
-            this.tracedFrames = 0;
-        } else {
-            this.tracedFrames++;
-            if (now - this.sampleStartNs < STATS_REFRESH_INTERVAL_NS) {
-                return;
-            }
-        }
-        double intervalMs = this.tracedFrames == 0 ? 0 : (now - this.sampleStartNs) / 1e6 / this.tracedFrames;
-        this.lastFrame = new FrameStatus(tracedWidth, tracedHeight, target.width, target.height, upscaler,
-                config.upscaling, generator, debugView, intervalMs);
-        this.sampleStartNs = now;
-        this.tracedFrames = 0;
+        this.frameStatus.record(new FrameStatus(tracedWidth, tracedHeight, target.width, target.height,
+                upscales ? config.upscaler : null, config.upscaling, this.frameGenerator.lastGenerated(), debugView, 0));
     }
 
     /**
@@ -577,17 +556,17 @@ public final class SunflowerRenderer implements AutoCloseable {
             // Vanilla has just drawn its overlays there.
             this.ctx.barriers.full(cb);
             long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
-            this.ctx.profiler.mark(cb, "world overlays");
+            this.ctx.profiler.mark(cb, Section.GAPS, "world overlays");
             long backdrop = VK12.VK_NULL_HANDLE;
             if (generates) {
                 backdrop = this.frameGenerator.keepWorldPicture(cb, colorImage);
                 this.ctx.barriers.copyToOverlay(cb);
                 this.ctx.profiler.count("generation snapshot pixels", (long) target.width * target.height);
-                this.ctx.profiler.mark(cb, "generation snapshot");
+                this.ctx.profiler.mark(cb, Section.GENERATION, "generation snapshot");
             }
             this.passes.hands.draw(cb, backdrop, colorImage,
                     ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView());
-            this.ctx.profiler.mark(cb, "hand overlay");
+            this.ctx.profiler.mark(cb, Section.POST, "hand overlay");
         });
     }
 

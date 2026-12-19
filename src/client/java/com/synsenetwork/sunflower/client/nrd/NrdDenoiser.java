@@ -125,11 +125,10 @@ public final class NrdDenoiser implements AutoCloseable {
         }
     }
 
-    /** The memory of the images and constants. */
+    /** The memory of the images. The constants are among the context's {@code mappedBuffers}. */
     public long sizeBytes() {
-        return this.constants.sizeBytes
-                + Stream.concat(this.permanentPool.stream(), this.transientPool.stream())
-                        .mapToLong(image -> image.sizeBytes).sum();
+        return Stream.concat(this.permanentPool.stream(), this.transientPool.stream())
+                .mapToLong(image -> image.sizeBytes).sum();
     }
 
     private void pushDescriptors(VkCommandBuffer cb, NrdInstance.Dispatch dispatch, long constantsOffset,

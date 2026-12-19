@@ -1,23 +1,34 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
+import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler;
 import com.synsenetwork.sunflower.client.vulkan.VramStats;
-
+import com.synsenetwork.sunflower.client.vulkan.memory.MappedBuffers;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Snapshot of GPU VRAM and Sunflower acceleration-structure / buffer memory for the F3 debug overlay. */
+/**
+ * Snapshot for the F3 debug overlay: what the last traced frame was made of, GPU times, the scene, and the memory of
+ * Sunflower. A line is a full name and its numbers with their units, as short as vanilla's own lines.
+ *
+ * @param targetBytes        of all images that the passes write, the upscaler's and the frame generator's included
+ * @param radianceCacheBytes of the table alone
+ * @param mapped             the buffers that the CPU writes or reads, which the bytes of the others leave out
+ */
 public record RendererStats(
         VramStats vram,
         boolean enabled,
@@ -30,36 +41,31 @@ public record RendererStats(
         long reservoirBytes,
         long radianceCacheBytes,
         FrameDenoisers.Stats denoiser,
-        long uniformBytes,
+        MappedBuffers.Stats mapped,
         FrameWarp.Stats warp,
         FramePresenter.Stats generation,
         @Nullable FrameStatus frame,
-        List<String> timings,
-        String occupancy) {
+        GpuProfiler.@Nullable Timings timings,
+        RadianceCache.@Nullable Occupancy cacheOccupancy) {
 
     private static final double BYTES_PER_MIB = 1024.0 * 1024.0;
     private static final double TRIS_PER_MILLION = 1_000_000.0;
     private static final double TRIS_PER_THOUSAND = 1_000.0;
 
-    public long totalSunflowerBytes() {
-        return this.blas.blasBytes()
-                + this.blas.scratchBytes()
-                + this.blas.indexBytes()
-                + this.blas.materialBytes()
-                + this.foliage.bytes()
-                + this.dynamic.totalBytes()
-                + this.tlas.structureBytes()
-                + this.tlas.instanceBufferBytes()
-                + this.tlas.recordBufferBytes()
-                + this.tlas.scratchBytes()
-                + this.lights.bufferBytes()
+    /** What only the GPU reads and writes: acceleration structures, the space to build them in, images and light. */
+    public long gpuOnlyBytes() {
+        return this.structureBytes()
                 + this.targetBytes
                 + this.reservoirBytes
                 + this.radianceCacheBytes
-                + this.denoiser.bytes()
-                + this.uniformBytes;
+                + this.denoiser.bytes();
     }
 
+    public long totalSunflowerBytes() {
+        return this.gpuOnlyBytes() + this.mapped.totalBytes();
+    }
+
+    /** The sections of F3 that are on in {@code config}, each group of lines after an empty one. */
     public List<String> formatDebugLines(SunflowerConfig config) {
         if (!this.enabled) {
             return List.of("", "Sunflower: Off");
@@ -67,121 +73,129 @@ public record RendererStats(
 
         var lines = new ArrayList<String>();
         if (config.debugOverview) {
-            lines.add("");
-            lines.add("Sunflower: Vulkan RT");
-            if (this.frame != null) {
-                lines.add(this.frame.resolution() + " (" + this.frame.processing() + ")");
-                lines.add(this.frame.rate());
-                if (this.frame.generator() != null) {
-                    lines.add(String.format(Locale.ROOT, "%s: %.0f presents/s",
-                            this.frame.generator().getDisplayName().getString(), this.generation.shownPerSecond()));
-                    lines.add(String.format(Locale.ROOT, "Midpoint %.2f ms, peak %.2f, %d late/s",
-                            this.generation.offPaceMs(), this.generation.peakMs(), this.generation.lateFrames()));
-                } else if (config.frameGeneration) {
-                    lines.add("Frame generation inactive");
-                }
-            }
-            if (this.warp.enabled()) {
-                lines.add(this.warp.active()
-                        ? String.format(Locale.ROOT, "Warp +%d%%, wait %.1f ms, %.1f° → %.1f°",
-                                this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
-                                this.warp.turnDegrees())
-                        : "Warp idle");
-            }
-            lines.add(this.formatVramLine());
-            if (!this.denoiser.isAvailable()) {
-                lines.add("NRD unavailable");
-            }
+            this.appendOverview(lines, config);
         }
         if (config.debugPerformance) {
-            lines.add("");
-            lines.addAll(this.timings.isEmpty() ? List.of("Sampling GPU timings…") : this.timings);
+            this.appendTimings(lines);
         }
         if (config.debugMemory) {
+            this.appendScene(lines);
             this.appendMemory(lines);
         }
         return lines;
     }
 
-    private void appendMemory(List<String> lines) {
-        long tlasTotalBytes = this.tlas.structureBytes()
-                + this.tlas.instanceBufferBytes()
-                + this.tlas.recordBufferBytes();
-        long scratchTotalBytes = this.blas.scratchBytes() + this.tlas.scratchBytes();
-        long savedBytes = Math.max(0, this.blas.uncompactedBytes() - this.blas.blasBytes());
-        int compactPercent = this.blas.blasCount() == 0 || this.blas.compactedCount() == this.blas.blasCount()
-                ? 100
-                : Math.min(99, (int) (100L * this.blas.compactedCount() / this.blas.blasCount()));
+    /** What the frame is made of, as opposed to what the settings ask for. Vanilla's own lines have the FPS. */
+    private void appendOverview(List<String> lines, SunflowerConfig config) {
+        lines.add("");
+        lines.add("Sunflower");
 
-        String sunflowerLine = String.format(Locale.ROOT,
-                "Sunflower: %s (%s tris)",
-                this.formatMb(this.totalSunflowerBytes()),
-                this.formatCount(this.blas.triangleCount() + this.dynamic.triangleCount()));
-
-        String blasLine = this.blas.pendingCompactCount() > 0
-                ? String.format(Locale.ROOT, "BLAS: %s (%d, %d%%, -%s)",
-                        this.formatMb(this.blas.blasBytes()), this.blas.blasCount(),
-                        compactPercent, this.formatMb(savedBytes))
-                : String.format(Locale.ROOT, "BLAS: %s (%d, -%s)",
-                        this.formatMb(this.blas.blasBytes()), this.blas.blasCount(),
-                        this.formatMb(savedBytes));
-
-        String dynamicLine = String.format(Locale.ROOT,
-                "Dynamic: %s (%d obj, %s tris)",
-                this.formatMb(this.dynamic.totalBytes()),
-                this.dynamic.objectCount(),
-                this.formatCount(this.dynamic.triangleCount()));
-
-        String tlasLine = String.format(Locale.ROOT,
-                "TLAS: %s (%d inst)",
-                this.formatMb(tlasTotalBytes),
-                this.tlas.instanceCount());
-
-        String buffersLine = String.format(Locale.ROOT,
-                "Scratch: %.1f | Idx: %.1f | Mat: %.1f MiB",
-                scratchTotalBytes / BYTES_PER_MIB,
-                this.blas.indexBytes() / BYTES_PER_MIB,
-                this.blas.materialBytes() / BYTES_PER_MIB);
-
-        String lightsLine = String.format(Locale.ROOT,
-                "Lights: %d | %.1f | Rsv: %.1f MiB",
-                this.lights.emitterCount(),
-                this.lights.bufferBytes() / BYTES_PER_MIB,
-                this.reservoirBytes / BYTES_PER_MIB);
-
-        String imagesLine = String.format(Locale.ROOT,
-                "RT: %.1f | Cache: %.1f MiB",
-                (this.targetBytes + this.uniformBytes) / BYTES_PER_MIB,
-                this.radianceCacheBytes / BYTES_PER_MIB);
-
-        lines.addAll(List.of("", sunflowerLine, blasLine,
-                "Pending: " + this.blas.waitingSections() + " sections, " + this.blas.pendingCompactCount() + " compactions",
-                dynamicLine, tlasLine, buffersLine, lightsLine, imagesLine));
-        if (!this.occupancy.isEmpty()) {
-            lines.add("Cache: " + this.occupancy);
+        if (this.frame != null) {
+            lines.add("Resolution: " + this.frame.resolution());
         }
+        if (this.frame != null && this.frame.view() != DebugView.NONE) {
+            lines.add("Debug View: " + this.frame.view().getDisplayName().getString());
+        } else if (this.frame != null && this.frame.upscaler() != null) {
+            lines.add("Upscaling: " + this.frame.processing());
+        } else if (this.frame != null && config.upscaling != UpscalingMode.OFF) {
+            lines.add("Upscaling: not running");
+        }
+
+        if (this.frame != null && this.frame.generator() != null) {
+            lines.add(String.format(Locale.ROOT, "Frame Generation: %s, %.0f fps",
+                    this.frame.generator().getDisplayName().getString(), this.generation.shownPerSecond()));
+            lines.add(String.format(Locale.ROOT, "Frame Pacing: %.2fms off, %.2fms worst, %d late",
+                    this.generation.offPaceMs(), this.generation.peakMs(), this.generation.lateFrames()));
+        } else if (this.frame != null && config.frameGeneration) {
+            lines.add("Frame Generation: not running");
+        }
+
+        if (this.warp.active()) {
+            lines.add(String.format(Locale.ROOT, "Frame Warp: %d%% margin, %.1fms wait, %.1f° lead, %.1f° turn",
+                    this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
+                    this.warp.turnDegrees()));
+        } else if (this.warp.enabled()) {
+            lines.add("Frame Warp: idle");
+        }
+
+        lines.add(this.vram.osBudget()
+                ? String.format(Locale.ROOT, "VRAM: %dMiB/%dMiB",
+                        Math.round(this.vram.usageBytes() / BYTES_PER_MIB),
+                        Math.round(this.vram.budgetBytes() / BYTES_PER_MIB))
+                : String.format(Locale.ROOT, "VRAM allocated: %dMiB/%dMiB",
+                        Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MIB),
+                        Math.round(this.vram.totalBytes() / BYTES_PER_MIB)));
         if (!this.denoiser.isAvailable()) {
-            lines.add("NRD: missing, see the log");
-        } else if (this.denoiser.bytes() > 0) {
-            lines.add("NRD: " + this.formatMb(this.denoiser.bytes()));
+            lines.add("Denoiser: missing");
         }
     }
 
-    private String formatVramLine() {
-        if (this.vram.osBudget()) {
-            return String.format(Locale.ROOT, "VRAM: %d / %d MiB (VMA %d MiB)",
-                    Math.round(this.vram.usageBytes() / BYTES_PER_MIB),
-                    Math.round(this.vram.budgetBytes() / BYTES_PER_MIB),
-                    Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MIB));
+    private void appendTimings(List<String> lines) {
+        lines.add("");
+        if (this.timings == null) {
+            // Only for the first frames after the setting or the renderer came on.
+            lines.add("GPU frame time: measuring");
+            return;
         }
 
-        return String.format(Locale.ROOT, "VRAM: VMA %d / %d MiB",
-                Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MIB),
-                Math.round(this.vram.totalBytes() / BYTES_PER_MIB));
+        lines.add(String.format(Locale.ROOT, "GPU frame time: %.2fms", this.timings.totalMs()));
+        this.timings.sectionMs().forEach((section, ms) ->
+                lines.add(String.format(Locale.ROOT, "%s: %.2fms", section.label(), ms)));
+        lines.add(String.format(Locale.ROOT, "GPU upload rate: %.2fMiB/s", this.timings.uploadMibPerSecond()));
     }
 
-    private String formatMb(long bytes) {
-        return String.format(Locale.ROOT, "%.1f MiB", bytes / BYTES_PER_MIB);
+    private void appendScene(List<String> lines) {
+        lines.add("");
+        lines.add(String.format(Locale.ROOT, "Scene: %s triangles, %d meshes, %d lights",
+                this.formatCount(this.blas.triangleCount() + this.dynamic.triangleCount()),
+                this.tlas.instanceCount(), this.lights.emitterCount()));
+        lines.add(String.format(Locale.ROOT, "Terrain: %d meshes, %d building, %d compacting",
+                this.blas.blasCount(), this.blas.waitingSections(), this.blas.pendingCompactCount()));
+        lines.add(String.format(Locale.ROOT, "Entities: %d, %s triangles",
+                this.dynamic.objectCount(), this.formatCount(this.dynamic.triangleCount())));
+        lines.add(String.format(Locale.ROOT, "Waving foliage: %d sections, %s triangles",
+                this.foliage.sectionCount(), this.formatCount(this.foliage.triangleCount())));
+    }
+
+    /** Sunflower's share of the VRAM, and after it the buffers that the driver may also keep in system memory. */
+    private void appendMemory(List<String> lines) {
+        String cacheUse = "";
+        if (this.cacheOccupancy != null) {
+            // A cell whose bucket is full has no place, and the light there stays unknown.
+            cacheUse = this.cacheOccupancy.fullBucketsPercent() > 0
+                    ? String.format(Locale.ROOT, " (%.1f%% used, %.2f%% overflow)",
+                            this.cacheOccupancy.takenPercent(), this.cacheOccupancy.fullBucketsPercent())
+                    : String.format(Locale.ROOT, " (%.1f%% used)", this.cacheOccupancy.takenPercent());
+        }
+        String mappedPlace = this.mapped.systemBytes() == 0
+                ? "in VRAM"
+                : this.formatMib(this.mapped.videoBytes()) + " in VRAM";
+
+        lines.add("");
+        lines.add("Sunflower VRAM: " + this.formatMib(this.gpuOnlyBytes() + this.mapped.videoBytes()));
+        lines.add("Ray tracing structures: " + this.formatMib(this.structureBytes()));
+        lines.add("Frame images: " + this.formatMib(this.targetBytes));
+        if (this.denoiser.bytes() > 0) {
+            lines.add("Denoiser: " + this.formatMib(this.denoiser.bytes()));
+        }
+        lines.add("Light reservoirs: " + this.formatMib(this.reservoirBytes));
+        lines.add("Light cache: " + this.formatMib(this.radianceCacheBytes) + cacheUse);
+        lines.add("CPU-written buffers: " + this.formatMib(this.mapped.totalBytes()) + " (" + mappedPlace + ")");
+    }
+
+    /** Of the terrain, the entities, the foliage and the scene over them, with the space they are built in. */
+    private long structureBytes() {
+        return this.blas.blasBytes()
+                + this.blas.scratchBytes()
+                + this.foliage.bytes()
+                + this.dynamic.structureBytes()
+                + this.dynamic.scratchBytes()
+                + this.tlas.structureBytes()
+                + this.tlas.scratchBytes();
+    }
+
+    private String formatMib(long bytes) {
+        return String.format(Locale.ROOT, "%.1fMiB", bytes / BYTES_PER_MIB);
     }
 
     private String formatCount(long count) {

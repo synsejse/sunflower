@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
@@ -21,7 +22,7 @@ import java.util.Locale;
  * it reads and writes.
  */
 final class ScreenPass implements AutoCloseable {
-    /** Whether a shader uses those of emissive blocks. */
+    /** Which reservoirs of emissive blocks a shader uses: the previous frame's, this frame's, or one after the other. */
     private enum Reservoirs {
         NONE, PREVIOUS, CURRENT, BOTH
     }
@@ -74,6 +75,7 @@ final class ScreenPass implements AutoCloseable {
                 concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)), List.of(), Reservoirs.NONE),
         /** Finds out which cells of the next one can be seen. Traces nothing. */
         AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
+        /** Widens that by the columns next to each one, once for all slices of the column. Traces nothing. */
         AIR_VISIBILITY("air/air_visibility_pass", List.of(Target.AIR_REACH), List.of(Target.AIR_VISIBILITY),
                 Reservoirs.NONE),
         /** Traces shadow rays from the air to the sun and to emissive blocks, for a grid of cells before the camera. */
@@ -108,7 +110,7 @@ final class ScreenPass implements AutoCloseable {
         private final List<Target> previousInputs;
         /** Follow these. The first one's size is how many threads there are, the screen's if there are none. */
         private final List<Target> outputs;
-        /** Follow the outputs, last frame's and then this frame's. */
+        /** Follow the outputs. */
         private final Reservoirs reservoirs;
         /**
          * How many texels, of its outputs if there are any, each thread stands for in each direction, unless
@@ -133,6 +135,11 @@ final class ScreenPass implements AutoCloseable {
             this.outputs = outputs;
             this.reservoirs = reservoirs;
             this.blockSize = blockSize;
+        }
+
+        /** What F3 counts the shader's time as. */
+        private Section section() {
+            return this == GBUFFER || this == GBUFFER_DRY ? Section.GEOMETRY : Section.LIGHTING;
         }
 
         private static List<Target> concat(List<Target> first, List<Target> second) {
@@ -196,7 +203,7 @@ final class ScreenPass implements AutoCloseable {
         int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
         int depth = outputs.isEmpty() ? 1 : targets.image(outputs.getFirst()).depth;
         this.pipeline.dispatch(cb, frame, Math.ceilDiv(width, blockSize), Math.ceilDiv(height, blockSize), depth);
-        this.ctx.profiler.mark(cb, this.shader.name().toLowerCase(Locale.ROOT));
+        this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 
     @Override

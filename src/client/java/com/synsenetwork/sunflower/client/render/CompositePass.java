@@ -6,6 +6,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
@@ -74,7 +75,7 @@ final class CompositePass implements AutoCloseable {
         descriptors.buffer(WEATHER_BINDING, weather.buffer(frame));
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
-        this.ctx.profiler.mark(cb, "composite");
+        this.ctx.profiler.mark(cb, Section.POST, "composite");
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.warp;
 
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
@@ -101,7 +102,7 @@ public final class FrameWarpPass implements AutoCloseable {
         descriptors.image(5, this.color.view, 0);
         descriptors.image(6, this.depth.view, 0);
         this.pipeline.dispatch(cb, frame, this.color.width, this.color.height);
-        this.ctx.profiler.mark(cb, "frame warp");
+        this.ctx.profiler.mark(cb, Section.POST, "frame warp");
         return new TracedPicture(this.color, this.depth, turned);
     }
 

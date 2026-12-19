@@ -9,6 +9,7 @@ import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
@@ -141,7 +142,7 @@ public final class Upscaler implements AutoCloseable {
         this.ctx.barriers.aroundVendorCommands(cb);
 
         this.restarts = false;
-        this.ctx.profiler.mark(cb, "upscaling");
+        this.ctx.profiler.mark(cb, Section.UPSCALING, "upscaling");
         return this.picture;
     }
 

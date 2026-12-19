@@ -262,8 +262,8 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, hasHistory, timeJumped,
-                rainPuddles, cachePathSpacing, wind, jitter, antiAliases, frameMs, smoothedFps);
+                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, hasHistory,
+                timeJumped, rainPuddles, cachePathSpacing, wind, jitter, antiAliases, frameMs, smoothedFps);
     }
 
     /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */
@@ -293,10 +293,6 @@ public final class FrameUniforms implements AutoCloseable {
             result += rest % base * digitValue;
         }
         return result;
-    }
-
-    public long sizeBytes() {
-        return (long) this.buffers.length * SIZE_BYTES;
     }
 
     @Override

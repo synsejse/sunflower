@@ -1,9 +1,11 @@
 package com.synsenetwork.sunflower.client.render.lighting;
 
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkBufferCopy;
@@ -35,19 +37,26 @@ public final class RadianceCache implements AutoCloseable {
     /** The resolve shader takes a bucket per thread, in rows of so many. */
     private static final int BUCKETS_PER_ROW = 256;
     private static final int FRAMES_PER_CENSUS = 240;
+    /** After so many frames a copy of the tags has left the GPU, whatever is in flight. */
+    private static final int FRAMES_UNTIL_COPIED = 16;
+
+    /** How full the table was at the last census, for F3 and the log. */
+    public record Occupancy(double takenPercent, double fullBucketsPercent) {
+    }
 
     private final SunflowerVulkanContext ctx;
     /** Never change within a frame once {@link #update} is done. */
     private final SunflowerBuffer entries;
     private final SunflowerBuffer samples;
     /**
-     * The tags as they were a census ago, to count how full the table is. A cell whose bucket is full has no place and
-     * stays unknown. Only allocated while collecting statistics.
+     * The tags as they were at the last census, to count how full the table is. A cell whose bucket is full has no
+     * place and stays unknown. {@code null} unless {@link #countOccupancy} wants it.
      */
-    private SunflowerBuffer tagCopy;
-    private String occupancy = "";
+    private @Nullable SunflowerBuffer tagCopy;
+    private @Nullable Occupancy occupancy;
     private int framesSinceCensus;
-    private boolean hasTagCopy;
+    /** Whether the GPU still copies the tags, or has copied them and nobody has counted them yet. */
+    private boolean awaitsCount;
     /** Whether the previous frame kept the cells up to date. After a gap they can't tell how old they are. */
     private boolean isCurrent;
     private boolean closed;
@@ -72,27 +81,37 @@ public final class RadianceCache implements AutoCloseable {
     /** Forgets all light before the next frame, as in another world the same places look different. */
     public void reset() {
         this.isCurrent = false;
-        this.hasTagCopy = false;
-        this.occupancy = "";
+        this.awaitsCount = false;
+        this.occupancy = null;
         this.framesSinceCensus = FRAMES_PER_CENSUS;
     }
 
-    public String occupancy() {
+    /** {@code null} before the first census, and without any. */
+    public @Nullable Occupancy occupancy() {
         return this.occupancy;
     }
 
-    public void showOccupancy(boolean visible) {
-        boolean needed = visible || this.ctx.profiler.isLogging();
-        if (needed && this.tagCopy == null) {
+    /**
+     * Whether to count from now on how full the table is, which takes a copy of the tags every few seconds. The log of
+     * {@code -Psunflower.profile} gets the count either way.
+     */
+    public void countOccupancy(boolean wanted) {
+        boolean counts = wanted || this.ctx.profiler.isLogging();
+        if (counts == (this.tagCopy != null)) {
+            return;
+        }
+
+        if (counts) {
             this.tagCopy = SunflowerBuffer.hostReadable(this.ctx, "radiance cache census", TAGS_BYTES,
                     VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
             this.framesSinceCensus = FRAMES_PER_CENSUS;
-        } else if (!needed && this.tagCopy != null) {
-            this.tagCopy.close();
-            this.tagCopy = null;
-            this.hasTagCopy = false;
-            this.occupancy = "";
+            return;
         }
+
+        this.tagCopy.close();
+        this.tagCopy = null;
+        this.awaitsCount = false;
+        this.occupancy = null;
     }
 
     /**
@@ -112,48 +131,59 @@ public final class RadianceCache implements AutoCloseable {
         resolve.descriptors.buffer(0, this.entries);
         resolve.descriptors.buffer(1, this.samples);
         resolve.dispatch(cb, frame, BUCKETS_PER_ROW, BUCKETS / BUCKETS_PER_ROW);
-        this.ctx.profiler.mark(cb, RESOLVE_SHADER);
+        this.ctx.profiler.mark(cb, Section.LIGHTING, RESOLVE_SHADER);
 
-        if (this.tagCopy != null && ++this.framesSinceCensus >= FRAMES_PER_CENSUS) {
-            this.framesSinceCensus = 0;
-            this.census(cb);
+        if (this.tagCopy == null) {
+            return;
+        }
+
+        this.framesSinceCensus++;
+        if (this.awaitsCount && this.framesSinceCensus >= FRAMES_UNTIL_COPIED) {
+            this.countTags();
+        }
+        if (this.framesSinceCensus >= FRAMES_PER_CENSUS) {
+            this.copyTags(cb);
         }
     }
 
-    /** Logs how full the table was at the last census, long since copied, and copies the tags for the next one. */
-    private void census(VkCommandBuffer cb) {
-        if (this.hasTagCopy) {
-            IntBuffer tags = this.tagCopy.mapped().asIntBuffer();
-            int taken = 0;
-            int fullBuckets = 0;
-            for (int bucket = 0; bucket < BUCKETS; bucket++) {
-                int takenInBucket = 0;
-                for (int slot = 0; slot < BUCKET_SLOTS; slot++) {
-                    takenInBucket += tags.get(bucket * BUCKET_SLOTS + slot) != 0 ? 1 : 0;
-                }
-                taken += takenInBucket;
-                fullBuckets += takenInBucket == BUCKET_SLOTS ? 1 : 0;
-            }
-            this.occupancy = String.format(Locale.ROOT, "%.1f%% used, %.2f%% full buckets",
-                    100.0 * taken / SLOTS, 100.0 * fullBuckets / BUCKETS);
-            if (this.ctx.profiler.isLogging()) {
-                Sunflower.LOGGER.info(String.format(Locale.ROOT,
-                        "Radiance cache: %.1f %% of %d cells taken, %.2f %% of %d buckets full",
-                        100.0 * taken / SLOTS, SLOTS, 100.0 * fullBuckets / BUCKETS, BUCKETS));
-            }
-        }
-
+    /** Starts a census. The tags are counted on the CPU, a few frames later. */
+    private void copyTags(VkCommandBuffer cb) {
         this.ctx.barriers.computeToCopy(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VK12.vkCmdCopyBuffer(cb, this.entries.handle, this.tagCopy.handle,
                     VkBufferCopy.calloc(1, stack).size(TAGS_BYTES));
         }
         this.ctx.barriers.copyToCompute(cb);
-        this.hasTagCopy = true;
+
+        this.framesSinceCensus = 0;
+        this.awaitsCount = true;
     }
 
+    private void countTags() {
+        IntBuffer tags = this.tagCopy.mapped().asIntBuffer();
+        int taken = 0;
+        int fullBuckets = 0;
+        for (int bucket = 0; bucket < BUCKETS; bucket++) {
+            int takenInBucket = 0;
+            for (int slot = 0; slot < BUCKET_SLOTS; slot++) {
+                takenInBucket += tags.get(bucket * BUCKET_SLOTS + slot) != 0 ? 1 : 0;
+            }
+            taken += takenInBucket;
+            fullBuckets += takenInBucket == BUCKET_SLOTS ? 1 : 0;
+        }
+
+        this.occupancy = new Occupancy(100.0 * taken / SLOTS, 100.0 * fullBuckets / BUCKETS);
+        this.awaitsCount = false;
+        if (this.ctx.profiler.isLogging()) {
+            Sunflower.LOGGER.info(String.format(Locale.ROOT,
+                    "Radiance cache: %.1f %% of %d cells taken, %.2f %% of %d buckets full",
+                    this.occupancy.takenPercent(), SLOTS, this.occupancy.fullBucketsPercent(), BUCKETS));
+        }
+    }
+
+    /** Of the table. The copy for the census is one of the context's {@code mappedBuffers}. */
     public long sizeBytes() {
-        return this.entries.sizeBytes + this.samples.sizeBytes + (this.tagCopy == null ? 0 : this.tagCopy.sizeBytes);
+        return this.entries.sizeBytes + this.samples.sizeBytes;
     }
 
     @Override

@@ -260,11 +260,12 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Show active rendering and presentation settings under System Specs in F3.")
     public boolean debugOverview = true;
 
-    @SerialEntry(comment = "Time GPU passes while System Specs is visible.")
-    public boolean debugPerformance = false;
+    @SerialEntry(comment = "Show GPU timings under System Specs in F3. They are measured all the time, so that F3 "
+            + "has them the moment it opens.")
+    public boolean debugPerformance = true;
 
-    @SerialEntry(comment = "Show detailed scene memory and sample radiance cache occupancy in F3.")
-    public boolean debugMemory = false;
+    @SerialEntry(comment = "Show detailed scene memory in F3, and count all the time how full the radiance cache is.")
+    public boolean debugMemory = true;
 
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
             + "NORMALS, GEOMETRIC_NORMALS, ROUGHNESS, MATERIAL, EMISSION, LIGHT_LEVELS, VIEW_Z, MOTION_VECTORS, "

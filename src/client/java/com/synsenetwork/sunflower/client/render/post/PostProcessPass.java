@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
@@ -184,7 +185,7 @@ public final class PostProcessPass implements AutoCloseable {
         if (config.eyeAdaptation) {
             this.eyeAdaptation.record(cb, frame, this.settings[frame], scene);
             this.ctx.barriers.computeToCompute(cb);
-            this.ctx.profiler.mark(cb, "eye adaptation");
+            this.ctx.profiler.mark(cb, Section.POST, "eye adaptation");
         }
         if (config.bloom) {
             this.recordBloom(cb, frame, targets, scene);
@@ -213,7 +214,7 @@ public final class PostProcessPass implements AutoCloseable {
         last.descriptors.image(1, finished.view, this.sampler);
         last.descriptors.image(2, this.display.view, 0);
         last.dispatch(cb, frame, this.display.width, this.display.height);
-        this.ctx.profiler.mark(cb, "color grading");
+        this.ctx.profiler.mark(cb, Section.POST, "color grading");
     }
 
     private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene) {
@@ -237,7 +238,7 @@ public final class PostProcessPass implements AutoCloseable {
         blur.descriptors.image(1, this.tiles.view, 0);
         blur.dispatch(cb, frame, this.tiles.width, this.tiles.height);
         this.ctx.barriers.computeToCompute(cb);
-        this.ctx.profiler.mark(cb, "bloom");
+        this.ctx.profiler.mark(cb, Section.POST, "bloom");
     }
 
     private void writeSettings(int frame, SunflowerConfig config, boolean upscaled, int shownWidth,

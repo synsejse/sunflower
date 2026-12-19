@@ -168,7 +168,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
                     source * DynamicMesh.POSITION_FLOATS, count * DynamicMesh.POSITION_FLOATS);
         }
 
-        this.ctx.profiler.count("dynamic upload bytes", uploaded);
+        this.ctx.profiler.upload("dynamic upload bytes", uploaded);
         return geometries;
     }
 
