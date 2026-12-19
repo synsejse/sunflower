@@ -457,7 +457,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — YACL settings screen with 75 options, most of which apply at once.
+- `SunflowerConfigScreen` — groups the 75 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`.
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).

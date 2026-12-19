@@ -62,20 +62,20 @@ public record RendererStats(
 
     public List<String> formatDebugLines(SunflowerConfig config) {
         if (!this.enabled) {
-            return List.of("", "Sunflower · Off");
+            return List.of("", "Sunflower: Off");
         }
 
         var lines = new ArrayList<String>();
         if (config.debugOverview) {
             lines.add("");
-            lines.add("Sunflower · Vulkan RT");
+            lines.add("Sunflower: Vulkan RT");
             if (this.frame != null) {
-                lines.add(this.frame.resolution() + " · " + this.frame.processing());
+                lines.add(this.frame.resolution() + " (" + this.frame.processing() + ")");
                 lines.add(this.frame.rate());
                 if (this.frame.generator() != null) {
-                    lines.add(String.format(Locale.ROOT, "%s · %.0f presents/s",
+                    lines.add(String.format(Locale.ROOT, "%s: %.0f presents/s",
                             this.frame.generator().getDisplayName().getString(), this.generation.shownPerSecond()));
-                    lines.add(String.format(Locale.ROOT, "Midpoint %.2f ms · peak %.2f · %d late/s",
+                    lines.add(String.format(Locale.ROOT, "Midpoint %.2f ms, peak %.2f, %d late/s",
                             this.generation.offPaceMs(), this.generation.peakMs(), this.generation.lateFrames()));
                 } else if (config.frameGeneration) {
                     lines.add("Frame generation inactive");
@@ -83,7 +83,7 @@ public record RendererStats(
             }
             if (this.warp.enabled()) {
                 lines.add(this.warp.active()
-                        ? String.format(Locale.ROOT, "Warp +%d%% · wait %.1f ms · %.1f° → %.1f°",
+                        ? String.format(Locale.ROOT, "Warp +%d%%, wait %.1f ms, %.1f° → %.1f°",
                                 this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
                                 this.warp.turnDegrees())
                         : "Warp idle");
@@ -155,7 +155,7 @@ public record RendererStats(
                 this.radianceCacheBytes / BYTES_PER_MIB);
 
         lines.addAll(List.of("", sunflowerLine, blasLine,
-                "Pending: " + this.blas.waitingSections() + " sections · " + this.blas.pendingCompactCount() + " compactions",
+                "Pending: " + this.blas.waitingSections() + " sections, " + this.blas.pendingCompactCount() + " compactions",
                 dynamicLine, tlasLine, buffersLine, lightsLine, imagesLine));
         if (!this.occupancy.isEmpty()) {
             lines.add("Cache: " + this.occupancy);

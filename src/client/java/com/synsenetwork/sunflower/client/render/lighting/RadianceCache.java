@@ -134,7 +134,7 @@ public final class RadianceCache implements AutoCloseable {
                 taken += takenInBucket;
                 fullBuckets += takenInBucket == BUCKET_SLOTS ? 1 : 0;
             }
-            this.occupancy = String.format(Locale.ROOT, "%.1f%% used · %.2f%% full buckets",
+            this.occupancy = String.format(Locale.ROOT, "%.1f%% used, %.2f%% full buckets",
                     100.0 * taken / SLOTS, 100.0 * fullBuckets / BUCKETS);
             if (this.ctx.profiler.isLogging()) {
                 Sunflower.LOGGER.info(String.format(Locale.ROOT,

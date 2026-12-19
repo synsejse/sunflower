@@ -177,7 +177,7 @@ public final class GpuProfiler implements AutoCloseable {
         if (this.overlay && ++this.overlayFrames == OVERLAY_FRAMES) {
             double total = this.overlayMs.values().stream().mapToDouble(Double::doubleValue).sum();
             var report = new ArrayList<String>();
-            report.add(String.format(Locale.ROOT, "GPU span %.2f ms · %d frames", total / OVERLAY_FRAMES, OVERLAY_FRAMES));
+            report.add(String.format(Locale.ROOT, "GPU span %.2f ms (%d frames)", total / OVERLAY_FRAMES, OVERLAY_FRAMES));
             for (var entry : this.overlayMs.entrySet()) {
                 report.add(String.format(Locale.ROOT, "%s  %.2f ms", entry.getKey(), entry.getValue() / OVERLAY_FRAMES));
             }

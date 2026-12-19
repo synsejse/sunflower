@@ -23,12 +23,12 @@ public record FrameStatus(int tracedWidth, int tracedHeight, int width, int heig
         if (this.upscaler == null) {
             return "Native";
         }
-        return this.upscaler.getDisplayName().getString() + " · " + this.mode.getDisplayName().getString();
+        return this.upscaler.getDisplayName().getString() + " " + this.mode.getDisplayName().getString();
     }
 
     public String rate() {
         return this.intervalMs > 0
-                ? String.format(Locale.ROOT, "%.0f traced FPS · %.2f ms", 1000 / this.intervalMs, this.intervalMs)
+                ? String.format(Locale.ROOT, "%.0f traced FPS (%.2f ms)", 1000 / this.intervalMs, this.intervalMs)
                 : "Measuring traced FPS…";
     }
 }

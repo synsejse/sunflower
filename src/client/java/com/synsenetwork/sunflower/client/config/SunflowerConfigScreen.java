@@ -1,9 +1,11 @@
 package com.synsenetwork.sunflower.client.config;
 
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.ConfigCategory;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.api.OptionDescription;
+import dev.isxander.yacl3.api.OptionEventListener;
 import dev.isxander.yacl3.api.OptionGroup;
 import dev.isxander.yacl3.api.StateManager;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
@@ -18,13 +20,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import org.jspecify.annotations.Nullable;
+
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /** Builds Sunflower's YetAnotherConfigLib settings screen. Options are named after their translation keys. */
 public final class SunflowerConfigScreen {
+    private static final int FULL_TAB_WIDTH = 550;
     private static final float SLIDER_STEP = 0.05f;
     private static final float BLOOM_STEP = 0.01f;
     private static final float SUN_DIAMETER_STEP = 0.1f;
@@ -33,19 +40,18 @@ public final class SunflowerConfigScreen {
 
     private final SunflowerConfig defaults;
     private final SunflowerConfig config;
+    private final Map<String, Option<?>> options = new LinkedHashMap<>();
+    private boolean refreshing;
 
     private SunflowerConfigScreen(SunflowerConfig defaults, SunflowerConfig config) {
         this.defaults = defaults;
         this.config = config;
     }
 
-    public static Screen create(Screen parent) {
+    public static Screen create(@Nullable Screen parent) {
         return YetAnotherConfigLib.create(SunflowerConfig.HANDLER, (defaults, config, builder) -> builder
                 .title(Component.translatable("sunflower.config.title"))
-                .category(ConfigCategory.createBuilder()
-                        .name(Component.translatable("sunflower.config.category.general"))
-                        .groups(new SunflowerConfigScreen(defaults, config).groups())
-                        .build())
+                .categories(new SunflowerConfigScreen(defaults, config).categories())
                 .save(() -> {
                     SunflowerConfig.HANDLER.save();
                     SunflowerRenderer renderer = SunflowerRenderer.instance();
@@ -55,10 +61,59 @@ public final class SunflowerConfigScreen {
                 })).generateScreen(parent);
     }
 
-    private List<OptionGroup> groups() {
-        return List.of(
+    private List<ConfigCategory> categories() {
+        var categories = List.of(this.general(), this.performance(), this.lighting(), this.environment(),
+                this.camera(), this.advanced(), this.diagnostics());
+        this.refreshAvailability();
+        return categories;
+    }
+
+    private ConfigCategory general() {
+        return this.category("general",
                 this.group("renderer",
                         this.enabled(),
+                        ButtonOption.createBuilder()
+                                .name(Component.translatable("sunflower.config.profiles"))
+                                .text(Component.translatable("sunflower.profiles.manage"))
+                                .description(this.description("profiles"))
+                                .action((screen, button) -> Minecraft.getInstance().gui.setScreen(
+                                        new ProfileScreen(screen, new SettingsProfiles(this.options))))
+                                .build(),
+                        this.toggle("traced_hands", c -> c.tracedHands, (c, value) -> c.tracedHands = value)),
+                this.group("effects",
+                        this.toggle("special_portals", c -> c.specialPortals, (c, value) -> c.specialPortals = value),
+                        this.toggle("portal_edge_effect", c -> c.portalEdgeEffect,
+                                (c, value) -> c.portalEdgeEffect = value),
+                        this.toggle("entity_dynamic_lights", c -> c.entityDynamicLights,
+                                (c, value) -> c.entityDynamicLights = value)));
+    }
+
+    private ConfigCategory performance() {
+        return this.category("performance",
+                this.group("resolution",
+                        this.option("upscaler", c -> c.upscaler, (c, value) -> c.upscaler = value)
+                                .description(kind -> this.description("upscaler",
+                                        this.unavailable(renderer -> renderer.upscaler().whyNot(kind))))
+                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalerKind.class))
+                                .build(),
+                        this.option("upscaling", c -> c.upscaling, (c, value) -> c.upscaling = value)
+                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalingMode.class)
+                                        .formatValue(this::resolution))
+                                .build(),
+                        this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value),
+                        this.toggle("fxaa", c -> c.fxaa, (c, value) -> c.fxaa = value)),
+                this.group("generation",
+                        this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
+                                .description(kind -> this.description("frame_generator",
+                                        this.unavailable(renderer -> renderer.frameGenerator().whyNot(kind))))
+                                .controller(opt -> EnumControllerBuilder.create(opt)
+                                        .enumClass(FrameGeneratorKind.class))
+                                .build(),
+                        this.toggle("frame_generation", c -> c.frameGeneration,
+                                (c, value) -> c.frameGeneration = value),
+                        this.toggle("limit_generated_frames", c -> c.limitGeneratedFrames,
+                                (c, value) -> c.limitGeneratedFrames = value)),
+                this.group("warp",
                         this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value),
                         this.option("frame_warp_overscan", c -> c.frameWarpOverscan,
                                         (c, value) -> c.frameWarpOverscan = value)
@@ -70,6 +125,24 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.frameWarpRenderAhead = value, 0, 1, SLIDER_STEP, this::percent),
                         this.toggle("frame_warp_debug", c -> c.frameWarpDebug,
                                 (c, value) -> c.frameWarpDebug = value)),
+                this.group("scene",
+                        this.option("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
+                                        (c, value) -> c.offscreenChunkRadius = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(0, 32).step(1)
+                                        .formatValue(value -> value == 0
+                                                ? Component.translatable("options.off")
+                                                : Component.translatable("sunflower.config.chunks", value)))
+                                .build(),
+                        this.option("blas_builds_per_frame", c -> c.blasBuildsPerFrame,
+                                        (c, value) -> c.blasBuildsPerFrame = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(8, 256).step(BLAS_BUILD_STEP))
+                                .build()));
+    }
+
+    private ConfigCategory lighting() {
+        return this.category("lighting",
                 this.group("lighting",
                         this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
                         this.toggle("soft_sun_shadows", c -> c.softSunShadows,
@@ -84,22 +157,18 @@ public final class SunflowerConfigScreen {
                         this.toggle("denoise_diffuse", c -> c.denoiseDiffuse,
                                 (c, value) -> c.denoiseDiffuse = value),
                         this.toggle("denoise_specular", c -> c.denoiseSpecular,
-                                (c, value) -> c.denoiseSpecular = value),
-                        this.slider("default_roughness", c -> c.defaultRoughness,
-                                (c, value) -> c.defaultRoughness = value, 0.05f, 1, SLIDER_STEP, this::decimals),
+                                (c, value) -> c.denoiseSpecular = value)),
+                this.group("intensities",
                         this.slider("sun_intensity", c -> c.sunIntensity, (c, value) -> c.sunIntensity = value,
                                 0.2f, 2.5f, SLIDER_STEP, this::percent),
                         this.slider("ambient_intensity", c -> c.ambientIntensity,
                                 (c, value) -> c.ambientIntensity = value, 0, 2.5f, SLIDER_STEP, this::percent),
                         this.slider("block_light_intensity", c -> c.blockLightIntensity,
-                                (c, value) -> c.blockLightIntensity = value, 0, 2.5f, SLIDER_STEP, this::percent),
-                        this.slider("exposure", c -> c.exposure, (c, value) -> c.exposure = value,
-                                0.25f, 2.5f, SLIDER_STEP, this::decimals)),
-                this.group("materials",
-                        this.toggle("integrated_pbr", c -> c.integratedPbr, (c, value) -> c.integratedPbr = value),
-                        this.toggle("glowing_ores", c -> c.glowingOres, (c, value) -> c.glowingOres = value),
-                        this.toggle("rain_puddles", c -> c.rainPuddles, (c, value) -> c.rainPuddles = value),
-                        this.toggle("texture_relief", c -> c.textureRelief, (c, value) -> c.textureRelief = value)),
+                                (c, value) -> c.blockLightIntensity = value, 0, 2.5f, SLIDER_STEP, this::percent)));
+    }
+
+    private ConfigCategory environment() {
+        return this.category("environment",
                 this.group("atmosphere",
                         this.toggle("fog", c -> c.fog, (c, value) -> c.fog = value),
                         this.toggle("volumetric_light", c -> c.volumetricLight,
@@ -112,18 +181,6 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.denoiseVolumetrics = value),
                         this.slider("volumetric_intensity", c -> c.volumetricIntensity,
                                 (c, value) -> c.volumetricIntensity = value, 0, 2, SLIDER_STEP, this::percent)),
-                this.group("water_glass",
-                        this.toggle("water_waves", c -> c.waterWaves, (c, value) -> c.waterWaves = value),
-                        this.toggle("water_caustics", c -> c.waterCaustics, (c, value) -> c.waterCaustics = value),
-                        this.toggle("water_foam", c -> c.waterFoam, (c, value) -> c.waterFoam = value),
-                        this.toggle("fancy_glass", c -> c.fancyGlass, (c, value) -> c.fancyGlass = value),
-                        this.toggle("translucent_light", c -> c.translucentLight,
-                                (c, value) -> c.translucentLight = value)),
-                this.group("foliage",
-                        this.toggle("foliage_subsurface", c -> c.foliageSubsurface,
-                                (c, value) -> c.foliageSubsurface = value),
-                        this.toggle("waving_foliage", c -> c.wavingFoliage, (c, value) -> c.wavingFoliage = value),
-                        this.toggle("waving_leaves", c -> c.wavingLeaves, (c, value) -> c.wavingLeaves = value)),
                 this.group("clouds",
                         this.toggle("clouds", c -> c.clouds, (c, value) -> c.clouds = value),
                         this.option("cloud_altitude", c -> c.cloudAltitude, (c, value) -> c.cloudAltitude = value)
@@ -138,30 +195,29 @@ public final class SunflowerConfigScreen {
                         this.toggle("rainbows", c -> c.rainbows, (c, value) -> c.rainbows = value),
                         this.toggle("weather_effects", c -> c.weatherEffects,
                                 (c, value) -> c.weatherEffects = value)),
-                this.group("post_processing",
-                        this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value),
-                        this.toggle("fxaa", c -> c.fxaa, (c, value) -> c.fxaa = value),
-                        this.option("upscaling", c -> c.upscaling, (c, value) -> c.upscaling = value)
-                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalingMode.class))
-                                .build(),
-                        this.option("upscaler", c -> c.upscaler, (c, value) -> c.upscaler = value)
-                                .description(kind -> this.description("upscaler",
-                                        this.unavailable(renderer -> renderer.upscaler().whyNot(kind))))
-                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalerKind.class))
-                                .build(),
-                        this.toggle("frame_generation", c -> c.frameGeneration,
-                                (c, value) -> c.frameGeneration = value),
-                        this.toggle("limit_generated_frames", c -> c.limitGeneratedFrames,
-                                (c, value) -> c.limitGeneratedFrames = value),
-                        this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
-                                .description(kind -> this.description("frame_generator",
-                                        this.unavailable(renderer -> renderer.frameGenerator().whyNot(kind))))
-                                .controller(opt -> EnumControllerBuilder.create(opt)
-                                        .enumClass(FrameGeneratorKind.class))
-                                .build(),
+                this.group("water_glass",
+                        this.toggle("water_waves", c -> c.waterWaves, (c, value) -> c.waterWaves = value),
+                        this.toggle("water_caustics", c -> c.waterCaustics, (c, value) -> c.waterCaustics = value),
+                        this.toggle("water_foam", c -> c.waterFoam, (c, value) -> c.waterFoam = value),
+                        this.toggle("fancy_glass", c -> c.fancyGlass, (c, value) -> c.fancyGlass = value),
+                        this.toggle("translucent_light", c -> c.translucentLight,
+                                (c, value) -> c.translucentLight = value)),
+                this.group("foliage",
+                        this.toggle("foliage_subsurface", c -> c.foliageSubsurface,
+                                (c, value) -> c.foliageSubsurface = value),
+                        this.toggle("waving_foliage", c -> c.wavingFoliage, (c, value) -> c.wavingFoliage = value),
+                        this.toggle("waving_leaves", c -> c.wavingLeaves, (c, value) -> c.wavingLeaves = value)));
+    }
+
+    private ConfigCategory camera() {
+        return this.category("camera",
+                this.group("exposure",
+                        this.slider("exposure", c -> c.exposure, (c, value) -> c.exposure = value,
+                                0.25f, 2.5f, SLIDER_STEP, this::decimals),
                         this.toggle("eye_adaptation", c -> c.eyeAdaptation, (c, value) -> c.eyeAdaptation = value),
                         this.slider("eye_adaptation_strength", c -> c.eyeAdaptationStrength,
-                                (c, value) -> c.eyeAdaptationStrength = value, 0, 1, SLIDER_STEP, this::percent),
+                                (c, value) -> c.eyeAdaptationStrength = value, 0, 1, SLIDER_STEP, this::percent)),
+                this.group("post_processing",
                         this.toggle("bloom", c -> c.bloom, (c, value) -> c.bloom = value),
                         this.slider("bloom_strength", c -> c.bloomStrength, (c, value) -> c.bloomStrength = value,
                                 0, 0.32f, BLOOM_STEP, this::decimals),
@@ -173,14 +229,18 @@ public final class SunflowerConfigScreen {
                         this.slider("hue_keeping", c -> c.hueKeeping, (c, value) -> c.hueKeeping = value,
                                 0, 1, SLIDER_STEP, this::percent),
                         this.toggle("vignette", c -> c.vignette, (c, value) -> c.vignette = value),
-                        this.toggle("sharpening", c -> c.sharpening, (c, value) -> c.sharpening = value)),
-                this.group("effects",
-                        this.toggle("special_portals", c -> c.specialPortals, (c, value) -> c.specialPortals = value),
-                        this.toggle("portal_edge_effect", c -> c.portalEdgeEffect,
-                                (c, value) -> c.portalEdgeEffect = value),
-                        this.toggle("entity_dynamic_lights", c -> c.entityDynamicLights,
-                                (c, value) -> c.entityDynamicLights = value),
-                        this.toggle("traced_hands", c -> c.tracedHands, (c, value) -> c.tracedHands = value)),
+                        this.toggle("sharpening", c -> c.sharpening, (c, value) -> c.sharpening = value)));
+    }
+
+    private ConfigCategory advanced() {
+        return this.category("advanced",
+                this.group("materials",
+                        this.toggle("integrated_pbr", c -> c.integratedPbr, (c, value) -> c.integratedPbr = value),
+                        this.toggle("glowing_ores", c -> c.glowingOres, (c, value) -> c.glowingOres = value),
+                        this.toggle("rain_puddles", c -> c.rainPuddles, (c, value) -> c.rainPuddles = value),
+                        this.toggle("texture_relief", c -> c.textureRelief, (c, value) -> c.textureRelief = value),
+                        this.slider("default_roughness", c -> c.defaultRoughness,
+                                (c, value) -> c.defaultRoughness = value, 0.05f, 1, SLIDER_STEP, this::decimals)),
                 this.group("detail",
                         this.option("anisotropic_filter", c -> c.anisotropicFilter,
                                         (c, value) -> c.anisotropicFilter = value)
@@ -202,21 +262,11 @@ public final class SunflowerConfigScreen {
                                 .build(),
                         this.slider("selection_outline_brightness", c -> c.selectionOutlineBrightness,
                                 (c, value) -> c.selectionOutlineBrightness = value, 0, 5, SLIDER_STEP,
-                                this::percent)),
-                this.group("scene",
-                        this.option("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
-                                        (c, value) -> c.offscreenChunkRadius = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(0, 32).step(1)
-                                        .formatValue(value -> value == 0
-                                                ? Component.translatable("options.off")
-                                                : Component.translatable("sunflower.config.chunks", value)))
-                                .build(),
-                        this.option("blas_builds_per_frame", c -> c.blasBuildsPerFrame,
-                                        (c, value) -> c.blasBuildsPerFrame = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(8, 256).step(BLAS_BUILD_STEP))
-                                .build()),
+                                this::percent)));
+    }
+
+    private ConfigCategory diagnostics() {
+        return this.category("diagnostics",
                 this.group("debug",
                         this.toggle("debug_overview", c -> c.debugOverview, (c, value) -> c.debugOverview = value),
                         this.toggle("debug_performance", c -> c.debugPerformance,
@@ -226,6 +276,14 @@ public final class SunflowerConfigScreen {
                                 .description(view -> this.description("debug_view", view.description()))
                                 .controller(opt -> EnumControllerBuilder.create(opt).enumClass(DebugView.class))
                                 .build()));
+    }
+
+    private ConfigCategory category(String name, OptionGroup... groups) {
+        boolean compact = Minecraft.getInstance().getWindow().getGuiScaledWidth() < FULL_TAB_WIDTH;
+        return ConfigCategory.createBuilder()
+                .name(Component.translatable("sunflower.config.category." + name + (compact ? ".short" : "")))
+                .groups(List.of(groups))
+                .build();
     }
 
     private OptionGroup group(String name, Option<?>... options) {
@@ -240,6 +298,7 @@ public final class SunflowerConfigScreen {
         return Option.<Boolean>createBuilder()
                 .name(Component.translatable("sunflower.config.enabled"))
                 .description(this.description("enabled"))
+                .addListener((option, event) -> this.changed("enabled", option, event))
                 .binding(this.defaults.enabled, () -> this.config.enabled, value -> this.config.enabled = value)
                 .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
                 .build();
@@ -266,17 +325,95 @@ public final class SunflowerConfigScreen {
                                          BiConsumer<SunflowerConfig, T> setter) {
         return Option.<T>createBuilder()
                 .name(Component.translatable("sunflower.config." + name))
-                .description(this.description(name))
+                .description(value -> this.description(name))
+                .addListener((option, event) -> this.changed(name, option, event))
                 .stateManager(StateManager.createInstant(getter.apply(this.defaults),
                         () -> getter.apply(this.config), value -> setter.accept(this.config, value)));
     }
 
+    private void changed(String name, Option<?> option, OptionEventListener.Event event) {
+        if (event == OptionEventListener.Event.INITIAL) {
+            this.options.put(name, option);
+        } else if (event == OptionEventListener.Event.STATE_CHANGE && !this.refreshing) {
+            this.refreshAvailability();
+        }
+    }
+
+    private void refreshAvailability() {
+        this.refreshing = true;
+        try {
+            this.options.forEach((name, option) -> this.updateAvailability(option, this.requires(name) == null));
+        } finally {
+            this.refreshing = false;
+        }
+    }
+
+    private <T> void updateAvailability(Option<T> option, boolean available) {
+        if (option.available() == available) {
+            return;
+        }
+        // YACL rolls back pending values when disabling a control. Preserve the player's choice for later.
+        T pending = option.pendingValue();
+        option.setAvailable(available);
+        if (!option.pendingValue().equals(pending)) {
+            option.requestSet(pending);
+        }
+    }
+
+    private @Nullable String requires(String name) {
+        var c = this.config;
+        return switch (name) {
+            case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
+            case "denoise_specular" -> c.specularReflections ? null : "specular_reflections";
+            case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";
+            case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
+            case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";
+            case "denoise_volumetrics", "volumetric_intensity" ->
+                    c.volumetricLight || (c.emissiveLights && c.coloredLightFog) ? null : "volumes";
+            case "cloud_altitude", "cloud_shadows" -> c.clouds ? null : "clouds";
+            case "eye_adaptation_strength" -> c.eyeAdaptation ? null : "eye_adaptation";
+            case "bloom_strength", "bloom_fog" -> c.bloom ? null : "bloom";
+            case "portal_edge_effect" -> c.specialPortals ? null : "special_portals";
+            case "frame_warp_overscan", "frame_warp_render_ahead", "frame_warp_debug" ->
+                    c.frameWarp ? null : "frame_warp";
+            case "limit_generated_frames" -> c.frameGeneration ? null : "frame_generation";
+            case "selection_outline_color" -> c.selectionOutline == SelectionOutlineStyle.CUSTOM_COLOR
+                    ? null : "selection_outline.custom_color";
+            case "selection_outline_brightness" -> c.selectionOutline == SelectionOutlineStyle.DEFAULT
+                    || c.selectionOutline == SelectionOutlineStyle.OFF ? "custom_outline" : null;
+            case "taa", "fxaa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
+            default -> null;
+        };
+    }
+
+    private boolean upscalerUnavailable() {
+        var renderer = SunflowerRenderer.instance();
+        return renderer != null && renderer.isEnabled() && renderer.upscaler().whyNot(this.config.upscaler) != null;
+    }
+
+    private Component resolution(UpscalingMode mode) {
+        var renderer = SunflowerRenderer.instance();
+        if (renderer == null || !renderer.isEnabled() || Minecraft.getInstance().level == null) {
+            return mode.getDisplayName();
+        }
+        var frame = renderer.currentFrame();
+        if (frame == null || frame.view() != DebugView.NONE || frame.mode() != mode) {
+            return mode.getDisplayName();
+        }
+        return mode.getDisplayName().copy().append(" (" + frame.tracedWidth() + "×" + frame.tracedHeight() + ")");
+    }
+
     /** @param more what to say after the option's own text */
     private OptionDescription description(String name, Component... more) {
-        return OptionDescription.createBuilder()
+        var builder = OptionDescription.createBuilder()
                 .text(Component.translatable("sunflower.config." + name + ".desc"))
-                .text(more)
-                .build();
+                .text(more);
+        String required = this.requires(name);
+        if (required != null) {
+            builder.text(Component.translatable("sunflower.config.requires",
+                    Component.translatable("sunflower.config." + required)).withStyle(ChatFormatting.YELLOW));
+        }
+        return builder.build();
     }
 
     /**

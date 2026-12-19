@@ -101,6 +101,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.DIAGNOSTICS)) {
                 new PostScenes(context, world).diagnostics();
+                new SettingsScenes(context, world).settings();
             }
             if (SCENES.contains(Scene.TARGETS)) {
                 new PostScenes(context, world).optionalTargets();

@@ -208,6 +208,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.targets.generation();
     }
 
+    public @Nullable FrameStatus currentFrame() {
+        return this.lastFrame;
+    }
+
     /** Returns a snapshot of GPU VRAM and Sunflower buffer stats, refreshed at most every 250 ms. */
     public RendererStats stats() {
         long now = System.nanoTime();

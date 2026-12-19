@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
 import com.synsenetwork.sunflower.client.natives.BundledNatives;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.api.ClientModInitializer;
@@ -18,6 +19,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 public final class SunflowerClient implements ClientModInitializer {
+    private KeyMapping settingsKey;
     private KeyMapping toggleKey;
     private KeyMapping frameWarpKey;
     private KeyMapping reloadShadersKey;
@@ -28,6 +30,8 @@ public final class SunflowerClient implements ClientModInitializer {
         new BundledNatives(FabricLoader.getInstance()).unpack();
 
         KeyMapping.Category keyCategory = KeyMapping.Category.register(Sunflower.id("keys"));
+        this.settingsKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.sunflower.settings", InputConstants.KEY_F9, keyCategory));
         this.toggleKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.sunflower.toggle", InputConstants.KEY_F7, keyCategory));
         this.frameWarpKey = KeyMappingHelper.registerKeyMapping(
@@ -67,6 +71,12 @@ public final class SunflowerClient implements ClientModInitializer {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer == null) {
             return;
+        }
+
+        while (this.settingsKey.consumeClick()) {
+            if (client.gui.screen() == null) {
+                client.gui.setScreen(SunflowerConfigScreen.create(null));
+            }
         }
 
         while (this.toggleKey.consumeClick()) {
