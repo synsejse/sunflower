@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
@@ -273,6 +274,9 @@ public final class LightGrid implements AutoCloseable {
      * the next world; a section that is gone simply has no blocks.
      */
     public void clear() {
+        this.level = null;
+        this.heldLight = null;
+        Arrays.fill(this.uploaded, null);
         this.sections.clear();
         this.building = null;
         this.grid = null;
