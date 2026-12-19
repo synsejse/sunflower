@@ -33,7 +33,7 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "How much wider and higher than the screen to trace for the frame warp, in percent (0 to 20). "
             + "More keeps its edges intact in faster turns, but costs as much as that many more pixels.")
-    public int frameWarpOverscan = 8;
+    public int frameWarpOverscan = 4;
 
     @SerialEntry(comment = "How far ahead of the camera to trace while it turns, for the frame warp (0.0 for not at all, "
             + "to 1.0 for as far as it will probably get).")
