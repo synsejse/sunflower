@@ -1,6 +1,6 @@
-// Finds light for the radiance cache, along a path from one of several pixels: from the surface that the camera sees on
-// to what a ray from there hits, and a last ray from there. Only that one has to rely on what the cache knows already,
-// which is how light gets another bounce farther each frame.
+// Finds light for the radiance cache, along a path from one pixel of each block of frame.cachePathSpacing in each
+// direction: from the surface that the camera sees on to what a ray from there hits, and a last ray from there. Only
+// that one has to rely on what the cache knows already, which is how light gets another bounce farther each frame.
 //
 // Apart from gi_diffuse_pass.slang, which traces the same first ray for every pixel. Together they would need 144
 // vector registers instead of 96, which leaves room for 10 instead of 16 waves at a time.
@@ -23,8 +23,6 @@ import material.brdf;
 [[vk::binding(6, 1)]] Texture2D<float4> sunShadowImage;
 
 static const uint RANDOM_STREAM = 5;
-// Pixels in each direction for one path, as in ScreenPass.Shader.
-static const uint BLOCK_SIZE = 5;
 // How many samples a cell on screen should get each frame. Up close it covers far more pixels.
 static const float VISIBLE_SAMPLES = 16;
 
@@ -35,7 +33,8 @@ void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Rand
     CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
     // 1 on dynamic geometry, which the cache has no place for.
     bool isDynamic = motionVectorImage[pixel].w > 0.5;
-    if (isDynamic || random.next() * cell.pixels(distance) > VISIBLE_SAMPLES * BLOCK_SIZE * BLOCK_SIZE)
+    float pixelsPerPath = frame.cachePathSpacing * frame.cachePathSpacing;
+    if (isDynamic || random.next() * cell.pixels(distance) > VISIBLE_SAMPLES * pixelsPerPath)
         return;
 
     float3 sunlight =
@@ -51,7 +50,8 @@ void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Rand
 void main(uint2 block : SV_DispatchThreadID)
 {
     // Every pixel of the block gets its turn.
-    uint2 pixel = block * BLOCK_SIZE + uint2(spatiotemporalNoise(block, frame.frameIndex) * BLOCK_SIZE);
+    uint spacing = frame.cachePathSpacing;
+    uint2 pixel = block * spacing + uint2(spatiotemporalNoise(block, frame.frameIndex) * spacing);
     if (any(pixel >= frame.size) || !isLit(albedoImage[pixel].a))
         return;
 

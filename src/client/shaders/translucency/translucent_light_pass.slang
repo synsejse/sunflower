@@ -21,8 +21,6 @@ import translucency.view_path;
 import translucency.water_glass;
 
 static const uint RANDOM_STREAM = 8;
-// Pixels in each direction for one layer, as in ScreenPass.Shader.
-static const uint BLOCK_SIZE = 5;
 // How many samples a cell should get each frame. Up close it covers far more pixels.
 static const float CELL_SAMPLES = 16;
 static const uint GRID_CANDIDATES = 8;
@@ -116,7 +114,8 @@ float3 bouncedLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout 
 void main(uint2 block : SV_DispatchThreadID)
 {
     // Every pixel of the block gets its turn.
-    uint2 pixel = block * BLOCK_SIZE + uint2(spatiotemporalNoise(block, frame.frameIndex) * BLOCK_SIZE);
+    uint spacing = frame.cachePathSpacing;
+    uint2 pixel = block * spacing + uint2(spatiotemporalNoise(block, frame.frameIndex) * spacing);
     if (any(pixel >= frame.size))
         return;
 
@@ -133,7 +132,8 @@ void main(uint2 block : SV_DispatchThreadID)
     Surface surface = hit.surface(direction);
     uint level = levelAt(surface.position);
     CacheCell cell = CacheCell(surface.position, lightNormalOf(surface), level);
-    if (random.next() * cell.pixels(hit.distance) > CELL_SAMPLES * BLOCK_SIZE * BLOCK_SIZE)
+    float pixelsPerLayer = frame.cachePathSpacing * frame.cachePathSpacing;
+    if (random.next() * cell.pixels(hit.distance) > CELL_SAMPLES * pixelsPerLayer)
         return;
 
     float3 lamps = emitterLight(query, surface, random);

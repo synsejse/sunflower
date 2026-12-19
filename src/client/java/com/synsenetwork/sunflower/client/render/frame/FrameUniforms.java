@@ -63,6 +63,13 @@ public final class FrameUniforms implements AutoCloseable {
      * by less than a thousandth, which no image of the G-buffer can hold.
      */
     private static final float DRY_RAIN_FACTOR = 1 / 256F;
+    /**
+     * About how many paths find light for the radiance cache in a frame, at whatever size it is traced: the cells lie
+     * in the world and don't get smaller with the picture. One for every 5×5 pixels at 2560×1440.
+     */
+    private static final int CACHE_PATHS = 2560 * 1440 / 25;
+    private static final int MIN_CACHE_PATH_SPACING = 2;
+    private static final int MAX_CACHE_PATH_SPACING = 8;
 
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
@@ -228,14 +235,17 @@ public final class FrameUniforms implements AutoCloseable {
         this.hadSmoothVolumetrics = smoothVolumetrics;
         this.hadAntiAliasing = antiAliases;
         this.hadLightChanges = lightChanges;
-        out.put(picture.width(), picture.height()).alignToStruct();
+        int cachePathSpacing = Math.clamp(
+                Math.round(Math.sqrt((double) targets.width() * targets.height() / CACHE_PATHS)),
+                MIN_CACHE_PATH_SPACING, MAX_CACHE_PATH_SPACING);
+        out.put(picture.width(), picture.height()).put(cachePathSpacing).alignToStruct();
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
                 denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, timeJumped,
-                rainPuddles, wind, jitter, antiAliases);
+                rainPuddles, cachePathSpacing, wind, jitter, antiAliases);
     }
 
     /** Where this frame's camera rays go through each pixel, from its middle: the Halton sequence of 2 and 3. */

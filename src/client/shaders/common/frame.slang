@@ -222,6 +222,9 @@ public struct Frame
     Kept kept;
     // Of the finished picture. An upscaler makes it larger than `size`, and everything after it works at this size.
     public uint2 pictureSize;
+    // How many pixels in each direction share one path that finds light for the radiance cache, see
+    // FrameUniforms.CACHE_PATHS.
+    public uint cachePathSpacing;
 
     // Whether this, or any of these, is on.
     public bool has(Feature anyOf)

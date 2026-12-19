@@ -61,13 +61,15 @@ final class ScreenPass implements AutoCloseable {
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_SPECULAR)),
                 List.of(Target.SPECULAR), Reservoirs.NONE),
-        /** Follows light from one of 25 pixels to the next, for the {@code RadianceCache}. */
+        /**
+         * Follows light from one pixel of each block to the next, for the {@code RadianceCache}. The frame decides how
+         * large the blocks are, see {@code FrameView.cachePathSpacing}.
+         */
         RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(), List.of(),
-                Reservoirs.NONE, 5),
-        /** Finds light on the water and glass in front of one of 25 pixels, for the same cache. */
-        TRANSLUCENT_LIGHT("translucency/translucent_light_pass", FrameTargets.SURFACE, List.of(), List.of(),
-                Reservoirs.NONE, 5),
+                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(),
+                Reservoirs.NONE),
+        /** Finds light on the water and glass in front of one pixel of each such block, for the same cache. */
+        TRANSLUCENT_LIGHT("translucency/translucent_light_pass", FrameTargets.SURFACE, List.of(), Reservoirs.NONE),
         /** Finds out which cells of the next one can be seen. Traces nothing. */
         AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
         /** Traces shadow rays from the air to the sun and to emissive blocks, for a grid of cells before the camera. */
@@ -104,7 +106,10 @@ final class ScreenPass implements AutoCloseable {
         private final List<Target> outputs;
         /** Follow the outputs, last frame's and then this frame's. */
         private final Reservoirs reservoirs;
-        /** How many texels, of its outputs if there are any, each thread stands for in each direction. */
+        /**
+         * How many texels, of its outputs if there are any, each thread stands for in each direction, unless
+         * {@code record} is told this frame's number.
+         */
         private final int blockSize;
 
         Shader(String file, List<Target> inputs, List<Target> outputs, Reservoirs reservoirs) {
@@ -156,6 +161,11 @@ final class ScreenPass implements AutoCloseable {
     }
 
     void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
+        this.record(cb, frame, targets, this.shader.blockSize);
+    }
+
+    /** @param blockSize how many texels each thread stands for in each direction in this frame */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize) {
         var descriptors = this.pipeline.descriptors;
         long linear = ((VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)).vkSampler();
         int binding = 0;
@@ -177,8 +187,7 @@ final class ScreenPass implements AutoCloseable {
         int width = outputs.isEmpty() ? targets.width() : targets.image(outputs.getFirst()).width;
         int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
         int depth = outputs.isEmpty() ? 1 : targets.image(outputs.getFirst()).depth;
-        this.pipeline.dispatch(cb, frame,
-                Math.ceilDiv(width, this.shader.blockSize), Math.ceilDiv(height, this.shader.blockSize), depth);
+        this.pipeline.dispatch(cb, frame, Math.ceilDiv(width, blockSize), Math.ceilDiv(height, blockSize), depth);
         this.ctx.profiler.mark(cb, this.shader.name().toLowerCase(Locale.ROOT));
     }
 

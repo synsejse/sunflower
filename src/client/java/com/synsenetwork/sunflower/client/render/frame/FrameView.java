@@ -19,6 +19,8 @@ import org.joml.Vector2fc;
  * @param clouds         whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
  * @param timeJumped     whether light from previous frames belongs to another time of day
  * @param rainPuddles    whether rain may leave puddles on the ground, which only then are looked for
+ * @param cachePathSpacing how many pixels in each direction share one path that finds light for the
+ *                       {@code RadianceCache}, {@code frame.cachePathSpacing}
  * @param wind           what moves the foliage
  * @param jitter         how far off the middle of their pixels the camera rays go, in pixels
  * @param antiAliases    whether {@code TemporalAntiAliasingPass} averages the frames. The jitter is for that, or for
@@ -27,5 +29,5 @@ import org.joml.Vector2fc;
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                  boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular, boolean lightChanges,
                  boolean softSunShadow, boolean volumetrics, boolean clouds, boolean timeJumped, boolean rainPuddles,
-                 FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
+                 int cachePathSpacing, FoliageWind wind, Vector2fc jitter, boolean antiAliases) {
 }
