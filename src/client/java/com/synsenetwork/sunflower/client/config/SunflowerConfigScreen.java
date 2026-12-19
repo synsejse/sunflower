@@ -218,6 +218,10 @@ public final class SunflowerConfigScreen {
                                         .range(8, 256).step(BLAS_BUILD_STEP))
                                 .build()),
                 this.group("debug",
+                        this.toggle("debug_overview", c -> c.debugOverview, (c, value) -> c.debugOverview = value),
+                        this.toggle("debug_performance", c -> c.debugPerformance,
+                                (c, value) -> c.debugPerformance = value),
+                        this.toggle("debug_memory", c -> c.debugMemory, (c, value) -> c.debugMemory = value),
                         this.option("debug_view", c -> c.debugView, (c, value) -> c.debugView = value)
                                 .description(view -> this.description("debug_view", view.description()))
                                 .controller(opt -> EnumControllerBuilder.create(opt).enumClass(DebugView.class))

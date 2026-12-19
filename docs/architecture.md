@@ -457,7 +457,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — YACL settings screen with all 55 options, most of which apply at once.
+- `SunflowerConfigScreen` — YACL settings screen with 75 options, most of which apply at once.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`.
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
@@ -477,7 +477,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass`, `SelectionOutlinePass`, and `HandLayerPass`.
-- `GpuProfiler` — timestamps between passes with `-Psunflower.profile`, otherwise does nothing.
+- `GpuProfiler` — records timestamps while F3 GPU timings are visible or `-Psunflower.profile` is set. F3 groups 16 frames of timestamp spans, including gaps between submissions. Logging reports individual passes over 120 frames independently.
 
 ### `fsr/` — AMD FSR 4 and FSR 3.1
 
@@ -557,7 +557,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
 - `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
-- `RendererStats` — the F3 lines.
+- `RendererStats` — caches a snapshot for F3 for 250 ms. `FrameStatus` records actual dimensions and processing and measures intervals between traced frames. The optional memory section enables the radiance cache census while visible.
 
 ### `shaders/` — Slang Pipeline
 

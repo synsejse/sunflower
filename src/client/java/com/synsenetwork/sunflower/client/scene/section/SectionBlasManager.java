@@ -29,6 +29,7 @@ public final class SectionBlasManager implements AutoCloseable {
             int blasCount,
             int compactedCount,
             int pendingCompactCount,
+            int waitingSections,
             long blasBytes,
             long uncompactedBytes,
             long triangleCount,
@@ -132,7 +133,7 @@ public final class SectionBlasManager implements AutoCloseable {
             materialBytes += blas.materials() != null ? blas.materials().sizeBytes() : 0;
         }
 
-        return new Stats(this.terrain.size(), compactedCount, this.compactor.pendingCount(),
+        return new Stats(this.terrain.size(), compactedCount, this.compactor.pendingCount(), this.waiting.size(),
                 blasBytes, uncompactedBytes, triangleCount, this.batch.scratchBytes(), this.indices.sizeBytes(),
                 materialBytes);
     }

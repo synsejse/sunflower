@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
@@ -9,6 +10,8 @@ import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.vulkan.VramStats;
+
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,9 +32,12 @@ public record RendererStats(
         FrameDenoisers.Stats denoiser,
         long uniformBytes,
         FrameWarp.Stats warp,
-        FramePresenter.Stats generation) {
+        FramePresenter.Stats generation,
+        @Nullable FrameStatus frame,
+        List<String> timings,
+        String occupancy) {
 
-    private static final double BYTES_PER_MB = 1024.0 * 1024.0;
+    private static final double BYTES_PER_MIB = 1024.0 * 1024.0;
     private static final double TRIS_PER_MILLION = 1_000_000.0;
     private static final double TRIS_PER_THOUSAND = 1_000.0;
 
@@ -54,12 +60,50 @@ public record RendererStats(
                 + this.uniformBytes;
     }
 
-    public List<String> formatDebugLines() {
-        String vramLine = this.formatVramLine();
+    public List<String> formatDebugLines(SunflowerConfig config) {
         if (!this.enabled) {
-            return List.of("", vramLine, "Sunflower: Off");
+            return List.of("", "Sunflower · Off");
         }
 
+        var lines = new ArrayList<String>();
+        if (config.debugOverview) {
+            lines.add("");
+            lines.add("Sunflower · Vulkan RT");
+            if (this.frame != null) {
+                lines.add(this.frame.resolution() + " · " + this.frame.processing());
+                lines.add(this.frame.rate());
+                if (this.frame.generator() != null) {
+                    lines.add(String.format(Locale.ROOT, "%s · %.0f presents/s",
+                            this.frame.generator().getDisplayName().getString(), this.generation.shownPerSecond()));
+                    lines.add(String.format(Locale.ROOT, "Midpoint %.2f ms · peak %.2f · %d late/s",
+                            this.generation.offPaceMs(), this.generation.peakMs(), this.generation.lateFrames()));
+                } else if (config.frameGeneration) {
+                    lines.add("Frame generation inactive");
+                }
+            }
+            if (this.warp.enabled()) {
+                lines.add(this.warp.active()
+                        ? String.format(Locale.ROOT, "Warp +%d%% · wait %.1f ms · %.1f° → %.1f°",
+                                this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
+                                this.warp.turnDegrees())
+                        : "Warp idle");
+            }
+            lines.add(this.formatVramLine());
+            if (!this.denoiser.isAvailable()) {
+                lines.add("NRD unavailable");
+            }
+        }
+        if (config.debugPerformance) {
+            lines.add("");
+            lines.addAll(this.timings.isEmpty() ? List.of("Sampling GPU timings…") : this.timings);
+        }
+        if (config.debugMemory) {
+            this.appendMemory(lines);
+        }
+        return lines;
+    }
+
+    private void appendMemory(List<String> lines) {
         long tlasTotalBytes = this.tlas.structureBytes()
                 + this.tlas.instanceBufferBytes()
                 + this.tlas.recordBufferBytes();
@@ -94,60 +138,50 @@ public record RendererStats(
                 this.tlas.instanceCount());
 
         String buffersLine = String.format(Locale.ROOT,
-                "Scratch: %.1f | Idx: %.1f | Mat: %.1f MB",
-                scratchTotalBytes / BYTES_PER_MB,
-                this.blas.indexBytes() / BYTES_PER_MB,
-                this.blas.materialBytes() / BYTES_PER_MB);
+                "Scratch: %.1f | Idx: %.1f | Mat: %.1f MiB",
+                scratchTotalBytes / BYTES_PER_MIB,
+                this.blas.indexBytes() / BYTES_PER_MIB,
+                this.blas.materialBytes() / BYTES_PER_MIB);
 
         String lightsLine = String.format(Locale.ROOT,
-                "Lights: %d | %.1f | Rsv: %.1f MB",
+                "Lights: %d | %.1f | Rsv: %.1f MiB",
                 this.lights.emitterCount(),
-                this.lights.bufferBytes() / BYTES_PER_MB,
-                this.reservoirBytes / BYTES_PER_MB);
+                this.lights.bufferBytes() / BYTES_PER_MIB,
+                this.reservoirBytes / BYTES_PER_MIB);
 
         String imagesLine = String.format(Locale.ROOT,
-                "RT: %.1f | Cache: %.1f MB",
-                (this.targetBytes + this.uniformBytes) / BYTES_PER_MB,
-                this.radianceCacheBytes / BYTES_PER_MB);
+                "RT: %.1f | Cache: %.1f MiB",
+                (this.targetBytes + this.uniformBytes) / BYTES_PER_MIB,
+                this.radianceCacheBytes / BYTES_PER_MIB);
 
-        var lines = new ArrayList<>(List.of("", vramLine, sunflowerLine, blasLine, dynamicLine, tlasLine, buffersLine,
-                lightsLine, imagesLine));
+        lines.addAll(List.of("", sunflowerLine, blasLine,
+                "Pending: " + this.blas.waitingSections() + " sections · " + this.blas.pendingCompactCount() + " compactions",
+                dynamicLine, tlasLine, buffersLine, lightsLine, imagesLine));
+        if (!this.occupancy.isEmpty()) {
+            lines.add("Cache: " + this.occupancy);
+        }
         if (!this.denoiser.isAvailable()) {
             lines.add("NRD: missing, see the log");
         } else if (this.denoiser.bytes() > 0) {
             lines.add("NRD: " + this.formatMb(this.denoiser.bytes()));
         }
-        if (this.warp.enabled()) {
-            lines.add(this.warp.active()
-                    ? String.format(Locale.ROOT, "Warp: ON (+%d%%) | wait %.1f ms | lead %.1f° -> Δ %.1f°",
-                            this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
-                            this.warp.turnDegrees())
-                    : "Warp: idle");
-        }
-        if (this.generation.enabled()) {
-            lines.add(String.format(Locale.ROOT,
-                    "Generation: %.0f presents/s | midpoint %.2f ms (peak %.2f) | %d late/s",
-                    this.generation.shownPerSecond(), this.generation.offPaceMs(), this.generation.peakMs(),
-                    this.generation.lateFrames()));
-        }
-        return lines;
     }
 
     private String formatVramLine() {
         if (this.vram.osBudget()) {
-            return String.format(Locale.ROOT, "VRAM: %d / %d MB (VMA %d MB)",
-                    Math.round(this.vram.usageBytes() / BYTES_PER_MB),
-                    Math.round(this.vram.budgetBytes() / BYTES_PER_MB),
-                    Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MB));
+            return String.format(Locale.ROOT, "VRAM: %d / %d MiB (VMA %d MiB)",
+                    Math.round(this.vram.usageBytes() / BYTES_PER_MIB),
+                    Math.round(this.vram.budgetBytes() / BYTES_PER_MIB),
+                    Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MIB));
         }
 
-        return String.format(Locale.ROOT, "VRAM: VMA %d / %d MB",
-                Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MB),
-                Math.round(this.vram.totalBytes() / BYTES_PER_MB));
+        return String.format(Locale.ROOT, "VRAM: VMA %d / %d MiB",
+                Math.round(this.vram.vmaAllocatedBytes() / BYTES_PER_MIB),
+                Math.round(this.vram.totalBytes() / BYTES_PER_MIB));
     }
 
     private String formatMb(long bytes) {
-        return String.format(Locale.ROOT, "%.1f MB", bytes / BYTES_PER_MB);
+        return String.format(Locale.ROOT, "%.1f MiB", bytes / BYTES_PER_MIB);
     }
 
     private String formatCount(long count) {

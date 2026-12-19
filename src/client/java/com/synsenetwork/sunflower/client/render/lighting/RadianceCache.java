@@ -42,9 +42,10 @@ public final class RadianceCache implements AutoCloseable {
     private final SunflowerBuffer samples;
     /**
      * The tags as they were a census ago, to count how full the table is. A cell whose bucket is full has no place and
-     * stays unknown. Only with {@code -Psunflower.profile}, null otherwise.
+     * stays unknown. Only allocated while collecting statistics.
      */
-    private final SunflowerBuffer tagCopy;
+    private SunflowerBuffer tagCopy;
+    private String occupancy = "";
     private int framesSinceCensus;
     private boolean hasTagCopy;
     /** Whether the previous frame kept the cells up to date. After a gap they can't tell how old they are. */
@@ -56,10 +57,6 @@ public final class RadianceCache implements AutoCloseable {
         this.ctx = ctx;
         this.entries = SunflowerBuffer.deviceLocal(ctx, "radiance cache entries",
                 (long) SLOTS * ENTRY_BYTES_PER_SLOT, usage | VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        this.tagCopy = ctx.profiler.isEnabled()
-                ? SunflowerBuffer.hostReadable(
-                        ctx, "radiance cache census", TAGS_BYTES, VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT)
-                : null;
         this.samples = SunflowerBuffer.deviceLocal(
                 ctx, "radiance cache samples", (long) SLOTS * SAMPLE_BYTES_PER_SLOT, usage);
     }
@@ -75,6 +72,27 @@ public final class RadianceCache implements AutoCloseable {
     /** Forgets all light before the next frame, as in another world the same places look different. */
     public void reset() {
         this.isCurrent = false;
+        this.hasTagCopy = false;
+        this.occupancy = "";
+        this.framesSinceCensus = FRAMES_PER_CENSUS;
+    }
+
+    public String occupancy() {
+        return this.occupancy;
+    }
+
+    public void showOccupancy(boolean visible) {
+        boolean needed = visible || this.ctx.profiler.isLogging();
+        if (needed && this.tagCopy == null) {
+            this.tagCopy = SunflowerBuffer.hostReadable(this.ctx, "radiance cache census", TAGS_BYTES,
+                    VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            this.framesSinceCensus = FRAMES_PER_CENSUS;
+        } else if (!needed && this.tagCopy != null) {
+            this.tagCopy.close();
+            this.tagCopy = null;
+            this.hasTagCopy = false;
+            this.occupancy = "";
+        }
     }
 
     /**
@@ -116,9 +134,13 @@ public final class RadianceCache implements AutoCloseable {
                 taken += takenInBucket;
                 fullBuckets += takenInBucket == BUCKET_SLOTS ? 1 : 0;
             }
-            Sunflower.LOGGER.info(String.format(Locale.ROOT,
-                    "Radiance cache: %.1f %% of %d cells taken, %.2f %% of %d buckets full",
-                    100.0 * taken / SLOTS, SLOTS, 100.0 * fullBuckets / BUCKETS, BUCKETS));
+            this.occupancy = String.format(Locale.ROOT, "%.1f%% used · %.2f%% full buckets",
+                    100.0 * taken / SLOTS, 100.0 * fullBuckets / BUCKETS);
+            if (this.ctx.profiler.isLogging()) {
+                Sunflower.LOGGER.info(String.format(Locale.ROOT,
+                        "Radiance cache: %.1f %% of %d cells taken, %.2f %% of %d buckets full",
+                        100.0 * taken / SLOTS, SLOTS, 100.0 * fullBuckets / BUCKETS, BUCKETS));
+            }
         }
 
         this.ctx.barriers.computeToCopy(cb);
@@ -131,7 +153,7 @@ public final class RadianceCache implements AutoCloseable {
     }
 
     public long sizeBytes() {
-        return this.entries.sizeBytes + this.samples.sizeBytes;
+        return this.entries.sizeBytes + this.samples.sizeBytes + (this.tagCopy == null ? 0 : this.tagCopy.sizeBytes);
     }
 
     @Override

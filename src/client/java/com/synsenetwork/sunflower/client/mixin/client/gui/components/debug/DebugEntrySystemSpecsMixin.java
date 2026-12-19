@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.mixin.client.gui.components.debug;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.minecraft.client.gui.components.debug.DebugEntrySystemSpecs;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
@@ -26,10 +27,11 @@ public abstract class DebugEntrySystemSpecsMixin {
                                            @Nullable LevelChunk clientChunk, @Nullable LevelChunk serverChunk,
                                            CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        if (renderer == null) {
+        var config = SunflowerConfig.HANDLER.instance();
+        if (renderer == null || !(config.debugOverview || config.debugPerformance || config.debugMemory)) {
             return;
         }
 
-        displayer.addToGroup(GROUP, renderer.stats().formatDebugLines());
+        displayer.addToGroup(GROUP, renderer.stats().formatDebugLines(config));
     }
 }

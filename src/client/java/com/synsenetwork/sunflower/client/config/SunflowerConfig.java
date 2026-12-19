@@ -257,6 +257,15 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Maximum new terrain section BLAS builds per frame (8 to 256).")
     public int blasBuildsPerFrame = 64;
 
+    @SerialEntry(comment = "Show active rendering and presentation settings under System Specs in F3.")
+    public boolean debugOverview = true;
+
+    @SerialEntry(comment = "Time GPU passes while System Specs is visible.")
+    public boolean debugPerformance = false;
+
+    @SerialEntry(comment = "Show detailed scene memory and sample radiance cache occupancy in F3.")
+    public boolean debugMemory = false;
+
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
             + "NORMALS, VIEW_Z, MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW, RESTIR_DI, "
             + "DIFFUSE_GI, SPECULAR_GI, VOLUMETRICS, RADIANCE_CACHE).")

@@ -22,13 +22,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
      * both worlds.
      */
     private enum Scene {
-        LANDSCAPE, WARP, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, TARGETS, PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING,
+        LANDSCAPE, WARP, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING,
         PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
             Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.POST,
-            Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
+            Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MATERIALS,
             Scene.WATER, Scene.FOLIAGE);
@@ -98,6 +98,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.NIGHT_SKY)) {
                 new SkyScenes(context, world).nightSky();
+            }
+            if (SCENES.contains(Scene.DIAGNOSTICS)) {
+                new PostScenes(context, world).diagnostics();
             }
             if (SCENES.contains(Scene.TARGETS)) {
                 new PostScenes(context, world).optionalTargets();

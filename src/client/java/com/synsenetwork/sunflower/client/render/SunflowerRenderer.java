@@ -44,6 +44,7 @@ import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -117,6 +118,9 @@ public final class SunflowerRenderer implements AutoCloseable {
     private boolean closed;
     private RendererStats cachedStats;
     private long lastStatsUpdateNs;
+    private @Nullable FrameStatus lastFrame;
+    private long sampleStartNs;
+    private int tracedFrames;
 
     private SunflowerRenderer() {
     }
@@ -228,7 +232,10 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.denoiser.stats(),
                 this.uniforms.sizeBytes(),
                 this.frameWarp.stats(),
-                this.framePresenter.stats());
+                this.framePresenter.stats(),
+                this.lastFrame,
+                this.ctx.profiler.lines(),
+                this.radianceCache.occupancy());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
     }
@@ -285,6 +292,10 @@ public final class SunflowerRenderer implements AutoCloseable {
      * relative to the previous camera, so neither may forget it without the other.
      */
     public void resetHistory() {
+        this.cachedStats = null;
+        this.lastFrame = null;
+        this.sampleStartNs = 0;
+        this.tracedFrames = 0;
         this.dynamic.clear();
         this.uniforms.resetHistory();
         this.radianceCache.reset();
@@ -321,6 +332,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.releaseScene();
         this.enabled = desired;
+        this.radianceCache.showOccupancy(false);
         if (!desired) {
             this.frameGenerator.release();
             this.passes.generationInputs.release();
@@ -398,6 +410,10 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         var minecraft = Minecraft.getInstance();
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        boolean systemSpecs = (config.debugMemory || config.debugPerformance)
+                && minecraft.debugEntries.isCurrentlyEnabled(DebugScreenEntries.SYSTEM_SPECS)
+                && minecraft.getDebugOverlay().showDebugScreen();
+        this.radianceCache.showOccupancy(systemSpecs && config.debugMemory);
         this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos);
         if (SunflowerConfig.HANDLER.instance().entityDynamicLights) {
             this.entityLights.update(minecraft.level, partialTicks, state.cameraRenderState.pos);
@@ -433,7 +449,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         this.ctx.runTransient(cb -> {
-            this.ctx.profiler.begin(cb, this.frame);
+            this.ctx.profiler.begin(cb, this.frame, systemSpecs && config.debugPerformance);
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
             this.ctx.profiler.mark(cb, "terrain");
@@ -488,6 +504,27 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.previousPicture = showsDebugView ? null : traced;
         this.previousShown = latched;
+
+        long now = System.nanoTime();
+        var upscaler = upscales ? config.upscaler : null;
+        var generator = this.frameGenerator.isGenerating() ? config.frameGenerator : null;
+        var previous = this.lastFrame;
+        if (previous == null || previous.tracedWidth() != tracedWidth || previous.tracedHeight() != tracedHeight
+                || previous.width() != target.width || previous.height() != target.height || previous.view() != debugView
+                || previous.upscaler() != upscaler || previous.mode() != config.upscaling || previous.generator() != generator) {
+            this.sampleStartNs = now;
+            this.tracedFrames = 0;
+        } else {
+            this.tracedFrames++;
+            if (now - this.sampleStartNs < STATS_REFRESH_INTERVAL_NS) {
+                return;
+            }
+        }
+        double intervalMs = this.tracedFrames == 0 ? 0 : (now - this.sampleStartNs) / 1e6 / this.tracedFrames;
+        this.lastFrame = new FrameStatus(tracedWidth, tracedHeight, target.width, target.height, upscaler,
+                config.upscaling, generator, debugView, intervalMs);
+        this.sampleStartNs = now;
+        this.tracedFrames = 0;
     }
 
     /**
