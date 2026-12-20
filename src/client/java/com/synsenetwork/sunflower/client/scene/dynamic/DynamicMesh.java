@@ -7,7 +7,6 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.joml.Matrix4fc;
-import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
@@ -105,18 +104,6 @@ public final class DynamicMesh {
         this.positions[position + 1] = Float.intBitsToFloat(source[offset + 1]);
         this.positions[position + 2] = Float.intBitsToFloat(source[offset + 2]);
         this.vertexCount++;
-    }
-
-    /** Moves vertices that were already written. Their normals stay as they are. */
-    void transformPositions(int firstVertex, int count, Matrix4fc transform) {
-        Vector3f position = new Vector3f();
-        for (int vertex = firstVertex; vertex < firstVertex + count; vertex++) {
-            int offset = vertex * POSITION_FLOATS;
-            transform.transformPosition(position.set(this.positions, offset)).get(this.positions, offset);
-            this.vertices[vertex * VERTEX_INTS] = Float.floatToRawIntBits(position.x);
-            this.vertices[vertex * VERTEX_INTS + 1] = Float.floatToRawIntBits(position.y);
-            this.vertices[vertex * VERTEX_INTS + 2] = Float.floatToRawIntBits(position.z);
-        }
     }
 
     /**

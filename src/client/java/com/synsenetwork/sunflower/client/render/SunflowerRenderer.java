@@ -36,6 +36,7 @@ import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
+import com.synsenetwork.sunflower.client.scene.dynamic.HandPlacement;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandSubmitter;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
@@ -50,7 +51,6 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Projection;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -615,13 +615,14 @@ public final class SunflowerRenderer implements AutoCloseable {
         Projection projection = new Projection();
         projection.setupPerspective(HAND_NEAR_PLANE, camera.depthFar, camera.hudFov, target.width, target.height);
 
+        // Submit once in vanilla's hand space. Only the vertices for tracing move to the predicted view.
         PoseStack poses = new PoseStack();
-        poses.mulPose(view.viewToWorld());
-        poses.scale(HAND_SCALE, HAND_SCALE, HAND_SCALE);
-        this.dynamic.beginHand(view.fromOverlay(projection.getMatrix(new Matrix4f())));
-        // Vanilla still draws the overlays later on. Those that get here regardless end with this storage.
-        ((HandSubmitter) Minecraft.getInstance().gameRenderer).sunflower$submitHands(
-                poses, this.dynamic.collector(new SubmitNodeStorage()));
+        poses.mulPose(camera.viewRotationMatrix.invert(new Matrix4f()));
+        Matrix4f placement = view.fromOverlay(projection.getMatrix(new Matrix4f()));
+        Matrix4f rotation = view.viewToWorld();
+        Matrix4f position = new Matrix4f(rotation).scale(HAND_SCALE).mul(camera.viewRotationMatrix);
+        this.dynamic.beginHand(new HandPlacement(position, rotation.mul(camera.viewRotationMatrix), placement));
+        ((HandSubmitter) Minecraft.getInstance().gameRenderer).sunflower$submitHands(poses, this.dynamic);
         this.dynamic.endObject();
         return this.dynamic.handArea(view.worldToClip(), target.width, target.height);
     }

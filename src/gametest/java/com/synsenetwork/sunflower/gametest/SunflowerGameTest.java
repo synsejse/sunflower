@@ -24,7 +24,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
      */
     private enum Scene {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CLOUDS, NIGHT_SKY, STAR_MOTION, POST,
-        HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY, LIGHTS,
+        HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY, LIGHTS, HANDS,
         FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME, MATERIALS, WATER, FOLIAGE, SHADER_PREPARATION
     }
 
@@ -33,7 +33,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.STAR_MOTION, Scene.POST, Scene.HDR, Scene.VIGNETTE,
             Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
-            Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES,
+            Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.FILTERING,
+            Scene.PORTALS_ENTITIES,
             Scene.GREEDY_MESHING, Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
@@ -172,6 +173,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.lightMotion();
                 group.hands();
                 group.bouncingLight();
+            } else if (SCENES.contains(Scene.HANDS)) {
+                new LightScenes(context, world).hands();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

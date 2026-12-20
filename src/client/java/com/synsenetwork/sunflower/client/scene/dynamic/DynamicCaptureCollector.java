@@ -75,8 +75,8 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
 
     private final DynamicScene scene;
     private final SubmitNodeCollector vanilla;
-    /** Vanilla's collector for the same order. */
-    private final OrderedSubmitNodeCollector overlays;
+    /** Asking vanilla for an order creates a draw collection. Leave it absent for fully traced objects. */
+    private @Nullable OrderedSubmitNodeCollector overlays;
     /** Where vanilla draws the same surface in several passes, later ones have a higher order. */
     private final int order;
     private final QuadInstance quadInstance = new QuadInstance();
@@ -86,7 +86,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     }
 
     private DynamicCaptureCollector(DynamicScene scene, SubmitNodeCollector vanilla,
-                                    OrderedSubmitNodeCollector overlays, int order) {
+                                    @Nullable OrderedSubmitNodeCollector overlays, int order) {
         this.scene = scene;
         this.vanilla = vanilla;
         this.overlays = overlays;
@@ -99,7 +99,14 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
 
     @Override
     public OrderedSubmitNodeCollector order(int order) {
-        return new DynamicCaptureCollector(this.scene, this.vanilla, this.vanilla.order(order), order);
+        return new DynamicCaptureCollector(this.scene, this.vanilla, null, order);
+    }
+
+    private OrderedSubmitNodeCollector overlays() {
+        if (this.overlays == null) {
+            this.overlays = this.vanilla.order(this.order);
+        }
+        return this.overlays;
     }
 
     @Override
@@ -110,7 +117,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             // A model with an outline type only goes to the pass for glowing entities.
             RenderType outlineType = renderType.isOutline() ? renderType : renderType.outline().orElse(null);
             if (outlineType != null) {
-                this.overlays.submitModel(model, state, poseStack, outlineType, LightCoordsUtil.FULL_BRIGHT,
+                this.overlays().submitModel(model, state, poseStack, outlineType, LightCoordsUtil.FULL_BRIGHT,
                         OverlayTexture.NO_OVERLAY, outlineColor, uvMapping, outlineColor);
             }
         }
@@ -146,7 +153,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
                            int outlineColor, int[] tintLayers, ItemQuads quads,
                            ItemStackRenderState.FoilType foilType) {
         if (outlineColor != 0 && !this.scene.skipsOverlays()) {
-            this.overlays.submitCustom(SubmitRenderPhases.OUTLINE, new ItemFeatureRenderer.Submit(
+            this.overlays().submitCustom(SubmitRenderPhases.OUTLINE, new ItemFeatureRenderer.Submit(
                     poseStack.last().copy(), displayContext, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                     outlineColor, ItemStackRenderState.LayerRenderState.EMPTY_TINTS, quads.all(),
                     ItemStackRenderState.FoilType.NONE));
@@ -172,7 +179,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         this.submitItem(poseStack, displayContext, lightCoords, overlayCoords, outlineColor, tintLayers, quads,
                 foilType);
         if (outlineColor != 0 && !this.scene.skipsOverlays()) {
-            this.overlays.submitCustom(SubmitRenderPhases.OUTLINE, new ExtendedItemSubmit(
+            this.overlays().submitCustom(SubmitRenderPhases.OUTLINE, new ExtendedItemSubmit(
                     poseStack.last().copy(), displayContext, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                     outlineColor, ItemStackRenderState.LayerRenderState.EMPTY_TINTS, List.of(), mesh,
                     ItemStackRenderState.FoilType.NONE));
@@ -210,7 +217,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             boolean hasOutline = Arrays.stream(ChunkSectionLayer.values())
                     .allMatch(layer -> outlineTypes.apply(layer).isOutline());
             if (hasOutline) {
-                this.overlays.submitBlockModel(poseStack, outlineTypes, translucent, parts, mesh, tintLayers,
+                this.overlays().submitBlockModel(poseStack, outlineTypes, translucent, parts, mesh, tintLayers,
                         LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, outlineColor);
             }
         }
@@ -238,7 +245,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     @Override
     public void submitMovingBlock(PoseStack poseStack, MovingBlockRenderState state, int outlineColor) {
         if (outlineColor != 0 && !this.scene.skipsOverlays()) {
-            this.overlays.submitCustom(SubmitRenderPhases.OUTLINE, new MovingBlockFeatureRenderer.Submit(
+            this.overlays().submitCustom(SubmitRenderPhases.OUTLINE, new MovingBlockFeatureRenderer.Submit(
                     new Matrix4f(poseStack.last().pose()), state, outlineColor, false));
         }
 
@@ -322,7 +329,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         };
         if (isLine || renderType.isOutline()) {
             if (!this.scene.skipsOverlays()) {
-                this.overlays.submitCustomGeometry(poseStack, renderType, renderer);
+                this.overlays().submitCustomGeometry(poseStack, renderType, renderer);
             }
             return;
         }
@@ -402,7 +409,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             return;
         }
 
-        this.overlays.submitNameTag(poseStack, nameTagAttachment, offset, name, seeThrough, lightCoords, camera);
+        this.overlays().submitNameTag(poseStack, nameTagAttachment, offset, name, seeThrough, lightCoords, camera);
     }
 
     @Override
@@ -413,7 +420,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             return;
         }
 
-        this.overlays.submitText(poseStack, x, y, string, dropShadow, displayMode, lightCoords, color,
+        this.overlays().submitText(poseStack, x, y, string, dropShadow, displayMode, lightCoords, color,
                 backgroundColor, outlineColor);
     }
 
@@ -424,39 +431,39 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             return;
         }
 
-        this.overlays.submitTextBackground(poseStack, x0, y0, x1, y1, color, displayMode, lightCoords);
+        this.overlays().submitTextBackground(poseStack, x0, y0, x1, y1, color, displayMode, lightCoords);
     }
 
     @Override
     public <S> void submitCrumblingOverlay(Model<? super S> model, S state, PoseStack poseStack, RenderType renderType,
                                            int lightCoords, int overlayCoords, int tintedColor,
                                            ModelFeatureRenderer.CrumblingOverlay crumblingOverlay) {
-        this.overlays.submitCrumblingOverlay(model, state, poseStack, renderType, lightCoords, overlayCoords,
+        this.overlays().submitCrumblingOverlay(model, state, poseStack, renderType, lightCoords, overlayCoords,
                 tintedColor, crumblingOverlay);
     }
 
     @Override
     public void submitBreakingBlockModel(PoseStack poseStack, List<BlockStateModelPart> parts, int progress,
                                          boolean isBlockTranslucent) {
-        this.overlays.submitBreakingBlockModel(poseStack, parts, progress, isBlockTranslucent);
+        this.overlays().submitBreakingBlockModel(poseStack, parts, progress, isBlockTranslucent);
     }
 
     /** Fabric's variant, which all cracks in blocks take. */
     @Override
     public void submitBreakingBlockModel(PoseStack poseStack, List<BlockStateModelPart> parts, Mesh mesh, int progress,
                                          boolean isBlockTranslucent) {
-        this.overlays.submitBreakingBlockModel(poseStack, parts, mesh, progress, isBlockTranslucent);
+        this.overlays().submitBreakingBlockModel(poseStack, parts, mesh, progress, isBlockTranslucent);
     }
 
     @Override
     public void submitShapeOutline(PoseStack poseStack, VoxelShape shape, RenderType renderType, int color,
                                    float width, boolean afterTerrain) {
-        this.overlays.submitShapeOutline(poseStack, shape, renderType, color, width, afterTerrain);
+        this.overlays().submitShapeOutline(poseStack, shape, renderType, color, width, afterTerrain);
     }
 
     @Override
     public void submitGizmoPrimitives(DrawableGizmoPrimitives.Group group, CameraRenderState camera, boolean onTop) {
-        this.overlays.submitGizmoPrimitives(group, camera, onTop);
+        this.overlays().submitGizmoPrimitives(group, camera, onTop);
     }
 
     /** Other mods' own feature renderers can only draw, so they do so over the traced image. */
@@ -466,6 +473,6 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             return;
         }
 
-        this.overlays.submitCustom(phase, node);
+        this.overlays().submitCustom(phase, node);
     }
 }

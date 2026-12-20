@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.client.scene.dynamic;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
+import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
 
 /** Turns whatever primitives vanilla emits into {@code DynamicVertex} triangles with the winding vanilla draws. */
 final class DynamicVertexConsumer implements VertexConsumer {
@@ -30,28 +32,26 @@ final class DynamicVertexConsumer implements VertexConsumer {
     private DynamicMesh mesh;
     private DynamicMaterial material;
     private float normalOffset;
+    private @Nullable HandPlacement hand;
+    private final Vector3f position = new Vector3f();
+    private final Vector3f normal = new Vector3f();
     private int pendingVertices;
     private int emittedStripTriangles;
 
     private boolean hasVertex;
-    private float x;
-    private float y;
-    private float z;
     private int color;
     private float u;
     private float v;
     private int light;
-    private float normalX;
-    private float normalY;
-    private float normalZ;
     private int overlay;
 
     /** @param normalOffset how far to lift vertices off surfaces that earlier layers drew in the same place */
-    void begin(DynamicMesh mesh, DynamicMaterial material, float normalOffset) {
+    void begin(DynamicMesh mesh, DynamicMaterial material, float normalOffset, @Nullable HandPlacement hand) {
         this.end();
         this.mesh = mesh;
         this.material = material;
         this.normalOffset = normalOffset;
+        this.hand = hand;
     }
 
     /** Emits what is complete; a primitive that lacks vertices is dropped, as it would be in a draw. */
@@ -65,16 +65,12 @@ final class DynamicVertexConsumer implements VertexConsumer {
     public VertexConsumer addVertex(float x, float y, float z) {
         this.completeVertex();
         this.hasVertex = true;
-        this.x = x;
-        this.y = y;
-        this.z = z;
+        this.position.set(x, y, z);
         this.color = this.material.defaultColor();
         this.u = 0;
         this.v = 0;
         this.light = LightCoordsUtil.FULL_BRIGHT;
-        this.normalX = 0;
-        this.normalY = 0;
-        this.normalZ = 0;
+        this.normal.zero();
         this.overlay = 0;
         return this;
     }
@@ -118,9 +114,7 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     @Override
     public VertexConsumer setNormal(float x, float y, float z) {
-        this.normalX = x;
-        this.normalY = y;
-        this.normalZ = z;
+        this.normal.set(x, y, z);
         return this;
     }
 
@@ -136,9 +130,17 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
         this.hasVertex = false;
         int offset = this.pendingVertices * DynamicMesh.VERTEX_INTS;
-        this.primitive[offset + POSITION] = Float.floatToRawIntBits(this.x + this.normalX * this.normalOffset);
-        this.primitive[offset + POSITION + 1] = Float.floatToRawIntBits(this.y + this.normalY * this.normalOffset);
-        this.primitive[offset + POSITION + 2] = Float.floatToRawIntBits(this.z + this.normalZ * this.normalOffset);
+        if (this.hand != null) {
+            this.hand.position().transformPosition(this.position);
+            this.hand.rotation().transformDirection(this.normal);
+        }
+        this.position.fma(this.normalOffset, this.normal);
+        if (this.hand != null) {
+            this.hand.projection().transformPosition(this.position);
+        }
+        this.primitive[offset + POSITION] = Float.floatToRawIntBits(this.position.x);
+        this.primitive[offset + POSITION + 1] = Float.floatToRawIntBits(this.position.y);
+        this.primitive[offset + POSITION + 2] = Float.floatToRawIntBits(this.position.z);
         this.primitive[offset + COLOR] = ARGB.toABGR(this.color);
         this.primitive[offset + UV] = Float.floatToRawIntBits(this.u);
         this.primitive[offset + UV + 1] = Float.floatToRawIntBits(this.v);
@@ -164,13 +166,13 @@ final class DynamicVertexConsumer implements VertexConsumer {
     }
 
     private int packedNormal() {
-        if (this.normalX == 0 && this.normalY == 0 && this.normalZ == 0) {
+        if (this.normal.x == 0 && this.normal.y == 0 && this.normal.z == 0) {
             return this.material.defaultNormal();
         }
 
-        int packedX = Math.round(Math.clamp(this.normalX, -1, 1) * SNORM8_MAX) & 0xFF;
-        int packedY = Math.round(Math.clamp(this.normalY, -1, 1) * SNORM8_MAX) & 0xFF;
-        int packedZ = Math.round(Math.clamp(this.normalZ, -1, 1) * SNORM8_MAX) & 0xFF;
+        int packedX = Math.round(Math.clamp(this.normal.x, -1, 1) * SNORM8_MAX) & 0xFF;
+        int packedY = Math.round(Math.clamp(this.normal.y, -1, 1) * SNORM8_MAX) & 0xFF;
+        int packedZ = Math.round(Math.clamp(this.normal.z, -1, 1) * SNORM8_MAX) & 0xFF;
         return packedX | packedY << 8 | packedZ << 16;
     }
 

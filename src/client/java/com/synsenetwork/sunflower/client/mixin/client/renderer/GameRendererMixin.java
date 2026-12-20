@@ -1,17 +1,21 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandSubmitter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.level.GameType;
 import org.joml.Matrix4f;
@@ -20,9 +24,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Keeps the traced picture and the hand and HUD passes on the same projection and submission order. */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin implements HandSubmitter {
     @Shadow
@@ -37,6 +41,9 @@ public abstract class GameRendererMixin implements HandSubmitter {
     @Shadow
     @Final
     private RenderTarget mainRenderTarget;
+    @Shadow
+    @Final
+    private SubmitNodeStorage handAndScreenSubmitNodeStorage;
 
     @Shadow
     private void bobHurt(CameraRenderState camera, PoseStack poses) {
@@ -92,7 +99,7 @@ public abstract class GameRendererMixin implements HandSubmitter {
 
     /** The conditions and movements are those of {@code renderItemInHand}. */
     @Override
-    public void sunflower$submitHands(PoseStack poses, SubmitNodeCollector collector) {
+    public void sunflower$submitHands(PoseStack poses, DynamicScene scene) {
         CameraRenderState camera = this.gameRenderState.levelRenderState.cameraRenderState;
         PlayerRenderState player = this.gameRenderState.levelRenderState.playerRenderState;
         boolean isShown = player.hasPlayer
@@ -110,18 +117,31 @@ public abstract class GameRendererMixin implements HandSubmitter {
         if (this.gameRenderState.optionsRenderState.bobView) {
             this.bobView(camera, poses);
         }
-        this.firstPersonHandsAndItemsRenderer.submitHandsWithItems(camera.cameraEntityPartialTicks, poses, collector,
-                player, player.firstPersonHandsAndItems);
+        this.firstPersonHandsAndItemsRenderer.submitHandsWithItems(camera.cameraEntityPartialTicks, poses,
+                scene.collector(this.handAndScreenSubmitNodeStorage), player, player.firstPersonHandsAndItems);
         poses.popPose();
     }
 
-    /** Leaves vanilla only what the traced hands lack, such as the names on a map. */
-    @ModifyArg(method = "renderItemInHand", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;submitHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;)V"))
-    private SubmitNodeCollector sunflower$noTracedHands(SubmitNodeCollector collector) {
+    /** Screen effects have their own pass. Only open the hand pass if capture left vanilla overlays to draw. */
+    @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
+    private void sunflower$skipEmptyHands(CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer != null && renderer.tracesHands()
-                ? renderer.dynamic().overlayCollector(collector)
-                : collector;
+        if (renderer != null && renderer.tracesHands()
+                && this.handAndScreenSubmitNodeStorage.getSubmitsPerOrder().isEmpty()
+                && this.handAndScreenSubmitNodeStorage.seeThrough().isEmpty()) {
+            ci.cancel();
+        }
+    }
+
+    @WrapWithCondition(method = "renderItemInHand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;submitHandsWithItems("
+                    + "FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;"
+                    + "Lnet/minecraft/client/renderer/state/level/PlayerRenderState;"
+                    + "Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;)V"))
+    private boolean sunflower$submitVanillaHands(FirstPersonHandsAndItemsRenderer hands, float partialTick,
+                                                  PoseStack poses, SubmitNodeCollector collector,
+                                                  PlayerRenderState player, FirstPersonHandsAndItemsRenderState items) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return renderer == null || !renderer.tracesHands();
     }
 }

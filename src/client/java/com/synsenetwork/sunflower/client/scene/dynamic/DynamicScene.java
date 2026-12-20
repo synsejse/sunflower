@@ -84,10 +84,8 @@ public final class DynamicScene implements AutoCloseable {
     private Vec3 objectOrigin = Vec3.ZERO;
     private int objectFirstVertex;
     private boolean shadowOnly;
-    /** Where to move the hand after it was captured, {@code null} for anything else. */
-    private @Nullable Matrix4fc handPlacement;
-    /** Whether everything that rays see has been captured already. */
-    private boolean overlaysOnly;
+    /** Where to put each hand vertex as it is captured, {@code null} for anything else. */
+    private @Nullable HandPlacement handPlacement;
     /** What the current object is made of. */
     private SurfaceMaterial objectSurface = SurfaceMaterial.UNKNOWN;
     private List<DynamicBlas> blases = List.of();
@@ -113,19 +111,12 @@ public final class DynamicScene implements AutoCloseable {
         this.previousCamera = this.camera != null ? this.camera : camera;
         this.camera = camera;
         this.objectFirstVertex = 0;
-        this.overlaysOnly = false;
         this.modelPasses.clear();
         this.materials.beginFrame();
     }
 
     /** Returns a collector that captures geometry and passes what isn't ray traced on to {@code vanilla}. */
     public DynamicCaptureCollector collector(SubmitNodeCollector vanilla) {
-        return new DynamicCaptureCollector(this, vanilla);
-    }
-
-    /** Returns a collector that only passes on what isn't ray traced, for the rest of this frame. */
-    public DynamicCaptureCollector overlayCollector(SubmitNodeCollector vanilla) {
-        this.overlaysOnly = true;
         return new DynamicCaptureCollector(this, vanilla);
     }
 
@@ -167,11 +158,11 @@ public final class DynamicScene implements AutoCloseable {
     }
 
     /**
-     * All geometry up to {@link #endObject} is the player's own hands, as the camera sees them. Overlays are left out.
+     * All geometry up to {@link #endObject} is the player's own hands, as the camera sees them.
      *
      * @param placement takes the captured positions to where they belong
      */
-    public void beginHand(Matrix4fc placement) {
+    public void beginHand(HandPlacement placement) {
         // Wherever the camera goes, they go too.
         this.beginObject(HAND_KEY, this.camera);
         this.handPlacement = placement;
@@ -201,10 +192,6 @@ public final class DynamicScene implements AutoCloseable {
         int firstVertex = this.objectFirstVertex;
         int vertexCount = this.mesh.vertexCount() - firstVertex;
         long key = this.objectKey;
-        if (this.handPlacement != null) {
-            this.mesh.transformPositions(firstVertex, vertexCount, this.handPlacement);
-        }
-
         this.objectFirstVertex = this.mesh.vertexCount();
         this.objectKey = UNTRACKED;
         this.shadowOnly = false;
@@ -252,9 +239,9 @@ public final class DynamicScene implements AutoCloseable {
         }
     }
 
-    /** Whether vanilla must not draw the overlays of the current object, or not yet. */
+    /** Hidden casters only contribute shadows. Their overlays must stay hidden too. */
     boolean skipsOverlays() {
-        return this.shadowOnly || this.handPlacement != null;
+        return this.shadowOnly;
     }
 
     boolean isHand() {
@@ -283,12 +270,12 @@ public final class DynamicScene implements AutoCloseable {
      * @param surface what it is made of
      */
     VertexConsumer consumer(DynamicMaterial material, int layer, SurfaceMaterial surface) {
-        if (material == null || this.overlaysOnly || this.shadowOnly && !material.castsShadow()) {
+        if (material == null || this.shadowOnly && !material.castsShadow()) {
             return null;
         }
 
         float spacing = this.isHand() ? HAND_LAYER_SPACING : LAYER_SPACING;
-        this.consumer.begin(this.mesh, material, Math.max(layer, 0) * spacing);
+        this.consumer.begin(this.mesh, material, Math.max(layer, 0) * spacing, this.handPlacement);
 
         int mask = material.castsShadow() ? TlasBuilder.MASK_OPAQUE : TlasBuilder.MASK_TRANSLUCENT;
         int flags = material.flags();
