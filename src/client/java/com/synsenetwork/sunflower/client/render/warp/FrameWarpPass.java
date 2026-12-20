@@ -24,7 +24,7 @@ import java.util.Arrays;
  */
 public final class FrameWarpPass implements AutoCloseable {
     /** {@code Warp} in {@code frame_warp_pass.slang}. */
-    private static final int SETTINGS_BYTES = 288;
+    private static final int SETTINGS_BYTES = 272;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private final SunflowerVulkanContext ctx;
@@ -95,8 +95,7 @@ public final class FrameWarpPass implements AutoCloseable {
         out.put(new Matrix4f(turnedToTraced)).put(new Matrix4f(turnedToTraced.invert()));
         out.put(new Matrix4f(turnedToPrevious)).put(new Matrix4f(turnedToPrevious.invert()));
         out.put(previous != null ? 1 : 0).put(tintsEdges ? 1 : 0)
-                .put(this.color.width, this.color.height)
-                .put(this.color.format == VK12.VK_FORMAT_R16G16B16A16_SFLOAT ? 1 : 0);
+                .put(this.color.width, this.color.height);
 
         TracedPicture edges = previous != null ? previous : traced;
         var descriptors = this.pipeline.descriptors;

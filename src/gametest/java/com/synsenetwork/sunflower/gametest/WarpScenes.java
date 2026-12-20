@@ -18,11 +18,7 @@ import org.lwjgl.sdl.SDL_Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Path;
 
 /** The frame warp: against the same view when it is really traced, at its edges, and fed by a mouse. */
 final class WarpScenes extends SceneGroup {
@@ -385,15 +381,6 @@ final class WarpScenes extends SceneGroup {
     private void stopTurning() {
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
         this.context.waitTicks(2);
-    }
-
-    private BufferedImage picture(String name) {
-        Path file = this.context.takeScreenshot(TestScreenshotOptions.of(name).withDestinationDir(SCREENSHOTS));
-        try {
-            return ImageIO.read(file.toFile());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     /** Of all color channels on average, out of 255, without the edges that had to be filled in. */

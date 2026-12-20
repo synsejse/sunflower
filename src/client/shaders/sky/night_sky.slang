@@ -2,6 +2,7 @@
 // borealis in snowy biomes at full moon, and rainbows after rain. All of it is gamma-encoded and added to the sky: the
 // stars behind the moon, the rest before it.
 module night_sky;
+import common.color;
 import common.frame;
 import common.math;
 import common.noise_texture;
@@ -20,6 +21,11 @@ static const float NEBULA_SCALE = 3.5;
 static const float4 NEBULA_BLUE = float4(0.41, 0.64, 0.97, 0.4);
 static const float4 NEBULA_ORANGE = float4(0.81, 0.55, 0.21, 0.2);
 static const float4 NEBULA_WHITE = float4(0.51, 0.81, 0.98, 1.0);
+// In gamma space, the brightness at which the gain is greatest and the limit on the added light.
+static const float NEBULA_MIDDLE = 0.16;
+static const float NEBULA_GLOW = 1.5;
+// Sine of the elevation where the gas reaches full brightness in HDR.
+static const float NEBULA_FULL_HEIGHT = 0.85;
 
 // How many curtains of light lie behind each other.
 public static const uint AURORA_STEPS = 25;
@@ -67,7 +73,7 @@ public float3 nightStars(float3 direction)
 
     float2 cell = floor(starPosition(direction, 0.5) * 0.2 * STARS_PER_UNIT) / STARS_PER_UNIT;
     float star = starNoise(cell) * starNoise(cell + 0.1) * starNoise(cell + 0.23);
-    return pow2(max(star - 0.7, 0)) * visibility * STAR_COLOR;
+    return nightHighlight(pow2(max(star - 0.7, 0)) * visibility * STAR_COLOR, STAR_HIGHLIGHT);
 }
 
 float nebulaHash(float2 position)
@@ -106,8 +112,10 @@ public float3 nightNebula(float3 direction)
     if (!frame.has(Feature::NightNebulae))
         return 0;
 
-    float visibility = pow2(max(direction.y, 0) * min(frame.nightFactor * 2, 1)) * (1 - frame.rainFactor)
-        - blindnessOrDarkness();
+    float hdr = saturate(frame.headroom - 1);
+    float height = max(direction.y, 0);
+    float altitude = lerp(pow2(height), smoothstep(0, NEBULA_FULL_HEIGHT, height), hdr);
+    float visibility = altitude * pow2(min(frame.nightFactor * 2, 1)) * (1 - frame.rainFactor) - blindnessOrDarkness();
     if (visibility < MIN_VISIBILITY)
         return 0;
 
@@ -128,12 +136,18 @@ public float3 nightNebula(float3 direction)
 
     // Not next to the moon.
     visibility *= 1 - pow8(abs(dot(direction, frame.sunDirection)));
-    nebula.a *= min(pow4(nebula.a), 1) * visibility;
+    nebula.a *= min(pow4(nebula.a), 1);
 
     // It has stars of its own.
     float2 cell = floor(position * 0.25 * STARS_PER_UNIT) / STARS_PER_UNIT;
     nebula.rgb *= 1.5 + 10 * pow2(max(starNoise(cell) * starNoise(cell + 0.1) - 0.6, 0));
-    return max(nebula.rgb * nebula.a, 0);
+
+    // Measure the gas before it fades towards the horizon and the moon. A faint wisp gains little, and
+    // the extra light levels off in the densest knots so their stars still stand out.
+    float3 gas = max(nebula.rgb * nebula.a, 0);
+    float brightness = luma(gas);
+    float gain = NEBULA_GLOW * brightness / (pow2(NEBULA_MIDDLE) + pow2(brightness));
+    return gas * (1 + hdr * gain) * visibility;
 }
 
 // Curtains of light high above the camera. `noise` hides the gaps between the steps, of which there are AURORA_STEPS or
@@ -167,7 +181,7 @@ public float3 auroraBorealis(float3 direction, float noise, uint steps)
         aurora += curtain * lowness
             * lerp(float3(7.0, 2.2, 12.0), float3(6.0, 16.0, 12.0), pow4(lowness));
     }
-    return aurora * 1.8 * visibility / steps;
+    return nightHighlight(aurora * 1.8 * visibility / steps, 1);
 }
 
 // A rainbow's colors from its outside (0) to its inside (1).

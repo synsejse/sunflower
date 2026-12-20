@@ -6,7 +6,7 @@
 // in both. Their depths have frame.size, which is smaller with an upscaler.
 import common.frame;
 
-// FrameWarpPass.record writes this, 288 bytes. All matrices go from clip space to clip space.
+// FrameWarpPass.record writes this, 272 bytes. All matrices go from clip space to clip space.
 struct Warp
 {
     float4x4 turnedToTraced;
@@ -18,8 +18,6 @@ struct Warp
     uint tintsEdges;
     // Of the turned picture, which is what the display shows.
     uint2 shownSize;
-    // Whether the pictures are FP16 for an HDR display, with colors brighter than 1 (see PostSettings.headroom).
-    uint hasHeadroom;
 };
 
 [[vk::binding(0, 1)]] ConstantBuffer<Warp> warp;
@@ -90,7 +88,7 @@ float3 sharpSample(Sampler2D<float4> picture, float2 uv)
     sum += float4(picture.SampleLevel(float2(uvAfter.x, uvMiddle.y), 0).rgb, 1) * after.x * middle.y;
     // The filter overshoots at edges, to below black and above what the picture can hold.
     float3 color = max(sum.rgb / sum.a, 0);
-    return warp.hasHeadroom != 0 ? color : min(color, 1);
+    return frame.headroom > 0 ? color : min(color, 1);
 }
 
 // Goes on past the edge with what is inside of it, mirrored and stretched to twice its size. Blurring it along the

@@ -75,7 +75,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## HDR Output (experimental)
 
-- **Never seen on a display by a test**: The game test runs on gamescope's HDR10 surface, which is no display (`nix-shell --run 'RT_HDR=1 scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation -Psunflower.scenes=hdr'`). It checks that the swapchain is HDR10, that frames are generated in it, and the switch back to SDR, with no validation messages. scRGB, Windows, and a window that moves to another display haven't run. How the picture looks on a real display has only been judged by eye.
+- **Never seen on a display by a test**: The game test runs on gamescope's HDR10 surface, which is no display (`nix-shell --run 'RT_HDR=1 scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation -Psunflower.scenes=hdr'`). It checks the HDR10 swapchain, generated frames and the switch back to SDR. The night sky check counts pixels above paper white in the brightness view. It cannot measure light from the display. scRGB, Windows, and a window that moves to another display haven't run. How the picture looks on a real display has only been judged by eye.
 - **Paper white and peak are set by hand**: Nothing is read from the display or the desktop.
 - **Everything vanilla draws stays at paper white**: hands, HUD, menus and overlays. Screenshots are vanilla's and show the 8-bit backdrop.
 - **Overlays over highlights**: A pixel that vanilla has drawn on, however faintly, shows what the 8-bit main target holds, so a highlight under a translucent overlay is cut off at paper white. A pixel that vanilla has drawn in exactly the backdrop's color gets the world's brightness instead.

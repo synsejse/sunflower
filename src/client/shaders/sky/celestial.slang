@@ -1,6 +1,7 @@
 // What stands out from the sky: the discs of sun and moon in the Overworld, and the End's stars and flashes.
 // Gamma-encoded. The Overworld's stars are in night_sky.slang.
 module celestial;
+import common.color;
 import common.frame;
 import common.math;
 import common.noise_texture;
@@ -71,6 +72,18 @@ public float starNoise(float2 position)
     return frac(sin(dot(position, float2(12.9898, 4.1414))) * 43758.54953);
 }
 
+// In gamma space, before the sky or its reflection adds the light. Give stars less of a lift than the
+// broad glow of the aurora, as a single star can cover just a pixel.
+public float3 nightHighlight(float3 color, float strength)
+{
+    static const float FAINT = 0.1;
+    static const float BRIGHT = 0.6;
+    float share = smoothstep(FAINT, BRIGHT, luma(color)) * saturate(frame.headroom - 1);
+    return color * (1 + strength * share);
+}
+
+public static const float STAR_HIGHLIGHT = 0.55;
+
 // To add to the End's sky.
 public float3 endStars(float3 direction)
 {
@@ -85,7 +98,8 @@ public float3 endStars(float3 direction)
     color *= min(pow2(1 - height) + 0.015, 0.05) + 0.015;
     // Only as far as there are beams before them.
     float beams = max(200 - abs(68 - frame.cameraWorldPosition.y), 0) / 200;
-    return color * pow(smoothstep(0, 0.25, height), min(beams + 0.001, 1));
+    color *= pow(smoothstep(0, 0.25, height), min(beams + 0.001, 1));
+    return nightHighlight(color, STAR_HIGHLIGHT);
 }
 
 // Vanilla's flash sprite is this wide from its middle to its edge at distance 1, and fades like a bell curve.

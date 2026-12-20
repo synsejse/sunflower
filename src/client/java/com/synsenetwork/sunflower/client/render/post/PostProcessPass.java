@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
+import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
@@ -85,8 +86,6 @@ public final class PostProcessPass implements AutoCloseable {
     private SunflowerImage display;
     /** The two take turns, so that the last frame's picture outlives the next one. */
     private SunflowerImage previousDisplay;
-    /** How many times paper white the picture may get on an HDR display, which {@link #display} is FP16 for. Else 0. */
-    private float headroom;
     private boolean closed;
 
     /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
@@ -113,15 +112,15 @@ public final class PostProcessPass implements AutoCloseable {
     /**
      * Readies the images for a frame. Outside of {@link #record}, as new ones need commands of their own.
      *
-     * @param headroom see {@code HdrOutput.beginFrame}
      * @return whether the images are new, so that none of them holds a previous frame
      */
-    public boolean beginFrame(int width, int height, boolean fxaa, boolean warp, float headroom) {
+    public boolean beginFrame(PictureSettings picture, boolean fxaa, boolean warp) {
+        int width = picture.width();
+        int height = picture.height();
         // Colors brighter than paper white need more than 8 bits.
-        int displayFormat = headroom > 0 ? LIGHT_FORMAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
+        int displayFormat = picture.headroom() > 0 ? LIGHT_FORMAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
         boolean resized = this.display == null || this.display.width != width || this.display.height != height
                 || this.display.format != displayFormat;
-        this.headroom = headroom;
         if (resized) {
             this.release();
         }
@@ -262,8 +261,7 @@ public final class PostProcessPass implements AutoCloseable {
                 .putFloat((float) this.display.height / shownHeight)
                 .putFloat(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
                 .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation))
-                .putFloat(config.hueKeeping)
-                .putFloat(this.headroom);
+                .putFloat(config.hueKeeping);
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */

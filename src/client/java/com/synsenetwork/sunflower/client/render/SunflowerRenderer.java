@@ -19,7 +19,7 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
-import com.synsenetwork.sunflower.client.render.frame.PictureSize;
+import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
 import com.synsenetwork.sunflower.client.render.framegen.FrameGenerator;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
@@ -412,9 +412,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean keepEdges = config.frameWarp && !showsDebugView;
         boolean imagesAreNew = this.targets.beginFrame(
                 tracedWidth, tracedHeight, debugView.bufferView(), nativePicture && config.taa, keepEdges);
-        imagesAreNew |= this.passes.post.beginFrame(
-                pictureWidth, pictureHeight, nativePicture && config.fxaa, keepEdges,
+        var picture = new PictureSettings(pictureWidth, pictureHeight, upscales,
                 this.hdr.beginFrame(target.width, target.height, debugView));
+        imagesAreNew |= this.passes.post.beginFrame(picture, nativePicture && config.fxaa, keepEdges);
         if (keepEdges) {
             this.passes.warp.resize(target.width, target.height, this.passes.post.display().format);
         } else {
@@ -452,7 +452,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         float pixelSpread = 2 / (this.projection.m11() * target.height);
         FrameView view = this.uniforms.write(
                 this.frame, tracedView, pixelSpread, state, this.targets, debugView.bufferView(),
-                new PictureSize(pictureWidth, pictureHeight, upscales), imagesAreNew, this.denoiser.isAvailable());
+                picture, imagesAreNew, this.denoiser.isAvailable());
         if (!view.hasHistory()) {
             this.resetPictureHistory();
         }

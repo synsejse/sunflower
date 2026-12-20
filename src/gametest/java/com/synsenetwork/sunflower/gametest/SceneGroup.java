@@ -8,6 +8,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -15,6 +19,7 @@ import java.util.function.Consumer;
 /** Scenes that share a theme, each in its own part of the world, with the means to set them up and look at them. */
 abstract class SceneGroup {
     static final Path SCREENSHOTS = Path.of(System.getProperty("sunflower.screenshotDir"));
+    static final boolean HAS_HDR_DISPLAY = "1".equals(System.getenv("RT_HDR"));
 
     /** Enough for colors that follow the biome, too. */
     private static final int ARRIVAL_TICKS = 40;
@@ -97,7 +102,16 @@ abstract class SceneGroup {
         }
     }
 
-    final void screenshot(String name) {
-        this.context.takeScreenshot(TestScreenshotOptions.of(name).withDestinationDir(SCREENSHOTS));
+    final BufferedImage picture(String name) {
+        Path file = this.screenshot(name);
+        try {
+            return ImageIO.read(file.toFile());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    final Path screenshot(String name) {
+        return this.context.takeScreenshot(TestScreenshotOptions.of(name).withDestinationDir(SCREENSHOTS));
     }
 }
