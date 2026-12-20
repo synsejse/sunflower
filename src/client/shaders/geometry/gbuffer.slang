@@ -94,12 +94,14 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
         shaded.material.color = distantLightAlbedo(
             shaded.material.color, surface.position, surface.geometricNormal, hit.distance);
     }
-    emissionOutput[pixel] = shaded.emission();
-
+    float3 emission = shaded.emission();
     IpbrMaterial material = shaded.material;
     float3 normal = surface.normal;
     if (!hit.hasFlag(FLAG_DYNAMIC))
     {
+        emission = smallLampEmission(emission, material.id, surface.position, surface.geometricNormal, direction,
+            hit.distance);
+
         // Relief has a shade for each block. The faces of leaves lie right between two of them, so wherever the wind
         // bends them, parts would change to the other one's.
         float3 restingPosition = surface.position;
@@ -111,6 +113,7 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
         if (mayBeWet)
             addPuddle(query, surface, footprint, material, normal);
     }
+    emissionOutput[pixel] = emission;
     materialOutput[pixel] = MaterialResponse(material.highlightSmoothness, material.smoothness, material.fresnel,
         material.highlightStrength).packed();
     albedoOutput[pixel] = float4(material.color, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);

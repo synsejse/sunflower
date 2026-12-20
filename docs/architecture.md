@@ -121,6 +121,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 
 ### History
 
+- **Small flames**. `smallLampEmission` in `distant_light_bokeh.slang` blends the material's emission with the light grid's color as a torch or lantern core shrinks to a traced pixel. Its coverage follows the distance from the ray to the core, using the combined variance of the pixel and the core. Only rays that hit the lamp contribute.
 - **Jitter** (`Frame.jitter`) only moves the camera rays (`cameraRay`). Matrices and motion vectors know nothing of it, and `steadyDepth` in `gbuffer_pass.slang` gives vanilla the depth in the middle of each pixel, as its overlays would flicker otherwise. There is none without TAA or with a debug view.
 - What the last frame has left behind is told by `Frame.kept` (`Kept` in `frame.slang`), as `Feature` has no bits left.
 - UV `(0, 0)` is the corner of pixel `(0, 0)`, which is at the bottom left. `prevUV = uv + motion.xy`.
