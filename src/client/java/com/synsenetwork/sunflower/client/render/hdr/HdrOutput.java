@@ -237,6 +237,7 @@ public final class HdrOutput implements AutoCloseable {
 
     @Override
     public void close() {
+        this.display.close();
         this.release();
         this.backdropPass.close();
         this.presentPass.close();

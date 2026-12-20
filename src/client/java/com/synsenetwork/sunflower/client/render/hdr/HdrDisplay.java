@@ -32,6 +32,7 @@ public final class HdrDisplay {
     /** Whether the swapchain was made for a player who wanted HDR, whatever came of it. */
     private boolean madeForHdr;
     private boolean probed;
+    private boolean closed;
     /** What the surface could show, for the report. */
     private String support = "Unchecked";
 
@@ -40,7 +41,7 @@ public final class HdrDisplay {
     }
 
     public boolean isHdr() {
-        return this.colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        return !this.closed && this.colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     }
 
     /** HDR10 takes Rec. 2020 colors with the PQ curve. Otherwise an HDR display takes scRGB, which is linear. */
@@ -76,7 +77,12 @@ public final class HdrDisplay {
 
     private boolean isWanted() {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        return config.enabled && config.hdr;
+        return !this.closed && config.enabled && config.hdr;
+    }
+
+    /** Vanilla can recreate the swapchain and blit one last frame after the renderer has released its images. */
+    void close() {
+        this.closed = true;
     }
 
     /** Whether the player has turned HDR on or off since vanilla made its swapchain. */
