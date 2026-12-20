@@ -162,7 +162,8 @@ public abstract class VulkanGpuSurfaceMixin {
         renderer.hdr().prepare(this.surface, width, height);
         renderer.framePresenter().showBetween((VulkanCommandEncoder) commandEncoder, this.swapchain,
                 this.swapchainImages, this.presentSemaphores, this.swapchainWidth, this.swapchainHeight,
-                ((VulkanGpuTexture) textureView.texture()).vkImage(), width, height);
+                ((VulkanGpuTexture) textureView.texture()).vkImage(),
+                ((VulkanGpuTextureView) textureView).vkImageView(), width, height);
     }
 
     /** An HDR display gets what {@code HdrOutput} makes of the main target, through the same blit. */

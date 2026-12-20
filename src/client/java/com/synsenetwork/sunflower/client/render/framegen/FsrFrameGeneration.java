@@ -42,7 +42,8 @@ final class FsrFrameGeneration implements FrameGeneration {
     @Override
     public Context createContext(int pictureWidth, int pictureHeight, SunflowerImage worldPicture) {
         // The depth and motion that FSR gets are as large as the picture.
-        MemorySegment context = this.library.createContext(pictureWidth, pictureHeight, pictureWidth, pictureHeight);
+        MemorySegment context = this.library.createContext(pictureWidth, pictureHeight, pictureWidth,
+                pictureHeight, worldPicture.format);
         try {
             this.library.configure(context, worldPicture);
         } catch (IllegalStateException e) {
@@ -57,7 +58,8 @@ final class FsrFrameGeneration implements FrameGeneration {
                 var camera = FsrFrameGeneration.this.camera(frame.view(), frame.anchor());
                 library.prepare(context, cb, frame.number(), frame.depth(), frame.motion(), camera,
                         frame.frameSeconds(), frame.resets());
-                library.generate(context, cb, frame.number(), frame.finishedPicture(), frame.between(), frame.resets());
+                library.generate(context, cb, frame.number(), frame.finishedPicture(), frame.between(),
+                        frame.colorSpace(), frame.peakNits(), frame.resets());
             }
 
             @Override

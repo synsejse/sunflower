@@ -153,9 +153,6 @@ public final class DeviceReport {
         if (traced.view() != DebugView.NONE) {
             return "debug view";
         }
-        if (this.renderer.hdr().display.isHdr()) {
-            return "HDR output";
-        }
 
         String reason = this.renderer.frameGenerator().whyNot(this.config.frameGenerator);
         if (reason == null) {

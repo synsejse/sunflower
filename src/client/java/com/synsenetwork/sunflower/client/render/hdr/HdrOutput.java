@@ -55,6 +55,8 @@ public final class HdrOutput implements AutoCloseable {
     /** This frame's FP16 picture and the main target that got its backdrop. {@code null} if it got something else. */
     private @Nullable SunflowerImage picture;
     private long pictureTarget;
+    /** Whether {@link #presented} holds this frame, which frame generation asks for before vanilla's blit does. */
+    private boolean hasPresented;
     /** Vanilla's vignette of this frame: its texture and ARGB tint, which is 0 if it draws none. */
     private long vignetteView;
     private int vignetteTint;
@@ -138,11 +140,36 @@ public final class HdrOutput implements AutoCloseable {
     }
 
     /**
+     * Writes what vanilla's main target shows as the display takes it. For {@link #present}, and for frame generation,
+     * whose picture of the world without hands and HUD has to match the finished one. Only on an HDR display. The
+     * caller orders it against everything else.
+     *
+     * @param target FP16, as large as the main target
+     */
+    public void encode(VkCommandBuffer cb, long mainTarget, long mainTargetView, SunflowerImage target) {
+        boolean hasPicture = this.picture != null && mainTarget == this.pictureTarget
+                && target.width == this.backdrop.width && target.height == this.backdrop.height;
+
+        var descriptors = this.presentPass.descriptors;
+        descriptors.image(0, mainTargetView, 0);
+        descriptors.image(1, hasPicture ? this.backdrop.view : mainTargetView, 0);
+        descriptors.image(2, hasPicture ? this.picture.view : mainTargetView, 0);
+        descriptors.image(3, target.view, 0);
+        descriptors.image(4, this.vignetteTint == 0 ? mainTargetView : this.vignetteView, this.vignetteSampler);
+        // Display in hdr_present_pass.slang.
+        int[] constants = {Float.floatToIntBits(this.display.paperWhiteNits()),
+                Float.floatToIntBits(this.display.peakNits()), hasPicture ? 1 : 0, this.display.isHdr10() ? 1 : 0,
+                this.vignetteTint};
+        this.presentPass.dispatch(cb, target.width, target.height, constants);
+    }
+
+    /**
      * Readies the image for the swapchain, before vanilla records its blit, as a new image needs commands of its own.
      *
      * @param surface vanilla's, to see what it could show
      */
     public void prepare(long surface, int width, int height) {
+        this.hasPresented = false;
         this.display.probeOnce(surface);
         if (!this.display.isHdr()) {
             this.releasePresented();
@@ -157,33 +184,21 @@ public final class HdrOutput implements AutoCloseable {
     }
 
     /**
-     * Writes what vanilla's main target shows as the display takes it. Only on an HDR display, after {@link #prepare}.
-     * Orders itself after vanilla's draws and before a blit.
+     * Only on an HDR display, after {@link #prepare}. Orders itself after vanilla's draws and before a blit.
      *
-     * @return the image to show in place of the main target
+     * @return the image to show in place of the main target, which is written once a frame
      */
     public long present(VkCommandBuffer cb, long mainTarget, long mainTargetView) {
-        SunflowerImage target = this.presented;
-        boolean hasPicture = this.picture != null && mainTarget == this.pictureTarget
-                && target.width == this.backdrop.width && target.height == this.backdrop.height;
-        this.ctx.barriers.full(cb);
+        if (!this.hasPresented) {
+            this.ctx.barriers.full(cb);
+            this.encode(cb, mainTarget, mainTargetView, this.presented);
+            this.ctx.barriers.computeToBlit(cb);
 
-        var descriptors = this.presentPass.descriptors;
-        descriptors.image(0, mainTargetView, 0);
-        descriptors.image(1, hasPicture ? this.backdrop.view : mainTargetView, 0);
-        descriptors.image(2, hasPicture ? this.picture.view : mainTargetView, 0);
-        descriptors.image(3, target.view, 0);
-        descriptors.image(4, this.vignetteTint == 0 ? mainTargetView : this.vignetteView, this.vignetteSampler);
-        // Display in hdr_present_pass.slang.
-        int[] constants = {Float.floatToIntBits(this.display.paperWhiteNits()),
-                Float.floatToIntBits(this.display.peakNits()), hasPicture ? 1 : 0, this.display.isHdr10() ? 1 : 0,
-                this.vignetteTint};
-        this.presentPass.dispatch(cb, target.width, target.height, constants);
-        this.ctx.barriers.computeToBlit(cb);
-
-        this.picture = null;
-        this.vignetteTint = 0;
-        return target.handle;
+            this.picture = null;
+            this.vignetteTint = 0;
+            this.hasPresented = true;
+        }
+        return this.presented.handle;
     }
 
     public long imageBytes() {

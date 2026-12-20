@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.client.fsr;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.joml.Vector3fc;
+import org.lwjgl.vulkan.EXTSwapchainColorspace;
+import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 
@@ -39,6 +41,8 @@ public final class FsrFrameGenerationLibrary {
     private static final long CREATE_BACK_BUFFER_FORMAT = 36;
     /** {@code FFX_FRAMEGENERATION_ENABLE_DEPTH_INVERTED}: reverse-Z. */
     private static final int DEPTH_INVERTED = 1 << 3;
+    /** {@code FFX_FRAMEGENERATION_ENABLE_HIGH_DYNAMIC_RANGE}: the pictures are encoded for an HDR display. */
+    private static final int HIGH_DYNAMIC_RANGE = 1 << 5;
 
     /** {@code ffxCreateContextDescFrameGenerationHudless}: the context is going to get pictures without the HUD. */
     private static final long HUDLESS_TYPE = 0x20009;
@@ -72,7 +76,7 @@ public final class FsrFrameGenerationLibrary {
     private static final long PREPARE_CAMERA_RIGHT = 208;
     private static final long PREPARE_CAMERA_FORWARD = 220;
 
-    /** {@code ffxDispatchDescFrameGeneration}. The transfer function stays 0, which is sRGB. */
+    /** {@code ffxDispatchDescFrameGeneration}. */
     private static final long GENERATE_TYPE = 0x20003;
     private static final long GENERATE_BYTES = 312;
     private static final long GENERATE_COMMAND_LIST = 16;
@@ -80,8 +84,14 @@ public final class FsrFrameGenerationLibrary {
     private static final long GENERATE_OUTPUTS = 72;
     private static final long GENERATE_FRAME_COUNT = 264;
     private static final long GENERATE_RESET = 268;
+    private static final long GENERATE_TRANSFER_FUNCTION = 272;
+    /** After the darkest that the display shows, which stays 0. */
+    private static final long GENERATE_MAX_LUMINANCE = 280;
     private static final long GENERATE_GENERATION_RECT = 284;
     private static final long GENERATE_FRAME_ID = 304;
+    /** {@code FfxApiBackbufferTransferFunction}. 0, which the descriptor starts with, is sRGB. */
+    private static final int TRANSFER_PQ = 1;
+    private static final int TRANSFER_SCRGB = 2;
 
     /** {@code FfxApiRect2D}, after its left and top edge. */
     private static final long RECT_WIDTH = 8;
@@ -122,26 +132,30 @@ public final class FsrFrameGenerationLibrary {
 
     /**
      * What makes pictures of one size from frames traced at another. It keeps the last picture and images of its own.
-     * The pictures are {@code R8G8B8A8_UNORM} with sRGB values, like vanilla's main target.
      *
+     * @param pictureFormat Vulkan's, of all three pictures: {@code R8G8B8A8_UNORM} with sRGB values like vanilla's
+     *                      main target, or {@code R16G16B16A16_SFLOAT} as an HDR display takes them
      * @throws IllegalStateException if the device can't run it, or was created without what it needs
      */
-    public MemorySegment createContext(int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight) {
+    public MemorySegment createContext(int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight,
+                                       int pictureFormat) {
+        int format = this.ffxFormat(pictureFormat);
+        boolean hdr = format == FfxApi.FORMAT_RGBA16F;
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment withoutHud = arena.allocate(HUDLESS_BYTES, ADDRESS.byteAlignment());
             withoutHud.set(JAVA_LONG, FfxApi.HEADER_TYPE, HUDLESS_TYPE);
             withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.effect.id()));
-            withoutHud.set(JAVA_INT, HUDLESS_FORMAT, FfxApi.FORMAT_RGBA8);
+            withoutHud.set(JAVA_INT, HUDLESS_FORMAT, format);
 
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CREATE_TYPE);
             desc.set(ADDRESS, FfxApi.HEADER_NEXT, withoutHud);
-            desc.set(JAVA_INT, CREATE_FLAGS, DEPTH_INVERTED);
+            desc.set(JAVA_INT, CREATE_FLAGS, DEPTH_INVERTED | (hdr ? HIGH_DYNAMIC_RANGE : 0));
             desc.set(JAVA_INT, CREATE_DISPLAY_SIZE, pictureWidth);
             desc.set(JAVA_INT, CREATE_DISPLAY_SIZE + Integer.BYTES, pictureHeight);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE, tracedWidth);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE + Integer.BYTES, tracedHeight);
-            desc.set(JAVA_INT, CREATE_BACK_BUFFER_FORMAT, FfxApi.FORMAT_RGBA8);
+            desc.set(JAVA_INT, CREATE_BACK_BUFFER_FORMAT, format);
             return this.api.createContext(desc);
         }
     }
@@ -164,7 +178,7 @@ public final class FsrFrameGenerationLibrary {
             desc.set(JAVA_BOOLEAN, CONFIGURE_ENABLED, true);
             this.wholePicture(desc, CONFIGURE_GENERATION_RECT, withoutHud);
             this.api.describe(desc, CONFIGURE_HUDLESS_COLOR, withoutHud.handle, withoutHud.width, withoutHud.height,
-                    FfxApi.FORMAT_RGBA8, FfxApi.USAGE_READ_ONLY);
+                    this.ffxFormat(withoutHud.format), FfxApi.USAGE_READ_ONLY);
             this.api.configure(context, desc);
         }
     }
@@ -210,24 +224,37 @@ public final class FsrFrameGenerationLibrary {
         }
     }
 
+    /** FSR's name for the Vulkan format of a picture, of which there are two. */
+    private int ffxFormat(int pictureFormat) {
+        return pictureFormat == VK12.VK_FORMAT_R16G16B16A16_SFLOAT ? FfxApi.FORMAT_RGBA16F : FfxApi.FORMAT_RGBA8;
+    }
+
     /**
      * Records the second half: the picture halfway between the last frame and this one. It reads the image given to
      * {@link #configure} too.
      *
-     * @param finishedPicture the frame as it is shown, an {@code R8G8B8A8_UNORM} image as large as {@code between}
-     * @param between         {@code R8G8B8A8_UNORM}: where the result goes
+     * @param finishedPicture the frame as it is shown, an image as large as {@code between} and of its format
+     * @param between         where the result goes, in the format that the context was made for
+     * @param colorSpace      Vulkan's, of the swapchain, which says how FP16 pictures are encoded
+     * @param peakNits        the brightest that an HDR display can show
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
     public void generate(MemorySegment context, VkCommandBuffer cb, long frameNumber, long finishedPicture,
-                         SunflowerImage between, boolean resets) {
+                         SunflowerImage between, int colorSpace, int peakNits, boolean resets) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(GENERATE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, GENERATE_TYPE);
             desc.set(JAVA_LONG, GENERATE_COMMAND_LIST, cb.address());
+            int format = this.ffxFormat(between.format);
+            if (format == FfxApi.FORMAT_RGBA16F) {
+                boolean hdr10 = colorSpace == EXTSwapchainColorspace.VK_COLOR_SPACE_HDR10_ST2084_EXT;
+                desc.set(JAVA_INT, GENERATE_TRANSFER_FUNCTION, hdr10 ? TRANSFER_PQ : TRANSFER_SCRGB);
+                desc.set(JAVA_FLOAT, GENERATE_MAX_LUMINANCE, peakNits);
+            }
             this.api.describe(desc, GENERATE_PRESENT_COLOR, finishedPicture, between.width, between.height,
-                    FfxApi.FORMAT_RGBA8, FfxApi.USAGE_READ_ONLY);
+                    format, FfxApi.USAGE_READ_ONLY);
             this.api.describe(desc, GENERATE_OUTPUTS, between.handle, between.width, between.height,
-                    FfxApi.FORMAT_RGBA8, FfxApi.USAGE_STORAGE);
+                    format, FfxApi.USAGE_STORAGE);
             desc.set(JAVA_INT, GENERATE_FRAME_COUNT, 1);
             desc.set(JAVA_BOOLEAN, GENERATE_RESET, resets);
             this.wholePicture(desc, GENERATE_GENERATION_RECT, between);

@@ -17,8 +17,8 @@ public interface FrameGeneration {
     }
 
     /**
-     * What it keeps from frame to frame for pictures of one size. The pictures are {@code R8G8B8A8_UNORM} with sRGB
-     * values, like vanilla's main target.
+     * What it keeps from frame to frame for pictures of one size and format: {@code R8G8B8A8_UNORM} with sRGB values
+     * like vanilla's main target, or {@code R16G16B16A16_SFLOAT} as an HDR display takes them (see {@code HdrOutput}).
      *
      * @param worldPicture the image that holds each frame's world, without what stays in place on screen, by the time
      *                     of {@link Context#record}
@@ -49,11 +49,14 @@ public interface FrameGeneration {
      * @param anchor          the place in the world that camera positions are to be counted from, as floats get too
      *                        coarse far from the origin. It only changes with {@code resets}.
      * @param frameSeconds    since the frame before
-     * @param finishedPicture vanilla's main target with everything on it
+     * @param finishedPicture the frame as the display gets it, with everything on it
      * @param between         where the result goes
+     * @param colorSpace      Vulkan's, of the swapchain, which is how all three pictures are encoded
+     * @param peakNits        the brightest that an HDR display can show
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
     record Frame(long number, SunflowerImage depth, SunflowerImage motion, CameraView view, Vec3 anchor,
-                 float frameSeconds, long finishedPicture, SunflowerImage between, boolean resets) {
+                 float frameSeconds, long finishedPicture, SunflowerImage between, int colorSpace,
+                 int peakNits, boolean resets) {
     }
 }

@@ -6,12 +6,14 @@ import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
+import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.vulkan.KHRSurface;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
@@ -28,8 +30,6 @@ import org.lwjgl.vulkan.VkImageCopy;
  * <p>An experiment. Takes no memory while it is off. Render thread only.
  */
 public final class FrameGenerator implements AutoCloseable {
-    /** That of vanilla's main target. */
-    private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R8G8B8A8_UNORM;
     /** Positions go to the vendors as floats, which get too coarse far from where they are counted from. */
     private static final double MAX_ANCHOR_DISTANCE = 4096;
     private static final float NANOS_PER_SECOND = 1e9f;
@@ -39,9 +39,11 @@ public final class FrameGenerator implements AutoCloseable {
     }
 
     private final SunflowerVulkanContext ctx;
+    private final HdrOutput hdr;
     private final Choices<FrameGeneratorKind, FrameGeneration> generations;
-    /** Whose {@link #context} it is. */
+    /** Whose {@link #context} it is, and for which color space of the swapchain. */
     private @Nullable FrameGeneratorKind kind;
+    private int colorSpace;
     private @Nullable FrameGeneratorKind lastGenerated;
     /** {@code null} while off, together with the images. */
     private FrameGeneration.@Nullable Context context;
@@ -62,9 +64,13 @@ public final class FrameGenerator implements AutoCloseable {
     private boolean restarts = true;
     private boolean closed;
 
-    /** @param ngx NVIDIA's, which its frame generation shares with DLSS */
-    public FrameGenerator(SunflowerVulkanContext ctx, Ngx ngx) {
+    /**
+     * @param ngx NVIDIA's, which its frame generation shares with DLSS
+     * @param hdr what makes the pictures for an HDR display, which the vendors then get in place of vanilla's
+     */
+    public FrameGenerator(SunflowerVulkanContext ctx, Ngx ngx, HdrOutput hdr) {
         this.ctx = ctx;
+        this.hdr = hdr;
         this.generations = new Choices<>(FrameGeneratorKind.class, "frame generation", kind -> switch (kind) {
             case FSR_4 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_4);
             case FSR_3 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_3);
@@ -100,6 +106,7 @@ public final class FrameGenerator implements AutoCloseable {
      */
     public boolean beginFrame(FrameGeneratorKind kind, SunflowerImage depth, SunflowerImage motion,
                               CameraView view) {
+        int colorSpace = this.hdr.display.colorSpace();
         this.scene = null;
         this.keptWorldPicture = false;
         this.hasWorldPicture = false;
@@ -109,9 +116,9 @@ public final class FrameGenerator implements AutoCloseable {
             return false;
         }
 
-        boolean fits = this.kind == kind && this.between != null
+        boolean fits = this.kind == kind && this.colorSpace == colorSpace && this.between != null
                 && this.between.width == depth.width && this.between.height == depth.height;
-        if (!fits && !this.create(kind, generation, depth.width, depth.height)) {
+        if (!fits && !this.create(kind, generation, depth.width, depth.height, colorSpace)) {
             return false;
         }
 
@@ -120,14 +127,19 @@ public final class FrameGenerator implements AutoCloseable {
     }
 
     private boolean create(FrameGeneratorKind kind, FrameGeneration generation, int pictureWidth,
-                           int pictureHeight) {
+                           int pictureHeight, int colorSpace) {
         this.release();
-        this.between = new SunflowerImage(this.ctx, "generated frame", PICTURE_FORMAT, pictureWidth, pictureHeight,
+        this.colorSpace = colorSpace;
+        // As vanilla's main target, or as HdrOutput encodes it for the display.
+        boolean hdr = colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        int format = hdr ? VK12.VK_FORMAT_R16G16B16A16_SFLOAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
+        this.between = new SunflowerImage(this.ctx, "generated frame", format, pictureWidth, pictureHeight,
                 VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
                         | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         // The vendors copy it to keep it as the last picture.
-        this.worldPicture = new SunflowerImage(this.ctx, "world picture", PICTURE_FORMAT, pictureWidth, pictureHeight,
-                VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT
+        this.worldPicture = new SunflowerImage(this.ctx, "world picture", format, pictureWidth, pictureHeight,
+                VK12.VK_IMAGE_USAGE_SAMPLED_BIT
+                        | (hdr ? VK12.VK_IMAGE_USAGE_STORAGE_BIT : VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT)
                         | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         try {
             this.context = generation.createContext(pictureWidth, pictureHeight, this.worldPicture);
@@ -161,13 +173,21 @@ public final class FrameGenerator implements AutoCloseable {
 
     /**
      * Once vanilla's main target shows all of the world and nothing of what stays in place on screen: copies it as
-     * what the network is to move. Everything else that the finished frame shows, the network takes from there as it
-     * is. Only if {@link #isGenerating}. The caller has to order it after vanilla's draws, and whatever else it draws
-     * there after this.
+     * what the network is to move, encoded like the finished frame for an HDR display. Everything else that the
+     * finished frame shows, the network takes from there as it is. Only if {@link #isGenerating}. The caller has to
+     * order it after vanilla's draws. What is drawn on the main target next is ordered after this.
      *
-     * @return the borrowed view for compositing the hands this frame
+     * @return a view of the copy for the hands to draw over, or {@code VK_NULL_HANDLE} with HDR, whose copy is no
+     * picture of the main target
      */
-    public long keepWorldPicture(VkCommandBuffer cb, long mainColorImage) {
+    public long keepWorldPicture(VkCommandBuffer cb, long mainColorImage, long mainColorView) {
+        this.keptWorldPicture = true;
+        if (this.hdr.display.isHdr()) {
+            this.hdr.encode(cb, mainColorImage, mainColorView, this.worldPicture);
+            this.ctx.barriers.full(cb);
+            return VK12.VK_NULL_HANDLE;
+        }
+
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
@@ -177,7 +197,7 @@ public final class FrameGenerator implements AutoCloseable {
             VK12.vkCmdCopyImage(cb, mainColorImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
                     this.worldPicture.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
         }
-        this.keptWorldPicture = true;
+        this.ctx.barriers.copyToOverlay(cb);
         return this.worldPicture.view;
     }
 
@@ -198,7 +218,7 @@ public final class FrameGenerator implements AutoCloseable {
 
     /** Whether {@link #record} has a picture to make for this frame, whose finished picture has this size. */
     public boolean isReady(int pictureWidth, int pictureHeight) {
-        return this.scene != null && this.hasWorldPicture
+        return this.scene != null && this.colorSpace == this.hdr.display.colorSpace() && this.hasWorldPicture
                 && this.between.width == pictureWidth && this.between.height == pictureHeight;
     }
 
@@ -213,10 +233,11 @@ public final class FrameGenerator implements AutoCloseable {
      * Only if {@link #isReady}. The frame generation orders itself after dispatches and transfers, but the caller has
      * to order it after vanilla's draws, and what it does with the picture after this.
      *
-     * @param mainColorImage vanilla's main target with everything on it
+     * @param finishedPicture the frame with everything on it: vanilla's main target, or what {@code HdrOutput} made
+     *                        of it for an HDR display
      * @return the picture that belongs before this frame's, or {@code null} if the frame generation has failed
      */
-    public @Nullable SunflowerImage record(VkCommandBuffer cb, long mainColorImage) {
+    public @Nullable SunflowerImage record(VkCommandBuffer cb, long finishedPicture) {
         Scene traced = this.scene;
         this.scene = null;
         if (traced.view().camera().distanceTo(this.anchor) > MAX_ANCHOR_DISTANCE) {
@@ -231,7 +252,8 @@ public final class FrameGenerator implements AutoCloseable {
         try {
             this.frameNumber++;
             this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, traced.depth(), traced.motion(),
-                    traced.view(), this.anchor, frameSeconds, mainColorImage, this.between, this.restarts));
+                    traced.view(), this.anchor, frameSeconds, finishedPicture, this.between, this.colorSpace,
+                    this.hdr.display.peakNits(), this.restarts));
         } catch (IllegalStateException e) {
             this.lastGenerated = null;
             this.generations.giveUp(this.kind, e);

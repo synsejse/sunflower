@@ -22,8 +22,6 @@ import java.nio.LongBuffer;
  * An experiment that has never run: see {@code DlssFrameGenerationLibrary} and {@code docs/limitations.md}.
  */
 final class DlssFrameGeneration implements FrameGeneration {
-    /** That of vanilla's main target, which {@code FrameGenerator} gives the other pictures too. */
-    private static final int PICTURE_FORMAT = VK14.VK_FORMAT_R8G8B8A8_UNORM;
     /** Flips the y axis of clip space, as NGX takes row 0 of an image for the top one and ours is the bottom one. */
     private static final Matrix4f FLIP_Y = new Matrix4f().scaling(1, -1, 1);
 
@@ -48,7 +46,7 @@ final class DlssFrameGeneration implements FrameGeneration {
         this.ctx.runTransient(cb -> {
             try {
                 created[0] = this.library.create(this.ctx.vkDevice(), cb, pictureWidth, pictureHeight,
-                        PICTURE_FORMAT);
+                        worldPicture.format);
             } catch (IllegalStateException e) {
                 failure[0] = e;
             }
@@ -67,7 +65,7 @@ final class DlssFrameGeneration implements FrameGeneration {
                 var outer = DlssFrameGeneration.this;
                 CameraView before = frame.resets() ? null : this.previousView;
                 var camera = outer.camera(frame.view(), before, frame.anchor(), frame.between());
-                long finishedView = outer.viewOf(frame.finishedPicture());
+                long finishedView = outer.viewOf(frame.finishedPicture(), worldPicture.format);
 
                 outer.library.evaluate(feature, cb, frame.finishedPicture(), finishedView, worldPicture,
                         frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.resets());
@@ -84,15 +82,15 @@ final class DlssFrameGeneration implements FrameGeneration {
     }
 
     /**
-     * NGX wants an image view of vanilla's main target, which vanilla may replace at any time. One per frame, gone once
-     * the frame is.
+     * NGX wants an image view of the finished frame, whose image vanilla or {@code HdrOutput} may replace at any time.
+     * One per frame, gone once the frame is.
      */
-    private long viewOf(long image) {
+    private long viewOf(long image, int format) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(image)
                     .viewType(VK14.VK_IMAGE_VIEW_TYPE_2D)
-                    .format(PICTURE_FORMAT);
+                    .format(format);
             viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);

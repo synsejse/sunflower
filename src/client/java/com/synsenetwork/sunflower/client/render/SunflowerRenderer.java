@@ -103,8 +103,8 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
     private final HdrOutput hdr = new HdrOutput(this.ctx);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
-    private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx);
-    private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator);
+    private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx, this.hdr);
+    private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator, this.hdr);
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
@@ -394,12 +394,11 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
-        // Debug views skip post-processing, the warp and generated frames, so that they show exact values. An HDR
-        // display gets no generated frames either: the generators take the main target, which has the backdrop then.
+        // Debug views skip post-processing, the warp and generated frames, so that they show exact values.
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         boolean showsDebugView = debugView != DebugView.NONE;
-        this.generates = !showsDebugView && !this.hdr.display.isHdr() && this.framePresenter.isActive();
+        this.generates = !showsDebugView && this.framePresenter.isActive();
         int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
         int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
         boolean upscales = this.upscaler.beginFrame(
@@ -562,21 +561,21 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
-        this.passes.hands.prepareBackdrop(generates);
+        // The generator's picture of the world is encoded for the display with HDR, and no backdrop for the hands.
+        this.passes.hands.prepareBackdrop(generates && !this.hdr.display.isHdr());
         this.ctx.runTransient(cb -> {
             // Vanilla has just drawn its overlays there.
             this.ctx.barriers.full(cb);
             long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
+            long colorView = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
             this.ctx.profiler.mark(cb, Section.GAPS, "world overlays");
             long backdrop = VK12.VK_NULL_HANDLE;
             if (generates) {
-                backdrop = this.frameGenerator.keepWorldPicture(cb, colorImage);
-                this.ctx.barriers.copyToOverlay(cb);
+                backdrop = this.frameGenerator.keepWorldPicture(cb, colorImage, colorView);
                 this.ctx.profiler.count("generation snapshot pixels", (long) target.width * target.height);
                 this.ctx.profiler.mark(cb, Section.GENERATION, "generation snapshot");
             }
-            this.passes.hands.draw(cb, backdrop, colorImage,
-                    ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView());
+            this.passes.hands.draw(cb, backdrop, colorImage, colorView);
             this.ctx.profiler.mark(cb, Section.POST, "hand overlay");
         });
     }

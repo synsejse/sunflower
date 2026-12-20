@@ -3,7 +3,7 @@
 import common.color;
 import post.hdr_vignette;
 
-// HdrOutput.present writes these five words.
+// HdrOutput.encode writes these five words.
 struct Display
 {
     // Both in nits.

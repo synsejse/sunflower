@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.framegen;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import it.unimi.dsi.fastutil.longs.LongList;
@@ -57,6 +58,7 @@ public final class FramePresenter implements AutoCloseable {
 
     private final SunflowerVulkanContext ctx;
     private final FrameGenerator generator;
+    private final HdrOutput hdr;
     private final FramePacer pacer;
     /** A timeline semaphore that counts the generated pictures the GPU has finished. */
     private final long finished;
@@ -75,9 +77,11 @@ public final class FramePresenter implements AutoCloseable {
     private @Nullable Between pending;
     private boolean closed;
 
-    public FramePresenter(SunflowerVulkanContext ctx, FrameGenerator generator) {
+    /** @param hdr what makes the finished frame for an HDR display, which is then shown in place of vanilla's */
+    public FramePresenter(SunflowerVulkanContext ctx, FrameGenerator generator, HdrOutput hdr) {
         this.ctx = ctx;
         this.generator = generator;
+        this.hdr = hdr;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pSemaphore = stack.mallocLong(1);
@@ -192,7 +196,7 @@ public final class FramePresenter implements AutoCloseable {
      */
     public void showBetween(VulkanCommandEncoder encoder, long swapchain, LongList swapchainImages,
                             long[] presentSemaphores, int swapchainWidth, int swapchainHeight, long mainColorImage,
-                            int mainWidth, int mainHeight) {
+                            long mainColorView, int mainWidth, int mainHeight) {
         this.pending = null;
         this.skippedFrame = null;
         if (this.closed || !this.generator.isReady(mainWidth, mainHeight)) {
@@ -222,13 +226,20 @@ public final class FramePresenter implements AutoCloseable {
         this.acquireTurn = (this.acquireTurn + 1) % this.acquireSemaphores.length;
 
         VkCommandBuffer cb = encoder.allocateAndBeginTransientCommandBuffer();
-        // Vanilla has just drawn its HUD.
-        this.ctx.barriers.full(cb);
-        SunflowerImage between = this.generator.record(cb, mainColorImage);
+        // Vanilla has just drawn its HUD. An HDR display gets another image than the main target, which the vendor
+        // has to read then, and which vanilla's blit shows next without writing it again.
+        long finishedImage = mainColorImage;
+        if (this.hdr.display.isHdr()) {
+            finishedImage = this.hdr.present(cb, mainColorImage, mainColorView);
+            this.ctx.barriers.aroundVendorCommands(cb);
+        } else {
+            this.ctx.barriers.full(cb);
+        }
+        SunflowerImage between = this.generator.record(cb, finishedImage);
         // Vanilla reads its main target again after this, as does the blit below.
         this.ctx.barriers.aroundVendorCommands(cb);
         // The image has to be shown now that it is acquired: without a picture for it, the frame itself twice.
-        long source = between != null ? between.handle : mainColorImage;
+        long source = between != null ? between.handle : finishedImage;
         long swapchainImage = swapchainImages.getLong(imageIndex);
         this.ctx.barriers.acquiredToBlit(cb, swapchainImage);
         this.blit(cb, source, swapchainImage, Math.min(swapchainWidth, mainWidth),

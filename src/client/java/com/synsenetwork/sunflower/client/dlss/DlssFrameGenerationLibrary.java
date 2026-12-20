@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3fc;
+import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 
@@ -145,8 +146,8 @@ public final class DlssFrameGenerationLibrary {
             parameters.setFloat("DLSSG.CameraFOV", camera.verticalAngle());
             parameters.setFloat("DLSSG.CameraAspectRatio", camera.aspectRatio());
 
-            // The pictures hold sRGB values for an SDR display.
-            parameters.setUnsigned("DLSSG.ColorBuffersHDR", 0);
+            parameters.setUnsigned("DLSSG.ColorBuffersHDR",
+                    between.format == VK14.VK_FORMAT_R16G16B16A16_SFLOAT ? 1 : 0);
             parameters.setUnsigned("DLSSG.DepthInverted", 1);
             parameters.setUnsigned("DLSSG.CameraMotionIncluded", 1);
             parameters.setUnsigned("DLSSG.Reset", resets ? 1 : 0);
