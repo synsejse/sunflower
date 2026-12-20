@@ -24,7 +24,7 @@ public enum FoliageWave : uint
     FireflyBush,
 };
 
-// Mirrored in TranslucentMaterials. Entities, particles and all other blocks have none.
+// Mirrored in TranslucentBlock. Entities, particles and all other blocks have none.
 public enum TranslucentBlock : uint
 {
     None,
@@ -82,7 +82,7 @@ public struct LightWord
         get { return Foliage(field(24, 3)); }
     }
 
-    // Of translucent terrain, from TranslucentMaterials.
+    // Of translucent terrain, from TranslucentMaterials and DistantMeshBuilder.
     public property TranslucentBlock translucentBlock
     {
         get { return TranslucentBlock(field(8, 4)); }

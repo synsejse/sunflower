@@ -1,8 +1,6 @@
-package com.synsenetwork.sunflower.client.scene.section;
+package com.synsenetwork.sunflower.client.vulkan.acceleration;
 
-import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager.Entry;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
@@ -17,30 +15,44 @@ import java.util.Deque;
 import java.util.List;
 
 /**
- * Asynchronously compacts built terrain BLASes without stalling the CPU. After a frame records BLAS builds, this class
+ * Asynchronously compacts built BLASes without stalling the CPU. After a frame records BLAS builds, this class
  * queries their compacted sizes into a per-batch query pool, polls non-blockingly on subsequent frames, and copies each
  * ready BLAS into a right-sized {@link AccelerationStructure}.
  */
-final class BlasCompactor implements AutoCloseable {
+public final class BlasCompactor implements AutoCloseable {
     private static final int LONGS_PER_QUERY_RESULT = 2;
     private static final long QUERY_RESULT_STRIDE_BYTES = LONGS_PER_QUERY_RESULT * Long.BYTES;
 
-    private record Batch(long queryPool, List<Entry> entries) {
+    /** A BLAS built with {@code ALLOW_COMPACTION}, whose owner takes the compacted copy in its place. */
+    public interface Target {
+        AccelerationStructure structure();
+
+        /** False once the owner has closed the structure, which then isn't copied. */
+        boolean isLive();
+
+        /** The copy, or the same structure when a copy wouldn't be smaller. A replaced original is closed already. */
+        void compacted(AccelerationStructure structure);
+    }
+
+    private record Batch(long queryPool, List<? extends Target> targets) {
     }
 
     private final SunflowerVulkanContext ctx;
+    /** Of the copies, for the validation layers and memory reports. */
+    private final String label;
     private final Deque<Batch> pending = new ArrayDeque<>();
 
-    BlasCompactor(SunflowerVulkanContext ctx) {
+    public BlasCompactor(SunflowerVulkanContext ctx, String label) {
         this.ctx = ctx;
+        this.label = label;
     }
 
     /**
      * Records compacted-size queries for newly built BLASes. The caller must place a memory barrier between the BLAS
      * build command and this call.
      */
-    void enqueue(VkCommandBuffer cb, List<Entry> entries) {
-        if (entries.isEmpty()) {
+    public void enqueue(VkCommandBuffer cb, List<? extends Target> targets) {
+        if (targets.isEmpty()) {
             return;
         }
 
@@ -49,19 +61,19 @@ final class BlasCompactor implements AutoCloseable {
             LongBuffer pPool = stack.mallocLong(1);
             var poolInfo = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
                     .queryType(KHRAccelerationStructure.VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR)
-                    .queryCount(entries.size());
+                    .queryCount(targets.size());
             this.ctx.check(VK12.vkCreateQueryPool(this.ctx.vkDevice(), poolInfo, null, pPool),
                     "Failed to create BLAS compaction query pool");
             queryPool = pPool.get(0);
         }
 
         // hostQueryReset is required by RenderPearl's Vulkan 1.2 feature set.
-        VK12.vkResetQueryPool(this.ctx.vkDevice(), queryPool, 0, entries.size());
+        VK12.vkResetQueryPool(this.ctx.vkDevice(), queryPool, 0, targets.size());
 
-        LongBuffer handles = MemoryUtil.memAllocLong(entries.size());
+        LongBuffer handles = MemoryUtil.memAllocLong(targets.size());
         try {
-            for (int i = 0; i < entries.size(); i++) {
-                handles.put(i, entries.get(i).blas.structure().handle);
+            for (int i = 0; i < targets.size(); i++) {
+                handles.put(i, targets.get(i).structure().handle);
             }
 
             KHRAccelerationStructure.vkCmdWriteAccelerationStructuresPropertiesKHR(
@@ -71,18 +83,18 @@ final class BlasCompactor implements AutoCloseable {
             MemoryUtil.memFree(handles);
         }
 
-        this.pending.addLast(new Batch(queryPool, entries));
+        this.pending.addLast(new Batch(queryPool, List.copyOf(targets)));
     }
 
     /**
      * Polls completed query batches without waiting and records compacting copies for every BLAS still alive.
      * Replaced originals are queued for deferred destruction.
      */
-    boolean compactReady(VkCommandBuffer cb) {
+    public boolean compactReady(VkCommandBuffer cb) {
         boolean changed = false;
         while (!this.pending.isEmpty()) {
             Batch batch = this.pending.peekFirst();
-            int count = batch.entries.size();
+            int count = batch.targets.size();
             LongBuffer results = MemoryUtil.memAllocLong(count * LONGS_PER_QUERY_RESULT);
 
             try {
@@ -118,38 +130,39 @@ final class BlasCompactor implements AutoCloseable {
             var copyInfo = VkCopyAccelerationStructureInfoKHR.calloc(stack).sType$Default()
                     .mode(KHRAccelerationStructure.VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR);
 
-            for (int i = 0; i < batch.entries.size(); i++) {
-                Entry entry = batch.entries.get(i);
-                if (entry.index < 0) {
+            for (int i = 0; i < batch.targets.size(); i++) {
+                Target target = batch.targets.get(i);
+                if (!target.isLive()) {
                     continue;
                 }
 
+                AccelerationStructure original = target.structure();
                 long compactedSizeBytes = results.get(i * LONGS_PER_QUERY_RESULT);
-                if (compactedSizeBytes <= 0 || compactedSizeBytes >= entry.blas.structure().sizeBytes) {
-                    entry.blas = entry.blas.withCompacted(entry.blas.structure());
+                if (compactedSizeBytes <= 0 || compactedSizeBytes >= original.sizeBytes) {
+                    target.compacted(original);
                     continue;
                 }
 
-                var compacted = new AccelerationStructure(this.ctx, "section BLAS (compacted)",
+                var compacted = new AccelerationStructure(this.ctx, this.label,
                         KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, compactedSizeBytes);
-                copyInfo.src(entry.blas.structure().handle).dst(compacted.handle);
+                copyInfo.src(original.handle).dst(compacted.handle);
                 KHRAccelerationStructure.vkCmdCopyAccelerationStructureKHR(cb, copyInfo);
 
-                entry.blas.structure().close();
-                entry.blas = entry.blas.withCompacted(compacted);
+                original.close();
+                target.compacted(compacted);
             }
         }
     }
 
-    int pendingCount() {
+    public int pendingCount() {
         int count = 0;
         for (Batch batch : this.pending) {
-            count += batch.entries.size();
+            count += batch.targets.size();
         }
         return count;
     }
 
-    void clear() {
+    public void clear() {
         for (Batch batch : this.pending) {
             long pool = batch.queryPool;
             this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), pool, null));

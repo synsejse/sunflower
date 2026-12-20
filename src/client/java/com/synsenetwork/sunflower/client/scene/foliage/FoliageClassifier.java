@@ -88,4 +88,13 @@ public final class FoliageClassifier {
         }
         return type;
     }
+
+    /**
+     * How the vertices of a block that stand still take light, in the bits of the light word that {@link FoliageMesher}
+     * marks, or 0 for what isn't foliage. For distant terrain, which never moves in the wind.
+     */
+    public int stillShading(BlockState state) {
+        FoliageType type = this.classify(state);
+        return type != null ? type.shading.ordinal() << FoliageMesher.SHADING_SHIFT : 0;
+    }
 }

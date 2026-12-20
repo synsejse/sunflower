@@ -1,0 +1,78 @@
+package com.synsenetwork.sunflower.client.scene.distant;
+
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+
+import java.util.List;
+
+/**
+ * Inspect the saved faces of what {@code DistantTerrainScenes} builds above the pool: blocks that aren't cubes are
+ * drawn as far as their models cover their sides, and what covers too little stays out.
+ */
+public final class VoxyBuildings {
+    /** Tile coordinates of the blocks, which stand in the tile at x = 64, z = -64. */
+    private static final int ROW = 6;
+    private static final int PANE_ROW = 9;
+    private static final int FENCE_ROW = 12;
+    private static final int FLOOR = 140;
+    /** The bit of the neighbour one column further along +X, in the plane of a face along Z. */
+    private static final int EAST_NEIGHBOUR = 1 << 4;
+
+    public void check(ClientLevel level) {
+        List<DistantFace> faces;
+        try (var source = new VoxyWorld(level, ChunkPos.ZERO, 0)) {
+            var surface = source.read(new DistantTile(64, -64), new DistantTile.Sampling(1, 1, 1, 1, 1));
+            faces = List.of(surface.faces());
+        }
+
+        // Two blocks of glass are one wall, which shaders draw without a frame between them.
+        var glass = this.face(faces, Blocks.TINTED_GLASS, 2, ROW, Direction.NORTH);
+        if ((glass.connections() & EAST_NEIGHBOUR) == 0) {
+            throw new AssertionError("Tinted glass isn't joined to the glass beside it: " + glass);
+        }
+        if (faces.stream().anyMatch(face -> face.state().is(Blocks.TINTED_GLASS) && face.x() == 2
+                && face.direction() == Direction.EAST)) {
+            throw new AssertionError("Face between two blocks of tinted glass");
+        }
+
+        var slabTop = this.face(faces, Blocks.STONE_SLAB, 5, ROW, Direction.UP);
+        var slabSide = this.face(faces, Blocks.STONE_SLAB, 5, ROW, Direction.SOUTH);
+        if (slabTop.top() != FLOOR + 0.5F || slabSide.top() != FLOOR + 0.5F) {
+            throw new AssertionError("A slab isn't half a block high: " + slabTop + ", " + slabSide);
+        }
+        if (this.face(faces, Blocks.OAK_STAIRS, 7, ROW, Direction.UP).top() != FLOOR + 1) {
+            throw new AssertionError("Stairs aren't a whole block high");
+        }
+        for (int x = 3; x <= 5; x++) {
+            this.face(faces, Blocks.GLASS_PANE, x, PANE_ROW, Direction.NORTH);
+        }
+        for (Block thin : new Block[]{Blocks.OAK_FENCE, Blocks.IRON_CHAIN, Blocks.COBWEB}) {
+            if (faces.stream().anyMatch(face -> face.state().is(thin))) {
+                throw new AssertionError("Drawn though it covers too little: " + thin);
+            }
+        }
+
+        // Tinted glass takes the layer of its model and the shaders' glass, like the full-detail sections.
+        var renderer = SunflowerRenderer.instance();
+        var materials = new DistantMaterials(renderer.materials(), renderer.foliageClassifier());
+        var tinted = materials.get(Blocks.TINTED_GLASS.defaultBlockState(), Direction.NORTH);
+        if (tinted.layer() != ChunkSectionLayer.TRANSLUCENT || !tinted.joinsGlass()
+                || tinted.lightTags() >> 8 != TranslucentBlock.TINTED_GLASS.ordinal()) {
+            throw new AssertionError("Tinted glass isn't translucent glass from afar: " + tinted);
+        }
+    }
+
+    private DistantFace face(List<DistantFace> faces, Block block, int x, int z, Direction direction) {
+        return faces.stream()
+                .filter(face -> face.state().is(block) && face.x() == x && face.z() == z
+                        && face.direction() == direction && face.bottom() >= FLOOR && face.bottom() < FLOOR + 1)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No " + direction + " face of " + block + " at " + x + ", " + z));
+    }
+}

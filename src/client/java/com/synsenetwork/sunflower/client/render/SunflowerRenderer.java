@@ -30,6 +30,7 @@ import com.synsenetwork.sunflower.client.render.upscale.Upscaler;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
+import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandSubmitter;
@@ -84,6 +85,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final WavingFoliage foliage = new WavingFoliage(this.ctx);
     private final TextureTable textures = new TextureTable(this.ctx);
     private final MaterialClassifier materials = new MaterialClassifier();
+    private final DistantTerrain distantTerrain = new DistantTerrain(this.ctx, this.materials, this.foliageClassifier);
     private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures, this.materials);
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
     private final BlockEmitters blockEmitters = new BlockEmitters();
@@ -295,7 +297,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         return true;
     }
 
+    public DistantTerrain distantTerrain() {
+        return this.distantTerrain;
+    }
+
     public void releaseScene() {
+        this.distantTerrain.clear();
         this.tlas.clear();
         this.sections.clear();
         this.foliage.clear();
@@ -450,9 +457,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height. Nor
         // does an upscaler: textures stay as fine as the picture is, and it finds their detail over the frames.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
+        this.distantTerrain.beginFrame(minecraft.level, state.cameraRenderState.pos,
+                minecraft.options.getEffectiveRenderDistance());
         FrameView view = this.uniforms.write(
                 this.frame, tracedView, pixelSpread, state, this.targets, debugView.bufferView(),
-                picture, imagesAreNew, this.denoiser.isAvailable());
+                picture, this.distantTerrain.renderDistanceBlocks(), imagesAreNew, this.denoiser.isAvailable());
         if (!view.hasHistory()) {
             this.resetPictureHistory();
         }
@@ -470,13 +479,14 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
             var camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
+            this.distantTerrain.update(cb, this.sections);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
             this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
             this.dynamic.build(cb, this.frame);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
             this.ctx.barriers.buildToBuild(cb);
-            this.tlas.build(cb, this.frame, this.sections, this.foliage, this.dynamic, camera);
+            this.tlas.build(cb, this.frame, this.sections, this.foliage, this.distantTerrain, this.dynamic, camera);
             this.sceneBindings.write(this.frame, this.targets);
             this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
             this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
@@ -714,6 +724,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         this.closed = true;
+        this.distantTerrain.close();
         this.sections.close();
         this.foliage.close();
         this.dynamic.close();

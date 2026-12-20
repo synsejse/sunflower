@@ -8,11 +8,6 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.HoneyBlock;
-import net.minecraft.world.level.block.SlimeBlock;
-import net.minecraft.world.level.block.StainedGlassBlock;
-import net.minecraft.world.level.block.StainedGlassPaneBlock;
-import net.minecraft.world.level.block.TintedGlassBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.nio.ByteBuffer;
@@ -24,20 +19,6 @@ import java.nio.ByteBuffer;
  * Used by one mesh worker at a time.
  */
 public final class TranslucentMaterials {
-    // TranslucentBlock in vertex_light_word.slang.
-    private static final int NONE = 0;
-    private static final int WATER = 1;
-    /** A water surface seen from within the water. */
-    private static final int WATER_INSIDE = 2;
-    private static final int GLASS = 3;
-    private static final int STAINED_GLASS = 4;
-    private static final int TINTED_GLASS = 5;
-    private static final int ICE = 6;
-    private static final int SLIME = 7;
-    private static final int HONEY = 8;
-    /** Above the material: the upper or lower end of a pane that the next one covers. */
-    private static final int COVERED_BIT = 1 << 4;
-
     // DefaultVertexFormat.BLOCK, as in terrain.slang.
     private static final int VERTEX_BYTES = SectionGeometry.VERTEX_BYTES;
     private static final int QUAD_VERTICES = 4;
@@ -73,23 +54,25 @@ public final class TranslucentMaterials {
             }
 
             BlockState state = this.region.getBlockState(this.block);
-            int material = this.materialOf(state);
+            TranslucentBlock block = TranslucentBlock.of(state);
             // A waterlogged block has quads of its own, which no biome tints.
             boolean isTinted = (vertices.getInt(quad + COLOR_OFFSET) & RGB_MASK) != RGB_MASK;
-            boolean isFluid = state.getFluidState().is(FluidTags.WATER) && (material == NONE || isTinted);
+            boolean isFluid = state.getFluidState().is(FluidTags.WATER) && (block == TranslucentBlock.NONE || isTinted);
             if (isFluid || state.is(Blocks.WATER_CAULDRON)) {
-                material = i > 0 && this.isBackOf(vertices, quad, quad - QUAD_BYTES) ? WATER_INSIDE : WATER;
+                block = i > 0 && this.isBackOf(vertices, quad, quad - QUAD_BYTES)
+                        ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER;
             }
-            if (material == NONE) {
+            if (block == TranslucentBlock.NONE) {
                 continue;
             }
 
+            int material = block.ordinal();
             int connections = 0;
-            if (material == GLASS || material == STAINED_GLASS || material == TINTED_GLASS) {
+            if (block.isGlass()) {
                 int axis = this.mainAxis();
                 connections = this.connections(state.getBlock(), axis);
                 if (axis == 1 && this.isSame(state.getBlock(), 0, this.normal[1] > 0 ? 1 : -1, 0)) {
-                    material |= COVERED_BIT;
+                    material |= TranslucentBlock.COVERED_BIT;
                 }
             }
 
@@ -134,22 +117,6 @@ public final class TranslucentMaterials {
         return true;
     }
 
-    private int materialOf(BlockState state) {
-        if (state.is(Blocks.GLASS) || state.is(Blocks.GLASS_PANE)) {
-            return GLASS;
-        }
-        if (state.is(Blocks.ICE) || state.is(Blocks.FROSTED_ICE)) {
-            return ICE;
-        }
-
-        return switch (state.getBlock()) {
-            case StainedGlassBlock _, StainedGlassPaneBlock _ -> STAINED_GLASS;
-            case TintedGlassBlock _ -> TINTED_GLASS;
-            case SlimeBlock _ -> SLIME;
-            case HoneyBlock _ -> HONEY;
-            default -> NONE;
-        };
-    }
 
     /** Whether a quad is the second one of {@code FluidRenderer.addFace}: the same corners the other way round. */
     private boolean isBackOf(ByteBuffer vertices, int quad, int previous) {

@@ -19,12 +19,22 @@ outlines, first-person hand, and HUD draw on top. See [docs/features.md](docs/fe
 
 Run inside `nix-shell` (or `nix develop`), then `./gradlew build` or `./gradlew runClient`. The shell also builds NVIDIA NRD, which takes the noise out of the light.
 
+For distant terrain, use `./gradlew runClient -Psunflower.voxy` and enable **F9 → Performance → Scene → Distant Terrain**.
+Set **Distant Terrain Radius** in the same group (8–256 chunks from the camera, default 64). Vanilla controls the full-detail range.
+Explore with it enabled to fill Voxy's local cache. The test `-Psunflower.scenes=distant_terrain` uses a temporary world and cache.
+
+For a separate Minecraft installation, `./gradlew voxyStorage` prepares
+`build/voxy/voxy-storage-0.2.21-beta.jar` locally from [Voxy 0.2.21-beta](https://modrinth.com/mod/voxy/version/5tsTC1sY).
+Use this companion alongside Sunflower. Leave the regular Voxy client and Sodium out of that instance.
+Voxy's client forces OpenGL, and Sunflower uses vanilla's Vulkan chunk meshes. Sunflower ships without Voxy.
+
 Options for `runClient` and `runClientGameTest`:
 
 | Option | Effect |
 | --- | --- |
 | `-Psunflower.validation` | Vulkan validation layers with synchronization validation |
 | `-Psunflower.mute` | no sound (always on for `runClientGameTest`) |
+| `-Psunflower.voxy` | load the Voxy storage companion in the development client |
 | `-Psunflower.profile` | logs the GPU time of each pass |
 | `-Psunflower.benchmark` | `runClientGameTest` only measures GPU times, at 1920×1080 |
 | `-Psunflower.scenes=<a,b>` | `runClientGameTest` only renders these groups of scenes |

@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
 import com.synsenetwork.sunflower.client.natives.BundledNatives;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -42,6 +43,19 @@ public final class SunflowerClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> SunflowerRenderer.start());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SunflowerRenderer.stop());
         ClientTickEvents.END_CLIENT_TICK.register(this::handleKeys);
+
+        ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
+            if (renderer != null) {
+                renderer.distantTerrain().load(level, chunk.getPos());
+            }
+        });
+        ClientChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> {
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
+            if (renderer != null) {
+                renderer.distantTerrain().unload(level, chunk);
+            }
+        });
 
         // Vanilla keeps terrain buffers alive until the next world; disconnect may fire off the render thread.
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {

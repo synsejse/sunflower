@@ -22,14 +22,14 @@ public class SunflowerGameTest implements FabricClientGameTest {
      * both worlds.
      */
     private enum Scene {
-        LANDSCAPE, WARP, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER,
-        END, YARD, MOTION, LIGHTS, FILTERING, PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE
+        DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS,
+        PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING, PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
-            Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.POST,
-            Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END,
-            Scene.FOLIAGE);
+            Scene.DISTANT_TERRAIN, Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.VOLUMES, Scene.CLOUDS,
+            Scene.NIGHT_SKY, Scene.POST, Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING,
+            Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MATERIALS,
             Scene.WATER, Scene.FOLIAGE);
@@ -37,10 +37,10 @@ public class SunflowerGameTest implements FabricClientGameTest {
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
 
-    /** All of them if there are no names. */
+    /** All scenes without optional mods if there are no names. */
     private static Set<Scene> parseScenes(String names) {
         if (names.isBlank()) {
-            return EnumSet.allOf(Scene.class);
+            return EnumSet.complementOf(EnumSet.of(Scene.DISTANT_TERRAIN));
         }
 
         Set<Scene> scenes = EnumSet.noneOf(Scene.class);
@@ -82,6 +82,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 return;
             }
 
+            if (SCENES.contains(Scene.DISTANT_TERRAIN)) {
+                new DistantTerrainScenes(context, world).terrain();
+            }
             if (SCENES.contains(Scene.LANDSCAPE)) {
                 new LandscapeScenes(context, world).landscape();
             }

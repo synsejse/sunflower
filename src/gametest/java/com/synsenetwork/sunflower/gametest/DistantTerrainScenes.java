@@ -1,0 +1,305 @@
+package com.synsenetwork.sunflower.gametest;
+
+import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
+import com.synsenetwork.sunflower.client.scene.distant.VoxyBorders;
+import com.synsenetwork.sunflower.client.scene.distant.VoxyBuildings;
+import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.core.SectionPos;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Set;
+
+/** Let Voxy save the forest, then shrink vanilla's view so its unloaded hills can only come from the database. */
+final class DistantTerrainScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+
+    DistantTerrainScenes(ClientGameTestContext context, TestSingleplayerContext world) {
+        super(context, world);
+    }
+
+    void terrain() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.goTo(NOON, "14.823 110 58.499 -72.3 14", 100);
+        this.screenshot("distant_reference");
+
+        // A pool on a four-tile junction, outside the forest view. Its water and floor have no internal walls.
+        this.goTo(NOON, "56 126 -56 180 38", 40);
+        this.run("fill 47 47 -81 80 62 -48 stone");
+        for (int y = 63; y < 159; y += 24) {
+            this.run("fill 48 " + y + " -80 79 " + (y + 23) + " -49 air");
+        }
+        this.run("fill 48 48 -80 79 62 -49 water");
+
+        // Tall trees on Faldokar left holes below the canopy. Both leaves and solid branches stand above the pool.
+        this.run("fill 48 104 -80 63 111 -65 spruce_leaves[persistent=true]");
+        this.run("fill 48 96 -76 63 99 -73 spruce_log[axis=x]");
+
+        // Blocks that aren't cubes, on their own in the air above the pool, for VoxyBuildings.
+        this.run("fill 66 140 -58 67 140 -58 tinted_glass");
+        this.run("setblock 69 140 -58 stone_slab[type=bottom]");
+        this.run("setblock 71 140 -58 oak_stairs");
+        this.run("fill 66 140 -55 70 140 -55 stone");
+        this.run("fill 67 140 -55 69 140 -55 glass_pane[east=true,west=true]");
+        this.run("setblock 72 140 -52 oak_fence[east=true]");
+        this.run("setblock 73 140 -52 oak_fence[east=true,west=true]");
+        this.run("setblock 74 140 -52 oak_fence[west=true]");
+        this.run("setblock 76 140 -58 iron_chain");
+        this.run("setblock 78 140 -58 cobweb");
+        this.goTo(NOON, "14.823 110 58.499 -72.3 14", 50);
+
+        // Start after the initial loads so the cache has to include the ring that vanilla never compiles.
+        this.configure(config -> config.distantTerrain = true);
+        this.context.waitTicks(120);
+        this.goTo(NOON, "14.823 145 58.499 -72.3 14", 10);
+        this.setRenderDistance(4);
+        // Reopen the database so only saved voxels can supply the distant forest.
+        this.configure(config -> config.distantTerrain = false);
+        this.screenshot("distant_before");
+        this.context.runOnClient(client -> new VoxyBorders().check(client.level));
+        this.context.runOnClient(client -> new VoxyBuildings().check(client.level));
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+        var before = this.picture("distant_albedo_before");
+
+        this.configure(config -> config.distantTerrain = true);
+        for (int attempt = 0; attempt < 30; attempt++) {
+            if (this.context.computeOnClient(client -> SunflowerRenderer.instance().distantTerrain().meshes().size())
+                    >= 8) {
+                break;
+            }
+            this.context.waitTicks(10);
+        }
+        this.context.waitTicks(40);
+
+        // The top corner samples the albedo view's flat sky colour. Fog cannot change it.
+        var after = this.picture("distant_albedo_forest");
+        int sky = before.getRGB(0, 0);
+        int added = 0;
+        for (int y = 0; y < after.getHeight(); y++) {
+            for (int x = 0; x < after.getWidth(); x++) {
+                if (before.getRGB(x, y) == sky && after.getRGB(x, y) != sky) {
+                    added++;
+                }
+            }
+        }
+        if (added < after.getWidth() * after.getHeight() / 100) {
+            throw new AssertionError("Distant hills covered less than 1% of the picture");
+        }
+
+        this.configure(config -> config.debugView = DebugView.NONE);
+        this.screenshot("distant_forest");
+        this.goTo(NOON, "14.823 110 58.499 -72.3 14", 35);
+        this.screenshot("distant_near");
+        this.context.runOnClient(client -> {
+            var terrain = SunflowerRenderer.instance().distantTerrain();
+            for (var layer : ChunkSectionLayer.values()) {
+                if (terrain.meshes().stream().noneMatch(mesh -> mesh.layers().stream()
+                        .anyMatch(geometry -> geometry.layer() == layer))) {
+                    throw new AssertionError("Missing distant layer " + layer);
+                }
+            }
+            if (terrain.meshes().size() < 8) {
+                throw new AssertionError("Missing distant terrain: " + terrain.status());
+            }
+        });
+
+        // A resource reload gives the atlas new coordinates, which meshes built before it would still sample.
+        Set<DistantMesh> beforeReload = this.context.computeOnClient(
+                client -> Set.copyOf(SunflowerRenderer.instance().distantTerrain().meshes()));
+        var reload = this.context.computeOnClient(client -> client.reloadResourcePacks());
+        this.context.waitFor(client -> reload.isDone(), 1200);
+        this.context.waitTicks(60);
+        this.context.runOnClient(client -> {
+            var meshes = SunflowerRenderer.instance().distantTerrain().meshes();
+            if (meshes.size() < 8 || meshes.stream().anyMatch(beforeReload::contains)) {
+                throw new AssertionError("Distant meshes weren't rebuilt after a resource reload: " + meshes.size());
+            }
+        });
+        this.screenshot("distant_reloaded");
+
+        this.goTo(NOON, "64 255 52 180 59", 30);
+        this.screenshot("distant_pool");
+
+        // With four chunks of full detail, a whole tile can be covered and then exposed during one flight.
+        this.flyOverPool(-56);
+
+        // Cross a tile boundary with reads in flight. Full chunks follow the camera.
+        this.goTo(NOON, "81 115 58 -72.3 14", 60);
+        this.screenshot("distant_moved");
+        // Read the same saved forest in the two coarser mip levels from negative world coordinates.
+        for (int distance : new int[]{240, 520}) {
+            // Fill the intervening chunks too. A direct teleport leaves an unvisited gap in the cache.
+            if (distance == 520) {
+                this.goTo(NOON, "-335 172 58 -90 10", 40);
+                this.goTo(NOON, "-430 172 58 -90 10", 40);
+            }
+            this.goTo(NOON, "-" + distance + " 172 58 -90 10", 80);
+            this.screenshot("distant_far_" + distance);
+            this.context.runOnClient(client -> {
+                var terrain = SunflowerRenderer.instance().distantTerrain();
+                if (terrain.meshes().stream().noneMatch(mesh -> mesh.tile().x() == 64 && mesh.tile().z() == 64)) {
+                    throw new AssertionError("Saved forest missing from x = -" + distance + ": " + terrain.status());
+                }
+            });
+        }
+
+        // The live slider drops the forest at short range and loads it beyond the original 64 chunks.
+        this.configure(config -> config.distantTerrainRadius = 8);
+        this.context.runOnClient(client -> {
+            var terrain = SunflowerRenderer.instance().distantTerrain();
+            if (terrain.meshes().stream().anyMatch(mesh -> mesh.tile().x() >= 0)) {
+                throw new AssertionError("Out-of-range Voxy tiles survived lowering the distance");
+            }
+        });
+        this.configure(config -> config.distantTerrainRadius = 256);
+        for (int distance : new int[]{1120, 2200}) {
+            this.goTo(NOON, "-" + distance + " 200 58 -90 6", 100);
+            this.context.runOnClient(client -> {
+                var terrain = SunflowerRenderer.instance().distantTerrain();
+                if (terrain.meshes().stream().noneMatch(mesh -> mesh.tile().x() == 64 && mesh.tile().z() == 64)) {
+                    throw new AssertionError("Forest missing from x = -" + distance + ": " + terrain.status());
+                }
+            });
+        }
+
+        // Repeat at the largest radius with a larger ring of full-detail chunks.
+        this.setRenderDistance(12);
+        this.flyOverPool(72);
+        this.otherDimensions();
+
+        this.configure(config -> {
+            config.distantTerrain = false;
+            config.distantTerrainRadius = 64;
+        });
+        this.context.runOnClient(client -> {
+            if (!SunflowerRenderer.instance().distantTerrain().meshes().isEmpty()) {
+                throw new AssertionError("Distant meshes survived switching the effect off");
+            }
+        });
+        this.run("gamemode creative @a");
+        this.toggleHud();
+    }
+
+    /**
+     * Every dimension has a Voxy world of its own. The Nether and the End have no sky light, so everything exposed
+     * counts there, the caves under the Nether's roof too.
+     */
+    private void otherDimensions() {
+        for (String[] place : new String[][]{{"the_nether", "-96 94 -96 315 4"}, {"the_end", "70 80 0 90 5"}}) {
+            this.goToDimension(place[0], place[1]);
+            // Let Voxy copy the loaded chunks, then shrink vanilla's view so the ring beyond it can only be distant.
+            this.context.waitTicks(200);
+            this.setRenderDistance(4);
+            for (int attempt = 0; attempt < 30; attempt++) {
+                int meshes = this.context.computeOnClient(
+                        client -> SunflowerRenderer.instance().distantTerrain().meshes().size());
+                if (meshes >= 8) {
+                    break;
+                }
+                this.context.waitTicks(10);
+            }
+            this.screenshot("distant_" + place[0]);
+            this.context.runOnClient(client -> {
+                var terrain = SunflowerRenderer.instance().distantTerrain();
+                if (terrain.whyNot() != null || terrain.meshes().size() < 8) {
+                    throw new AssertionError("No distant terrain in " + place[0] + ": " + terrain.status());
+                }
+            });
+            this.setRenderDistance(12);
+        }
+        this.goToDimension("overworld", "14.823 110 58.499 -72.3 14");
+    }
+
+    private void setRenderDistance(int chunks) {
+        this.context.runOnClient(client -> {
+            client.options.renderDistance().set(chunks);
+            client.options.broadcastOptions();
+        });
+        this.context.waitTicks(60);
+    }
+
+    /** Fly backwards across the unload boundary and return. A settled picture misses a one-frame gap. */
+    private void flyOverPool(int startZ) {
+        this.goTo(NOON, "56 126 " + startZ + " 180 38", 100);
+        var flight = new Flight();
+        this.context.runOnClient(client -> LevelRenderEvents.BEFORE_RENDER_PASS.register(context -> flight.observe()));
+        for (int z = startZ + 4; z <= startZ + 132; z += 4) {
+            this.run("tp @a 56 126 " + z + " 180 38");
+            this.context.waitTicks(2);
+        }
+        this.context.waitTicks(20);
+        for (int z = startZ + 128; z >= startZ; z -= 4) {
+            this.run("tp @a 56 126 " + z + " 180 38");
+            this.context.waitTicks(2);
+        }
+        this.context.waitTicks(30);
+        this.context.runOnClient(client -> flight.finish());
+    }
+
+    /** Check the pool's southwest section on every rendered frame, including frames between game ticks. */
+    private static final class Flight {
+        private final SectionPos pool = SectionPos.of(3, 3, -4);
+        private boolean finished;
+        private int full;
+        private int distant;
+        private int missing;
+        private int duplicate;
+        private boolean returned;
+
+        private void observe() {
+            if (this.finished) {
+                return;
+            }
+
+            var renderer = SunflowerRenderer.instance();
+            var sections = renderer.sections();
+            boolean vanilla = false;
+            for (int i = 0; i < sections.instanceCount(); i++) {
+                var section = sections.instance(i);
+                if (section.kind() == SectionBlas.Kind.TRANSLUCENT
+                        && this.pool.equals(SectionPos.of(section.origin()))) {
+                    vanilla = true;
+                    break;
+                }
+            }
+
+            boolean stored = false;
+            for (var mesh : renderer.distantTerrain().meshes()) {
+                if (mesh.tile().x() == 0 && mesh.tile().z() == -64 && mesh.translucent()
+                        && (mesh.section() == null || this.pool.equals(mesh.section()))) {
+                    stored = true;
+                    break;
+                }
+            }
+
+            if (vanilla && stored) {
+                this.duplicate++;
+            } else if (vanilla) {
+                this.full++;
+                this.returned = this.distant > 0;
+            } else if (stored) {
+                this.distant++;
+                this.returned = false;
+            } else {
+                this.missing++;
+            }
+        }
+
+        private void finish() {
+            this.finished = true;
+            String counts = "Pool flight frames: full=" + this.full + " distant=" + this.distant
+                    + " missing=" + this.missing + " duplicate=" + this.duplicate;
+            LOGGER.info(counts);
+            if (!this.returned || this.full == 0 || this.distant == 0 || this.missing != 0 || this.duplicate != 0) {
+                throw new AssertionError(counts);
+            }
+        }
+    }
+}

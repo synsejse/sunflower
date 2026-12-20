@@ -135,7 +135,7 @@ public final class Atmosphere {
     }
 
     /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
-    public void write(Std140Writer out, LevelRenderState state, CameraView view) {
+    public void write(Std140Writer out, LevelRenderState state, CameraView view, int renderDistanceBlocks) {
         var minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
@@ -180,7 +180,7 @@ public final class Atmosphere {
 
         // Only the Overworld's sky has a color.
         Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
-        this.writeCamera(out, level, state, skyColor, viewer, seconds);
+        this.writeCamera(out, level, state, skyColor, viewer, seconds, renderDistanceBlocks);
         this.writeEndFlash(out, state, seconds);
         int moonPhase = state.skyRenderState.moonPhase.index();
         out.put(this.moonCover(skyAngle, day, moonPhase)).put(switch (skybox) {
@@ -299,11 +299,11 @@ public final class Atmosphere {
     }
 
     private void writeCamera(Std140Writer out, ClientLevel level, LevelRenderState state, Vector3fc skyColor,
-                             @Nullable Entity viewer, float seconds) {
+                             @Nullable Entity viewer, float seconds, int renderDistanceBlocks) {
         var camera = state.cameraRenderState;
         out.put(new Vec3(Math.IEEEremainder(camera.pos.x, WORLD_PERIOD), camera.pos.y,
                         Math.IEEEremainder(camera.pos.z, WORLD_PERIOD)))
-                .put(Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0F);
+                .put((float) renderDistanceBlocks);
 
         // Vanilla lets spectators see through lava and snow too.
         boolean seesThrough = viewer != null && viewer.isSpectator();

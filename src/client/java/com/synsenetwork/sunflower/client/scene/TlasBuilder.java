@@ -1,5 +1,7 @@
 package com.synsenetwork.sunflower.client.scene;
 
+import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
+import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicBlas;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicMesh;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
@@ -77,6 +79,9 @@ public final class TlasBuilder implements AutoCloseable {
         private Vec3 camera;
         private long terrainRevision;
         private long foliageRevision;
+        private long distantRevision;
+        /** Where the distant instances began, which moves with the number of terrain instances. */
+        private int distantFirstInstance;
         private SectionBlas[] previous;
         private boolean[] wasMoving;
         private int previousCount;
@@ -142,14 +147,19 @@ public final class TlasBuilder implements AutoCloseable {
                 this.scratch.sizeBytes());
     }
 
-    /** Both scenes must have recorded this frame's BLAS builds. */
+    /** All scenes must have recorded this frame's BLAS builds. */
     public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, WavingFoliage foliage,
-                      DynamicScene dynamic, Vec3 camera) {
+                      DistantTerrain distant, DynamicScene dynamic, Vec3 camera) {
         List<DynamicBlas> dynamicBlases = dynamic.blases();
+        List<DistantMesh> distantMeshes = distant.meshes();
         int terrainInstances = sections.instanceCount() + foliage.instanceCount();
         int terrainRecords = terrainInstances * TERRAIN_STRIDE;
-        int instanceCount = terrainInstances + dynamicBlases.size();
-        int recordCount = terrainRecords;
+        int distantRecords = 0;
+        for (DistantMesh mesh : distantMeshes) {
+            distantRecords += mesh.layers().size();
+        }
+        int instanceCount = terrainInstances + distantMeshes.size() + dynamicBlases.size();
+        int recordCount = terrainRecords + distantRecords;
         for (DynamicBlas blas : dynamicBlases) {
             recordCount += blas.geometries().size();
         }
@@ -176,10 +186,13 @@ public final class TlasBuilder implements AutoCloseable {
             }
             ByteBuffer instances = slot.instances.mapped();
             ByteBuffer records = slot.records.mapped();
+            // Both checks of the camera need the camera of this slot's last frame.
+            boolean cameraMoved = !camera.equals(slot.camera);
+            this.writeDistant(slot, distant, terrainInstances, cameraMoved, camera, instances, records);
             this.writeTerrain(slot, sections, foliage, camera, instances, records);
-            instances.position(terrainInstances * INSTANCE_BYTES);
-            records.position(terrainRecords * RECORD_BYTES);
-            this.writeDynamic(dynamicBlases, terrainRecords, instances, records);
+            instances.position((terrainInstances + distantMeshes.size()) * INSTANCE_BYTES);
+            records.position((terrainRecords + distantRecords) * RECORD_BYTES);
+            this.writeDynamic(dynamicBlases, terrainRecords + distantRecords, instances, records);
 
             geometry.geometry().instances().data().deviceAddress(slot.instances.address);
             info.dstAccelerationStructure(slot.structure.handle);
@@ -326,6 +339,37 @@ public final class TlasBuilder implements AutoCloseable {
             }
         }
         this.lastInstanceCount = 0;
+    }
+
+    /**
+     * Writes the distant meshes after the terrain, packed with one record per geometry. Nothing is written while the
+     * camera, the meshes and their place stand.
+     */
+    private void writeDistant(Slot slot, DistantTerrain distant, int firstInstance, boolean cameraMoved, Vec3 camera,
+                              ByteBuffer instances, ByteBuffer records) {
+        if (!cameraMoved && slot.distantRevision == distant.revision() && slot.distantFirstInstance == firstInstance) {
+            return;
+        }
+
+        slot.distantRevision = distant.revision();
+        slot.distantFirstInstance = firstInstance;
+        instances.position(firstInstance * INSTANCE_BYTES);
+        int record = firstInstance * TERRAIN_STRIDE;
+        records.position(record * RECORD_BYTES);
+        for (DistantMesh mesh : distant.meshes()) {
+            float x = (float) (mesh.tile().x() - camera.x);
+            float y = (float) -camera.y;
+            float z = (float) (mesh.tile().z() - camera.z);
+            int mask = mesh.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
+            this.putInstance(instances, x, y, z, record, mask, 0, mesh.structure());
+            for (int layerIndex = 0; layerIndex < mesh.layers().size(); layerIndex++) {
+                SectionGeometry.Layer layer = mesh.layers().get(layerIndex);
+                this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z, layer.firstVertex(),
+                        layer.layer(), TextureTable.BLOCK_ATLAS, 0, SurfaceMaterial.UNKNOWN,
+                        mesh.materialAddress(layerIndex));
+                record++;
+            }
+        }
     }
 
     private void writeDynamic(List<DynamicBlas> dynamicBlases, int recordIndex, ByteBuffer instances,

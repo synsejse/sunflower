@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.config;
 
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
+import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.ConfigCategory;
 import dev.isxander.yacl3.api.Option;
@@ -149,6 +150,17 @@ public final class SunflowerConfigScreen {
                         this.toggle("frame_warp_debug", c -> c.frameWarpDebug,
                                 (c, value) -> c.frameWarpDebug = value)),
                 this.group("scene",
+                        this.option("distant_terrain", c -> c.distantTerrain, (c, value) -> c.distantTerrain = value)
+                                .description(value -> this.description("distant_terrain",
+                                        this.unavailable(renderer -> renderer.distantTerrain().whyNot())))
+                                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                                .build(),
+                        this.option("distant_terrain_radius", c -> c.distantTerrainRadius,
+                                        (c, value) -> c.distantTerrainRadius = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(DistantTerrain.MIN_CHUNKS, DistantTerrain.MAX_CHUNKS).step(4)
+                                        .formatValue(value -> Component.translatable("sunflower.config.chunks", value)))
+                                .build(),
                         this.option("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
                                         (c, value) -> c.offscreenChunkRadius = value)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
@@ -402,6 +414,7 @@ public final class SunflowerConfigScreen {
         return switch (name) {
             case "paper_white", "peak_brightness" ->
                     c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
+            case "distant_terrain_radius" -> c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
             case "denoise_specular" -> c.specularReflections ? null : "specular_reflections";
             case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";

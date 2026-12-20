@@ -30,6 +30,12 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Enable Sunflower hardware ray tracing. Also toggled in-game with F7.")
     public boolean enabled = true;
 
+    @SerialEntry(comment = "Trace distant Overworld terrain from the Voxy database. Experimental.")
+    public boolean distantTerrain = false;
+
+    @SerialEntry(comment = "How far to trace distant terrain from the camera, in chunks (8 to 256).")
+    public int distantTerrainRadius = 64;
+
     @SerialEntry(comment = "Display the HDR scene in SDR (false) or HDR10 / scRGB (true, experimental).")
     public boolean hdr = false;
 

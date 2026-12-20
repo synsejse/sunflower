@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
@@ -38,22 +39,37 @@ public final class SectionBlasManager implements AutoCloseable {
             long materialBytes) {
     }
 
-    /** A mesh vanilla started using, or with {@code geometry == null}, one it released. */
     /**
      * A BLAS and its place in {@link #terrain}. Mutable so that a pending compaction finds the BLAS wherever a removal
      * has moved it, and can swap in the compacted one.
      */
-    static final class Entry {
+    private static final class Entry implements BlasCompactor.Target {
         /** -1 once the section is gone. */
-        int index;
-        SectionBlas blas;
+        private int index;
+        private SectionBlas blas;
 
-        Entry(int index, SectionBlas blas) {
+        private Entry(int index, SectionBlas blas) {
             this.index = index;
             this.blas = blas;
         }
+
+        @Override
+        public AccelerationStructure structure() {
+            return this.blas.structure();
+        }
+
+        @Override
+        public boolean isLive() {
+            return this.index >= 0;
+        }
+
+        @Override
+        public void compacted(AccelerationStructure structure) {
+            this.blas = this.blas.withCompacted(structure);
+        }
     }
 
+    /** A mesh vanilla started using, or with {@code geometry == null}, one it released. */
     private record Event(SectionMesh mesh, SectionGeometry geometry) {
     }
 
@@ -80,7 +96,7 @@ public final class SectionBlasManager implements AutoCloseable {
         this.ctx = ctx;
         this.indices = new QuadIndexBuffer(ctx);
         this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
-        this.compactor = new BlasCompactor(ctx);
+        this.compactor = new BlasCompactor(ctx, "section BLAS (compacted)");
     }
 
     /** Records that a section started using a mesh; non-empty meshes arrive under vanilla's upload lock. */

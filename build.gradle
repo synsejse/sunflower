@@ -7,6 +7,11 @@ plugins {
 
 repositories {
 	maven {
+		name = "Modrinth"
+		url = "https://api.modrinth.com/maven"
+		content { includeModule "maven.modrinth", "voxy" }
+	}
+	maven {
 		name = "Xander Maven"
 		url = "https://maven.isxander.dev/releases"
 	}
@@ -48,6 +53,7 @@ def nativesFolder = providers.environmentVariable("SUNFLOWER_NATIVES")
 // Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
 // -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas).
+def scenes = providers.gradleProperty("sunflower.scenes").getOrElse("")
 def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").present }
 
 ["client", "clientGameTest"].each { runName ->
@@ -91,7 +97,7 @@ loom.runs.named("clientGameTest") {
 	// Outside of the game directory, which Loom empties before every run.
 	jvmArguments.add("-Dsunflower.pipelineCacheDir=${layout.buildDirectory.dir("pipeline-cache").get().asFile.absolutePath}")
 	jvmArguments.add("-Dsunflower.hdrGenerator=${providers.gradleProperty("sunflower.hdrGenerator").getOrElse("FSR_3")}")
-	jvmArguments.add("-Dsunflower.scenes=${providers.gradleProperty("sunflower.scenes").getOrElse("")}")
+	jvmArguments.add("-Dsunflower.scenes=$scenes")
 	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")
 }
 
@@ -256,6 +262,31 @@ processClientResources {
 	dependsOn(compileShaders)
 }
 
+// The regular Voxy client forces OpenGL and replaces vanilla's chunk meshes with Sodium's.
+// Use Voxy's world engine, common mixins and native libraries without loading the OpenGL client.
+// Neither this local companion nor the original goes into a Sunflower release.
+configurations { voxy }
+def voxyStorage = tasks.register("voxyStorage", Jar) {
+	group = "fabric"
+	description = "Prepare Voxy 0.2.21-beta for local use with Sunflower's Vulkan renderer."
+	archiveFileName = "voxy-storage-0.2.21-beta.jar"
+	destinationDirectory = layout.buildDirectory.dir("voxy")
+	from(zipTree(configurations.voxy.singleFile))
+	// Voxy scans its config classes at startup, including these Sodium-only menu builders.
+	exclude "me/cortex/voxy/client/config/SodiumConfigBuilder*", "me/cortex/voxy/client/config/VoxyConfigMenu*"
+	filesMatching("fabric.mod.json") {
+		filter { line ->
+			def mod = new groovy.json.JsonSlurper().parseText(line)
+			mod.name = "Voxy (Sunflower storage)"
+			mod.custom.sunflower_storage = true
+			mod.entrypoints = [main: mod.entrypoints.main]
+			mod.mixins = ["common.voxy.mixins.json"]
+			mod.depends.remove("sodium")
+			groovy.json.JsonOutput.toJson(mod)
+		}
+	}
+}
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -270,6 +301,15 @@ dependencies {
 	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	productionRuntimeMods "dev.isxander:yet-another-config-lib:${project.yacl_version}"
 	compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
+
+	voxy "maven.modrinth:voxy:5tsTC1sY"
+	compileOnly files(configurations.voxy)
+	if (hasSwitch("voxy")) {
+		clientRuntimeOnly files(voxyStorage)
+	}
+	if (scenes.tokenize(",").any { it.trim().equalsIgnoreCase("distant_terrain") }) {
+		gametestRuntimeOnly files(voxyStorage)
+	}
 }
 
 // The mod for one system with the vendors' libraries in it, which the game unpacks on its first start

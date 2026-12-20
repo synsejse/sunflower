@@ -85,6 +85,16 @@ public final class Barriers {
                 VK14.VK_ACCESS_2_SHADER_READ_BIT);
     }
 
+    /** From copies of uploaded vertices to the builds that read them, and to the rays that read them at hits. */
+    public void copyToBuild(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COPY_BIT,
+                VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                KHRSynchronization2.VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR
+                        | VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK14.VK_ACCESS_2_SHADER_READ_BIT);
+    }
+
     /** From BLAS builds to later commands that read them: queries about their size and the build of the TLAS. */
     public void buildToBuild(VkCommandBuffer cb) {
         this.record(cb,

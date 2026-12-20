@@ -1,4 +1,4 @@
-// Finds the surface behind a ray hit: terrain in vanilla's own vertex buffers, everything else in DynamicMesh's.
+// Finds the surface behind a ray hit in vanilla sections, distant tiles or dynamic meshes.
 module terrain;
 import foliage.waving;
 import geometry.vertex_light_word;

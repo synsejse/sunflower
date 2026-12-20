@@ -172,6 +172,7 @@ public struct Frame
     // Add it to a position for noise that stays where it is in the world. Only y is the real one, see
     // Atmosphere.WORLD_PERIOD.
     public float3 cameraWorldPosition;
+    // How far the scene reaches, distant terrain included, see DistantTerrain.renderDistanceBlocks.
     public float renderDistanceBlocks;
     // Vanilla's colors of the sky and the fog, gamma-encoded. The sky's is black outside of the Overworld.
     public float3 vanillaSkyColor;

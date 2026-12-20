@@ -45,7 +45,7 @@ public final class FoliageMesher {
     private static final int WEIGHT_SHIFT = 8;
     private static final int MAX_WEIGHT = 63;
     private static final int WAVE_SHIFT = 14;
-    private static final int SHADING_SHIFT = 24;
+    static final int SHADING_SHIFT = 24;
 
     /** Wind only reaches places where the sky light is nearly full. */
     private static final float SHELTERED_SKY_LIGHT = 0.87F;

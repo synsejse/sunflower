@@ -1,0 +1,21 @@
+package com.synsenetwork.sunflower.client.scene.distant;
+
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * One exposed side of a voxel's box, as the worker found it. X and Z are blocks from the tile's origin, heights are
+ * absolute. Its render layer and material come from the block's model on the render thread, see
+ * {@link DistantMaterials}.
+ *
+ * @param bottom      lower edge of a side, and the height of a bottom face; the voxel's box for a top face
+ * @param size        width in blocks: the finer of the two voxels that the face lies between
+ * @param tint        biome colour as 0xRRGGBB
+ * @param light       Voxy's light byte of the voxel in front: sky light in the low nibble, block light in the high one
+ * @param top         upper edge of a side, and the height of a top face
+ * @param connections which of the eight voxels around this one in the plane of the face are the same block, as
+ *                    {@code TranslucentMaterials.connections} has them for glass
+ */
+record DistantFace(int x, float bottom, int z, int size, Direction direction, BlockState state, int tint, int light,
+                   float top, int connections) {
+}

@@ -129,12 +129,14 @@ public final class FrameUniforms implements AutoCloseable {
      * @param pixelSpread  how much wider a pixel gets per block of distance
      * @param debugView    the buffer to show, see {@link DebugView#bufferView}
      * @param picture      what the frame is made into after it has been traced at the size of {@code targets}
+     * @param renderDistanceBlocks how far the scene reaches, distant terrain included, which fog follows
      * @param imagesAreNew whether {@code targets} holds no previous frame. Motion vectors don't depend on the size of
      *                     the images, so they stay valid even then.
      * @param hasDenoiser  whether noisy light and shadows can be smoothed
      */
     public FrameView write(int frame, CameraView view, float pixelSpread, LevelRenderState state, FrameTargets targets,
-                           DebugView debugView, PictureSettings picture, boolean imagesAreNew, boolean hasDenoiser) {
+                           DebugView debugView, PictureSettings picture, int renderDistanceBlocks, boolean imagesAreNew,
+                           boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         var camera = state.cameraRenderState;
 
@@ -219,7 +221,7 @@ public final class FrameUniforms implements AutoCloseable {
         BlockPos cameraBlock = BlockPos.containing(camera.pos);
         out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.blockKey(cameraBlock));
 
-        this.atmosphere.write(out, state, view);
+        this.atmosphere.write(out, state, view, renderDistanceBlocks);
         boolean rainPuddles = config.rainPuddles && state.skyRenderState.skybox == Skybox.OVERWORLD
                 && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
         FoliageWind wind = this.atmosphere.wind(state, config);

@@ -97,6 +97,7 @@ public final class DeviceReport {
         this.heading("Rendering");
         this.line("Renderer", state);
         this.line("Display output", this.renderer.hdr().display.status());
+        this.line("Distant terrain", this.renderer.distantTerrain().status());
         if (traced != null) {
             this.line("Resolution", traced.resolution());
             this.line("Frame rate", traced.rate());
