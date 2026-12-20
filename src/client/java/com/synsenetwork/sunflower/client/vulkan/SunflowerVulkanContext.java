@@ -9,7 +9,9 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.mixin.renderpearl.frontend.FrontendGpuDeviceAccessor;
 import com.synsenetwork.sunflower.client.vulkan.memory.MappedBuffers;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PipelineCache;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderCode;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderPipelines;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
 import org.lwjgl.util.vma.VmaBudget;
@@ -28,23 +30,14 @@ import org.lwjgl.vulkan.VkPipelineLayoutCreateInfo;
 import org.lwjgl.vulkan.VkPushConstantRange;
 import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.function.Consumer;
 
 /** Vanilla's Vulkan device, with what Sunflower needs on top of it. Render thread only. */
 public final class SunflowerVulkanContext {
     /** Submissions the CPU may be ahead of the GPU; per-frame resources come in this many copies. */
     public static final int FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT;
-
-    /** Set in development so shader reloads pick up newly compiled files from disk before the classpath. */
-    private static final String SHADER_DIR = System.getProperty("sunflower.shaderDir");
-    private static final String SHADER_RESOURCE_ROOT = "/assets/sunflower/shaders/";
 
     private final VulkanDevice device;
     private final int scratchAlignment;
@@ -54,6 +47,8 @@ public final class SunflowerVulkanContext {
     private final long totalDeviceLocalBytes;
     private final boolean hasMemoryBudget;
     public final Barriers barriers = new Barriers();
+    public final PipelineCache pipelineCache;
+    public final ShaderPipelines pipelines = new ShaderPipelines(this);
     public final GpuProfiler profiler;
     public final MappedBuffers mappedBuffers;
     public final String apiVersion;
@@ -89,6 +84,7 @@ public final class SunflowerVulkanContext {
                     limits.maxPerStageDescriptorSampledImages(), limits.maxDescriptorSetSampledImages(),
                     limits.maxPerStageDescriptorSamplers(), limits.maxDescriptorSetSamplers());
 
+            this.pipelineCache = new PipelineCache(this, properties.properties());
             this.profiler = new GpuProfiler(this, limits.timestampPeriod());
             this.mappedBuffers = new MappedBuffers(memoryProperties);
             if (this.profiler.isLogging()) {
@@ -146,11 +142,6 @@ public final class SunflowerVulkanContext {
         }
     }
 
-    /** The code of {@code src/client/shaders/<name>.slang}; the caller closes it. */
-    public ShaderCode loadShader(String name) {
-        return new ShaderCode(this.readShaderBytes(name + ".spv"));
-    }
-
     /** Binding {@code i} is the {@code i}th of the given ones. The caller destroys the layout. */
     public long createDescriptorSetLayout(int flags, int stages, DescriptorSets.Binding... bindings) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -205,8 +196,11 @@ public final class SunflowerVulkanContext {
             code.describe(info.stage());
 
             LongBuffer pPipeline = stack.mallocLong(1);
-            this.check(VK12.vkCreateComputePipelines(this.vkDevice(), VK12.VK_NULL_HANDLE, info, null, pPipeline),
+            long start = System.nanoTime();
+            this.check(VK12.vkCreateComputePipelines(
+                            this.vkDevice(), this.pipelineCache.handle(), info, null, pPipeline),
                     "Failed to create compute pipeline " + label);
+            this.pipelineCache.recordCreation(label, start);
             return pPipeline.get(0);
         }
     }
@@ -300,25 +294,5 @@ public final class SunflowerVulkanContext {
             smallest = Math.min(smallest, Integer.toUnsignedLong(limit));
         }
         return (int) smallest;
-    }
-
-    private byte[] readShaderBytes(String fileName) {
-        try {
-            if (SHADER_DIR != null) {
-                Path diskShader = Path.of(SHADER_DIR, fileName);
-                if (Files.exists(diskShader)) {
-                    return Files.readAllBytes(diskShader);
-                }
-            }
-
-            try (InputStream in = SunflowerVulkanContext.class.getResourceAsStream(SHADER_RESOURCE_ROOT + fileName)) {
-                if (in == null) {
-                    throw new IOException("No compiled shader " + fileName);
-                }
-                return in.readAllBytes();
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

@@ -11,22 +11,19 @@ import java.nio.ByteBuffer;
  * suits many small dispatches. The shader entry point is {@code main}.
  */
 public final class AddressComputePipeline implements AutoCloseable {
-    private final SunflowerVulkanContext ctx;
     private final long layout;
-    private final long pipeline;
+    private final ShaderPipelines.Pipeline pipeline;
     private boolean closed;
 
     /** @param pushConstantBytes at most 128, which is all that Vulkan guarantees */
     public AddressComputePipeline(SunflowerVulkanContext ctx, String shader, int pushConstantBytes) {
-        this.ctx = ctx;
-        try (ShaderCode code = ctx.loadShader(shader)) {
-            this.layout = ctx.createPipelineLayout(shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes);
-            this.pipeline = ctx.createComputePipeline(shader, code, this.layout);
-        }
+        this.layout = ctx.createPipelineLayout(shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes);
+        this.pipeline = ctx.pipelines.register(shader, this.layout,
+                code -> ctx.createComputePipeline(shader, code, this.layout), false);
     }
 
     public void bind(VkCommandBuffer cb) {
-        VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline);
+        VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
     }
 
     /** Dispatches workgroups in one dimension. The pipeline must be bound. */
@@ -42,6 +39,6 @@ public final class AddressComputePipeline implements AutoCloseable {
         }
 
         this.closed = true;
-        this.ctx.queuePipelineForDestroy(this.pipeline, this.layout);
+        this.pipeline.close();
     }
 }

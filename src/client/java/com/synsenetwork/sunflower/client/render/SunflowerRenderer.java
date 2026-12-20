@@ -7,7 +7,6 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
-import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
@@ -59,6 +58,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
 
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Traces the world into vanilla's main colour and depth targets before vanilla draws overlays, hand, and HUD.
@@ -106,7 +106,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final Matrix4f projection = new Matrix4f();
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
-    private RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
+    private final RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
     /** As it was traced. {@code null} if there is none that the next frame could compare to. */
     private @Nullable TracedPicture previousPicture;
     /** What the display got to see of {@link #previousPicture}. */
@@ -123,6 +123,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final FrameStatusTracker frameStatus = new FrameStatusTracker();
 
     private SunflowerRenderer() {
+        this.ctx.pipelineCache.logTotals();
     }
 
     public static void start() {
@@ -364,19 +365,19 @@ public final class SunflowerRenderer implements AutoCloseable {
         return config.frameWarp;
     }
 
-    /** Picks up recompiled shaders from disk, keeping the current pipelines if loading fails. */
-    public boolean reloadShaders() {
-        RenderPasses reloaded;
-        try {
-            reloaded = new RenderPasses(this.ctx, this.sceneBindings);
-        } catch (RuntimeException e) {
-            Sunflower.LOGGER.error("Keeping the current shaders", e);
-            return false;
-        }
+    /**
+     * Starts picking up recompiled shaders from disk, in the background. The current pipelines stay if any of the new
+     * ones fails.
+     *
+     * @param whenReloaded hears from {@link #pollShaderReload} whether it worked
+     */
+    public void reloadShaders(Consumer<Boolean> whenReloaded) {
+        this.ctx.pipelines.reload(whenReloaded);
+    }
 
-        this.passes.close();
-        this.passes = reloaded;
-        return true;
+    /** Between two frames, as one frame is drawn with the shaders of one reload. */
+    public void pollShaderReload() {
+        this.ctx.pipelines.poll();
     }
 
     /** Traces the frame outside any render pass once vanilla has cleared its main target. */
@@ -726,5 +727,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.noise.close();
         this.waves.close();
         this.ctx.profiler.close();
+        this.ctx.pipelineCache.close();
     }
 }

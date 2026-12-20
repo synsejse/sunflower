@@ -91,8 +91,11 @@ public final class SunflowerClient implements ClientModInitializer {
         }
 
         while (this.reloadShadersKey.consumeClick()) {
-            String key = renderer.reloadShaders() ? "sunflower.reloaded" : "sunflower.reload_failed";
-            client.gui.hud.setOverlayMessage(Component.translatable(key), false);
+            renderer.reloadShaders(success -> {
+                String key = success ? "sunflower.reloaded" : "sunflower.reload_failed";
+                client.gui.hud.setOverlayMessage(Component.translatable(key), false);
+            });
         }
+        renderer.pollShaderReload();
     }
 }

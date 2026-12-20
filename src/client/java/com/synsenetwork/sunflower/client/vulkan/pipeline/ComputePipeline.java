@@ -12,24 +12,36 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 public final class ComputePipeline implements AutoCloseable {
     private static final int WORKGROUP_SIZE = 8;
 
-    private final SunflowerVulkanContext ctx;
     private final DescriptorSets shared;
     private final long layout;
-    private final long pipeline;
+    private final ShaderPipelines.Pipeline pipeline;
     public final PassDescriptors descriptors;
     private boolean closed;
 
     /** @param shared set 0, which has to outlive this pipeline */
     public ComputePipeline(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
                            DescriptorSets.Binding... bindings) {
-        this.ctx = ctx;
+        this(ctx, shader, shared, false, bindings);
+    }
+
+    /** One that few frames need. It is compiled when the first of them dispatches it, which then waits for it. */
+    public static ComputePipeline onFirstUse(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
+                                             DescriptorSets.Binding... bindings) {
+        return new ComputePipeline(ctx, shader, shared, true, bindings);
+    }
+
+    private ComputePipeline(SunflowerVulkanContext ctx, String shader, DescriptorSets shared, boolean onFirstUse,
+                            DescriptorSets.Binding[] bindings) {
         this.shared = shared;
-        // Load shader first so a failed load leaks no descriptors.
-        try (ShaderCode code = ctx.loadShader(shader)) {
-            this.descriptors = new PassDescriptors(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
+        this.descriptors = new PassDescriptors(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
+        try {
             this.layout = ctx.createPipelineLayout(
                     shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, shared.layout, this.descriptors.layout);
-            this.pipeline = ctx.createComputePipeline(shader, code, this.layout);
+            this.pipeline = ctx.pipelines.register(shader, this.layout,
+                    code -> ctx.createComputePipeline(shader, code, this.layout), onFirstUse);
+        } catch (RuntimeException e) {
+            this.descriptors.close();
+            throw e;
         }
     }
 
@@ -44,7 +56,7 @@ public final class ComputePipeline implements AutoCloseable {
         int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline);
+            VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
             VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0,
                     stack.longs(this.shared.set(frame)), null);
             this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
@@ -59,7 +71,7 @@ public final class ComputePipeline implements AutoCloseable {
         }
 
         this.closed = true;
-        this.ctx.queuePipelineForDestroy(this.pipeline, this.layout);
+        this.pipeline.close();
         this.descriptors.close();
     }
 }

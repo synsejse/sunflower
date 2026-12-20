@@ -88,6 +88,8 @@ loom.runs.named("clientGameTest") {
 	def benchmark = hasSwitch("benchmark")
 	programArguments.addAll("--width", benchmark ? "1920" : "1280", "--height", benchmark ? "1080" : "720")
 	jvmArguments.add("-Dsunflower.benchmark=$benchmark")
+	// Outside of the game directory, which Loom empties before every run.
+	jvmArguments.add("-Dsunflower.pipelineCacheDir=${layout.buildDirectory.dir("pipeline-cache").get().asFile.absolutePath}")
 	jvmArguments.add("-Dsunflower.scenes=${providers.gradleProperty("sunflower.scenes").getOrElse("")}")
 	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")
 }

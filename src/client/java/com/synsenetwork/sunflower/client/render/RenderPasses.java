@@ -21,7 +21,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-/** One generation of pipelines. Reloading the shaders replaces all of them or none. */
+/** Passes keep their descriptors and images across shader reloads. */
 final class RenderPasses implements AutoCloseable {
     /** What has been created so far, to close it all should a later one fail. */
     private final List<Runnable> closers = new ArrayList<>();

@@ -464,7 +464,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 ### `vulkan/` — Vulkan 1.4 Layer
 
-- `SunflowerVulkanContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), loads compiled SPIR-V (checking `-Dsunflower.shaderDir` before classpath for `F10` reload), creates descriptor set and pipeline layouts, executes transient command buffers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
+- `SunflowerVulkanContext` — wraps vanilla's `VulkanDevice`, queries `VkPhysicalDeviceAccelerationStructurePropertiesKHR` (scratch alignment), creates descriptor set and pipeline layouts, executes transient command buffers, and routes deferred destruction through `VulkanCommandEncoder.queueForDestroy`.
 - `RayTracingFeatures` — the device extensions and features the game can't start without, and the optional memory budget.
 - `Barriers` — the memory barriers within a frame, each named after the work it keeps apart, and those around a vendor's commands (`aroundVendorCommands`).
 - `EarlySubmit` — submits the frame so far and waits for it with a timeline semaphore of its own.
@@ -476,6 +476,8 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `DescriptorSets` — `FRAMES_IN_FLIGHT` (`2`) sets from a pool, with partially bound arrays. Only set 0 uses them.
 - `PassDescriptors` — the images and buffers that only one pipeline uses, pushed into the command buffer at each dispatch or draw.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
+- `ShaderPipelines` — every pipeline made from one of our shaders, with the SPIR-V it was made from (`-Dsunflower.shaderDir` before the classpath). `F10` has a worker read the files again and compile those that have changed against the layouts that exist, and `poll` swaps all of them in between two frames, or none if one failed. The replaced pipelines are destroyed once no frame in flight uses them. Closing a pipeline waits for the worker. A pipeline can also be left to the first frame that needs it (`ComputePipeline.onFirstUse`), as the one for frame generation's inputs is. `ctx.pipelines`.
+- `PipelineCache` — the Vulkan pipeline cache that all of these and NRD's pipelines are created with, kept in `.cache/sunflower` of the game directory between runs, in a file per GPU, driver version and cache UUID. Vulkan's header and a CRC32C are checked before a file is taken, and it is written beside the old one and moved over it. It also sums up how long pipelines take to create, for a line in the log after startup, with each pipeline's time at debug level. Game tests keep theirs in `build/pipeline-cache`, as their game directory is emptied before every run. `ctx.pipelineCache`.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass`, `SelectionOutlinePass`, and `HandLayerPass`.
 - `GpuProfiler` — records timestamps while the F3 timings are on in the settings or `-Psunflower.profile` is set, whether or not F3 is open. Every mark names its `Section` (geometry, lighting, denoising, upscaling, post, generation, and the gaps between submissions), and `timings()` gives the mean of 16 frames per section as numbers, which `RendererStats` turns into lines. Logging reports individual passes over 120 frames independently.
@@ -557,7 +559,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `HandLayerPass` (`hand/`) — see [Hands](#hands).
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
-- `RenderPasses` — all pipelines of one shader generation; `F10` replaces them together or not at all.
+- `RenderPasses` — all passes, made once. `F10` leaves them and their descriptors and images as they are, and only replaces pipelines (`ShaderPipelines`).
 - `DeviceReport` takes an explicit render-thread snapshot from `FrameStatus`, `RendererStats` and the vendor loaders. NRD and FSR versions come from their libraries. The platform package records its DLSS SDK release in `dlss-sdk-version`. Frame generation is reported after a successful dispatch, separately from swapchain support and measured presents.
 - `RendererStats` — caches a snapshot for F3 for 250 ms and writes its lines: the overview, the GPU times, the scene, and Sunflower's VRAM with the mapped buffers last, each as a group after an empty line. `FrameStatus` records actual dimensions and processing, and `FrameStatusTracker` measures the intervals between traced frames that have the same setup. The memory section's setting keeps the radiance cache census running (2 MiB of tags copied every 240 frames and counted on the CPU 16 frames later), also while F3 is closed.
 

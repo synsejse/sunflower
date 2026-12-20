@@ -156,6 +156,8 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 ## Edge Cases & Platform Limits
 
+- **`F10` keeps layouts**: A reloaded shader has to have the bindings and push constants of the one it replaces. Any other change needs a restart.
+- **A pipeline compiled on first use**: The one for frame generation's inputs is compiled by the first frame that needs it, which waits for it. How long that is hasn't been timed.
 - **Device reports** check libraries and driver support without creating every vendor context. Only an actual render tests dispatch and presentation. A native failure remains cached until Minecraft restarts. The DLSS SDK number describes the package, which can differ from the driver implementation.
 - **Hardware requirement**: Requires a Vulkan 1.4 GPU and driver supporting `hostImageCopy`, `VK_KHR_ray_query`, and `VK_KHR_acceleration_structure`. On Windows, AMD's driver has all of them since Adrenalin 25.11.1.
 - **Motion vector gaps**: Particles count as standing still in the world. Translucent surfaces have none of their own: a pixel has the motion of what lies behind the water or glass. Animated textures (water, fire) and moving shadows don't show up in them either.

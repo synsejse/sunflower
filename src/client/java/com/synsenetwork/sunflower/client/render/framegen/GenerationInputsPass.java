@@ -41,7 +41,8 @@ public final class GenerationInputsPass implements AutoCloseable {
     /** @throws RuntimeException if the shader fails to load, with nothing left behind */
     public GenerationInputsPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
-        this.pipeline = new ComputePipeline(ctx, "post/generation_world_pass", scene.descriptors,
+        // Only with frame generation, which most play without.
+        this.pipeline = ComputePipeline.onFirstUse(ctx, "post/generation_world_pass", scene.descriptors,
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),

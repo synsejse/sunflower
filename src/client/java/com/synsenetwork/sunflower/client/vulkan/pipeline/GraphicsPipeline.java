@@ -50,7 +50,7 @@ public final class GraphicsPipeline implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final Output output;
     private final long layout;
-    private final long pipeline;
+    private final ShaderPipelines.Pipeline pipeline;
     public final PassDescriptors descriptors;
     private boolean closed;
 
@@ -59,11 +59,13 @@ public final class GraphicsPipeline implements AutoCloseable {
                             DescriptorSets.Binding... bindings) {
         this.ctx = ctx;
         this.output = output;
-        // Load shader first so a failed load leaks no descriptors.
-        try (ShaderCode code = ctx.loadShader(shader)) {
-            this.descriptors = new PassDescriptors(ctx, STAGES, bindings);
+        this.descriptors = new PassDescriptors(ctx, STAGES, bindings);
+        try {
             this.layout = ctx.createPipelineLayout(shader, STAGES, pushConstantBytes, this.descriptors.layout);
-            this.pipeline = this.create(shader, code);
+            this.pipeline = ctx.pipelines.register(shader, this.layout, code -> this.create(shader, code), false);
+        } catch (RuntimeException e) {
+            this.descriptors.close();
+            throw e;
         }
     }
 
@@ -113,9 +115,11 @@ public final class GraphicsPipeline implements AutoCloseable {
                     .layout(this.layout);
 
             LongBuffer pPipeline = stack.mallocLong(1);
+            long start = System.nanoTime();
             this.ctx.check(VK12.vkCreateGraphicsPipelines(
-                            this.ctx.vkDevice(), VK12.VK_NULL_HANDLE, info, null, pPipeline),
+                            this.ctx.vkDevice(), this.ctx.pipelineCache.handle(), info, null, pPipeline),
                     "Failed to create graphics pipeline " + shader);
+            this.ctx.pipelineCache.recordCreation(shader, start);
             return pPipeline.get(0);
         }
     }
@@ -153,7 +157,7 @@ public final class GraphicsPipeline implements AutoCloseable {
             }
             VK13.vkCmdBeginRendering(cb, rendering);
 
-            VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.pipeline);
+            VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.pipeline.handle());
             this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.layout, 0);
             if (pushConstants != null) {
                 VK12.vkCmdPushConstants(cb, this.layout, STAGES, 0, pushConstants);
@@ -173,7 +177,7 @@ public final class GraphicsPipeline implements AutoCloseable {
         }
 
         this.closed = true;
-        this.ctx.queuePipelineForDestroy(this.pipeline, this.layout);
+        this.pipeline.close();
         this.descriptors.close();
     }
 }
