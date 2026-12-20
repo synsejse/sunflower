@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.client.scene.section;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Joins faces into the rectangles of a {@link GreedyMesh}. The caller sorts them into grids of up to 16 by 16 cells,
@@ -24,6 +26,9 @@ public final class GreedyMeshBuilder {
     /** Of each grid its cells, row by row: 0 for none, {@link #DUPLICATE}, or the lower corner's vertex plus one. */
     private int[][] grids = new int[INITIAL_GRIDS][];
     private int gridCount;
+    /** A face only one of whose edges spans a block can join along that edge alone. */
+    private final Map<Row, int[]> rows = new HashMap<>();
+
     /** The words of the BLAS quads, as {@link GreedyMesh} takes them. */
     private int[] quads;
     private int[] cells;
@@ -31,6 +36,10 @@ public final class GreedyMeshBuilder {
     private int faceCount;
     private int quadCount;
     private int cellCount;
+
+    /** The axis along the row, the plane it lies in and the two ends of its other edge, in winding order. */
+    public record Row(int axis, int normal, float plane, float from, float to, int step, int group) {
+    }
 
     /** Starts a layer of so many faces. {@code false} if it is too small to save anything or too large for the map. */
     public boolean begin(int faceCount) {
@@ -70,8 +79,15 @@ public final class GreedyMeshBuilder {
             this.grids[grid] = new int[SIDE * SIDE];
         }
 
-        int[] faces = this.grids[grid];
-        int cell = y * SIDE + x;
+        this.put(this.grids[grid], y * SIDE + x, quad, corner);
+    }
+
+    /** The vertex after the corner must lie one step further along the row. */
+    public void place(Row row, int x, int quad, int corner) {
+        this.put(this.rows.computeIfAbsent(row, ignored -> new int[SIDE]), x, quad, corner);
+    }
+
+    private void put(int[] faces, int cell, int quad, int corner) {
         if (faces[cell] == 0) {
             faces[cell] = quad * VERTICES_PER_QUAD + corner + 1;
             return;
@@ -93,6 +109,11 @@ public final class GreedyMeshBuilder {
                 Arrays.fill(this.grids[i], 0);
             }
         }
+
+        for (int[] row : this.rows.values()) {
+            this.join(row);
+        }
+        this.rows.clear();
 
         int saved = this.faceCount - this.quadCount;
         if (saved < MIN_SAVED_QUADS || saved * MAX_QUADS_PER_SAVED_QUAD < this.faceCount) {

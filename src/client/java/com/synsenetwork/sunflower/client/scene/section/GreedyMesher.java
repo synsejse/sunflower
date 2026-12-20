@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 import java.nio.ByteBuffer;
 
 /**
- * Joins the faces of whole blocks in one layer of a section, plane by plane and winding by winding. The tops of slabs,
- * paths and still water are as wide as a block too, in planes between those of the block grid. On the mesh worker,
+ * Joins matching rectangular faces in one layer of a section, plane by plane and winding by winding. The tops of slabs,
+ * paths and still water are as wide as a block too. Their sides only join along one axis. On the mesh worker,
  * once {@code FoliageMesher} has moved the waving quads to the end. Only the BLAS is built of the rectangles, so
  * vanilla's vertices stay as they are.
  */
@@ -19,16 +19,14 @@ final class GreedyMesher {
     private static final int SIDE = GreedyMesh.MAX_SIDE;
     private static final int PLANES_PER_WINDING = SIDE + 1;
     private static final int WINDINGS = 2 * AXES;
-    /** For a face whose corners are on the block grid along all three. */
-    private static final int NO_AXIS = -1;
     private static final int NO_GRID = -1;
     private static final int SECOND = AXES;
     private static final int THIRD = 2 * AXES;
     private static final int FOURTH = 3 * AXES;
 
     private final GreedyMeshBuilder builder = new GreedyMeshBuilder();
-    /** Of the four corners in blocks, 0 along an axis on which the face lies between the planes of the grid. */
-    private final int[] position = new int[VERTICES * AXES];
+    /** Of the four corners, in blocks relative to the section. */
+    private final float[] position = new float[VERTICES * AXES];
     /** The number of the grid for each winding and plane between those of the block grid, behind all of theirs. */
     private final Long2IntOpenHashMap gridsBetween = new Long2IntOpenHashMap();
 
@@ -53,50 +51,48 @@ final class GreedyMesher {
         return this.builder.finish();
     }
 
-    /**
-     * Only exact unit squares qualify, whose corners are on the block grid along two axes. Reject even small offsets
-     * there. Along the third, all four may be anywhere, as long as they are in one place.
-     */
+    /** Require an exact rectangle, with at least one edge spanning a block on the grid. */
     private boolean place(ByteBuffer vertices, int quad) {
-        int[] p = this.position;
-        int between = NO_AXIS;
-        float plane = 0;
+        float[] p = this.position;
         for (int corner = 0; corner < VERTICES; corner++) {
             int offset = (quad * VERTICES + corner) * SectionGeometry.VERTEX_BYTES;
             for (int axis = 0; axis < AXES; axis++) {
-                float value = vertices.getFloat(offset + axis * Float.BYTES);
-                if (axis == between) {
-                    if (value != plane) {
-                        return false;
-                    }
-                    value = 0;
-                } else if (value != (int) value || value < 0 || value > SIDE) {
-                    if (corner > 0 || between != NO_AXIS) {
-                        return false;
-                    }
-                    between = axis;
-                    plane = value;
-                    value = 0;
-                }
-                p[corner * AXES + axis] = (int) value;
+                p[corner * AXES + axis] = vertices.getFloat(offset + axis * Float.BYTES);
             }
         }
 
-        // Two perpendicular unit edges from vertex 0, with vertex 2 at their sum.
         int first = this.edgeAxis(SECOND);
         int last = this.edgeAxis(FOURTH);
         if (first < 0 || last < 0 || first == last) {
             return false;
         }
-        for (int axis = 0; axis < AXES; axis++) {
-            if (p[axis] + p[THIRD + axis] != p[SECOND + axis] + p[FOURTH + axis]) {
-                return false;
-            }
+        int normal = 3 - first - last;
+        if (p[THIRD + first] != p[SECOND + first] || p[THIRD + last] != p[FOURTH + last]
+                || p[THIRD + normal] != p[normal]) {
+            return false;
+        }
+
+        boolean fullFirst = this.spansBlock(first);
+        boolean fullLast = this.spansBlock(last);
+        if (!fullFirst && !fullLast) {
+            return false;
+        }
+        if (!fullFirst || !fullLast) {
+            int along = fullFirst ? first : last;
+            int across = fullFirst ? last : first;
+            // Rotate the corners until the first edge points along the row, in increasing coordinates.
+            boolean forward = p[THIRD + along] > p[along];
+            int corner = fullFirst ? (forward ? 0 : 2) : (forward ? 1 : 3);
+            int start = corner * AXES;
+            int end = ((corner + 3) % VERTICES) * AXES;
+            GreedyMeshBuilder.Row row = new GreedyMeshBuilder.Row(
+                    along, normal, p[normal], p[start + across], p[end + across], 1, 0);
+            this.builder.place(row, (int) p[start + along], quad, corner);
+            return true;
         }
 
         // Choose axes so the vertices always visit (0,0), (1,0), (1,1), (0,1), up to a rotation. A face between the
         // planes of the grid has no edge along that axis, which leaves it as the normal.
-        int normal = 3 - first - last;
         int u = (normal + 1) % AXES;
         int v = (normal + 2) % AXES;
         boolean reverse = (first != u) ^ (p[SECOND + first] < p[first]) ^ (p[FOURTH + last] < p[last]);
@@ -105,16 +101,17 @@ final class GreedyMesher {
             u = v;
             v = swap;
         }
-        int x = Math.min(p[u], p[THIRD + u]);
-        int y = Math.min(p[v], p[THIRD + v]);
+        int x = (int) Math.min(p[u], p[THIRD + u]);
+        int y = (int) Math.min(p[v], p[THIRD + v]);
         int start = 0;
         while (p[start * AXES + u] != x || p[start * AXES + v] != y) {
             start++;
         }
 
         int winding = normal * 2 + (reverse ? 1 : 0);
-        int grid = between == NO_AXIS
-                ? winding * PLANES_PER_WINDING + p[normal]
+        float plane = p[normal];
+        int grid = plane == (int) plane && plane >= 0 && plane <= SIDE
+                ? winding * PLANES_PER_WINDING + (int) plane
                 : this.gridBetween(winding, plane);
         this.builder.place(grid, x, y, quad, start);
         return true;
@@ -128,15 +125,20 @@ final class GreedyMesher {
         return grid == NO_GRID ? next : grid;
     }
 
-    /** The axis of a unit edge from the first corner, or -1 for any other length or direction. */
+    private boolean spansBlock(int axis) {
+        float low = Math.min(this.position[axis], this.position[THIRD + axis]);
+        float high = Math.max(this.position[axis], this.position[THIRD + axis]);
+        return low >= 0 && low == (int) low && high <= SIDE && high == low + 1;
+    }
+
+    /** The axis of an edge from the first corner, or -1 for a diagonal or a collapsed edge. */
     private int edgeAxis(int corner) {
         int result = -1;
         for (int axis = 0; axis < AXES; axis++) {
-            int step = this.position[corner + axis] - this.position[axis];
-            if (step == 0) {
+            if (this.position[corner + axis] == this.position[axis]) {
                 continue;
             }
-            if (result >= 0 || Math.abs(step) != 1) {
+            if (result >= 0) {
                 return -1;
             }
             result = axis;

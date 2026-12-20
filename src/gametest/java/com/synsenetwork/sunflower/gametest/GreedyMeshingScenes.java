@@ -73,8 +73,8 @@ final class GreedyMeshingScenes extends SceneGroup {
         this.run("fill 8 5 2 11 5 5 oak_slab");
         this.configure(config -> config.debugView = DebugView.ALBEDO);
 
-        // One rectangle for all tops half a block up and one for the bottoms, and 24 sides that are no whole faces.
-        this.expectTriangles(SectionBlas.Kind.STILL, 0, 52);
+        // Two rectangles for the tops and bottoms, and four rows of half-height sides.
+        this.expectTriangles(SectionBlas.Kind.STILL, 0, 12);
         // Seen from above with the east on the left: each half of the rectangle has the texture of its own slabs.
         BufferedImage floor = this.picture("greedy_slab_floor");
         int y = floor.getHeight() / 2;
@@ -84,6 +84,9 @@ final class GreedyMeshingScenes extends SceneGroup {
             throw new AssertionError("Expected oak slabs on the left and stone slabs on the right");
         }
 
+        // A step along the same plane must split the row where its height changes.
+        this.run("fill 8 5 2 11 5 5 oak_planks");
+        this.expectTriangles(SectionBlas.Kind.STILL, 0, 20);
         this.configure(config -> config.debugView = DebugView.NONE);
         this.run("fill 4 5 2 11 5 5 air");
         this.run("gamemode creative @a");

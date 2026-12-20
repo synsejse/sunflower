@@ -45,14 +45,25 @@ final class DistantGreedyMesher {
 
     /**
      * Only a side as high as its voxel and on the voxel grid goes into a cell. A top or bottom is as wide as its voxel
-     * at any height, like that of water. All others keep their quads.
+     * at any height, like that of water. Short sides join in rows with the same top and bottom.
      */
     private void place(DistantFace face, int quad) {
         int size = face.size();
         int bottom = (int) face.bottom();
         boolean isSide = face.direction().getAxis() != Direction.Axis.Y;
         if (isSide && (face.bottom() != bottom || bottom % size != 0 || face.top() != bottom + size)) {
-            this.builder.single(quad);
+            boolean alongX = face.direction().getAxis() == Direction.Axis.Z;
+            int along = (alongX ? face.x() : face.z()) / size;
+            boolean forward = face.direction() == Direction.SOUTH || face.direction() == Direction.WEST;
+            int plane = alongX ? face.z() : face.x();
+            if (face.direction() == Direction.SOUTH || face.direction() == Direction.EAST) {
+                plane += size;
+            }
+            // The edge from corner 1 to 2 runs across the side. On the other winding use 3 to 0.
+            GreedyMeshBuilder.Row row = new GreedyMeshBuilder.Row(alongX ? 0 : 2, alongX ? 2 : 0, plane,
+                    forward ? face.bottom() : face.top(), forward ? face.top() : face.bottom(),
+                    size, along / GreedyMesh.MAX_SIDE);
+            this.builder.place(row, along % GreedyMesh.MAX_SIDE, quad, forward ? 1 : 3);
             return;
         }
 
