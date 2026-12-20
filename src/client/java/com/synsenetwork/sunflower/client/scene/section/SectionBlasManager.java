@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import com.mojang.blaze3d.vertex.StagingBuffer;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
@@ -97,6 +98,11 @@ public final class SectionBlasManager implements AutoCloseable {
         this.indices = new QuadIndexBuffer(ctx);
         this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
         this.compactor = new BlasCompactor(ctx, "section BLAS (compacted)");
+    }
+
+    /** The dispatcher owns this buffer, including across world changes. */
+    public StagingBuffer createStaging(int maximumBytes) {
+        return new TerrainStaging(this.ctx, maximumBytes);
     }
 
     /** Records that a section started using a mesh; non-empty meshes arrive under vanilla's upload lock. */
