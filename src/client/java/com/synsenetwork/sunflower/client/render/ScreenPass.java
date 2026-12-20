@@ -43,10 +43,9 @@ final class ScreenPass implements AutoCloseable {
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("lighting/sun/sun_shadow_pass", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
                 List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),
-        /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
-        TRANSLUCENCY("translucency/translucency_pass", FrameTargets.SURFACE,
-                List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.PICTURE_MOTION),
-                Reservoirs.NONE),
+        /** Finds light on the water and glass in front of one pixel per block for the radiance cache. */
+        TRANSLUCENT_LIGHT("translucency/translucent_light_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)), List.of(), Reservoirs.NONE),
         /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
         RESTIR_DI_TEMPORAL("lighting/emissive/restir_di_temporal_pass", FrameTargets.SURFACE,
                 List.of(Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.BOTH, 1),
@@ -56,6 +55,10 @@ final class ScreenPass implements AutoCloseable {
          */
         RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass", FrameTargets.SURFACE,
                 List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE), Reservoirs.CURRENT),
+        /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
+        TRANSLUCENCY("translucency/translucency_pass", FrameTargets.SURFACE,
+                List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.PICTURE_MOTION),
+                Reservoirs.NONE),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
          * adds that of emissive blocks.
@@ -73,9 +76,6 @@ final class ScreenPass implements AutoCloseable {
         RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(),
                 Reservoirs.NONE),
-        /** Finds light on the water and glass in front of one pixel of each such block, for the same cache. */
-        TRANSLUCENT_LIGHT("translucency/translucent_light_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)), List.of(), Reservoirs.NONE),
         /** Finds out which cells of the next one can be seen. Traces nothing. */
         AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
         /** Widens that by the columns next to each one, once for all slices of the column. Traces nothing. */

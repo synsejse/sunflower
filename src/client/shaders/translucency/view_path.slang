@@ -43,7 +43,7 @@ public ViewPath viewPathOf(uint2 pixel)
     return path;
 }
 
-public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path, float4 firstLayer = 0)
+public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path, float4 firstLayer)
 {
     LayerStack layers;
     if (firstLayer.a < 0)

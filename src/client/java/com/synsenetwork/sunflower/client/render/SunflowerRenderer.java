@@ -673,7 +673,10 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         // These don't depend on each other, so the GPU may overlap them.
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
-        screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
+        // Read the G-buffer's water hit before translucency replaces it with the light of the layers.
+        if (view.translucentLight()) {
+            screen.get(Shader.TRANSLUCENT_LIGHT).record(cb, this.frame, this.targets, view.cachePathSpacing());
+        }
         if (view.airGrid()) {
             screen.get(Shader.AIR_REACH).record(cb, this.frame, this.targets);
         }
@@ -692,13 +695,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         // Nor do these.
+        screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
         if (view.diffuseLight()) {
             screen.get(Shader.GI_DIFFUSE).record(cb, this.frame, this.targets);
         }
         screen.get(Shader.RADIANCE_CACHE_UPDATE).record(cb, this.frame, this.targets, view.cachePathSpacing());
-        if (view.translucentLight()) {
-            screen.get(Shader.TRANSLUCENT_LIGHT).record(cb, this.frame, this.targets, view.cachePathSpacing());
-        }
         if (view.specularLight()) {
             screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);
         }

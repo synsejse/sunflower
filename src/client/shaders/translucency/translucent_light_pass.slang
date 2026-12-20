@@ -20,7 +20,7 @@ import translucency.translucent_rays;
 import translucency.view_path;
 import translucency.water_glass;
 
-// Target.TRANSLUCENT_ADD, for the distance of the nearest layer in its alpha.
+// Target.TRANSLUCENT_ADD, with the G-buffer's layer flag or single water hit.
 [[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
 
 static const uint RANDOM_STREAM = 8;
@@ -119,14 +119,16 @@ void main(uint2 block : SV_DispatchThreadID)
     // Every pixel of the block gets its turn.
     uint spacing = frame.cachePathSpacing;
     uint2 pixel = block * spacing + uint2(spatiotemporalNoise(block, frame.frameIndex) * spacing);
-    // 0 where translucency_pass.slang has found no layer.
-    if (any(pixel >= frame.size) || translucentAddImage[pixel].a == 0)
+    if (any(pixel >= frame.size))
+        return;
+    float4 firstLayer = translucentAddImage[pixel];
+    if (firstLayer.a == 0)
         return;
 
     RayQuery<RAY_FLAG_NONE> query;
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     ViewPath path = viewPathOf(pixel);
-    LayerStack layers = layersAlong(query, path);
+    LayerStack layers = layersAlong(query, path, firstLayer);
     uint layer = pickLayer(layers, random);
     if (layer == NO_LAYER)
         return;
@@ -134,6 +136,8 @@ void main(uint2 block : SV_DispatchThreadID)
     SceneHit hit = layers.hits[layer];
     float3 direction = path.directionAt(hit.distance);
     Surface surface = hit.surface(direction);
+    if (firstLayer.a < 0)
+        surface.position = frame.eye + direction * hit.distance;
     uint level = levelAt(surface.position);
     CacheCell cell = CacheCell(surface.position, lightNormalOf(surface), level);
     float pixelsPerLayer = frame.cachePathSpacing * frame.cachePathSpacing;
