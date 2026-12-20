@@ -11,9 +11,11 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +30,7 @@ import java.util.List;
  * them into BLASes. Render thread only.
  */
 public final class DynamicScene implements AutoCloseable {
-    /** Marks objects without an identity that lasts over frames, such as particles. */
+    /** Marks objects without an identity that lasts over frames. */
     private static final long UNTRACKED = 0;
     /**
      * Keeps block positions apart from entity ids. It is the sign bit of a packed position's x: setting it moves a
@@ -77,6 +79,8 @@ public final class DynamicScene implements AutoCloseable {
     private Vec3 camera;
     private Vec3 previousCamera;
 
+    private Object particleFrame = new Object();
+    private @Nullable Object previousParticleFrame;
     private long objectKey = UNTRACKED;
     private Vec3 objectOrigin = Vec3.ZERO;
     private int objectFirstVertex;
@@ -99,6 +103,8 @@ public final class DynamicScene implements AutoCloseable {
     /** Starts over with a frame that is seen from {@code camera}. The texture table must have begun its frame. */
     public void beginFrame(Vec3 camera) {
         this.mesh.beginFrame();
+        this.previousParticleFrame = this.particleFrame;
+        this.particleFrame = new Object();
 
         Long2ObjectMap<TrackedObject> oldestObjects = this.previousObjects;
         this.previousObjects = this.objects;
@@ -127,6 +133,23 @@ public final class DynamicScene implements AutoCloseable {
     /** Entities to submit on top of vanilla's, collected anew while vanilla extracts a frame. */
     public List<EntityRenderState> hiddenShadowCasters() {
         return this.hiddenShadowCasters;
+    }
+
+    /** Start with camera motion for the whole layer, then replace it where a particle had a previous quad. */
+    void captureParticles(QuadParticleRenderState particles, int order) {
+        this.endObject();
+        ParticleMotion.Batch batch = ((ParticleMotion.Holder) particles).sunflower$particleBatch();
+        for (SingleQuadParticle.Layer layer : particles.layers()) {
+            VertexConsumer target = this.consumer(this.materials.of(layer), order);
+            if (target == null) {
+                continue;
+            }
+
+            int first = this.mesh.vertexCount();
+            particles.buildLayer(layer, target);
+            this.endObject();
+            batch.apply(layer, this.mesh, first, this.previousParticleFrame, this.particleFrame);
+        }
     }
 
     /** All geometry up to {@link #endObject} belongs to this entity. */
@@ -301,6 +324,8 @@ public final class DynamicScene implements AutoCloseable {
     /** Forgets all objects, whose ids mean something else in the next world. */
     public void clear() {
         this.mesh.clear();
+        this.particleFrame = new Object();
+        this.previousParticleFrame = null;
         this.objects.clear();
         this.previousObjects.clear();
         this.hiddenShadowCasters.clear();

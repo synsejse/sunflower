@@ -3,6 +3,12 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.ARGB;
+
+import java.awt.image.BufferedImage;
 
 /** Water and glass. */
 final class WaterScenes extends SceneGroup {
@@ -84,7 +90,55 @@ final class WaterScenes extends SceneGroup {
             config.waterFoam = true;
             config.fancyGlass = true;
         });
+        this.layerMotion();
         this.run("gamemode creative @a");
+    }
+
+    /** The frames of the glass and the water should move ahead of what shows through them as the camera strafes. */
+    private void layerMotion() {
+        this.configure(config -> config.debugView = DebugView.MOTION_VECTORS);
+        this.context.getInput().holdKey(options -> options.keyLeft);
+        this.context.waitTicks(5);
+        this.context.takeScreenshot(TestScreenshotOptions.of("water_glass_motion")
+                .withDestinationDir(SCREENSHOTS).withDeltaTicks(0));
+        this.context.getInput().releaseKey(options -> options.keyLeft);
+
+        // A still camera leaves only the particles moving. One goes through the G-buffer, the other through
+        // translucency. At zero delta ticks they are part of a tick behind their last extracted positions.
+        this.goTo(NOON, "400.5 -50 -3.5 0 0", 40);
+        this.context.runOnClient(client -> {
+            Particle flame = client.particleEngine.createParticle(ParticleTypes.FLAME, 401.5, -47.5, 0.5, 0, 0, 0);
+            Particle smoke = client.particleEngine.createParticle(
+                    ParticleTypes.CAMPFIRE_COSY_SMOKE, 401.5, -49.3, 0.5, 0, 0, 0);
+            if (flame == null || smoke == null) {
+                throw new AssertionError("Missing flame or smoke");
+            }
+            flame.setParticleSpeed(-0.15, 0, 0);
+            smoke.setParticleSpeed(-0.15, 0, 0);
+        });
+        this.context.waitTicks(5);
+        BufferedImage motion = this.picture(this.context.takeScreenshot(TestScreenshotOptions.of("particle_motion")
+                .withDestinationDir(SCREENSHOTS).withDeltaTicks(0)));
+        this.configure(config -> config.debugView = DebugView.NONE);
+
+        // Red marks horizontal motion and blue marks dynamic geometry. Keep clear of the crosshair.
+        int flamePixels = 0;
+        int smokePixels = 0;
+        for (int y = motion.getHeight() / 4; y < 3 * motion.getHeight() / 4; y++) {
+            for (int x = motion.getWidth() / 3; x < 2 * motion.getWidth() / 3; x++) {
+                int color = motion.getRGB(x, y);
+                if (ARGB.red(color) > 16 && ARGB.blue(color) > 64) {
+                    if (y < 7 * motion.getHeight() / 16) {
+                        flamePixels++;
+                    } else if (y > 9 * motion.getHeight() / 16) {
+                        smokePixels++;
+                    }
+                }
+            }
+        }
+        if (flamePixels == 0 || smokePixels == 0) {
+            throw new AssertionError("Moving pixels in flame " + flamePixels + ", smoke " + smokePixels);
+        }
     }
 
     /** Lamps over, in and beside a lake, behind coloured windows that it reflects, and next to ice and slime. */

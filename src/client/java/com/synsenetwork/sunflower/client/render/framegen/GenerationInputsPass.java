@@ -85,7 +85,7 @@ public final class GenerationInputsPass implements AutoCloseable {
      * the two after this.
      *
      * @param traced         this frame's picture with the view it was traced from
-     * @param tracedMotion   {@code Target.MOTION_VECTORS}
+     * @param tracedMotion   {@code Target.PICTURE_MOTION}
      * @param shown          what the display gets to see of it, from the same eye
      * @param previousTraced where the frame before was traced from, or {@code null} if that showed something else
      * @param previousShown  what the display got to see of it

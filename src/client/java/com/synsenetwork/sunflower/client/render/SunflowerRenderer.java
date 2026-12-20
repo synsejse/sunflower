@@ -637,7 +637,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         if (this.generates) {
             this.passes.generationInputs.record(
-                    cb, this.frame, traced, this.targets.image(Target.MOTION_VECTORS), view,
+                    cb, this.frame, traced, this.targets.image(Target.PICTURE_MOTION), view,
                     this.previousPicture == null ? null : this.previousPicture.view(), this.previousShown);
         }
 

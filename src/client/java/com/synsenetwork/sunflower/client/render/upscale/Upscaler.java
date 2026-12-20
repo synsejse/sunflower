@@ -133,7 +133,7 @@ public final class Upscaler implements AutoCloseable {
         this.ctx.barriers.aroundVendorCommands(cb);
         try {
             this.context.record(cb, new Upscaling.Frame(targets.color(frame), targets.image(Target.DEPTH),
-                    targets.image(Target.MOTION_VECTORS), this.picture, view.camera(), view.jitter(), frameSeconds,
+                    targets.image(Target.PICTURE_MOTION), this.picture, view.camera(), view.jitter(), frameSeconds,
                     this.restarts));
         } catch (IllegalStateException e) {
             // This frame's picture is lost. The next one is traced in full again.

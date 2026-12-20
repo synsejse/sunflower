@@ -9,12 +9,11 @@ import common.frame;
 import common.math;
 
 [[vk::binding(0, 1)]] Texture2D<float4> sceneImage;
-[[vk::binding(1, 1)]] Texture2D<float> viewZImage;
-[[vk::binding(2, 1)]] Texture2D<float4> motionVectorImage;
+[[vk::binding(1, 1)]] Texture2D<float4> pictureMotion;
 // Last frame's output, bilinear.
-[[vk::binding(3, 1)]] Sampler2D<float4> history;
+[[vk::binding(2, 1)]] Sampler2D<float4> history;
 // Linear light, and how many frames it is made of.
-[[vk::binding(4, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> smoothOutput;
+[[vk::binding(3, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> smoothOutput;
 
 static const float MAX_FRAMES = 24;
 // How many standard deviations the average may be off the colors around it. Less removes more of what trails behind
@@ -66,7 +65,7 @@ struct Neighbourhood
         float3 sum = 0;
         float3 squareSum = 0;
         float nearestZ = -1e30;
-        uint2 nearest = pixel;
+        motion = 0;
         for (int y = -1; y <= 1; y++)
         {
             for (int x = -1; x <= 1; x++)
@@ -78,18 +77,17 @@ struct Neighbourhood
                 sum += color;
                 squareSum += color * color;
 
-                float viewZ = viewZImage[neighbour];
-                if (viewZ > nearestZ)
+                float3 sampleMotion = pictureMotion[neighbour].xyz;
+                if (sampleMotion.z > nearestZ)
                 {
-                    nearestZ = viewZ;
-                    nearest = neighbour;
+                    nearestZ = sampleMotion.z;
+                    motion = sampleMotion.xy;
                 }
             }
         }
         color = colorSum.rgb / colorSum.a;
         mean = sum / 9;
         deviation = sqrt(max(squareSum / 9 - mean * mean, 0));
-        motion = motionVectorImage[nearest].xy;
     }
 };
 

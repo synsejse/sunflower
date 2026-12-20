@@ -103,7 +103,10 @@ abstract class SceneGroup {
     }
 
     final BufferedImage picture(String name) {
-        Path file = this.screenshot(name);
+        return this.picture(this.screenshot(name));
+    }
+
+    final BufferedImage picture(Path file) {
         try {
             return ImageIO.read(file.toFile());
         } catch (IOException e) {

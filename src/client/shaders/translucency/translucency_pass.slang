@@ -34,6 +34,8 @@ import translucency.water_glass;
 
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> translucentMulOutput;
+// Target.PICTURE_MOTION. Lighting and NRD still need the opaque surface's motion and depth.
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pictureMotionOutput;
 
 // Surfaces behind the first few get a reflection of the sky alone.
 static const uint MAX_REFLECTION_RAYS = 3;
@@ -130,6 +132,34 @@ struct WaterBody
     }
 };
 
+// A glass frame can fill a pixel while its clear middle mostly shows the scenery behind it.
+struct PictureLayer
+{
+    float share = 0;
+    uint index = 0;
+    float3 position = 0;
+
+    [mutating]
+    void consider(uint layer, float3 point, float visibleShare)
+    {
+        if (visibleShare > share)
+        {
+            share = visibleShare;
+            index = layer;
+            position = point;
+        }
+    }
+
+    float4 motion(SceneHit hit)
+    {
+        float3 previous = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
+            position, frame.cameraDelta, frame.prevWind);
+        float2 uv = clipUv(mul(frame.worldToClip, float4(position, 1)));
+        float2 prevUv = clipUv(mul(frame.prevWorldToClip, float4(previous, 1)));
+        return float4(prevUv - uv, viewDepth(position), hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : 0);
+    }
+};
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
@@ -137,9 +167,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= frame.size))
         return;
 
+    float4 opaque = motionVectorImage[pixel];
+    // The sky is farther away than a half can hold. It must still win TAA's nearest-depth test against empty space.
+    float4 motion = float4(opaque.xy, max(viewZImage[pixel], -65504), opaque.w);
+
     // The other image has no light and no distance in it already.
     if (translucentAddOutput[pixel].a == 0)
     {
+        pictureMotionOutput[pixel] = motion;
         translucentMulOutput[pixel] = 1;
         return;
     }
@@ -152,6 +187,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 airTint = 1;
     uint reflectionRays = 0;
     WaterBody waterBody = {};
+    PictureLayer picture = {};
     for (uint i = 0; i < layers.count && result.transmittance.x > MIN_TRANSMITTANCE; i++)
     {
         SceneHit hit = layers.hits[i];
@@ -161,6 +197,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         if (isNetherPortal(hit, surface))
         {
             float4 portal = shadeNetherPortal(query, pixel, hit, surface, direction);
+            picture.consider(i, surface.position, result.transmittance.x * portal.a);
             result.append(fog.over(linearToGamma(portal.rgb)), portal.a);
             continue;
         }
@@ -241,6 +278,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             continue;
         }
 
+        picture.consider(i, surface.position, share);
         result.append(fog.over(color), material.opacity);
         float fading = pow4(min(hit.distance / frame.renderDistanceBlocks, 1));
         airTint *= lerp(material.airTint, 1, fading);
@@ -256,6 +294,9 @@ void main(uint2 pixel : SV_DispatchThreadID)
         }
     }
 
+    if (picture.share > result.transmittance.x)
+        motion = picture.motion(layers.hits[picture.index]);
+    pictureMotionOutput[pixel] = motion;
     translucentAddOutput[pixel] = float4(result.light, layers.count > 0 ? max(layers.hits[0].distance, 1e-3) : 0);
     translucentMulOutput[pixel] = float4(airTint, result.transmittance.x);
 }

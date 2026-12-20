@@ -27,7 +27,6 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
         this.pipeline = new ComputePipeline(ctx, "post/taa_pass", scene.descriptors,
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER),
                 Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
         this.sampler = ctx.createLinearSampler("temporal anti-aliasing");
@@ -36,10 +35,9 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
     public void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.image(0, targets.color(frame).view, 0);
-        descriptors.image(1, targets.image(Target.VIEW_Z).view, 0);
-        descriptors.image(2, targets.image(Target.MOTION_VECTORS).view, 0);
-        descriptors.image(3, targets.previousImage(Target.ANTI_ALIASED).view, this.sampler);
-        descriptors.image(4, targets.image(Target.ANTI_ALIASED).view, 0);
+        descriptors.image(1, targets.image(Target.PICTURE_MOTION).view, 0);
+        descriptors.image(2, targets.previousImage(Target.ANTI_ALIASED).view, this.sampler);
+        descriptors.image(3, targets.image(Target.ANTI_ALIASED).view, 0);
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
         this.ctx.profiler.mark(cb, Section.POST, "temporal anti-aliasing");

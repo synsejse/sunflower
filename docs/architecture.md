@@ -74,6 +74,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `NORMAL_ROUGHNESS` | `R16G16B16A16_SFLOAT` | world-space shading normal, linear roughness (`0` in the sky) |
 | `VIEW_Z` | `R32_SFLOAT` | linear view depth, negative in front of the camera, `-1e6` in the sky |
 | `MOTION_VECTORS` | `R16G16B16A16_SFLOAT` | previous − current UV, previous − current view depth, `1` on dynamic geometry or the kind of foliage (`encodeFoliage`) |
+| `PICTURE_MOTION` | `R16G16B16A16_SFLOAT` | previous − current UV of the layer that shows most, its view depth for TAA and its dynamic marker |
 | `SURFACE_META` | `R8G8B8A8_UNORM` | octahedral geometric normal, sky light, block light |
 | `FOLIAGE_SUN_OFFSET` | `A2B10G10R10_UNORM_PACK32` | from foliage to where its sun shadow ray starts, which is where it would be without wind (`packSunOffset`); undefined for all other surfaces |
 | `REFRACTION` | `R32G32B32A32_SFLOAT` | how far water has moved the surface, or in the sky turned the ray, and the distance to that water (`0` without any) |
@@ -209,7 +210,8 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 `translucency_pass.slang` collects the 8 nearest translucent surfaces on the way of a camera ray (`translucent_rays.slang`), lights each by a ray to the sun (water seen from the air by the sun's light in its cells instead) and by the [radiance cache](#radiance-cache), and traces reflections for the nearest 3. It lays them and the fog in between over each other gamma-encoded, as `AirLayer`s, for the composite pass to put over the opaque surface. `water_glass.slang` has the looks of water and glass, and the tint that they give to light on its way through.
 
-- **Only where there is something**: a ray that looks for translucent surfaces goes all the way to the opaque one or out of the world, and most pixels have none. The camera ray of the G-buffer pass comes by all of them anyway (`WaterFilter` in `ray_traversal.slang`), so it leaves the distance of the nearest in `TRANSLUCENT_ADD`, and `translucency_pass.slang` and `translucent_light_pass.slang` return at once where that is 0. That costs the G-buffer pass no register. Over a landscape without water the pass takes 0.9 instead of 2.2 ms at 2764×1556, and what is left is mostly that only 5 waves at a time read that distance.
+- **Picture motion**. Each layer competes with the opaque surface behind it. Its share is its opacity times what the layers in front let through. The opaque surface keeps the remainder. Additive light takes no share. `PictureLayer` projects the winning point in both views for TAA, upscaling, frame generation and the motion debug views. Lighting and NRD keep the opaque surface's motion and depth.
+- **Only where there is something**: a ray that looks for translucent surfaces goes all the way to the opaque one or out of the world, and most pixels have none. The camera ray of the G-buffer pass comes by all of them anyway (`WaterFilter` in `ray_traversal.slang`), so it leaves the distance of the nearest in `TRANSLUCENT_ADD`, and both passes skip the ray where that is 0. The translucency pass still writes the motion and depth of the opaque surface there. This path has not been timed.
 
 A few rays per pixel for lamps and bounced light would be too noisy on something this clear, and another denoiser too slow. So water, glass, ice, slime, and honey have cells of their own in the radiance cache:
 
@@ -280,7 +282,7 @@ Vanilla draws the player's hands over the finished picture with a single light l
 `TemporalAntiAliasingPass` (`taa_pass.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
 
 - **This frame's color** is that of 3×3 pixels, weighed by how near their rays passed the middle of the pixel. The history is read with a Catmull-Rom filter, which doesn't blur it more with every frame.
-- **Motion** is that of the nearest surface within 3×3 pixels, so that edges move along with what they belong to.
+- **Motion** is that of the nearest surface in `PICTURE_MOTION` within 3×3 pixels, so that edges move along with what they belong to.
 - **What has changed** is told by the mean and deviation of the 3×3 pixels, in YCoCg. An average that is off by more than 2.5 deviations is pulled back, or 1.25 from 8 pixels of motion per frame on, and then counts as fewer frames. The wide limit keeps leaves from shimmering, the narrow one keeps moving things from leaving a trail.
 - **Light is compressed** by `1 / (1 + luma)` while it is averaged, as a single bright sample would outweigh all others.
 
@@ -294,7 +296,7 @@ With `upscaling` set, `Upscaler` (`render/upscale/`) takes the place of `Tempora
 - **Barriers**: no vendor says which stages its first and last commands run in, and AMD's FSR 3.1 leaves its pictures at the compute stage, so `Upscaler` and `FramePresenter` put `Barriers.aroundVendorCommands` before and after whatever a vendor records.
 - **Shaders on Linux**: the ports take AMD's SPIR-V out of its DLL, and `nix/linux/fsr4_spirv.py` changes what Vulkan's validation turns down on Mesa before they embed it. The networks convert between matrices through `VK_EXT_cooperative_matrix_maintenance1` in place of NVIDIA's extension, which RADV doesn't have. In the upscaler, stores of image handles that nothing reads are dropped, and writes of three components to four-component images get an alpha of 1. Every changed module has to pass `spirv-val`. The frame generation gets a barrier after every pass: upstream lets a pass that clears a tensor's border share the barrier of the pass before it, though both may write the same words of a scratch buffer.
 - **The device** needs `RayTracingFeatures.FSR_4`, an optional feature set: cooperative matrices, 8-bit floats, 8- and 16-bit integers, 16-bit floats and storage, variable pointers, subgroup size control, and the Vulkan memory model. The last one changes what our own shaders' atomics need, hence `vulkanMemoryModelDeviceScope`. On Linux it needs `FSR_4_ON_LINUX` too, for those matrix conversions. FSR 3.1 needs `RayTracingFeatures.FSR_3` instead, optional too: 16-bit integers and floats in shaders, and subgroup size control with full subgroups.
-- **Inputs**: `targets.color`, `Target.DEPTH` (reverse-Z) and `Target.MOTION_VECTORS`, all as they are. The jitter has the opposite sign of `Frame.jitter`, and its Halton sequence is 8 × ratio² frames long, as FSR asks for.
+- **Inputs**: `targets.color`, `Target.DEPTH` (reverse-Z) and `Target.PICTURE_MOTION`. The jitter has the opposite sign of `Frame.jitter`, and its Halton sequence is 8 × ratio² frames long, as FSR asks for.
 - **After it**, exposure and FXAA work at the upscaled picture's size. Post-processing reads the traced `VIEW_Z` and `TRANSLUCENT_ADD` through `tracedPixel`. The frame warp and display mapping output the display's size. `depth_copy_pass.slang` and `frame_warp_pass.slang` stretch the original traced depth.
 - **Textures** keep the detail of the full picture, as `Frame.pixelSpread` is that of a pixel of the display.
 - **Sizes**: one FSR context per pair of sizes, destroyed through `queueForDestroy` as it doesn't wait for the GPU. Debug views are traced in full.
@@ -463,6 +465,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `CardinalLightingMixin` — sets cardinal lighting to `1.0`.
   - `SectionMaterialsHolderMixin` / `CompiledSectionMeshMixin` — let a section's materials travel with its vertices.
   - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
+  - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
   - `RenderTypeAccessor`, `RenderSetupAccessor`, `FlameFeatureRendererInvoker`, `LeashFeatureRendererInvoker` — open up what `DynamicMaterials` and the collector need to know about vanilla's feature rendering.
@@ -568,6 +571,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `light_grid.slang`.
 - `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
 - `DynamicScene` — owns the capture. Groups vertices into objects keyed by entity id or block position and works out their previous positions: copied from last frame where the vertex count is unchanged, otherwise moved rigidly with the object.
+- `ParticleMotion` — remembers a particle's vertices by their range in one traced mesh. Its `Batch` matches them in vanilla's order within each layer, even as other particles appear and disappear. Only the immediately preceding mesh and the same number of quads qualify.
 - `DynamicCaptureCollector` — a `SubmitNodeCollector` that turns submissions into triangles right away and forwards text, outlines, cracks, and gizmos to vanilla's collector. Overrides Fabric's mesh variants too, which all block models take. Layers that vanilla draws over each other in one plane are lifted 0.5 mm apart.
 - `DynamicMaterials` / `DynamicMaterial` — translate a `RenderType` or particle layer into texture slot, layer, and `FLAG_*` bits (`GeometryFlags`).
 - `DynamicVertexConsumer` and `DynamicMesh` expand quads, strips and fans into an unindexed triangle list with 32 bytes per vertex. Only positions rotate into history. Hands and shadow-only geometry skip the GPU history upload.

@@ -16,7 +16,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.player.PlayerModel;
-import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -388,12 +387,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
 
     @Override
     public void submitQuadParticleGroup(QuadParticleRenderState particles) {
-        for (SingleQuadParticle.Layer layer : particles.layers()) {
-            VertexConsumer consumer = this.scene.consumer(this.scene.materials().of(layer), this.order);
-            if (consumer != null) {
-                particles.buildLayer(layer, consumer);
-            }
-        }
+        this.scene.captureParticles(particles, this.order);
     }
 
     /** Vanilla's round blobs under mobs; here they cast real shadows. */

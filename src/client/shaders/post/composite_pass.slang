@@ -44,6 +44,7 @@ import sky.sky;
 // Kept apart from colorOutput, which next frame compares itself to.
 [[vk::binding(20, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
 // Binding 21 is in weather.slang.
+[[vk::binding(22, 1)]] Texture2D<float4> pictureMotion;
 
 // How much two depths may differ, relative to the nearer one, to count as the same surface.
 static const float DEPTH_TOLERANCE = 0.06;
@@ -244,7 +245,7 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
     if (!frame.has(Feature::History))
         return 0;
 
-    float2 prevUv = pixelUv(pixel) + motionVectorImage[pixel].xy;
+    float2 prevUv = pixelUv(pixel) + pictureMotion[pixel].xy;
     if (any(prevUv < 0) || any(prevUv > 1))
         return DEBUG_UNKNOWN;
 
@@ -290,7 +291,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
         return sky ? 0 : 1 / (1 + abs(viewZImage[texel]) * 0.04);
     case DebugView::MotionVectors:
     {
-        float4 motion = motionVectorImage[texel];
+        float4 motion = pictureMotion[texel];
         return float3(abs(motion.xy) * 40, motion.w > 0.5 ? 0.35 : 0);
     }
     case DebugView::MotionReprojection:

@@ -34,6 +34,11 @@ public final class FrameTargets implements AutoCloseable {
          * foliage, see {@code encodeFoliage} in {@code foliage.slang}.
          */
         MOTION_VECTORS("motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /**
+         * Motion of the layer that shows most in the picture, from translucency_pass.slang. Previous minus current
+         * UV, view depth for TAA, and the same dynamic marker as MOTION_VECTORS.
+         */
+        PICTURE_MOTION("picture motion", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Octahedral geometric normal, sky light, block light. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** Where foliage starts its shadow ray, {@code packSunOffset} in {@code foliage.slang}. Undefined elsewhere. */
