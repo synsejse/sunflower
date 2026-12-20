@@ -1,11 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.joml.Vector3f;
-import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -32,25 +29,11 @@ final class OverlayMesher {
     }
 
     private final List<Run> runs = new ArrayList<>();
-    private int firstSolid;
-    private int firstCutout;
 
-    /** Call before and {@link #endBlock} after a block adds its quads to {@code layers}. */
-    void beginBlock(Map<ChunkSectionLayer, BufferBuilder> layers) {
-        this.firstSolid = this.quadCount(layers.get(ChunkSectionLayer.SOLID));
-        this.firstCutout = this.quadCount(layers.get(ChunkSectionLayer.CUTOUT));
-    }
-
-    void endBlock(Map<ChunkSectionLayer, BufferBuilder> layers) {
-        int endCutout = this.quadCount(layers.get(ChunkSectionLayer.CUTOUT));
-        if (endCutout > this.firstCutout) {
-            int endSolid = this.quadCount(layers.get(ChunkSectionLayer.SOLID));
-            this.runs.add(new Run(this.firstSolid, endSolid, this.firstCutout, endCutout));
+    void addBlock(int firstSolid, int endSolid, int firstCutout, int endCutout) {
+        if (endCutout > firstCutout && (endSolid > firstSolid || endCutout - firstCutout > 1)) {
+            this.runs.add(new Run(firstSolid, endSolid, firstCutout, endCutout));
         }
-    }
-
-    private int quadCount(@Nullable BufferBuilder builder) {
-        return builder != null ? ((BufferBuilderAccessor) builder).sunflower$vertexCount() / VERTICES_PER_QUAD : 0;
     }
 
     /** Moves the vertices of a compiled section, whose quads must still be in the order that they were added. */

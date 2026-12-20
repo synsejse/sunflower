@@ -89,7 +89,9 @@ adding a dirty queue. Any queue must handle newly loaded columns, changes of rad
 
 1. `SectionCompiler.compile` tessellates block models and fluids. Sunflower suppresses baked ambient shading
    and directional darkening where it hooks them. Preserve face culling, tint, atlas coordinates, lighting
-   data and the Fabric model path. The upper bits of the light word carry additional Sunflower data.
+   data and the Fabric model path. Each call's output range serves materials, overlays and foliage. The
+   emitting call distinguishes water from a waterlogged model without looking up blocks from face centres.
+   The upper bits of the light word carry additional Sunflower data.
 2. `SectionMaterialRecorder.finish` processes overlays, partitions waving foliage, builds joined-face maps
    and marks translucent blocks in the original layers. Joined rectangles still need the source faces
    for per-cell texture and material lookup. Foliage needs rest positions as well as deformed geometry.

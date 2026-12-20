@@ -1,6 +1,5 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer.chunk;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
@@ -15,6 +14,7 @@ import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -31,13 +31,12 @@ import java.util.Map;
 @Mixin(SectionCompiler.class)
 public abstract class SectionCompilerMixin {
     @Unique
-    private static final String SUNFLOWER$GET_BLOCK_STATE =
-            "Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;getBlockState("
-                    + "Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;";
-    @Unique
-    private static final String SUNFLOWER$GET_RENDER_SHAPE =
-            "Lnet/minecraft/world/level/block/state/BlockState;getRenderShape()"
-                    + "Lnet/minecraft/world/level/block/RenderShape;";
+    private static final String SUNFLOWER$TESSELATE_FLUID =
+            "Lnet/minecraft/client/renderer/block/FluidRenderer;tesselate("
+                    + "Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;"
+                    + "Lnet/minecraft/client/renderer/block/FluidRenderer$Output;"
+                    + "Lnet/minecraft/world/level/block/state/BlockState;"
+                    + "Lnet/minecraft/world/level/material/FluidState;)V";
     @Unique
     private static final String SUNFLOWER$TESSELATE_BLOCK =
             "Lnet/minecraft/client/renderer/block/ModelBlockRenderer;tesselateBlock("
@@ -66,49 +65,24 @@ public abstract class SectionCompilerMixin {
         recorder.set(new SectionMaterialRecorder(region, section, renderer.materials(), renderer.foliageClassifier()));
     }
 
-    @ModifyExpressionValue(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$GET_BLOCK_STATE))
-    private BlockState sunflower$beginBlock(BlockState state, @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                            @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
-        if (recorder.get() != null) {
-            recorder.get().beginBlock(state, layers);
-        }
-        return state;
-    }
-
-    @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$GET_RENDER_SHAPE))
-    private void sunflower$endFluid(CallbackInfoReturnable<SectionCompiler.Results> cir, @Local BlockState state,
+    @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$TESSELATE_FLUID, shift = At.Shift.AFTER))
+    private void sunflower$endFluid(CallbackInfoReturnable<SectionCompiler.Results> cir,
+                                    @Local(name = "pos") BlockPos pos, @Local BlockState state,
+                                    @Local FluidState fluid,
                                     @Local Map<ChunkSectionLayer, BufferBuilder> layers,
                                     @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
-            recorder.get().endFluid(state, layers);
-        }
-    }
-
-    @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$TESSELATE_BLOCK))
-    private void sunflower$beginModel(CallbackInfoReturnable<SectionCompiler.Results> cir, @Local BlockState state,
-                                      @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                      @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
-        if (recorder.get() != null) {
-            recorder.get().beginModel(state, layers);
+            recorder.get().record(pos, state, fluid, layers);
         }
     }
 
     @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$TESSELATE_BLOCK, shift = At.Shift.AFTER))
     private void sunflower$endModel(CallbackInfoReturnable<SectionCompiler.Results> cir,
-                                    @Local(name = "pos") BlockPos pos,
+                                    @Local(name = "pos") BlockPos pos, @Local BlockState state,
                                     @Local Map<ChunkSectionLayer, BufferBuilder> layers,
                                     @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
         if (recorder.get() != null) {
-            recorder.get().endModel(pos, layers);
-        }
-    }
-
-    @Inject(method = "compile", at = @At(value = "INVOKE", target = "Ljava/util/Map;entrySet()Ljava/util/Set;"))
-    private void sunflower$endBlocks(CallbackInfoReturnable<SectionCompiler.Results> cir,
-                                     @Local Map<ChunkSectionLayer, BufferBuilder> layers,
-                                     @Share("recorder") LocalRef<SectionMaterialRecorder> recorder) {
-        if (recorder.get() != null) {
-            recorder.get().endBlocks(layers);
+            recorder.get().record(pos, state, null, layers);
         }
     }
 

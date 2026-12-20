@@ -4,13 +4,17 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Writes what each translucent quad of a section is made of into its vertices, and which blocks around glass are the
@@ -23,104 +27,78 @@ public final class TranslucentMaterials {
     private static final int VERTEX_BYTES = SectionGeometry.VERTEX_BYTES;
     private static final int QUAD_VERTICES = 4;
     private static final int QUAD_BYTES = QUAD_VERTICES * VERTEX_BYTES;
-    private static final int COLOR_OFFSET = 12;
     private static final int MATERIAL_OFFSET = 25;
     private static final int CONNECTIONS_OFFSET = 27;
-    private static final int RGB_MASK = 0xFFFFFF;
+    private static final int AXES = 3;
+    private static final int UNKNOWN_CONNECTIONS = -1;
 
-    /** Less than the 0.001 that fluids keep from the sides of their block, so it works for both of their sides. */
-    private static final float INWARD_OFFSET = 5e-4f;
+    /** A fluid or model's own quads, before vanilla sorts the indices. Only glass needs its neighbours. */
+    private record Run(int firstQuad, int endQuad, TranslucentBlock kind, Block block, long position) {
+    }
 
     private final RenderSectionRegion region;
-    private final BlockPos origin;
+    private final List<Run> runs = new ArrayList<>();
     private final BlockPos.MutableBlockPos block = new BlockPos.MutableBlockPos();
     private final BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
-    private final float[] normal = new float[3];
+    private final float[] first = new float[AXES];
+    private final float[] second = new float[AXES];
+    private final float[] normal = new float[AXES];
+    private final int[] connections = new int[AXES];
 
-    public TranslucentMaterials(RenderSectionRegion region, SectionPos section) {
+    public TranslucentMaterials(RenderSectionRegion region) {
         this.region = region;
-        this.origin = section.origin();
     }
 
-    /** Marks all quads of the translucent layer. They must not have been uploaded yet. */
+    /** A waterlogged model and its fluid can have the same tint. The emitting call tells them apart. */
+    public void addBlock(BlockPos pos, BlockState state, @Nullable FluidState fluid, int firstQuad, int endQuad) {
+        TranslucentBlock kind;
+        if (fluid != null) {
+            kind = fluid.is(FluidTags.WATER) ? TranslucentBlock.WATER : TranslucentBlock.NONE;
+        } else {
+            kind = state.is(Blocks.WATER_CAULDRON) ? TranslucentBlock.WATER : TranslucentBlock.of(state);
+        }
+        if (kind != TranslucentBlock.NONE) {
+            this.runs.add(new Run(firstQuad, endQuad, kind, state.getBlock(), pos.asLong()));
+        }
+    }
+
+    /** The finished vertices supply the winding of water and the face axis of glass. */
     public void mark(MeshData mesh) {
         ByteBuffer vertices = mesh.vertexBuffer();
-        int quadCount = mesh.drawState().vertexCount() / QUAD_VERTICES;
-
-        for (int i = 0; i < quadCount; i++) {
-            int quad = i * QUAD_BYTES;
-            if (!this.locate(vertices, quad)) {
-                continue;
+        for (Run run : this.runs) {
+            if (run.kind.isGlass()) {
+                this.block.set(run.position);
+                Arrays.fill(this.connections, UNKNOWN_CONNECTIONS);
             }
+            for (int i = run.firstQuad; i < run.endQuad; i++) {
+                int quad = i * QUAD_BYTES;
+                int material = run.kind.ordinal();
+                int connected = 0;
+                if (run.kind == TranslucentBlock.WATER && i > run.firstQuad
+                        && this.isBackOf(vertices, quad, quad - QUAD_BYTES)) {
+                    material = TranslucentBlock.WATER_INSIDE.ordinal();
+                } else if (run.kind.isGlass()) {
+                    int axis = this.mainAxis(vertices, quad);
+                    if (this.connections[axis] == UNKNOWN_CONNECTIONS) {
+                        this.connections[axis] = this.connections(run.block, axis);
+                    }
+                    connected = this.connections[axis];
+                    if (axis == 1 && this.isSame(run.block, 0, this.normal[1] > 0 ? 1 : -1, 0)) {
+                        material |= TranslucentBlock.COVERED_BIT;
+                    }
+                }
 
-            BlockState state = this.region.getBlockState(this.block);
-            TranslucentBlock block = TranslucentBlock.of(state);
-            // A waterlogged block has quads of its own, which no biome tints.
-            boolean isTinted = (vertices.getInt(quad + COLOR_OFFSET) & RGB_MASK) != RGB_MASK;
-            boolean isFluid = state.getFluidState().is(FluidTags.WATER) && (block == TranslucentBlock.NONE || isTinted);
-            if (isFluid || state.is(Blocks.WATER_CAULDRON)) {
-                block = i > 0 && this.isBackOf(vertices, quad, quad - QUAD_BYTES)
-                        ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER;
-            }
-            if (block == TranslucentBlock.NONE) {
-                continue;
-            }
-
-            int material = block.ordinal();
-            int connections = 0;
-            if (block.isGlass()) {
-                int axis = this.mainAxis();
-                connections = this.connections(state.getBlock(), axis);
-                if (axis == 1 && this.isSame(state.getBlock(), 0, this.normal[1] > 0 ? 1 : -1, 0)) {
-                    material |= TranslucentBlock.COVERED_BIT;
+                for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
+                    vertices.put(vertex + MATERIAL_OFFSET, (byte) material);
+                    vertices.put(vertex + CONNECTIONS_OFFSET, (byte) connected);
                 }
             }
-
-            for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
-                vertices.put(vertex + MATERIAL_OFFSET, (byte) material);
-                vertices.put(vertex + CONNECTIONS_OFFSET, (byte) connections);
-            }
         }
     }
-
-    /** Finds the block and the normal of a quad. False if the quad has no area. */
-    private boolean locate(ByteBuffer vertices, int quad) {
-        float[] middle = new float[3];
-        float[] first = new float[3];
-        float[] second = new float[3];
-        for (int axis = 0; axis < 3; axis++) {
-            int offset = quad + axis * Float.BYTES;
-            float a = vertices.getFloat(offset);
-            float b = vertices.getFloat(offset + VERTEX_BYTES);
-            float c = vertices.getFloat(offset + 2 * VERTEX_BYTES);
-            float d = vertices.getFloat(offset + 3 * VERTEX_BYTES);
-            middle[axis] = (a + b + c + d) / QUAD_VERTICES;
-            first[axis] = c - a;
-            second[axis] = d - b;
-        }
-
-        float lengthSquared = 0;
-        for (int axis = 0; axis < 3; axis++) {
-            int next = (axis + 1) % 3;
-            int last = (axis + 2) % 3;
-            this.normal[axis] = first[next] * second[last] - first[last] * second[next];
-            lengthSquared += this.normal[axis] * this.normal[axis];
-        }
-        if (lengthSquared <= 0) {
-            return false;
-        }
-
-        float inward = INWARD_OFFSET / (float) Math.sqrt(lengthSquared);
-        this.block.set(this.origin.getX() + Math.floor(middle[0] - this.normal[0] * inward),
-                this.origin.getY() + Math.floor(middle[1] - this.normal[1] * inward),
-                this.origin.getZ() + Math.floor(middle[2] - this.normal[2] * inward));
-        return true;
-    }
-
 
     /** Whether a quad is the second one of {@code FluidRenderer.addFace}: the same corners the other way round. */
     private boolean isBackOf(ByteBuffer vertices, int quad, int previous) {
-        for (int axis = 0; axis < 3; axis++) {
+        for (int axis = 0; axis < AXES; axis++) {
             int offset = axis * Float.BYTES;
             if (vertices.getFloat(quad + offset) != vertices.getFloat(previous + offset)
                     || vertices.getFloat(quad + VERTEX_BYTES + offset)
@@ -131,7 +109,18 @@ public final class TranslucentMaterials {
         return true;
     }
 
-    private int mainAxis() {
+    private int mainAxis(ByteBuffer vertices, int quad) {
+        for (int axis = 0; axis < AXES; axis++) {
+            int offset = quad + axis * Float.BYTES;
+            this.first[axis] = vertices.getFloat(offset + 2 * VERTEX_BYTES) - vertices.getFloat(offset);
+            this.second[axis] = vertices.getFloat(offset + 3 * VERTEX_BYTES) - vertices.getFloat(offset + VERTEX_BYTES);
+        }
+        for (int axis = 0; axis < AXES; axis++) {
+            int next = (axis + 1) % AXES;
+            int last = (axis + 2) % AXES;
+            this.normal[axis] = this.first[next] * this.second[last] - this.first[last] * this.second[next];
+        }
+
         float x = Math.abs(this.normal[0]);
         float y = Math.abs(this.normal[1]);
         float z = Math.abs(this.normal[2]);
@@ -146,7 +135,6 @@ public final class TranslucentMaterials {
      * axis after {@code axis}, rows the one after that, as {@code isConnected} in {@code water_glass.slang} expects.
      */
     private int connections(Block glass, int axis) {
-        int[] offset = new int[3];
         int connections = 0;
         int bit = 1;
         for (int row = -1; row <= 1; row++) {
@@ -155,9 +143,12 @@ public final class TranslucentMaterials {
                     continue;
                 }
 
-                offset[(axis + 1) % 3] = column;
-                offset[(axis + 2) % 3] = row;
-                if (this.isSame(glass, offset[0], offset[1], offset[2])) {
+                boolean same = switch (axis) {
+                    case 0 -> this.isSame(glass, 0, column, row);
+                    case 1 -> this.isSame(glass, row, 0, column);
+                    default -> this.isSame(glass, column, row, 0);
+                };
+                if (same) {
                     connections |= bit;
                 }
                 bit <<= 1;

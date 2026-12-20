@@ -1,8 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.scene.section.SectionMaterials;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
@@ -33,7 +31,6 @@ import java.util.Map;
  * how far the vertex moves, 14 and 15 a {@link FoliageType.Wave}, and 24 to 26 a {@link FoliageType.Shading}.
  */
 public final class FoliageMesher {
-    private static final List<ChunkSectionLayer> LAYERS = List.of(ChunkSectionLayer.SOLID, ChunkSectionLayer.CUTOUT);
     private static final int VERTICES_PER_QUAD = 4;
     private static final int QUAD_BYTES = VERTICES_PER_QUAD * SectionGeometry.VERTEX_BYTES;
 
@@ -73,9 +70,7 @@ public final class FoliageMesher {
     private final BlockPos origin;
     private final boolean hasSkyLight;
     private final Map<ChunkSectionLayer, List<Run>> runs = new EnumMap<>(ChunkSectionLayer.class);
-    private final int[] firstVertices = new int[LAYERS.size()];
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-    private @Nullable FoliageType current;
     private byte @Nullable [] cornerWeights;
 
     public FoliageMesher(FoliageClassifier classifier, BlockAndTintGetter region, SectionPos section) {
@@ -86,35 +81,22 @@ public final class FoliageMesher {
                 != LayerLightEventListener.DummyLightLayerEventListener.INSTANCE;
     }
 
-    /** Call before and {@link #endBlock} after a block adds its quads to {@code layers}. */
-    public void beginBlock(BlockState state, Map<ChunkSectionLayer, BufferBuilder> layers) {
-        this.current = this.classifier.classify(state);
-        if (this.current == null) {
+    /** Only models that added faces to the solid or cutout layer can have foliage. */
+    public void addBlock(BlockPos pos, BlockState state, int firstSolid, int endSolid, int firstCutout, int endCutout) {
+        FoliageType type = this.classifier.classify(state);
+        if (type == null) {
             return;
         }
 
-        for (int i = 0; i < this.firstVertices.length; i++) {
-            this.firstVertices[i] = this.vertexCount(layers.get(LAYERS.get(i)));
+        BlockPos block = pos.immutable();
+        if (firstSolid < endSolid) {
+            this.runs.computeIfAbsent(ChunkSectionLayer.SOLID, key -> new ArrayList<>())
+                    .add(new Run(type, block, firstSolid * VERTICES_PER_QUAD, endSolid * VERTICES_PER_QUAD));
         }
-    }
-
-    public void endBlock(BlockPos pos, Map<ChunkSectionLayer, BufferBuilder> layers) {
-        if (this.current == null) {
-            return;
+        if (firstCutout < endCutout) {
+            this.runs.computeIfAbsent(ChunkSectionLayer.CUTOUT, key -> new ArrayList<>())
+                    .add(new Run(type, block, firstCutout * VERTICES_PER_QUAD, endCutout * VERTICES_PER_QUAD));
         }
-
-        for (int i = 0; i < this.firstVertices.length; i++) {
-            ChunkSectionLayer layer = LAYERS.get(i);
-            int endVertex = this.vertexCount(layers.get(layer));
-            if (endVertex > this.firstVertices[i]) {
-                this.runs.computeIfAbsent(layer, key -> new ArrayList<>())
-                        .add(new Run(this.current, pos.immutable(), this.firstVertices[i], endVertex));
-            }
-        }
-    }
-
-    private int vertexCount(@Nullable BufferBuilder builder) {
-        return builder != null ? ((BufferBuilderAccessor) builder).sunflower$vertexCount() : 0;
     }
 
     /** Marks and sorts the vertices of a compiled section before vanilla uploads them. */

@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageMesher;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
@@ -13,6 +14,8 @@ import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
@@ -22,55 +25,58 @@ import java.util.Map;
  * vanilla's way of filling them. Its meshers then work on the finished vertices.
  */
 public final class SectionMaterialRecorder {
+    private static final int VERTICES_PER_QUAD = 4;
+
     private final RenderSectionRegion region;
-    private final SectionPos section;
     private final MaterialClassifier classifier;
     private final OverlayMesher overlays = new OverlayMesher();
     private final FoliageMesher foliage;
     private final GreedyMesher greedy = new GreedyMesher();
     private final SectionMaterials materials = new SectionMaterials();
-    /** Of the block whose quads come next. */
-    private SurfaceMaterial material = SurfaceMaterial.UNKNOWN;
+    private @Nullable TranslucentMaterials translucent;
 
     public SectionMaterialRecorder(RenderSectionRegion region, SectionPos section, MaterialClassifier classifier,
                                    FoliageClassifier foliageClassifier) {
         this.region = region;
-        this.section = section;
         this.classifier = classifier;
         this.foliage = new FoliageMesher(foliageClassifier, region, section);
     }
 
-    /** All quads up to now belong to the blocks before this one. */
-    public void beginBlock(BlockState state, Map<ChunkSectionLayer, BufferBuilder> layers) {
-        if (state.isAir()) {
+    /** Waterlogged blocks emit twice. {@code fluid} is null for the model, including its translucent parts. */
+    public void record(BlockPos pos, BlockState state, @Nullable FluidState fluid,
+                       Map<ChunkSectionLayer, BufferBuilder> layers) {
+        int firstSolid = this.materials.quadCount(ChunkSectionLayer.SOLID);
+        int firstCutout = this.materials.quadCount(ChunkSectionLayer.CUTOUT);
+        int firstTranslucent = this.materials.quadCount(ChunkSectionLayer.TRANSLUCENT);
+        int endSolid = this.quadCount(layers.get(ChunkSectionLayer.SOLID));
+        int endCutout = this.quadCount(layers.get(ChunkSectionLayer.CUTOUT));
+        int endTranslucent = this.quadCount(layers.get(ChunkSectionLayer.TRANSLUCENT));
+        if (endSolid == firstSolid && endCutout == firstCutout && endTranslucent == firstTranslucent) {
             return;
         }
 
-        this.materials.assign(layers, this.material);
-        this.material = this.classifier.block(state);
-    }
-
-    /** A block's fluid comes before its model. */
-    public void endFluid(BlockState state, Map<ChunkSectionLayer, BufferBuilder> layers) {
-        if (state.getFluidState().isEmpty()) {
-            return;
+        SurfaceMaterial material = this.classifier.block(fluid == null ? state : fluid.createLegacyBlock());
+        if (endSolid > firstSolid) {
+            this.materials.assign(ChunkSectionLayer.SOLID, endSolid, material);
         }
-
-        this.materials.assign(layers, this.classifier.block(state.getFluidState().createLegacyBlock()));
+        if (endCutout > firstCutout) {
+            this.materials.assign(ChunkSectionLayer.CUTOUT, endCutout, material);
+        }
+        if (endTranslucent > firstTranslucent) {
+            this.materials.assign(ChunkSectionLayer.TRANSLUCENT, endTranslucent, material);
+            if (this.translucent == null) {
+                this.translucent = new TranslucentMaterials(this.region);
+            }
+            this.translucent.addBlock(pos, state, fluid, firstTranslucent, endTranslucent);
+        }
+        if (fluid == null && (endSolid > firstSolid || endCutout > firstCutout)) {
+            this.overlays.addBlock(firstSolid, endSolid, firstCutout, endCutout);
+            this.foliage.addBlock(pos, state, firstSolid, endSolid, firstCutout, endCutout);
+        }
     }
 
-    public void beginModel(BlockState state, Map<ChunkSectionLayer, BufferBuilder> layers) {
-        this.overlays.beginBlock(layers);
-        this.foliage.beginBlock(state, layers);
-    }
-
-    public void endModel(BlockPos pos, Map<ChunkSectionLayer, BufferBuilder> layers) {
-        this.overlays.endBlock(layers);
-        this.foliage.endBlock(pos, layers);
-    }
-
-    public void endBlocks(Map<ChunkSectionLayer, BufferBuilder> layers) {
-        this.materials.assign(layers, this.material);
+    private int quadCount(@Nullable BufferBuilder builder) {
+        return builder == null ? 0 : ((BufferBuilderAccessor) builder).sunflower$vertexCount() / VERTICES_PER_QUAD;
     }
 
     /** Puts what it found into the results and their vertices, which vanilla has not uploaded yet. */
@@ -94,9 +100,8 @@ public final class SectionMaterialRecorder {
             }
         }
 
-        MeshData translucent = results.renderedLayers.get(ChunkSectionLayer.TRANSLUCENT);
-        if (translucent != null) {
-            new TranslucentMaterials(this.region, this.section).mark(translucent);
+        if (this.translucent != null) {
+            this.translucent.mark(results.renderedLayers.get(ChunkSectionLayer.TRANSLUCENT));
         }
     }
 }

@@ -1,7 +1,5 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.jspecify.annotations.Nullable;
@@ -32,7 +30,6 @@ public final class SectionMaterials {
 
     private static final SurfaceMaterial[] MATERIALS = SurfaceMaterial.values();
     private static final int INITIAL_QUADS = 256;
-    private static final int VERTICES_PER_QUAD = 4;
 
     private static final class Layer {
         private char[] ids = new char[INITIAL_QUADS];
@@ -57,21 +54,19 @@ public final class SectionMaterials {
         return this.greedyMeshes.get(kind);
     }
 
-    /** Gives a material to all quads that were added to the builders since the last call. */
-    void assign(Map<ChunkSectionLayer, BufferBuilder> builders, SurfaceMaterial material) {
-        for (Map.Entry<ChunkSectionLayer, BufferBuilder> entry : builders.entrySet()) {
-            int quadCount = ((BufferBuilderAccessor) entry.getValue()).sunflower$vertexCount() / VERTICES_PER_QUAD;
-            Layer layer = this.layers.computeIfAbsent(entry.getKey(), key -> new Layer());
-            if (quadCount == layer.quadCount) {
-                continue;
-            }
+    /** The next fluid or model starts where the previous one finished. */
+    int quadCount(ChunkSectionLayer key) {
+        Layer layer = this.layers.get(key);
+        return layer == null ? 0 : layer.quadCount;
+    }
 
-            if (quadCount > layer.ids.length) {
-                layer.ids = Arrays.copyOf(layer.ids, Math.max(quadCount, layer.ids.length * 2));
-            }
-            Arrays.fill(layer.ids, layer.quadCount, quadCount, (char) material.ordinal());
-            layer.quadCount = quadCount;
+    void assign(ChunkSectionLayer key, int endQuad, SurfaceMaterial material) {
+        Layer layer = this.layers.computeIfAbsent(key, ignored -> new Layer());
+        if (endQuad > layer.ids.length) {
+            layer.ids = Arrays.copyOf(layer.ids, Math.max(endQuad, layer.ids.length * 2));
         }
+        Arrays.fill(layer.ids, layer.quadCount, endQuad, (char) material.ordinal());
+        layer.quadCount = endQuad;
     }
 
     /** Follows {@code FoliageMesher} in moving waving quads to the end of a layer. */

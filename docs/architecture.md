@@ -107,7 +107,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 
 ### Materials
 
-Vanilla's vertices don't say which block they belong to, and its textures hold nothing but colors. Three things fill the gap while a mesh worker compiles a section; `SectionMaterialRecorder` drives them by watching how far vanilla's vertex builders have come. It also runs `OverlayMesher`, which moves vertices instead of marking them.
+Vanilla's vertices don't say which block they belong to, and its textures hold nothing but colors. After each fluid or model emits its quads, `SectionMaterialRecorder` reads each builder's count once. The previous material counts give the start of those same ranges for `OverlayMesher` and `FoliageMesher`. A completely culled model needs no classification. `TranslucentMaterials` keeps the block and the emitting call for each range. It reads winding for water and face axes for glass, and shares each plane's neighbour mask across a block's faces.
 
 | What | Where it goes | Written by → read by |
 | --- | --- | --- |

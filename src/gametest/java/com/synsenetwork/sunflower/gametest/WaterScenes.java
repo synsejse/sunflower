@@ -91,6 +91,11 @@ final class WaterScenes extends SceneGroup {
             config.fancyGlass = true;
         });
         this.layerMotion();
+
+        // Both the water surface and the connected panes come from the same blocks and the same vertex layer.
+        this.run("fill 404 -54 11 407 -54 11 magenta_stained_glass_pane[waterlogged=true]");
+        this.goTo(NOON, "405.5 -53 8.5 0 25", 30);
+        this.screenshot("waterlogged_panes");
         this.run("gamemode creative @a");
     }
 
