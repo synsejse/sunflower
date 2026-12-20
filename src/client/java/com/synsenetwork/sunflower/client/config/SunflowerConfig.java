@@ -218,7 +218,7 @@ public final class SunflowerConfig {
             + "orange, and blue cyan as it gets brighter.")
     public float hueKeeping = 0;
 
-    @SerialEntry(comment = "Darken the corners of the picture a little.")
+    @SerialEntry(comment = "Darken the corners while preserving highlights. Replaces vanilla's vignette.")
     public boolean vignette = true;
 
     @SerialEntry(comment = "Sharpen the picture a little.")

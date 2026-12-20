@@ -216,7 +216,7 @@
 	"sunflower.config.hue_keeping": "Keep Hues",
 	"sunflower.config.hue_keeping.desc": "How much of its own hue a bright color keeps. At 0 %, orange turns yellow, red orange, and blue cyan as it gets brighter: lava and torches look hotter, portals pinker. At 100 %, lava stays orange and portals violet, and sunlit yellow leaves turn orange.",
 	"sunflower.config.vignette": "Vignette",
-	"sunflower.config.vignette.desc": "Darken the corners of the picture a little.",
+	"sunflower.config.vignette.desc": "Darken the corners while preserving highlights. Minecraft's Vignette setting still controls the red world border warning.",
 	"sunflower.config.sharpening": "Sharpening",
 	"sunflower.config.sharpening.desc": "Sharpen the picture a little.",
 	"sunflower.config.group.effects": "Portals & Entities",

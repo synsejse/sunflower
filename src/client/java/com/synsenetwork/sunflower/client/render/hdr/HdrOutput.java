@@ -30,7 +30,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * as the display takes them.</li>
  * </ol>
  *
- * <p>Vanilla's vignette would change every pixel of the backdrop, so {@code HudMixin} sends it here and both passes
+ * <p>Vanilla's world border warning would darken the backdrop, so {@code HudMixin} sends it here and both passes
  * lay it over the picture themselves. The debug view {@link DebugView#HDR_BRIGHTNESS} uses the first two steps on any
  * display, with a backdrop that shows how bright each pixel is. Render thread only.
  */
@@ -59,7 +59,7 @@ public final class HdrOutput implements AutoCloseable {
     private boolean showsBrightness;
     /** Whether {@link #presented} holds this frame, which frame generation asks for before vanilla's blit does. */
     private boolean hasPresented;
-    /** Vanilla's vignette of this frame: its texture and ARGB tint, which is 0 if it draws none. */
+    /** The world border warning for this frame. Its ARGB tint is 0 outside the warning range. */
     private long vignetteView;
     private int vignetteTint;
 
