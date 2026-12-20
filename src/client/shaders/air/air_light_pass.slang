@@ -195,9 +195,18 @@ struct AirLight
     float frames;
 };
 
-// What was known about a place last frame. The glow comes from up to half a cell beside it, by `noise` from 0 to 1, as
-// moving the camera would have it. That way, cells next to each other even out their noise over time.
-AirLight loadHistory(float3 position, float3 noise)
+// Keep the filter centered on the reprojected point. A random offset carries a lamp's glow to a different side
+// each frame. The four corners of a tetrahedron give each axis equal weight, a quarter cell to either side.
+float4 filteredGlow(float3 place)
+{
+    float3 offset = 0.25 / float3(gridColumns(), SLICES);
+    return 0.25 * (prevGlow.SampleLevel(place + offset, 0)
+        + prevGlow.SampleLevel(place + offset * float3(1, -1, -1), 0)
+        + prevGlow.SampleLevel(place + offset * float3(-1, 1, -1), 0)
+        + prevGlow.SampleLevel(place + offset * float3(-1, -1, 1), 0));
+}
+
+AirLight loadHistory(float3 position, bool hasGlow)
 {
     if (!frame.has(Kept::Volumetrics))
         return {};
@@ -208,16 +217,22 @@ AirLight loadHistory(float3 position, float3 noise)
     if (any(uv < 0) || any(uv > 1) || distance > GRID_RANGE)
         return {};
 
-    float slice = sliceAt(distance);
-    float2 aside = (noise.xy - 0.5) * columnUv(1);
-    float3 place = gridUv(uv, slice);
+    float3 place = gridUv(uv, sliceAt(distance));
     float4 sunlight = prevSunlight.SampleLevel(place, 0);
+    // Sunlight and the history length need the coverage at the center, even when only the glow is filtered.
     float filled = prevGlow.SampleLevel(place, 0).a;
-    float4 glow = prevGlow.SampleLevel(gridUv(saturate(uv + aside), slice + noise.z - 0.5), 0);
-    if (min(filled, glow.a) < MIN_FILLED)
+    if (filled < MIN_FILLED)
         return {};
 
-    return { filledShare(sunlight.rgb, filled), filledShare(glow.rgb, glow.a), sunlight.a / filled };
+    float3 glow = 0;
+    if (hasGlow)
+    {
+        float4 filtered = filteredGlow(place);
+        if (filtered.a < MIN_FILLED)
+            return {};
+        glow = filledShare(filtered.rgb, filtered.a);
+    }
+    return { filledShare(sunlight.rgb, filled), glow, sunlight.a / filled };
 }
 
 // The camera ray through a random place of a cell's column. `noise` from 0 to 1.
@@ -295,7 +310,7 @@ void main(uint3 cell : SV_DispatchThreadID, uint3 groupThread : SV_GroupThreadID
         float3 middle = frame.eye
             + rayThrough(min(columnUv(cell.xy + 0.5), 1)) * 0.5 * (sliceStart(cell.z) + sliceStart(cell.z + 1));
         Random random = Random(cell.xy + cell.z * uint2(977, 1571), frame.frameIndex, RANDOM_STREAM);
-        history = loadHistory(middle, float3(random.next2(), random.next()));
+        history = loadHistory(middle, hasGlow);
         uint samples = history.frames < 1 ? REVEALED_SAMPLES : 1;
         float2 noise = spatiotemporalNoise(cell.xy + cell.z * uint2(19, 47), frame.frameIndex);
         RayQuery<RAY_FLAG_NONE> query;
