@@ -8,7 +8,6 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.scene.dynamic.EntityExtraction;
 import com.synsenetwork.sunflower.client.scene.section.SectionCompileScheduler;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -27,7 +26,6 @@ import net.minecraft.client.renderer.state.level.WeatherRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -52,9 +50,6 @@ public abstract class LevelExtractorMixin {
     private ClientLevel level;
     @Shadow
     private SectionUpdateTracker sectionUpdateTracker;
-
-    @Unique
-    private @Nullable EntityExtraction sunflower$entities;
 
     @Unique
     private final SectionCompileScheduler sunflower$scheduler = new SectionCompileScheduler();
@@ -95,6 +90,7 @@ public abstract class LevelExtractorMixin {
                 this.levelRenderState, regions.get());
     }
 
+    /** Entity lights and unseen shadow casters come from vanilla's own walk, see {@code EntityExtraction}. */
     @WrapMethod(method = "extractVisibleEntities")
     private void sunflower$extractEntities(Camera camera, Frustum frustum, DeltaTracker deltaTracker,
                                             LevelRenderState output, Operation<Void> original) {
@@ -104,21 +100,17 @@ public abstract class LevelExtractorMixin {
             return;
         }
 
-        this.sunflower$entities = renderer.dynamic().entities();
-        try {
-            this.sunflower$entities.extract(this.level, this.levelRenderer.entityRenderDispatcher(), camera.position(),
-                    renderer.entityLights(), deltaTracker.getGameTimeDeltaPartialTick(false),
-                    () -> original.call(camera, frustum, deltaTracker, output));
-        } finally {
-            this.sunflower$entities = null;
-        }
+        renderer.dynamic().entities().extract(this.level, this.levelRenderer.entityRenderDispatcher(),
+                camera.position(), renderer.entityLights(), deltaTracker.getGameTimeDeltaPartialTick(false),
+                () -> original.call(camera, frustum, deltaTracker, output));
     }
 
     @ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/DeltaTracker;getGameTimeDeltaPartialTick(Z)F"))
     private float sunflower$visitEntity(float partialTick, @Local Entity entity) {
-        if (this.sunflower$entities != null) {
-            this.sunflower$entities.visit(entity, partialTick);
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer != null) {
+            renderer.dynamic().entities().visit(entity, partialTick);
         }
         return partialTick;
     }
@@ -128,8 +120,9 @@ public abstract class LevelExtractorMixin {
                     + "Lnet/minecraft/world/entity/Entity;F)"
                     + "Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
     private EntityRenderState sunflower$tagEntity(EntityRenderState state) {
-        if (this.sunflower$entities != null) {
-            this.sunflower$entities.finishEntity(state);
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer != null) {
+            renderer.dynamic().entities().finishEntity(state);
         }
         return state;
     }
