@@ -176,6 +176,9 @@ SunRay sunRayAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 di
 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     TintFilter filter = { LightKind::Sun, direction, skyLight, foliageGap, 1, MAX_DISTANCE };
+    // Only a soft shadow needs the distance to the nearest blocker for SIGMA.
+    if (frame.sunRadius == 0)
+        flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
     SceneHit blocker = traverse(query, ray, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
     if (blocker.exists())
         return { 0, blocker.distance };

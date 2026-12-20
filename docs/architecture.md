@@ -202,6 +202,8 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 ### Soft Sun Shadows
 
+A sharp shadow needs only the first accepted blocker. The ray still checks cutout alpha and collects tints through water and glass. A soft shadow needs the nearest blocker for SIGMA.
+
 `sun_shadow_pass.slang` sends its ray to another point of the light's disc each frame, along the same low-discrepancy sequence as all other rays (`spatiotemporalNoise`, in turns of 8 frames, which is what SIGMA averages at most). Where that point is below the surface's horizon, the ray goes to the light's middle. A block face that is turned away from the light gets none (`VisibleSurface.isTurnedFrom`), also where the relief of its texture faces the light: a ray from there would start inside the block, where nothing stops it. `directLight` holds lamps to the same. `FrameDenoisers` gives the result to SIGMA, which blurs each pixel by the width of its penumbra.
 
 - **The nearest blocker counts**: the penumbra grows with the distance to it, so these rays look for the closest hit, unlike all other shadow rays.
