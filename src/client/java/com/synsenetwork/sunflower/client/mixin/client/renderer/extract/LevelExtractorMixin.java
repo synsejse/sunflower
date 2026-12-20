@@ -2,6 +2,8 @@ package com.synsenetwork.sunflower.client.mixin.client.renderer.extract;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicEntityTag;
 import com.synsenetwork.sunflower.client.scene.section.SectionCompileScheduler;
@@ -13,6 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.chunk.RenderRegionCache;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -54,19 +57,29 @@ public abstract class LevelExtractorMixin {
     @Unique
     private final SectionCompileScheduler sunflower$scheduler = new SectionCompileScheduler();
 
+    /** Visible and hidden sections share neighbors, but only within this extraction. */
+    @ModifyExpressionValue(method = "extract", at = @At(value = "NEW",
+            target = "Lnet/minecraft/client/renderer/chunk/RenderRegionCache;"))
+    private RenderRegionCache sunflower$shareRegions(RenderRegionCache cache,
+                                                    @Share("regions") LocalRef<RenderRegionCache> regions) {
+        regions.set(cache);
+        return cache;
+    }
+
     @Inject(method = "extract", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractVisibleEntities(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/culling/Frustum;Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/client/renderer/state/level/LevelRenderState;)V"))
     private void sunflower$compileHiddenSections(DeltaTracker deltaTracker, Camera camera, float partialTicks,
-                                                 CallbackInfo ci) {
+                                                 CallbackInfo ci,
+                                                 @Share("regions") LocalRef<RenderRegionCache> regions) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         SectionRenderDispatcher dispatcher = this.levelRenderer.sectionRenderDispatcher();
-        if (renderer == null || !renderer.isEnabled() || this.sectionUpdateTracker == null || dispatcher == null) {
+        if (renderer == null || !renderer.isEnabled() || regions.get() == null || dispatcher == null) {
             return;
         }
 
         this.sunflower$scheduler.schedule(this.level, this.sectionUpdateTracker, SectionPos.of(camera.position()),
                 this.minecraft.options.getEffectiveRenderDistance(), dispatcher.getCompileQueueSize(),
-                this.levelRenderState);
+                this.levelRenderState, regions.get());
     }
 
     @Shadow

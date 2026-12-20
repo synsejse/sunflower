@@ -32,7 +32,7 @@ public final class SectionCompileScheduler {
 
     /** Runs after vanilla schedules visible sections, which are no longer dirty at this point. */
     public void schedule(ClientLevel level, SectionUpdateTracker tracker, SectionPos camera, int renderDistance,
-                         int queued, LevelRenderState output) {
+                         int queued, LevelRenderState output, RenderRegionCache regions) {
         int maxRadius = SunflowerConfig.HANDLER.instance().offscreenChunkRadius;
         if (maxRadius <= 0) {
             return;
@@ -44,20 +44,20 @@ public final class SectionCompileScheduler {
             this.next = 0;
         }
 
-        RenderRegionCache regions = new RenderRegionCache();
         int budget = Math.min(SECTIONS_PER_FRAME, MAX_QUEUED - queued);
-        for (int columns = 0; columns < COLUMNS_PER_FRAME && budget > 0; columns++) {
+        int columns = Math.min(COLUMNS_PER_FRAME, this.offsets.size());
+        for (int i = 0; i < columns && budget > 0; i++) {
             ChunkPos offset = this.offsets.get(this.next);
             this.next = (this.next + 1) % this.offsets.size();
             budget -= this.scheduleColumn(
-                    level, tracker, camera.x() + offset.x(), camera.z() + offset.z(), regions, output);
+                    level, tracker, camera.x() + offset.x(), camera.z() + offset.z(), regions, output, budget);
         }
     }
 
     private int scheduleColumn(ClientLevel level, SectionUpdateTracker tracker, int x, int z, RenderRegionCache regions,
-                               LevelRenderState output) {
+                               LevelRenderState output, int budget) {
         ChunkAccess chunk = level.getChunk(x, z, ChunkStatus.FULL, false);
-        if (chunk == null || !tracker.hasAllNeighbors(level, SectionPos.asLong(x, level.getMinSectionY(), z))) {
+        if (chunk == null) {
             return 0;
         }
 
@@ -70,10 +70,17 @@ public final class SectionCompileScheduler {
                 continue;
             }
 
+            // The eight neighboring columns only matter once there is something to mesh.
+            if (scheduled == 0 && !tracker.hasAllNeighbors(level, node)) {
+                break;
+            }
+
             output.sectionUpdateRenderStates.add(
                     new SectionUpdateRenderState(node, state.isDirtyFromPlayer(), regions.createRegion(level, node)));
             state.setNotDirty();
-            scheduled++;
+            if (++scheduled == budget) {
+                break;
+            }
         }
 
         return scheduled;
