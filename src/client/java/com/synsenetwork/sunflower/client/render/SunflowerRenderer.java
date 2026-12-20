@@ -2,7 +2,6 @@ package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
@@ -621,19 +620,23 @@ public final class SunflowerRenderer implements AutoCloseable {
      * @return where that is on the display, {@code null} if vanilla shows none
      */
     private @Nullable HandArea captureHands(CameraView view, CameraRenderState camera, RenderTarget target) {
-        Projection projection = new Projection();
+        HandSubmitter submitter = (HandSubmitter) Minecraft.getInstance().gameRenderer;
+        Projection projection = submitter.sunflower$handProjection();
+        if (projection == null) {
+            return null;
+        }
+
+        // render3dHud sets up the same projection later. Minecraft keeps the matrix until its parameters change.
         projection.setupPerspective(HAND_NEAR_PLANE, camera.depthFar, camera.hudFov, target.width, target.height);
 
         // Submit once in vanilla's hand space. Only the vertices for tracing move to the predicted view.
-        PoseStack poses = new PoseStack();
-        poses.mulPose(camera.viewRotationMatrix.invert(new Matrix4f()));
         Matrix4f placement = view.fromOverlay(projection.getMatrix(new Matrix4f()));
         Matrix4f rotation = view.viewToWorld();
         Matrix4f position = new Matrix4f(rotation).scale(HAND_SCALE).mul(camera.viewRotationMatrix);
         HandPlacement hand = new HandPlacement(position, rotation.mul(camera.viewRotationMatrix), placement,
                 view.worldToClip());
         this.dynamic.beginHand(hand);
-        ((HandSubmitter) Minecraft.getInstance().gameRenderer).sunflower$submitHands(poses, this.dynamic);
+        submitter.sunflower$submitHands(this.dynamic);
         this.dynamic.endObject();
         return hand.area(target.width, target.height);
     }

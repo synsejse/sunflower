@@ -11,6 +11,7 @@ import com.synsenetwork.sunflower.client.scene.dynamic.HandSubmitter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.state.GameRenderState;
@@ -19,6 +20,7 @@ import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderS
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.level.GameType;
 import org.joml.Matrix4f;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -44,6 +46,9 @@ public abstract class GameRendererMixin implements HandSubmitter {
     @Shadow
     @Final
     private SubmitNodeStorage handAndScreenSubmitNodeStorage;
+    @Shadow
+    @Final
+    private Projection hudProjection;
 
     @Shadow
     private void bobHurt(CameraRenderState camera, PoseStack poses) {
@@ -99,7 +104,7 @@ public abstract class GameRendererMixin implements HandSubmitter {
 
     /** The conditions and movements are those of {@code renderItemInHand}. */
     @Override
-    public void sunflower$submitHands(PoseStack poses, DynamicScene scene) {
+    public @Nullable Projection sunflower$handProjection() {
         CameraRenderState camera = this.gameRenderState.levelRenderState.cameraRenderState;
         PlayerRenderState player = this.gameRenderState.levelRenderState.playerRenderState;
         boolean isShown = player.hasPlayer
@@ -108,18 +113,21 @@ public abstract class GameRendererMixin implements HandSubmitter {
                 && !camera.entityRenderState.isSleeping
                 && !this.gameRenderState.guiRenderState.isHudHidden
                 && this.minecraft.gameMode.getPlayerMode() != GameType.SPECTATOR;
-        if (!isShown) {
-            return;
-        }
+        return isShown ? this.hudProjection : null;
+    }
 
-        poses.pushPose();
+    @Override
+    public void sunflower$submitHands(DynamicScene scene) {
+        CameraRenderState camera = this.gameRenderState.levelRenderState.cameraRenderState;
+        PlayerRenderState player = this.gameRenderState.levelRenderState.playerRenderState;
+        PoseStack poses = new PoseStack();
+        poses.mulPose(camera.viewRotationMatrix.invert(new Matrix4f()));
         this.bobHurt(camera, poses);
         if (this.gameRenderState.optionsRenderState.bobView) {
             this.bobView(camera, poses);
         }
         this.firstPersonHandsAndItemsRenderer.submitHandsWithItems(camera.cameraEntityPartialTicks, poses,
                 scene.collector(this.handAndScreenSubmitNodeStorage), player, player.firstPersonHandsAndItems);
-        poses.popPose();
     }
 
     /** Screen effects have their own pass. Only open the hand pass if capture left vanilla overlays to draw. */
