@@ -65,7 +65,10 @@ void resolve(uint slot, uint tag, uint count)
     {
         CacheEntry previous = CacheEntry(entries.Load4(entryAddress));
         uint history = min(previous.samples, max(HISTORY_SAMPLES, HISTORY_FRAMES * count));
-        uint recentHistory = max(RECENT_SAMPLES, RECENT_FRAMES * count);
+        // Two well-sampled frames with no direct light at all can confirm a loss. Sparse or noisy cells
+        // still need the same minimum number of samples, and a partial shadow gets the usual window.
+        uint recentFrames = all(direct == 0) ? 1 : RECENT_FRAMES;
+        uint recentHistory = max(RECENT_SAMPLES, recentFrames * count);
         recentHistory = min(previous.samples, max(recentHistory, uint(RECENT_SCATTER * previous.scatter)));
 
         float previousAverage = luminance(previous.direct);
