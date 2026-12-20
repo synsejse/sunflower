@@ -57,12 +57,13 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
          */
         public BlasBatch.Geometry triangles(GreedyMesh mesh, long indexAddress) {
             return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(),
-                    mesh.quadCount * TRIANGLES_PER_QUAD, indexAddress);
+                    mesh.quadCount * TRIANGLES_PER_QUAD, indexAddress, mesh.format.indexType);
         }
 
         public BlasBatch.Geometry triangles(QuadIndexBuffer indices) {
+            QuadIndexBuffer.Format format = QuadIndexBuffer.Format.forQuads(this.quadCount);
             return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(), this.triangleCount(),
-                    indices.address(this.quadCount));
+                    indices.address(format, this.quadCount), format.indexType);
         }
     }
 

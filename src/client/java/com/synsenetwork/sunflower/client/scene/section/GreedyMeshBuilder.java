@@ -119,7 +119,7 @@ public final class GreedyMeshBuilder {
         if (saved < MIN_SAVED_QUADS || saved * MAX_QUADS_PER_SAVED_QUAD < this.faceCount) {
             return null;
         }
-        return new GreedyMesh(this.quads, this.quadCount, this.cells, this.cellCount);
+        return new GreedyMesh(this.quads, this.quadCount, this.cells, this.cellCount, this.faceCount);
     }
 
     /** Lets each rectangle grow along its row first, and then by whole rows. Takes the cells out of the grid. */

@@ -38,12 +38,14 @@ public final class GreedyMesh {
     private final int[] words;
     /** How many quads the BLAS has, each two triangles. */
     final int quadCount;
+    final QuadIndexBuffer.Format format;
 
     /**
      * @param quads the words of the BLAS quads, whose rectangles count their cells from the start of {@code cells}
      * @param cells the cells of all rectangles
      */
-    GreedyMesh(int[] quads, int quadCount, int[] cells, int cellCount) {
+    GreedyMesh(int[] quads, int quadCount, int[] cells, int cellCount, int faceCount) {
+        this.format = QuadIndexBuffer.Format.forQuads(faceCount);
         this.quadCount = quadCount;
         this.words = new int[quadCount + cellCount];
         for (int i = 0; i < quadCount; i++) {
@@ -65,11 +67,11 @@ public final class GreedyMesh {
 
     /** Of the indices that the build reads, which nothing needs after it. */
     public int indexBytes() {
-        return this.quadCount * QuadIndexBuffer.BYTES_PER_QUAD;
+        return this.quadCount * this.format.quadBytes;
     }
 
     /**
-     * Writes 32-bit indices of the four outside corners of every BLAS quad among vanilla's vertices, in the order of
+     * Writes the indices of the four outside corners of every BLAS quad among vanilla's vertices, in the order of
      * {@code QuadIndexBuffer}. {@code GreedyQuad.corners} in {@code greedy_mesh.slang} finds the same ones.
      */
     public void writeIndices(ByteBuffer out) {
@@ -78,8 +80,7 @@ public final class GreedyMesh {
             int first = word >>> FIRST_SHIFT;
             if ((word & SIZE_MASK) == 0) {
                 int a = first * VERTICES_PER_QUAD;
-                out.putInt(a).putInt(a + 1).putInt(a + 2);
-                out.putInt(a + 2).putInt(a + 3).putInt(a);
+                this.format.write(out, a, a + 1, a + 2, a + 3);
                 continue;
             }
 
@@ -89,8 +90,7 @@ public final class GreedyMesh {
             int b = this.corner(this.words[first + width - 1], 1);
             int c = this.corner(this.words[first + width * height - 1], 2);
             int d = this.corner(this.words[first + width * (height - 1)], 3);
-            out.putInt(a).putInt(b).putInt(c);
-            out.putInt(c).putInt(d).putInt(a);
+            this.format.write(out, a, b, c, d);
         }
     }
 

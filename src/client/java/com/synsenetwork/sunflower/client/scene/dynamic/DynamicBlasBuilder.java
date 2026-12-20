@@ -177,7 +177,8 @@ final class DynamicBlasBuilder implements AutoCloseable {
         List<BlasBatch.Geometry> triangles = geometries.stream()
                 .map(geometry -> new BlasBatch.Geometry(geometry.bucket().layer(),
                         slot.vertices.address + (long) geometry.firstVertex() * DynamicMesh.VERTEX_BYTES,
-                        geometry.vertexCount(), geometry.triangleCount(), BlasBatch.UNINDEXED))
+                        geometry.vertexCount(), geometry.triangleCount(), 0,
+                        KHRAccelerationStructure.VK_INDEX_TYPE_NONE_KHR))
                 .toList();
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
 

@@ -34,7 +34,7 @@ final class SectionUpload implements AutoCloseable {
         this.cb = cb;
     }
 
-    /** Where a slice of so many bytes begins in {@link #page}. All are whole words, as 32-bit indices have to be. */
+    /** Where a slice of so many bytes begins in {@link #page}. Both index widths take whole words per quad. */
     private int reserve(int sizeBytes) {
         if (this.page == null || this.page.sizeBytes - this.usedBytes < sizeBytes) {
             this.close();

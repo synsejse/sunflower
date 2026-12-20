@@ -26,10 +26,10 @@ public final class BlasBatch implements AutoCloseable {
      * Triangles that start with a float3 position.
      *
      * @param layer        decides whether rays have to look at the texture
-     * @param indexAddress 32-bit indices, or {@link #UNINDEXED}
+     * @param indexAddress 16- or 32-bit indices, or 0 for a triangle list
      */
     public record Geometry(ChunkSectionLayer layer, long vertexAddress, int vertexCount, int triangleCount,
-                           long indexAddress) {
+                           long indexAddress, int indexType) {
     }
 
     /** What a BLAS needs at most. The scratch sizes are aligned. */
@@ -39,8 +39,6 @@ public final class BlasBatch implements AutoCloseable {
     private record Build(AccelerationStructure structure, List<Geometry> geometries, long scratchBytes,
                          boolean refits) {
     }
-
-    public static final long UNINDEXED = 0;
 
     private final SunflowerVulkanContext ctx;
     private final int buildFlags;
@@ -156,8 +154,7 @@ public final class BlasBatch implements AutoCloseable {
                 .vertexFormat(VK12.VK_FORMAT_R32G32B32_SFLOAT)
                 .vertexStride(this.vertexStrideBytes)
                 .maxVertex(geometry.vertexCount - 1)
-                .indexType(geometry.indexAddress == UNINDEXED
-                        ? KHRAccelerationStructure.VK_INDEX_TYPE_NONE_KHR : VK12.VK_INDEX_TYPE_UINT32);
+                .indexType(geometry.indexType);
         triangles.vertexData().deviceAddress(geometry.vertexAddress);
         triangles.indexData().deviceAddress(geometry.indexAddress);
     }
