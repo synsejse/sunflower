@@ -507,6 +507,13 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.barriers.sceneToTracing(cb);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
 
+            if (debugView == DebugView.WIREFRAME) {
+                this.radianceCache.reset();
+                this.passes.screen.get(Shader.WIREFRAME).record(cb, this.frame, this.targets);
+                this.show(cb, target, traced, shown, ahead);
+                return;
+            }
+
             this.recordLight(cb, view);
             this.passes.composite.record(cb, this.frame, this.targets,
                     debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);

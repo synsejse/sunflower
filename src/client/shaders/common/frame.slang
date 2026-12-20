@@ -87,6 +87,7 @@ public enum DebugView : uint
     Albedo,
     Normals,
     GeometricNormals,
+    Wireframe,
     Roughness,
     Material,
     Emission,

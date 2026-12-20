@@ -25,7 +25,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private enum Scene {
         DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CLOUDS, NIGHT_SKY, STAR_MOTION, POST, HDR,
         VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY, LIGHTS, FILTERING,
-        PORTALS_ENTITIES, GREEDY_MESHING, MATERIALS, WATER, FOLIAGE, SHADER_PREPARATION
+        PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME, MATERIALS, WATER, FOLIAGE, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -34,7 +34,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES,
-            Scene.GREEDY_MESHING, Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
+            Scene.GREEDY_MESHING, Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -181,6 +181,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.GREEDY_MESHING)) {
                 new GreedyMeshingScenes(context, world).wall();
+            }
+            if (SCENES.contains(Scene.WIREFRAME)) {
+                new WireframeScenes(context, world).triangles();
             }
             if (SCENES.contains(Scene.MATERIALS)) {
                 MaterialScenes group = new MaterialScenes(context, world);

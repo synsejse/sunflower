@@ -58,6 +58,10 @@ final class DistantTerrainScenes extends SceneGroup {
         this.run("setblock 74 140 -52 oak_fence[west=true]");
         this.run("setblock 76 140 -58 iron_chain");
         this.run("setblock 78 140 -58 cobweb");
+
+        // A two-material wall, later seen beyond vanilla's render distance from the south.
+        this.run("fill 0 160 -112 15 167 -112 red_concrete");
+        this.run("fill 0 168 -112 15 175 -112 blue_concrete");
         this.goTo(NOON, "14.823 110 58.499 -72.3 14", 50);
 
         // Start after the initial loads so the cache has to include the ring that vanilla never compiles.
@@ -128,6 +132,7 @@ final class DistantTerrainScenes extends SceneGroup {
             }
         });
         this.screenshot("distant_reloaded");
+        this.joinedWall();
 
         this.goTo(NOON, "64 255 52 180 59", 30);
         this.screenshot("distant_pool");
@@ -190,6 +195,59 @@ final class DistantTerrainScenes extends SceneGroup {
         });
         this.run("gamemode creative @a");
         this.toggleHud();
+    }
+
+    /**
+     * Greedy meshing joins the faces of the two-colored wall as it comes from the reopened database, so the wireframe
+     * shows a single diagonal across both colors.
+     */
+    private void joinedWall() {
+        this.goTo(NOON, "8 166.38 20 180 0", 40);
+        this.configure(config -> config.debugView = DebugView.WIREFRAME);
+        this.context.runOnClient(client -> {
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
+            SectionPos wall = SectionPos.of(0, 10, -7);
+            SectionBlasManager sections = renderer.sections();
+            for (int i = 0; i < sections.instanceCount(); i++) {
+                if (wall.equals(SectionPos.of(sections.instance(i).origin()))) {
+                    throw new AssertionError("Vanilla still covers the saved wall");
+                }
+            }
+
+            boolean joined = false;
+            for (DistantMesh mesh : renderer.distantTerrain().meshes()) {
+                for (int i = 0; i < mesh.layers().size(); i++) {
+                    if (mesh.faceMapAddress(i) == 0) {
+                        continue;
+                    }
+                    if (mesh.layers().get(i).layer() != ChunkSectionLayer.SOLID) {
+                        throw new AssertionError("Non-solid distant layer has a face map");
+                    }
+                    if (mesh.tile().x() == 0 && mesh.tile().z() == -128
+                            && (mesh.section() == null || wall.equals(mesh.section()))) {
+                        joined = true;
+                    }
+                }
+            }
+            if (!joined) {
+                throw new AssertionError("No joined solid faces on the distant wall's tile");
+            }
+        });
+
+        BufferedImage wall = this.picture("distant_wireframe");
+        int x = wall.getWidth() / 2;
+        int y = wall.getHeight() / 2;
+        int offset = wall.getHeight() / 60;
+        int top = wall.getRGB(x, y - offset);
+        int bottom = wall.getRGB(x, y + offset);
+        if ((top & 255) <= (top >> 16 & 255) || (bottom >> 16 & 255) <= (bottom & 255)) {
+            throw new AssertionError("Distant wall lost the blue and red faces");
+        }
+        int edges = this.joinedEdges(wall, y, x - offset, x + offset + 1);
+        if (edges != 1) {
+            throw new AssertionError("Expected one cyan diagonal through the distant wall, got " + edges);
+        }
+        this.configure(config -> config.debugView = DebugView.NONE);
     }
 
     /**

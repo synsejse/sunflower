@@ -8,13 +8,15 @@ import java.util.Locale;
 /**
  * What to show in place of the finished frame: first the surfaces, then the light on them, then what is in front of
  * them. Up to {@code CLOUDS} the order is that of {@code DebugView} in {@code frame.slang}, and
- * {@code composite_pass.slang} draws them. {@code HDR_BRIGHTNESS} comes after post-processing, from {@code HdrOutput}.
+ * {@code composite_pass.slang} draws all but {@code WIREFRAME}, which traces the triangles directly.
+ * {@code HDR_BRIGHTNESS} comes after post-processing, from {@code HdrOutput}.
  */
 public enum DebugView implements NameableEnum {
     NONE,
     ALBEDO,
     NORMALS,
     GEOMETRIC_NORMALS,
+    WIREFRAME,
     ROUGHNESS,
     MATERIAL,
     EMISSION,
@@ -50,7 +52,7 @@ public enum DebugView implements NameableEnum {
     }
 
     /**
-     * The buffer that {@code composite_pass.slang} shows instead of the picture. {@code NONE} for a view of the
+     * The view to trace or composite instead of the picture. {@code NONE} for a view of the
      * finished picture, which needs the frame as it is without a view.
      */
     public DebugView bufferView() {

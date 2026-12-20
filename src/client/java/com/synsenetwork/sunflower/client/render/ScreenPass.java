@@ -30,6 +30,8 @@ final class ScreenPass implements AutoCloseable {
 
     /** The shaders, in the order they run. */
     enum Shader {
+        /** {@code DebugView.WIREFRAME}: draws the triangles of the BLASes, in place of all others and the composite. */
+        WIREFRAME("geometry/wireframe_pass", List.of(), List.of(Target.DEBUG, Target.DEPTH), Reservoirs.NONE),
         /** Traces the camera rays. Only while rain may leave puddles, see {@code FrameView.rainPuddles}. */
         GBUFFER("geometry/gbuffer_pass", List.of(), List.of(
                 Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
@@ -140,7 +142,10 @@ final class ScreenPass implements AutoCloseable {
 
         /** What F3 counts the shader's time as. */
         private Section section() {
-            return this == GBUFFER || this == GBUFFER_DRY ? Section.GEOMETRY : Section.LIGHTING;
+            return switch (this) {
+                case WIREFRAME, GBUFFER, GBUFFER_DRY -> Section.GEOMETRY;
+                default -> Section.LIGHTING;
+            };
         }
 
         private static List<Target> concat(List<Target> first, List<Target> second) {
@@ -170,7 +175,11 @@ final class ScreenPass implements AutoCloseable {
             bindings.addAll(Collections.nCopies(shader.reservoirs == Reservoirs.BOTH ? 2 : 1,
                     Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)));
         }
-        this.pipeline = new ComputePipeline(ctx, shader.file, scene.descriptors, bindings.toArray(Binding[]::new));
+        // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
+        Binding[] layout = bindings.toArray(Binding[]::new);
+        this.pipeline = shader == Shader.WIREFRAME
+                ? ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout)
+                : new ComputePipeline(ctx, shader.file, scene.descriptors, layout);
     }
 
     void record(VkCommandBuffer cb, int frame, FrameTargets targets) {

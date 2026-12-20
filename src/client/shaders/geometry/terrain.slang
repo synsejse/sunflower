@@ -37,7 +37,7 @@ static const float ORIGIN_BIAS = 1e-3;
 public static const uint TERRAIN_VERTEX_WORDS = 7;
 // The same plus a snorm8x4 normal, written by DynamicVertexConsumer. All zero means the triangle's own normal; a
 // nonzero w means it is already right for any viewer.
-static const uint DYNAMIC_VERTEX_WORDS = 8;
+public static const uint DYNAMIC_VERTEX_WORDS = 8;
 static const uint DYNAMIC_NORMAL_WORD = 7;
 static const uint TINT_WORD = 3;
 static const uint UV_WORD = 4;

@@ -114,6 +114,24 @@ abstract class SceneGroup {
         }
     }
 
+    /**
+     * How many edges of joined faces {@code DebugView.WIREFRAME} shows in a row of pixels, which are cyan. A line
+     * counts once, however many pixels of the row it crosses.
+     */
+    final int joinedEdges(BufferedImage picture, int y, int startX, int endX) {
+        int edges = 0;
+        boolean onEdge = false;
+        for (int x = startX; x < endX; x++) {
+            int color = picture.getRGB(x, y);
+            boolean cyan = (color >> 8 & 255) > 140 && (color & 255) > 140 && (color >> 16 & 255) < 100;
+            if (cyan && !onEdge) {
+                edges++;
+            }
+            onEdge = cyan;
+        }
+        return edges;
+    }
+
     final Path screenshot(String name) {
         return this.context.takeScreenshot(TestScreenshotOptions.of(name).withDestinationDir(SCREENSHOTS));
     }

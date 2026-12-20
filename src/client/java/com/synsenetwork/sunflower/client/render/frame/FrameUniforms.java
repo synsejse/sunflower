@@ -97,7 +97,7 @@ public final class FrameUniforms implements AutoCloseable {
     private boolean hadSmoothVolumetrics;
     private boolean hadAntiAliasing;
     private boolean wasUpscaled;
-    private boolean wasDebug;
+    private DebugView previousDebugView = DebugView.NONE;
     /** Whether it left behind where the light of emissive blocks had changed. */
     private boolean hadLightChanges;
     /** What the camera was in on the previous frame. */
@@ -143,17 +143,19 @@ public final class FrameUniforms implements AutoCloseable {
 
         CameraView previous = this.previousView != null ? this.previousView : view;
         boolean timeJumped = this.atmosphere.updateSun(state);
-        // Keep motion's previous coordinate system even when the picture itself is no longer comparable.
-        boolean debug = debugView != DebugView.NONE;
+        // Keep motion's previous coordinate system even when the picture itself is no longer comparable. The views of
+        // a buffer leave the same light behind as each other, but the wireframe leaves none.
+        boolean sameOutput = (this.previousDebugView == DebugView.NONE) == (debugView == DebugView.NONE)
+                && (this.previousDebugView == DebugView.WIREFRAME) == (debugView == DebugView.WIREFRAME);
         boolean hasHistory = this.previousView != null && !imagesAreNew && !timeJumped
                 && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS)
                 && view.forward().dot(previous.forward()) > 0
                 && camera.fogType == this.previousFogType
-                && this.wasUpscaled == picture.upscaled() && this.wasDebug == debug;
+                && this.wasUpscaled == picture.upscaled() && sameOutput;
         this.previousView = view;
         this.previousFogType = camera.fogType;
         this.wasUpscaled = picture.upscaled();
-        this.wasDebug = debug;
+        this.previousDebugView = debugView;
         this.frameIndex++;
 
         // Vanilla's block light has to do until the grid of a new world is ready.

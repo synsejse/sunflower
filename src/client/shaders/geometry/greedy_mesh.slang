@@ -9,6 +9,13 @@ static const uint SIDE_MASK = (1 << SIDE_BITS) - 1;
 static const uint FIRST_SHIFT = 2 * SIDE_BITS;
 static const uint SIZE_MASK = (1 << FIRST_SHIFT) - 1;
 static const uint VERTICES_PER_QUAD = 4;
+static const uint CORNER_MASK = VERTICES_PER_QUAD - 1;
+
+// The vertex of a cell's face that is so many corners around from its lower one.
+uint cornerOf(uint cell, uint steps)
+{
+    return (cell & ~CORNER_MASK) | ((cell + steps) & CORNER_MASK);
+}
 
 // One quad of the BLAS: the two triangles of one of vanilla's faces, or of a rectangle of several.
 public struct GreedyQuad
@@ -46,6 +53,14 @@ public struct GreedyQuad
     uint cell(uint2 at)
     {
         return words[(word >> FIRST_SHIFT) + at.y * size().x + at.x];
+    }
+
+    // The outside corners of a joined one in the order of a quad's vertices, as GreedyMesh.writeIndices picks them.
+    public uint4 corners()
+    {
+        uint2 last = size() - 1;
+        return uint4(cell(0), cornerOf(cell(uint2(last.x, 0)), 1), cornerOf(cell(last), 2),
+            cornerOf(cell(uint2(0, last.y)), 3));
     }
 
     // Which of vanilla's triangles a point on one of its two lies in, and where in that. `half` is 0 for the

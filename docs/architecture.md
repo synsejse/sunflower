@@ -17,6 +17,8 @@ flowchart TD
     VX["Voxy WorldEngine (optional, worker thread)"] --> T["DistantTerrain (surface tiles with section handoff)"]
     T --> F
     P["FrameUniforms, SceneEffects, WeatherColumns"] --> SP["sky_palette_pass.slang (colors of this moment)"]
+    F -. "wireframe" .-> WF["wireframe_pass.slang (visible BLAS triangles and depth)"]
+    WF --> H
     F --> G["gbuffer_pass.slang or gbuffer_dry_pass.slang (camera rays, refraction, materials, motion vectors)"]
     SP --> G
     L --> G
@@ -594,7 +596,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
 - `SceneBindings` — descriptor set 0, shared by all passes. Each idle slot refreshes replaced resources and the vanilla texture array. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
 - `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
-- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all sixteen with the images they read, also from last frame, and write, in the order of their bindings.
+- `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all eighteen with the images they read, also from last frame, and write, in the order of their bindings.
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `Upscaler`, `Upscaling`, `FsrUpscaling`, `DlssUpscaling` (`upscale/`) — see [Upscaling](#upscaling). `PictureSettings` gives `FrameUniforms` and `PostProcessPass` the size of the picture and whether an upscaler makes it.
@@ -618,6 +620,7 @@ Passes (compute, `8×8` workgroups unless noted):
 
 - `waving_update_pass.slang` — moves the foliage near the camera in the wind. Whatever looks up the block that a surface belongs to, like the noise of `addRelief`, needs its resting position (`loadResting`), as leaves bend across the border to the next block.
 - `sky_palette_pass.slang` — works out the colors of this moment, see [Sky](#sky). A single thread.
+- `wireframe_pass.slang` — for `DebugView.WIREFRAME`, in place of every pass up to the composite: traces the nearest triangle of each pixel and writes it into `DEBUG` and `DEPTH`. The corners of a joined face are those of its rectangle (`GreedyQuad.corners`), under which the texture is that of each block. Lines are as wide in pixels at any distance. The pipeline compiles on first use. No light is traced meanwhile, so the frame after the view starts its history over.
 - `gbuffer_pass.slang`, `gbuffer_dry_pass.slang` — trace the camera ray, refract it at water, and write the G-buffer. Both are `writeGBuffer` of `geometry/gbuffer.slang`, which takes whether rain may leave puddles as a parameter that is known when it compiles. With the rays that look for a roof above wet ground it needs 120 vector registers on an RX 9060 XT and without them 96, so 12 or 16 waves fit a SIMD, and the dry one is 8 % faster. `FrameUniforms` picks the dry one while there is no rain to speak of, puddles are turned off, or outside the Overworld (`FrameView.rainPuddles`).
 - `sun_shadow_pass.slang` — rebuilds each lit surface's position from `viewZ` and traces one shadow ray to a point of the light's disc, tinted by water and glass, see [Soft Sun Shadows](#soft-sun-shadows). Rays from foliage start at its resting position and only meet resting foliage (`foliageSunOrigin`), so that shadows on it move along with it. Everything else is shaded by foliage as the wind moves it.
 - `translucency_pass.slang` — see [Translucency](#translucency).
@@ -628,7 +631,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `translucent_light_pass.slang` — finds light on water and glass for the same cache, see [Translucency](#translucency).
 - `air_reach_pass.slang`, `air_visibility_pass.slang`, `air_light_pass.slang` — find the light in the air before the camera, and `volumetric_pass.slang` marches through that at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `camera_clouds_pass.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
-- `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views (`debugColor`, one case per `DebugView` of `frame.slang`, which lists them in the order of the Java enum). All of them read images that the pass binds anyway. Traces nothing.
+- `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the buffer views in `debugColor` using images that the pass already binds. Wireframe has its own pass. Traces nothing.
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_expose_pass.slang`, `fxaa_pass.slang` — see [Post-Processing](#post-processing).
 - `frame_warp_pass.slang` — turns the exposed HDR picture, see [Frame Warp](#frame-warp).

@@ -266,6 +266,8 @@
 	"sunflower.config.debug_view.normals.desc": "Shading normals in world space, as colors.",
 	"sunflower.config.debug_view.geometric_normals": "Flat Normals",
 	"sunflower.config.debug_view.geometric_normals.desc": "Normals of the triangles themselves in world space, as colors, without what textures and waves bend them by.",
+	"sunflower.config.debug_view.wireframe": "Wireframe",
+	"sunflower.config.debug_view.wireframe.desc": "Show the triangles rays hit over dimmed textures. Cyan edges mark faces joined by greedy meshing. White edges mark all other triangles.",
 	"sunflower.config.debug_view.roughness": "Roughness",
 	"sunflower.config.debug_view.roughness.desc": "How blurry a surface reflects: black is a mirror, white is matte.",
 	"sunflower.config.debug_view.material": "Material",

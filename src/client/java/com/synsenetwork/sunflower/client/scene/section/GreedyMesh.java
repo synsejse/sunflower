@@ -60,7 +60,7 @@ public final class GreedyMesh {
 
     /**
      * Writes 32-bit indices of the four outside corners of every BLAS quad among vanilla's vertices, in the order of
-     * {@code QuadIndexBuffer}.
+     * {@code QuadIndexBuffer}. {@code GreedyQuad.corners} in {@code greedy_mesh.slang} finds the same ones.
      */
     public void writeIndices(ByteBuffer out) {
         for (int i = 0; i < this.quadCount; i++) {
