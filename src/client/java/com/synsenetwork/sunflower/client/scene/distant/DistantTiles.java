@@ -28,20 +28,31 @@ import java.util.concurrent.TimeUnit;
 /**
  * The tiles within reach of the camera in one world: which to read from Voxy, nearest first, which to build meshes
  * for, and which meshes stand in for full-detail sections that aren't in this frame's TLAS. Dropping a tile detaches
- * its pending read, so that it never reaches the TLAS. Once every tile is read and built, frames skip all of this
- * until a read finishes, a retry is due, or the camera's tile, the full-detail coverage or the models change.
+ * its pending read and mesh, so that they never reach the TLAS. The mesh worker makes the contents of the meshes,
+ * and the render thread uploads and builds them. Once every tile is read and built, frames skip all of this until a
+ * read or a mesh finishes, a retry is due, or the camera's tile, the full-detail coverage or the models change.
  */
 final class DistantTiles implements AutoCloseable {
     /** Double the voxel width each time the distance doubles, starting with 2 blocks at 256 blocks. */
     private static final int FINE_RANGE = 256;
     private static final int MAX_STEP = 16;
     private static final int MAX_PENDING_READS = 32;
+    /** Tiles being meshed on the mesh worker or holding contents that wait for the build budget, nearest first. */
+    private static final int MAX_PENDING_MESHES = 8;
     /**
-     * Tiles whose meshes are built per frame, nearest first. A tile that full detail has just reached is split at once
-     * and doesn't count, as its whole meshes would cover that detail.
+     * Tiles whose meshes are uploaded and built per frame, nearest first. A tile that full detail has just reached is
+     * split at once and doesn't count, as its whole meshes would cover that detail.
      */
     private static final int TILE_BUILDS_PER_FRAME = 4;
     private static final long RETRY_NS = TimeUnit.SECONDS.toNanos(5);
+
+    /** The contents of a tile's meshes being made from one surface, for one split and the models of one reload. */
+    private record Meshing(DistantSurface surface, boolean split, DistantMaterials materials,
+                           CompletableFuture<List<DistantGeometry>> geometries) {
+        boolean isFor(Entry entry, DistantMaterials current) {
+            return this.surface == entry.surface && this.split == entry.overlaps && this.materials == current;
+        }
+    }
 
     private static final class Entry {
         private final DistantTile tile;
@@ -53,7 +64,9 @@ final class DistantTiles implements AutoCloseable {
         /** Whether a full-detail section lies in the tile this frame, so that its meshes have to be per section. */
         private boolean overlaps;
         private @Nullable CompletableFuture<DistantSurface> reading;
-        /** Read by the worker, which skips the reads of tiles that went out of reach meanwhile. */
+        /** Made on the mesh worker, or made and waiting for the build budget. */
+        private @Nullable Meshing meshing;
+        /** Read by the workers, which skip the reads and meshes of tiles that went out of reach meanwhile. */
         private volatile boolean dropped;
         /** The latest read, or null where Voxy has nothing. */
         private @Nullable DistantSurface surface;
@@ -79,18 +92,31 @@ final class DistantTiles implements AutoCloseable {
             this.meshed = null;
         }
 
+        private void stopMeshing() {
+            if (this.meshing != null) {
+                this.meshing.geometries.cancel(false);
+                this.meshing = null;
+            }
+        }
+
         private void drop() {
             this.dropped = true;
             if (this.reading != null) {
                 this.reading.cancel(false);
                 this.reading = null;
             }
+            this.stopMeshing();
             this.release();
         }
     }
 
     private final VoxyWorld world;
     private final ExecutorService worker;
+    private final ExecutorService meshWorker;
+    /** Only ever used on the mesh worker. */
+    private final DistantMesher workerMesher = new DistantMesher();
+    /** For the tiles that are split at once on the render thread. */
+    private final DistantMesher mesher = new DistantMesher();
     private final DistantMeshBuilder builder;
     private final MaterialClassifier classifier;
     private final FoliageClassifier foliage;
@@ -105,6 +131,8 @@ final class DistantTiles implements AutoCloseable {
     private long nextUpdate;
     /** Entries with a pending read, also polled while the other tiles stand. */
     private final List<Entry> pending = new ArrayList<>(MAX_PENDING_READS);
+    /** Entries whose meshes are being made, also polled while the other tiles stand. */
+    private final List<Entry> pendingMeshes = new ArrayList<>(MAX_PENDING_MESHES);
     /** Geometry records of {@link #visible}, see {@link #recordCount}. */
     private int records;
     private List<DistantMesh> visible = new ArrayList<>();
@@ -116,10 +144,11 @@ final class DistantTiles implements AutoCloseable {
     private int farthest;
     private @Nullable String problem;
 
-    DistantTiles(VoxyWorld world, ExecutorService worker, DistantMeshBuilder builder, MaterialClassifier classifier,
-                 FoliageClassifier foliage) {
+    DistantTiles(VoxyWorld world, ExecutorService worker, ExecutorService meshWorker, DistantMeshBuilder builder,
+                 MaterialClassifier classifier, FoliageClassifier foliage) {
         this.world = world;
         this.worker = worker;
+        this.meshWorker = meshWorker;
         this.builder = builder;
         this.classifier = classifier;
         this.foliage = foliage;
@@ -193,6 +222,7 @@ final class DistantTiles implements AutoCloseable {
         }
         this.tiles.values().forEach(Entry::drop);
         this.pending.removeIf(entry -> entry.dropped);
+        this.pendingMeshes.removeIf(entry -> entry.dropped);
         this.tiles = next;
         this.order = new ArrayList<>(next.values());
         this.order.sort(Comparator.comparingInt(entry -> entry.distance));
@@ -213,8 +243,8 @@ final class DistantTiles implements AutoCloseable {
     }
 
     /**
-     * After vanilla's section builds. Takes finished reads, builds meshes, starts new reads and picks this frame's
-     * meshes. Returns whether they differ from the last frame's.
+     * After vanilla's section builds. Takes finished reads and meshes, builds meshes, starts new reads and picks this
+     * frame's meshes. Returns whether they differ from the last frame's.
      */
     boolean update(SectionBlasManager sections) {
         // New models may also change which blocks are drawn and how, which the next reads measure again.
@@ -240,6 +270,7 @@ final class DistantTiles implements AutoCloseable {
 
         long now = System.nanoTime();
         this.collectReads(now);
+        this.collectMeshes();
         if (now < this.nextUpdate) {
             return false;
         }
@@ -295,34 +326,91 @@ final class DistantTiles implements AutoCloseable {
         }
     }
 
-    /** Old meshes stay until their replacement is built in the same frame, so that no tile ever goes missing. */
+    /**
+     * Frees the places of the meshes that were uploaded or stopped, for {@link #buildMeshes} to start others in, and
+     * has it run while any finished mesh waits for it.
+     */
+    private void collectMeshes() {
+        if (this.pendingMeshes.removeIf(entry -> entry.meshing == null)) {
+            this.nextUpdate = 0;
+            return;
+        }
+        for (DistantTiles.Entry entry : this.pendingMeshes) {
+            if (entry.meshing.geometries.isDone()) {
+                this.nextUpdate = 0;
+                return;
+            }
+        }
+    }
+
+    /**
+     * Old meshes stay until their replacement is built in the same frame, so that no tile ever goes missing. A tile
+     * that full detail has just reached is meshed here and now, as its whole meshes would cover that detail until the
+     * mesh worker had split it.
+     */
     private void buildMeshes(SectionBlasManager sections) {
         int builds = 0;
         for (DistantTiles.Entry entry : this.order) {
             if (!entry.needsBuild()) {
+                entry.stopMeshing();
                 continue;
             }
             if (entry.surface == null) {
+                entry.stopMeshing();
                 entry.release();
                 continue;
             }
 
             boolean coversFullDetail = entry.overlaps && !entry.split && !entry.meshes.isEmpty();
-            if (!coversFullDetail && builds == TILE_BUILDS_PER_FRAME) {
-                this.nextUpdate = 0;
-                continue;
+            List<DistantGeometry> geometries;
+            if (coversFullDetail) {
+                entry.stopMeshing();
+                geometries = this.mesher.mesh(entry.tile, entry.surface, true, this.materials);
+            } else {
+                geometries = this.meshOnWorker(entry);
+                if (geometries == null) {
+                    continue;
+                }
+                if (builds == TILE_BUILDS_PER_FRAME) {
+                    this.nextUpdate = 0;
+                    continue;
+                }
+                entry.meshing = null;
+                builds++;
             }
 
             entry.release();
-            entry.meshes = entry.overlaps
-                    ? this.builder.buildSections(entry.tile, entry.surface, this.materials, sections.indices())
-                    : this.builder.build(entry.tile, entry.surface, this.materials, sections.indices());
+            entry.meshes = this.builder.build(entry.tile, geometries, sections.indices());
             entry.meshed = entry.surface;
             entry.split = entry.overlaps;
-            if (!coversFullDetail) {
-                builds++;
-            }
         }
+    }
+
+    /**
+     * The contents of the entry's meshes once the mesh worker has made them from what the entry has now, null until
+     * then. Has the worker start, or start over, while there is room.
+     */
+    private @Nullable List<DistantGeometry> meshOnWorker(Entry entry) {
+        if (entry.meshing != null && !entry.meshing.isFor(entry, this.materials)) {
+            entry.stopMeshing();
+            this.pendingMeshes.remove(entry);
+        }
+        if (entry.meshing != null) {
+            return entry.meshing.geometries.isDone() ? entry.meshing.geometries.join() : null;
+        }
+        if (this.pendingMeshes.size() == MAX_PENDING_MESHES) {
+            return null;
+        }
+
+        DistantMesher mesher = this.workerMesher;
+        DistantTile tile = entry.tile;
+        DistantSurface surface = entry.surface;
+        boolean split = entry.overlaps;
+        DistantMaterials materials = this.materials;
+        entry.meshing = new Meshing(surface, split, materials, CompletableFuture.supplyAsync(
+                () -> entry.dropped ? List.of() : mesher.mesh(tile, surface, split, materials), this.meshWorker));
+        this.pendingMeshes.add(entry);
+        return null;
     }
 
     private void startReads(long now) {
@@ -375,6 +463,7 @@ final class DistantTiles implements AutoCloseable {
         this.tiles.values().forEach(Entry::drop);
         this.tiles.clear();
         this.pending.clear();
+        this.pendingMeshes.clear();
         this.order = List.of();
         this.visible.clear();
         this.previouslyVisible.clear();

@@ -20,14 +20,15 @@ import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What each side of a block state looks like from afar, from the models of one resource reload: the sprite, layer and
  * material of the largest quad that faces that way, as vanilla's sections would have them. Meshes keep the atlas
- * coordinates that these give, so a reload has to rebuild them: see {@link #isCurrent}.
+ * coordinates that these give, so a reload has to rebuild them: see {@link #isCurrent}. Any thread: the mesh worker and
+ * the render thread both mesh with it.
  */
 final class DistantMaterials {
     /**
@@ -48,7 +49,7 @@ final class DistantMaterials {
     private final FoliageClassifier foliage;
     /** Vanilla makes a new set on every resource reload. */
     private final BlockStateModelSet models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
-    private final Map<BlockState, Material[]> materials = new IdentityHashMap<>();
+    private final Map<BlockState, Material[]> materials = new ConcurrentHashMap<>();
 
     DistantMaterials(MaterialClassifier classifier, FoliageClassifier foliage) {
         this.classifier = classifier;

@@ -5,7 +5,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * One exposed side of a voxel's box, as the worker found it. X and Z are blocks from the tile's origin, heights are
- * absolute. Its render layer and material come from the block's model on the render thread, see
+ * absolute. Its render layer and material come from the block's model where it is meshed, see
  * {@link DistantMaterials}.
  *
  * @param bottom      lower edge of a side, and the height of a bottom face; the voxel's box for a top face

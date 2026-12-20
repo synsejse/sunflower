@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 /**
  * The faces of one tile at one voxel width. The worker hands the array to the render thread and never touches it
- * again.
+ * again. From then on it is only read: by the render thread, and by the mesh worker that meshes it.
  *
  * @param step voxel width in blocks
  */

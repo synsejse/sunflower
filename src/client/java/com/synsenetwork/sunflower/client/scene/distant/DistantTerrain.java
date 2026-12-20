@@ -37,6 +37,9 @@ public final class DistantTerrain implements AutoCloseable {
     /** The only thread that reads Voxy's database. */
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Sunflower distant terrain").factory());
+    /** Makes the contents of the meshes, beside the reads so that neither waits for the other. */
+    private final ExecutorService meshWorker = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("Sunflower distant meshes").factory());
     /** Why it can't run in this game at all, or null. */
     private final @Nullable String missing;
     /** Why it doesn't run in this level, or null. */
@@ -136,7 +139,8 @@ public final class DistantTerrain implements AutoCloseable {
             }
             try {
                 VoxyWorld world = new VoxyWorld(level, ChunkPos.containing(BlockPos.containing(camera)), vanillaChunks);
-                this.tiles = new DistantTiles(world, this.worker, this.builder, this.materials, this.foliage);
+                this.tiles = new DistantTiles(world, this.worker, this.meshWorker, this.builder, this.materials,
+                        this.foliage);
             } catch (RuntimeException | LinkageError failure) {
                 this.problem = "Voxy could not open this world. See the log for details";
                 Sunflower.LOGGER.warn(this.problem, failure);
@@ -180,6 +184,7 @@ public final class DistantTerrain implements AutoCloseable {
     public void close() {
         this.clear();
         this.worker.shutdown();
+        this.meshWorker.shutdown();
         this.builder.close();
     }
 }

@@ -11,8 +11,8 @@ import java.util.List;
 
 /**
  * Joins the faces of one layer of a distant BLAS, like {@code GreedyMesher} does for a section. A cell of its grids
- * is one voxel, so faces of different voxel widths never share one. On the render thread, as the render layers come
- * from {@code DistantMaterials}. Its scratch space serves one mesh after the other.
+ * is one voxel, so faces of different voxel widths never share one. On the thread of its {@code DistantMesher}, whose
+ * meshes its scratch space serves one after the other.
  */
 final class DistantGreedyMesher {
     private final GreedyMeshBuilder builder = new GreedyMeshBuilder();
@@ -69,7 +69,7 @@ final class DistantGreedyMesher {
             return;
         }
 
-        // Match DistantMeshBuilder.write: from vertex zero the first edge goes down a side, the last across it.
+        // Match DistantMesher.write: from vertex zero the first edge goes down a side, the last across it.
         // On the top and bottom those edges run along Z and X. Complementing reverses a whole row of cells.
         int x = face.x() / size;
         int y = bottom / size;
