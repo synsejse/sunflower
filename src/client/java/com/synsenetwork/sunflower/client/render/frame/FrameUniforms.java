@@ -242,7 +242,9 @@ public final class FrameUniforms implements AutoCloseable {
         boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser;
         out.put(softSunShadow ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
         boolean volumetrics = volumetricLight || coloredLightFog;
-        boolean smoothVolumetrics = volumetrics && config.denoiseVolumetrics;
+        // The Nether's storm comes from noise alone. Only its colored fog samples the grid.
+        boolean airGrid = coloredLightFog || volumetricLight && state.skyRenderState.skybox != Skybox.NONE;
+        boolean smoothVolumetrics = airGrid && config.denoiseVolumetrics;
         boolean keepsVolumetrics = hasHistory && smoothVolumetrics && this.hadSmoothVolumetrics;
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
@@ -267,8 +269,8 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, volumetrics, clouds, hasHistory,
-                timeJumped, rainPuddles, cachePathSpacing, wind, jitter, antiAliases, frameMs, smoothedFps);
+                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, airGrid, volumetrics, clouds,
+                hasHistory, timeJumped, rainPuddles, cachePathSpacing, wind, jitter, antiAliases, frameMs, smoothedFps);
     }
 
     /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */

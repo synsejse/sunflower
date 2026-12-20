@@ -310,6 +310,8 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 
 #### The Grid of the Air
 
+The Nether storm uses noise alone. Without colored light fog it keeps the half-resolution outputs and skips the grid, its history and all three grid passes. Two small volume views fill the unused sampler bindings.
+
 `air_grid.slang` divides the first 188 blocks before the camera into columns of 8×8 pixels and 64 slices, thin ones up close. `air_light_pass.slang` keeps for each cell how much of the sun or the moon reaches it, and how much glow there is from emissive blocks:
 
 - **Places, not pixels**: a cell's average comes from where its part of the world was in last frame's grid, so it stays right however the camera moves. An average of finished pixels would need one distance for all the light along a ray, and leave trails and grain at edges.

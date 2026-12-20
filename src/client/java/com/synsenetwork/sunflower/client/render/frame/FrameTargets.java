@@ -169,7 +169,8 @@ public final class FrameTargets implements AutoCloseable {
 
     private static final Set<Target> CLOUD_TARGETS = EnumSet.of(Target.CLOUDS, Target.CLOUD_RECORD);
     private static final Set<Target> AIR_TARGETS = EnumSet.of(Target.AIR_REACH, Target.AIR_VISIBILITY,
-            Target.AIR_SUNLIGHT, Target.AIR_GLOW, Target.VOLUMETRICS, Target.LIGHT_FOG);
+            Target.AIR_SUNLIGHT, Target.AIR_GLOW);
+    private static final Set<Target> AIR_OUTPUTS = EnumSet.of(Target.VOLUMETRICS, Target.LIGHT_FOG);
 
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
@@ -190,6 +191,7 @@ public final class FrameTargets implements AutoCloseable {
     private final SunflowerBuffer[] reservoirs = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
+    private boolean volumetrics;
     private boolean reprojection;
     private boolean debug;
     private int generation;
@@ -266,8 +268,12 @@ public final class FrameTargets implements AutoCloseable {
         return resized || historyChanged;
     }
 
-    /** One texel for a binding that composite has but does not read this frame. */
+    /** Smallest image of the right dimension for a binding that goes unread this frame. */
     private SunflowerImage placeholder(Target target) {
+        if (target.isVolume()) {
+            // SunflowerImage makes a 2D view for depth 1.
+            return SunflowerImage.volume(this.ctx, "unused " + target.label, target.format, 1, 1, 2, USAGE);
+        }
         return new SunflowerImage(this.ctx, "unused " + target.label, target.format, 1, 1, USAGE);
     }
 
@@ -278,7 +284,7 @@ public final class FrameTargets implements AutoCloseable {
 
         for (Target target : Target.values()) {
             if (target == Target.DEBUG || target == Target.ANTI_ALIASED
-                    || CLOUD_TARGETS.contains(target) || AIR_TARGETS.contains(target)) {
+                    || CLOUD_TARGETS.contains(target) || AIR_TARGETS.contains(target) || AIR_OUTPUTS.contains(target)) {
                 continue;
             }
 
@@ -291,8 +297,18 @@ public final class FrameTargets implements AutoCloseable {
 
     /** FrameUniforms gates history on consecutive active frames, including after a dimension change. */
     public void prepareLighting(FrameView view) {
-        this.prepareGroup(CLOUD_TARGETS, view.clouds(), Target.CLOUDS, Target.CLOUD_RECORD);
-        this.prepareGroup(AIR_TARGETS, view.volumetrics(), Target.VOLUMETRICS, Target.AIR_SUNLIGHT);
+        if (view.clouds() != this.previousImages.containsKey(Target.CLOUD_RECORD)
+                || !this.images.containsKey(Target.CLOUDS)) {
+            this.prepareGroup(CLOUD_TARGETS, view.clouds());
+        }
+        if (view.airGrid() != this.previousImages.containsKey(Target.AIR_SUNLIGHT)
+                || !this.images.containsKey(Target.AIR_SUNLIGHT)) {
+            this.prepareGroup(AIR_TARGETS, view.airGrid());
+        }
+        if (view.volumetrics() != this.volumetrics || !this.images.containsKey(Target.VOLUMETRICS)) {
+            this.prepareGroup(AIR_OUTPUTS, view.volumetrics());
+            this.volumetrics = view.volumetrics();
+        }
         if (view.emissiveLights() == (this.reservoirs[0] != null)) {
             return;
         }
@@ -308,11 +324,7 @@ public final class FrameTargets implements AutoCloseable {
         }
     }
 
-    private void prepareGroup(Set<Target> group, boolean enabled, Target sampled, Target history) {
-        if (enabled == this.previousImages.containsKey(history) && this.images.containsKey(sampled)) {
-            return;
-        }
-
+    private void prepareGroup(Set<Target> group, boolean enabled) {
         for (Target target : group) {
             SunflowerImage image = this.images.remove(target);
             SunflowerImage previous = this.previousImages.remove(target);
@@ -328,7 +340,7 @@ public final class FrameTargets implements AutoCloseable {
                 if (KEPT.contains(target)) {
                     this.previousImages.put(target, this.create(target, "previous " + target.label));
                 }
-            } else if (!target.isVolume() && target != Target.AIR_REACH && target != Target.AIR_VISIBILITY) {
+            } else if (target != Target.AIR_REACH && target != Target.AIR_VISIBILITY) {
                 this.images.put(target, this.placeholder(target));
             }
         }

@@ -15,6 +15,7 @@ import org.joml.Vector2fc;
  * @param denoisesSpecular the same for {@code Target.SPECULAR}
  * @param lightChanges   whether {@code Target.LIGHT_CONFIDENCE} tells the denoiser where to forget the past
  * @param softSunShadow  whether {@code Target.SUN_SHADOW} needs it to, as each ray goes to another part of the sun
+ * @param airGrid        whether the air samples light from the grid
  * @param volumetrics    whether anything in the air gives or scatters light
  * @param clouds         whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
  * @param hasHistory     whether screen-space passes can reuse the previous view
@@ -31,7 +32,8 @@ import org.joml.Vector2fc;
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                         boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular,
-                        boolean lightChanges, boolean softSunShadow, boolean volumetrics, boolean clouds,
-                        boolean hasHistory, boolean timeJumped, boolean rainPuddles, int cachePathSpacing,
+                        boolean lightChanges, boolean softSunShadow, boolean airGrid, boolean volumetrics,
+                        boolean clouds, boolean hasHistory, boolean timeJumped, boolean rainPuddles,
+                        int cachePathSpacing,
                         FoliageWind wind, Vector2fc jitter, boolean antiAliases, float frameMs, float smoothedFps) {
 }

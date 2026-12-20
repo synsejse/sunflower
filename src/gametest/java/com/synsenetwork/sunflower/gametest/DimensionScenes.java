@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.renderer.EndFlashState;
@@ -31,6 +32,17 @@ final class DimensionScenes extends SceneGroup {
     private void nether() {
         this.goToDimension("the_nether", "-96 94 -96 315 4");
         this.screenshot("nether_wastes");
+
+        // The storm keeps its output while the grid and its history go away with the colored fog.
+        long full = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        this.configure(config -> config.coloredLightFog = false);
+        this.context.waitTicks(12);
+        this.screenshot("nether_wastes_storm");
+        long storm = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        if (storm >= full) {
+            throw new AssertionError("Storm alone kept the air grid");
+        }
+        this.configure(config -> config.coloredLightFog = true);
         this.configure(config -> config.debugView = DebugView.VOLUMETRICS);
         this.screenshot("nether_wastes_debug");
         this.configure(config -> {
