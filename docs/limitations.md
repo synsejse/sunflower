@@ -9,6 +9,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Off-screen block entities**: Vanilla only extracts block entities from visible sections, so a chest or banner behind the camera casts no shadow into view.
 - **Modded moving blocks**: Pistons and falling blocks are meshed through vanilla's block renderer, so models that only exist through Fabric's renderer API fall back to their vanilla parts. Other mods' custom feature renderers still draw with vanilla, on top of the traced image.
 - **Text on top**: Sign text and name tags are drawn by vanilla with its own light levels, so they neither receive traced shadows nor appear behind traced glass as if tinted by it.
+- **Overworld lighting** uses the same palette at a given sun height in the morning and evening. The whole cloud layer takes the same change in light, even where a mountain hides the sun. The extra shading has not been timed.
 - **Flat air**: The sky doesn't change with the camera's height.
 - **Modded dimensions**: Those without a skybox count as the Nether, whatever they look like. Night vision, the void's darkness, and the fog of the wither and the dragon fight have no effect.
 - **Eight translucent layers**: Whatever lies behind the eighth translucent surface of a pixel, such as in dense smoke, is drawn without those farther away. Only the nearest 3 get a traced reflection, the others reflect the sky alone.

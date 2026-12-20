@@ -37,6 +37,7 @@ float3 clearSky(float3 direction, bool ground)
 
     float sunset = smoothstep(0, 1, pow2(1 - abs(height)));
     sunset *= (0.7 - moonGlow + towardsSun * (0.3 + moonGlow)) * (1 - frame.noonFactor) * frame.sunFactor;
+    sunset *= lerp(1, towardsSun * saturate(1 - 4 * abs(height)), skyPalette.horizonFocus);
     sky = lerp(sky, skyPalette.sunset * (1 + towardsSun * 0.3), sunset * (1 - frame.rainFactor));
 
     float below = smoothstep(0, 1, saturate((0.08 - height) / 0.35));

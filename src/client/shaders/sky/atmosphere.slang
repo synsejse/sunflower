@@ -32,6 +32,8 @@ public struct SkyPalette
     public float averageLuminance;
     // `ambient` decoded.
     public float3 linearAmbient;
+    // How much the last warm light gathers towards the sun and the horizon. In the padding of SceneBindings' 256 bytes.
+    public float horizonFocus;
     // Of highlights of the sun, the moon and the End's light, as bright as they are before the surface's own share.
     public float3 highlight;
     // What the Overworld's air scatters of `light`.

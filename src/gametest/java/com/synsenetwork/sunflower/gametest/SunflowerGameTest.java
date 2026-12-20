@@ -23,15 +23,15 @@ public class SunflowerGameTest implements FabricClientGameTest {
      * both worlds.
      */
     private enum Scene {
-        DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS,
-        PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING, PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE,
-        SHADER_PREPARATION
+        DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CLOUDS, NIGHT_SKY, POST, HDR, VIGNETTE,
+        DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING, PORTALS_ENTITIES, MATERIALS, WATER,
+        FOLIAGE, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
-            Scene.DISTANT_TERRAIN, Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.VOLUMES, Scene.CLOUDS,
-            Scene.NIGHT_SKY, Scene.POST, Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING,
-            Scene.NETHER, Scene.END, Scene.FOLIAGE);
+            Scene.DISTANT_TERRAIN, Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.DAY_PHASES,
+            Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.POST, Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS,
+            Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MATERIALS,
             Scene.WATER, Scene.FOLIAGE);
@@ -98,6 +98,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.SKIES)) {
                 new SkyScenes(context, world).overworldSkies();
+            }
+            if (SCENES.contains(Scene.DAY_PHASES)) {
+                new DayPhasesScenes(context, world).dayPhases();
             }
             if (SCENES.contains(Scene.VOLUMES)) {
                 new VolumeScenes(context, world).overworldVolumes();

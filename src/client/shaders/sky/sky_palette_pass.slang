@@ -1,4 +1,4 @@
-// Works out the colors of this moment, which all other passes of the frame read. These formulas are those of
+// Works out the colors of this moment, which all other passes of the frame read. The base formulas are those of
 // Complementary Unbound for every time of day and all weather. They mix colors gamma-encoded, and so does SkyPalette
 // unless it says otherwise.
 import common.color;
@@ -157,6 +157,64 @@ float3 highlightOf(float3 light)
         * highlightStrength() * pow(frame.sunIntensity, 1 / 2.2);
 }
 
+// The y component of the unit direction is the sine of the sun's elevation. The same colors run backwards at dawn.
+// Adjacent phases share a smooth transition. Rain leaves more of the biome's overcast palette in place.
+void applyDayPhases(inout SkyPalette palette)
+{
+    static const float NIGHT_HEIGHT = -0.31;
+    static const float BLUE_HEIGHT = -0.11;
+    static const float GOLD_HEIGHT = 0.125;
+    static const float DAY_HEIGHT = 0.40;
+
+    float height = frame.sunDirection.y;
+    float toBlue = smoothstep(NIGHT_HEIGHT, BLUE_HEIGHT, height);
+    float toSunset = smoothstep(BLUE_HEIGHT, 0, height);
+    float toGold = smoothstep(0, GOLD_HEIGHT, height);
+    float toDay = smoothstep(GOLD_HEIGHT, DAY_HEIGHT, height);
+    float clear = 1 - frame.rainFactor;
+    float day = clear * toDay;
+    float gold = clear * (toGold - toDay);
+    float sunset = clear * (toSunset - toGold);
+    float blue = clear * (toBlue - toSunset);
+    float night = clear * (1 - toBlue);
+
+    // Keep daylight neutral on stone and snow. At a low sun, separate amber direct light from cooler shade.
+    palette.day.up *= 1 + day * float3(-0.24, -0.09, 0.06);
+    palette.day.middle *= 1 + day * float3(-0.12, -0.03, 0.04);
+    palette.light *= 1 + day * float3(-0.08, 0.02, 0.21) + gold * float3(0.06, 0.13, -0.14);
+    palette.ambient *= 1 + gold * float3(-0.16, 0.03, 0.22);
+    palette.lightshaft *= 1 + gold * float3(-0.27, -0.08, -0.14);
+    palette.cloudLight *= 1 + day * float3(-0.07, 0.03, 0.16) + gold * float3(0.02, 0.16, 0.04);
+
+    // High clouds still catch the sun when the ground is in shade. Only a narrow strip of warm sky lingers below.
+    palette.horizonFocus = 0.45 * gold + 0.75 * sunset + blue;
+    palette.sunset = palette.sunset * (1 - gold - sunset - blue)
+        + gold * float3(1.48, 0.98, 0.46) + sunset * float3(1.67, 0.63, 0.36) + blue * float3(1.15, 0.52, 0.37);
+    palette.day.up = lerp(palette.day.up, float3(0.23, 0.18, 0.49), sunset);
+    palette.day.middle = lerp(palette.day.middle, float3(0.94, 0.42, 0.61), sunset);
+    palette.day.down = lerp(palette.day.down, float3(0.94, 0.42, 0.38), sunset);
+    palette.cloudAmbient += sunset * float3(0.11, 0.035, 0.16);
+    palette.cloudLight *= 1 + sunset * float3(0.25, -0.30, 0.15);
+    palette.ambient += sunset * float3(0.055, 0.035, 0.11);
+
+    // Both gradients contribute below the horizon. Cool the haze and reflected sky together with the open air.
+    palette.day.up = lerp(palette.day.up, float3(0.08, 0.17, 0.48), blue);
+    palette.day.middle = lerp(palette.day.middle, float3(0.43, 0.49, 0.87), blue);
+    palette.day.down = lerp(palette.day.down, float3(0.36, 0.46, 0.81), blue);
+    palette.night.up = lerp(palette.night.up, float3(0.055, 0.12, 0.33), blue);
+    palette.night.middle = lerp(palette.night.middle, float3(0.14, 0.22, 0.43), blue);
+    palette.ambient *= 1 + blue * float3(0.02, 0.24, 0.57);
+    palette.cloudAmbient += blue * float3(0.05, 0.09, 0.23);
+    palette.cloudLight += blue * float3(0.15, 0.08, 0.17);
+
+    // Let moonlit edges stand out against darker sky light without dimming the stars or light-emitting blocks.
+    palette.night.up *= 1 + night * float3(-0.22, -0.16, 0.02);
+    palette.night.middle *= 1 + night * float3(-0.23, -0.18, -0.03);
+    palette.ambient *= 1 + night * float3(-0.18, -0.12, -0.04);
+    palette.light *= 1 + night * float3(0.12, 0.40, 0.28);
+    palette.cloudLight *= 1 + night * float3(0.02, 0.14, 0.23);
+}
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void main()
@@ -164,8 +222,6 @@ void main()
     SkyPalette palette;
     palette.light = lightColor();
     palette.ambient = ambientColor();
-    palette.linearAmbient = gammaToLinear(palette.ambient);
-    palette.highlight = highlightOf(palette.light);
     palette.lightshaft = lightshaftColor();
     palette.caveShare = caveShare();
     palette.caveFog = caveFog();
@@ -173,10 +229,6 @@ void main()
     palette.sunset = sunsetColor();
     palette.day = daySky();
     palette.night = nightSky();
-
-    float3 up = lerp(palette.night.up, palette.day.up, frame.sunFactor);
-    float3 middle = lerp(palette.night.middle, palette.day.middle, frame.sunFactor);
-    palette.averageLuminance = luminance(gammaToLinear(lerp(middle, up, UP_SHARE)));
 
     float3 rainCloud = lerp(palette.night.middle, palette.day.middle * 0.875 + 0.375 * palette.day.up, frame.sunFactor);
     float daylight = pow2(frame.sunVisibility);
@@ -186,6 +238,16 @@ void main()
     palette.cloudLight = lerp(
         directColor(0.9 * float3(0.11, 0.14, 0.20)) * (1.3 + float3(0.1, -0.1, -0.3) * frame.noonFactor),
         rainCloud * 0.45, frame.noonFactor * frame.rainFactor);
+
+    palette.horizonFocus = 0;
+    if (frame.dimension == Dimension::Overworld)
+        applyDayPhases(palette);
+
+    palette.linearAmbient = gammaToLinear(palette.ambient);
+    palette.highlight = highlightOf(palette.light);
+    float3 up = lerp(palette.night.up, palette.day.up, frame.sunFactor);
+    float3 middle = lerp(palette.night.middle, palette.day.middle, frame.sunFactor);
+    palette.averageLuminance = luminance(gammaToLinear(lerp(middle, up, UP_SHARE)));
 
     paletteOutput[0] = palette;
 }

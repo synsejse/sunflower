@@ -236,9 +236,10 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 | `skyAmbient` | a whole hemisphere at once, at ray hits and without indirect light |
 | `celestialLight` | direct light from `Frame.lightDirection` |
 
-- **Gamma space**: the colors and formulas in `atmosphere.slang`, `sky.slang`, `fog.slang`, and `celestial.slang` are Complementary Unbound's, which mixes colors gamma-encoded (2.2). They stay in that encoding until the end of a formula. `celestialLight`, `skyLightFrom`, and `reflectedSky` return linear light for the rays.
-- **Calibration**: direct light is `(light + ambient)^2.2 − ambient^2.2` and ambient light `ambient^2.2`, so that a sunlit surface is as bright as in Complementary. `skyLightFrom` is half that ambient light and half the visible sky, scaled to the same average.
+- **Gamma space**: the base colors and formulas in `atmosphere.slang`, `sky.slang`, `fog.slang`, and `celestial.slang` are Complementary Unbound's, which mixes colors gamma-encoded (2.2). They stay in that encoding until the end of a formula. `celestialLight`, `skyLightFrom`, and `reflectedSky` return linear light for the rays.
+- **Calibration**: direct light is `(light + ambient)^2.2 − ambient^2.2` and ambient light `ambient^2.2`, using the colors in `SkyPalette`. `skyLightFrom` is half that ambient light and half the visible sky, scaled to the same average.
 - **Once per frame**: whatever depends on nothing but the time, the weather, and the place is worked out by `sky_palette_pass.slang`, a dispatch of one thread that writes the uniform buffer `SkyPalette` (256 bytes).
+- **Overworld lighting** follows the height of the sun. In `sky_palette_pass.slang`, `applyDayPhases` blends daylight, golden hour, sunset or sunrise, blue hour and night before computing linear ambient light, highlights and average sky luminance. Rain fades the changes out. `SkyPalette.horizonFocus` fits beside `linearAmbient` and narrows the warm glow toward the sun in `clearSky`, including for reflected and indirect light.
 - **Biome and weather inputs**: `Atmosphere` computes what Iris' custom uniforms hold (`noonFactor`, `rainFactor`, `inDry`, …) and smooths them with the same half-lives.
 - **Handover**: `Atmosphere` switches `lightDirection` from sun to moon when the sun has just set, where `lightStrength` is 0 for both.
 - **Tilted path**: sun and moon circle around an axis 40° off the north–south one (`Atmosphere.ORBIT_TILT`).
