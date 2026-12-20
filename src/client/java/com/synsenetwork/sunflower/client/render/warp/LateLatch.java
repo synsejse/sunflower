@@ -45,7 +45,7 @@ final class LateLatch implements AutoCloseable {
 
     /** What {@code MouseHandler.turnPlayer} and {@code Entity.turn} will make of the movement so far. */
     CameraTurn pendingTurn(Minecraft minecraft) {
-        var mouse = (MouseHandlerAccessor) minecraft.mouseHandler;
+        MouseHandlerAccessor mouse = (MouseHandlerAccessor) minecraft.mouseHandler;
         double movedX = mouse.sunflower$accumulatedDX();
         double movedY = mouse.sunflower$accumulatedDY();
 

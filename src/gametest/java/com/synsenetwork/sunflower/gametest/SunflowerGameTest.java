@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.gametest;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 
 import java.util.Collections;
@@ -66,7 +67,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     private void forestWorld(ClientGameTestContext context) {
         // Consistent settings would cap the render distance.
-        try (var world = context.worldBuilder().setUseConsistentSettings(false)
+        try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(false)
                 .adjustSettings(settings -> settings.setSeed(SEED)).create()) {
             context.runOnClient(client -> {
                 client.options.renderDistance().set(12);
@@ -135,12 +136,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     /** Comes right after the other world, whose scene must be gone. */
     private void flatWorld(ClientGameTestContext context) {
-        try (var world = context.worldBuilder().create()) {
+        try (TestSingleplayerContext world = context.worldBuilder().create()) {
             context.waitTicks(100);
             context.takeScreenshot(
                     TestScreenshotOptions.of("second_world").withDestinationDir(SceneGroup.SCREENSHOTS));
             if (SCENES.contains(Scene.YARD)) {
-                var group = new YardScenes(context, world);
+                YardScenes group = new YardScenes(context, world);
                 group.yard();
                 group.dynamicYard();
             }
@@ -148,7 +149,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 new YardScenes(context, world).motion();
             }
             if (SCENES.contains(Scene.LIGHTS)) {
-                var group = new LightScenes(context, world);
+                LightScenes group = new LightScenes(context, world);
                 group.coloredLights();
                 group.lightMotion();
                 group.hands();
@@ -158,13 +159,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 new FilteringScenes(context, world).filtering();
             }
             if (SCENES.contains(Scene.PORTALS_ENTITIES)) {
-                var group = new PortalEntityScenes(context, world);
+                PortalEntityScenes group = new PortalEntityScenes(context, world);
                 group.portals();
                 group.entityEffects();
                 group.entityLights();
             }
             if (SCENES.contains(Scene.MATERIALS)) {
-                var group = new MaterialScenes(context, world);
+                MaterialScenes group = new MaterialScenes(context, world);
                 group.materials();
                 group.puddles();
             }
@@ -173,7 +174,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 new WaterScenes(context, world).lampsOnWaterAndGlass();
             }
             if (SCENES.contains(Scene.FOLIAGE)) {
-                var group = new FoliageScenes(context, world);
+                FoliageScenes group = new FoliageScenes(context, world);
                 group.grassSides();
                 group.foliageField();
             }

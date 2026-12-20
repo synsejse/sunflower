@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 /** The settings screen and the screens behind its buttons, driven the way a player's clicks drive them. */
@@ -41,7 +42,7 @@ final class SettingsScenes extends SceneGroup {
         this.context.getInput().pressKey(InputConstants.KEY_F9);
         this.context.waitTicks(6);
         this.screenshot("settings_general");
-        var menu = this.context.computeOnClient(client -> (YACLScreen) client.gui.screen());
+        YACLScreen menu = this.context.computeOnClient(client -> (YACLScreen) client.gui.screen());
         if (menu == null || menu.config.categories().size() != TAB_COUNT) {
             throw new AssertionError("F9 did not open the seven settings tabs");
         }
@@ -79,7 +80,7 @@ final class SettingsScenes extends SceneGroup {
 
     /** Only where there is no DLSS, which then has to leave the picture at its native size and say so. */
     private void unsupportedUpscaler(YACLScreen menu) {
-        var config = SunflowerConfig.HANDLER.instance();
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.context.runOnClient(client -> {
             if (SunflowerRenderer.instance().upscaler().whyNot(UpscalerKind.DLSS) != null) {
                 this.option(menu, "upscaler", UpscalerKind.class).requestSet(UpscalerKind.DLSS);
@@ -90,7 +91,7 @@ final class SettingsScenes extends SceneGroup {
 
         this.context.runOnClient(client -> {
             if (config.upscaling == UpscalingMode.PERFORMANCE && config.upscaler == UpscalerKind.DLSS) {
-                var renderer = SunflowerRenderer.instance();
+                SunflowerRenderer renderer = SunflowerRenderer.instance();
                 String report = renderer.deviceReport().shareable();
                 if (renderer.currentFrame().upscaler() != null || !report.contains("not running")
                         || !this.option(menu, "taa", Boolean.class).available()) {
@@ -103,11 +104,11 @@ final class SettingsScenes extends SceneGroup {
 
     /** Leaves the settings and the profile folder as they were. */
     private void profiles(YACLScreen menu) {
-        var config = SunflowerConfig.HANDLER.instance();
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         boolean bloom = config.bloom;
         float strength = config.bloomStrength;
         String name = "Test-" + UUID.randomUUID().toString().substring(0, 12);
-        var file = FabricLoader.getInstance().getConfigDir().resolve("sunflower/profiles/profile-" + name + ".json");
+        Path file = FabricLoader.getInstance().getConfigDir().resolve("sunflower/profiles/profile-" + name + ".json");
 
         try {
             this.context.runOnClient(client -> {
@@ -178,7 +179,7 @@ final class SettingsScenes extends SceneGroup {
     @SuppressWarnings("unchecked")
     private <T> Option<T> option(YACLScreen menu, String key, Class<T> type) {
         String label = Component.translatable("sunflower.config." + key).getString();
-        var option = menu.config.categories().stream()
+        Option<?> option = menu.config.categories().stream()
                 .flatMap(category -> category.groups().stream())
                 .flatMap(group -> group.options().stream())
                 .filter(candidate -> candidate.name().getString().equals(label))

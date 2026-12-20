@@ -167,11 +167,14 @@ public final class TlasBuilder implements AutoCloseable {
         Slot slot = this.slots[frame];
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var geometry = VkAccelerationStructureGeometryKHR.calloc(1, stack).sType$Default()
+            VkAccelerationStructureGeometryKHR.Buffer geometry = VkAccelerationStructureGeometryKHR.calloc(1, stack)
+                    .sType$Default()
                     .geometryType(KHRAccelerationStructure.VK_GEOMETRY_TYPE_INSTANCES_KHR);
             geometry.geometry().instances().sType$Default();
 
-            var info = VkAccelerationStructureBuildGeometryInfoKHR.calloc(1, stack).sType$Default()
+            VkAccelerationStructureBuildGeometryInfoKHR.Buffer info = VkAccelerationStructureBuildGeometryInfoKHR
+                    .calloc(1, stack)
+                    .sType$Default()
                     .type(KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR)
                     .flags(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR)
                     .mode(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR)
@@ -198,14 +201,16 @@ public final class TlasBuilder implements AutoCloseable {
             info.dstAccelerationStructure(slot.structure.handle);
             info.scratchData().deviceAddress(this.scratch.address(slot.scratchBytes));
 
-            var range = VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(instanceCount);
+            VkAccelerationStructureBuildRangeInfoKHR.Buffer range =
+                    VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(instanceCount);
             KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(cb, info, stack.pointers(range));
         }
     }
 
     private VkAccelerationStructureBuildSizesInfoKHR querySizes(
             MemoryStack stack, VkAccelerationStructureBuildGeometryInfoKHR info, int instanceCount) {
-        var sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack).sType$Default();
+        VkAccelerationStructureBuildSizesInfoKHR sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack)
+                .sType$Default();
         KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.ctx.vkDevice(),
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info,
                 stack.ints(instanceCount), sizes);
@@ -229,7 +234,7 @@ public final class TlasBuilder implements AutoCloseable {
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var sizes = this.querySizes(stack, info, instanceCapacity);
+            VkAccelerationStructureBuildSizesInfoKHR sizes = this.querySizes(stack, info, instanceCapacity);
             slot.scratchBytes = sizes.buildScratchSize();
             slot.structure = new AccelerationStructure(this.ctx, "TLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,

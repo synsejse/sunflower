@@ -23,7 +23,10 @@ import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutBindingFlagsCreateInfo;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
 import org.lwjgl.vulkan.VkDevice;
+import org.lwjgl.vulkan.VkMemoryHeap;
+import org.lwjgl.vulkan.VkMemoryType;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructurePropertiesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceLimits;
 import org.lwjgl.vulkan.VkPhysicalDeviceMemoryProperties;
 import org.lwjgl.vulkan.VkPhysicalDeviceProperties2;
 import org.lwjgl.vulkan.VkPipelineLayoutCreateInfo;
@@ -58,19 +61,20 @@ public final class SunflowerVulkanContext {
         this.hasMemoryBudget = this.vkDevice().getCapabilities().VK_EXT_memory_budget;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var accelerationStructures = VkPhysicalDeviceAccelerationStructurePropertiesKHR.calloc(stack).sType$Default();
-            var properties = VkPhysicalDeviceProperties2.calloc(stack).sType$Default()
+            VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationStructures =
+                    VkPhysicalDeviceAccelerationStructurePropertiesKHR.calloc(stack).sType$Default();
+            VkPhysicalDeviceProperties2 properties = VkPhysicalDeviceProperties2.calloc(stack).sType$Default()
                     .pNext(accelerationStructures.address());
             VK12.vkGetPhysicalDeviceProperties2(this.vkDevice().getPhysicalDevice(), properties);
 
-            var memoryProperties = VkPhysicalDeviceMemoryProperties.calloc(stack);
+            VkPhysicalDeviceMemoryProperties memoryProperties = VkPhysicalDeviceMemoryProperties.calloc(stack);
             VK12.vkGetPhysicalDeviceMemoryProperties(this.vkDevice().getPhysicalDevice(), memoryProperties);
 
             this.memoryHeapCount = memoryProperties.memoryHeapCount();
             this.deviceLocalHeaps = new boolean[this.memoryHeapCount];
             long totalLocal = 0;
             for (int i = 0; i < this.memoryHeapCount; i++) {
-                var heap = memoryProperties.memoryHeaps(i);
+                VkMemoryHeap heap = memoryProperties.memoryHeaps(i);
                 boolean deviceLocal = (heap.flags() & VK12.VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
                 this.deviceLocalHeaps[i] = deviceLocal;
                 if (deviceLocal) {
@@ -79,7 +83,7 @@ public final class SunflowerVulkanContext {
             }
             this.totalDeviceLocalBytes = totalLocal;
 
-            var limits = properties.properties().limits();
+            VkPhysicalDeviceLimits limits = properties.properties().limits();
             this.maxSampledTextures = this.smallestUnsigned(
                     limits.maxPerStageDescriptorSampledImages(), limits.maxDescriptorSetSampledImages(),
                     limits.maxPerStageDescriptorSamplers(), limits.maxDescriptorSetSamplers());
@@ -89,7 +93,7 @@ public final class SunflowerVulkanContext {
             this.mappedBuffers = new MappedBuffers(memoryProperties);
             if (this.profiler.isLogging()) {
                 for (int i = 0; i < memoryProperties.memoryTypeCount(); i++) {
-                    var type = memoryProperties.memoryTypes(i);
+                    VkMemoryType type = memoryProperties.memoryTypes(i);
                     Sunflower.LOGGER.info("Vulkan memory type {} heap {} flags 0x{}", i, type.heapIndex(),
                             Integer.toHexString(type.propertyFlags()));
                 }
@@ -145,7 +149,8 @@ public final class SunflowerVulkanContext {
     /** Binding {@code i} is the {@code i}th of the given ones. The caller destroys the layout. */
     public long createDescriptorSetLayout(int flags, int stages, DescriptorSets.Binding... bindings) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var layoutBindings = VkDescriptorSetLayoutBinding.calloc(bindings.length, stack);
+            VkDescriptorSetLayoutBinding.Buffer layoutBindings =
+                    VkDescriptorSetLayoutBinding.calloc(bindings.length, stack);
             IntBuffer bindingFlags = stack.mallocInt(bindings.length);
             for (int i = 0; i < bindings.length; i++) {
                 layoutBindings.get(i)
@@ -155,7 +160,9 @@ public final class SunflowerVulkanContext {
                         .stageFlags(stages);
                 bindingFlags.put(i, bindings[i].count() > 1 ? VK12.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT : 0);
             }
-            var flagsInfo = VkDescriptorSetLayoutBindingFlagsCreateInfo.calloc(stack).sType$Default()
+            VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo = VkDescriptorSetLayoutBindingFlagsCreateInfo
+                    .calloc(stack)
+                    .sType$Default()
                     .bindingCount(bindings.length)
                     .pBindingFlags(bindingFlags);
 
@@ -173,7 +180,8 @@ public final class SunflowerVulkanContext {
     /** @param pushConstantBytes 0 for none, and at most 128, which is all that Vulkan guarantees */
     public long createPipelineLayout(String label, int stages, int pushConstantBytes, long... setLayouts) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var info = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default().pSetLayouts(stack.longs(setLayouts));
+            VkPipelineLayoutCreateInfo info = VkPipelineLayoutCreateInfo.calloc(stack)
+                    .sType$Default().pSetLayouts(stack.longs(setLayouts));
             if (pushConstantBytes > 0) {
                 info.pPushConstantRanges(
                         VkPushConstantRange.calloc(1, stack).stageFlags(stages).size(pushConstantBytes));
@@ -189,7 +197,8 @@ public final class SunflowerVulkanContext {
     /** The shader's entry point is {@code main}. */
     public long createComputePipeline(String label, ShaderCode code, long layout) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var info = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(layout);
+            VkComputePipelineCreateInfo.Buffer info = VkComputePipelineCreateInfo.calloc(1, stack)
+                    .sType$Default().layout(layout);
             info.stage().sType$Default()
                     .stage(VK12.VK_SHADER_STAGE_COMPUTE_BIT)
                     .pName(stack.UTF8("main"));
@@ -262,7 +271,7 @@ public final class SunflowerVulkanContext {
         long vmaBlockBytes = 0;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var budgets = VmaBudget.calloc(this.memoryHeapCount, stack);
+            VmaBudget.Buffer budgets = VmaBudget.calloc(this.memoryHeapCount, stack);
             Vma.vmaGetHeapBudgets(this.vma(), budgets);
 
             for (int i = 0; i < this.memoryHeapCount; i++) {

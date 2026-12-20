@@ -5,6 +5,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.util.ARGB;
 
+import java.awt.image.BufferedImage;
+
 /** The upper corner of the night sky, clear of the HUD, in vanilla's main target and on the HDR backdrop. */
 final class VignetteScenes extends SceneGroup {
     /** Allow a couple of steps of the 8-bit picture for dithering and temporal noise. */
@@ -45,19 +47,19 @@ final class VignetteScenes extends SceneGroup {
         // Only Sunflower's switch should darken the corner.
         this.context.runOnClient(client -> client.options.vignette().set(false));
         this.context.waitTicks(10);
-        var clear = this.corner(output + "_clear");
+        VignetteScenes.Corner clear = this.corner(output + "_clear");
         this.context.runOnClient(client -> client.options.vignette().set(true));
         this.context.waitTicks(10);
-        var vanilla = this.corner(output + "_vanilla");
+        VignetteScenes.Corner vanilla = this.corner(output + "_vanilla");
         this.configure(config -> config.vignette = true);
-        var shaded = this.corner(output + "_shaded");
+        VignetteScenes.Corner shaded = this.corner(output + "_shaded");
         this.configure(config -> config.vignette = false);
 
         // Bring the warning to the player without moving the border. The red overlay takes away green and blue.
         int distance = this.context.computeOnClient(client -> client.level.getWorldBorder().getWarningBlocks());
         this.context.runOnClient(client -> client.level.getWorldBorder().setWarningBlocks(Integer.MAX_VALUE));
         this.context.waitTicks(10);
-        var warning = this.corner(output + "_border");
+        VignetteScenes.Corner warning = this.corner(output + "_border");
         this.context.runOnClient(client -> client.level.getWorldBorder().setWarningBlocks(distance));
 
         if (Math.abs(clear.green - vanilla.green) > TOLERANCE || shaded.green >= clear.green - TOLERANCE) {
@@ -70,7 +72,7 @@ final class VignetteScenes extends SceneGroup {
     }
 
     private Corner corner(String name) {
-        var sky = this.picture("vignette_" + name);
+        BufferedImage sky = this.picture("vignette_" + name);
         int width = sky.getWidth() / 8;
         int height = sky.getHeight() / 8;
         int red = 0;

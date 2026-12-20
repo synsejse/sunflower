@@ -36,7 +36,7 @@ public final class EarlySubmit implements AutoCloseable {
     public EarlySubmit(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var timeline = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default()
+            VkSemaphoreTypeCreateInfo timeline = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default()
                     .semaphoreType(VK12.VK_SEMAPHORE_TYPE_TIMELINE);
             LongBuffer pSemaphore = stack.mallocLong(1);
             ctx.check(VK12.vkCreateSemaphore(ctx.vkDevice(),

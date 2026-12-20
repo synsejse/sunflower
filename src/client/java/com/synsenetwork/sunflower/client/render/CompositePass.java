@@ -11,6 +11,7 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -55,8 +56,8 @@ final class CompositePass implements AutoCloseable {
     /** @param smooth what to read in place of some targets, empty for a debug view of the noisy ones */
     void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth,
                 WeatherColumns weather) {
-        var descriptors = this.pipeline.descriptors;
-        var linear = (VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        PassDescriptors descriptors = this.pipeline.descriptors;
+        VulkanGpuSampler linear = (VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 
         for (int i = 0; i < FIRST_INPUT_BINDING; i++) {
             descriptors.image(i, targets.image(FrameTargets.SURFACE.get(i)).view, 0);

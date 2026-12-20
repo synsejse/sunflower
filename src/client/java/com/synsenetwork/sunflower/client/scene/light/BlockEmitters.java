@@ -12,7 +12,9 @@ import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -170,9 +172,9 @@ public final class BlockEmitters {
     /** Small blocks glow where they are, all others from the whole cube. */
     private Emitter fromShape(BlockState state, Vector3fc radiance, Vector3fc haze, float range,
                               boolean buriable) {
-        var shape = state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+        VoxelShape shape = state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
         if (!buriable && !shape.isEmpty()) {
-            var bounds = shape.bounds();
+            AABB bounds = shape.bounds();
             double radius = Math.max(bounds.getXsize(), Math.max(bounds.getYsize(), bounds.getZsize())) * 0.5;
             if (radius < 0.3) {
                 return new Emitter(radiance, haze, range, bounds.getCenter(), (float) radius, false);

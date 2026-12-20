@@ -11,6 +11,7 @@ import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
+import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkSamplerCreateInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 
@@ -104,12 +105,12 @@ public final class NrdDenoiser implements AutoCloseable {
      */
     public void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings,
                        Map<NrdResource, SunflowerImage> images) {
-        var dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
+        NrdLibrary.Dispatches dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
         MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
 
         long constantsOffset = 0;
         for (int i = 0; i < dispatches.count(); i++) {
-            var dispatch = this.instance.dispatch(dispatches, i);
+            NrdInstance.Dispatch dispatch = this.instance.dispatch(dispatches, i);
             if (i == 0 || !dispatch.reuseConstants()) {
                 constantsOffset = ((long) frame * this.instance.maxDispatches + i) * this.constantsStride;
                 mapped.asSlice(constantsOffset).copyFrom(dispatch.constants());
@@ -137,9 +138,9 @@ public final class NrdDenoiser implements AutoCloseable {
         int storageBinding = this.bindings.storageTextures();
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var writes = VkWriteDescriptorSet.calloc(dispatch.resourceCount() + 1, stack);
+            VkWriteDescriptorSet.Buffer writes = VkWriteDescriptorSet.calloc(dispatch.resourceCount() + 1, stack);
             for (int i = 0; i < dispatch.resourceCount(); i++) {
-                var type = dispatch.type(i);
+                NrdResource type = dispatch.type(i);
                 SunflowerImage image = switch (type) {
                     case PERMANENT_POOL -> this.permanentPool.get(dispatch.poolIndex(i));
                     case TRANSIENT_POOL -> this.transientPool.get(dispatch.poolIndex(i));
@@ -174,7 +175,7 @@ public final class NrdDenoiser implements AutoCloseable {
 
     private long createSampler(int filter) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var info = VkSamplerCreateInfo.calloc(stack).sType$Default()
+            VkSamplerCreateInfo info = VkSamplerCreateInfo.calloc(stack).sType$Default()
                     .magFilter(filter)
                     .minFilter(filter)
                     .addressModeU(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
@@ -197,7 +198,7 @@ public final class NrdDenoiser implements AutoCloseable {
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var layoutBindings = VkDescriptorSetLayoutBinding.calloc(count, stack);
+            VkDescriptorSetLayoutBinding.Buffer layoutBindings = VkDescriptorSetLayoutBinding.calloc(count, stack);
             for (int i = 0; i < textureCount; i++) {
                 layoutBindings.get()
                         .binding(this.bindings.textures() + i)
@@ -232,7 +233,7 @@ public final class NrdDenoiser implements AutoCloseable {
     }
 
     private void allocatePool(List<SunflowerImage> pool, List<NrdInstance.PoolTexture> textures, String label) {
-        for (var texture : textures) {
+        for (NrdInstance.PoolTexture texture : textures) {
             int factor = texture.downsampleFactor();
             pool.add(new SunflowerImage(this.ctx, label + pool.size(), this.vkFormat(texture.format()),
                     Math.ceilDiv(this.width, factor), Math.ceilDiv(this.height, factor), IMAGE_USAGE));
@@ -272,7 +273,7 @@ public final class NrdDenoiser implements AutoCloseable {
         this.releaseImages();
         this.constants.close();
         this.ctx.queueForDestroy(() -> {
-            var device = this.ctx.vkDevice();
+            VkDevice device = this.ctx.vkDevice();
             for (long pipeline : this.pipelines) {
                 VK14.vkDestroyPipeline(device, pipeline, null);
             }

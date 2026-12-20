@@ -277,7 +277,7 @@ public final class HandLayerPass implements AutoCloseable {
         HandArea covered = drawn.glow() ? new HandArea(0, 0, this.picture.width, this.picture.height) : area;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             if (backdrop == VK12.VK_NULL_HANDLE) {
-                var region = VkImageCopy.calloc(1, stack);
+                VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
                 region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
                 region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
                 region.srcOffset().set(covered.x(), covered.y(), 0);

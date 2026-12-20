@@ -6,6 +6,8 @@ import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.renderer.block.FluidModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -14,10 +16,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,11 +64,13 @@ final class DistantMaterials {
     }
 
     private Material[] resolve(BlockState state) {
-        var faces = new Material[DIRECTIONS.length];
+        DistantMaterials.Material[] faces = new Material[DIRECTIONS.length];
         if (DistantShape.isFluid(state)) {
             SurfaceMaterial surface = this.classifier.block(state.getFluidState().createLegacyBlock());
-            var fluid = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state.getFluidState());
-            var block = state.getFluidState().is(FluidTags.WATER) ? TranslucentBlock.WATER : TranslucentBlock.NONE;
+            FluidModel fluid =
+                    Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state.getFluidState());
+            TranslucentBlock block =
+                    state.getFluidState().is(FluidTags.WATER) ? TranslucentBlock.WATER : TranslucentBlock.NONE;
             int tags = fluid.layer().translucent() ? block.ordinal() << TRANSLUCENT_BLOCK_SHIFT : 0;
             Arrays.fill(faces, new Material(fluid.stillMaterial().sprite(), fluid.tintSource() != null, fluid.layer(),
                     tags, false, surface));
@@ -72,18 +78,18 @@ final class DistantMaterials {
         }
 
         SurfaceMaterial surface = this.classifier.block(state);
-        var model = this.models.get(state);
-        var parts = new ArrayList<BlockStateModelPart>();
+        BlockStateModel model = this.models.get(state);
+        List<BlockStateModelPart> parts = new ArrayList<>();
         model.collectParts(RandomSource.create(0), parts);
-        var block = TranslucentBlock.of(state);
+        TranslucentBlock block = TranslucentBlock.of(state);
         int shading = this.foliage.stillShading(state);
-        for (var direction : DIRECTIONS) {
+        for (Direction direction : DIRECTIONS) {
             // A side's own quads come first, then those inside the block that face the same way, as panes have.
             BakedQuad largest = null;
             float largestArea = 0;
-            for (var part : parts) {
-                for (var culling : new Direction[]{direction, null}) {
-                    for (var quad : part.getQuads(culling)) {
+            for (BlockStateModelPart part : parts) {
+                for (Direction culling : new Direction[]{direction, null}) {
+                    for (BakedQuad quad : part.getQuads(culling)) {
                         float area = this.area(quad);
                         if (quad.direction() == direction && area > largestArea) {
                             largest = quad;
@@ -98,7 +104,7 @@ final class DistantMaterials {
                         ChunkSectionLayer.SOLID, shading, false, surface);
                 continue;
             }
-            var info = largest.materialInfo();
+            BakedQuad.MaterialInfo info = largest.materialInfo();
             boolean translucent = info.layer().translucent();
             faces[direction.ordinal()] = new Material(info.sprite(), info.isTinted(), info.layer(),
                     translucent ? block.ordinal() << TRANSLUCENT_BLOCK_SHIFT : shading,
@@ -111,7 +117,7 @@ final class DistantMaterials {
     private float area(BakedQuad quad) {
         float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
         for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
-            var position = quad.position(vertex);
+            Vector3fc position = quad.position(vertex);
             minX = Math.min(minX, position.x());
             minY = Math.min(minY, position.y());
             minZ = Math.min(minZ, position.z());

@@ -245,7 +245,7 @@ public final class WavingFoliage implements AutoCloseable {
         List<BlasBatch.Geometry> triangles =
                 layers.stream().map(layer -> layer.triangles(sections.indices())).toList();
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
-        var structure = new AccelerationStructure(this.ctx, "waving BLAS",
+        AccelerationStructure structure = new AccelerationStructure(this.ctx, "waving BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
         return new Moving(structure, vertices, layers, sizes);
     }

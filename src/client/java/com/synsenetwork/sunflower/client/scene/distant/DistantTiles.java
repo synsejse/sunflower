@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
@@ -147,7 +148,7 @@ final class DistantTiles implements AutoCloseable {
 
         // Following the camera tile by tile keeps the voxel widths, and with them the meshes, from changing at every
         // step near the border of two widths.
-        var center = DistantTile.containing(Mth.floor(camera.x), Mth.floor(camera.z));
+        DistantTile center = DistantTile.containing(Mth.floor(camera.x), Mth.floor(camera.z));
         if (radius != this.radius || !center.equals(this.center)) {
             this.orderTiles(center, radius);
         }
@@ -159,8 +160,8 @@ final class DistantTiles implements AutoCloseable {
         this.coverageRevision = -1;
 
         int half = DistantTile.SIZE / 2;
-        var start = DistantTile.containing(center.x() - radius, center.z() - radius);
-        var next = new HashMap<DistantTile, Entry>();
+        DistantTile start = DistantTile.containing(center.x() - radius, center.z() - radius);
+        Map<DistantTile, DistantTiles.Entry> next = new HashMap<>();
         for (int x = start.x(); x <= center.x() + radius; x += DistantTile.SIZE) {
             for (int z = start.z(); z <= center.z() + radius; z += DistantTile.SIZE) {
                 int distance = (int) Math.hypot(x - center.x(), z - center.z());
@@ -168,7 +169,7 @@ final class DistantTiles implements AutoCloseable {
                     continue;
                 }
 
-                var tile = new DistantTile(x, z);
+                DistantTile tile = new DistantTile(x, z);
                 Entry entry = this.tiles.remove(tile);
                 if (entry == null) {
                     entry = new Entry(tile);
@@ -184,9 +185,9 @@ final class DistantTiles implements AutoCloseable {
         this.order.sort(Comparator.comparingInt(entry -> entry.distance));
 
         int size = DistantTile.SIZE;
-        for (var entry : this.order) {
-            var tile = entry.tile;
-            var sampling = new DistantTile.Sampling(entry.step,
+        for (DistantTiles.Entry entry : this.order) {
+            DistantTile tile = entry.tile;
+            DistantTile.Sampling sampling = new DistantTile.Sampling(entry.step,
                     next.getOrDefault(new DistantTile(tile.x() - size, tile.z()), entry).step,
                     next.getOrDefault(new DistantTile(tile.x() + size, tile.z()), entry).step,
                     next.getOrDefault(new DistantTile(tile.x(), tile.z() - size), entry).step,
@@ -206,7 +207,7 @@ final class DistantTiles implements AutoCloseable {
         // New models may also change which blocks are drawn and how, which the next reads measure again.
         if (!this.materials.isCurrent()) {
             this.materials = new DistantMaterials(this.classifier, this.foliage);
-            for (var entry : this.order) {
+            for (DistantTiles.Entry entry : this.order) {
                 entry.release();
                 entry.nextRead = 0;
             }
@@ -231,12 +232,12 @@ final class DistantTiles implements AutoCloseable {
     /** Matches the BLASes going into this frame's TLAS. A cave can't stand in for the hill above it. */
     private void updateCoverage(SectionBlasManager sections) {
         this.fullDetail.clear();
-        for (var entry : this.order) {
+        for (DistantTiles.Entry entry : this.order) {
             entry.overlaps = false;
         }
         for (int i = 0; i < sections.instanceCount(); i++) {
-            var origin = sections.instance(i).origin();
-            var entry = this.tiles.get(DistantTile.containing(origin.getX(), origin.getZ()));
+            BlockPos origin = sections.instance(i).origin();
+            DistantTiles.Entry entry = this.tiles.get(DistantTile.containing(origin.getX(), origin.getZ()));
             if (entry != null) {
                 entry.overlaps = true;
                 this.fullDetail.add(SectionPos.asLong(origin));
@@ -247,13 +248,13 @@ final class DistantTiles implements AutoCloseable {
 
     /** Keeps the surface that the meshes were built from when a read finds the same faces again. */
     private void collectReads(long now) {
-        for (var entry : this.order) {
+        for (DistantTiles.Entry entry : this.order) {
             if (entry.reading == null || !entry.reading.isDone()) {
                 continue;
             }
 
             try {
-                var surface = entry.reading.join();
+                DistantSurface surface = entry.reading.join();
                 if (surface.isEmpty()) {
                     entry.surface = null;
                 } else if (entry.surface == null || !entry.surface.sameAs(surface)) {
@@ -274,7 +275,7 @@ final class DistantTiles implements AutoCloseable {
     /** Old meshes stay until their replacement is built in the same frame, so that no tile ever goes missing. */
     private void buildMeshes(SectionBlasManager sections) {
         int builds = 0;
-        for (var entry : this.order) {
+        for (DistantTiles.Entry entry : this.order) {
             if (!entry.needsBuild()) {
                 continue;
             }
@@ -302,13 +303,13 @@ final class DistantTiles implements AutoCloseable {
 
     private void startReads(long now) {
         int pending = 0;
-        for (var entry : this.order) {
+        for (DistantTiles.Entry entry : this.order) {
             if (entry.reading != null) {
                 pending++;
             }
         }
 
-        for (var entry : this.order) {
+        for (DistantTiles.Entry entry : this.order) {
             if (pending == MAX_PENDING_READS) {
                 return;
             }
@@ -316,9 +317,9 @@ final class DistantTiles implements AutoCloseable {
                 continue;
             }
 
-            var world = this.world;
-            var tile = entry.tile;
-            var sampling = entry.sampling;
+            VoxyWorld world = this.world;
+            DistantTile tile = entry.tile;
+            DistantTile.Sampling sampling = entry.sampling;
             entry.nextRead = Long.MAX_VALUE;
             entry.reading = CompletableFuture.supplyAsync(
                     () -> entry.dropped ? DistantSurface.empty(sampling.step()) : world.read(tile, sampling),
@@ -328,11 +329,11 @@ final class DistantTiles implements AutoCloseable {
     }
 
     private boolean pickVisible() {
-        var next = this.previouslyVisible;
+        List<DistantMesh> next = this.previouslyVisible;
         next.clear();
         this.farthest = 0;
-        for (var entry : this.order) {
-            for (var mesh : entry.meshes) {
+        for (DistantTiles.Entry entry : this.order) {
+            for (DistantMesh mesh : entry.meshes) {
                 if (mesh.section() == null || !this.fullDetail.contains(mesh.section().asLong())) {
                     next.add(mesh);
                     this.farthest = entry.distance;

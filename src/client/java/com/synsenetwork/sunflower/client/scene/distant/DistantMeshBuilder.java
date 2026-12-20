@@ -8,7 +8,9 @@ import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
@@ -65,7 +67,7 @@ final class DistantMeshBuilder implements AutoCloseable {
     /** A tile away from full-detail terrain needs only one mesh of each kind. */
     List<DistantMesh> build(DistantTile tile, DistantSurface surface, DistantMaterials materials,
                             QuadIndexBuffer indices) {
-        var meshes = new ArrayList<DistantMesh>(KINDS.size());
+        List<DistantMesh> meshes = new ArrayList<>(KINDS.size());
         this.buildKinds(tile, null, Arrays.asList(surface.faces()), materials, indices, meshes);
         return meshes;
     }
@@ -73,15 +75,15 @@ final class DistantMeshBuilder implements AutoCloseable {
     /** Each full-detail section can arrive or leave on its own, even within one chunk column. */
     List<DistantMesh> buildSections(DistantTile tile, DistantSurface surface, DistantMaterials materials,
                                     QuadIndexBuffer indices) {
-        var sections = new Long2ObjectLinkedOpenHashMap<List<DistantFace>>();
-        for (var face : surface.faces()) {
+        Long2ObjectLinkedOpenHashMap<List<DistantFace>> sections = new Long2ObjectLinkedOpenHashMap<>();
+        for (DistantFace face : surface.faces()) {
             long pos = SectionPos.asLong((tile.x() + face.x()) >> 4, Mth.floor(face.bottom()) >> 4,
                     (tile.z() + face.z()) >> 4);
             sections.computeIfAbsent(pos, ignored -> new ArrayList<>()).add(face);
         }
 
-        var meshes = new ArrayList<DistantMesh>();
-        for (var entry : sections.long2ObjectEntrySet()) {
+        List<DistantMesh> meshes = new ArrayList<>();
+        for (Long2ObjectMap.Entry<List<DistantFace>> entry : sections.long2ObjectEntrySet()) {
             this.buildKinds(tile, SectionPos.of(entry.getLongKey()), entry.getValue(), materials, indices, meshes);
         }
         return meshes;
@@ -89,18 +91,18 @@ final class DistantMeshBuilder implements AutoCloseable {
 
     private void buildKinds(DistantTile tile, @Nullable SectionPos section, List<DistantFace> faces,
                             DistantMaterials materials, QuadIndexBuffer indices, List<DistantMesh> meshes) {
-        var looks = new DistantMaterials.Material[faces.size()];
+        DistantMaterials.Material[] looks = new DistantMaterials.Material[faces.size()];
         int[] quads = new int[ChunkSectionLayer.values().length];
         for (int i = 0; i < looks.length; i++) {
-            var face = faces.get(i);
+            DistantFace face = faces.get(i);
             looks[i] = materials.get(face.state(), face.direction());
             quads[looks[i].layer().ordinal()]++;
         }
 
-        for (var kind : KINDS) {
+        for (List<ChunkSectionLayer> kind : KINDS) {
             int quadCount = 0;
             long materialBytes = 0;
-            for (var layer : kind) {
+            for (ChunkSectionLayer layer : kind) {
                 quadCount += quads[layer.ordinal()];
                 materialBytes += this.materialBytes(quads[layer.ordinal()]);
             }
@@ -111,14 +113,15 @@ final class DistantMeshBuilder implements AutoCloseable {
             // The materials of each layer follow all vertices, as loadMaterial in terrain.slang reads them.
             long vertexBytes = (long) quadCount * QUAD_BYTES;
             long sizeBytes = vertexBytes + materialBytes;
-            var staging = SunflowerBuffer.hostVisible(this.ctx, "distant vertex upload", sizeBytes,
+            SunflowerBuffer staging = SunflowerBuffer.hostVisible(this.ctx, "distant vertex upload", sizeBytes,
                     VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-            var vertices = SunflowerBuffer.deviceLocal(this.ctx, "distant vertices", sizeBytes, VERTEX_USAGE);
+            SunflowerBuffer vertices =
+                    SunflowerBuffer.deviceLocal(this.ctx, "distant vertices", sizeBytes, VERTEX_USAGE);
             ByteBuffer out = staging.mapped();
-            var layers = new ArrayList<SectionGeometry.Layer>(kind.size());
+            List<SectionGeometry.Layer> layers = new ArrayList<>(kind.size());
             long[] materialAddresses = new long[kind.size()];
             int materialOffset = (int) vertexBytes;
-            for (var layer : kind) {
+            for (ChunkSectionLayer layer : kind) {
                 int layerQuads = quads[layer.ordinal()];
                 if (layerQuads == 0) {
                     continue;
@@ -140,11 +143,11 @@ final class DistantMeshBuilder implements AutoCloseable {
 
             List<BlasBatch.Geometry> triangles = layers.stream().map(layer -> layer.triangles(indices)).toList();
             BlasBatch.Sizes sizes = this.batch.measure(triangles);
-            var structure = new AccelerationStructure(this.ctx, "distant BLAS",
+            AccelerationStructure structure = new AccelerationStructure(this.ctx, "distant BLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
             this.batch.build(structure, triangles, sizes);
 
-            var mesh = new DistantMesh(tile, section, List.copyOf(layers),
+            DistantMesh mesh = new DistantMesh(tile, section, List.copyOf(layers),
                     Arrays.copyOf(materialAddresses, layers.size()), vertices, structure);
             this.uploads.add(new Upload(staging, vertices));
             this.built.add(mesh);
@@ -159,7 +162,7 @@ final class DistantMeshBuilder implements AutoCloseable {
 
     /** One quad in the section vertex format, across from its top left corner and then down, facing out. */
     private void write(ByteBuffer out, DistantFace face, DistantMaterials.Material material) {
-        var sprite = material.sprite();
+        TextureAtlasSprite sprite = material.sprite();
         int color = material.tinted() ? Integer.reverseBytes(face.tint() << 8 | 0xFF) : -1;
         // Block light in bits 4–7 and sky light in bits 20–23 as vanilla has them, then the tags that
         // vertex_light_word.slang reads.
@@ -222,8 +225,8 @@ final class DistantMeshBuilder implements AutoCloseable {
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var region = VkBufferCopy.calloc(1, stack);
-            for (var upload : this.uploads) {
+            VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack);
+            for (DistantMeshBuilder.Upload upload : this.uploads) {
                 region.size(upload.staging.sizeBytes);
                 VK12.vkCmdCopyBuffer(cb, upload.staging.handle, upload.vertices.handle, region);
                 upload.staging.close();

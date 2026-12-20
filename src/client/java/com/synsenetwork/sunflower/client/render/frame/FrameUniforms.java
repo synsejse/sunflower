@@ -9,6 +9,7 @@ import com.synsenetwork.sunflower.client.scene.light.LightGridBuilder;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
@@ -138,7 +139,7 @@ public final class FrameUniforms implements AutoCloseable {
                            DebugView debugView, PictureSettings picture, int renderDistanceBlocks, boolean imagesAreNew,
                            boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        var camera = state.cameraRenderState;
+        CameraRenderState camera = state.cameraRenderState;
 
         CameraView previous = this.previousView != null ? this.previousView : view;
         boolean timeJumped = this.atmosphere.updateSun(state);
@@ -197,7 +198,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.NEW_GRID.bitIf(this.lights.replaced())
                 | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight());
 
-        var out = new Std140Writer(this.buffers[frame].mapped());
+        Std140Writer out = new Std140Writer(this.buffers[frame].mapped());
         out.put(view.worldToClip()).put(view.clipToWorld()).put(previous.worldToClip());
         out.put(camera.pos.subtract(previous.camera())).put(pixelSpread);
         out.put(view.eye()).put(this.frameIndex);
@@ -215,7 +216,7 @@ public final class FrameUniforms implements AutoCloseable {
 
         out.put(emissiveLights ? Vec3.atLowerCornerOf(gridOrigin).subtract(camera.pos) : Vec3.ZERO)
                 .put(emissiveLights ? LightGridBuilder.blockKey(gridOrigin) : 0);
-        var held = emissiveLights ? this.lights.heldLight() : null;
+        LightGrid.HeldLight held = emissiveLights ? this.lights.heldLight() : null;
         out.put(held != null ? held.position().subtract(camera.pos) : Vec3.ZERO).put(held != null ? held.range() : 0F);
         out.put(held != null ? held.radiance() : NO_RADIANCE).put((float) config.cloudAltitude);
         BlockPos cameraBlock = BlockPos.containing(camera.pos);

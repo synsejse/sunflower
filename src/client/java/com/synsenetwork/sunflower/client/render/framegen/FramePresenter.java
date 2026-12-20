@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
+import com.mojang.blaze3d.platform.VideoMode;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
@@ -8,6 +9,7 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import it.unimi.dsi.fastutil.longs.LongList;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.state.GameRenderState;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRSwapchain;
@@ -85,7 +87,7 @@ public final class FramePresenter implements AutoCloseable {
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pSemaphore = stack.mallocLong(1);
-            var timeline = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default()
+            VkSemaphoreTypeCreateInfo timeline = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default()
                     .semaphoreType(VK12.VK_SEMAPHORE_TYPE_TIMELINE);
             ctx.check(VK12.vkCreateSemaphore(ctx.vkDevice(),
                     VkSemaphoreCreateInfo.calloc(stack).sType$Default().pNext(timeline), null, pSemaphore),
@@ -256,9 +258,9 @@ public final class FramePresenter implements AutoCloseable {
         // Vanilla reads this after presenting and refreshes it from the player's options before each extraction.
         if (between != null && SunflowerConfig.HANDLER.instance().limitGeneratedFrames) {
             Minecraft client = Minecraft.getInstance();
-            var mode = client.getWindow().getActiveVideoMode();
+            VideoMode mode = client.getWindow().getActiveVideoMode();
             if (mode != null && mode.getRefreshRate() >= 2) {
-                var state = client.gameRenderer.gameRenderState();
+                GameRenderState state = client.gameRenderer.gameRenderState();
                 state.framerateLimit = Math.min(state.framerateLimit, (int) (mode.getRefreshRate() / 2));
             }
         }
@@ -267,7 +269,7 @@ public final class FramePresenter implements AutoCloseable {
     /** Upside down, as vanilla's main target has row 0 at the bottom of the screen. */
     private void blit(VkCommandBuffer cb, long source, long swapchainImage, int width, int height) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var region = VkImageBlit.calloc(1, stack);
+            VkImageBlit.Buffer region = VkImageBlit.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.srcOffsets(1).set(width, height, 1);
             region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);

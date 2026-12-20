@@ -27,7 +27,7 @@ public abstract class DebugEntrySystemSpecsMixin {
                                            @Nullable LevelChunk clientChunk, @Nullable LevelChunk serverChunk,
                                            CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        var config = SunflowerConfig.HANDLER.instance();
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         if (renderer == null || !(config.debugOverview || config.debugPerformance || config.debugMemory)) {
             return;
         }

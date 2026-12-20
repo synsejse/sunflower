@@ -109,7 +109,7 @@ public final class DynamicMesh {
 
     /** Moves vertices that were already written. Their normals stay as they are. */
     void transformPositions(int firstVertex, int count, Matrix4fc transform) {
-        var position = new Vector3f();
+        Vector3f position = new Vector3f();
         for (int vertex = firstVertex; vertex < firstVertex + count; vertex++) {
             int offset = vertex * POSITION_FLOATS;
             transform.transformPosition(position.set(this.positions, offset)).get(this.positions, offset);
@@ -133,7 +133,7 @@ public final class DynamicMesh {
         float rightEdge = 1;
         float triangleMin = 1;
         float triangleMax = -1;
-        var clip = new Vector4f();
+        Vector4f clip = new Vector4f();
         for (int vertex = firstVertex; vertex < firstVertex + count; vertex++) {
             int offset = vertex * POSITION_FLOATS;
             worldToClip.transform(

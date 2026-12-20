@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
@@ -16,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -50,7 +52,7 @@ public final class DistantTerrain implements AutoCloseable {
         this.builder = new DistantMeshBuilder(ctx);
         this.materials = materials;
         this.foliage = foliage;
-        var mod = FabricLoader.getInstance().getModContainer("voxy");
+        Optional<ModContainer> mod = FabricLoader.getInstance().getModContainer("voxy");
         this.missing = mod.isPresent() && mod.get().getMetadata().containsCustomValue("sunflower_storage")
                 ? null : "Requires the Voxy storage companion";
     }
@@ -118,7 +120,7 @@ public final class DistantTerrain implements AutoCloseable {
             this.level = level;
         }
 
-        var config = SunflowerConfig.HANDLER.instance();
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         if (!config.distantTerrain) {
             this.closeTiles();
             return;
@@ -128,7 +130,7 @@ public final class DistantTerrain implements AutoCloseable {
                 return;
             }
             try {
-                var world = new VoxyWorld(level, ChunkPos.containing(BlockPos.containing(camera)), vanillaChunks);
+                VoxyWorld world = new VoxyWorld(level, ChunkPos.containing(BlockPos.containing(camera)), vanillaChunks);
                 this.tiles = new DistantTiles(world, this.worker, this.builder, this.materials, this.foliage);
             } catch (RuntimeException | LinkageError failure) {
                 this.problem = "Voxy could not open this world. See the log for details";

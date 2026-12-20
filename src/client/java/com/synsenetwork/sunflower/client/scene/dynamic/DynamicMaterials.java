@@ -20,9 +20,11 @@ import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import org.joml.Matrix4f;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -80,7 +82,7 @@ final class DynamicMaterials {
     }
 
     DynamicMaterial of(SingleQuadParticle.Layer layer) {
-        var texture = Minecraft.getInstance().getTextureManager().getTexture(layer.textureAtlasLocation());
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(layer.textureAtlasLocation());
         int textureIndex = this.textures.register(texture.getTextureView(), texture.getSampler());
         return new DynamicMaterial(textureIndex,
                 layer.translucent() ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.CUTOUT,
@@ -138,7 +140,7 @@ final class DynamicMaterials {
             vOffset = matrix.m31();
         }
 
-        var binding = setupFields.sunflower$textures().get(MAIN_TEXTURE);
+        Object binding = setupFields.sunflower$textures().get(MAIN_TEXTURE);
         SurfaceMaterial surface = binding != null
                 ? this.classifier.equipment(((TextureBindingAccessor) binding).sunflower$location())
                 : SurfaceMaterial.UNKNOWN;
@@ -177,8 +179,9 @@ final class DynamicMaterials {
     /** Looks the texture up as vanilla's own draw would, short of writing that draw's uniforms. */
     private int registerTexture(RenderSetup setup, String sampler) {
         Minecraft minecraft = Minecraft.getInstance();
-        var prepared = setup.prepareTextures(minecraft.getTextureManager(), RenderSystem.getSamplerCache(),
-                minecraft.gameRenderer.overlayTexture().getTextureView(), minecraft.gameRenderer.lightmap());
+        List<PreparedRenderType.Texture> prepared = setup.prepareTextures(minecraft.getTextureManager(),
+                RenderSystem.getSamplerCache(), minecraft.gameRenderer.overlayTexture().getTextureView(),
+                minecraft.gameRenderer.lightmap());
         for (PreparedRenderType.Texture texture : prepared) {
             if (texture.name().equals(sampler)) {
                 return this.textures.register(texture.textureView(), texture.sampler());

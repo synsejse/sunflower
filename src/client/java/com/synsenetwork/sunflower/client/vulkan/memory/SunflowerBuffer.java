@@ -31,11 +31,12 @@ public final class SunflowerBuffer implements AutoCloseable {
         this.sizeBytes = sizeBytes;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var bufferInfo = VkBufferCreateInfo.calloc(stack).sType$Default()
+            VkBufferCreateInfo bufferInfo = VkBufferCreateInfo.calloc(stack).sType$Default()
                     .size(sizeBytes)
                     .usage(usage)
                     .sharingMode(VK12.VK_SHARING_MODE_EXCLUSIVE);
-            var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
+            VmaAllocationCreateInfo allocationInfo = VmaAllocationCreateInfo.calloc(stack)
+                    .usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
             if (hostAccess != 0) {
                 allocationInfo.flags(hostAccess | Vma.VMA_ALLOCATION_CREATE_MAPPED_BIT)
                         .requiredFlags(VK12.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
@@ -44,7 +45,7 @@ public final class SunflowerBuffer implements AutoCloseable {
 
             LongBuffer pBuffer = stack.mallocLong(1);
             PointerBuffer pAllocation = stack.mallocPointer(1);
-            var result = VmaAllocationInfo.calloc(stack);
+            VmaAllocationInfo result = VmaAllocationInfo.calloc(stack);
             ctx.check(Vma.vmaCreateBuffer(ctx.vma(), bufferInfo, allocationInfo, pBuffer, pAllocation, result),
                     "Failed to allocate buffer " + label);
             this.handle = pBuffer.get(0);

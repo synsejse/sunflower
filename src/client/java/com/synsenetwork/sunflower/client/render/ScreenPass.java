@@ -9,6 +9,7 @@ import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -178,7 +179,7 @@ final class ScreenPass implements AutoCloseable {
 
     /** @param blockSize how many texels each thread stands for in each direction in this frame */
     void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize) {
-        var descriptors = this.pipeline.descriptors;
+        PassDescriptors descriptors = this.pipeline.descriptors;
         long linear = ((VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)).vkSampler();
         int binding = 0;
         for (Target input : this.shader.inputs) {
@@ -198,7 +199,7 @@ final class ScreenPass implements AutoCloseable {
             descriptors.buffer(binding, targets.reservoirs(frame));
         }
 
-        var outputs = this.shader.outputs;
+        List<FrameTargets.Target> outputs = this.shader.outputs;
         int width = outputs.isEmpty() ? targets.width() : targets.image(outputs.getFirst()).width;
         int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
         int depth = outputs.isEmpty() ? 1 : targets.image(outputs.getFirst()).depth;

@@ -59,7 +59,7 @@ public final class BlasCompactor implements AutoCloseable {
         long queryPool;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pPool = stack.mallocLong(1);
-            var poolInfo = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
+            VkQueryPoolCreateInfo poolInfo = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
                     .queryType(KHRAccelerationStructure.VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR)
                     .queryCount(targets.size());
             this.ctx.check(VK12.vkCreateQueryPool(this.ctx.vkDevice(), poolInfo, null, pPool),
@@ -127,7 +127,8 @@ public final class BlasCompactor implements AutoCloseable {
 
     private void recordCompactions(VkCommandBuffer cb, Batch batch, LongBuffer results) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var copyInfo = VkCopyAccelerationStructureInfoKHR.calloc(stack).sType$Default()
+            VkCopyAccelerationStructureInfoKHR copyInfo = VkCopyAccelerationStructureInfoKHR.calloc(stack)
+                    .sType$Default()
                     .mode(KHRAccelerationStructure.VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR);
 
             for (int i = 0; i < batch.targets.size(); i++) {
@@ -143,7 +144,7 @@ public final class BlasCompactor implements AutoCloseable {
                     continue;
                 }
 
-                var compacted = new AccelerationStructure(this.ctx, this.label,
+                AccelerationStructure compacted = new AccelerationStructure(this.ctx, this.label,
                         KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, compactedSizeBytes);
                 copyInfo.src(original.handle).dst(compacted.handle);
                 KHRAccelerationStructure.vkCmdCopyAccelerationStructureKHR(cb, copyInfo);

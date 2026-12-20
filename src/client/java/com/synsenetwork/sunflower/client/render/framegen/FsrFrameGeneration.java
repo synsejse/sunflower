@@ -8,6 +8,7 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.vulkan.VKCapabilitiesDevice;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.MemorySegment;
@@ -26,7 +27,7 @@ final class FsrFrameGeneration implements FrameGeneration {
 
     /** @throws IllegalStateException if the device or the library is missing something */
     static FsrFrameGeneration load(SunflowerVulkanContext ctx, FsrVersion version) {
-        var capabilities = ctx.vkDevice().getCapabilities();
+        VKCapabilitiesDevice capabilities = ctx.vkDevice().getCapabilities();
         version.checkDevice(capabilities);
         if (version == FsrVersion.FSR_4 && !capabilities.VK_EXT_shader_image_atomic_int64) {
             throw new IllegalStateException("device lacks VK_EXT_shader_image_atomic_int64");
@@ -54,8 +55,8 @@ final class FsrFrameGeneration implements FrameGeneration {
         return new Context() {
             @Override
             public void record(VkCommandBuffer cb, Frame frame) {
-                var library = FsrFrameGeneration.this.library;
-                var camera = FsrFrameGeneration.this.camera(frame.view(), frame.anchor());
+                FsrFrameGenerationLibrary library = FsrFrameGeneration.this.library;
+                FsrFrameGenerationLibrary.Camera camera = FsrFrameGeneration.this.camera(frame.view(), frame.anchor());
                 library.prepare(context, cb, frame.number(), frame.depth(), frame.motion(), camera,
                         frame.frameSeconds(), frame.resets());
                 library.generate(context, cb, frame.number(), frame.finishedPicture(), frame.between(),

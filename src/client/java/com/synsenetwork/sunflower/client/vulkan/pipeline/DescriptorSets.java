@@ -43,7 +43,7 @@ public final class DescriptorSets implements AutoCloseable {
         this.layout = ctx.createDescriptorSetLayout(0, stages, bindings);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var poolSizes = VkDescriptorPoolSize.calloc(bindings.length, stack);
+            VkDescriptorPoolSize.Buffer poolSizes = VkDescriptorPoolSize.calloc(bindings.length, stack);
             for (int i = 0; i < bindings.length; i++) {
                 Binding binding = bindings[i];
                 poolSizes.get(i).type(binding.type).descriptorCount(binding.count * this.sets.length);
@@ -76,7 +76,7 @@ public final class DescriptorSets implements AutoCloseable {
 
     public void buffer(int frame, int binding, SunflowerBuffer buffer) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var write = this.write(stack, frame, binding);
+            VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
             write.pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack)
                     .buffer(buffer.handle)
                     .range(VK12.VK_WHOLE_SIZE));
@@ -87,7 +87,7 @@ public final class DescriptorSets implements AutoCloseable {
     /** {@code sampler} is 0 for storage and sampled images without a combined sampler. */
     public void image(int frame, int binding, long view, long sampler) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var write = this.write(stack, frame, binding);
+            VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
             write.pImageInfo(VkDescriptorImageInfo.calloc(1, stack)
                     .imageView(view)
                     .sampler(sampler)
@@ -106,12 +106,12 @@ public final class DescriptorSets implements AutoCloseable {
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var images = this.imageInfos.limit(count);
+            VkDescriptorImageInfo.Buffer images = this.imageInfos.limit(count);
             for (int i = 0; i < count; i++) {
                 images.get(i).imageView(views[i]).sampler(samplers[i]).imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
             }
 
-            var write = this.write(stack, frame, binding);
+            VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
             write.descriptorCount(count).pImageInfo(images);
             VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
         }
@@ -119,7 +119,8 @@ public final class DescriptorSets implements AutoCloseable {
 
     public void accelerationStructure(int frame, int binding, long accelerationStructure) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var structure = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack)
+            VkWriteDescriptorSetAccelerationStructureKHR structure = VkWriteDescriptorSetAccelerationStructureKHR
+                    .calloc(stack)
                     .sType(KHRAccelerationStructure.VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR)
                     .pAccelerationStructures(stack.longs(accelerationStructure));
             VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(),

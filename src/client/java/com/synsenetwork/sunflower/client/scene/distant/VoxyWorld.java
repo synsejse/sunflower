@@ -9,9 +9,13 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -90,12 +94,12 @@ final class VoxyWorld implements AutoCloseable {
      * compiles, which would otherwise only reach Voxy when they unload.
      */
     void capture(ClientLevel level) {
-        var light = level.getLightEngine();
+        LevelLightEngine light = level.getLightEngine();
         int remaining = CAPTURES_PER_FRAME;
-        var iterator = this.pending.iterator();
+        Iterator<ChunkPos> iterator = this.pending.iterator();
         while (iterator.hasNext() && remaining > 0) {
-            var pos = iterator.next();
-            var chunk = level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false);
+            ChunkPos pos = iterator.next();
+            LevelChunk chunk = level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false);
             if (chunk == null) {
                 iterator.remove();
                 continue;
@@ -107,10 +111,10 @@ final class VoxyWorld implements AutoCloseable {
             iterator.remove();
             remaining--;
             int y = chunk.getMinSectionY();
-            for (var section : chunk.getSections()) {
-                var sectionPos = SectionPos.of(pos, y);
-                var block = light.getLayerListener(LightLayer.BLOCK).getDataLayerData(sectionPos);
-                var sky = light.getLayerListener(LightLayer.SKY).getDataLayerData(sectionPos);
+            for (LevelChunkSection section : chunk.getSections()) {
+                SectionPos sectionPos = SectionPos.of(pos, y);
+                DataLayer block = light.getLayerListener(LightLayer.BLOCK).getDataLayerData(sectionPos);
+                DataLayer sky = light.getLayerListener(LightLayer.SKY).getDataLayerData(sectionPos);
                 VoxelIngestService.rawIngest(this.world, section.copy(), pos.x(), y++, pos.z(),
                         block == null ? null : block.copy(), sky == null ? null : sky.copy());
             }
@@ -119,9 +123,9 @@ final class VoxyWorld implements AutoCloseable {
 
     /** Hands on every tile that Voxy changed, also those out of reach. A later visit reads those afresh anyway. */
     void drainChanges(Consumer<DistantTile> changedTile) {
-        var iterator = this.changed.iterator();
+        Iterator<DistantTile> iterator = this.changed.iterator();
         while (iterator.hasNext()) {
-            var tile = iterator.next();
+            DistantTile tile = iterator.next();
             iterator.remove();
             changedTile.accept(tile);
         }

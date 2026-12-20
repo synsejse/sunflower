@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -58,7 +59,7 @@ public final class MaterialClassifier {
      */
     private void read(String kind, BiConsumer<String, SurfaceMaterial> output) {
         String resource = RESOURCES + kind + ".properties";
-        try (var in = MaterialClassifier.class.getResourceAsStream(resource)) {
+        try (InputStream in = MaterialClassifier.class.getResourceAsStream(resource)) {
             if (in == null) {
                 throw new FileNotFoundException(resource);
             }

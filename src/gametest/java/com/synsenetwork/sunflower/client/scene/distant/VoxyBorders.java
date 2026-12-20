@@ -8,10 +8,10 @@ import net.minecraft.world.level.block.Blocks;
 /** Inspect saved faces before upload. A water wall under the surface can be invisible from directly overhead. */
 public final class VoxyBorders {
     public void check(ClientLevel level) {
-        try (var source = new VoxyWorld(level, ChunkPos.ZERO, 0)) {
+        try (VoxyWorld source = new VoxyWorld(level, ChunkPos.ZERO, 0)) {
             for (int step : new int[]{1, 2, 4, 8}) {
                 int coarser = step * 2;
-                var tile = new DistantTile(0, -128);
+                DistantTile tile = new DistantTile(0, -128);
                 this.checkPool(source.read(tile, new DistantTile.Sampling(step, step, step, step, step)));
                 this.checkPool(source.read(tile, new DistantTile.Sampling(step, step, coarser, step, coarser)));
                 this.checkPool(source.read(tile, new DistantTile.Sampling(coarser, coarser, step, coarser, step)));
@@ -22,7 +22,7 @@ public final class VoxyBorders {
     private void checkPool(DistantSurface surface) {
         int water = 0;
         int bed = 0;
-        for (var face : surface.faces()) {
+        for (DistantFace face : surface.faces()) {
             if (face.x() < 48 || face.z() < 48) {
                 continue;
             }

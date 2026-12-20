@@ -6,9 +6,15 @@ import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,6 +26,7 @@ import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
@@ -136,7 +143,7 @@ public final class Atmosphere {
 
     /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
     public void write(Std140Writer out, LevelRenderState state, CameraView view, int renderDistanceBlocks) {
-        var minecraft = Minecraft.getInstance();
+        Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
         Entity viewer = minecraft.gameRenderer.mainCamera().entity();
@@ -207,7 +214,7 @@ public final class Atmosphere {
         this.writeBiome(out, level, state, seconds);
         out.put(Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1));
         this.writeEffects(out, viewer, partialTicks);
-        var fog = state.cameraRenderState.fogData;
+        FogData fog = state.cameraRenderState.fogData;
         out.put(fog.environmentalStart)
                 .put(1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
 
@@ -243,7 +250,7 @@ public final class Atmosphere {
     }
 
     private Precipitation precipitation(ClientLevel level, LevelRenderState state) {
-        var position = state.cameraRenderState.blockPos;
+        BlockPos position = state.cameraRenderState.blockPos;
         return level.getBiome(position).value().getPrecipitationAt(position, level.getSeaLevel());
     }
 
@@ -288,19 +295,19 @@ public final class Atmosphere {
         Vector3fc known = level.getBiome(state.cameraRenderState.blockPos).unwrapKey().map(NETHER_COLORS::get)
                 .orElse(null);
         Vector3fc target = known != null ? known : NO_COLOR;
-        var color = new Vector3f(
+        Vector3f color = new Vector3f(
                 this.netherColor[0].follow(target.x(), seconds), this.netherColor[1].follow(target.y(), seconds),
                 this.netherColor[2].follow(target.z(), seconds));
 
-        var fog = state.cameraRenderState.fogData.color;
-        var usual = new Vector3f(fog.x, fog.y, fog.z);
+        Vector4f fog = state.cameraRenderState.fogData.color;
+        Vector3f usual = new Vector3f(fog.x, fog.y, fog.z);
         usual.mul(0.6F).add(new Vector3f(fog.x, fog.y, fog.z).add(1e-4F, 1e-4F, 1e-4F).normalize(0.2F));
         return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
     }
 
     private void writeCamera(Std140Writer out, ClientLevel level, LevelRenderState state, Vector3fc skyColor,
                              @Nullable Entity viewer, float seconds, int renderDistanceBlocks) {
-        var camera = state.cameraRenderState;
+        CameraRenderState camera = state.cameraRenderState;
         out.put(new Vec3(Math.IEEEremainder(camera.pos.x, WORLD_PERIOD), camera.pos.y,
                         Math.IEEEremainder(camera.pos.z, WORLD_PERIOD)))
                 .put((float) renderDistanceBlocks);
@@ -314,14 +321,14 @@ public final class Atmosphere {
             case ATMOSPHERIC, NONE -> MEDIUM_AIR;
         });
 
-        var fog = camera.fogData.color;
+        Vector4f fog = camera.fogData.color;
         float skyLight = level.getBrightness(LightLayer.SKY, camera.blockPos) / MAX_LIGHT_LEVEL;
         out.put(new Vector3f(fog.x, fog.y, fog.z)).put(this.skyLight.follow(skyLight, seconds));
     }
 
     /** Rises at once and fades slowly, so that the beams keep glowing for a moment. */
     private void writeEndFlash(Std140Writer out, LevelRenderState state, float seconds) {
-        var sky = state.skyRenderState;
+        SkyRenderState sky = state.skyRenderState;
         float intensity = sky.skybox == Skybox.END ? Math.min(sky.endFlashIntensity, 0.5F) * 2 : 0;
         float followed = this.endFlash.follow(intensity, seconds);
 
@@ -330,7 +337,7 @@ public final class Atmosphere {
     }
 
     private void writeBiome(Std140Writer out, ClientLevel level, LevelRenderState state, float seconds) {
-        var biome = level.getBiome(state.cameraRenderState.blockPos);
+        Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
         Precipitation precipitation = this.precipitation(level, state);
 
         out.put(this.dry.follow(precipitation == Precipitation.NONE ? 1 : 0, seconds))
@@ -343,12 +350,12 @@ public final class Atmosphere {
         float blindness = 0;
         float darkness = 0;
         if (viewer instanceof LivingEntity living) {
-            var blindnessEffect = living.getEffect(MobEffects.BLINDNESS);
+            MobEffectInstance blindnessEffect = living.getEffect(MobEffects.BLINDNESS);
             if (blindnessEffect != null) {
                 blindness = blindnessEffect.isInfiniteDuration()
                         ? 1 : Math.min(blindnessEffect.getDuration() / TICKS_PER_SECOND, 1);
             }
-            var darknessEffect = living.getEffect(MobEffects.DARKNESS);
+            MobEffectInstance darknessEffect = living.getEffect(MobEffects.DARKNESS);
             if (darknessEffect != null) {
                 darkness = darknessEffect.getBlendFactor(living, partialTicks);
             }

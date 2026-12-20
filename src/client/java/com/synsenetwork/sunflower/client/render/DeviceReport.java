@@ -1,12 +1,15 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
+import com.synsenetwork.sunflower.client.vulkan.VramStats;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -51,9 +54,9 @@ public final class DeviceReport {
     }
 
     private void appendSystem(String apiVersion) {
-        var loader = FabricLoader.getInstance();
-        var device = RenderSystem.getDevice().getDeviceInfo();
-        var memory = this.stats.vram();
+        FabricLoader loader = FabricLoader.getInstance();
+        DeviceInfo device = RenderSystem.getDevice().getDeviceInfo();
+        VramStats memory = this.stats.vram();
 
         this.heading("System");
         this.line("Sunflower", loader.getModContainer(Sunflower.MOD_ID).orElseThrow().getMetadata()
@@ -114,7 +117,7 @@ public final class DeviceReport {
         this.line("Frame generation",
                 this.config.frameGeneration ? this.orIssue(generation, generationIssue) : "Off");
         if (traced != null && this.config.frameGeneration && generationIssue == null) {
-            var pacing = this.stats.generation();
+            FramePresenter.Stats pacing = this.stats.generation();
             this.line("Pacing", String.format(Locale.ROOT, "%.0f presents/s, %.2f ms midpoint error, %d late/s",
                     pacing.shownPerSecond(), pacing.offPaceMs(), pacing.lateFrames()));
         }

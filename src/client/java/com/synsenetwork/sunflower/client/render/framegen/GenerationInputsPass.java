@@ -10,6 +10,7 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
@@ -106,7 +107,7 @@ public final class GenerationInputsPass implements AutoCloseable {
                 .put(new Matrix4f(previousTracedToShown))
                 .put(this.depth.width, this.depth.height);
 
-        var descriptors = this.pipeline.descriptors;
+        PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.buffer(0, this.settings[frame]);
         descriptors.image(1, traced.depth().view, 0);
         descriptors.image(2, tracedMotion.view, 0);

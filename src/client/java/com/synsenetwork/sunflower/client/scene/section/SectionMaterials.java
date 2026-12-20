@@ -39,7 +39,7 @@ public final class SectionMaterials {
 
     /** Gives a material to all quads that were added to the builders since the last call. */
     void assign(Map<ChunkSectionLayer, BufferBuilder> builders, SurfaceMaterial material) {
-        for (var entry : builders.entrySet()) {
+        for (Map.Entry<ChunkSectionLayer, BufferBuilder> entry : builders.entrySet()) {
             int quadCount = ((BufferBuilderAccessor) entry.getValue()).sunflower$vertexCount() / VERTICES_PER_QUAD;
             Layer layer = this.layers.computeIfAbsent(entry.getKey(), key -> new Layer());
             if (quadCount == layer.quadCount) {

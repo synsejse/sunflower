@@ -41,7 +41,7 @@ final class DeviceReportScreen extends Screen {
         int buttonWidth = (width - 2 * BUTTON_GAP) / 3;
         int buttonStep = buttonWidth + BUTTON_GAP;
 
-        var body = this.addRenderableWidget(new FittingMultiLineTextWidget(
+        FittingMultiLineTextWidget body = this.addRenderableWidget(new FittingMultiLineTextWidget(
                 x, REPORT_Y, width, buttonY - REPORT_TO_BUTTONS - REPORT_Y, this.report.text(), this.font));
 
         this.addRenderableWidget(Button.builder(Component.translatable("sunflower.report.copy"), button -> {

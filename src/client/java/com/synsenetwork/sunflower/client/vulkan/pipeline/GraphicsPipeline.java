@@ -73,7 +73,7 @@ public final class GraphicsPipeline implements AutoCloseable {
         boolean writesColor = this.output != Output.DEPTH;
         boolean usesDepth = this.output != Output.OVERLAY;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
+            VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
             stages.get(0).sType$Default()
                     .stage(VK12.VK_SHADER_STAGE_VERTEX_BIT)
                     .pName(stack.UTF8("vertexMain"));
@@ -82,16 +82,18 @@ public final class GraphicsPipeline implements AutoCloseable {
                     .pName(stack.UTF8("fragmentMain"));
             stages.forEach(code::describe);
 
-            var formats = VkPipelineRenderingCreateInfo.calloc(stack).sType$Default()
+            VkPipelineRenderingCreateInfo formats = VkPipelineRenderingCreateInfo.calloc(stack).sType$Default()
                     .depthAttachmentFormat(usesDepth ? VK12.VK_FORMAT_D32_SFLOAT : VK12.VK_FORMAT_UNDEFINED);
-            var blending = VkPipelineColorBlendStateCreateInfo.calloc(stack).sType$Default();
+            VkPipelineColorBlendStateCreateInfo blending = VkPipelineColorBlendStateCreateInfo.calloc(stack)
+                    .sType$Default();
             if (writesColor) {
-                var attachment = VkPipelineColorBlendAttachmentState.calloc(1, stack).colorWriteMask(ALL_CHANNELS);
+                VkPipelineColorBlendAttachmentState.Buffer attachment =
+                        VkPipelineColorBlendAttachmentState.calloc(1, stack).colorWriteMask(ALL_CHANNELS);
                 formats.colorAttachmentCount(1).pColorAttachmentFormats(stack.ints(VK12.VK_FORMAT_R8G8B8A8_UNORM));
                 blending.attachmentCount(1).pAttachments(attachment);
             }
 
-            var info = VkGraphicsPipelineCreateInfo.calloc(1, stack).sType$Default()
+            VkGraphicsPipelineCreateInfo.Buffer info = VkGraphicsPipelineCreateInfo.calloc(1, stack).sType$Default()
                     .pNext(formats)
                     .pStages(stages)
                     .pVertexInputState(VkPipelineVertexInputStateCreateInfo.calloc(stack).sType$Default())
@@ -135,10 +137,10 @@ public final class GraphicsPipeline implements AutoCloseable {
                      @Nullable ByteBuffer pushConstants, int vertexCount, int instanceCount) {
         boolean writesColor = this.output != Output.DEPTH;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var area = VkRect2D.calloc(1, stack);
+            VkRect2D.Buffer area = VkRect2D.calloc(1, stack);
             area.extent().set(width, height);
 
-            var rendering = VkRenderingInfo.calloc(stack).sType$Default()
+            VkRenderingInfo rendering = VkRenderingInfo.calloc(stack).sType$Default()
                     .renderArea(area.get(0))
                     .layerCount(1);
             if (this.output != Output.OVERLAY) {

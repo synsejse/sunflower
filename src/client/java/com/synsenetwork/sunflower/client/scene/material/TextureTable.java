@@ -8,6 +8,7 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -47,9 +48,9 @@ public final class TextureTable implements AutoCloseable {
                 VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         ctx.runTransient(cb -> {
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                var color = VkClearColorValue.calloc(stack)
+                VkClearColorValue color = VkClearColorValue.calloc(stack)
                         .float32(0, 1).float32(1, 1).float32(2, 1).float32(3, 1);
-                var range = VkImageSubresourceRange.calloc(stack)
+                VkImageSubresourceRange range = VkImageSubresourceRange.calloc(stack)
                         .set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
                 VK12.vkCmdClearColorImage(cb, this.white.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, color, range);
             }
@@ -115,7 +116,7 @@ public final class TextureTable implements AutoCloseable {
 
     /** Loads the texture first if nothing has used it yet. */
     public int register(Identifier location) {
-        var texture = Minecraft.getInstance().getTextureManager().getTexture(location);
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(location);
         return this.register(texture.getTextureView(), texture.getSampler());
     }
 

@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -33,7 +34,7 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
     }
 
     public void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
-        var descriptors = this.pipeline.descriptors;
+        PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.image(0, targets.color(frame).view, 0);
         descriptors.image(1, targets.image(Target.VIEW_Z).view, 0);
         descriptors.image(2, targets.image(Target.MOTION_VECTORS).view, 0);

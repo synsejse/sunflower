@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.config;
 
+import com.synsenetwork.sunflower.client.render.FrameStatus;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
@@ -65,8 +66,8 @@ public final class SunflowerConfigScreen {
     }
 
     private List<ConfigCategory> categories() {
-        var categories = List.of(this.general(), this.performance(), this.lighting(), this.environment(),
-                this.camera(), this.advanced(), this.diagnostics());
+        List<ConfigCategory> categories = List.of(this.general(), this.performance(), this.lighting(),
+                this.environment(), this.camera(), this.advanced(), this.diagnostics());
         this.refreshAvailability();
         return categories;
     }
@@ -316,7 +317,7 @@ public final class SunflowerConfigScreen {
     }
 
     private ButtonOption reportButton() {
-        var renderer = SunflowerRenderer.instance();
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
         return ButtonOption.createBuilder()
                 .name(Component.translatable("sunflower.config.device_report"))
                 .text(Component.translatable("sunflower.report.open"))
@@ -410,7 +411,7 @@ public final class SunflowerConfigScreen {
     }
 
     private @Nullable String requires(String name) {
-        var c = this.config;
+        SunflowerConfig c = this.config;
         return switch (name) {
             case "paper_white", "peak_brightness" ->
                     c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
@@ -439,16 +440,16 @@ public final class SunflowerConfigScreen {
     }
 
     private boolean upscalerUnavailable() {
-        var renderer = SunflowerRenderer.instance();
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
         return renderer != null && renderer.isEnabled() && renderer.upscaler().whyNot(this.config.upscaler) != null;
     }
 
     private Component resolution(UpscalingMode mode) {
-        var renderer = SunflowerRenderer.instance();
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer == null || !renderer.isEnabled() || Minecraft.getInstance().level == null) {
             return mode.getDisplayName();
         }
-        var frame = renderer.currentFrame();
+        FrameStatus frame = renderer.currentFrame();
         if (frame == null || frame.view().bufferView() != DebugView.NONE || frame.mode() != mode) {
             return mode.getDisplayName();
         }
@@ -457,7 +458,7 @@ public final class SunflowerConfigScreen {
 
     /** @param more what to say after the option's own text */
     private OptionDescription description(String name, Component... more) {
-        var builder = OptionDescription.createBuilder()
+        OptionDescription.Builder builder = OptionDescription.createBuilder()
                 .text(Component.translatable("sunflower.config." + name + ".desc"))
                 .text(more);
         String required = this.requires(name);

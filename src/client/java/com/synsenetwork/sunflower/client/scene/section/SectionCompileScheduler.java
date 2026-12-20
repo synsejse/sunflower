@@ -64,7 +64,7 @@ public final class SectionCompileScheduler {
         int scheduled = 0;
         for (int y = level.getMinSectionY(); y <= level.getMaxSectionY(); y++) {
             long node = SectionPos.asLong(x, y, z);
-            var state = tracker.getDirtyState(node);
+            SectionUpdateTracker.SectionDirtyState state = tracker.getDirtyState(node);
             if (state == null || !state.isDirty()
                     || chunk.getSection(level.getSectionIndexFromSectionY(y)).hasOnlyAir()) {
                 continue;

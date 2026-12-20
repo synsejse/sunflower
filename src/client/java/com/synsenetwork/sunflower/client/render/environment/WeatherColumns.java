@@ -5,9 +5,11 @@ import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.WeatherEffectRenderer.ColumnInstance;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
@@ -111,8 +113,8 @@ public final class WeatherColumns implements AutoCloseable {
         float seconds = (now - this.lastUpdateNs) * 1e-9F;
         this.lastUpdateNs = now;
 
-        var level = Minecraft.getInstance().level;
-        var position = state.cameraRenderState.blockPos;
+        ClientLevel level = Minecraft.getInstance().level;
+        BlockPos position = state.cameraRenderState.blockPos;
         boolean isOpen = level.getBrightness(LightLayer.SKY, position) >= OPEN_SKY_LIGHT;
         float wind = this.wind.follow(isOpen ? 1 : 0, seconds);
         float ground = (float) (level.getHeight(Heightmap.Types.MOTION_BLOCKING, position.getX(), position.getZ())

@@ -79,7 +79,7 @@ final class VoxyMesher {
     }
 
     DistantSurface read(DistantTile tile, DistantTile.Sampling sampling) {
-        var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+        BlockStateModelSet models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
         if (models != this.models) {
             this.models = models;
             this.shapes.clear();
@@ -98,7 +98,7 @@ final class VoxyMesher {
         this.north.read(this.world, this.section, x, z - sampling.north(), size, sampling.north(), sampling.north());
         this.south.read(this.world, this.section, x, z + size, size, sampling.south(), sampling.south());
 
-        var faces = new ArrayList<DistantFace>();
+        List<DistantFace> faces = new ArrayList<>();
         for (int dz = 0; dz < size; dz += step) {
             for (int dx = 0; dx < size; dx += step) {
                 this.column(tile, faces, dx, dz);
@@ -112,7 +112,7 @@ final class VoxyMesher {
         this.sides.clear();
         int step = this.grid.step();
         int floor = ground - SURFACE_DEPTH;
-        for (var direction : DIRECTIONS) {
+        for (Direction direction : DIRECTIONS) {
             int nx = x + direction.getStepX() * step;
             int nz = z + direction.getStepZ() * step;
             VoxyGrid adjacent = this.grid;
@@ -177,8 +177,8 @@ final class VoxyMesher {
             }
             boolean joins = TranslucentBlock.of(state).isGlass();
 
-            for (var side : this.sides) {
-                var direction = side.direction;
+            for (VoxyMesher.Side side : this.sides) {
+                Direction direction = side.direction;
                 int ny = y + direction.getStepY() * step;
                 boolean intoMissingTile = this.hasSkyLight && side.ground < 0 && ground - y >= SURFACE_DEPTH;
                 if (!shape.has(direction) || ny < 0 || intoMissingTile) {
@@ -271,7 +271,7 @@ final class VoxyMesher {
     /** Whether sky light reaches any of the voxels that the sides of this one face. */
     private boolean opensToSky(int y) {
         int step = this.grid.step();
-        for (var side : this.sides) {
+        for (VoxyMesher.Side side : this.sides) {
             int ny = y + side.direction.getStepY() * step;
             for (int dy = 0; dy < step; dy += side.size) {
                 if (this.skyLight(side.grid.voxel(side.nx, ny + dy, side.nz)) > 0) {
@@ -304,7 +304,7 @@ final class VoxyMesher {
         int id = Mapper.getBiomeId(voxel);
         Biome biome = this.biomeById.get(id);
         if (biome == null) {
-            var entries = this.world.getMapper().getBiomeEntries();
+            Mapper.BiomeEntry[] entries = this.world.getMapper().getBiomeEntries();
             if (id >= entries.length || entries[id] == null) {
                 return state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col;
             }

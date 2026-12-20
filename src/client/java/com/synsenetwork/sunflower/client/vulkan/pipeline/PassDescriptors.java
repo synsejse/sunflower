@@ -47,13 +47,14 @@ public final class PassDescriptors implements AutoCloseable {
     void push(VkCommandBuffer cb, int bindPoint, long pipelineLayout, int setIndex) {
         int count = this.bindings.length;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var writes = VkWriteDescriptorSet.calloc(count, stack);
-            var buffers = VkDescriptorBufferInfo.calloc(count, stack);
-            var images = VkDescriptorImageInfo.calloc(count, stack);
+            VkWriteDescriptorSet.Buffer writes = VkWriteDescriptorSet.calloc(count, stack);
+            VkDescriptorBufferInfo.Buffer buffers = VkDescriptorBufferInfo.calloc(count, stack);
+            VkDescriptorImageInfo.Buffer images = VkDescriptorImageInfo.calloc(count, stack);
 
             for (int i = 0; i < count; i++) {
                 int type = this.bindings[i].type();
-                var write = writes.get(i).sType$Default().dstBinding(i).descriptorType(type).descriptorCount(1);
+                VkWriteDescriptorSet write =
+                        writes.get(i).sType$Default().dstBinding(i).descriptorType(type).descriptorCount(1);
                 if (type == VK14.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER || type == VK14.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
                     buffers.get(i).buffer(this.handles[i]).range(VK14.VK_WHOLE_SIZE);
                     write.pBufferInfo(buffers.slice(i, 1));

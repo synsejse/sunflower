@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.renderer.EndFlashState;
 
 /** The Nether and the End. */
 final class DimensionScenes extends SceneGroup {
@@ -85,7 +86,7 @@ final class DimensionScenes extends SceneGroup {
         this.run("time set " + (NOON + 250));
         this.context.waitTicks(10);
         String towardsFlash = this.context.computeOnClient(client -> {
-            var flash = client.level.endFlashState();
+            EndFlashState flash = client.level.endFlashState();
             return flash.getYAngle() + " " + flash.getXAngle();
         });
         this.goToDimension("the_end", "90 75 0 " + towardsFlash);

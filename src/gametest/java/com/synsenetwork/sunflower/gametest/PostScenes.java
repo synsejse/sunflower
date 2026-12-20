@@ -1,11 +1,15 @@
 package com.synsenetwork.sunflower.gametest;
 
+import com.mojang.blaze3d.platform.VideoMode;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.render.FrameStatus;
+import com.synsenetwork.sunflower.client.render.RendererStats;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
@@ -25,7 +29,7 @@ final class PostScenes extends SceneGroup {
             config.debugMemory = true;
         });
         this.context.waitTicks(60);
-        var stats = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        RendererStats stats = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
         if (stats.frame() == null || stats.frame().intervalMs() <= 0 || stats.timings() == null
                 || stats.cacheOccupancy() == null) {
             throw new AssertionError("No traced frame, GPU timings or cache census while F3 is closed: " + stats);
@@ -59,7 +63,7 @@ final class PostScenes extends SceneGroup {
 
     /** Exercise changes at the same size, a smaller traced picture, and full teardown without saving settings. */
     void optionalTargets() {
-        var defaults = new SunflowerConfig();
+        SunflowerConfig defaults = new SunflowerConfig();
         this.context.waitTicks(60);
         this.configure(config -> {
             config.taa = true;
@@ -86,7 +90,7 @@ final class PostScenes extends SceneGroup {
             config.coloredLightFog = false;
             config.emissiveLights = false;
         });
-        var inactive = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        RendererStats inactive = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
         if (inactive.targetBytes() >= reduced || inactive.reservoirBytes() != 0) {
             throw new AssertionError("Inactive lighting targets still allocated");
         }
@@ -128,25 +132,26 @@ final class PostScenes extends SceneGroup {
     /** FSR 3.1 can run with synchronization validation on the Linux test GPU. */
     void framePacing() {
         this.context.waitTicks(60);
-        var defaults = new SunflowerConfig();
+        SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
             config.frameGenerator = FrameGeneratorKind.FSR_3;
             config.frameGeneration = true;
             config.limitGeneratedFrames = true;
         });
         this.context.waitTicks(60);
-        var stats = this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
+        FramePresenter.Stats stats =
+                this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
         org.slf4j.LoggerFactory.getLogger("sunflower-gametest").info("Frame pacing {}", stats);
         if (stats.enabled() && (stats.shownPerSecond() <= 0 || !Double.isFinite(stats.offPaceMs()))) {
             throw new AssertionError("Missing frame pacing statistics");
         }
         if (stats.shownPerSecond() > 0) {
-            var status = this.context.computeOnClient(client -> SunflowerRenderer.instance().currentFrame());
+            FrameStatus status = this.context.computeOnClient(client -> SunflowerRenderer.instance().currentFrame());
             if (status.generator() != FrameGeneratorKind.FSR_3) {
                 throw new AssertionError("Missing active FSR generation in diagnostics");
             }
             this.context.runOnClient(client -> {
-                var mode = client.getWindow().getActiveVideoMode();
+                VideoMode mode = client.getWindow().getActiveVideoMode();
                 int limit = client.gameRenderer.gameRenderState().framerateLimit;
                 if (mode != null && mode.getRefreshRate() >= 2 && limit > mode.getRefreshRate() / 2) {
                     throw new AssertionError("Traced FPS exceeds half the refresh rate");
@@ -154,7 +159,8 @@ final class PostScenes extends SceneGroup {
             });
         }
         this.configure(config -> config.debugView = DebugView.ALBEDO);
-        var paused = this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
+        FramePresenter.Stats paused =
+                this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
         if (paused.shownPerSecond() != 0) {
             throw new AssertionError("Frame generation kept stale timings in a debug view");
         }

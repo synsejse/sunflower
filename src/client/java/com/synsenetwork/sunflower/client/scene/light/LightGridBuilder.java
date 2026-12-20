@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.scene.light.BlockEmitters.Emitter;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.core.BlockPos;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -196,7 +197,7 @@ public final class LightGridBuilder {
             float power = 0;
             float range = 0;
             for (PlacedEmitter member : members) {
-                var radiance = member.emitter.radiance();
+                Vector3fc radiance = member.emitter.radiance();
                 power += radiance.x() + radiance.y() + radiance.z();
                 range = Math.max(range, member.emitter.range());
             }

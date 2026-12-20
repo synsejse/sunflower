@@ -200,7 +200,7 @@ public final class FoliageMesher {
             return;
         }
 
-        var quad = new byte[QUAD_BYTES];
+        byte[] quad = new byte[QUAD_BYTES];
         vertices.get(quadOffset, quad);
         vertices.put(quadOffset, quad, SectionGeometry.VERTEX_BYTES, QUAD_BYTES - SectionGeometry.VERTEX_BYTES);
         vertices.put(quadOffset + QUAD_BYTES - SectionGeometry.VERTEX_BYTES, quad, 0, SectionGeometry.VERTEX_BYTES);

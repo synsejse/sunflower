@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
 import com.synsenetwork.sunflower.client.render.warp.CameraTurn;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -77,7 +78,7 @@ final class HdrScenes extends SceneGroup {
         });
         this.context.waitTicks(35);
         this.context.runOnClient(client -> {
-            var renderer = SunflowerRenderer.instance();
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
             String status = renderer.hdr().display.status();
             if (!status.equals(output)) {
                 throw new AssertionError("Frame generation changed output to " + status);
@@ -86,7 +87,7 @@ final class HdrScenes extends SceneGroup {
                 throw new AssertionError("FSR 4 upscaling failed");
             }
 
-            var stats = renderer.framePresenter().stats();
+            FramePresenter.Stats stats = renderer.framePresenter().stats();
             LOGGER.info("{} on {} {}", GENERATOR, output, stats);
             if (renderer.currentFrame().generator() != GENERATOR || stats.shownPerSecond() <= 0) {
                 throw new AssertionError("No " + GENERATOR + " presents on " + output + " " + stats);
@@ -95,14 +96,14 @@ final class HdrScenes extends SceneGroup {
 
         this.configure(config -> config.hdr = false);
         this.context.runOnClient(client -> {
-            var renderer = SunflowerRenderer.instance();
+            SunflowerRenderer renderer = SunflowerRenderer.instance();
             if (renderer.hdr().display.isHdr() || renderer.currentFrame().generator() != GENERATOR) {
                 throw new AssertionError("Expected SDR frame generation after disabling HDR");
             }
         });
 
         this.configure(config -> {
-            var defaults = new SunflowerConfig();
+            SunflowerConfig defaults = new SunflowerConfig();
             config.frameGeneration = false;
             config.frameGenerator = defaults.frameGenerator;
             config.upscaler = defaults.upscaler;
@@ -130,9 +131,9 @@ final class HdrScenes extends SceneGroup {
 
         // The same band must still reach HDR in the preview when the swapchain is SDR.
         this.configure(config -> config.hdr = false);
-        var preview = this.picture("hdr_nebula_late_sdr_preview");
+        BufferedImage preview = this.picture("hdr_nebula_late_sdr_preview");
         this.configure(config -> config.debugView = DebugView.NONE);
-        var sdr = this.picture("hdr_nebula_late_sdr");
+        BufferedImage sdr = this.picture("hdr_nebula_late_sdr");
         this.checkNebula(preview, sdr);
         this.configure(config -> {
             config.hdr = true;

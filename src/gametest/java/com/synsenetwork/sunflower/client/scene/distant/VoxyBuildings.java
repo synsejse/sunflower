@@ -26,13 +26,13 @@ public final class VoxyBuildings {
 
     public void check(ClientLevel level) {
         List<DistantFace> faces;
-        try (var source = new VoxyWorld(level, ChunkPos.ZERO, 0)) {
-            var surface = source.read(new DistantTile(64, -64), new DistantTile.Sampling(1, 1, 1, 1, 1));
+        try (VoxyWorld source = new VoxyWorld(level, ChunkPos.ZERO, 0)) {
+            DistantSurface surface = source.read(new DistantTile(64, -64), new DistantTile.Sampling(1, 1, 1, 1, 1));
             faces = List.of(surface.faces());
         }
 
         // Two blocks of glass are one wall, which shaders draw without a frame between them.
-        var glass = this.face(faces, Blocks.TINTED_GLASS, 2, ROW, Direction.NORTH);
+        DistantFace glass = this.face(faces, Blocks.TINTED_GLASS, 2, ROW, Direction.NORTH);
         if ((glass.connections() & EAST_NEIGHBOUR) == 0) {
             throw new AssertionError("Tinted glass isn't joined to the glass beside it: " + glass);
         }
@@ -41,8 +41,8 @@ public final class VoxyBuildings {
             throw new AssertionError("Face between two blocks of tinted glass");
         }
 
-        var slabTop = this.face(faces, Blocks.STONE_SLAB, 5, ROW, Direction.UP);
-        var slabSide = this.face(faces, Blocks.STONE_SLAB, 5, ROW, Direction.SOUTH);
+        DistantFace slabTop = this.face(faces, Blocks.STONE_SLAB, 5, ROW, Direction.UP);
+        DistantFace slabSide = this.face(faces, Blocks.STONE_SLAB, 5, ROW, Direction.SOUTH);
         if (slabTop.top() != FLOOR + 0.5F || slabSide.top() != FLOOR + 0.5F) {
             throw new AssertionError("A slab isn't half a block high: " + slabTop + ", " + slabSide);
         }
@@ -59,9 +59,9 @@ public final class VoxyBuildings {
         }
 
         // Tinted glass takes the layer of its model and the shaders' glass, like the full-detail sections.
-        var renderer = SunflowerRenderer.instance();
-        var materials = new DistantMaterials(renderer.materials(), renderer.foliageClassifier());
-        var tinted = materials.get(Blocks.TINTED_GLASS.defaultBlockState(), Direction.NORTH);
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        DistantMaterials materials = new DistantMaterials(renderer.materials(), renderer.foliageClassifier());
+        DistantMaterials.Material tinted = materials.get(Blocks.TINTED_GLASS.defaultBlockState(), Direction.NORTH);
         if (tinted.layer() != ChunkSectionLayer.TRANSLUCENT || !tinted.joinsGlass()
                 || tinted.lightTags() >> 8 != TranslucentBlock.TINTED_GLASS.ordinal()) {
             throw new AssertionError("Tinted glass isn't translucent glass from afar: " + tinted);

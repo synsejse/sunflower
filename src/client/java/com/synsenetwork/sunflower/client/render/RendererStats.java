@@ -71,7 +71,7 @@ public record RendererStats(
             return List.of("", "Sunflower: Off");
         }
 
-        var lines = new ArrayList<String>();
+        List<String> lines = new ArrayList<>();
         if (config.debugOverview) {
             this.appendOverview(lines, config);
         }

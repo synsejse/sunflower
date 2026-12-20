@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.config;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -18,6 +19,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Settings as text, kept in files under a name or passed through the clipboard. Taking a profile sets YACL's
@@ -42,7 +44,7 @@ final class SettingsProfiles {
             return List.of();
         }
 
-        try (var files = Files.list(this.directory)) {
+        try (Stream<Path> files = Files.list(this.directory)) {
             return files.map(file -> file.getFileName().toString())
                     .filter(name -> name.startsWith(FILE_PREFIX) && name.endsWith(FILE_SUFFIX))
                     .map(name -> name.substring(FILE_PREFIX.length(), name.length() - FILE_SUFFIX.length()))
@@ -68,7 +70,7 @@ final class SettingsProfiles {
     }
 
     String exportSettings() {
-        var settings = new JsonObject();
+        JsonObject settings = new JsonObject();
         this.options.forEach((key, option) -> {
             switch (option.pendingValue()) {
                 case Color color -> settings.addProperty(key, color.getRGB());
@@ -79,7 +81,7 @@ final class SettingsProfiles {
             }
         });
 
-        var profile = new JsonObject();
+        JsonObject profile = new JsonObject();
         profile.addProperty("format", FORMAT);
         profile.add("settings", settings);
         return profile.toString();
@@ -91,7 +93,7 @@ final class SettingsProfiles {
             throw new IllegalArgumentException("Invalid profile length");
         }
 
-        var changes = new ArrayList<Runnable>();
+        List<Runnable> changes = new ArrayList<>();
         try {
             if (!(JsonParser.parseString(text) instanceof JsonObject profile)
                     || !new JsonPrimitive(FORMAT).equals(profile.get("format"))
@@ -100,8 +102,8 @@ final class SettingsProfiles {
                 throw new IllegalArgumentException("Invalid profile");
             }
 
-            for (var entry : settings.entrySet()) {
-                var option = this.options.get(entry.getKey());
+            for (Map.Entry<String, JsonElement> entry : settings.entrySet()) {
+                Option<?> option = this.options.get(entry.getKey());
                 if (option == null || !(entry.getValue() instanceof JsonPrimitive value)) {
                     throw new IllegalArgumentException("Unknown or invalid setting");
                 }

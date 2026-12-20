@@ -105,7 +105,7 @@ public final class FrameWarp implements AutoCloseable {
      * of the camera it is traced.
      */
     public boolean begin(CameraRenderState camera, boolean showsDebugView) {
-        var minecraft = Minecraft.getInstance();
+        Minecraft minecraft = Minecraft.getInstance();
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.active = config.frameWarp && !showsDebugView
                 && (this.testTurn != null || this.latch.isPossible(minecraft, camera));

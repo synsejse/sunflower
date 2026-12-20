@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.mixin.client.multiplayer;
 
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundExplodePacket;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,7 +17,7 @@ public abstract class ClientPacketListenerMixin {
     @Inject(method = "handleExplosion", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/multiplayer/ClientLevel;trackExplosionEffects(Lnet/minecraft/world/phys/Vec3;FILnet/minecraft/util/random/WeightedList;)V"))
     private void sunflower$lightUp(ClientboundExplodePacket packet, CallbackInfo ci) {
-        var particle = packet.explosionParticle().getType();
+        ParticleType<?> particle = packet.explosionParticle().getType();
         // Wind charges explode as well, but without fire.
         boolean isFiery = particle == ParticleTypes.EXPLOSION || particle == ParticleTypes.EXPLOSION_EMITTER;
         SunflowerRenderer renderer = SunflowerRenderer.instance();

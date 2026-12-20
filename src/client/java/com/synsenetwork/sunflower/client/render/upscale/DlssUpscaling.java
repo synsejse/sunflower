@@ -52,7 +52,7 @@ final class DlssUpscaling implements Upscaling {
 
         // Only for the log: DLSS takes any traced size, and ours come from the same ratios.
         try {
-            var suggested = this.library.renderSizes(quality, pictureWidth, pictureHeight);
+            DlssLibrary.RenderSizes suggested = this.library.renderSizes(quality, pictureWidth, pictureHeight);
             Sunflower.LOGGER.info("DLSS suggests {}x{} (from {}x{} to {}x{}) for {} at {}x{}; tracing {}x{}",
                     suggested.width(), suggested.height(), suggested.minWidth(), suggested.minHeight(),
                     suggested.maxWidth(), suggested.maxHeight(), quality, pictureWidth, pictureHeight, tracedWidth,

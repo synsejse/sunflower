@@ -245,7 +245,7 @@ public final class GpuProfiler implements AutoCloseable {
             return;
         }
 
-        var sectionMs = new EnumMap<Section, Double>(Section.class);
+        Map<GpuProfiler.Section, Double> sectionMs = new EnumMap<>(Section.class);
         this.sampledMs.forEach((section, ms) -> sectionMs.put(section, ms / this.sampledFrames));
         this.timings = new Timings(this.sampledFrames, sectionMs, this.uploadMibPerSecond);
         this.sampledMs.clear();

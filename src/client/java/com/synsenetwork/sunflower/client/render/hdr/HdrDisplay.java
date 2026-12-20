@@ -136,7 +136,7 @@ public final class HdrDisplay {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             this.unavailable = "The GPU cannot blit FP16 images";
             // The picture for the display is FP16, and vanilla blits it to the swapchain.
-            var properties = VkFormatProperties.calloc(stack);
+            VkFormatProperties properties = VkFormatProperties.calloc(stack);
             VK12.vkGetPhysicalDeviceFormatProperties(gpu, VK12.VK_FORMAT_R16G16B16A16_SFLOAT, properties);
             if ((properties.optimalTilingFeatures() & VK12.VK_FORMAT_FEATURE_BLIT_SRC_BIT) == 0) {
                 return;
@@ -148,7 +148,7 @@ public final class HdrDisplay {
                     || count.get(0) == 0) {
                 return;
             }
-            var formats = VkSurfaceFormatKHR.calloc(count.get(0), stack);
+            VkSurfaceFormatKHR.Buffer formats = VkSurfaceFormatKHR.calloc(count.get(0), stack);
             if (KHRSurface.vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, count, formats) != VK12.VK_SUCCESS) {
                 return;
             }

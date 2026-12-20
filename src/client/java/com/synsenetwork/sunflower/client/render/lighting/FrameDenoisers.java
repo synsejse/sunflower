@@ -139,7 +139,7 @@ public final class FrameDenoisers implements AutoCloseable {
         // They don't depend on each other, so the GPU may overlap them.
         if (this.sunShadow.nrd != null) {
             NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.sunShadow.isNew, false);
-            var settings = new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES);
+            NrdSigmaSettings settings = new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES);
             this.sunShadow.record(cb, frame, nrdFrame, settings, targets);
             this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
         }
@@ -230,7 +230,7 @@ public final class FrameDenoisers implements AutoCloseable {
 
         void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings, FrameTargets targets) {
             // Each method takes from these what it needs.
-            var images = new EnumMap<>(Map.of(
+            Map<NrdResource, SunflowerImage> images = new EnumMap<>(Map.of(
                     NrdResource.IN_MV, targets.image(Target.MOTION_VECTORS),
                     NrdResource.IN_NORMAL_ROUGHNESS, targets.image(Target.NORMAL_ROUGHNESS),
                     NrdResource.IN_VIEWZ, targets.image(Target.VIEW_Z),

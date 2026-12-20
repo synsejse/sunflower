@@ -85,7 +85,7 @@ public final class NrdLibrary {
         this.setDenoiserSettings = this.bind(symbols, "SetDenoiserSettings", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
         this.getComputeDispatches = this.bind(symbols, "GetComputeDispatches",
                 JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
-        var info = this.checkLibrary();
+        NrdLibrary.LibraryInfo info = this.checkLibrary();
         this.bindingOffsets = info.offsets();
         this.version = info.version();
     }
@@ -188,7 +188,7 @@ public final class NrdLibrary {
         }
 
         Sunflower.LOGGER.info("Loaded NRD {}.{}.{}", major, minor, build);
-        var offsets = new BindingOffsets(desc.get(JAVA_INT, 0), desc.get(JAVA_INT, 4),
+        NrdLibrary.BindingOffsets offsets = new BindingOffsets(desc.get(JAVA_INT, 0), desc.get(JAVA_INT, 4),
                 desc.get(JAVA_INT, 8), desc.get(JAVA_INT, 12));
         return new LibraryInfo(offsets, major + "." + minor + "." + build);
     }

@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.FluidModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
@@ -40,13 +41,14 @@ final class DistantTints implements BlockAndTintGetter {
         this.pos.set(x, 0, z);
         List<BlockTintSource> sources;
         if (DistantShape.isFluid(state)) {
-            var fluid = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state.getFluidState());
+            FluidModel fluid =
+                    Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state.getFluidState());
             sources = fluid.tintSource() != null ? List.of(fluid.tintSource()) : List.of();
         } else {
             sources = this.colors.getTintSources(state);
         }
 
-        for (var source : sources) {
+        for (BlockTintSource source : sources) {
             int color = source.colorInWorld(state, this, this.pos);
             if (color != NO_COLOR) {
                 return color & RGB_MASK;

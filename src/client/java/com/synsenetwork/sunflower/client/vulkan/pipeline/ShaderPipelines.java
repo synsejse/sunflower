@@ -58,7 +58,7 @@ public final class ShaderPipelines {
      */
     public Pipeline register(String shader, long layout, ToLongFunction<ShaderCode> compiler, boolean onFirstUse) {
         try {
-            var pipeline = new Pipeline(shader, layout, compiler, this.read(shader));
+            ShaderPipelines.Pipeline pipeline = new Pipeline(shader, layout, compiler, this.read(shader));
             if (!onFirstUse) {
                 pipeline.handle();
             }
@@ -94,7 +94,7 @@ public final class ShaderPipelines {
 
     /** On the worker. */
     private @Nullable List<Replacement> compileChanged(List<Pipeline> current) {
-        var replacements = new ArrayList<Replacement>();
+        List<ShaderPipelines.Replacement> replacements = new ArrayList<>();
         try {
             for (Pipeline pipeline : current) {
                 byte[] spirv = this.read(pipeline.shader);
@@ -177,7 +177,7 @@ public final class ShaderPipelines {
         }
 
         private long compile(byte[] spirv) {
-            try (var code = new ShaderCode(spirv)) {
+            try (ShaderCode code = new ShaderCode(spirv)) {
                 return this.compiler.applyAsLong(code);
             }
         }

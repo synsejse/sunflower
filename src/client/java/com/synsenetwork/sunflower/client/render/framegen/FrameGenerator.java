@@ -189,7 +189,7 @@ public final class FrameGenerator implements AutoCloseable {
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var region = VkImageCopy.calloc(1, stack);
+            VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.extent().set(this.worldPicture.width, this.worldPicture.height, 1);

@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -44,6 +45,7 @@ import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.client.resources.model.sprite.AtlasManager;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
@@ -257,7 +259,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             poseStack.popPose();
         };
 
-        var model = minecraft.getModelManager().getBlockStateModelSet().get(state.blockState);
+        BlockStateModel model = minecraft.getModelManager().getBlockStateModelSet().get(state.blockState);
         new ModelBlockRenderer(false, false, minecraft.getBlockColors()).tesselateBlock(output, 0, 0, 0, state,
                 state.blockPos, state.blockState, model,
                 state.blockState.getSeed(state.randomSeedPos));
@@ -273,7 +275,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     /** Writes a Fabric mesh as Fabric's own renderer would. */
     private void putMesh(PoseStack.Pose pose, MeshView mesh, Function<QuadView, RenderType> renderTypes,
                          int[] tintLayers, int lightCoords, int overlayCoords) {
-        var atlases = Minecraft.getInstance().getAtlasManager();
+        AtlasManager atlases = Minecraft.getInstance().getAtlasManager();
         mesh.forEach(quad -> {
             int tintIndex = quad.tintIndex();
             VertexConsumer consumer = this.scene.consumer(this.scene.materials().of(renderTypes.apply(quad)),
@@ -350,9 +352,10 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             return;
         }
 
-        var sprites = Minecraft.getInstance().getAtlasManager();
+        AtlasManager sprites = Minecraft.getInstance().getAtlasManager();
         // Vanilla's method moves the pose it is given.
-        var submit = new FlameFeatureRenderer.Submit(poseStack.last().copy(), renderState, rotation);
+        FlameFeatureRenderer.Submit submit =
+                new FlameFeatureRenderer.Submit(poseStack.last().copy(), renderState, rotation);
         ((FlameFeatureRendererInvoker) new FlameFeatureRenderer()).sunflower$prepare(
                 submit, consumer, sprites.get(ModelBakery.FIRE_0), sprites.get(ModelBakery.FIRE_1));
     }

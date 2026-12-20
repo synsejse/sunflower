@@ -26,6 +26,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -286,7 +287,7 @@ public final class EntityLights {
             return glow;
         }
 
-        var state = item.getBlock().defaultBlockState();
+        BlockState state = item.getBlock().defaultBlockState();
         if (state.getLightEmission() == 0) {
             return null;
         }

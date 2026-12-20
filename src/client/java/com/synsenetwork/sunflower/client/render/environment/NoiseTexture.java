@@ -12,6 +12,7 @@ import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.LongBuffer;
 
@@ -53,7 +54,7 @@ public final class NoiseTexture implements AutoCloseable {
     }
 
     private NativeImage read(String resource) {
-        try (var in = NoiseTexture.class.getResourceAsStream(resource)) {
+        try (InputStream in = NoiseTexture.class.getResourceAsStream(resource)) {
             if (in == null) {
                 throw new FileNotFoundException(resource);
             }
@@ -65,11 +66,12 @@ public final class NoiseTexture implements AutoCloseable {
 
     private void upload(NativeImage pixels) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var region = VkMemoryToImageCopy.calloc(1, stack).sType$Default().pHostPointer(pixels.getPointer());
+            VkMemoryToImageCopy.Buffer region = VkMemoryToImageCopy.calloc(1, stack)
+                    .sType$Default().pHostPointer(pixels.getPointer());
             region.imageSubresource().aspectMask(VK14.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.imageExtent().set(this.image.width, this.image.height, 1);
 
-            var info = VkCopyMemoryToImageInfo.calloc(stack).sType$Default()
+            VkCopyMemoryToImageInfo info = VkCopyMemoryToImageInfo.calloc(stack).sType$Default()
                     .dstImage(this.image.handle)
                     .dstImageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL)
                     .pRegions(region);

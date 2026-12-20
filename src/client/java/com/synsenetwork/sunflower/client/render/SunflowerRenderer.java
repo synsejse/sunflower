@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
@@ -23,6 +24,7 @@ import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
 import com.synsenetwork.sunflower.client.render.framegen.FrameGenerator;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
+import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
@@ -48,9 +50,12 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
@@ -270,8 +275,8 @@ public final class SunflowerRenderer implements AutoCloseable {
      */
     @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
     public void beginCapture(LevelRenderState state) {
-        var atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
+        AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
         this.textures.beginFrame(((VulkanGpuTextureView) atlas.getTextureView()).vkImageView(),
                 ((VulkanGpuSampler) sampler).vkSampler());
 
@@ -284,7 +289,7 @@ public final class SunflowerRenderer implements AutoCloseable {
      * @return whether vanilla must not draw it
      */
     public boolean takeSelectionOutline(LevelRenderState state) {
-        var outline = state.blockOutlineRenderState;
+        BlockOutlineRenderState outline = state.blockOutlineRenderState;
         SelectionOutlineStyle style = SunflowerConfig.HANDLER.instance().selectionOutline;
         // Who needs high contrast gets vanilla's outline for that, whatever the style.
         if (outline == null || outline.highContrast() || style == null || style == SelectionOutlineStyle.DEFAULT) {
@@ -419,7 +424,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean keepEdges = config.frameWarp && !showsDebugView;
         boolean imagesAreNew = this.targets.beginFrame(
                 tracedWidth, tracedHeight, debugView.bufferView(), nativePicture && config.taa, keepEdges);
-        var picture = new PictureSettings(pictureWidth, pictureHeight, upscales);
+        PictureSettings picture = new PictureSettings(pictureWidth, pictureHeight, upscales);
         this.hdr.beginFrame(target.width, target.height, debugView, upscales);
         imagesAreNew |= this.passes.post.beginFrame(picture, nativePicture && config.fxaa, keepEdges);
         if (keepEdges) {
@@ -435,7 +440,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 ? ahead
                 : ahead.widened((float) pictureWidth / target.width, (float) pictureHeight / target.height);
 
-        var minecraft = Minecraft.getInstance();
+        Minecraft minecraft = Minecraft.getInstance();
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         // Both go on while F3 is closed, so that it has its numbers the moment it opens.
         this.radianceCache.countOccupancy(config.debugMemory);
@@ -469,7 +474,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 
-        var traced = new TracedPicture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.picture(),
+        TracedPicture traced = new TracedPicture(
+                showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.picture(),
                 this.targets.image(Target.DEPTH), tracedView);
         if (!warps) {
             this.beginGeneratedFrame(target, shown);
@@ -477,7 +483,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
-            var camera = state.cameraRenderState.pos;
+            Vec3 camera = state.cameraRenderState.pos;
             this.sections.update(cb, camera);
             this.distantTerrain.update(cb, this.sections);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
@@ -544,7 +550,7 @@ public final class SunflowerRenderer implements AutoCloseable {
      * @param view what {@link #show} gets
      */
     private void beginGeneratedFrame(RenderTarget target, CameraView view) {
-        var inputs = this.passes.generationInputs;
+        GenerationInputsPass inputs = this.passes.generationInputs;
         if (!this.generates) {
             this.frameGenerator.release();
             inputs.release();
@@ -596,10 +602,10 @@ public final class SunflowerRenderer implements AutoCloseable {
      * @return where that is on the display, {@code null} if vanilla shows none
      */
     private @Nullable HandArea captureHands(CameraView view, CameraRenderState camera, RenderTarget target) {
-        var projection = new Projection();
+        Projection projection = new Projection();
         projection.setupPerspective(HAND_NEAR_PLANE, camera.depthFar, camera.hudFov, target.width, target.height);
 
-        var poses = new PoseStack();
+        PoseStack poses = new PoseStack();
         poses.mulPose(view.viewToWorld());
         poses.scale(HAND_SCALE, HAND_SCALE, HAND_SCALE);
         this.dynamic.beginHand(view.fromOverlay(projection.getMatrix(new Matrix4f())));
@@ -641,7 +647,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     /** Finds the surfaces on screen and all light on them and in the air before them, and denoises what it can. */
     private void recordLight(VkCommandBuffer cb, FrameView view) {
-        var screen = this.passes.screen;
+        Map<ScreenPass.Shader, ScreenPass> screen = this.passes.screen;
         if (view.timeJumped()) {
             this.radianceCache.reset();
         }
@@ -707,7 +713,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private void copyColor(VkCommandBuffer cb, SunflowerImage source, RenderTarget target) {
         long targetImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var region = VkImageCopy.calloc(1, stack);
+            VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.extent().set(target.width, target.height, 1);

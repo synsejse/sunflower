@@ -64,7 +64,7 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
 
         for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
             SectionMesh.SectionDraw draw = mesh.getSectionDraw(layer);
-            var slice = dispatcher.getRenderSectionSlice(mesh, layer);
+            SectionRenderDispatcher.RenderSectionBufferSlice slice = dispatcher.getRenderSectionSlice(mesh, layer);
             if (draw == null || slice == null || draw.indexCount() == 0) {
                 continue;
             }

@@ -62,9 +62,10 @@ final class DlssFrameGeneration implements FrameGeneration {
 
             @Override
             public void record(VkCommandBuffer cb, Frame frame) {
-                var outer = DlssFrameGeneration.this;
+                DlssFrameGeneration outer = DlssFrameGeneration.this;
                 CameraView before = frame.resets() ? null : this.previousView;
-                var camera = outer.camera(frame.view(), before, frame.anchor(), frame.between());
+                DlssFrameGenerationLibrary.Camera camera =
+                        outer.camera(frame.view(), before, frame.anchor(), frame.between());
                 long finishedView = outer.viewOf(frame.finishedPicture(), worldPicture.format);
 
                 outer.library.evaluate(feature, cb, frame.finishedPicture(), finishedView, worldPicture,
@@ -87,7 +88,7 @@ final class DlssFrameGeneration implements FrameGeneration {
      */
     private long viewOf(long image, int format) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
+            VkImageViewCreateInfo viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(image)
                     .viewType(VK14.VK_IMAGE_VIEW_TYPE_2D)
                     .format(format);

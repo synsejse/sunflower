@@ -195,7 +195,7 @@ public final class SectionBlasManager implements AutoCloseable {
         int maxNewSections = Math.max(1, SunflowerConfig.HANDLER.instance().blasBuildsPerFrame);
         int newSections = 0;
 
-        for (var entry : order) {
+        for (Map.Entry<SectionMesh, SectionGeometry> entry : order) {
             SectionGeometry geometry = entry.getValue();
             if (!geometry.replacement() && ++newSections > maxNewSections) {
                 break;
@@ -204,7 +204,7 @@ public final class SectionBlasManager implements AutoCloseable {
             List<Entry> section = new ArrayList<>(Kind.values().length);
             geometry.layers().forEach((kind, layers) -> {
                 SectionBlas blas = this.prepare(geometry, kind, layers);
-                var added = new Entry(this.terrain.size(), blas);
+                SectionBlasManager.Entry added = new Entry(this.terrain.size(), blas);
                 this.terrain.add(added);
                 section.add(added);
                 builds.add(added);
@@ -240,11 +240,11 @@ public final class SectionBlasManager implements AutoCloseable {
     private SectionBlas prepare(SectionGeometry geometry, Kind kind, List<SectionGeometry.Layer> layers) {
         List<BlasBatch.Geometry> triangles = layers.stream().map(layer -> layer.triangles(this.indices)).toList();
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
-        var structure = new AccelerationStructure(this.ctx, "section BLAS",
+        AccelerationStructure structure = new AccelerationStructure(this.ctx, "section BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
         this.batch.build(structure, triangles, sizes);
 
-        var materials = geometry.materials() != null
+        SectionMaterialBuffer materials = geometry.materials() != null
                 ? new SectionMaterialBuffer(this.ctx, layers, geometry.materials())
                 : null;
         return new SectionBlas(structure, geometry.origin(), layers, kind, materials);

@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.extract.LevelExtractor;
@@ -58,7 +59,7 @@ public abstract class LevelExtractorMixin {
     private void sunflower$compileHiddenSections(DeltaTracker deltaTracker, Camera camera, float partialTicks,
                                                  CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        var dispatcher = this.levelRenderer.sectionRenderDispatcher();
+        SectionRenderDispatcher dispatcher = this.levelRenderer.sectionRenderDispatcher();
         if (renderer == null || !renderer.isEnabled() || this.sectionUpdateTracker == null || dispatcher == null) {
             return;
         }

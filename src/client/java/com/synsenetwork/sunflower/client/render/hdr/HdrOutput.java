@@ -11,7 +11,10 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
@@ -63,9 +66,9 @@ public final class HdrOutput implements AutoCloseable {
         this.sampler =
                 ((VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)).vkSampler();
 
-        var sampled = Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
-        var storage = Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
-        var combined = Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+        DescriptorSets.Binding sampled = Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+        DescriptorSets.Binding storage = Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
+        DescriptorSets.Binding combined = Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
         this.backdropPass = ComputePipeline.standalone(ctx, "post/post_final_pass", BACKDROP_CONSTANT_BYTES,
                 combined, storage, storage, combined);
         this.presentPass = ComputePipeline.standalone(ctx, "post/hdr_present_pass", DISPLAY_CONSTANT_BYTES,
@@ -80,7 +83,7 @@ public final class HdrOutput implements AutoCloseable {
 
     /** Only for the frame whose HUD vanilla is putting together, as a resource pack may replace the texture. */
     public void vignette(Identifier texture, int tint) {
-        var mask = Minecraft.getInstance().getTextureManager().getTexture(texture);
+        AbstractTexture mask = Minecraft.getInstance().getTextureManager().getTexture(texture);
         this.vignetteView = ((VulkanGpuTextureView) mask.getTextureView()).vkImageView();
         this.vignetteTint = tint;
     }
@@ -120,7 +123,7 @@ public final class HdrOutput implements AutoCloseable {
         this.picture = this.display.isHdr() && !this.showsBrightness ? scratch : null;
         this.pictureTarget = mainTarget;
         this.ctx.barriers.computeToCompute(cb);
-        var descriptors = this.backdropPass.descriptors;
+        PassDescriptors descriptors = this.backdropPass.descriptors;
         descriptors.image(0, picture.view, this.sampler);
         descriptors.image(1, this.backdrop.view, 0);
         descriptors.image(2, scratch.view, 0);
@@ -150,7 +153,7 @@ public final class HdrOutput implements AutoCloseable {
         boolean hasPicture = this.picture != null && mainTarget == this.pictureTarget
                 && target.width == this.backdrop.width && target.height == this.backdrop.height;
 
-        var descriptors = this.presentPass.descriptors;
+        PassDescriptors descriptors = this.presentPass.descriptors;
         descriptors.image(0, mainTargetView, 0);
         descriptors.image(1, hasPicture ? this.backdrop.view : mainTargetView, 0);
         descriptors.image(2, hasPicture ? this.picture.view : mainTargetView, 0);

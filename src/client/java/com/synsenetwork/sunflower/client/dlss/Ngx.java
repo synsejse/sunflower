@@ -18,12 +18,14 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -135,7 +137,7 @@ public final class Ngx implements AutoCloseable {
     private NgxLibrary initialize() {
         VkDevice device = this.ctx.vkDevice();
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var properties = VkPhysicalDeviceProperties.malloc(stack);
+            VkPhysicalDeviceProperties properties = VkPhysicalDeviceProperties.malloc(stack);
             VK12.vkGetPhysicalDeviceProperties(device.getPhysicalDevice(), properties);
             if (properties.vendorID() != NVIDIA_VENDOR_ID) {
                 throw new IllegalStateException("requires an NVIDIA GPU");
@@ -161,7 +163,7 @@ public final class Ngx implements AutoCloseable {
         Arena forever = Arena.global();
         MemorySegment logCallback;
         try {
-            var log = MethodHandles.lookup().findVirtual(Ngx.class, "log",
+            MethodHandle log = MethodHandles.lookup().findVirtual(Ngx.class, "log",
                     MethodType.methodType(void.class, MemorySegment.class, int.class, int.class)).bindTo(this);
             logCallback = Linker.nativeLinker().upcallStub(log,
                     FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT, JAVA_INT), forever);
@@ -198,7 +200,7 @@ public final class Ngx implements AutoCloseable {
             throw new IllegalStateException("requires driver " + major + "." + minor + " or newer");
         }
 
-        var initResult = this.capabilities.getInt(feature.prefix + ".FeatureInitResult");
+        OptionalInt initResult = this.capabilities.getInt(feature.prefix + ".FeatureInitResult");
         if (initResult.isPresent() && NgxLibrary.failed(initResult.getAsInt())) {
             throw new IllegalStateException("driver failed to load it from " + this.library.folder() + ": "
                     + NgxLibrary.describe(initResult.getAsInt()));

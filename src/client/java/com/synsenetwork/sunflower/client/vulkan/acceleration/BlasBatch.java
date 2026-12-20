@@ -11,6 +11,7 @@ import org.lwjgl.vulkan.VkAccelerationStructureBuildGeometryInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildRangeInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildSizesInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureGeometryKHR;
+import org.lwjgl.vulkan.VkAccelerationStructureGeometryTrianglesDataKHR;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.IntBuffer;
@@ -57,16 +58,19 @@ public final class BlasBatch implements AutoCloseable {
 
     public Sizes measure(List<Geometry> geometries) {
         try (MemoryStack stack = MemoryStack.stackPush();
-             var descriptions = VkAccelerationStructureGeometryKHR.calloc(geometries.size())) {
+             VkAccelerationStructureGeometryKHR.Buffer descriptions =
+                     VkAccelerationStructureGeometryKHR.calloc(geometries.size())) {
             IntBuffer triangles = stack.mallocInt(geometries.size());
             for (int i = 0; i < geometries.size(); i++) {
                 this.describe(descriptions.get(i), geometries.get(i));
                 triangles.put(i, geometries.get(i).triangleCount);
             }
 
-            var info = VkAccelerationStructureBuildGeometryInfoKHR.calloc(stack);
+            VkAccelerationStructureBuildGeometryInfoKHR info =
+                    VkAccelerationStructureBuildGeometryInfoKHR.calloc(stack);
             this.describe(info, descriptions, false);
-            var sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack).sType$Default();
+            VkAccelerationStructureBuildSizesInfoKHR sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack)
+                    .sType$Default();
             KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.ctx.vkDevice(),
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info, triangles, sizes);
             return new Sizes(sizes.accelerationStructureSize(), this.ctx.alignScratch(sizes.buildScratchSize()),
@@ -94,9 +98,12 @@ public final class BlasBatch implements AutoCloseable {
 
         // Too large for LWJGL's thread stack.
         PointerBuffer pRanges = MemoryUtil.memAllocPointer(this.builds.size());
-        try (var infos = VkAccelerationStructureBuildGeometryInfoKHR.calloc(this.builds.size());
-             var descriptions = VkAccelerationStructureGeometryKHR.calloc(geometryCount);
-             var ranges = VkAccelerationStructureBuildRangeInfoKHR.calloc(geometryCount)) {
+        try (VkAccelerationStructureBuildGeometryInfoKHR.Buffer infos =
+                     VkAccelerationStructureBuildGeometryInfoKHR.calloc(this.builds.size());
+             VkAccelerationStructureGeometryKHR.Buffer descriptions =
+                     VkAccelerationStructureGeometryKHR.calloc(geometryCount);
+             VkAccelerationStructureBuildRangeInfoKHR.Buffer ranges =
+                     VkAccelerationStructureBuildRangeInfoKHR.calloc(geometryCount)) {
             int next = 0;
             for (int i = 0; i < this.builds.size(); i++) {
                 Build build = this.builds.get(i);
@@ -107,7 +114,7 @@ public final class BlasBatch implements AutoCloseable {
                     next++;
                 }
 
-                var info = infos.get(i);
+                VkAccelerationStructureBuildGeometryInfoKHR info = infos.get(i);
                 this.describe(info, descriptions.slice(first, next - first), build.refits);
                 info.srcAccelerationStructure(build.refits ? build.structure.handle : VK12.VK_NULL_HANDLE)
                         .dstAccelerationStructure(build.structure.handle)
@@ -145,7 +152,7 @@ public final class BlasBatch implements AutoCloseable {
                     case CUTOUT -> 0;
                 });
 
-        var triangles = description.geometry().triangles().sType$Default()
+        VkAccelerationStructureGeometryTrianglesDataKHR triangles = description.geometry().triangles().sType$Default()
                 .vertexFormat(VK12.VK_FORMAT_R32G32B32_SFLOAT)
                 .vertexStride(this.vertexStrideBytes)
                 .maxVertex(geometry.vertexCount - 1)

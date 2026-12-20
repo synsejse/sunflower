@@ -184,7 +184,7 @@ public final class Barriers {
     private void recordLayout(VkCommandBuffer cb, long image, long fromStages, long fromAccess, int fromLayout,
                               long toStages, long toAccess, int toLayout) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
+            VkImageMemoryBarrier2.Buffer barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
                     .srcStageMask(fromStages)
                     .srcAccessMask(fromAccess)
                     .dstStageMask(toStages)
@@ -203,7 +203,7 @@ public final class Barriers {
 
     private void record(VkCommandBuffer cb, long fromStages, long fromAccess, long toStages, long toAccess) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var barrier = VkMemoryBarrier2.calloc(1, stack).sType$Default()
+            VkMemoryBarrier2.Buffer barrier = VkMemoryBarrier2.calloc(1, stack).sType$Default()
                     .srcStageMask(fromStages)
                     .srcAccessMask(fromAccess)
                     .dstStageMask(toStages)

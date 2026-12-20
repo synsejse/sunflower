@@ -61,7 +61,7 @@ public final class PipelineCache implements AutoCloseable {
 
         ByteBuffer saved = this.read(gpu, cacheUuid);
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var info = VkPipelineCacheCreateInfo.calloc(stack).sType$Default();
+            VkPipelineCacheCreateInfo info = VkPipelineCacheCreateInfo.calloc(stack).sType$Default();
             LongBuffer pCache = stack.mallocLong(1);
 
             int result = VK12.vkCreatePipelineCache(ctx.vkDevice(), info.pInitialData(saved), null, pCache);
@@ -95,8 +95,8 @@ public final class PipelineCache implements AutoCloseable {
                 return null;
             }
 
-            var header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-            var checksum = new CRC32C();
+            ByteBuffer header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+            CRC32C checksum = new CRC32C();
             checksum.update(bytes, 0, cacheBytes);
             if (header.getInt(cacheBytes) != (int) checksum.getValue()
                     || header.getInt() != HEADER_BYTES
@@ -152,7 +152,7 @@ public final class PipelineCache implements AutoCloseable {
                 int cacheBytes = (int) pSize.get(0);
                 byte[] bytes = new byte[cacheBytes + Integer.BYTES];
                 cache.get(bytes, 0, cacheBytes);
-                var checksum = new CRC32C();
+                CRC32C checksum = new CRC32C();
                 checksum.update(bytes, 0, cacheBytes);
                 ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(cacheBytes, (int) checksum.getValue());
 

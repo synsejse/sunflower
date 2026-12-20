@@ -137,7 +137,7 @@ final class FfxApi {
             // The newest of the generation, as FSR 3 comes after FSR 2.
             String newest = null;
             long newestId = 0;
-            var listed = new StringJoiner(", ", "[", "]");
+            StringJoiner listed = new StringJoiner(", ", "[", "]");
             for (int i = 0; i < count.get(JAVA_LONG, 0); i++) {
                 String name = names.getAtIndex(ADDRESS, i).reinterpret(Long.MAX_VALUE).getString(0);
                 listed.add(name);

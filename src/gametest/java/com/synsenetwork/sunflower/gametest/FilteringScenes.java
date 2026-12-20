@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 /** Textures in the distance and the outline around the targeted block. */
 final class FilteringScenes extends SceneGroup {
@@ -59,7 +60,7 @@ final class FilteringScenes extends SceneGroup {
     }
 
     private void setMipLevels(int levels) {
-        var reload = this.context.computeOnClient(client -> {
+        CompletableFuture<Void> reload = this.context.computeOnClient(client -> {
             client.options.mipmapLevels().set(levels);
             client.updateMaxMipLevel(levels);
             return client.delayTextureReload();

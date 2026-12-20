@@ -15,6 +15,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
@@ -187,7 +188,7 @@ public final class LightGrid implements AutoCloseable {
 
     private LightGridBuilder.@Nullable Section findEmitters(long node) {
         int y = SectionPos.y(node);
-        var chunk = this.level.getChunk(SectionPos.x(node), SectionPos.z(node), ChunkStatus.FULL, false);
+        ChunkAccess chunk = this.level.getChunk(SectionPos.x(node), SectionPos.z(node), ChunkStatus.FULL, false);
         if (chunk == null || y < this.level.getMinSectionY() || y > this.level.getMaxSectionY()) {
             return null;
         }

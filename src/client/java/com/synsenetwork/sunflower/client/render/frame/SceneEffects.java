@@ -7,7 +7,9 @@ import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
+import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
@@ -48,15 +50,15 @@ public final class SceneEffects implements AutoCloseable {
 
     /** Also registers the glint's textures, so it has to come before the texture table is written. */
     public void write(int frame, Vec3 camera) {
-        var out = new Std140Writer(this.buffers[frame].mapped());
-        var lights = this.lights.slots();
+        Std140Writer out = new Std140Writer(this.buffers[frame].mapped());
+        EntityLights.Light[] lights = this.lights.slots();
         int lightCount = lights.length;
         while (lightCount > 0 && lights[lightCount - 1] == null) {
             lightCount--;
         }
 
-        var minecraft = Minecraft.getInstance();
-        var options = minecraft.gameRenderer.gameRenderState().optionsRenderState;
+        Minecraft minecraft = Minecraft.getInstance();
+        OptionsRenderState options = minecraft.gameRenderer.gameRenderState().optionsRenderState;
         int itemTexture = this.textures.register(ItemFeatureRenderer.ENCHANTED_GLINT_ITEM);
         int armorTexture = this.textures.register(ItemFeatureRenderer.ENCHANTED_GLINT_ARMOR);
         // Out of slots, the white texture would cover everything enchanted in plain white.
@@ -67,8 +69,8 @@ public final class SceneEffects implements AutoCloseable {
                 .put(armorTexture);
 
         @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
-        var atlas = (TextureAtlas) minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        var portal = atlas.getSprite(NETHER_PORTAL);
+        TextureAtlas atlas = (TextureAtlas) minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        TextureAtlasSprite portal = atlas.getSprite(NETHER_PORTAL);
         out.put(portal.getU0()).put(portal.getV0())
                 .put(portal.getU1() - portal.getU0()).put(portal.getV1() - portal.getV0());
 

@@ -228,7 +228,7 @@ final class FramePacer implements AutoCloseable {
     /** Time the queue call itself, including any wait for the queue lock in the measured lateness. */
     private long present(Pair pair, int imageIndex, long semaphore) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var info = VkPresentInfoKHR.calloc(stack).sType$Default()
+            VkPresentInfoKHR info = VkPresentInfoKHR.calloc(stack).sType$Default()
                     .pWaitSemaphores(stack.longs(semaphore))
                     .swapchainCount(1)
                     .pSwapchains(stack.longs(pair.swapchain()))

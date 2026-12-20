@@ -9,6 +9,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,18 +50,18 @@ record DistantShape(float bottom, float top, int sides) {
             return NONE;
         }
 
-        var parts = new ArrayList<BlockStateModelPart>();
+        List<BlockStateModelPart> parts = new ArrayList<>();
         model.collectParts(RandomSource.create(0), parts);
-        var quads = new ArrayList<BakedQuad>();
+        List<BakedQuad> quads = new ArrayList<>();
         float bottom = 1;
         float top = 0;
-        for (var part : parts) {
-            for (var direction : DIRECTIONS) {
+        for (BlockStateModelPart part : parts) {
+            for (Direction direction : DIRECTIONS) {
                 quads.addAll(part.getQuads(direction));
             }
             quads.addAll(part.getQuads(null));
         }
-        for (var quad : quads) {
+        for (BakedQuad quad : quads) {
             for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
                 bottom = Math.min(bottom, quad.position(vertex).y());
                 top = Math.max(top, quad.position(vertex).y());
@@ -73,7 +74,7 @@ record DistantShape(float bottom, float top, int sides) {
         }
 
         int sides = 0;
-        for (var direction : DIRECTIONS) {
+        for (Direction direction : DIRECTIONS) {
             if (coverage(quads, direction.getAxis(), bottom, top) >= MIN_COVERAGE) {
                 sides |= 1 << direction.ordinal();
             }
@@ -100,7 +101,7 @@ record DistantShape(float bottom, float top, int sides) {
                 float x = u;
                 float y = axis == Direction.Axis.Y ? 0 : bottom + v * (top - bottom);
                 float z = axis == Direction.Axis.X ? u : v;
-                for (var quad : quads) {
+                for (BakedQuad quad : quads) {
                     if (contains(quad, axis, x, y, z)) {
                         covered++;
                         break;
@@ -115,7 +116,7 @@ record DistantShape(float bottom, float top, int sides) {
     private static boolean contains(BakedQuad quad, Direction.Axis axis, float x, float y, float z) {
         float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
         for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
-            var position = quad.position(vertex);
+            Vector3fc position = quad.position(vertex);
             minX = Math.min(minX, position.x());
             minY = Math.min(minY, position.y());
             minZ = Math.min(minZ, position.z());

@@ -4,6 +4,7 @@ import me.cortex.voxy.common.world.WorldEngine;
 import me.cortex.voxy.common.world.WorldSection;
 import me.cortex.voxy.common.world.other.Mapper;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Arrays;
 
@@ -70,7 +71,7 @@ final class VoxyGrid {
         for (int sy = Math.floorDiv(this.bottom, span); sy * span < this.bottom + this.height; sy++) {
             for (int sz = Math.floorDiv(z, span); sz * span < z + depth; sz++) {
                 for (int sx = Math.floorDiv(x, span); sx * span < x + width; sx++) {
-                    var data = world.acquireIfExists(this.mip, sx, sy, sz);
+                    WorldSection data = world.acquireIfExists(this.mip, sx, sy, sz);
                     if (data == null) {
                         continue;
                     }
@@ -111,7 +112,7 @@ final class VoxyGrid {
                 if (top < 0) {
                     top = ground;
                 }
-                var state = mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxel));
+                BlockState state = mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxel));
                 if (state.isSolidRender() && !state.is(BlockTags.LOGS) && !state.is(BlockTags.LEAVES)) {
                     break;
                 }

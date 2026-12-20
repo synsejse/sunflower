@@ -9,6 +9,8 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
@@ -80,20 +82,20 @@ public final class FrameWarpPass implements AutoCloseable {
         Matrix4d turnedToTraced = new Matrix4d(traced.view().worldToClip()).mul(turnedToWorld);
         Matrix4d turnedToPrevious = new Matrix4d();
         if (previous != null) {
-            var moved = turned.camera().subtract(previous.view().camera());
+            Vec3 moved = turned.camera().subtract(previous.view().camera());
             turnedToPrevious.set(previous.view().worldToClip())
                     .translate(moved.x, moved.y, moved.z)
                     .mul(turnedToWorld);
         }
 
-        var out = new Std140Writer(this.settings[frame].mapped());
+        Std140Writer out = new Std140Writer(this.settings[frame].mapped());
         out.put(new Matrix4f(turnedToTraced)).put(new Matrix4f(turnedToTraced.invert()));
         out.put(new Matrix4f(turnedToPrevious)).put(new Matrix4f(turnedToPrevious.invert()));
         out.put(previous != null ? 1 : 0).put(tintsEdges ? 1 : 0)
                 .put(this.color.width, this.color.height);
 
         TracedPicture edges = previous != null ? previous : traced;
-        var descriptors = this.pipeline.descriptors;
+        PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.buffer(0, this.settings[frame]);
         descriptors.image(1, traced.color().view, this.sampler);
         descriptors.image(2, traced.depth().view, 0);

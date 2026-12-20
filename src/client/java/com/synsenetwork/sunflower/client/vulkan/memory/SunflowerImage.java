@@ -57,7 +57,7 @@ public final class SunflowerImage implements AutoCloseable {
         this.levelViews = new long[levels];
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var imageInfo = VkImageCreateInfo.calloc(stack).sType$Default()
+            VkImageCreateInfo imageInfo = VkImageCreateInfo.calloc(stack).sType$Default()
                     .imageType(depth > 1 ? VK14.VK_IMAGE_TYPE_3D : VK14.VK_IMAGE_TYPE_2D)
                     .format(format)
                     .mipLevels(levels)
@@ -69,8 +69,9 @@ public final class SunflowerImage implements AutoCloseable {
                     .initialLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED);
             imageInfo.extent().set(width, height, depth);
 
-            var allocationInfo = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
-            var allocationResult = VmaAllocationInfo.calloc(stack);
+            VmaAllocationCreateInfo allocationInfo = VmaAllocationCreateInfo.calloc(stack)
+                    .usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
+            VmaAllocationInfo allocationResult = VmaAllocationInfo.calloc(stack);
             LongBuffer pImage = stack.mallocLong(1);
             PointerBuffer pAllocation = stack.mallocPointer(1);
             ctx.check(Vma.vmaCreateImage(ctx.vma(), imageInfo, allocationInfo, pImage, pAllocation, allocationResult),
@@ -80,7 +81,7 @@ public final class SunflowerImage implements AutoCloseable {
             this.sizeBytes = allocationResult.size();
             ctx.profiler.allocation(label, allocationResult.memoryType(), this.sizeBytes, false);
 
-            var viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
+            VkImageViewCreateInfo viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(this.handle)
                     .viewType(depth > 1 ? VK14.VK_IMAGE_VIEW_TYPE_3D : VK14.VK_IMAGE_VIEW_TYPE_2D)
                     .format(format);
@@ -118,7 +119,8 @@ public final class SunflowerImage implements AutoCloseable {
     /** On the CPU if it is going to write to the image, as that happens right away. */
     private void enterGeneralLayoutOnHost() {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var transition = VkHostImageLayoutTransitionInfo.calloc(1, stack).sType$Default()
+            VkHostImageLayoutTransitionInfo.Buffer transition = VkHostImageLayoutTransitionInfo.calloc(1, stack)
+                    .sType$Default()
                     .image(this.handle)
                     .oldLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED)
                     .newLayout(VK14.VK_IMAGE_LAYOUT_GENERAL);
@@ -131,7 +133,7 @@ public final class SunflowerImage implements AutoCloseable {
     private void enterGeneralLayout() {
         this.ctx.runTransient(cb -> {
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                var barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
+                VkImageMemoryBarrier2.Buffer barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
                         .dstStageMask(VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT)
                         .dstAccessMask(VK14.VK_ACCESS_2_MEMORY_READ_BIT | VK14.VK_ACCESS_2_MEMORY_WRITE_BIT)
                         .oldLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED)
