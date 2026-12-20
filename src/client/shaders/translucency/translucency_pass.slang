@@ -195,10 +195,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     {
         SceneHit hit = layers.hits[i];
         float3 direction = path.directionAt(hit.distance);
-        Surface surface = hit.surface(direction);
-        // Keep wave phase and the cell for lighting independent of the rounding of the cached weights.
-        if (firstLayer.a < 0)
-            surface.position = frame.eye + direction * hit.distance;
+        Surface surface = layerSurface(hit, direction, firstLayer);
         AirLayer fog = fogAlong(path.direction, hit.distance);
         if (isNetherPortal(hit, surface))
         {

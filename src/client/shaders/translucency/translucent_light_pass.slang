@@ -135,9 +135,7 @@ void main(uint2 block : SV_DispatchThreadID)
 
     SceneHit hit = layers.hits[layer];
     float3 direction = path.directionAt(hit.distance);
-    Surface surface = hit.surface(direction);
-    if (firstLayer.a < 0)
-        surface.position = frame.eye + direction * hit.distance;
+    Surface surface = layerSurface(hit, direction, firstLayer);
     uint level = levelAt(surface.position);
     CacheCell cell = CacheCell(surface.position, lightNormalOf(surface), level);
     float pixelsPerLayer = frame.cachePathSpacing * frame.cachePathSpacing;

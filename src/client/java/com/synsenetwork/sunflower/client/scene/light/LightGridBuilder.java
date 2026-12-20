@@ -16,7 +16,8 @@ import java.util.List;
  *
  * <p>Emitters are grouped into clusters of 4x4x4 blocks. Each grid cell of 8x8x8 blocks lists every cluster that
  * reaches into it, with a probability that follows the light it may give there. The list is an alias table, so drawing
- * a light costs the same for one torch as for a lake of lava, and no light is ever left out.
+ * a light costs the same for one torch as for a lake of lava, and no light is ever left out. A cell that only one
+ * cluster reaches needs no table: it holds that cluster's word in place of the offset of its list.
  */
 public final class LightGridBuilder {
     // All mirrored in light_grid.slang.

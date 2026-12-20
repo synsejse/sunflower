@@ -11,7 +11,8 @@ import geometry.terrain;
 import translucency.translucent_rays;
 
 // Immutable per grid revision. Five header words give four offsets and the hash table size in bits.
-// Each cell holds its first entry and entry count.
+// Each cell holds its first entry and entry count. A cell that only one cluster reaches holds that cluster's word in
+// place of its first entry and has no alias table.
 [[vk::binding(4, 0)]] ByteAddressBuffer lightGrid;
 
 // All mirrored in LightGridBuilder.
@@ -200,6 +201,17 @@ public bool isNewEmitter(uint key)
     return index != NO_EMITTER && word(word(2) + index * EMITTER_WORDS + EMITTER_NEW_WORD) != 0;
 }
 
+// A cluster's word, from LightGridBuilder.build: its first emitter above CLUSTER_COUNT_BITS, how many it has below.
+uint clusterFirstEmitter(uint cluster)
+{
+    return cluster >> CLUSTER_COUNT_BITS;
+}
+
+uint clusterEmitterCount(uint cluster)
+{
+    return cluster & ((1u << CLUSTER_COUNT_BITS) - 1);
+}
+
 // All emitters that reach the cell a position lies in.
 public struct LightCell
 {
@@ -243,7 +255,7 @@ public struct LightCell
         uint cluster = firstEntry;
         if (entryCount == 1)
         {
-            probability = 1.0 / (cluster & ((1u << CLUSTER_COUNT_BITS) - 1));
+            probability = 1.0 / clusterEmitterCount(cluster);
         }
         else
         {
@@ -255,8 +267,8 @@ public struct LightCell
             probability = asfloat(entry.z);
             cluster = word(word(1) + (entry.x & ((1u << ENTRY_CLUSTER_BITS) - 1)));
         }
-        uint count = cluster & ((1u << CLUSTER_COUNT_BITS) - 1);
-        uint emitterIndex = (cluster >> CLUSTER_COUNT_BITS) + min(uint(random.next() * count), count - 1);
+        uint count = clusterEmitterCount(cluster);
+        uint emitterIndex = clusterFirstEmitter(cluster) + min(uint(random.next() * count), count - 1);
 
         Emitter emitter = loadEmitter(emitterIndex);
         // Its center always lies within its block.

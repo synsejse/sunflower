@@ -3,6 +3,7 @@ module view_path;
 import common.frame;
 import common.gbuffer_surface;
 import geometry.ray_traversal;
+import geometry.terrain;
 import translucency.translucent_rays;
 
 // Below the ground there is no foam.
@@ -63,4 +64,15 @@ public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path
     traceLayers(query, frame.eye + path.direction * path.turnDistance, path.bentDirection, TURN_BIAS,
         path.distance - path.turnDistance, path.turnDistance, layers);
     return layers;
+}
+
+// Where both translucency passes see a layer. A water hit from the camera pass gets its position back from its
+// distance, so that the phase of the waves and the cache cell that translucent_light_pass.slang lights don't depend on
+// the rounding of the cached weights, and translucency_pass.slang reads the cell that was lit.
+public Surface layerSurface(SceneHit hit, float3 direction, float4 firstLayer)
+{
+    Surface surface = hit.surface(direction);
+    if (firstLayer.a < 0)
+        surface.position = frame.eye + direction * hit.distance;
+    return surface;
 }
