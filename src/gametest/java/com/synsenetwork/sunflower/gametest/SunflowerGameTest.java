@@ -24,8 +24,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
      */
     private enum Scene {
         DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CLOUDS, NIGHT_SKY, STAR_MOTION, POST, HDR,
-        VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING, PORTALS_ENTITIES,
-        MATERIALS, WATER, FOLIAGE, SHADER_PREPARATION
+        VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY, LIGHTS, FILTERING,
+        PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -33,8 +33,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.STAR_MOTION, Scene.POST, Scene.HDR, Scene.VIGNETTE,
             Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
-            Scene.YARD, Scene.MOTION, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MATERIALS,
-            Scene.WATER, Scene.FOLIAGE);
+            Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.FILTERING, Scene.PORTALS_ENTITIES,
+            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -157,6 +157,11 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.MOTION)) {
                 new YardScenes(context, world).motion();
+            }
+            if (SCENES.contains(Scene.MOTION_STABILITY)) {
+                MotionStabilityScenes group = new MotionStabilityScenes(context, world);
+                group.reflections();
+                group.lamps();
             }
             if (SCENES.contains(Scene.LIGHTS)) {
                 LightScenes group = new LightScenes(context, world);
