@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.scene.section.GreedyMesher;
 import com.synsenetwork.sunflower.client.scene.section.SectionMaterialRecorder;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -62,7 +63,9 @@ public abstract class SectionCompilerMixin {
             return;
         }
 
-        recorder.set(new SectionMaterialRecorder(region, section, renderer.materials(), renderer.foliageClassifier()));
+        GreedyMesher greedy = ((GreedyMesher.Holder) (Object) builders).sunflower$greedyMesher();
+        recorder.set(new SectionMaterialRecorder(region, section, renderer.materials(),
+                renderer.foliageClassifier(), greedy));
     }
 
     @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$TESSELATE_FLUID, shift = At.Shift.AFTER))

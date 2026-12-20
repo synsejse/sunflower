@@ -10,9 +10,14 @@ import java.nio.ByteBuffer;
  * Joins matching rectangular faces in one layer of a section, plane by plane and winding by winding. The tops of slabs,
  * paths and still water are as wide as a block too. Their sides only join along one axis. On the mesh worker,
  * once {@code FoliageMesher} has moved the waving quads to the end. Only the BLAS is built of the rectangles, so
- * vanilla's vertices stay as they are.
+ * vanilla's vertices stay as they are. The section buffer pack lends its scratch space to one worker at a time.
  */
-final class GreedyMesher {
+public final class GreedyMesher {
+    /** Implemented by Minecraft's section buffer packs, both pooled and synchronous. */
+    public interface Holder {
+        GreedyMesher sunflower$greedyMesher();
+    }
+
     private static final int AXES = 3;
     private static final int VERTICES = GreedyMesh.VERTICES_PER_QUAD;
     /** A section is as wide as a grid, so each of its planes is one. */
@@ -30,8 +35,17 @@ final class GreedyMesher {
     /** The number of the grid for each winding and plane between those of the block grid, behind all of theirs. */
     private final Long2IntOpenHashMap gridsBetween = new Long2IntOpenHashMap();
 
-    GreedyMesher() {
+    private GreedyMesher() {
         this.gridsBetween.defaultReturnValue(NO_GRID);
+    }
+
+    /** Retain room for up to six faces per block. A more detailed layer can grow freely for that build. */
+    public static GreedyMesher forSection(@Nullable GreedyMesher previous) {
+        if (previous == null || !previous.builder.fitsSection(WINDINGS * SIDE * SIDE * SIDE)) {
+            return new GreedyMesher();
+        }
+        previous.builder.beginSection();
+        return previous;
     }
 
     /** @param wavingCount how many quads at the end of the layer move in the wind, and are left out */

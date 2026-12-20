@@ -16,6 +16,7 @@
 		"client.particle.SingleQuadParticleMixin",
 		"client.renderer.GameRendererMixin",
 		"client.renderer.LevelRendererMixin",
+		"client.renderer.SectionBufferBuilderPackMixin",
 		"client.renderer.blockentity.state.BlockEntityRenderStateAccessor",
 		"client.renderer.chunk.CardinalLightingMixin",
 		"client.renderer.chunk.ChunkSectionsToRenderMixin",

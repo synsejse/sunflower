@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.scene.section;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -25,9 +26,9 @@ public final class GreedyMeshBuilder {
 
     /** Of each grid its cells, row by row: 0 for none, {@link #DUPLICATE}, or the lower corner's vertex plus one. */
     private int[][] grids = new int[INITIAL_GRIDS][];
-    private int gridCount;
+    private final BitSet usedGrids = new BitSet(INITIAL_GRIDS);
     /** A face only one of whose edges spans a block can join along that edge alone. */
-    private final Map<Row, int[]> rows = new HashMap<>();
+    private @Nullable Map<Row, int[]> rows;
 
     /** The words of the BLAS quads, as {@link GreedyMesh} takes them. */
     private int[] quads;
@@ -41,6 +42,17 @@ public final class GreedyMeshBuilder {
     public record Row(int axis, int normal, float plane, float from, float to, int step, int group) {
     }
 
+    /** Keep ordinary scratch space in the section pool. Drop oversized or unfinished builds. */
+    boolean fitsSection(int maxFaces) {
+        return this.grids.length <= INITIAL_GRIDS && (this.quads == null || this.quads.length <= maxFaces)
+                && this.usedGrids.isEmpty() && (this.rows == null || this.rows.isEmpty());
+    }
+
+    /** HashMap iteration depends on capacity. A previous section's rows must not set the order of this one's faces. */
+    void beginSection() {
+        this.rows = null;
+    }
+
     /** Starts a layer of so many faces. {@code false} if it is too small to save anything or too large for the map. */
     public boolean begin(int faceCount) {
         if (faceCount <= MIN_SAVED_QUADS || faceCount > GreedyMesh.MAX_WORDS / 2) {
@@ -52,7 +64,6 @@ public final class GreedyMeshBuilder {
             this.cells = new int[faceCount];
         }
         this.faceCount = faceCount;
-        this.gridCount = 0;
         this.quadCount = 0;
         this.cellCount = 0;
         return true;
@@ -74,7 +85,7 @@ public final class GreedyMeshBuilder {
         if (grid >= this.grids.length) {
             this.grids = Arrays.copyOf(this.grids, Math.max(grid + 1, this.grids.length * 2));
         }
-        this.gridCount = Math.max(this.gridCount, grid + 1);
+        this.usedGrids.set(grid);
         if (this.grids[grid] == null) {
             this.grids[grid] = new int[SIDE * SIDE];
         }
@@ -84,6 +95,9 @@ public final class GreedyMeshBuilder {
 
     /** The vertex after the corner must lie one step further along the row. */
     public void place(Row row, int x, int quad, int corner) {
+        if (this.rows == null) {
+            this.rows = new HashMap<>();
+        }
         this.put(this.rows.computeIfAbsent(row, ignored -> new int[SIDE]), x, quad, corner);
     }
 
@@ -103,17 +117,17 @@ public final class GreedyMeshBuilder {
 
     /** The layer's mesh, or {@code null} if joining saves too little, and the layer keeps the shared quad indices. */
     public @Nullable GreedyMesh finish() {
-        for (int i = 0; i < this.gridCount; i++) {
-            if (this.grids[i] != null) {
-                this.join(this.grids[i]);
-                Arrays.fill(this.grids[i], 0);
-            }
+        for (int i = this.usedGrids.nextSetBit(0); i >= 0; i = this.usedGrids.nextSetBit(i + 1)) {
+            this.join(this.grids[i]);
         }
+        this.usedGrids.clear();
 
-        for (int[] row : this.rows.values()) {
-            this.join(row);
+        if (this.rows != null) {
+            for (int[] row : this.rows.values()) {
+                this.join(row);
+            }
+            this.rows.clear();
         }
-        this.rows.clear();
 
         int saved = this.faceCount - this.quadCount;
         if (saved < MIN_SAVED_QUADS || saved * MAX_QUADS_PER_SAVED_QUAD < this.faceCount) {
@@ -126,6 +140,7 @@ public final class GreedyMeshBuilder {
     private void join(int[] grid) {
         for (int cell = 0; cell < grid.length; cell++) {
             if (grid[cell] <= 0) {
+                grid[cell] = 0;
                 continue;
             }
 
@@ -140,6 +155,7 @@ public final class GreedyMeshBuilder {
 
             if (width * height == 1) {
                 this.single((grid[cell] - 1) / VERTICES_PER_QUAD);
+                grid[cell] = 0;
                 continue;
             }
 

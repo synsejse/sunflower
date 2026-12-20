@@ -31,14 +31,15 @@ public final class SectionMaterialRecorder {
     private final MaterialClassifier classifier;
     private final OverlayMesher overlays = new OverlayMesher();
     private final FoliageMesher foliage;
-    private final GreedyMesher greedy = new GreedyMesher();
+    private final GreedyMesher greedy;
     private final SectionMaterials materials = new SectionMaterials();
     private @Nullable TranslucentMaterials translucent;
 
     public SectionMaterialRecorder(RenderSectionRegion region, SectionPos section, MaterialClassifier classifier,
-                                   FoliageClassifier foliageClassifier) {
+                                   FoliageClassifier foliageClassifier, GreedyMesher greedy) {
         this.region = region;
         this.classifier = classifier;
+        this.greedy = greedy;
         this.foliage = new FoliageMesher(foliageClassifier, region, section);
     }
 
