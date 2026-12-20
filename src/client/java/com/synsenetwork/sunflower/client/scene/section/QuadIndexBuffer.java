@@ -11,10 +11,12 @@ import java.util.Map;
 
 /**
  * The indices 0, 1, 2, 2, 3, 0 of vanilla's quads, shared by the builds of all layers but those with a
- * {@link GreedyMesh}. terrain.slang mirrors the order.
+ * {@link GreedyMesh}: one buffer for each {@link Format}, made when a layer first needs it. terrain.slang mirrors the
+ * order.
  */
 public final class QuadIndexBuffer implements AutoCloseable {
     private static final int VERTICES_PER_QUAD = 4;
+    private static final int INDICES_PER_QUAD = 6;
     private static final int SHORT_QUADS = (1 << Short.SIZE) / VERTICES_PER_QUAD;
 
     /** Chosen by the number of source quads. Joining faces can still leave the last vertex in use. */
@@ -27,7 +29,7 @@ public final class QuadIndexBuffer implements AutoCloseable {
 
         Format(int indexType, int indexBytes) {
             this.indexType = indexType;
-            this.quadBytes = 6 * indexBytes;
+            this.quadBytes = INDICES_PER_QUAD * indexBytes;
         }
 
         static Format forQuads(int count) {

@@ -190,6 +190,7 @@ public final class FrameTargets implements AutoCloseable {
     private final SunflowerBuffer[] reservoirs = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private int width;
     private int height;
+    /** Whether AIR_OUTPUTS were last made for a frame with volumetrics, which prepareLighting compares. */
     private boolean volumetrics;
     private boolean reprojection;
     private boolean debug;

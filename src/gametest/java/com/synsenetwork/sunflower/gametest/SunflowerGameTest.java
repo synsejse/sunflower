@@ -34,8 +34,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.FILTERING,
-            Scene.PORTALS_ENTITIES,
-            Scene.GREEDY_MESHING, Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
+            Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";

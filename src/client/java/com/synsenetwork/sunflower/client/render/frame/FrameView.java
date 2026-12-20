@@ -34,6 +34,6 @@ public record FrameView(CameraView camera, boolean emissiveLights, boolean diffu
                         boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular,
                         boolean lightChanges, boolean softSunShadow, boolean airGrid, boolean volumetrics,
                         boolean clouds, boolean hasHistory, boolean timeJumped, boolean rainPuddles,
-                        int cachePathSpacing,
-                        FoliageWind wind, Vector2fc jitter, boolean antiAliases, float frameMs, float smoothedFps) {
+                        int cachePathSpacing, FoliageWind wind, Vector2fc jitter, boolean antiAliases, float frameMs,
+                        float smoothedFps) {
 }

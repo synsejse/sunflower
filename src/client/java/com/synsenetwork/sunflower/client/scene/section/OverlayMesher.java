@@ -30,6 +30,7 @@ final class OverlayMesher {
 
     private final List<Run> runs = new ArrayList<>();
 
+    /** A single cutout quad without solid ones has nothing of its own block to lie on. */
     void addBlock(int firstSolid, int endSolid, int firstCutout, int endCutout) {
         if (endCutout > firstCutout && (endSolid > firstSolid || endCutout - firstCutout > 1)) {
             this.runs.add(new Run(firstSolid, endSolid, firstCutout, endCutout));

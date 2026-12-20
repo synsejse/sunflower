@@ -36,10 +36,14 @@ public final class TextureTable implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final SunflowerImage white;
     private final long whiteSampler;
+    /** What each slot holds, compared by identity. {@code null} for {@link #WHITE} and for unused slots. */
     private final VulkanGpuTextureView[] views;
     private final VulkanGpuSampler[] samplers;
+    /** The descriptors of all slots, kept between frames, as the array is too long for the stack. */
     private final VkDescriptorImageInfo.Buffer images;
+    /** Changes with any descriptor of the occupied slots, see {@link #revision()}. */
     private long revision;
+    /** The slots of the frame before last, whose surplus over last frame's {@link #beginFrame} lets go. */
     private int previousCount;
     private int count;
     private boolean closed;

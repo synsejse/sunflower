@@ -27,6 +27,8 @@ public final class BlasBatch implements AutoCloseable {
      *
      * @param layer        decides whether rays have to look at the texture
      * @param indexAddress 16- or 32-bit indices, or 0 for a triangle list
+     * @param indexType    {@code VK_INDEX_TYPE_UINT16} or {@code UINT32} for those, {@code VK_INDEX_TYPE_NONE_KHR}
+     *                     for a triangle list
      */
     public record Geometry(ChunkSectionLayer layer, long vertexAddress, int vertexCount, int triangleCount,
                            long indexAddress, int indexType) {

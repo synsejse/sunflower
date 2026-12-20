@@ -26,10 +26,12 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import java.nio.ByteBuffer;
 
 /**
- * Maps the exposed HDR picture to the display after the frame warp. Vanilla always gets an 8-bit backdrop for
- * its overlays, hands and HUD. For HDR output, {@link #backdrop} also keeps the mapped FP16 picture until
- * {@link #present} can restore it wherever vanilla left the backdrop untouched. The brightness view maps to a
- * heatmap on either display. Render thread only.
+ * Maps the exposed HDR picture to the display after the frame warp. Vanilla always gets an 8-bit picture for its
+ * overlays, hands and HUD, which {@link #show} draws into its main target together with reverse-Z depth. An SDR frame
+ * is mapped in that draw. HDR output, the brightness view and a selection outline that samples the world need the
+ * mapped picture as an image of its own first, the backdrop. For HDR output, {@link #backdrop} also keeps the mapped
+ * FP16 picture until {@link #present} can restore it wherever vanilla left the backdrop untouched. The brightness view
+ * maps to a heatmap on either display. Render thread only.
  */
 public final class HdrOutput implements AutoCloseable {
     /** Complementary's default compensates for TAA. Without TAA the same strength brings out jagged edges. */
@@ -50,8 +52,10 @@ public final class HdrOutput implements AutoCloseable {
     private final long sampler;
     private final ComputePipeline backdropPass;
     private final GraphicsPipeline picturePass;
+    /** This frame's {@code OutputSettings}, which {@link #backdrop} writes and {@link #show} passes on too. */
     private final int[] constants = new int[BACKDROP_CONSTANT_BYTES / Integer.BYTES];
     private final ComputePipeline presentPass;
+    /** Whether this frame maps the picture into {@link #backdrop} first, rather than in the draw of {@link #show}. */
     private boolean keepsBackdrop;
 
     /** The picture before overlays, allocated on first use by an outline or HDR. */

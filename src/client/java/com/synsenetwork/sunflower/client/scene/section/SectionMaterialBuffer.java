@@ -16,7 +16,8 @@ import java.util.List;
  */
 final class SectionMaterialBuffer implements AutoCloseable {
     private final @Nullable SunflowerBuffer buffer;
-    private final SurfaceMaterial[] shared;
+    /** The material of each layer, {@code null} where the layer needs an ID per quad. */
+    private final @Nullable SurfaceMaterial[] shared;
     private final long[] layerAddresses;
 
     /** 0 for a BLAS none of whose faces are joined. */

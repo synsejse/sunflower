@@ -52,11 +52,17 @@ final class TerrainStaging extends StagingBuffer {
     }
 
     private final SunflowerVulkanContext ctx;
+    /** Vanilla's size of its staging buffer, which also bounds a single layer. */
     private final int maximumBytes;
+    /** The pool of pages of {@link #PAGE_BYTES}. A page outside of it is closed once it has been copied from. */
     private final List<Page> pages = new ArrayList<>();
+    /** The copies of this upload that are not recorded yet, by terrain heap and by offset within it. */
     private final Map<GpuBuffer, TreeMap<Long, Copy>> copies = new IdentityHashMap<>();
+    /** What workers append to, and what the copies read from. */
     private Page page;
+    /** Whether {@link #page} holds anything since it was taken. Written under the upload lock. */
     private boolean hasData;
+    /** Whether a layer waits for a page of {@link #maximumBytes}, which the next rotation takes. Under the lock too. */
     private boolean needsLargePage;
 
     TerrainStaging(SunflowerVulkanContext ctx, int maximumBytes) {

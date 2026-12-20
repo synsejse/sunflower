@@ -161,11 +161,13 @@ public struct SunRay
 {
     // How much of the light gets through, gamma-encoded. celestialShare makes a share of directRadiance of it.
     public float3 tint;
-    // To what is opaque or else to the nearest glass or water, at least MAX_DISTANCE if there is nothing.
+    // To what is opaque or else to the nearest glass or water, at least MAX_DISTANCE if there is nothing. With a sun
+    // of no radius, to the first opaque blocker that the ray accepted, which need not be the nearest one.
     public float blockerDistance;
 };
 
 // `flags` may have RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH for those who don't need the distance to what is opaque.
+// It adds that flag itself for a sun of no radius, whose sharp shadow never needs the distance.
 SunRay sunRayAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask,
                    float skyLight, float foliageGap)
 {
