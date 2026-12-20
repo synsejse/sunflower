@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(CompiledSectionMesh.class)
 public abstract class CompiledSectionMeshMixin {
     @Inject(method = "<init>", at = @At("TAIL"))
-    private void sunflower$takeMaterials(TranslucencyPointOfView pointOfView, SectionCompiler.Results results,
+    private void sunflower$transferMaterials(TranslucencyPointOfView pointOfView, SectionCompiler.Results results,
                                          long compileTaskStartTimeNs, CallbackInfo ci) {
         ((SectionMaterials.Holder) this).sunflower$setMaterials(
-                ((SectionMaterials.Holder) (Object) results).sunflower$materials());
+                ((SectionMaterials.Holder) (Object) results).sunflower$takeMaterials());
     }
 }

@@ -5,7 +5,6 @@ import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAcces
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.jspecify.annotations.Nullable;
-import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.BitSet;
@@ -20,10 +19,13 @@ import java.util.Map;
 public final class SectionMaterials {
     /** Vanilla's results of meshing a section and the mesh they end up in, both of which implement it. */
     public interface Holder {
-        /** {@code null} for a section that was meshed while ray tracing was off. */
-        SectionMaterials sunflower$materials();
+        /**
+         * Transfers ownership once, from the results to the mesh and then to the queued BLAS build.
+         * Returns {@code null} for sections meshed while tracing was off.
+         */
+        @Nullable SectionMaterials sunflower$takeMaterials();
 
-        void sunflower$setMaterials(SectionMaterials materials);
+        void sunflower$setMaterials(@Nullable SectionMaterials materials);
     }
 
     static final int ID_BYTES = Character.BYTES;

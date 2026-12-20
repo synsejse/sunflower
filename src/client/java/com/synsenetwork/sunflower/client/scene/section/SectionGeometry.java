@@ -70,7 +70,7 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
     /** Reads the slices of an uploaded mesh. Requires vanilla's upload lock, held when meshes are set. */
     static SectionGeometry of(SunflowerVulkanContext ctx, SectionRenderDispatcher dispatcher, CompiledSectionMesh mesh,
                               BlockPos origin, boolean replacement) {
-        SectionMaterials materials = ((SectionMaterials.Holder) mesh).sunflower$materials();
+        SectionMaterials materials = ((SectionMaterials.Holder) mesh).sunflower$takeMaterials();
         Map<Kind, List<Layer>> layers = new EnumMap<>(Kind.class);
 
         for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
