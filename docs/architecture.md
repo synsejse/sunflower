@@ -472,6 +472,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `SectionCompilerMixin` — disables vanilla AO while ray tracing is enabled and takes a `SectionMaterialRecorder` along through each section, see [Materials](#materials). It only watches calls, because Fabric's renderer API redirects them.
   - `CardinalLightingMixin` — sets cardinal lighting to `1.0`.
   - `SectionMaterialsHolderMixin` / `CompiledSectionMeshMixin` — transfer the material IDs and joined-face maps from the compiler results to the mesh. When vanilla installs the mesh, `SectionGeometry` takes them for the pending build. The installed mesh retains no copy.
+  - `UberGpuBufferMixin` — sizes each terrain heap when it grows. A layer too large for the usual step gets vanilla's full heap.
   - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
   - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.

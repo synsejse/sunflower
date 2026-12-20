@@ -4,6 +4,7 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"blaze3d.vertex.BufferBuilderAccessor",
+		"blaze3d.vertex.UberGpuBufferMixin",
 		"client.CameraMixin",
 		"client.MouseHandlerAccessor",
 		"client.PreferredGraphicsApiMixin",

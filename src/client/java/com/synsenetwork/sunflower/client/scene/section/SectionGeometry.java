@@ -25,6 +25,9 @@ import java.util.Map;
  */
 public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, boolean replacement,
                        @Nullable SectionMaterials materials) {
+    /** Growth steps for vanilla's separate terrain heaps. Only translucent faces need sorted indices. */
+    public static final long VERTEX_HEAP_BYTES = 32L << 20;
+    public static final long INDEX_HEAP_BYTES = 4L << 20;
     public static final int VERTEX_BYTES = DefaultVertexFormat.BLOCK.getVertexSize();
 
     private static final int INDICES_PER_QUAD = 6;
