@@ -19,6 +19,22 @@ For the resulting implementation, see [the frame flow](architecture.md) and
   Glow, frame generation, HDR and custom outlines still need a separate picture in some modes.
 - `f21d827` tracks texture binding changes by object identity. Each idle set catches up independently.
 
+### Second pass on `f7dc2f1`
+
+- `05745bf` shares each model or fluid call's quad ranges across materials, overlays and foliage.
+  The emitting call distinguishes water from a waterlogged model without guessing from tint or position.
+- `8c684fe` keeps uniform material ranges compact on the worker. Mixed IDs copy into the staging slice.
+- `5cc74a3` stores greedy meshing scratch arrays with Minecraft's section buffer packs. Each section
+  starts with its own row map so the preceding build cannot affect the order of the packed faces.
+- `bb60eb8` projects hand bounds while the four corners are still together. `ad41278` uses Minecraft's
+  cached HUD projection and skips placement when the hands are hidden.
+- `f2169ac` takes motion from the previous particle or the camera once. `08d3c00` skips the transform
+  request when the vanilla particle renderer has no groups to draw.
+
+The second pass ran in the main project using temporary game-test worlds. The comparison counters and
+reference implementations are removed. See [measurements](limitations.md#memory--performance) for the
+allocation counts, the forest benchmark and the limits of each check.
+
 ## Findings at the audited revision
 
 **The two renderers already share the bulk of the terrain.** Sunflower reads the same 28-byte vertices
@@ -89,9 +105,7 @@ adding a dirty queue. Any queue must handle newly loaded columns, changes of rad
 
 1. `SectionCompiler.compile` tessellates block models and fluids. Sunflower suppresses baked ambient shading
    and directional darkening where it hooks them. Preserve face culling, tint, atlas coordinates, lighting
-   data and the Fabric model path. Each call's output range serves materials, overlays and foliage. The
-   emitting call distinguishes water from a waterlogged model without looking up blocks from face centres.
-   The upper bits of the light word carry additional Sunflower data.
+   data and the Fabric model path. The upper bits of the light word carry additional Sunflower data.
 2. `SectionMaterialRecorder.finish` processes overlays, partitions waving foliage, builds joined-face maps
    and marks translucent blocks in the original layers. Joined rectangles still need the source faces
    for per-cell texture and material lookup. Foliage needs rest positions as well as deformed geometry.
