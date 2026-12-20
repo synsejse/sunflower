@@ -59,8 +59,10 @@ final class DistantGreedyMesher {
             if (face.direction() == Direction.SOUTH || face.direction() == Direction.EAST) {
                 plane += size;
             }
+            Direction.Axis rowAxis = alongX ? Direction.Axis.X : Direction.Axis.Z;
+            Direction.Axis normalAxis = alongX ? Direction.Axis.Z : Direction.Axis.X;
             // The edge from corner 1 to 2 runs across the side. On the other winding use 3 to 0.
-            GreedyMeshBuilder.Row row = new GreedyMeshBuilder.Row(alongX ? 0 : 2, alongX ? 2 : 0, plane,
+            GreedyMeshBuilder.Row row = new GreedyMeshBuilder.Row(rowAxis.ordinal(), normalAxis.ordinal(), plane,
                     forward ? face.bottom() : face.top(), forward ? face.top() : face.bottom(),
                     size, along / GreedyMesh.MAX_SIDE);
             this.builder.place(row, along % GreedyMesh.MAX_SIDE, quad, forward ? 1 : 3);

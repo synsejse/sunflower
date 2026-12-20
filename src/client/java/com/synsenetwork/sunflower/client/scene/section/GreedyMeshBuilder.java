@@ -38,7 +38,13 @@ public final class GreedyMeshBuilder {
     private int quadCount;
     private int cellCount;
 
-    /** The axis along the row, the plane it lies in and the two ends of its other edge, in winding order. */
+    /**
+     * The axis along the row, the plane it lies in and the two ends of its other edge, in winding order.
+     *
+     * @param axis   0, 1 or 2 for x, y or z, along the row; {@code normal} the same for the plane's normal
+     * @param step   the width of a cell along the row in blocks: 1 in sections, the voxel width in distant terrain
+     * @param group  which run of {@link GreedyMesh#MAX_SIDE} cells along the row it is, 0 within a section
+     */
     public record Row(int axis, int normal, float plane, float from, float to, int step, int group) {
     }
 

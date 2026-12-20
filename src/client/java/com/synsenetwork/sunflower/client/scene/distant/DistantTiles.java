@@ -28,7 +28,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * The tiles within reach of the camera in one world: which to read from Voxy, nearest first, which to build meshes
  * for, and which meshes stand in for full-detail sections that aren't in this frame's TLAS. Dropping a tile detaches
- * its pending read, so that it never reaches the TLAS.
+ * its pending read, so that it never reaches the TLAS. Once every tile is read and built, frames skip all of this
+ * until a read finishes, a retry is due, or the camera's tile, the full-detail coverage or the models change.
  */
 final class DistantTiles implements AutoCloseable {
     /** Double the voxel width each time the distance doubles, starting with 2 blocks at 256 blocks. */
@@ -104,6 +105,7 @@ final class DistantTiles implements AutoCloseable {
     private long nextUpdate;
     /** Entries with a pending read, also polled while the other tiles stand. */
     private final List<Entry> pending = new ArrayList<>(MAX_PENDING_READS);
+    /** Geometry records of {@link #visible}, see {@link #recordCount}. */
     private int records;
     private List<DistantMesh> visible = new ArrayList<>();
     private List<DistantMesh> previouslyVisible = new ArrayList<>();
@@ -349,6 +351,7 @@ final class DistantTiles implements AutoCloseable {
         this.farthest = 0;
         this.records = 0;
         for (DistantTiles.Entry entry : this.order) {
+            // A tile left at 0 waits for a free read, and the read that frees it resets nextUpdate in collectReads.
             if (entry.nextRead != 0) {
                 this.nextUpdate = Math.min(this.nextUpdate, entry.nextRead);
             }
