@@ -138,15 +138,18 @@ struct PictureLayer
     float share = 0;
     uint index = 0;
     float3 position = 0;
+    float depth = 0;
 
     [mutating]
-    void consider(uint layer, float3 point, float visibleShare)
+    void consider(uint layer, float3 point, float visibleShare, float3 behindMirror = 0)
     {
         if (visibleShare > share)
         {
             share = visibleShare;
             index = layer;
-            position = point;
+            // The edge is on the pane or water even when the picture in it lies behind the mirror.
+            depth = viewDepth(point);
+            position = point + behindMirror;
         }
     }
 
@@ -156,7 +159,7 @@ struct PictureLayer
             position, frame.cameraDelta, frame.prevWind);
         float2 uv = clipUv(mul(frame.worldToClip, float4(position, 1)));
         float2 prevUv = clipUv(mul(frame.prevWorldToClip, float4(previous, 1)));
-        return float4(prevUv - uv, viewDepth(position), hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : 0);
+        return float4(prevUv - uv, depth, hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : 0);
     }
 };
 
@@ -240,6 +243,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             color *= linearToGamma(lerp(sunLight, known.sun, knownSun) * cosLight + known.light);
         }
         float3 bodyColor = fog.over(color);
+        float3 behindMirror = 0;
 
         if (material.reflectance > 0)
         {
@@ -258,8 +262,17 @@ void main(uint2 pixel : SV_DispatchThreadID)
             float3 reflection;
             if (mirrored.exists())
             {
+                float reflectedDistance = mirrored.distance;
                 mirrored.distance += hit.distance;
                 reflection = reflectedSurface(query, mirrored, reflected);
+
+                // Unfold the reflected ray through the local tangent plane. A pillar across a pool moves much
+                // less in a strafe than the patch of water in front of it. Keep foam and faint glints on the water.
+                float reflectedLight = luma(reflection) * material.reflectance;
+                float bodyLight = luma(color) * (1 - material.reflectance);
+                // Blend near an even split so a ripple cannot switch between two speeds in one step.
+                float fraction = reflectedLight / max(reflectedLight + bodyLight, 1e-5);
+                behindMirror = direction * reflectedDistance * smoothstep(0.4, 0.6, fraction);
             }
             else
             {
@@ -278,7 +291,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             continue;
         }
 
-        picture.consider(i, surface.position, share);
+        picture.consider(i, surface.position, share, behindMirror);
         result.append(fog.over(color), material.opacity);
         float fading = pow4(min(hit.distance / frame.renderDistanceBlocks, 1));
         airTint *= lerp(material.airTint, 1, fading);
