@@ -59,6 +59,15 @@ float2 starPosition(float3 direction, float sphereness)
     return position;
 }
 
+// A star occupies one square on the projected sky. Apply the brightness threshold before filtering or an
+// isolated star disappears between samples.
+float3 starLight(float2 cell, float visibility)
+{
+    float2 position = cell / STARS_PER_UNIT;
+    float star = starNoise(position) * starNoise(position + 0.1) * starNoise(position + 0.23);
+    return nightHighlight(pow2(max(star - 0.7, 0)) * visibility * STAR_COLOR, STAR_HIGHLIGHT);
+}
+
 public float3 nightStars(float3 direction)
 {
     if (!frame.has(Feature::Stars) || direction.y <= 0)
@@ -71,9 +80,18 @@ public float3 nightStars(float3 direction)
     if (visibility < MIN_VISIBILITY)
         return 0;
 
-    float2 cell = floor(starPosition(direction, 0.5) * 0.2 * STARS_PER_UNIT) / STARS_PER_UNIT;
-    float star = starNoise(cell) * starNoise(cell + 0.1) * starNoise(cell + 0.23);
-    return nightHighlight(pow2(max(star - 0.7, 0)) * visibility * STAR_COLOR, STAR_HIGHLIGHT);
+    static const float SCALE = 0.2 * STARS_PER_UNIT;
+    float2 position = starPosition(direction, 0.5) * SCALE;
+
+    // A traced pixel spans more of the sky when upscaling. Weigh the four nearest cells by how much
+    // of the pixel they cover, in the same gamma space as the sky. Limit the footprint to one cell.
+    float spread = frame.pixelSpread * float(frame.pictureSize.y) / frame.size.y;
+    float width = min(1, spread * SCALE / (direction.y + 0.5 * length(direction.xz)));
+    float2 cell = floor(position - 0.5);
+    float2 share = saturate((position - cell - 1) / width + 0.5);
+    float3 upper = lerp(starLight(cell, visibility), starLight(cell + float2(1, 0), visibility), share.x);
+    float3 lower = lerp(starLight(cell + float2(0, 1), visibility), starLight(cell + 1, visibility), share.x);
+    return lerp(upper, lower, share.y);
 }
 
 float nebulaHash(float2 position)

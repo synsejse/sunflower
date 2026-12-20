@@ -3,9 +3,17 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.util.ARGB;
+
+import java.awt.image.BufferedImage;
 
 /** The sky and what falls from it. */
 final class SkyScenes extends SceneGroup {
+    /** Half brightness in the green channel of the 8-bit picture, and a jump large enough to look like a blink. */
+    private static final int BRIGHT_STAR = 128;
+    private static final int STAR_FLASH = 96;
+    private static final double MAX_FLASH_SHARE = 0.05;
+
     SkyScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -52,6 +60,53 @@ final class SkyScenes extends SceneGroup {
         this.screenshot("sky_thunder_forest");
         this.run("weather clear 1000000");
         this.toggleHud();
+    }
+
+    /** Turn by less than a tenth of a pixel at the center. A star should cross the pixel edge gradually. */
+    void starMotion() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        // Keep only the sky and its stars. Temporal filtering would hide jumps between samples.
+        this.configure(config -> {
+            config.clouds = false;
+            config.nightNebulae = false;
+            config.eyeAdaptation = false;
+            config.taa = false;
+            config.fxaa = false;
+        });
+        this.goTo(NIGHT + DAY_TICKS, "202 220 190 151 -35", 60);
+        BufferedImage before = this.picture("stars_before_turn");
+        this.goTo(NIGHT + DAY_TICKS, "202 220 190 151.01 -35", 8);
+        BufferedImage after = this.picture("stars_after_turn");
+        this.configure(config -> {
+            config.clouds = true;
+            config.nightNebulae = true;
+            config.eyeAdaptation = true;
+            config.taa = true;
+            config.fxaa = true;
+        });
+        this.toggleHud();
+
+        // Stay near the center, clear of the horizon and the moon.
+        int bright = 0;
+        int flashes = 0;
+        for (int y = before.getHeight() / 4; y < 3 * before.getHeight() / 4; y++) {
+            for (int x = before.getWidth() / 4; x < 3 * before.getWidth() / 4; x++) {
+                int first = ARGB.green(before.getRGB(x, y));
+                int second = ARGB.green(after.getRGB(x, y));
+                if (Math.max(first, second) < BRIGHT_STAR) {
+                    continue;
+                }
+                bright++;
+                if (Math.abs(first - second) >= STAR_FLASH) {
+                    flashes++;
+                }
+            }
+        }
+
+        if (bright == 0 || flashes > MAX_FLASH_SHARE * bright) {
+            throw new AssertionError("Star motion: " + flashes + " flashes among " + bright + " bright pixels");
+        }
     }
 
     /**
