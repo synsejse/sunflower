@@ -21,7 +21,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * {@link Upscaling} that the settings name. That smooths edges too, so it takes the place of
  * {@code TemporalAntiAliasingPass}.
  *
- * <p>An experiment. Takes no memory while it is off.
+ * <p>Takes no memory while it is off.
  */
 public final class Upscaler implements AutoCloseable {
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;

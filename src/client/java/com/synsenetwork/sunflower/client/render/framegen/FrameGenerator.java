@@ -27,7 +27,7 @@ import org.lwjgl.vulkan.VkImageCopy;
  * {@link #keepWorldPicture} before vanilla draws what stays in place on screen, which the network must not move with
  * the world behind, and {@link #record} when the picture is finished. {@link #endWorld} tells the frames apart.
  *
- * <p>An experiment. Takes no memory while it is off. Render thread only.
+ * <p>Takes no memory while it is off. Render thread only.
  */
 public final class FrameGenerator implements AutoCloseable {
     /** Positions go to the vendors as floats, which get too coarse far from where they are counted from. */

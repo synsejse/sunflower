@@ -91,7 +91,7 @@ From `ComplementaryUnbound_r5.10.1.zip.txt`:
 - [x] **NVIDIA NRD denoising of diffuse light and reflections** with RELAX, which is made for ReSTIR. Takes 3.0 ms at 1920×1080.
 - [x] **Soft sun shadows** with NRD's SIGMA: rays to all of the sun's disc instead of its center. Takes 0.9 ms at 1920×1080.
 - [x] **Anti-aliasing** with TAA and FXAA, and an average over time for the volumetrics.
-- [x] **FSR 4 and FSR 3.1** upscaling and frame generation are experimental and off by default. Frame generation has an optional refresh-rate limit and F3 pacing diagnostics.
+- [x] **FSR 4 and FSR 3.1** upscaling and frame generation are off by default. Frame generation has an optional refresh-rate limit and F3 pacing diagnostics.
 - [x] **DLSS** upscaling and generation are integrated and packaged for Linux and Windows.
 - [ ] **Hardware testing** remains open for DLSS on NVIDIA, both vendor paths on Windows, and frame pacing on variable-refresh displays. See [current limitations](limitations.md).
 - [ ] **XeSS** remains deferred.

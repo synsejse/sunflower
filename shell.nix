@@ -5,8 +5,8 @@
 let
   jdk = pkgs.jdk25;
 
-  # The vendors' libraries that the game calls: NRD for denoising, and FSR and NVIDIA's NGX for the experiments with
-  # upscaling and frame generation. Only for Linux on x86-64; without them the game still runs, with noisy light.
+  # The vendors' libraries that the game calls: NRD for denoising, and FSR and NVIDIA's NGX for upscaling
+  # and frame generation. Only for Linux on x86-64; without them the game still runs, with noisy light.
   natives = if pkgs.stdenv.hostPlatform.isx86_64 && pkgs.stdenv.hostPlatform.isLinux
     then (import ./nix/natives.nix { inherit pkgs; }).linux
     else null;

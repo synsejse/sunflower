@@ -177,7 +177,7 @@ public final class SunflowerConfig {
             + "itself, so it has no effect with upscaling.")
     public boolean fxaa = true;
 
-    @SerialEntry(comment = "Experimental: trace fewer pixels and let an upscaler make the picture from them, in place "
+    @SerialEntry(comment = "Trace fewer pixels and let an upscaler make the picture from them, in place "
             + "of TAA and FXAA (OFF, NATIVE for the full size, QUALITY, BALANCED, PERFORMANCE, ULTRA_PERFORMANCE).")
     public UpscalingMode upscaling = UpscalingMode.OFF;
 
@@ -186,7 +186,7 @@ public final class SunflowerConfig {
             + "FSR_3 runs on any GPU. DLSS at NATIVE is DLAA.")
     public UpscalerKind upscaler = UpscalerKind.FSR_4;
 
-    @SerialEntry(comment = "Experimental: show a generated picture between every two traced frames, which doubles the "
+    @SerialEntry(comment = "Show a generated picture between every two traced frames, which doubles the "
             + "frames on screen and delays them by half a frame.")
     public boolean frameGeneration = false;
 

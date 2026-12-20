@@ -11,7 +11,7 @@ import java.lang.foreign.MemorySegment;
 
 /**
  * AMD's FSR of one generation. FSR 4 is a network, which runs on devices that were created with
- * {@code RayTracingFeatures.FSR_4}. An experiment: see {@code FsrLibrary} for what answers its calls.
+ * {@code RayTracingFeatures.FSR_4}. See {@code FsrLibrary} for what answers its calls.
  */
 final class FsrUpscaling implements Upscaling {
     private final FsrLibrary library;

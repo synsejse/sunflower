@@ -82,7 +82,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Frame generation in HDR** has run with FSR 3.1 and with FSR 4 (`-Psunflower.hdrGenerator=FSR_4`, together with FSR 4 upscaling). DLSS has not. It takes two FP16 images instead of two of `RGBA8`, and one more pass that encodes the world picture.
 - **The debug view** grades the picture for an HDR display while it is on, so an SDR display shows other colors than without it, by design.
 
-## FSR 4 Upscaling (experimental)
+## FSR 4 Upscaling
 
 - **One GPU family**: Only the network for Radeon RX 9000 is wired up. On Linux its library is neither AMD's nor supported by AMD; on Windows it is AMD's own DLL, which has never been loaded by the game. Elsewhere the setting does nothing.
 - **Tested on one scene**: Stills and one flight over a canal by day at 2560×1440. At 67 % the picture is as sharp as with TAA and thin lines are cleaner, at 50 % a little softer, at 33 % clearly soft. Night, rain, caves, fast turns, the player's hands, and water from close up haven't been looked at.
@@ -93,7 +93,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Costs about 1.5 ms** at 2560×1440, against 0.3 ms for TAA, and FSR builds its pipelines anew when the mode or the window's size changes, which hasn't been timed.
 - **Device features for everyone**: A device that has what FSR needs gets it enabled even while FSR is off.
 
-## FSR Frame Generation (experimental)
+## FSR Frame Generation
 
 - **One GPU family**: As for FSR 4 upscaling, with a library that is neither AMD's nor supported by AMD on Linux, and AMD's own DLL, never run, on Windows. Elsewhere the setting does nothing.
 - **Half a frame of delay**: Each traced frame waits for the generated picture before it. With the frame warp the traced frame still shows where the mouse pointed when the GPU was done with it, and the generated one lies between two such pictures, so it is half a frame older. Reading the mouse again for each picture as it is shown would need a warp at that moment, which the GPU has no time for while it traces the next frame.
@@ -108,7 +108,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **A barrier after every pass**: The library for Linux lets passes that clear a tensor's border share the barrier of the pass before, which Vulkan's synchronization validation reports wherever both write the same words. Ours is built without that (`nix/linux/fsr4fg.nix`), with 177 barriers a picture instead of 89 at 2560×1440. That costs 0.15 ms (2.09 ms instead of 1.94) and 0.02 of 75.8 traced frames per second.
 - **Device features for everyone**: A device that has what it needs gets 64-bit integers and 64-bit image atomics enabled even while it is off.
 
-## FSR 3.1 (experimental)
+## FSR 3.1
 
 - **Tested on one scene, on one GPU**: A still, a flight, strafing, and a turn over a canal by day at 2560×1440 on an RX 9060 XT under Linux, at 67 %, 59 % and 50 %, with and without frame generation and the warp. The pictures were right, sharp when still and a little softer than FSR 4's in motion, with thin lines blurrier. Its cost hasn't been timed, and no other GPU has run it, though other GPUs are what it is for.
 - **AMD's source, patched**: The Linux library is AMD's FidelityFX SDK 1.1.4 with `nix/linux/fsr3/linux.patch`, which AMD doesn't support. The patch fixes five faults of its Vulkan backend that showed up here; there may be more on other drivers.
@@ -129,7 +129,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **About 80 MB each**, and as much again unpacked in the game's folder. An update of the mod replaces the unpacked files; nothing removes them when the mod goes.
 - **x86-64 only**, and nothing for macOS.
 
-## DLSS (experimental, never run)
+## DLSS (never run)
 
 - **Never run**: Everything was written and built on an AMD GPU under Linux. Only the byte layouts of NGX's structs (checked with clang for both systems), the links of the NGX library for Linux and Windows and their exported functions, and loading the Linux one were checked. Whether NGX initialises, whether a picture comes out, and how it looks are unknown.
 - **Guesses about NGX's conventions**, the likeliest wrong first: the sign of the jitter for upscaling (`-Dsunflower.dlssFlipJitter=true` gives the other one); whether frame generation's motion vector scale counts UV, as its header says, or pixels, as its guide says; the flipped y axis of frame generation's matrices; whether NGX takes images in `GENERAL` and motion vectors in RGBA16F; whether barriers over all stages are enough around its commands.
@@ -139,7 +139,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **The Windows DLL has never been loaded**: `nix/windows/ngx.nix` links `nvsdk_ngx.dll` on Linux, and the jar for Windows carries it with `nvngx_dlss.dll` and `nvngx_dlssg.dll`.
 - **Device extensions for everyone**: A device that has NGX's extensions gets them enabled even while DLSS is off.
 
-## Frame Warp (experimental)
+## Frame Warp
 
 - **Costs frames per second**: CPU and GPU no longer work at the same time, as one waits for the other. At 2560×1440 over a forest that is 51 instead of 55 fps (RX 9060 XT), and 43 with a margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The margin of 4 % adds half as many: by a lake at that size, 27 fps without a margin, 26 with 4 % and 24 with 8 %, and with FSR 4 at half the size and frame generation 65, 63 and 60 traced frames a second. The warp itself takes 0.12 ms. How much sooner a mouse movement reaches the display hasn't been measured.
 - **Made-up edges**: Fast turns still show some blurred, guessed picture at the edge that comes into view. With a field of view of 70, the margin of 4 % covers 1.1° sideways and one of 8 % covers 2.1°. With the lead of 60 % and 60 traced frames a second, that works out to a steady turn of about 170° or 330° a second, which hasn't been measured with a mouse. Faster turns, the first frame of one, and lower frame rates show a strip: 2° beyond the margin are 3.4 % of the screen's width. Turning by 5° within a frame makes up 9.5 % of the screen without a margin, 4.8 % with 8 %, and nothing if 3° of them were traced ahead. The wider the field of view, the less a margin covers. The last picture only helps when turning back.

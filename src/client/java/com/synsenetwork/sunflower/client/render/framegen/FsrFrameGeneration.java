@@ -14,7 +14,7 @@ import java.lang.foreign.MemorySegment;
 
 /**
  * AMD's FSR frame generation of one generation. That of FSR 4 is a network, which runs on devices that were created
- * with {@code RayTracingFeatures.FSR_4} and {@code FSR_4_FRAME_GENERATION}. An experiment: see
+ * with {@code RayTracingFeatures.FSR_4} and {@code FSR_4_FRAME_GENERATION}. See
  * {@code FsrFrameGenerationLibrary} for what answers its calls.
  */
 final class FsrFrameGeneration implements FrameGeneration {

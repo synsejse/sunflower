@@ -8,8 +8,8 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
- * NVIDIA's DLSS Super Resolution, on devices that were created with {@code RayTracingFeatures.DLSS}. NATIVE is DLAA. An
- * experiment that has never run: see {@code DlssLibrary} and {@code docs/limitations.md}.
+ * NVIDIA's DLSS Super Resolution, on devices that were created with {@code RayTracingFeatures.DLSS}. NATIVE is DLAA.
+ * This implementation has never run. See {@code DlssLibrary} and {@code docs/limitations.md}.
  */
 final class DlssUpscaling implements Upscaling {
     /** DLSS's Balanced mode traces 58 % of the width, where AMD's traces 59 %. Its other ratios are AMD's. */
