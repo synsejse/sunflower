@@ -1,4 +1,4 @@
-// Vanilla's vignette for a picture that goes to an HDR display, which vanilla can't draw itself (see HdrOutput.java).
+// The world border warning on an HDR picture (see HdrOutput.java).
 module hdr_vignette;
 
 // What to multiply a color of the display with, as vanilla's blend does (ONE_MINUS_SRC_COLOR). `tint` is the ARGB

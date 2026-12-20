@@ -14,7 +14,7 @@ import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Turns the finished picture to where the mouse points by then, as NVIDIA's Reflex 2 does. Ray tracing takes most of a
+ * Turns the exposed picture to where the mouse points by then, as NVIDIA's Reflex 2 does. Ray tracing takes most of a
  * frame, so waiting for it and then reading the mouse again takes that time out of the delay between hand and eye.
  * So that little is missing at the edges, more is traced than the display shows, and ahead of where the camera turns.
  * This part decides when and how far; {@link FrameWarpPass} does it on the GPU.
@@ -36,7 +36,7 @@ public final class FrameWarp implements AutoCloseable {
      * For F3, with averages over the last frames.
      *
      * @param leadDegrees how far ahead of the camera the frames were traced
-     * @param turnDegrees how far the finished pictures then had to be turned
+     * @param turnDegrees how far the exposed pictures then had to be turned
      */
     public record Stats(boolean enabled, boolean active, int overscanPercent, double waitMs, double leadDegrees,
                         double turnDegrees) {

@@ -18,7 +18,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import java.util.Arrays;
 
 /**
- * Shows a finished picture as a camera that has turned since would see it, and fills what comes into view at the edges
+ * Turns the exposed HDR picture with the camera. Fills what comes into view at the edges
  * from the previous picture or from what is next to it, see {@code frame_warp_pass.slang}. The traced pictures may be
  * larger than what it shows of them.
  */
@@ -54,20 +54,15 @@ public final class FrameWarpPass implements AutoCloseable {
         }
     }
 
-    /**
-     * To the size of the display. Outside of {@link #record}, as new images need commands of their own.
-     *
-     * @param format that of the traced pictures: {@code R8G8B8A8_UNORM}, or {@code R16G16B16A16_SFLOAT} for HDR
-     */
-    public void resize(int width, int height, int format) {
-        if (this.color != null && this.color.width == width && this.color.height == height
-                && this.color.format == format) {
+    /** To the size of the display. Outside of {@link #record}, as new images need their own commands. */
+    public void resize(int width, int height) {
+        if (this.color != null && this.color.width == width && this.color.height == height) {
             return;
         }
 
         this.release();
-        this.color = new SunflowerImage(this.ctx, "turned picture", format, width, height,
-                USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        this.color = new SunflowerImage(this.ctx, "turned picture", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
+                width, height, USAGE);
         this.depth = new SunflowerImage(this.ctx, "turned depth", VK12.VK_FORMAT_R32_SFLOAT, width, height, USAGE);
     }
 

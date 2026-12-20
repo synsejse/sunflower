@@ -30,7 +30,7 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Enable Sunflower hardware ray tracing. Also toggled in-game with F7.")
     public boolean enabled = true;
 
-    @SerialEntry(comment = "Show the picture in HDR10 or scRGB on a display that takes it. An experiment.")
+    @SerialEntry(comment = "Display the HDR scene in SDR (false) or HDR10 / scRGB (true, experimental).")
     public boolean hdr = false;
 
     @SerialEntry(comment = "With HDR, how bright white text, menus and white surfaces in daylight are (80 to 400 nits).")

@@ -186,5 +186,5 @@ public void drawHands<let translucent : bool>(uint2 thread)
     float3 color = shown.rgb / shown.a;
     if (hand.vignette != 0)
         color = vignetted(color, (pixel + 0.5) / hand.displaySize - 0.5);
-    handPicture[pixel] = float4((color + dither(pixel)) * shown.a, shown.a);
+    handPicture[pixel] = float4((color + dither(pixel, frame.frameIndex)) * shown.a, shown.a);
 }

@@ -24,7 +24,7 @@ static const float4 NEBULA_WHITE = float4(0.51, 0.81, 0.98, 1.0);
 // In gamma space, the brightness at which the gain is greatest and the limit on the added light.
 static const float NEBULA_MIDDLE = 0.16;
 static const float NEBULA_GLOW = 1.5;
-// Sine of the elevation where the gas reaches full brightness in HDR.
+// Sine of the elevation where the gas reaches full brightness.
 static const float NEBULA_FULL_HEIGHT = 0.85;
 
 // How many curtains of light lie behind each other.
@@ -112,9 +112,8 @@ public float3 nightNebula(float3 direction)
     if (!frame.has(Feature::NightNebulae))
         return 0;
 
-    float hdr = saturate(frame.headroom - 1);
     float height = max(direction.y, 0);
-    float altitude = lerp(pow2(height), smoothstep(0, NEBULA_FULL_HEIGHT, height), hdr);
+    float altitude = smoothstep(0, NEBULA_FULL_HEIGHT, height);
     float visibility = altitude * pow2(min(frame.nightFactor * 2, 1)) * (1 - frame.rainFactor) - blindnessOrDarkness();
     if (visibility < MIN_VISIBILITY)
         return 0;
@@ -147,7 +146,7 @@ public float3 nightNebula(float3 direction)
     float3 gas = max(nebula.rgb * nebula.a, 0);
     float brightness = luma(gas);
     float gain = NEBULA_GLOW * brightness / (pow2(NEBULA_MIDDLE) + pow2(brightness));
-    return gas * (1 + hdr * gain) * visibility;
+    return gas * (1 + gain) * visibility;
 }
 
 // Curtains of light high above the camera. `noise` hides the gaps between the steps, of which there are AURORA_STEPS or

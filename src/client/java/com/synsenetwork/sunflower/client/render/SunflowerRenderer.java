@@ -412,11 +412,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean keepEdges = config.frameWarp && !showsDebugView;
         boolean imagesAreNew = this.targets.beginFrame(
                 tracedWidth, tracedHeight, debugView.bufferView(), nativePicture && config.taa, keepEdges);
-        var picture = new PictureSettings(pictureWidth, pictureHeight, upscales,
-                this.hdr.beginFrame(target.width, target.height, debugView));
+        var picture = new PictureSettings(pictureWidth, pictureHeight, upscales);
+        this.hdr.beginFrame(target.width, target.height, debugView, upscales);
         imagesAreNew |= this.passes.post.beginFrame(picture, nativePicture && config.fxaa, keepEdges);
         if (keepEdges) {
-            this.passes.warp.resize(target.width, target.height, this.passes.post.display().format);
+            this.passes.warp.resize(target.width, target.height);
         } else {
             this.passes.warp.release();
         }
@@ -460,7 +460,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
         this.weather.write(this.frame, state);
 
-        var traced = new TracedPicture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.display(),
+        var traced = new TracedPicture(showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.picture(),
                 this.targets.image(Target.DEPTH), tracedView);
         if (!warps) {
             this.beginGeneratedFrame(target, shown);
@@ -497,15 +497,14 @@ public final class SunflowerRenderer implements AutoCloseable {
 
             if (!showsDebugView) {
                 this.ctx.barriers.computeToCompute(cb);
-                this.passes.post.record(
-                        cb, this.frame, this.targets, scene, upscales, target.width, target.height);
+                this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
             }
             if (this.handArea != null) {
                 boolean translucent = this.dynamic.blases().stream()
                         .anyMatch(blas -> blas.mask() == TlasBuilder.MASK_HAND_TRANSLUCENT);
                 this.passes.hands.record(cb, this.frame, this.handArea, translucent,
                         this.lights.heldLight() != null, this.passes.post.exposure(),
-                        this.passes.post.handLightScratch());
+                        this.passes.post.scratch());
             }
             if (!warps) {
                 this.show(cb, target, traced, shown, ahead);
@@ -602,7 +601,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     /**
-     * With no lead or late turn, widening only added an integer margin. Crop it during the existing copy.
+     * With no lead or late turn, widening only added an integer margin. Display mapping crops it.
      * Keep the full traced picture for the next turn and for frame generation.
      */
     private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view, CameraView ahead) {
@@ -620,7 +619,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
-        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(),
+        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), this.passes.post.scratch(),
                 ((VulkanGpuTexture) target.getColorTexture()).vkImage());
         this.ctx.barriers.computeToOutput(cb);
         this.copyColor(cb, backdrop, target);
@@ -701,7 +700,6 @@ public final class SunflowerRenderer implements AutoCloseable {
             var region = VkImageCopy.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.srcOffset().set((source.width - target.width) / 2, (source.height - target.height) / 2, 0);
             region.extent().set(target.width, target.height, 1);
 
             VK12.vkCmdCopyImage(cb, source.handle, VK12.VK_IMAGE_LAYOUT_GENERAL,

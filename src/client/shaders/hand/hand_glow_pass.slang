@@ -1,7 +1,7 @@
 // The glow around a light in the player's hands: what bloom would make of their light if they were in the picture.
 // They are a layer over it instead (see hand_pass.slang), so that their glow stays with them where the picture is
 // turned or generated. Blurs the same sizes of their light as the bloom's tiles hold of the picture's, and adds them
-// up as post_grade_pass.slang does.
+// up as post_expose_pass.slang does.
 import common.color;
 import hand.hand_settings;
 import post.bloom.bloom_tiles;

@@ -1,8 +1,7 @@
-// How linear light turns into what the display shows, with Complementary Shaders' color grading. post_grade_pass.slang
-// and post_final_pass.slang do it for the picture, hand_pass.slang for the player's hands.
+// How linear light turns into what the display shows, with Complementary Shaders' color grading. The display pass and
+// the hands share the same grading, with the hands limited to paper white.
 module grading;
 import common.color;
-import common.frame;
 import common.noise;
 
 // From 0 up to here, bright colors turn white.
@@ -58,8 +57,8 @@ public float3 vignetted(float3 color, float2 fromCenter)
 
 // The gradients of sky and fog are finer than 8 bits can show. Noise of up to one step either way hides the edges
 // between steps.
-public float dither(uint2 pixel)
+public float dither(uint2 pixel, uint frameIndex)
 {
-    float2 noise = spatiotemporalNoise(pixel, frame.frameIndex);
+    float2 noise = spatiotemporalNoise(pixel, frameIndex);
     return (noise.x + noise.y - 1) / 255;
 }

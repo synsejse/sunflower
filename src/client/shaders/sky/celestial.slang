@@ -78,7 +78,7 @@ public float3 nightHighlight(float3 color, float strength)
 {
     static const float FAINT = 0.1;
     static const float BRIGHT = 0.6;
-    float share = smoothstep(FAINT, BRIGHT, luma(color)) * saturate(frame.headroom - 1);
+    float share = smoothstep(FAINT, BRIGHT, luma(color));
     return color * (1 + strength * share);
 }
 

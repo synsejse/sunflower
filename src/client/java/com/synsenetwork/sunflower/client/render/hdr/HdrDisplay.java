@@ -31,10 +31,10 @@ public final class HdrDisplay {
     private int colorSpace = KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     /** Whether the swapchain was made for a player who wanted HDR, whatever came of it. */
     private boolean madeForHdr;
-    private boolean probed;
     private boolean closed;
     /** What the surface could show, for the report. */
-    private String support = "Unchecked";
+    private @Nullable String supportedFormat;
+    private @Nullable String unavailable;
 
     public HdrDisplay(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
@@ -70,9 +70,18 @@ public final class HdrDisplay {
 
     public String status() {
         if (this.isHdr()) {
-            return this.support + " (" + this.paperWhiteNits() + " nits white, " + this.peakNits() + " nits peak)";
+            return this.supportedFormat + " (" + this.paperWhiteNits() + " nits white, "
+                    + this.peakNits() + " nits peak)";
         }
-        return "SDR (HDR support: " + this.support + ")";
+        if (this.unavailable != null) {
+            return "SDR (HDR unavailable: " + this.unavailable + ")";
+        }
+        return "SDR (HDR support: " + (this.supportedFormat == null ? "Unchecked" : this.supportedFormat) + ")";
+    }
+
+    /** Why selecting HDR leaves the output in SDR, or null if supported or still unchecked. */
+    public @Nullable String whyNot() {
+        return this.unavailable;
     }
 
     private boolean isWanted() {
@@ -102,7 +111,7 @@ public final class HdrDisplay {
 
     /** For the report: vanilla makes its first swapchain before there is a renderer to ask. */
     public void probeOnce(long surface) {
-        if (!this.probed) {
+        if (this.supportedFormat == null && this.unavailable == null) {
             this.probe(surface, null);
         }
     }
@@ -110,20 +119,22 @@ public final class HdrDisplay {
     /** The swapchain could not be made as {@link #chooseFormat} left it, and vanilla's own format is tried next. */
     public void fallBackToSdr(int result) {
         this.colorSpace = KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-        this.support = "Swapchain failed (VkResult " + result + ")";
-        Sunflower.LOGGER.warn("Retrying in SDR: {}", this.support);
+        this.supportedFormat = null;
+        this.unavailable = "Swapchain failed (VkResult " + result + ")";
+        Sunflower.LOGGER.warn("Retrying in SDR: {}", this.unavailable);
     }
 
     /** @param swapchain gets the format that is found, {@code null} to only look */
     private void probe(long surface, @Nullable VkSwapchainCreateInfoKHR swapchain) {
-        this.probed = true;
-        this.support = "Unavailable";
+        this.supportedFormat = null;
+        this.unavailable = "VK_EXT_swapchain_colorspace is missing";
         VkPhysicalDevice gpu = this.ctx.vkDevice().getPhysicalDevice();
         if (!gpu.getInstance().getCapabilities().VK_EXT_swapchain_colorspace) {
             return;
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
+            this.unavailable = "The GPU cannot blit FP16 images";
             // The picture for the display is FP16, and vanilla blits it to the swapchain.
             var properties = VkFormatProperties.calloc(stack);
             VK12.vkGetPhysicalDeviceFormatProperties(gpu, VK12.VK_FORMAT_R16G16B16A16_SFLOAT, properties);
@@ -131,6 +142,7 @@ public final class HdrDisplay {
                 return;
             }
 
+            this.unavailable = "Could not read the display formats";
             IntBuffer count = stack.mallocInt(1);
             if (KHRSurface.vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, count, null) != VK12.VK_SUCCESS
                     || count.get(0) == 0) {
@@ -141,6 +153,7 @@ public final class HdrDisplay {
                 return;
             }
 
+            this.unavailable = "The surface offers no usable HDR10 or scRGB format";
             for (VkSurfaceFormatKHR candidate : formats) {
                 int format = candidate.format();
                 int space = candidate.colorSpace();
@@ -158,7 +171,8 @@ public final class HdrDisplay {
                     continue;
                 }
 
-                this.support = hdr10 ? "HDR10" : "scRGB";
+                this.unavailable = null;
+                this.supportedFormat = hdr10 ? "HDR10" : "scRGB";
                 if (swapchain != null) {
                     swapchain.imageFormat(format).imageColorSpace(space);
                     this.colorSpace = space;

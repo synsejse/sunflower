@@ -22,9 +22,8 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
- * Turns the scene's linear light into the finished picture: adapts to its brightness, adds bloom, maps it to the
- * display, grades its colors, smooths its edges, sharpens it and darkens its corners. Owns every image from the scene's
- * light on.
+ * Exposes the scene, adds bloom and smooths edges. Owns the FP16 pictures that the frame warp can turn, and the
+ * scratch image that FXAA, the hands and display mapping use in turn. None of these sizes depend on the display format.
  */
 public final class PostProcessPass implements AutoCloseable {
     private static final Binding UNIFORMS = Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
@@ -41,12 +40,10 @@ public final class PostProcessPass implements AutoCloseable {
         DOWNSAMPLE("post/bloom/bloom_downsample_pass", SAMPLED, OUTPUT),
         /** Blurs six levels of the pyramid, side by side into one image. */
         BLUR("post/bloom/bloom_blur_pass", SAMPLED, OUTPUT),
-        /** Mixes these into the scene and maps it to the display. */
-        GRADE("post/post_grade_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER),
+        /** Mixes these into the scene and applies exposure. */
+        EXPOSE("post/post_expose_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER),
         /** Smooths the edges in that. */
-        FXAA("post/fxaa_pass", SAMPLED, OUTPUT),
-        /** Sharpens, darkens the corners and dithers. */
-        FINAL("post/post_final_pass", UNIFORMS, SAMPLED, OUTPUT);
+        FXAA("post/fxaa_pass", SAMPLED, OUTPUT);
 
         private final String file;
         private final Binding[] bindings;
@@ -58,16 +55,11 @@ public final class PostProcessPass implements AutoCloseable {
     }
 
     /** {@code PostSettings} in {@code post_settings.slang}. */
-    private static final int SETTINGS_BYTES = 48;
+    private static final int SETTINGS_BYTES = 32;
 
     // Fraction covered by the tiles in bloom_tiles.slang.
     private static final double TILES_WIDTH = 0.255;
     private static final double TILES_HEIGHT = 0.39;
-
-    /** Complementary's default, which makes up for what its temporal anti-aliasing softens. */
-    private static final float SHARPENING_AFTER_TAA = 5;
-    /** Halved as Complementary does, as more would bring out jagged edges. An upscaler's picture needs no more either. */
-    private static final float SHARPENING = 2.5f;
 
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
     private static final int LIGHT_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -81,11 +73,11 @@ public final class PostProcessPass implements AutoCloseable {
     /** The scene in half its size, in a quarter, and so on. All images are {@code null} until the first resize. */
     private SunflowerImage pyramid;
     private SunflowerImage tiles;
-    private SunflowerImage graded;
-    private SunflowerImage antiAliased;
-    private SunflowerImage display;
-    /** The two take turns, so that the last frame's picture outlives the next one. */
-    private SunflowerImage previousDisplay;
+    private SunflowerImage scratch;
+    private SunflowerImage picture;
+    /** While the warp is on, the picture from the frame before this one. */
+    private SunflowerImage previous;
+    private boolean fxaa;
     private boolean closed;
 
     /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
@@ -114,33 +106,25 @@ public final class PostProcessPass implements AutoCloseable {
      *
      * @return whether the images are new, so that none of them holds a previous frame
      */
-    public boolean beginFrame(PictureSettings picture, boolean fxaa, boolean warp) {
-        int width = picture.width();
-        int height = picture.height();
-        // Colors brighter than paper white need more than 8 bits.
-        int displayFormat = picture.headroom() > 0 ? LIGHT_FORMAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
-        boolean resized = this.display == null || this.display.width != width || this.display.height != height
-                || this.display.format != displayFormat;
+    public boolean beginFrame(PictureSettings size, boolean fxaa, boolean warp) {
+        this.fxaa = fxaa;
+        int width = size.width();
+        int height = size.height();
+        boolean resized = this.picture == null || this.picture.width != width || this.picture.height != height;
         if (resized) {
             this.release();
         }
-        if (fxaa && this.antiAliased == null) {
-            this.antiAliased = new SunflowerImage(this.ctx, "anti-aliased picture", LIGHT_FORMAT, width, height, USAGE);
-        } else if (!fxaa && this.antiAliased != null) {
-            this.antiAliased.close();
-            this.antiAliased = null;
-        }
 
-        if (warp && this.previousDisplay == null) {
-            this.previousDisplay = this.createDisplay(1, width, height, displayFormat);
-        } else if (!warp && this.previousDisplay != null) {
-            this.previousDisplay.close();
-            this.previousDisplay = null;
+        if (warp && this.previous == null) {
+            this.previous = new SunflowerImage(this.ctx, "exposed picture 1", LIGHT_FORMAT, width, height, USAGE);
+        } else if (!warp && this.previous != null) {
+            this.previous.close();
+            this.previous = null;
         }
         if (!resized && warp) {
-            SunflowerImage finished = this.display;
-            this.display = this.previousDisplay;
-            this.previousDisplay = finished;
+            SunflowerImage finished = this.picture;
+            this.picture = this.previous;
+            this.previous = finished;
         }
         if (!resized) {
             return false;
@@ -152,23 +136,18 @@ public final class PostProcessPass implements AutoCloseable {
         this.tiles = new SunflowerImage(this.ctx, "bloom tiles", LIGHT_FORMAT,
                 (int) Math.ceil(Math.min(width, BloomPyramid.MAX_REFERENCE_WIDTH) * TILES_WIDTH),
                 (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
-        this.graded = new SunflowerImage(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
-        this.display = this.createDisplay(0, width, height, displayFormat);
+        this.scratch = new SunflowerImage(this.ctx, "picture scratch", LIGHT_FORMAT, width, height, USAGE);
+        this.picture = new SunflowerImage(this.ctx, "exposed picture 0", LIGHT_FORMAT, width, height, USAGE);
         return true;
     }
 
-    private SunflowerImage createDisplay(int index, int width, int height, int format) {
-        return new SunflowerImage(this.ctx, "finished picture " + index, format, width, height,
-                USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
-    }
-
-    /** Where {@link #record} puts this frame's finished picture. It stays there for the next frame, too. */
-    public SunflowerImage display() {
-        return this.display;
+    /** Where {@link #record} puts this frame's exposed picture. The warp can read it for one more frame. */
+    public SunflowerImage picture() {
+        return this.picture;
     }
 
     /**
-     * What {@link #record} exposes the picture by on top of the settings, as {@code post_grade_pass.slang} reads it.
+     * What {@link #record} exposes the picture by on top of the settings, as {@code post_expose_pass.slang} reads it.
      * Holds nothing in a frame without eye adaptation.
      */
     public SunflowerBuffer exposure() {
@@ -176,18 +155,16 @@ public final class PostProcessPass implements AutoCloseable {
     }
 
     /**
-     * The caller has to order what it does with the finished picture after this.
+     * The caller has to order what it does with the exposed picture after this.
      *
      * @param scene       the linear light to start from
-     * @param upscaled    whether an upscaler made the scene, which has smoothed every edge by then: FXAA would only
-     *                    blur what it has just made out, and there is no TAA to sharpen against
-     * @param shownWidth  how much of the middle the display shows, in pixels. It gets the dark corners.
-     * @param shownHeight the same upwards
+     * @param shownWidth  width of the part the eye adapts to, excluding the margin for the warp
+     * @param shownHeight height of that part
      */
-    public void record(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene, boolean upscaled,
+    public void record(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene,
                        int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.writeSettings(frame, config, upscaled, shownWidth, shownHeight);
+        this.writeSettings(frame, config, shownWidth, shownHeight);
         if (config.eyeAdaptation) {
             this.eyeAdaptation.record(cb, frame, this.settings[frame], scene);
             this.ctx.barriers.computeToCompute(cb);
@@ -197,32 +174,24 @@ public final class PostProcessPass implements AutoCloseable {
             this.recordBloom(cb, frame, targets, scene);
         }
 
-        ComputePipeline grade = this.pipelines.get(Stage.GRADE);
-        this.bindScene(grade.descriptors, frame, targets, scene);
-        grade.descriptors.image(4, this.tiles.view, this.sampler);
-        grade.descriptors.image(5, this.graded.view, 0);
-        grade.descriptors.buffer(6, this.eyeAdaptation.exposure());
-        grade.dispatch(cb, frame, this.graded.width, this.graded.height);
-        this.ctx.barriers.computeToCompute(cb);
+        ComputePipeline expose = this.pipelines.get(Stage.EXPOSE);
+        this.bindScene(expose.descriptors, frame, targets, scene);
+        expose.descriptors.image(4, this.tiles.view, this.sampler);
+        expose.descriptors.image(5, this.fxaa ? this.scratch.view : this.picture.view, 0);
+        expose.descriptors.buffer(6, this.eyeAdaptation.exposure());
+        expose.dispatch(cb, frame, this.picture.width, this.picture.height);
 
-        SunflowerImage finished = this.graded;
-        if (this.antiAliased != null) {
-            ComputePipeline fxaa = this.pipelines.get(Stage.FXAA);
-            fxaa.descriptors.image(0, this.graded.view, this.sampler);
-            fxaa.descriptors.image(1, this.antiAliased.view, 0);
-            fxaa.dispatch(cb, frame, this.antiAliased.width, this.antiAliased.height);
+        if (this.fxaa) {
             this.ctx.barriers.computeToCompute(cb);
-            finished = this.antiAliased;
+            ComputePipeline fxaa = this.pipelines.get(Stage.FXAA);
+            fxaa.descriptors.image(0, this.scratch.view, this.sampler);
+            fxaa.descriptors.image(1, this.picture.view, 0);
+            fxaa.dispatch(cb, frame, this.picture.width, this.picture.height);
         }
-
-        ComputePipeline last = this.pipelines.get(Stage.FINAL);
-        last.descriptors.buffer(0, this.settings[frame]);
-        last.descriptors.image(1, finished.view, this.sampler);
-        last.descriptors.image(2, this.display.view, 0);
-        last.dispatch(cb, frame, this.display.width, this.display.height);
-        this.ctx.profiler.mark(cb, Section.POST, "color grading");
+        this.ctx.profiler.mark(cb, Section.POST, "exposure and FXAA");
     }
 
+    /** Halves and blurs the light into the six tiles that the exposure pass adds to the picture. */
     private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene) {
         ComputePipeline extract = this.pipelines.get(Stage.EXTRACT);
         this.bindScene(extract.descriptors, frame, targets, scene);
@@ -247,21 +216,15 @@ public final class PostProcessPass implements AutoCloseable {
         this.ctx.profiler.mark(cb, Section.POST, "bloom");
     }
 
-    private void writeSettings(int frame, SunflowerConfig config, boolean upscaled, int shownWidth,
-                               int shownHeight) {
-        float sharpening = config.taa && !upscaled ? SHARPENING_AFTER_TAA : SHARPENING;
+    private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {
         this.settings[frame].mapped()
                 .putFloat(config.bloomStrength)
-                .putFloat(config.saturation)
-                .putFloat(config.sharpening ? sharpening : 0)
                 .putInt(config.bloom ? 1 : 0)
                 .putInt(config.bloom && config.bloomFog ? 1 : 0)
-                .putInt(config.vignette ? 1 : 0)
-                .putFloat((float) this.display.width / shownWidth)
-                .putFloat((float) this.display.height / shownHeight)
                 .putFloat(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
-                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation))
-                .putFloat(config.hueKeeping);
+                .putFloat((float) this.picture.width / shownWidth)
+                .putFloat((float) this.picture.height / shownHeight)
+                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation));
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */
@@ -272,9 +235,9 @@ public final class PostProcessPass implements AutoCloseable {
         descriptors.image(3, targets.image(Target.TRANSLUCENT_ADD).view, 0);
     }
 
-    /** After the final post pass the hands can overwrite this at display coordinates, ignoring any overscan. */
-    public SunflowerImage handLightScratch() {
-        return this.graded;
+    /** After FXAA, the hands may use this until display mapping takes it for the rest of the frame. */
+    public SunflowerImage scratch() {
+        return this.scratch;
     }
 
     public long imageBytes() {
@@ -282,20 +245,19 @@ public final class PostProcessPass implements AutoCloseable {
     }
 
     private Stream<SunflowerImage> images() {
-        return this.display == null
+        return this.picture == null
                 ? Stream.empty()
-                : Stream.of(this.pyramid, this.tiles, this.graded, this.antiAliased, this.display,
-                        this.previousDisplay).filter(Objects::nonNull);
+                : Stream.of(this.pyramid, this.tiles, this.scratch, this.picture, this.previous)
+                        .filter(Objects::nonNull);
     }
 
     public void release() {
         this.images().forEach(SunflowerImage::close);
-        this.display = null;
-        this.previousDisplay = null;
-        this.antiAliased = null;
+        this.picture = null;
+        this.previous = null;
+        this.scratch = null;
         this.pyramid = null;
         this.tiles = null;
-        this.graded = null;
     }
 
     @Override

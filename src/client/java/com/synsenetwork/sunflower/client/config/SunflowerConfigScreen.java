@@ -106,7 +106,13 @@ public final class SunflowerConfigScreen {
                         this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value),
                         this.toggle("fxaa", c -> c.fxaa, (c, value) -> c.fxaa = value)),
                 this.group("hdr",
-                        this.toggle("hdr", c -> c.hdr, (c, value) -> c.hdr = value),
+                        this.option("hdr", c -> c.hdr, (c, value) -> c.hdr = value)
+                                .description(hdr -> this.description("hdr",
+                                        this.unavailable(renderer -> renderer.hdr().display.whyNot())))
+                                .controller(opt -> BooleanControllerBuilder.create(opt).formatValue(hdr ->
+                                        Component.translatable(hdr ? "sunflower.config.hdr.auto"
+                                                : "sunflower.config.hdr.sdr")))
+                                .build(),
                         this.option("paper_white", c -> c.paperWhite, (c, value) -> c.paperWhite = value)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                                         .range(HdrDisplay.MIN_PAPER_WHITE_NITS, HdrDisplay.MAX_PAPER_WHITE_NITS)
@@ -394,7 +400,8 @@ public final class SunflowerConfigScreen {
     private @Nullable String requires(String name) {
         var c = this.config;
         return switch (name) {
-            case "paper_white", "peak_brightness" -> c.hdr ? null : "hdr";
+            case "paper_white", "peak_brightness" ->
+                    c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
             case "denoise_specular" -> c.specularReflections ? null : "specular_reflections";
             case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";

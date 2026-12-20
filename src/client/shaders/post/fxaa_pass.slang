@@ -1,10 +1,10 @@
-// Anti-aliasing of a finished picture: finds edges by their brightness and blends across them, as far as the edge is
+// Anti-aliasing of the HDR picture: finds edges by their brightness and blends across them, as far as the edge is
 // about to step to the next row of pixels. After temporal anti-aliasing, that is for what has just come into view or moves
 // too fast to be averaged. The method is that of NVIDIA's FXAA 3.11 by Timothy Lottes.
 import common.frame;
 
-// Mapped to the display, with its brightness in the last component.
-[[vk::binding(0, 1)]] Sampler2D<float4> gradedImage;
+// Exposed HDR in gamma space, with its brightness in the last component.
+[[vk::binding(0, 1)]] Sampler2D<float4> exposedImage;
 [[vk::binding(1, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> smoothOutput;
 
 // How much the brightness has to differ, relative to the brightest pixel and at all.
@@ -18,7 +18,7 @@ static const float STEP_PIXELS[SEARCH_STEPS] = { 1, 1, 1, 1, 1, 1.5, 2, 2, 4, 8 
 
 float lumaAt(float2 uv)
 {
-    return gradedImage.SampleLevel(uv, 0).a;
+    return exposedImage.SampleLevel(uv, 0).a;
 }
 
 // Walks along the border between two rows of pixels until its brightness is no longer that of the edge. `reached` is how
@@ -40,7 +40,7 @@ float walkAlong(float2 uv, float2 direction, float edgeLuma, float threshold, ou
 float4 antiAliased(float2 uv)
 {
     float2 texel = 1.0 / frame.pictureSize;
-    float4 center = gradedImage.SampleLevel(uv, 0);
+    float4 center = exposedImage.SampleLevel(uv, 0);
     float north = lumaAt(uv + texel * float2(0, 1));
     float south = lumaAt(uv + texel * float2(0, -1));
     float east = lumaAt(uv + texel * float2(1, 0));
@@ -90,7 +90,7 @@ float4 antiAliased(float2 uv)
     float nearestDifference = forward < backward ? forwardDifference : backwardDifference;
     bool stepsHere = (nearestDifference < 0) != (center.a < edgeLuma);
     float edgeBlend = stepsHere ? 0.5 - min(forward, backward) / (forward + backward) : 0;
-    return gradedImage.SampleLevel(uv + across * max(edgeBlend, thinBlend), 0);
+    return exposedImage.SampleLevel(uv + across * max(edgeBlend, thinBlend), 0);
 }
 
 [shader("compute")]

@@ -29,7 +29,7 @@ final class EyeAdaptation implements AutoCloseable {
                 ctx, "eye adaptation", Float.BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
 
-    /** What {@code post_grade_pass.slang} reads. Holds nothing unless {@link #record} has run this frame. */
+    /** What {@code post_expose_pass.slang} reads. Holds nothing unless {@link #record} has run this frame. */
     SunflowerBuffer exposure() {
         return this.exposure;
     }

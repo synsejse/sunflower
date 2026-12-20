@@ -43,7 +43,7 @@ final class WarpScenes extends SceneGroup {
     private static final double MIN_IMPROVEMENT = 4;
     private static final double MAX_ANGLE_ERROR = 1e-3;
 
-    /** What {@code frame_warp_pass.slang} tints made up edges with, and how much. */
+    /** What {@code post_final_pass.slang} tints made up edges with, and how much. */
     private static final int MADE_UP_TINT = 0xFF00FF;
     private static final double TINT_SHARE = 0.45;
     private static final int TINT_TOLERANCE = 8;
@@ -97,8 +97,7 @@ final class WarpScenes extends SceneGroup {
         this.configure(config -> config.frameWarp = true);
         this.turnBy(CameraTurn.NONE, CameraTurn.NONE);
         BufferedImage unturned = this.picture("warp_turned_by_nothing");
-        // It turns with the picture, so it can't be where it is in a traced one.
-        this.configure(config -> config.vignette = false);
+        // Leave the vignette on. It stays at the corners even when the picture turns.
         this.turnBy(CameraTurn.NONE, SMALL_TURN);
         BufferedImage turned = this.picture("warp_turned");
         this.turnBy(WRONG_LEAD, CameraTurn.NONE);
@@ -108,14 +107,13 @@ final class WarpScenes extends SceneGroup {
         this.stopTurning();
 
         this.configure(config -> config.frameWarp = false);
-        BufferedImage still = this.picture("warp_traced_without_vignette");
         this.goTo(NOON, PLACE + (YAW + SMALL_TURN.yawDegrees()) + " " + (PITCH + SMALL_TURN.pitchDegrees()), 20);
         BufferedImage truth = this.picture("warp_truth");
 
         double changed = this.changedShare(traced, unturned);
         double turnedError = this.difference(truth, turned);
-        double tracedError = this.difference(truth, still);
-        double turnedBackError = this.difference(still, turnedBack);
+        double tracedError = this.difference(truth, traced);
+        double turnedBackError = this.difference(traced, turnedBack);
         LOGGER.info("Frame warp: {} of the pixels change between two frames, {} if one is turned by nothing",
                 this.changedShare(traced, again), changed);
         LOGGER.info("Frame warp: the turned picture is off by {} from a traced one, the original by {}",
@@ -138,7 +136,6 @@ final class WarpScenes extends SceneGroup {
             config.wavingLeaves = defaults.wavingLeaves;
             config.softSunShadows = defaults.softSunShadows;
             config.taa = defaults.taa;
-            config.vignette = defaults.vignette;
             config.frameWarp = true;
         });
     }

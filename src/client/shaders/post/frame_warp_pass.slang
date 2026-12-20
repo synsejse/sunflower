@@ -1,4 +1,4 @@
-// Turns the finished picture after the camera has turned on (see FrameWarp.java). The eye stays where it is, so every
+// Turns the exposed HDR picture with the camera (see FrameWarp.java). The eye stays where it is, so every
 // ray that the turned camera sends into the traced picture comes from there, and no surface gets in front of another.
 // What comes into view at the edges was not traced. Most of it is in the last picture if the camera turns back, and
 // the rest is made up from what is next to it.
@@ -25,8 +25,8 @@ struct Warp
 [[vk::binding(2, 1)]] Texture2D<float> tracedDepth;
 [[vk::binding(3, 1)]] Sampler2D<float4> previousPicture;
 [[vk::binding(4, 1)]] Texture2D<float> previousDepth;
-// In the format of the traced pictures, RGBA8 or FP16, which is why the shader names none.
-[[vk::binding(5, 1)]] [[vk::image_format("unknown")]] RWTexture2D<float4> turnedPicture;
+// Exposed light in gamma space. Negative alpha marks the debug tint for post_final_pass.slang.
+[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> turnedPicture;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> turnedDepth;
 
 static const float NEAR_PLANE = 1;
@@ -86,9 +86,8 @@ float3 sharpSample(Sampler2D<float4> picture, float2 uv)
     sum += float4(picture.SampleLevel(float2(uvMiddle.x, uvAfter.y), 0).rgb, 1) * middle.x * after.y;
     sum += float4(picture.SampleLevel(float2(uvBefore.x, uvMiddle.y), 0).rgb, 1) * before.x * middle.y;
     sum += float4(picture.SampleLevel(float2(uvAfter.x, uvMiddle.y), 0).rgb, 1) * after.x * middle.y;
-    // The filter overshoots at edges, to below black and above what the picture can hold.
-    float3 color = max(sum.rgb / sum.a, 0);
-    return frame.headroom > 0 ? color : min(color, 1);
+    // Catmull-Rom can overshoot below black. Keep highlights for the tone mapper.
+    return max(sum.rgb / sum.a, 0);
 }
 
 // Goes on past the edge with what is inside of it, mirrored and stretched to twice its size. Blurring it along the
@@ -169,13 +168,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (previous.weight > 0.5)
         depth = previous.depth;
 
-    if (warp.tintsEdges != 0)
-    {
-        // White where the traced picture ends, cyan for the last picture, magenta for what is made up.
-        float3 tint = lerp(float3(1, 0, 1), float3(0, 1, 1), previous.weight);
-        color = outside < 2 ? 1 : lerp(color, tint, 0.45);
-    }
-
-    turnedPicture[pixel] = float4(color, 1);
+    // Apply the diagnostic colors after tone mapping. An unturned picture has nonnegative FXAA luma here.
+    float tint = outside < 2 ? -3 : -1 - previous.weight;
+    turnedPicture[pixel] = float4(color, warp.tintsEdges != 0 ? tint : 1);
     turnedDepth[pixel] = depth;
 }

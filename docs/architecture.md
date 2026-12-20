@@ -47,10 +47,11 @@ flowchart TD
     M --> K
     CC --> K
     K --> AA["TemporalAntiAliasingPass: taa_pass.slang"]
-    AA --> PP["PostProcessPass (eye adaptation, bloom, tonemap and grading, FXAA, sharpening, vignette)"]
+    AA --> PP["PostProcessPass (eye adaptation, bloom, exposure, FXAA in FP16)"]
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
-    FW --> H["vkCmdCopyImage + DepthCopyPass (reverse-Z depth) + SelectionOutlinePass"]
+    FW --> OUT["HdrOutput.backdrop (crop, sharpen, tone map, grade, vignette)"]
+    OUT --> H["vkCmdCopyImage + DepthCopyPass (reverse-Z depth) + SelectionOutlinePass"]
     H --> I["Vanilla draws text, outlines, breaking, gizmos"]
     F --> HP["HandLayerPass.record: hand_light_pass.slang (light at the camera), hand_pass.slang (4 rays per pixel of the hands), hand_glow_pass.slang (glow of a held light)"]
     PP -. "exposure" .-> HP
@@ -239,7 +240,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 - **Biome and weather inputs**: `Atmosphere` computes what Iris' custom uniforms hold (`noonFactor`, `rainFactor`, `inDry`, …) and smooths them with the same half-lives.
 - **Handover**: `Atmosphere` switches `lightDirection` from sun to moon when the sun has just set, where `lightStrength` is 0 for both.
 - **Tilted path**: sun and moon circle around an axis 40° off the north–south one (`Atmosphere.ORBIT_TILT`).
-- **Clouds and night sky**: `clouds.slang` marches through the clouds, see [Clouds](#clouds). `night_sky.slang` adds stars, nebulae, aurora, and rainbows. In HDR, `nightHighlight` in `celestial.slang` lifts the bright ridges of the aurora and, by less, the stars of the Overworld and the End. `nightNebula` gives the most gain to the middle tones of the gas before it fades towards the horizon and the moon. The added light levels off in the brightest knots. Both work on gamma-encoded color before the sky or its reflection adds it.
+- **Clouds and night sky**: `clouds.slang` marches through the clouds, see [Clouds](#clouds). `night_sky.slang` adds stars, nebulae, aurora, and rainbows. `nightHighlight` in `celestial.slang` lifts the bright ridges of the aurora and, by less, the stars of the Overworld and the End. `nightNebula` gives the most gain to the middle tones of the gas before it fades towards the horizon and the moon. The added light levels off in the brightest knots. Both work on gamma-encoded color before the sky or its reflection adds it, for every display.
 - **Highlights**: with Integrated PBR+, `celestial_highlight.slang` draws those of sun and moon on everything, also on water. Without it, `mirrorShare` hands the sun's highlight from the composite pass over to reflected rays below a roughness of 0.2, where these see the disc itself.
 - **Nether**: without a sky, its haze lights surfaces along the diffuse rays (`throughHaze`), more the farther they get. This leaves corners darker.
 
@@ -291,7 +292,7 @@ With `upscaling` set, `Upscaler` (`render/upscale/`) takes the place of `Tempora
 - **Shaders on Linux**: the ports take AMD's SPIR-V out of its DLL, and `nix/linux/fsr4_spirv.py` changes what Vulkan's validation turns down on Mesa before they embed it. The networks convert between matrices through `VK_EXT_cooperative_matrix_maintenance1` in place of NVIDIA's extension, which RADV doesn't have. In the upscaler, stores of image handles that nothing reads are dropped, and writes of three components to four-component images get an alpha of 1. Every changed module has to pass `spirv-val`. The frame generation gets a barrier after every pass: upstream lets a pass that clears a tensor's border share the barrier of the pass before it, though both may write the same words of a scratch buffer.
 - **The device** needs `RayTracingFeatures.FSR_4`, an optional feature set: cooperative matrices, 8-bit floats, 8- and 16-bit integers, 16-bit floats and storage, variable pointers, subgroup size control, and the Vulkan memory model. The last one changes what our own shaders' atomics need, hence `vulkanMemoryModelDeviceScope`. On Linux it needs `FSR_4_ON_LINUX` too, for those matrix conversions. FSR 3.1 needs `RayTracingFeatures.FSR_3` instead, optional too: 16-bit integers and floats in shaders, and subgroup size control with full subgroups.
 - **Inputs**: `targets.color`, `Target.DEPTH` (reverse-Z) and `Target.MOTION_VECTORS`, all as they are. The jitter has the opposite sign of `Frame.jitter`, and its Halton sequence is 8 × ratio² frames long, as FSR asks for.
-- **After it**, every pass works at the picture's size: post-processing reads the traced `VIEW_Z` and `TRANSLUCENT_ADD` through `tracedPixel`, and `depth_copy_pass.slang` and `frame_warp_pass.slang` stretch the traced depth, which is not upscaled.
+- **After it**, exposure and FXAA work at the upscaled picture's size. Post-processing reads the traced `VIEW_Z` and `TRANSLUCENT_ADD` through `tracedPixel`. The frame warp and display mapping output the display's size. `depth_copy_pass.slang` and `frame_warp_pass.slang` stretch the original traced depth.
 - **Textures** keep the detail of the full picture, as `Frame.pixelSpread` is that of a pixel of the display.
 - **Sizes**: one FSR context per pair of sizes, destroyed through `queueForDestroy` as it doesn't wait for the GPU. Debug views are traced in full.
 
@@ -330,25 +331,25 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 
 ### Post-Processing
 
-`PostProcessPass` turns the scene's linear light into the finished picture and owns every image from there on. Debug views skip it, so that they show exact values.
+`PostProcessPass` owns the exposed HDR picture and its history. Lighting, exposure, anti-aliasing and the frame warp use the same FP16 images on every display. Views of individual buffers skip post-processing to show exact values.
 
 1. `eye_adaptation_pass.slang` sorts the brightness of 64 × 64 places into a histogram, and averages it without its darkest 30 % and brightest 5 %. The exposure moves towards the one that would make this as bright as such surroundings usually are, as far as the strength in the settings allows. These usual values (`usualBrightness`) depend on the sun, rain, the sky light at the camera, and the dimension, and were measured in pictures that looked right. Without them, nights would turn gray. The exposure stays in a buffer on the GPU (`EyeAdaptation`), and covers half of the way in 0.35 s when it gets darker and in 1.1 s when it gets brighter. A single group, 0.01 ms.
 2. `bloom_extract_pass.slang` halves the scene, brighter where the air is thick (`bloom_fog.slang`), and `bloom_downsample_pass.slang` builds the remaining levels of the pyramid. Where a level has an odd width or height, the next pixel covers parts of three texels along that axis. Two bilinear samples weight them by the area covered. A single sample could skip a bright texel entirely and make its glow pulse as the camera moved. The hands use the same filter.
 3. `bloom_blur_pass.slang` blurs six of them into tiles of one image.
-4. `post_grade_pass.slang` mixes the bloom in, applies the exposure, and then Complementary's tonemapping and color grading. Alpha is the luma of the result. The curve bends each channel on its own, so the weaker channels of a bright color catch up with its strongest and its hue moves. With `hueKeeping` above 0, `graded` ends with `withHueOf`: the strongest and the weakest channel stay what the grade made of them, and the middle one goes to where the gamma-encoded light has it between the two. The hands are graded the same way.
-5. `fxaa_pass.slang` looks for edges in that, and shifts the pixels along them towards the other side. Thin details get a light blur. It is left out after an upscaler, which has smoothed every edge and whose detail it would only blur.
-6. `post_final_pass.slang` sharpens, twice as much after TAA to make up for what that softens, darkens the corners, and dithers. The result goes to vanilla's main target and to the selection outline. It is written to two images in turns, so that the frame warp has the last picture too.
+4. `post_expose_pass.slang` mixes in bloom and applies exposure in linear light. It encodes the result in gamma space for filtering, with luma in alpha. Light above white stays in the picture.
+5. `fxaa_pass.slang` looks for edges in that luma and shifts the pixels along them towards the other side. Thin details get a light blur. An upscaler smooths edges itself, so the exposure pass then writes the picture directly. While frame warp is on, two images take turns to keep the previous picture available.
+6. After the warp, `HdrOutput.backdrop` runs `post_final_pass.slang` at display size. It sharpens the exposed picture, twice as much after TAA, then decodes it to linear light for tonemapping and color grading. The curve bends the channels separately. `withHueOf` moves the middle channel back towards the original hue by `hueKeeping`, leaving the weakest and strongest channels as the grade made them. The vignette and the warp's debug tints follow in screen space. The hands share the grading functions and stay within paper white.
 
 ### Frame Warp
 
 Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp.begin` finds a camera that the mouse turns: first person, mouse grabbed, no screen, no internal buffer view.
 
-1. **First submit**: everything up to the finished picture. `EarlySubmit` ends vanilla's open command buffers, submits them with a timeline semaphore of its own, and waits for it (5 s at most). Vanilla's rings of command pools, transient memory, and deferred destruction don't move on, because this is still the same frame to them. The semaphore for acquiring the swapchain image isn't involved, as vanilla only waits for it when it presents.
+1. **First submit**: everything up to the exposed picture and the hand layer. `EarlySubmit` ends vanilla's open command buffers, submits them with a timeline semaphore of its own, and waits for it (5 s at most). Vanilla's rings of command pools, transient memory, and deferred destruction don't move on, because this is still the same frame to them. The semaphore for acquiring the swapchain image isn't involved, as vanilla only waits for it when it presents.
 2. **Late latch**: `LateLatch` adds what `MouseHandler` has accumulated to the mouse events that still wait in SDL's queue, and applies vanilla's sensitivity and its limits of pitch and yaw. It only *peeks* at the events. Vanilla applies the same movement to the player before the next frame, so nothing is turned twice or lost.
-3. **Second submit**, part of vanilla's normal one: `frame_warp_pass.slang`, the copy to vanilla's main target, `DepthCopyPass`, and `SelectionOutlinePass`, all for the turned view. With zero lead and zero late turn the copy crops the integer margin directly. Depth and selection outlines use the centered coordinates. Generation and edge history keep the original wider view.
+3. **Second submit**, part of vanilla's normal one: `frame_warp_pass.slang`, display mapping, the copy to vanilla's main target, `DepthCopyPass`, and `SelectionOutlinePass`, all for the turned view. With zero lead and zero late turn display mapping crops the integer margin directly. Depth and selection outlines use the centered coordinates. Generation and edge history keep the original wider view.
 
-- **Margin**: `FrameWarp.tracedPixels` adds the same whole number of pixels on both sides, and `CameraView.widened` shortens the focal length by as much. A pixel covers the same angle as without, so mip levels and everything else measured in pixels stay the same, and a picture that isn't turned is cut out pixel by pixel. The vignette is drawn around the part that shows.
-- **The margin only depends on settings.** With a screen open, in third person, or with the cinematic camera, there is a single submit and no lead, but the images stay as large as they are and the copy crops the middle. New images every time that someone opens their inventory would cost far more. They are only made anew for another window size, margin, or debug view, and with `F8`.
+- **Margin**: `FrameWarp.tracedPixels` adds the same whole number of pixels on both sides, and `CameraView.widened` shortens the focal length by as much. A pixel covers the same angle as without, so mip levels and everything else measured in pixels stay the same, and a picture that isn't turned is cut out pixel by pixel. The vignette stays centered on the screen.
+- **The margin only depends on settings.** With a screen open, in third person, or with the cinematic camera, there is a single submit and no lead, but the images stay as large as they are and display mapping crops the middle. New images every time that someone opens their inventory would cost far more. They are only made anew for another window size, margin, or debug view, and with `F8`.
 - **Lead**: `TurnPredictor` follows how fast vanilla's camera turns, and `FrameWarp.begin` traces ahead by that speed times how long the last frame took from there to its late latch, times the setting, at most 12° sideways and 8° up or down. It drops to nothing as soon as the mouse stops or turns around. Only the traced `CameraView` gets it, never the player. `FrameUniforms` remembers that view as the previous one, so motion vectors are exact, and the warp turns from it to the latched one, so a wrong guess leaves no trace but the edge that it missed.
 - **Culling**: vanilla leaves out entities, block entities, and particles that its camera doesn't see. `CameraMixin` widens that to everything that may be traced.
 - **Only rotation**: the eye stays where it was, so a pixel's ray alone decides where it lands, and no surface gets in front of another. Depth is only needed to write the turned one and to find things in the last picture.
@@ -380,15 +381,15 @@ With `frameGeneration` set, every traced frame is shown twice as two pictures: o
 
 ### HDR Output (experimental)
 
-With `hdr` set, the display gets HDR10 or scRGB, past vanilla's main target: that has 8 bits, and vanilla still draws its overlays, the layer of the hands and the HUD on it. The swapchain and the blit to it stay vanilla's.
+**Display Output** selects SDR or HDR (Auto). The `hdr` setting and profiles store that choice as a boolean. Only display mapping and presentation depend on it. Vanilla draws its overlays, hands and HUD onto its 8-bit main target in both modes.
 
 - **The swapchain**: `VulkanInstanceMixin` enables `VK_EXT_swapchain_colorspace` where the driver has it. Where vanilla makes its swapchain, `VulkanGpuSurfaceMixin` has `HdrDisplay.chooseFormat` give it a 10-bit format with the PQ curve (HDR10) if the surface lists one that a blit can fill, or else FP16 with linear scRGB, or else leaves vanilla's SDR format. It asks again for every swapchain, as the formats follow the display that the window is on, and vanilla makes a new one when the setting changes (`wantsOtherSwapchain`, through `isSuboptimal`). If the swapchain can't be made with the HDR format, vanilla's own is tried. When the renderer closes, `HdrDisplay` leaves any final swapchain and blit to vanilla so the last frame cannot allocate another HDR image.
-- **The picture**: `HdrOutput.beginFrame` gives the sky, grading and frame warp the same `Frame.headroom`, the peak brightness divided by paper white or zero for SDR. With it, `tonemap` (`color.slang`) keeps Lottes' curve up to middle gray and goes on with a Reinhard shoulder of the same slope that approaches the headroom, `graded` only fades much brighter light to white (`HDR_WHITE_LUMA`), and the finished picture is FP16 instead of `RGBA8`: sRGB values that go on past 1, which is paper white. `post_final_pass.slang` and `frame_warp_pass.slang` write whichever of the two formats the picture has. The first leaves the dither out for FP16, and the second only cuts its filter off at 1 for `RGBA8`.
-- **The backdrop** (`hdr_backdrop_pass.slang`): vanilla's main target gets the picture cut off a little below white (0.98) in place of the picture itself.
+- **Display mapping**: `post_final_pass.slang` gets the peak brightness divided by paper white as a push constant. Zero selects the SDR curve and dithering to `RGBA8`. For HDR, `tonemap` keeps Lottes' curve up to middle gray and continues with a Reinhard shoulder of the same slope approaching the peak. `graded` fades only very bright light to white. The settings screen and System & Compatibility report why HDR is unavailable if the output stays SDR.
+- **The backdrop**: the same pass writes the 8-bit image for vanilla and the selection outline. On HDR output the backdrop stops at 0.98 so white text stands out. The full picture in extended sRGB goes into the top left of an FP16 scratch image, with 1 at paper white. FXAA and hand lighting use that image earlier in the frame. Nothing overwrites it until presentation ends.
 - **The display** (`hdr_present_pass.slang`): `VulkanGpuSurfaceMixin` swaps the source of vanilla's blit for an FP16 image that `HdrOutput.present` writes first. It holds the picture wherever the main target still equals the backdrop, and whatever vanilla drew elsewhere, decoded as sRGB at paper white: hands, HUD and menus, also without a world. White text can't equal the backdrop, which is why that stops short of white. The result is Rec. 2020 with PQ for HDR10, or linear with 1 for 80 nits for scRGB, and no brighter than the peak.
-- **World border warning**: `HudMixin` leaves the darkening of corners to Sunflower's vignette. It gives vanilla zero for the ordinary darkness when the HUD works out the tint, leaving only the red warning near the world border. In SDR vanilla draws the warning itself. Drawing it on an HDR backdrop would keep the picture from replacing the darkened pixels. Instead `HdrOutput` lays it over both the backdrop and the picture in screen space after the warp (`hdr_vignette.slang`).
+- **World border warning**: `HudMixin` leaves the darkening of corners to Sunflower's vignette. It gives vanilla zero for the ordinary darkness when the HUD works out the tint, leaving only the red warning near the world border. In SDR vanilla draws the warning itself. Drawing it on an HDR backdrop would keep the picture from replacing the darkened pixels. `post_final_pass.slang` applies it once before writing both images (`hdr_vignette.slang`).
 - **Frame generation** gets its pictures as the display does. `HdrOutput.encode` writes the main target into the generator's world picture before hands and HUD are on it, and the finished frame is the image that `present` writes, which the generator reads before vanilla's blit shows it. Both and the generated picture are FP16. FSR is told the transfer function and the peak brightness, NGX that the colors are HDR. With another color space of the swapchain the generator makes a new context.
-- **`DebugView.HDR_BRIGHTNESS`**: the frame as it is without a debug view, but for generated frames. `hdr_backdrop_pass.slang` writes how bright the display shows each pixel into the backdrop instead of the picture: gray up to paper white, then from blue through cyan, green and yellow to red at the peak, in equal steps of nits. `present` then shows the main target as it is. On an SDR display the picture is graded for the headroom of the settings all the same, so the view shows what an HDR display would get.
+- **`DebugView.HDR_BRIGHTNESS`**: the frame as it is without a debug view, but for generated frames. `post_final_pass.slang` writes how bright the display shows each pixel into the backdrop instead of the picture: gray up to paper white, then from blue through cyan, green and yellow to red at the peak, in equal steps of nits. `present` then shows the main target as it is. On an SDR display the picture is graded for the headroom of the settings all the same, so the view shows what an HDR display would get. The view enables the paper white and peak brightness controls on SDR too.
 
 ### DLSS (experimental, never run)
 
@@ -429,10 +430,10 @@ src/
 │       ├── frame/                        # Images, uniforms, and camera of a frame
 │       ├── environment/                  # Sky, air, weather, and noise
 │       ├── lighting/                     # Radiance cache and denoisers
-│       ├── post/                         # From linear light to vanilla's targets
+│       ├── post/                         # Exposure, edge smoothing, depth and outlines
 │       ├── upscale/                      # Upscalers, one interface for all vendors
 │       ├── framegen/                     # Frame generation the same way, presenting and pacing
-│       ├── hdr/                          # HDR10 and scRGB past vanilla's 8-bit target
+│       ├── hdr/                          # Display mapping, HDR10 and scRGB presentation
 │       ├── hand/                         # The player's hands as a layer over the picture
 │       └── warp/                         # Frame warp
 ├── client/shaders/                       # Slang passes and modules, in folders by topic
@@ -558,7 +559,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
 - `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `SmoothedValue` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
-- `FrameUniforms` — the `Frame` uniform buffer (672 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
+- `FrameUniforms` — the `Frame` uniform buffer (656 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders, and the view and projection apart for NRD.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
@@ -568,10 +569,10 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all sixteen with the images they read, also from last frame, and write, in the order of their bindings.
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
-- `Upscaler`, `Upscaling`, `FsrUpscaling`, `DlssUpscaling` (`upscale/`) — see [Upscaling](#upscaling-experimental). `PictureSettings` gives `FrameUniforms` and `PostProcessPass` the size and HDR headroom of the finished picture.
+- `Upscaler`, `Upscaling`, `FsrUpscaling`, `DlssUpscaling` (`upscale/`) — see [Upscaling](#upscaling-experimental). `PictureSettings` gives `FrameUniforms` and `PostProcessPass` the size of the picture and whether an upscaler makes it.
 - `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather. For a debug view of noisy light (`DebugView.showsNoisyLight`) it binds the traced targets in place of the denoisers' outputs.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
-- `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is a finished picture with its depth and the view it was seen from.
+- `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is the exposed HDR picture with its depth and the view it was seen from.
 - `FrameGenerator`, `FrameGeneration`, `FsrFrameGeneration`, `DlssFrameGeneration`, `GenerationInputsPass`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation-experimental).
 - `HdrDisplay`, `HdrOutput` (`hdr/`) — see [HDR Output](#hdr-output-experimental).
 - `HandLayerPass` (`hand/`) — see [Hands](#hands).
@@ -601,10 +602,10 @@ Passes (compute, `8×8` workgroups unless noted):
 - `camera_clouds_pass.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the debug views (`debugColor`, one case per `DebugView` of `frame.slang`, which lists them in the order of the Java enum). All of them read images that the pass binds anyway. Traces nothing.
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
-- `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_grade_pass.slang`, `fxaa_pass.slang`, `post_final_pass.slang` — see [Post-Processing](#post-processing).
-- `frame_warp_pass.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
+- `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_expose_pass.slang`, `fxaa_pass.slang` — see [Post-Processing](#post-processing).
+- `frame_warp_pass.slang` — turns the exposed HDR picture, see [Frame Warp](#frame-warp).
 - `generation_world_pass.slang` — see [Frame Generation](#frame-generation-experimental).
-- `hdr_backdrop_pass.slang`, `hdr_present_pass.slang` — see [HDR Output](#hdr-output-experimental). Their only descriptor set is their own, with push constants in place of `Frame`.
+- `post_final_pass.slang`, `hdr_present_pass.slang` — see [HDR Output](#hdr-output-experimental). Their only descriptor set is their own, with push constants in place of `Frame`.
 - `hand_light_pass.slang`, `hand_pass.slang`, `hand_glow_source_pass.slang`, `hand_glow_pass.slang` — see [Hands](#hands).
 
 Graphics: `depth_copy_pass.slang` writes reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline, `hand_overlay_pass.slang` lays the hands and their glow over the picture.
@@ -626,7 +627,7 @@ A shader with an entry point ends in `_pass`, and Java names it by its path with
 | `sky/` | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind) |
 | `air/` | `fog`, `air_layer`, `weather`, `dimension_volumes` |
 | `hand/` | `eye_light` (the light at the camera as spherical harmonics), `hand_settings` |
-| `post/` | `post_scene`, `post_settings`, `grading` (tonemap and color grading, vignette, dither); `bloom/` with `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh` |
+| `post/` | `post_scene`, `post_settings`, `hdr_vignette` (world border warning), `grading` (tonemap and color grading, vignette, dither); `bloom/` with `bloom_fog`, `bloom_tiles`, `bloom_upsample`, `distant_light_bokeh` |
 
 Each tracing shader declares a single `RayQuery<RAY_FLAG_NONE>` and passes it to everything that traces. What a ray does with the surfaces on its way is up to an `IHitFilter`, so a new kind of ray needs a new filter instead of a new loop.
 

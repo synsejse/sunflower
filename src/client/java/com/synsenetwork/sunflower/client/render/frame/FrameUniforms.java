@@ -51,7 +51,7 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Of {@code Frame}. */
-    private static final int SIZE_BYTES = 672;
+    private static final int SIZE_BYTES = 656;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
@@ -257,7 +257,6 @@ public final class FrameUniforms implements AutoCloseable {
         float frameMs = this.frameMs();
         float smoothedFps = MS_PER_SECOND / this.smoothedFrameMs;
         out.put(picture.width(), picture.height()).put(cachePathSpacing).put(smoothedFps);
-        out.put(picture.headroom()).alignToStruct();
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }

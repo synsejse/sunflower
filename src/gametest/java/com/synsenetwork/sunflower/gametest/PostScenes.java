@@ -67,13 +67,17 @@ final class PostScenes extends SceneGroup {
             config.frameWarp = false;
         });
         long full = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
-        this.configure(config -> {
-            config.taa = false;
-            config.fxaa = false;
-        });
+        // FXAA borrows the same scratch image as hand lighting and display mapping, even with no warp.
+        this.configure(config -> config.fxaa = false);
+        long withoutFxaa = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        if (withoutFxaa != full) {
+            throw new AssertionError("FXAA allocated a separate image");
+        }
+
+        this.configure(config -> config.taa = false);
         long reduced = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
         if (reduced >= full) {
-            throw new AssertionError("Disabling TAA and FXAA did not free their images");
+            throw new AssertionError("Disabling TAA did not free its images");
         }
 
         this.configure(config -> {

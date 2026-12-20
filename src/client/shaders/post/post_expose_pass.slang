@@ -1,16 +1,15 @@
-// Mixes the bloom into the scene and maps it to the display with Complementary Shaders' color grading.
+// Mix bloom into linear light and expose it. Filter in gamma space without a ceiling on highlights.
 import common.color;
 import common.frame;
 import post.bloom.bloom_fog;
 import post.bloom.bloom_upsample;
-import post.grading;
 import post.post_scene;
 import post.post_settings;
 
 // Not valid without bloom.
 [[vk::binding(4, 1)]] Sampler2D<float4> bloomTiles;
 // With its brightness in the last component, for fxaa_pass.slang.
-[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> gradedOutput;
+[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> exposedOutput;
 // What eye_adaptation_pass.slang leaves, a power of 2. Not valid without PostSettings.eyeAdaptation.
 [[vk::binding(6, 1)]] StructuredBuffer<float> adaptation;
 
@@ -35,6 +34,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float exposure = frame.exposure;
     if (post.eyeAdaptation > 0)
         exposure *= exp2(adaptation[0]);
-    float3 shown = graded(color * exposure, post.saturation, post.hueKeeping, frame.headroom);
-    gradedOutput[pixel] = float4(shown, luma(shown));
+    float3 exposed = linearToGamma(storableLight(color * exposure));
+    exposedOutput[pixel] = float4(exposed, luma(exposed));
 }

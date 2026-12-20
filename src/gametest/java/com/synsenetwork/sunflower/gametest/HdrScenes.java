@@ -11,8 +11,11 @@ import com.synsenetwork.sunflower.client.render.warp.CameraTurn;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.util.ARGB;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.awt.image.BufferedImage;
 
 /**
  * What an HDR display gets. {@code RT_HDR=1 scripts/headless.sh} runs the game on one, as far as Vulkan can tell;
@@ -23,6 +26,8 @@ final class HdrScenes extends SceneGroup {
     /** Enough for a knot of light, without turning a whole bank of gas white. */
     private static final double MIN_HIGHLIGHT_SHARE = 0.001;
     private static final double MAX_HIGHLIGHT_SHARE = 0.1;
+    /** A knot above paper white still has at least one bright channel after the SDR curve and dithering. */
+    private static final int SDR_HIGHLIGHT = 180;
     /** {@code -Psunflower.hdrGenerator}. FSR 3.1 runs on any GPU. */
     private static final FrameGeneratorKind GENERATOR =
             FrameGeneratorKind.valueOf(System.getProperty("sunflower.hdrGenerator"));
@@ -34,10 +39,16 @@ final class HdrScenes extends SceneGroup {
     /** The picture, the frame warp, a debug view and generated frames in HDR, and back in SDR without a restart. */
     void output() {
         this.configure(config -> config.hdr = true);
-        String output = this.context.computeOnClient(client -> SunflowerRenderer.instance().hdr().display.status());
-        if (HAS_HDR_DISPLAY && output.startsWith("SDR")) {
-            throw new AssertionError("Expected HDR output, got " + output);
-        }
+        String output = this.context.computeOnClient(client -> {
+            HdrDisplay display = SunflowerRenderer.instance().hdr().display;
+            if (HAS_HDR_DISPLAY && !display.isHdr()) {
+                throw new AssertionError("Expected HDR output, got " + display.status());
+            }
+            if (!display.isHdr() && display.whyNot() == null) {
+                throw new AssertionError("Missing reason for SDR output after selecting HDR");
+            }
+            return display.status();
+        });
 
         // The warp turns FP16 pictures, and a reload compares the pipelines that HDR compiled on first use.
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
@@ -110,34 +121,56 @@ final class HdrScenes extends SceneGroup {
             config.stars = false;
         });
         this.goTo(NIGHT + 2 * DAY_TICKS, "14.823 220 58.499 180 -55", 30);
-        this.checkNebula("hdr_nebula");
+        this.checkNebula(this.picture("hdr_nebula"), null);
 
         // A thinner band lower in the sky, with the least headroom at the default peak brightness.
         this.configure(config -> config.paperWhite = HdrDisplay.MAX_PAPER_WHITE_NITS);
         this.goTo(20 * DAY_TICKS + 20372, "14.823 220 58.499 -45.54 -44.21", 30);
-        this.checkNebula("hdr_nebula_late");
+        this.checkNebula(this.picture("hdr_nebula_late"), null);
+
+        // The same band must still reach HDR in the preview when the swapchain is SDR.
+        this.configure(config -> config.hdr = false);
+        var preview = this.picture("hdr_nebula_late_sdr_preview");
+        this.configure(config -> config.debugView = DebugView.NONE);
+        var sdr = this.picture("hdr_nebula_late_sdr");
+        this.checkNebula(preview, sdr);
         this.configure(config -> {
+            config.hdr = true;
+            config.debugView = DebugView.HDR_BRIGHTNESS;
             config.paperWhite = new SunflowerConfig().paperWhite;
             config.clouds = true;
             config.stars = true;
         });
     }
 
-    private void checkNebula(String name) {
+    private void checkNebula(BufferedImage sky, @Nullable BufferedImage sdr) {
         // HDR Brightness draws everything up to paper white in gray.
-        var sky = this.picture(name);
+        int brightInSdr = 0;
         int highlights = 0;
         for (int y = 0; y < sky.getHeight(); y++) {
             for (int x = 0; x < sky.getWidth(); x++) {
                 int rgb = sky.getRGB(x, y);
-                if (ARGB.red(rgb) != ARGB.green(rgb) || ARGB.green(rgb) != ARGB.blue(rgb)) {
-                    highlights++;
+                if (ARGB.red(rgb) == ARGB.green(rgb) && ARGB.green(rgb) == ARGB.blue(rgb)) {
+                    continue;
+                }
+
+                highlights++;
+                if (sdr != null) {
+                    int shown = sdr.getRGB(x, y);
+                    int peak = Math.max(ARGB.red(shown), Math.max(ARGB.green(shown), ARGB.blue(shown)));
+                    if (peak >= SDR_HIGHLIGHT) {
+                        brightInSdr++;
+                    }
                 }
             }
         }
         double share = (double) highlights / (sky.getWidth() * sky.getHeight());
         if (share < MIN_HIGHLIGHT_SHARE || share > MAX_HIGHLIGHT_SHARE) {
-            throw new AssertionError(name + " has " + highlights + " pixels above paper white");
+            throw new AssertionError("Nebula has " + highlights + " pixels above paper white");
+        }
+        // Allow for motion at the edges while switching views. A display-dependent sky loses entire knots.
+        if (sdr != null && brightInSdr < highlights / 2) {
+            throw new AssertionError("Only " + brightInSdr + " of " + highlights + " nebula highlights remain in SDR");
         }
     }
 }
