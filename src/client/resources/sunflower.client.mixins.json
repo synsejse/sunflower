@@ -22,6 +22,7 @@
 		"client.renderer.chunk.SectionCompilerMixin",
 		"client.renderer.chunk.SectionMaterialsHolderMixin",
 		"client.renderer.chunk.SectionRenderDispatcherMixin",
+		"client.renderer.entity.EntityRendererMixin",
 		"client.renderer.entity.state.EntityRenderStateMixin",
 		"client.renderer.extract.LevelExtractorMixin",
 		"client.renderer.feature.FlameFeatureRendererInvoker",

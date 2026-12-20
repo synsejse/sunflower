@@ -103,6 +103,7 @@ public final class EntityLights {
 
     private final Light[] slots = new Light[SLOTS];
     private final int[] owners = new int[SLOTS];
+    private final List<Candidate> candidates = new ArrayList<>();
     private final List<Explosion> explosions = new ArrayList<>();
     private int lastExplosionId = NO_OWNER;
     private @Nullable ClientLevel level;
@@ -120,7 +121,7 @@ public final class EntityLights {
         this.itemGlows.put(Items.LAVA_BUCKET, new Glow(lava.radiance(), lava.range()));
     }
 
-    /** {@code null} where there is no light. Valid until the next {@link #update}. */
+    /** {@code null} where there is no light. Valid until the next {@link #finish}. */
     public @Nullable Light[] slots() {
         return this.slots;
     }
@@ -135,36 +136,41 @@ public final class EntityLights {
         this.explosions.add(new Explosion(--this.lastExplosionId, center, radius, this.level.getGameTime()));
     }
 
-    public void update(ClientLevel level, float partialTicks, Vec3 camera) {
+    public void beginFrame(ClientLevel level) {
         if (level != this.level) {
             this.clear();
             this.level = level;
         }
-
-        List<Candidate> candidates = new ArrayList<>();
-        for (Entity entity : level.entitiesForRendering()) {
-            if (entity.isSpectator() || entity.distanceToSqr(camera) > MAX_DISTANCE * MAX_DISTANCE) {
-                continue;
-            }
-
-            Glow glow = this.glowOf(entity);
-            if (glow == null) {
-                continue;
-            }
-
-            Vec3 position = entity.getPosition(partialTicks).add(0, entity.getBbHeight() * 0.5, 0);
-            float radius = Math.max(Math.max(entity.getBbWidth(), entity.getBbHeight()) * 0.5f + CUBE_MARGIN,
-                    MIN_CUBE_RADIUS);
-            this.addCandidate(candidates, entity.getId(), new Light(position, radius, glow.radiance, glow.range),
-                    camera);
-        }
-        this.addExplosions(candidates, level.getGameTime(), partialTicks, camera);
-
-        candidates.sort(Comparator.comparingDouble(Candidate::priority).reversed());
-        this.assignSlots(candidates.subList(0, Math.min(candidates.size(), SLOTS)));
+        this.candidates.clear();
     }
 
-    private void addExplosions(List<Candidate> candidates, long gameTime, float partialTicks, Vec3 camera) {
+    /** Called once per entity from the level extractor, including entities outside the frustum. */
+    public void collect(Entity entity, float partialTicks, Vec3 camera) {
+        if (entity.isSpectator() || entity.distanceToSqr(camera) > MAX_DISTANCE * MAX_DISTANCE) {
+            return;
+        }
+
+        Glow glow = this.glowOf(entity);
+        if (glow == null) {
+            return;
+        }
+
+        Vec3 position = entity.getPosition(partialTicks).add(0, entity.getBbHeight() * 0.5, 0);
+        float radius = Math.max(Math.max(entity.getBbWidth(), entity.getBbHeight()) * 0.5f + CUBE_MARGIN,
+                MIN_CUBE_RADIUS);
+        this.addCandidate(entity.getId(), new Light(position, radius, glow.radiance, glow.range), camera);
+    }
+
+    public void finish(float partialTicks, Vec3 camera) {
+        if (!this.explosions.isEmpty()) {
+            this.addExplosions(this.level.getGameTime(), partialTicks, camera);
+        }
+
+        this.candidates.sort(Comparator.comparingDouble(Candidate::priority).reversed());
+        this.assignSlots(this.candidates.subList(0, Math.min(this.candidates.size(), SLOTS)));
+    }
+
+    private void addExplosions(long gameTime, float partialTicks, Vec3 camera) {
         BlockEmitters.Emitter fire = this.blockEmitters.of(Blocks.FIRE.defaultBlockState());
         for (Iterator<Explosion> iterator = this.explosions.iterator(); iterator.hasNext(); ) {
             Explosion explosion = iterator.next();
@@ -177,13 +183,13 @@ public final class EntityLights {
 
             float size = Math.clamp(explosion.radius / RADIUS_OF_TNT, 0.25f, 2);
             float strength = EXPLOSION_STRENGTH * size * Math.min(remaining * remaining, 1);
-            this.addCandidate(candidates, explosion.id, new Light(explosion.center, EXPLOSION_CUBE_RADIUS,
+            this.addCandidate(explosion.id, new Light(explosion.center, EXPLOSION_CUBE_RADIUS,
                     fire.radiance().mul(strength, new Vector3f()), fire.range()), camera);
         }
     }
 
     /** Lights fade with the distance, so that none pops up or vanishes at once. */
-    private void addCandidate(List<Candidate> candidates, int id, Light light, Vec3 camera) {
+    private void addCandidate(int id, Light light, Vec3 camera) {
         double distance = light.position.distanceTo(camera);
         double fade = Math.clamp((MAX_DISTANCE - distance) / (MAX_DISTANCE - FADE_START_DISTANCE), 0, 1);
         if (fade == 0) {
@@ -192,7 +198,8 @@ public final class EntityLights {
 
         Vector3f radiance = light.radiance.mul((float) fade, new Vector3f());
         double priority = radiance.get(radiance.maxComponent()) / (1 + distance * distance);
-        candidates.add(new Candidate(id, new Light(light.position, light.radius, radiance, light.range), priority));
+        Light faded = new Light(light.position, light.radius, radiance, light.range);
+        this.candidates.add(new Candidate(id, faded, priority));
     }
 
     private void assignSlots(List<Candidate> candidates) {
@@ -316,6 +323,7 @@ public final class EntityLights {
     public void clear() {
         Arrays.fill(this.slots, null);
         Arrays.fill(this.owners, NO_OWNER);
+        this.candidates.clear();
         this.explosions.clear();
         this.level = null;
     }

@@ -468,6 +468,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - **Scene capture & meshing**:
   - `RenderSectionMixin` / `SectionRenderDispatcherMixin` — notify `SectionBlasManager` when section meshes are uploaded, replaced, or released, and `LightGrid` when a section may have changed.
   - `LevelExtractorMixin` — invokes `SectionCompileScheduler` with the same `RenderRegionCache` after vanilla schedules visible sections so the two sets of jobs share neighbor snapshots, tags each entity render state with its entity id (`EntityRenderStateMixin` / `DynamicEntityTag`), and extracts shadow-only entities that vanilla culls.
+  - `EntityRendererMixin` — skips projected ground shadows only during extraction of traced world entities.
   - `SectionCompilerMixin` — disables vanilla AO while ray tracing is enabled and takes a `SectionMaterialRecorder` along through each section, see [Materials](#materials). It only watches calls, because Fabric's renderer API redirects them.
   - `CardinalLightingMixin` — sets cardinal lighting to `1.0`.
   - `SectionMaterialsHolderMixin` / `CompiledSectionMeshMixin` — transfer the material IDs and joined-face maps from the compiler results to the mesh. When vanilla installs the mesh, `SectionGeometry` takes them for the pending build. The installed mesh retains no copy.
@@ -580,6 +581,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `BlockEmitters` — color, range, position, and size of the light of each block state, and the color of its glow in the air.
 - `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `light_grid.slang`.
 - `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
+- `EntityExtraction` — follows vanilla's entity loop before culling. A visible entity uses vanilla's state and a skipped one may need a shadow-only state. Both feed `EntityLights` with the partial tick for that entity.
 - `DynamicScene` — owns the capture. Groups vertices into objects keyed by entity id or block position and works out their previous positions: copied from last frame where the vertex count is unchanged, otherwise moved rigidly with the object.
 - `ParticleMotion` — remembers a particle's vertices by their range in one traced mesh. Its `Batch` matches them in vanilla's order within each layer, even as other particles appear and disappear. Only the immediately preceding mesh and the same number of quads qualify.
 - `DynamicCaptureCollector` — a `SubmitNodeCollector` that turns submissions into triangles right away and forwards text, outlines, cracks, and gizmos to vanilla's collector. Overrides Fabric's mesh variants too, which all block models take. Layers that vanilla draws over each other in one plane are lifted 0.5 mm apart.

@@ -1,14 +1,14 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer.extract;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.scene.dynamic.DynamicEntityTag;
+import com.synsenetwork.sunflower.client.scene.dynamic.EntityExtraction;
 import com.synsenetwork.sunflower.client.scene.section.SectionCompileScheduler;
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -23,7 +23,7 @@ import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -32,8 +32,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.List;
-
+/** Shares section snapshots and the entity walk with vanilla before the frame reaches the renderer. */
 @Mixin(LevelExtractor.class)
 public abstract class LevelExtractorMixin {
     @Shadow
@@ -50,9 +49,8 @@ public abstract class LevelExtractorMixin {
     @Shadow
     private SectionUpdateTracker sectionUpdateTracker;
 
-    /** Beyond this distance in blocks, entities outside the view stop casting shadows into it. */
     @Unique
-    private static final double SUNFLOWER$HIDDEN_SHADOW_DISTANCE = 48;
+    private @Nullable EntityExtraction sunflower$entities;
 
     @Unique
     private final SectionCompileScheduler sunflower$scheduler = new SectionCompileScheduler();
@@ -82,55 +80,42 @@ public abstract class LevelExtractorMixin {
                 this.levelRenderState, regions.get());
     }
 
-    @Shadow
-    private EntityRenderState extractEntity(Entity entity, float partialTickTime) {
-        throw new AssertionError();
-    }
-
-    @ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
-    private EntityRenderState sunflower$tagEntity(EntityRenderState state, @Local Entity entity) {
-        ((DynamicEntityTag) state).sunflower$setEntityId(entity.getId());
-        return state;
-    }
-
-    /** Adds what vanilla leaves out because the camera can't see it, though its shadow may be in view. */
-    @Inject(method = "extractVisibleEntities", at = @At("TAIL"))
-    private void sunflower$extractHiddenShadowCasters(Camera camera, Frustum frustum, DeltaTracker deltaTracker,
-                                                      LevelRenderState output, CallbackInfo ci) {
+    @WrapMethod(method = "extractVisibleEntities")
+    private void sunflower$extractEntities(Camera camera, Frustum frustum, DeltaTracker deltaTracker,
+                                            LevelRenderState output, Operation<Void> original) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        if (renderer == null || !renderer.isEnabled()) {
+        if (renderer == null || !renderer.isEnabled() || camera.isPanoramicMode()) {
+            original.call(camera, frustum, deltaTracker, output);
             return;
         }
 
-        List<EntityRenderState> hidden = renderer.dynamic().hiddenShadowCasters();
-        hidden.clear();
-
-        IntSet extracted = new IntOpenHashSet();
-        for (EntityRenderState state : output.entityRenderStates) {
-            extracted.add(((DynamicEntityTag) state).sunflower$entityId());
+        this.sunflower$entities = renderer.dynamic().entities();
+        try {
+            this.sunflower$entities.extract(this.level, this.levelRenderer.entityRenderDispatcher(), camera.position(),
+                    renderer.entityLights(), deltaTracker.getGameTimeDeltaPartialTick(false),
+                    () -> original.call(camera, frustum, deltaTracker, output));
+        } finally {
+            this.sunflower$entities = null;
         }
+    }
 
-        Vec3 eye = camera.position();
-        double maxDistanceSqr = SUNFLOWER$HIDDEN_SHADOW_DISTANCE * SUNFLOWER$HIDDEN_SHADOW_DISTANCE;
-        for (Entity entity : this.level.entitiesForRendering()) {
-            if (extracted.contains(entity.getId()) || entity.isInvisible() || entity.isSpectator()
-                    || entity.distanceToSqr(eye) > maxDistanceSqr || !entity.shouldRender(eye.x, eye.y, eye.z)) {
-                continue;
-            }
-
-            // As vanilla does, since a new entity has no previous position to interpolate from.
-            if (entity.tickCount == 0) {
-                entity.xOld = entity.getX();
-                entity.yOld = entity.getY();
-                entity.zOld = entity.getZ();
-            }
-
-            boolean isFrozen = this.level.tickRateManager().isEntityFrozen(entity);
-            EntityRenderState state = this.extractEntity(entity, deltaTracker.getGameTimeDeltaPartialTick(!isFrozen));
-            ((DynamicEntityTag) state).sunflower$setEntityId(entity.getId());
-            ((DynamicEntityTag) state).sunflower$setShadowOnly(true);
-            hidden.add(state);
+    @ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/DeltaTracker;getGameTimeDeltaPartialTick(Z)F"))
+    private float sunflower$visitEntity(float partialTick, @Local Entity entity) {
+        if (this.sunflower$entities != null) {
+            this.sunflower$entities.visit(entity, partialTick);
         }
+        return partialTick;
+    }
+
+    @ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity("
+                    + "Lnet/minecraft/world/entity/Entity;F)"
+                    + "Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
+    private EntityRenderState sunflower$tagEntity(EntityRenderState state) {
+        if (this.sunflower$entities != null) {
+            this.sunflower$entities.finishEntity(state);
+        }
+        return state;
     }
 }

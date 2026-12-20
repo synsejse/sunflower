@@ -453,11 +453,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         // Both go on while F3 is closed, so that it has its numbers the moment it opens.
         this.radianceCache.countOccupancy(config.debugMemory);
         this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos);
-        if (config.entityDynamicLights) {
-            this.entityLights.update(minecraft.level, partialTicks, state.cameraRenderState.pos);
-        } else {
-            this.entityLights.clear();
-        }
         // A debug view has no exposure to show them in, so vanilla draws its own on it.
         this.tracesHands = config.tracedHands && !showsDebugView;
         this.handArea = this.tracesHands ? this.captureHands(ahead, state.cameraRenderState, target) : null;

@@ -69,8 +69,7 @@ public final class DynamicScene implements AutoCloseable {
     private final DynamicMaterials materials;
     private final DynamicBlasBuilder blasBuilder;
     private final DynamicVertexConsumer consumer = new DynamicVertexConsumer();
-    /** Entities that vanilla does not draw but that still cast a shadow. */
-    private final List<EntityRenderState> hiddenShadowCasters = new ArrayList<>();
+    private final EntityExtraction entities = new EntityExtraction();
 
     private final DynamicMesh mesh = new DynamicMesh();
     private Long2ObjectMap<TrackedObject> objects = new Long2ObjectOpenHashMap<>();
@@ -130,9 +129,9 @@ public final class DynamicScene implements AutoCloseable {
         return new DynamicCaptureCollector(this, vanilla);
     }
 
-    /** Entities to submit on top of vanilla's, collected anew while vanilla extracts a frame. */
-    public List<EntityRenderState> hiddenShadowCasters() {
-        return this.hiddenShadowCasters;
+    /** Visible entities go to vanilla's list. The hidden casters stay here until submission. */
+    public EntityExtraction entities() {
+        return this.entities;
     }
 
     /** Start with camera motion for the whole layer, then replace it where a particle had a previous quad. */
@@ -328,7 +327,7 @@ public final class DynamicScene implements AutoCloseable {
         this.previousParticleFrame = null;
         this.objects.clear();
         this.previousObjects.clear();
-        this.hiddenShadowCasters.clear();
+        this.entities.clear();
         this.blases = List.of();
         this.objectFirstVertex = 0;
         this.camera = null;

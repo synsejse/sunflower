@@ -102,7 +102,7 @@ public abstract class LevelRendererMixin {
         }
 
         CameraRenderState camera = levelState.cameraRenderState;
-        for (EntityRenderState state : capture.scene().hiddenShadowCasters()) {
+        for (EntityRenderState state : capture.scene().entities().hiddenShadowCasters()) {
             capture.scene().beginEntity(state);
             this.entityRenderDispatcher.submit(state, camera, state.x - camera.pos.x, state.y - camera.pos.y,
                     state.z - camera.pos.z, poseStack, collector);
