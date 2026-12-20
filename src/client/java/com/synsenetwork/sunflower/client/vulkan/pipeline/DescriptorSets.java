@@ -33,8 +33,6 @@ public final class DescriptorSets implements AutoCloseable {
     private final long pool;
     private final long[] sets = new long[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     final long layout;
-    /** Scratch of {@link #images}, kept between frames since the array is too long for the stack. */
-    private VkDescriptorImageInfo.Buffer imageInfos;
     private boolean closed;
 
     public DescriptorSets(SunflowerVulkanContext ctx, int stages, Binding... bindings) {
@@ -96,23 +94,11 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    /** Writes elements {@code 0..count-1} of a combined image sampler array. */
-    public void images(int frame, int binding, long[] views, long[] samplers, int count) {
-        if (this.imageInfos == null || this.imageInfos.capacity() < count) {
-            if (this.imageInfos != null) {
-                this.imageInfos.free();
-            }
-            this.imageInfos = VkDescriptorImageInfo.calloc(this.bindings[binding].count);
-        }
-
+    /** Writes the occupied prefix of a combined image sampler array. */
+    public void images(int frame, int binding, VkDescriptorImageInfo.Buffer images) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkDescriptorImageInfo.Buffer images = this.imageInfos.limit(count);
-            for (int i = 0; i < count; i++) {
-                images.get(i).imageView(views[i]).sampler(samplers[i]).imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
-            }
-
             VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
-            write.descriptorCount(count).pImageInfo(images);
+            write.descriptorCount(images.remaining()).pImageInfo(images);
             VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
         }
     }
@@ -144,9 +130,6 @@ public final class DescriptorSets implements AutoCloseable {
         }
 
         this.closed = true;
-        if (this.imageInfos != null) {
-            this.imageInfos.free();
-        }
         this.ctx.queueForDestroy(() -> {
             VK12.vkDestroyDescriptorPool(this.ctx.vkDevice(), this.pool, null);
             VK12.vkDestroyDescriptorSetLayout(this.ctx.vkDevice(), this.layout, null);

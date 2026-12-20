@@ -13,14 +13,17 @@ import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkClearColorValue;
+import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkImageSubresourceRange;
 import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
 import java.nio.LongBuffer;
+import java.util.Arrays;
 
 /**
  * The textures this frame's geometry uses, bound as {@code textures[]} in {@code ray_traversal.slang} and indexed by
- * {@code GeometryRecord.textureIndex}. It is refilled every frame because vanilla may recreate any texture.
+ * {@code GeometryRecord.textureIndex}. Vanilla may recreate a texture with the same Vulkan handle, so
+ * the view and sampler objects decide when to replace its descriptor.
  */
 public final class TextureTable implements AutoCloseable {
     /** Vanilla's block atlas, which all terrain samples. */
@@ -33,16 +36,19 @@ public final class TextureTable implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final SunflowerImage white;
     private final long whiteSampler;
-    private final long[] views;
-    private final long[] samplers;
+    private final VulkanGpuTextureView[] views;
+    private final VulkanGpuSampler[] samplers;
+    private final VkDescriptorImageInfo.Buffer images;
+    private long revision;
+    private int previousCount;
     private int count;
     private boolean closed;
 
     public TextureTable(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         int capacity = Math.min(MAX_TEXTURES, ctx.maxSampledTextures());
-        this.views = new long[capacity];
-        this.samplers = new long[capacity];
+        this.views = new VulkanGpuTextureView[capacity];
+        this.samplers = new VulkanGpuSampler[capacity];
 
         this.white = new SunflowerImage(ctx, "white texture", VK12.VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
                 VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
@@ -63,24 +69,41 @@ public final class TextureTable implements AutoCloseable {
                     .minFilter(VK12.VK_FILTER_NEAREST), null, pSampler), "Failed to create white texture sampler");
             this.whiteSampler = pSampler.get(0);
         }
+        this.images = VkDescriptorImageInfo.calloc(capacity);
+        this.images.get(WHITE).imageView(this.white.view).sampler(this.whiteSampler)
+                .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
     }
 
     public int capacity() {
         return this.views.length;
     }
 
-    /** Forgets last frame's textures and puts the block atlas and the white texture into their fixed slots. */
-    public void beginFrame(long blockAtlasView, long blockAtlasSampler) {
-        this.views[BLOCK_ATLAS] = blockAtlasView;
-        this.samplers[BLOCK_ATLAS] = blockAtlasSampler;
-        this.views[WHITE] = this.white.view;
-        this.samplers[WHITE] = this.whiteSampler;
+    /** The frame builds a fresh list in draw order. Only changed slots need a new descriptor. */
+    public void beginFrame(VulkanGpuTextureView blockAtlasView, VulkanGpuSampler blockAtlasSampler) {
+        if (this.count < this.previousCount) {
+            Arrays.fill(this.views, this.count, this.previousCount, null);
+            Arrays.fill(this.samplers, this.count, this.previousCount, null);
+        }
+        this.previousCount = this.count;
+        this.set(BLOCK_ATLAS, blockAtlasView, blockAtlasSampler);
         this.count = WHITE + 1;
     }
 
+    private void set(int index, VulkanGpuTextureView view, VulkanGpuSampler sampler) {
+        if (this.views[index] == view && this.samplers[index] == sampler) {
+            return;
+        }
+        this.views[index] = view;
+        this.samplers[index] = sampler;
+        this.images.get(index).imageView(view.vkImageView()).sampler(sampler.vkSampler())
+                .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
+        this.revision++;
+    }
+
     /** Returns the slot of a texture for this frame, or {@link #WHITE} if there is no texture or no slot left. */
-    private int register(long view, long sampler) {
-        if (view == VK12.VK_NULL_HANDLE) {
+    public int register(GpuTextureView view, GpuSampler sampler) {
+        if (!(view instanceof VulkanGpuTextureView vulkanView) || vulkanView.vkImageView() == VK12.VK_NULL_HANDLE
+                || !(sampler instanceof VulkanGpuSampler vulkanSampler)) {
             return WHITE;
         }
 
@@ -99,19 +122,8 @@ public final class TextureTable implements AutoCloseable {
             return WHITE;
         }
 
-        this.views[this.count] = view;
-        this.samplers[this.count] = sampler;
+        this.set(this.count, vulkanView, vulkanSampler);
         return this.count++;
-    }
-
-    /** {@link #WHITE} for what isn't a texture of vanilla's Vulkan backend. */
-    public int register(GpuTextureView view, GpuSampler sampler) {
-        if (!(view instanceof VulkanGpuTextureView vulkanView)
-                || !(sampler instanceof VulkanGpuSampler vulkanSampler)) {
-            return WHITE;
-        }
-
-        return this.register(vulkanView.vkImageView(), vulkanSampler.vkSampler());
     }
 
     /** Loads the texture first if nothing has used it yet. */
@@ -120,8 +132,13 @@ public final class TextureTable implements AutoCloseable {
         return this.register(texture.getTextureView(), texture.getSampler());
     }
 
+    /** Dropping a suffix needs no write. Its slots cannot be sampled and get new descriptors on reuse. */
+    public long revision() {
+        return this.revision;
+    }
+
     public void write(DescriptorSets descriptors, int frame, int binding) {
-        descriptors.images(frame, binding, this.views, this.samplers, this.count);
+        descriptors.images(frame, binding, this.images.slice(0, this.count));
     }
 
     @Override
@@ -131,6 +148,7 @@ public final class TextureTable implements AutoCloseable {
         }
 
         this.closed = true;
+        this.images.free();
         this.white.close();
         this.ctx.queueForDestroy(() -> VK12.vkDestroySampler(this.ctx.vkDevice(), this.whiteSampler, null));
     }

@@ -283,8 +283,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     public void beginCapture(LevelRenderState state) {
         AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
         GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
-        this.textures.beginFrame(((VulkanGpuTextureView) atlas.getTextureView()).vkImageView(),
-                ((VulkanGpuSampler) sampler).vkSampler());
+        this.textures.beginFrame((VulkanGpuTextureView) atlas.getTextureView(), (VulkanGpuSampler) sampler);
 
         this.dynamic.beginFrame(state.cameraRenderState.pos);
     }

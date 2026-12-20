@@ -582,7 +582,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `EntityLights` — the lights of burning and glowing entities, items on the ground and in hands, and explosions.
 - `BlockEmitters` — color, range, position, and size of the light of each block state, and the color of its glow in the air.
 - `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `light_grid.slang`.
-- `TextureTable` — the frame's textures for the bindless `textures[]` array, refilled every frame because vanilla may recreate any of them.
+- `TextureTable` — the frame's bindless `textures[]` array. The list follows submission order. Only a change of view or sampler object rewrites a descriptor and advances the revision. Unused slots drop their references before the next capture.
 - `EntityExtraction` — follows vanilla's entity loop before culling. A visible entity uses vanilla's state and a skipped one may need a shadow-only state. Both feed `EntityLights` with the partial tick for that entity.
 - `DynamicScene` — owns the capture. Groups vertices into objects keyed by entity id or block position and works out their previous positions: copied from last frame where the vertex count is unchanged, otherwise moved rigidly with the object.
 - `ParticleMotion` — remembers a particle's vertices by their range in one traced mesh. Its `Batch` matches them in vanilla's order within each layer, even as other particles appear and disappear. Only the immediately preceding mesh and the same number of quads qualify.
@@ -602,7 +602,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
 - `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
-- `SceneBindings` — descriptor set 0, shared by all passes. Each idle slot refreshes replaced resources and the vanilla texture array. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
+- `SceneBindings` — descriptor set 0, shared by all passes. Each idle slot refreshes replaced resources and writes the texture array only when its revision changes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
 - `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all eighteen with the images they read, also from last frame, and write, in the order of their bindings.
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.

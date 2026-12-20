@@ -32,6 +32,7 @@ public final class SceneBindings implements AutoCloseable {
         SunflowerBuffer records;
         SunflowerBuffer grid;
         SunflowerImage refraction;
+        long textureRevision;
     }
 
     private final Bound[] bound = new Bound[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
@@ -104,7 +105,10 @@ public final class SceneBindings implements AutoCloseable {
             slot.refraction = targets.image(Target.REFRACTION);
             this.descriptors.image(frame, 7, slot.refraction.view, 0);
         }
-        this.textures.write(this.descriptors, frame, 3);
+        if (slot.textureRevision != this.textures.revision()) {
+            this.textures.write(this.descriptors, frame, 3);
+            slot.textureRevision = this.textures.revision();
+        }
     }
 
     @Override
