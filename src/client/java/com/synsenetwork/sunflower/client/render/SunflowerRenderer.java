@@ -60,10 +60,8 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
-import org.lwjgl.vulkan.VkImageCopy;
 
 import java.util.Map;
 import java.util.function.Consumer;
@@ -433,7 +431,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean imagesAreNew = this.targets.beginFrame(
                 tracedWidth, tracedHeight, debugView.bufferView(), nativePicture && config.taa, keepEdges);
         PictureSettings picture = new PictureSettings(pictureWidth, pictureHeight, upscales);
-        this.hdr.beginFrame(target.width, target.height, debugView, upscales);
+        this.hdr.beginFrame(target.width, target.height, debugView, upscales,
+                this.passes.selectionOutline.needsBackdrop());
         imagesAreNew |= this.passes.post.beginFrame(picture, nativePicture && config.fxaa, keepEdges);
         if (keepEdges) {
             this.passes.warp.resize(target.width, target.height);
@@ -649,9 +648,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), this.passes.post.scratch(),
                 ((VulkanGpuTexture) target.getColorTexture()).vkImage());
         this.ctx.barriers.computeToOutput(cb);
-        this.copyColor(cb, backdrop, target);
-        this.passes.depthWriter.write(cb, picture.depth(), targetDepth, target.width, target.height,
-                picture.color().width, picture.color().height);
+        this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
         this.passes.selectionOutline.write(cb, this.frame, backdrop, targetColor, targetDepth,
                 target.width, target.height, view.worldToClip(), view.camera());
     }
@@ -719,19 +716,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         if (this.denoiser.record(cb, this.frame, view, this.targets) || view.volumetrics()) {
             this.ctx.barriers.computeToCompute(cb);
-        }
-    }
-
-    private void copyColor(VkCommandBuffer cb, SunflowerImage source, RenderTarget target) {
-        long targetImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
-            region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.extent().set(target.width, target.height, 1);
-
-            VK12.vkCmdCopyImage(cb, source.handle, VK12.VK_IMAGE_LAYOUT_GENERAL,
-                    targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
         }
     }
 

@@ -1,20 +1,8 @@
-// Only here does the exposed, turned picture meet the display. HdrOutput.backdrop writes these eight words.
+// Only the HDR compositor, brightness view and selection outline need a separate backdrop.
 import common.color;
+import post.display_mapping;
 import post.grading;
 import post.hdr_vignette;
-
-struct OutputSettings
-{
-    // Peak brightness divided by paper white, or 0 for SDR.
-    float headroom;
-    uint showsBrightness;
-    uint borderTint;
-    uint ditherFrame;
-    float saturation;
-    float hueKeeping;
-    float sharpening;
-    uint vignette;
-};
 
 [[vk::push_constant]] ConstantBuffer<OutputSettings> settings;
 // Exposed HDR in gamma space. The warp has already cropped the margin if it turned the picture.
@@ -39,45 +27,16 @@ float3 brightnessColor(float3 color)
     return saturate(float3(t - 2, 2 - abs(t - 2), 2 - t));
 }
 
-// Complementary Shaders uses the same step horizontally and vertically. A bright neighbour can be many
-// times brighter than white before tone mapping, so keep its dark fringe within the detail of this pixel.
-float3 sharpened(float3 color, float2 uv, float step)
-{
-    if (settings.sharpening <= 0)
-        return color;
-
-    float3 neighbours = picture.SampleLevel(uv + float2(step, 0), 0).rgb
-        + picture.SampleLevel(uv - float2(step, 0), 0).rgb
-        + picture.SampleLevel(uv + float2(0, step), 0).rgb
-        + picture.SampleLevel(uv - float2(0, step), 0).rgb;
-    float3 detail = color - neighbours * 0.25;
-    return color + max(detail, -color) * (0.05 * settings.sharpening);
-}
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
 {
-    uint2 size, pictureSize;
+    uint2 size;
     backdrop.GetDimensions(size.x, size.y);
     if (any(pixel >= size))
         return;
 
-    picture.GetDimensions(pictureSize.x, pictureSize.y);
-    uint2 source = pixel + (pictureSize - size) / 2;
-    float2 uv = (source + 0.5) / pictureSize;
-    float4 exposed = picture.SampleLevel(uv, 0);
-    float3 light = gammaToLinear(sharpened(exposed.rgb, uv, 1.0 / pictureSize.x));
-    float3 color = graded(light, settings.saturation, settings.hueKeeping, settings.headroom);
-    if (settings.vignette != 0)
-        color = vignetted(color, (pixel + 0.5) / size - 0.5);
-
-    // frame_warp_pass.slang leaves the weight from the previous picture in negative alpha for the edge view.
-    if (exposed.a < 0)
-    {
-        float3 tint = lerp(float3(1, 0, 1), float3(0, 1, 1), saturate(-exposed.a - 1));
-        color = exposed.a < -2 ? 1 : lerp(color, tint, 0.45);
-    }
+    float3 color = displayColor(picture, settings, pixel, size);
     if (settings.headroom == 0)
     {
         backdrop[pixel] = float4(color + dither(pixel, settings.ditherFrame), 1);

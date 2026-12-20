@@ -43,7 +43,7 @@ final class WarpScenes extends SceneGroup {
     private static final double MIN_IMPROVEMENT = 4;
     private static final double MAX_ANGLE_ERROR = 1e-3;
 
-    /** What {@code post_final_pass.slang} tints made up edges with, and how much. */
+    /** What {@code display_mapping.slang} tints made up edges with, and how much. */
     private static final int MADE_UP_TINT = 0xFF00FF;
     private static final double TINT_SHARE = 0.45;
     private static final int TINT_TOLERANCE = 8;

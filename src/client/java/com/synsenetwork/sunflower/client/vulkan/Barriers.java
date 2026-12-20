@@ -119,13 +119,13 @@ public final class Barriers {
                         | VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     }
 
-    /** From dispatches to copies and fragment shaders that read their images. */
+    /** Display mapping samples the exposed picture or the backdrop together with reverse-Z depth. */
     public void computeToOutput(VkCommandBuffer cb) {
         this.record(cb,
                 VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                 VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                VK14.VK_PIPELINE_STAGE_2_COPY_BIT | VK14.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                VK14.VK_ACCESS_2_TRANSFER_READ_BIT | VK14.VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                VK14.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK14.VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 
     public void computeToBlit(VkCommandBuffer cb) {
@@ -134,13 +134,13 @@ public final class Barriers {
                 VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_READ_BIT);
     }
 
-    /** From a copy to the colour target and a draw to the depth target to draws on top of both. */
+    /** The selection outline reads the finished picture and depth. */
     public void outputToOverlay(VkCommandBuffer cb) {
         this.record(cb,
-                VK14.VK_PIPELINE_STAGE_2_COPY_BIT
+                VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
                         | VK14.VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
                         | VK14.VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT
+                VK14.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
                         | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
                         | VK14.VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT

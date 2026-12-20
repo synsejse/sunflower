@@ -101,7 +101,6 @@ public final class SelectionOutlinePass implements AutoCloseable {
         this.pipeline.descriptors.buffer(EDGE_BINDING, this.edgeBuffers[frame]);
         this.pipeline.descriptors.image(SCENE_BINDING, scene.view, 0);
 
-        // After the copy into the colour target and the draw that filled the depth target.
         this.ctx.barriers.outputToOverlay(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             this.pipeline.draw(cb, width, height, targetColor, targetDepth,
@@ -137,6 +136,11 @@ public final class SelectionOutlinePass implements AutoCloseable {
                 .putFloat(OFFSET_SCREEN_SIZE + 8, LINE_WIDTH_PIXELS)
                 .putFloat(OFFSET_SCREEN_SIZE + 12, (float) (rainbowPhase - Math.floor(rainbowPhase)));
         return out;
+    }
+
+    /** Its fragment shader samples the world before any edge is drawn. */
+    public boolean needsBackdrop() {
+        return this.edgeCount != 0;
     }
 
     @Override

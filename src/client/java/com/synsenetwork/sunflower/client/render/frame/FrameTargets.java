@@ -121,7 +121,7 @@ public final class FrameTargets implements AutoCloseable {
          */
         ANTI_ALIASED("anti-aliased scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /**
-         * Reverse-Z depth for {@code DepthCopyPass}, 0 in the sky. Only warp keeps the previous frame.
+         * Reverse-Z depth for {@code HdrOutput.show}, 0 in the sky. Only warp keeps the previous frame.
          */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */
@@ -175,7 +175,6 @@ public final class FrameTargets implements AutoCloseable {
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
-    private static final int SHOWN_USAGE = USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
     private final SunflowerVulkanContext ctx;
     private final Map<Target, SunflowerImage> images = new EnumMap<>(Target.class);
@@ -406,8 +405,7 @@ public final class FrameTargets implements AutoCloseable {
         return target.isVolume()
                 ? SunflowerImage.volume(
                         this.ctx, label, target.format, imageWidth, imageHeight, target.depth, USAGE)
-                : new SunflowerImage(this.ctx, label, target.format, imageWidth, imageHeight,
-                        target == Target.DEBUG ? SHOWN_USAGE : USAGE);
+                : new SunflowerImage(this.ctx, label, target.format, imageWidth, imageHeight, USAGE);
     }
 
     public void release() {

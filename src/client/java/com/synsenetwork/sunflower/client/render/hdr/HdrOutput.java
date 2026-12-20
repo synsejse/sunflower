@@ -6,19 +6,24 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.GraphicsPipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
+
+import java.nio.ByteBuffer;
 
 /**
  * Maps the exposed HDR picture to the display after the frame warp. Vanilla always gets an 8-bit backdrop for
@@ -31,10 +36,12 @@ public final class HdrOutput implements AutoCloseable {
     private static final float SHARPENING_AFTER_TAA = 5;
     private static final float SHARPENING = 2.5f;
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
-    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
-            | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    /** {@code OutputSettings} in {@code post_final_pass.slang}. */
+    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
+    /** {@code OutputSettings} in {@code display_mapping.slang}. */
     private static final int BACKDROP_CONSTANT_BYTES = 8 * Integer.BYTES;
+    /** OutputSettings, display and picture sizes and whether the color is ready, in picture_pass.slang. */
+    private static final int PICTURE_BYTES = BACKDROP_CONSTANT_BYTES + 5 * Integer.BYTES;
+    private static final int TRIANGLE_VERTICES = 3;
     /** {@code Display} in {@code hdr_present_pass.slang}. */
     private static final int DISPLAY_CONSTANT_BYTES = 4 * Integer.BYTES;
 
@@ -42,9 +49,12 @@ public final class HdrOutput implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final long sampler;
     private final ComputePipeline backdropPass;
+    private final GraphicsPipeline picturePass;
+    private final int[] constants = new int[BACKDROP_CONSTANT_BYTES / Integer.BYTES];
     private final ComputePipeline presentPass;
+    private boolean keepsBackdrop;
 
-    /** What vanilla's main target gets as the picture. {@code null} until the first picture. */
+    /** The picture before overlays, allocated on first use by an outline or HDR. */
     private @Nullable SunflowerImage backdrop;
     /** What the swapchain gets. {@code null} unless the display is HDR. */
     private @Nullable SunflowerImage presented;
@@ -71,6 +81,8 @@ public final class HdrOutput implements AutoCloseable {
         DescriptorSets.Binding combined = Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
         this.backdropPass = ComputePipeline.standalone(ctx, "post/post_final_pass", BACKDROP_CONSTANT_BYTES,
                 combined, storage, storage, combined);
+        this.picturePass = new GraphicsPipeline(ctx, "post/picture_pass", GraphicsPipeline.Output.PICTURE,
+                PICTURE_BYTES, sampled, combined);
         this.presentPass = ComputePipeline.standalone(ctx, "post/hdr_present_pass", DISPLAY_CONSTANT_BYTES,
                 sampled, sampled, sampled, storage);
     }
@@ -89,7 +101,7 @@ public final class HdrOutput implements AutoCloseable {
     }
 
     /** Outside of the frame's commands, as a new image needs its own. Buffer views are ready for vanilla as is. */
-    public void beginFrame(int width, int height, DebugView view, boolean upscaled) {
+    public void beginFrame(int width, int height, DebugView view, boolean upscaled, boolean needsOutline) {
         this.picture = null;
         this.showsBrightness = view == DebugView.HDR_BRIGHTNESS;
         if (view.bufferView() != DebugView.NONE) {
@@ -98,6 +110,11 @@ public final class HdrOutput implements AutoCloseable {
 
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.sharpening = config.taa && !upscaled ? SHARPENING_AFTER_TAA : SHARPENING;
+        this.keepsBackdrop = needsOutline || this.display.isHdr() || this.showsBrightness;
+        if (!this.keepsBackdrop) {
+            return;
+        }
+
         if (this.backdrop == null || this.backdrop.width != width || this.backdrop.height != height) {
             if (this.backdrop != null) {
                 this.backdrop.close();
@@ -112,11 +129,28 @@ public final class HdrOutput implements AutoCloseable {
      *
      * @param picture    exposed HDR or an 8-bit buffer view
      * @param scratch    FP16 at least as large as the main target, available until presentation
-     * @param mainTarget vanilla's, which the result is about to be copied to
+     * @param mainTarget vanilla color image that will hold the picture
+     * @return the image for {@link #show}, already graded if an outline or the HDR compositor needs a copy
      */
     public SunflowerImage backdrop(VkCommandBuffer cb, SunflowerImage picture, SunflowerImage scratch,
                                    long mainTarget) {
         if (picture.format != PICTURE_FORMAT) {
+            return picture;
+        }
+
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        float headroom = this.showsBrightness || this.display.isHdr() ? this.display.headroom() : 0;
+        // OutputSettings in display_mapping.slang.
+        this.constants[0] = Float.floatToIntBits(headroom);
+        this.constants[1] = this.showsBrightness ? 1 : 0;
+        this.constants[2] = this.vignetteTint;
+        this.constants[3] = this.ditherFrame++;
+        this.constants[4] = Float.floatToIntBits(config.saturation);
+        this.constants[5] = Float.floatToIntBits(config.hueKeeping);
+        this.constants[6] = Float.floatToIntBits(config.sharpening ? this.sharpening : 0);
+        this.constants[7] = config.vignette ? 1 : 0;
+        if (!this.keepsBackdrop) {
+            this.vignetteTint = 0;
             return picture;
         }
 
@@ -129,17 +163,24 @@ public final class HdrOutput implements AutoCloseable {
         descriptors.image(2, scratch.view, 0);
         descriptors.image(3, this.vignetteTint == 0 ? picture.view : this.vignetteView, this.sampler);
 
-        // OutputSettings in post_final_pass.slang.
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        float headroom = this.showsBrightness || this.display.isHdr() ? this.display.headroom() : 0;
-        int[] constants = {Float.floatToIntBits(headroom), this.showsBrightness ? 1 : 0,
-                this.vignetteTint, this.ditherFrame++, Float.floatToIntBits(config.saturation),
-                Float.floatToIntBits(config.hueKeeping), Float.floatToIntBits(config.sharpening ? this.sharpening : 0),
-                config.vignette ? 1 : 0};
-        this.backdropPass.dispatch(cb, this.backdrop.width, this.backdrop.height, constants);
-        this.ctx.profiler.mark(cb, Section.POST, "display mapping");
+        this.backdropPass.dispatch(cb, this.backdrop.width, this.backdrop.height, this.constants);
         this.vignetteTint = 0;
         return this.backdrop;
+    }
+
+    /** Maps SDR directly into the main attachment. A backdrop or debug buffer is already display ready. */
+    public void show(VkCommandBuffer cb, TracedPicture picture, SunflowerImage source, long color, long depth,
+                     int width, int height) {
+        this.picturePass.descriptors.image(0, picture.depth().view, 0);
+        this.picturePass.descriptors.image(1, source.view, this.sampler);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer settings = stack.malloc(PICTURE_BYTES);
+            settings.asIntBuffer().put(this.constants).put(width).put(height)
+                    .put(picture.color().width).put(picture.color().height)
+                    .put(source.format == PICTURE_FORMAT ? 0 : 1);
+            this.picturePass.draw(cb, width, height, color, depth, settings, TRIANGLE_VERTICES, 1);
+        }
+        this.ctx.profiler.mark(cb, Section.POST, "display mapping");
     }
 
     /**
@@ -181,7 +222,8 @@ public final class HdrOutput implements AutoCloseable {
         }
 
         this.releasePresented();
-        this.presented = new SunflowerImage(this.ctx, "HDR presentation", PICTURE_FORMAT, width, height, USAGE);
+        this.presented = new SunflowerImage(this.ctx, "HDR presentation", PICTURE_FORMAT,
+                width, height, USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     }
 
     /**
@@ -227,6 +269,7 @@ public final class HdrOutput implements AutoCloseable {
     public void close() {
         this.display.close();
         this.release();
+        this.picturePass.close();
         this.backdropPass.close();
         this.presentPass.close();
     }

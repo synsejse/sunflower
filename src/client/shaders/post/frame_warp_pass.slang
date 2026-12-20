@@ -25,7 +25,7 @@ struct Warp
 [[vk::binding(2, 1)]] Texture2D<float> tracedDepth;
 [[vk::binding(3, 1)]] Sampler2D<float4> previousPicture;
 [[vk::binding(4, 1)]] Texture2D<float> previousDepth;
-// Exposed light in gamma space. Negative alpha marks the debug tint for post_final_pass.slang.
+// Exposed light in gamma space. Negative alpha marks the debug tint for display_mapping.slang.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> turnedPicture;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> turnedDepth;
 
