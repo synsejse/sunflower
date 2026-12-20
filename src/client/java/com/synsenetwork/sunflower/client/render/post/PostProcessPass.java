@@ -85,6 +85,8 @@ public final class PostProcessPass implements AutoCloseable {
     private SunflowerImage display;
     /** The two take turns, so that the last frame's picture outlives the next one. */
     private SunflowerImage previousDisplay;
+    /** How many times paper white the picture may get on an HDR display, which {@link #display} is FP16 for. Else 0. */
+    private float headroom;
     private boolean closed;
 
     /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
@@ -111,10 +113,15 @@ public final class PostProcessPass implements AutoCloseable {
     /**
      * Readies the images for a frame. Outside of {@link #record}, as new ones need commands of their own.
      *
+     * @param headroom see {@code HdrOutput.beginFrame}
      * @return whether the images are new, so that none of them holds a previous frame
      */
-    public boolean beginFrame(int width, int height, boolean fxaa, boolean warp) {
-        boolean resized = this.display == null || this.display.width != width || this.display.height != height;
+    public boolean beginFrame(int width, int height, boolean fxaa, boolean warp, float headroom) {
+        // Colors brighter than paper white need more than 8 bits.
+        int displayFormat = headroom > 0 ? LIGHT_FORMAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
+        boolean resized = this.display == null || this.display.width != width || this.display.height != height
+                || this.display.format != displayFormat;
+        this.headroom = headroom;
         if (resized) {
             this.release();
         }
@@ -126,7 +133,7 @@ public final class PostProcessPass implements AutoCloseable {
         }
 
         if (warp && this.previousDisplay == null) {
-            this.previousDisplay = this.createDisplay(1, width, height);
+            this.previousDisplay = this.createDisplay(1, width, height, displayFormat);
         } else if (!warp && this.previousDisplay != null) {
             this.previousDisplay.close();
             this.previousDisplay = null;
@@ -147,12 +154,12 @@ public final class PostProcessPass implements AutoCloseable {
                 (int) Math.ceil(Math.min(width, BloomPyramid.MAX_REFERENCE_WIDTH) * TILES_WIDTH),
                 (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
         this.graded = new SunflowerImage(this.ctx, "graded picture", LIGHT_FORMAT, width, height, USAGE);
-        this.display = this.createDisplay(0, width, height);
+        this.display = this.createDisplay(0, width, height, displayFormat);
         return true;
     }
 
-    private SunflowerImage createDisplay(int index, int width, int height) {
-        return new SunflowerImage(this.ctx, "finished picture " + index, VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height,
+    private SunflowerImage createDisplay(int index, int width, int height, int format) {
+        return new SunflowerImage(this.ctx, "finished picture " + index, format, width, height,
                 USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     }
 
@@ -255,7 +262,8 @@ public final class PostProcessPass implements AutoCloseable {
                 .putFloat((float) this.display.height / shownHeight)
                 .putFloat(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
                 .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation))
-                .putFloat(config.hueKeeping);
+                .putFloat(config.hueKeeping)
+                .putFloat(this.headroom);
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */

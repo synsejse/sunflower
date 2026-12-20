@@ -7,6 +7,8 @@ import common.noise;
 
 // From 0 up to here, bright colors turn white.
 static const float WHITE_LUMA = 16;
+// In HDR only intense light sources approach neutral display peak.
+static const float HDR_WHITE_LUMA = 200;
 // From here down to 0, dark colors turn gray.
 static const float GRAY_LUMA = 0.1;
 static const float DARK_DESATURATION = 0.25;
@@ -32,16 +34,18 @@ float3 withHueOf(float3 shown, float3 light)
 }
 
 // `color` is exposed already. `saturation` and `hueKeeping` are the player's settings.
-public float3 graded(float3 color, float saturation, float hueKeeping)
+public float3 graded(float3 color, float saturation, float hueKeeping, float headroom = 0)
 {
     float brightness = luma(color);
-    float3 shown = lerp(tonemap(color), 1, smoothstep(0, WHITE_LUMA, brightness));
+    float white = headroom > 1 ? linearToSrgb(float3(headroom)).x : 1;
+    float whiteLuma = headroom > 1 ? HDR_WHITE_LUMA : WHITE_LUMA;
+    float3 shown = lerp(tonemap(color, headroom), white, smoothstep(0, whiteLuma, brightness));
     float darkness = 1 - smoothstep(0, GRAY_LUMA, brightness);
     shown = lerp(shown, luma(shown), darkness * DARK_DESATURATION);
 
     saturation += EXTRA_SATURATION;
     float gray = saturation < 1 ? luma(shown) : (shown.r + shown.g + shown.b) / 3;
-    shown = saturate(lerp(gray, shown, saturation));
+    shown = clamp(lerp(gray, shown, saturation), 0, white);
     return lerp(shown, withHueOf(shown, color), hueKeeping);
 }
 
@@ -49,7 +53,7 @@ public float3 graded(float3 color, float saturation, float hueKeeping)
 public float3 vignetted(float3 color, float2 fromCenter)
 {
     // Bright colors stay as they are.
-    return color * (1 - dot(fromCenter, fromCenter) * (1 - luma(color)));
+    return color * (1 - dot(fromCenter, fromCenter) * (1 - saturate(luma(color))));
 }
 
 // The gradients of sky and fog are finer than 8 bits can show. Noise of up to one step either way hides the edges

@@ -118,6 +118,12 @@ public final class Barriers {
                 VK14.VK_ACCESS_2_TRANSFER_READ_BIT | VK14.VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 
+    public void computeToBlit(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_READ_BIT);
+    }
+
     /** From a copy to the colour target and a draw to the depth target to draws on top of both. */
     public void outputToOverlay(VkCommandBuffer cb) {
         this.record(cb,

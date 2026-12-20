@@ -24,7 +24,7 @@ import java.util.Arrays;
  */
 public final class FrameWarpPass implements AutoCloseable {
     /** {@code Warp} in {@code frame_warp_pass.slang}. */
-    private static final int SETTINGS_BYTES = 272;
+    private static final int SETTINGS_BYTES = 288;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private final SunflowerVulkanContext ctx;
@@ -54,14 +54,19 @@ public final class FrameWarpPass implements AutoCloseable {
         }
     }
 
-    /** To the size of the display. Outside of {@link #record}, as new images need commands of their own. */
-    public void resize(int width, int height) {
-        if (this.color != null && this.color.width == width && this.color.height == height) {
+    /**
+     * To the size of the display. Outside of {@link #record}, as new images need commands of their own.
+     *
+     * @param format that of the traced pictures: {@code R8G8B8A8_UNORM}, or {@code R16G16B16A16_SFLOAT} for HDR
+     */
+    public void resize(int width, int height, int format) {
+        if (this.color != null && this.color.width == width && this.color.height == height
+                && this.color.format == format) {
             return;
         }
 
         this.release();
-        this.color = new SunflowerImage(this.ctx, "turned picture", VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height,
+        this.color = new SunflowerImage(this.ctx, "turned picture", format, width, height,
                 USAGE | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         this.depth = new SunflowerImage(this.ctx, "turned depth", VK12.VK_FORMAT_R32_SFLOAT, width, height, USAGE);
     }
@@ -90,7 +95,8 @@ public final class FrameWarpPass implements AutoCloseable {
         out.put(new Matrix4f(turnedToTraced)).put(new Matrix4f(turnedToTraced.invert()));
         out.put(new Matrix4f(turnedToPrevious)).put(new Matrix4f(turnedToPrevious.invert()));
         out.put(previous != null ? 1 : 0).put(tintsEdges ? 1 : 0)
-                .put(this.color.width, this.color.height);
+                .put(this.color.width, this.color.height)
+                .put(this.color.format == VK12.VK_FORMAT_R16G16B16A16_SFLOAT ? 1 : 0);
 
         TracedPicture edges = previous != null ? previous : traced;
         var descriptors = this.pipeline.descriptors;

@@ -5,7 +5,8 @@ import post.grading;
 import post.post_settings;
 
 [[vk::binding(1, 1)]] Sampler2D<float4> gradedImage;
-[[vk::binding(2, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> displayOutput;
+// RGBA8, or FP16 for an HDR display (see post.headroom), which is why the shader names no format.
+[[vk::binding(2, 1)]] [[vk::image_format("unknown")]] RWTexture2D<float4> displayOutput;
 
 float3 sharpened(float2 uv)
 {
@@ -34,5 +35,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 color = sharpened(uv);
     if (post.vignette != 0)
         color = vignetted(color, (uv - 0.5) * post.overscan);
-    displayOutput[pixel] = float4(color + dither(pixel), 1);
+    // FP16 has steps fine enough without it.
+    if (post.headroom == 0)
+        color += dither(pixel);
+    displayOutput[pixel] = float4(max(color, 0), 1);
 }

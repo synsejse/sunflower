@@ -10,14 +10,21 @@ import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
+import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
 import it.unimi.dsi.fastutil.longs.LongList;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.KHRSwapchain;
+import org.lwjgl.vulkan.VK12;
+import org.lwjgl.vulkan.VkAllocationCallbacks;
+import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
+import org.lwjgl.vulkan.VkImageBlit;
 import org.lwjgl.vulkan.VkQueue;
 import org.lwjgl.vulkan.VkSurfaceCapabilitiesKHR;
+import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,16 +35,21 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.nio.IntBuffer;
+import java.nio.LongBuffer;
 
 /**
  * Lets {@link FramePresenter} show a generated picture before each frame: where vanilla makes its swapchain, and where
- * it acquires, fills and presents an image of it.
+ * it acquires, fills and presents an image of it. Lets {@code HdrOutput} show frames on an HDR display: where vanilla
+ * makes its swapchain, and where it blits its main target to an image of it.
  */
 @Mixin(VulkanGpuSurface.class)
 public abstract class VulkanGpuSurfaceMixin {
     @Shadow
     @Final
     private VkQueue presentQueue;
+    @Shadow
+    @Final
+    private long surface;
     @Shadow
     private long swapchain;
     @Shadow
@@ -73,11 +85,40 @@ public abstract class VulkanGpuSurfaceMixin {
                 : presenter.imageCount(vanillaCount, capabilities.minImageCount(), capabilities.maxImageCount());
     }
 
+    /** The swapchain gets an HDR format if the player wants one and the surface has it. */
+    @WrapOperation(method = "configure", at = @At(value = "INVOKE",
+            target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkCreateSwapchainKHR(Lorg/lwjgl/vulkan/VkDevice;Lorg/lwjgl/vulkan/VkSwapchainCreateInfoKHR;Lorg/lwjgl/vulkan/VkAllocationCallbacks;Ljava/nio/LongBuffer;)I"))
+    private int sunflower$chooseHdrFormat(VkDevice device, VkSwapchainCreateInfoKHR info,
+                                          VkAllocationCallbacks allocator, LongBuffer pSwapchain,
+                                          Operation<Integer> original) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null) {
+            return original.call(device, info, allocator, pSwapchain);
+        }
+
+        HdrDisplay display = renderer.hdr().display;
+        int vanillaFormat = info.imageFormat();
+        int vanillaColorSpace = info.imageColorSpace();
+        display.chooseFormat(this.surface, info);
+        int result = original.call(device, info, allocator, pSwapchain);
+
+        // A surface may offer a format that it then can't make a swapchain of.
+        boolean refused = result == VK12.VK_ERROR_FORMAT_NOT_SUPPORTED
+                || result == VK12.VK_ERROR_INITIALIZATION_FAILED;
+        if (!display.isHdr() || !refused) {
+            return result;
+        }
+        display.fallBackToSdr(result);
+        info.imageFormat(vanillaFormat).imageColorSpace(vanillaColorSpace);
+        return original.call(device, info, allocator, pSwapchain);
+    }
+
     /** Vanilla makes a new swapchain for a suboptimal one before the next frame. */
     @ModifyReturnValue(method = "isSuboptimal", at = @At("RETURN"))
-    private boolean sunflower$replaceForFrameGeneration(boolean original) {
-        FramePresenter presenter = this.sunflower$presenter();
-        return original || presenter != null && presenter.wantsOtherSwapchain();
+    private boolean sunflower$replaceSwapchain(boolean original) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return original || renderer != null && (renderer.framePresenter().wantsOtherSwapchain()
+                || renderer.hdr().display.wantsOtherSwapchain());
     }
 
     /** As vanilla's own {@code present} does, for what was presented from elsewhere. */
@@ -111,15 +152,30 @@ public abstract class VulkanGpuSurfaceMixin {
     @Inject(method = "blitFromTexture", at = @At("HEAD"))
     private void sunflower$showGeneratedPicture(CommandEncoderBackend commandEncoder, GpuTextureView textureView,
                                                 CallbackInfo ci) {
-        FramePresenter presenter = this.sunflower$presenter();
-        if (presenter == null) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null) {
             return;
         }
 
-        presenter.showBetween((VulkanCommandEncoder) commandEncoder, this.swapchain, this.swapchainImages,
-                this.presentSemaphores, this.swapchainWidth, this.swapchainHeight,
-                ((VulkanGpuTexture) textureView.texture()).vkImage(), textureView.getWidth(0),
-                textureView.getHeight(0));
+        int width = textureView.getWidth(0);
+        int height = textureView.getHeight(0);
+        renderer.hdr().prepare(this.surface, width, height);
+        renderer.framePresenter().showBetween((VulkanCommandEncoder) commandEncoder, this.swapchain,
+                this.swapchainImages, this.presentSemaphores, this.swapchainWidth, this.swapchainHeight,
+                ((VulkanGpuTexture) textureView.texture()).vkImage(), width, height);
+    }
+
+    /** An HDR display gets what {@code HdrOutput} makes of the main target, through the same blit. */
+    @WrapOperation(method = "blitFromTexture", at = @At(value = "INVOKE",
+            target = "Lorg/lwjgl/vulkan/VK12;vkCmdBlitImage(Lorg/lwjgl/vulkan/VkCommandBuffer;JIJILorg/lwjgl/vulkan/VkImageBlit$Buffer;I)V"))
+    private void sunflower$presentHdr(VkCommandBuffer cb, long source, int sourceLayout, long swapchainImage,
+                                      int swapchainLayout, VkImageBlit.Buffer regions, int filter,
+                                      Operation<Void> original, @Local(argsOnly = true) GpuTextureView textureView) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer != null && renderer.hdr().display.isHdr()) {
+            source = renderer.hdr().present(cb, source, ((VulkanGpuTextureView) textureView).vkImageView());
+        }
+        original.call(cb, source, sourceLayout, swapchainImage, swapchainLayout, regions, filter);
     }
 
     @Inject(method = "present", at = @At("HEAD"), cancellable = true)

@@ -6,8 +6,18 @@ set -euo pipefail
 status_file=$(mktemp)
 trap 'rm -f "$status_file"' EXIT
 
+# RT_HDR=1 has gamescope take HDR10 swapchains through its Vulkan layer, whatever display the machine has. The game
+# test reads the variable too, to know what to expect.
+options=()
+client_env=()
+if [[ ${RT_HDR:-0} == 1 ]]; then
+    options+=(--hdr-enabled --hdr-debug-force-support)
+    client_env+=(ENABLE_GAMESCOPE_WSI=1 GAMESCOPE_WSI_MIN_IMAGE_COUNT=4 GAMESCOPE_WSI_ENSURE_MIN_IMAGE_COUNT=1
+        "VK_ADD_IMPLICIT_LAYER_PATH=$RT_GAMESCOPE_WSI${VK_ADD_IMPLICIT_LAYER_PATH:+:$VK_ADD_IMPLICIT_LAYER_PATH}")
+fi
+
 # SDL would otherwise pick the desktop's Wayland session over gamescope's own X server.
-env -u WAYLAND_DISPLAY gamescope --backend headless -W "${WIDTH:-1280}" -H "${HEIGHT:-720}" -- \
-    env -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=x11 sh -c '"$@"; echo $? > "'"$status_file"'"' sh "$@"
+env -u WAYLAND_DISPLAY gamescope --backend headless "${options[@]}" -W "${WIDTH:-1280}" -H "${HEIGHT:-720}" -- \
+    env -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=x11 "${client_env[@]}" sh -c '"$@"; echo $? > "'"$status_file"'"' sh "$@"
 
 exit "$(cat "$status_file" 2>/dev/null || echo 1)"

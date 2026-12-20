@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.config;
 
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
 import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.ConfigCategory;
 import dev.isxander.yacl3.api.Option;
@@ -104,6 +105,20 @@ public final class SunflowerConfigScreen {
                                 .build(),
                         this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value),
                         this.toggle("fxaa", c -> c.fxaa, (c, value) -> c.fxaa = value)),
+                this.group("hdr",
+                        this.toggle("hdr", c -> c.hdr, (c, value) -> c.hdr = value),
+                        this.option("paper_white", c -> c.paperWhite, (c, value) -> c.paperWhite = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(HdrDisplay.MIN_PAPER_WHITE_NITS, HdrDisplay.MAX_PAPER_WHITE_NITS)
+                                        .step(10)
+                                        .formatValue(value -> Component.literal(value + " nits")))
+                                .build(),
+                        this.option("peak_brightness", c -> c.peakBrightness, (c, value) -> c.peakBrightness = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(HdrDisplay.MIN_PEAK_NITS, HdrDisplay.MAX_PEAK_NITS)
+                                        .step(50)
+                                        .formatValue(value -> Component.literal(value + " nits")))
+                                .build()),
                 this.group("generation",
                         this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
                                 .description(kind -> this.description("frame_generator",
@@ -379,6 +394,7 @@ public final class SunflowerConfigScreen {
     private @Nullable String requires(String name) {
         var c = this.config;
         return switch (name) {
+            case "paper_white", "peak_brightness" -> c.hdr ? null : "hdr";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
             case "denoise_specular" -> c.specularReflections ? null : "specular_reflections";
             case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";

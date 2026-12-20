@@ -378,6 +378,17 @@ With `frameGeneration` set, every traced frame is shown twice as two pictures: o
 - **Order of the pictures**: a frame without a generated picture (a screen without the world, a debug view, a failed acquire) is presented by vanilla, after `finishPresents` has waited for the pairs before it. `destroySwapchain` waits the same way. What presenting returns on the pacer's thread reaches vanilla before it acquires the next image.
 - **Resets**: the first frame after a context is made, after `resetHistory`, after a frame that wasn't generated or whose views are unknown, and after the anchor moves is not compared with the one before. `FrameGenerator.endWorld` runs every frame before the GUI, also without a world, and drops a scene whose world picture didn't come.
 
+### HDR Output (experimental)
+
+With `hdr` set, the display gets HDR10 or scRGB, past vanilla's main target: that has 8 bits, and vanilla still draws its overlays, the layer of the hands and the HUD on it. The swapchain and the blit to it stay vanilla's.
+
+- **The swapchain**: `VulkanInstanceMixin` enables `VK_EXT_swapchain_colorspace` where the driver has it. Where vanilla makes its swapchain, `VulkanGpuSurfaceMixin` has `HdrDisplay.chooseFormat` give it a 10-bit format with the PQ curve (HDR10) if the surface lists one that a blit can fill, or else FP16 with linear scRGB, or else leaves vanilla's SDR format. It asks again for every swapchain, as the formats follow the display that the window is on, and vanilla makes a new one when the setting changes (`wantsOtherSwapchain`, through `isSuboptimal`). If the swapchain can't be made with the HDR format, vanilla's own is tried.
+- **The picture**: `HdrOutput.beginFrame` tells post-processing the headroom, which is the peak brightness divided by paper white. With it, `tonemap` (`color.slang`) keeps Lottes' curve up to middle gray and goes on with a Reinhard shoulder of the same slope that approaches the headroom, `graded` only fades much brighter light to white (`HDR_WHITE_LUMA`), and the finished picture is FP16 instead of `RGBA8`: sRGB values that go on past 1, which is paper white. `post_final_pass.slang` and `frame_warp_pass.slang` write whichever of the two formats the picture has. The first leaves the dither out for FP16, and the second only cuts its filter off at 1 for `RGBA8`.
+- **The backdrop** (`hdr_backdrop_pass.slang`): vanilla's main target gets the picture cut off a little below white (0.98) in place of the picture itself.
+- **The display** (`hdr_present_pass.slang`): `VulkanGpuSurfaceMixin` swaps the source of vanilla's blit for an FP16 image that `HdrOutput.present` writes first. It holds the picture wherever the main target still equals the backdrop, and whatever vanilla drew elsewhere, decoded as sRGB at paper white: hands, HUD and menus, also without a world. White text can't equal the backdrop, which is why that stops short of white. The result is Rec. 2020 with PQ for HDR10, or linear with 1 for 80 nits for scRGB, and no brighter than the peak.
+- **No frame generation**: the generators take vanilla's main target, which has the backdrop, so `SunflowerRenderer` leaves them out on an HDR display.
+- **Vignette**: vanilla's would darken every pixel of the backdrop, and none would equal it afterwards. `HudMixin` keeps vanilla from drawing it and hands its texture and tint, which is red at the world border, to `HdrOutput`. Both passes multiply the picture with it (`hdr_vignette.slang`), in screen space and so after the frame warp.
+
 ### DLSS (experimental, never run)
 
 `DlssUpscaling` and `DlssFrameGeneration` are NVIDIA's DLSS Super Resolution and DLSS Frame Generation of the DLSS SDK 310.9.16, called through NGX's own C API without Streamline, which NVIDIA recommends but doesn't require. Written on an AMD GPU, so nothing below has been run; `docs/limitations.md` lists what is assumed.
@@ -418,6 +429,9 @@ src/
 │       ├── environment/                  # Sky, air, weather, and noise
 │       ├── lighting/                     # Radiance cache and denoisers
 │       ├── post/                         # From linear light to vanilla's targets
+│       ├── upscale/                      # Upscalers, one interface for all vendors
+│       ├── framegen/                     # Frame generation the same way, presenting and pacing
+│       ├── hdr/                          # HDR10 and scRGB past vanilla's 8-bit target
 │       ├── hand/                         # The player's hands as a layer over the picture
 │       └── warp/                         # Frame warp
 ├── client/shaders/                       # Slang passes and modules, in folders by topic
@@ -431,7 +445,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - **Device & backend setup**:
   - `PreferredGraphicsApiMixin` — returns only `VulkanBackend`.
   - `VulkanFeatureSetsMixin` — appends `RayTracingFeatures.SUNFLOWER_RT` to `requiredFeatureSets()` and `RayTracingFeatures.MEMORY_BUDGET` (`VK_EXT_memory_budget`), `FSR_4`, `FSR_4_ON_LINUX` on Linux, `FSR_4_FRAME_GENERATION`, `FSR_3`, and `DLSS` to `optionalFeatureSets()`.
-  - `VulkanInstanceMixin` — creates the instance at Vulkan 1.4 instead of 1.2.
+  - `VulkanInstanceMixin` — creates the instance at Vulkan 1.4 instead of 1.2, and with the extensions that list a surface's HDR formats, see [HDR Output](#hdr-output-experimental).
   - `VulkanBackendMixin` — rejects devices without Vulkan 1.4 where vanilla rejects those without 1.2, and adds `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT` (and `VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT` when supported) to `vmaCreateAllocator`.
   - `VulkanConstMixin` — adds `STORAGE_BUFFER | SHADER_DEVICE_ADDRESS | ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY` whenever vanilla creates a `VERTEX` buffer.
   - `FrontendGpuDeviceAccessor` — exposes the underlying `VulkanDevice`.
@@ -452,13 +466,14 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
   - `VulkanGpuSurfaceMixin`, `VulkanQueueSubmissionMixin` — let `FramePresenter` show a second swapchain image per frame and keep vanilla's submissions off the queue while the pacer presents, see [Frame Generation](#frame-generation-experimental). `GameRendererMixin` also says when the world is drawn in full, before `render3dHud` and before the GUI.
+  - `VulkanGpuSurfaceMixin`, `HudMixin` — give vanilla's swapchain an HDR format, show what `HdrOutput` makes of the main target, and leave vanilla's vignette to it, see [HDR Output](#hdr-output-experimental).
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
   - `DebugEntrySystemSpecsMixin` — appends the enabled Sunflower diagnostic sections directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
 
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — groups the 75 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
+- `SunflowerConfigScreen` — groups the 78 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`.
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
@@ -473,11 +488,11 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `MappedBuffers` — counts the bytes of the buffers that the CPU writes or reads by the memory type VMA gave each one, so that F3 can tell whether they take video memory (drivers that let the CPU reach it) or system memory. `ctx.mappedBuffers`.
 - `BlasBatch` — collects BLAS builds and refits with their scratch memory to record them in one call, for terrain, foliage, and dynamic geometry.
 - `Std140Writer` — writes uniform buffers one member after the other, aligned as Slang has them.
-- `ComputePipeline` — a compute shader with two descriptor sets. Set 0 is shared between pipelines, set 1 is each one's own.
+- `ComputePipeline` — a compute shader with two descriptor sets. Set 0 is shared between pipelines, set 1 is each one's own. A `standalone` one has only its own and push constants, for passes that also run without a world.
 - `DescriptorSets` — `FRAMES_IN_FLIGHT` (`2`) sets from a pool, with partially bound arrays. Only set 0 uses them.
 - `PassDescriptors` — the images and buffers that only one pipeline uses, pushed into the command buffer at each dispatch or draw.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
-- `ShaderPipelines` — every pipeline made from one of our shaders, with the SPIR-V it was made from (`-Dsunflower.shaderDir` before the classpath). `F10` has a worker read the files again and compile those that have changed against the layouts that exist, and `poll` swaps all of them in between two frames, or none if one failed. The replaced pipelines are destroyed once no frame in flight uses them. Closing a pipeline waits for the worker. A pipeline can also be left to the first frame that needs it (`ComputePipeline.onFirstUse`), as the one for frame generation's inputs is. `ctx.pipelines`.
+- `ShaderPipelines` — every pipeline made from one of our shaders, with the SPIR-V it was made from (`-Dsunflower.shaderDir` before the classpath). `F10` has a worker read the files again and compile those that have changed against the layouts that exist, and `poll` swaps all of them in between two frames, or none if one failed. The replaced pipelines are destroyed once no frame in flight uses them. Closing a pipeline waits for the worker. A pipeline can also be left to the first frame that needs it (`ComputePipeline.onFirstUse` and `standalone`): those of frame generation and of HDR output. `ctx.pipelines`.
 - `PipelineCache` — the Vulkan pipeline cache that all of these and NRD's pipelines are created with, kept in `.cache/sunflower` of the game directory between runs, in a file per GPU, driver version and cache UUID. Vulkan's header and a CRC32C are checked before a file is taken, and it is written beside the old one and moved over it. It also sums up how long pipelines take to create, for a line in the log after startup, with each pipeline's time at debug level. Game tests keep theirs in `build/pipeline-cache`, as their game directory is emptied before every run. `ctx.pipelineCache`.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass`, `SelectionOutlinePass`, and `HandLayerPass`.
@@ -557,6 +572,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `PostProcessPass` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is a finished picture with its depth and the view it was seen from.
 - `FrameGenerator`, `FrameGeneration`, `FsrFrameGeneration`, `DlssFrameGeneration`, `GenerationInputsPass`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation-experimental).
+- `HdrDisplay`, `HdrOutput` (`hdr/`) — see [HDR Output](#hdr-output-experimental).
 - `HandLayerPass` (`hand/`) — see [Hands](#hands).
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `DepthCopyPass` — single fullscreen triangle graphics pass (`depth_copy_pass.slang`) that copies traced `R32_SFLOAT` depth into vanilla's reverse-Z `D32_SFLOAT` main depth attachment (which lacks storage-image usage).
@@ -587,6 +603,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_blur_pass.slang`, `post_grade_pass.slang`, `fxaa_pass.slang`, `post_final_pass.slang` — see [Post-Processing](#post-processing).
 - `frame_warp_pass.slang` — turns the finished picture, see [Frame Warp](#frame-warp).
 - `generation_world_pass.slang` — see [Frame Generation](#frame-generation-experimental).
+- `hdr_backdrop_pass.slang`, `hdr_present_pass.slang` — see [HDR Output](#hdr-output-experimental). Their only descriptor set is their own, with push constants in place of `Frame`.
 - `hand_light_pass.slang`, `hand_pass.slang`, `hand_glow_source_pass.slang`, `hand_glow_pass.slang` — see [Hands](#hands).
 
 Graphics: `depth_copy_pass.slang` writes reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline, `hand_overlay_pass.slang` lays the hands and their glow over the picture.

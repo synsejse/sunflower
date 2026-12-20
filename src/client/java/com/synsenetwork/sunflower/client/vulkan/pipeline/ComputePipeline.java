@@ -1,18 +1,20 @@
 package com.synsenetwork.sunflower.client.vulkan.pipeline;
 
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * A compute shader with two descriptor sets: set 0 is shared between pipelines, with one per frame in flight, and set 1
- * is its own. The shader entry point is {@code main}.
+ * is its own. A {@link #standalone} one has only its own, as set 0. The shader entry point is {@code main}.
  */
 public final class ComputePipeline implements AutoCloseable {
     private static final int WORKGROUP_SIZE = 8;
 
-    private final DescriptorSets shared;
+    /** {@code null} for a {@link #standalone} one. */
+    private final @Nullable DescriptorSets shared;
     private final long layout;
     private final ShaderPipelines.Pipeline pipeline;
     public final PassDescriptors descriptors;
@@ -21,22 +23,34 @@ public final class ComputePipeline implements AutoCloseable {
     /** @param shared set 0, which has to outlive this pipeline */
     public ComputePipeline(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
                            DescriptorSets.Binding... bindings) {
-        this(ctx, shader, shared, false, bindings);
+        this(ctx, shader, shared, 0, false, bindings);
     }
 
     /** One that few frames need. It is compiled when the first of them dispatches it, which then waits for it. */
     public static ComputePipeline onFirstUse(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
                                              DescriptorSets.Binding... bindings) {
-        return new ComputePipeline(ctx, shader, shared, true, bindings);
+        return new ComputePipeline(ctx, shader, shared, 0, true, bindings);
     }
 
-    private ComputePipeline(SunflowerVulkanContext ctx, String shader, DescriptorSets shared, boolean onFirstUse,
-                            DescriptorSets.Binding[] bindings) {
+    /**
+     * One without set 0, for what also runs where no world is drawn, as in the menu. It takes push constants in its
+     * place, and is compiled on first use.
+     */
+    public static ComputePipeline standalone(SunflowerVulkanContext ctx, String shader, int pushConstantBytes,
+                                             DescriptorSets.Binding... bindings) {
+        return new ComputePipeline(ctx, shader, null, pushConstantBytes, true, bindings);
+    }
+
+    private ComputePipeline(SunflowerVulkanContext ctx, String shader, @Nullable DescriptorSets shared,
+                            int pushConstantBytes, boolean onFirstUse, DescriptorSets.Binding[] bindings) {
         this.shared = shared;
         this.descriptors = new PassDescriptors(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
         try {
+            long[] setLayouts = shared == null
+                    ? new long[]{this.descriptors.layout}
+                    : new long[]{shared.layout, this.descriptors.layout};
             this.layout = ctx.createPipelineLayout(
-                    shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, shared.layout, this.descriptors.layout);
+                    shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes, setLayouts);
             this.pipeline = ctx.pipelines.register(shader, this.layout,
                     code -> ctx.createComputePipeline(shader, code, this.layout), onFirstUse);
         } catch (RuntimeException e) {
@@ -52,16 +66,27 @@ public final class ComputePipeline implements AutoCloseable {
 
     /** The same for a 3D image, with workgroups for each of its slices. */
     public void dispatch(VkCommandBuffer cb, int frame, int width, int height, int depth) {
-        int groupsX = (width + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
-        int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
-
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
             VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0,
                     stack.longs(this.shared.set(frame)), null);
             this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
-            VK12.vkCmdDispatch(cb, groupsX, groupsY, depth);
         }
+        this.dispatchGroups(cb, width, height, depth);
+    }
+
+    /** The same for a {@link #standalone} one, with all of its push constants. */
+    public void dispatch(VkCommandBuffer cb, int width, int height, int[] pushConstants) {
+        VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
+        VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
+        this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0);
+        this.dispatchGroups(cb, width, height, 1);
+    }
+
+    private void dispatchGroups(VkCommandBuffer cb, int width, int height, int depth) {
+        int groupsX = (width + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
+        int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
+        VK12.vkCmdDispatch(cb, groupsX, groupsY, depth);
     }
 
     @Override

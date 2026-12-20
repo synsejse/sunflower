@@ -30,6 +30,15 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Enable Sunflower hardware ray tracing. Also toggled in-game with F7.")
     public boolean enabled = true;
 
+    @SerialEntry(comment = "Show the picture in HDR10 or scRGB on a display that takes it. An experiment.")
+    public boolean hdr = false;
+
+    @SerialEntry(comment = "With HDR, how bright white text, menus and white surfaces in daylight are (80 to 400 nits).")
+    public int paperWhite = 200;
+
+    @SerialEntry(comment = "With HDR, the brightest that the display can show (400 to 4000 nits).")
+    public int peakBrightness = 1000;
+
     @SerialEntry(comment = "Turn each finished frame to where the mouse points by then, for less delay. Costs some frames "
             + "per second, as the next frame isn't prepared in the meantime. Also toggled in-game with F8.")
     public boolean frameWarp = true;

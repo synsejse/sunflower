@@ -23,6 +23,7 @@ import com.synsenetwork.sunflower.client.render.frame.PictureSize;
 import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
 import com.synsenetwork.sunflower.client.render.framegen.FrameGenerator;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
+import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.upscale.Upscaler;
@@ -100,6 +101,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final Upscaler upscaler = new Upscaler(this.ctx, this.ngx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.effects, this.radianceCache);
+    private final HdrOutput hdr = new HdrOutput(this.ctx);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx);
     private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator);
@@ -185,6 +187,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     /** Render thread only. */
+    public HdrOutput hdr() {
+        return this.hdr;
+    }
+
+    /** Render thread only. */
     public FrameWarp frameWarp() {
         return this.frameWarp;
     }
@@ -236,7 +243,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
                         + this.passes.hands.imageBytes()
                         + this.passes.warp.imageBytes() + this.passes.generationInputs.imageBytes()
-                        + this.frameGenerator.imageBytes(),
+                        + this.frameGenerator.imageBytes() + this.hdr.imageBytes(),
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
                 this.denoiser.stats(),
@@ -349,6 +356,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.passes.warp.release();
             this.passes.hands.release();
             this.passes.post.release();
+            this.hdr.release();
             this.denoiser.releaseImages();
             this.targets.release();
         }
@@ -386,11 +394,12 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
-        // Debug views skip post-processing, the warp and generated frames, so that they show exact values.
+        // Debug views skip post-processing, the warp and generated frames, so that they show exact values. An HDR
+        // display gets no generated frames either: the generators take the main target, which has the backdrop then.
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         boolean showsDebugView = debugView != DebugView.NONE;
-        this.generates = !showsDebugView && this.framePresenter.isActive();
+        this.generates = !showsDebugView && !this.hdr.display.isHdr() && this.framePresenter.isActive();
         int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
         int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
         boolean upscales = this.upscaler.beginFrame(
@@ -404,9 +413,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean imagesAreNew = this.targets.beginFrame(
                 tracedWidth, tracedHeight, debugView, nativePicture && config.taa, keepEdges);
         imagesAreNew |= this.passes.post.beginFrame(
-                pictureWidth, pictureHeight, nativePicture && config.fxaa, keepEdges);
+                pictureWidth, pictureHeight, nativePicture && config.fxaa, keepEdges,
+                this.hdr.beginFrame(target.width, target.height, showsDebugView));
         if (keepEdges) {
-            this.passes.warp.resize(target.width, target.height);
+            this.passes.warp.resize(target.width, target.height, this.passes.post.display().format);
         } else {
             this.passes.warp.release();
         }
@@ -610,11 +620,13 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
+        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(),
+                ((VulkanGpuTexture) target.getColorTexture()).vkImage());
         this.ctx.barriers.computeToOutput(cb);
-        this.copyColor(cb, picture.color(), target);
+        this.copyColor(cb, backdrop, target);
         this.passes.depthWriter.write(cb, picture.depth(), targetDepth, target.width, target.height,
                 picture.color().width, picture.color().height);
-        this.passes.selectionOutline.write(cb, this.frame, picture.color(), targetColor, targetDepth,
+        this.passes.selectionOutline.write(cb, this.frame, backdrop, targetColor, targetDepth,
                 target.width, target.height, view.worldToClip(), view.camera());
     }
 
@@ -708,6 +720,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.foliage.close();
         this.dynamic.close();
         this.tlas.close();
+        this.hdr.close();
         this.passes.close();
         this.sceneBindings.close();
         this.lights.close();

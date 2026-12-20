@@ -96,6 +96,7 @@ public final class DeviceReport {
 
         this.heading("Rendering");
         this.line("Renderer", state);
+        this.line("Display output", this.renderer.hdr().display.status());
         if (traced != null) {
             this.line("Resolution", traced.resolution());
             this.line("Frame rate", traced.rate());
@@ -151,6 +152,9 @@ public final class DeviceReport {
         }
         if (traced.view() != DebugView.NONE) {
             return "debug view";
+        }
+        if (this.renderer.hdr().display.isHdr()) {
+            return "HDR output";
         }
 
         String reason = this.renderer.frameGenerator().whyNot(this.config.frameGenerator);

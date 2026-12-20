@@ -21,6 +21,8 @@ public struct PostSettings
     public float secondsPassed;
     // How much of its own hue a bright color keeps, see `graded`. 0 for what the tone curve makes of it.
     public float hueKeeping;
+    // Peak divided by paper white. Zero for SDR.
+    public float headroom;
 };
 
 [[vk::binding(0, 1)]] public ConstantBuffer<PostSettings> post;

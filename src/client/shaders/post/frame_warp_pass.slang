@@ -6,7 +6,7 @@
 // in both. Their depths have frame.size, which is smaller with an upscaler.
 import common.frame;
 
-// FrameWarpPass.record writes this, 272 bytes. All matrices go from clip space to clip space.
+// FrameWarpPass.record writes this, 288 bytes. All matrices go from clip space to clip space.
 struct Warp
 {
     float4x4 turnedToTraced;
@@ -18,6 +18,8 @@ struct Warp
     uint tintsEdges;
     // Of the turned picture, which is what the display shows.
     uint2 shownSize;
+    // Whether the pictures are FP16 for an HDR display, with colors brighter than 1 (see PostSettings.headroom).
+    uint hasHeadroom;
 };
 
 [[vk::binding(0, 1)]] ConstantBuffer<Warp> warp;
@@ -25,7 +27,8 @@ struct Warp
 [[vk::binding(2, 1)]] Texture2D<float> tracedDepth;
 [[vk::binding(3, 1)]] Sampler2D<float4> previousPicture;
 [[vk::binding(4, 1)]] Texture2D<float> previousDepth;
-[[vk::binding(5, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> turnedPicture;
+// In the format of the traced pictures, RGBA8 or FP16, which is why the shader names none.
+[[vk::binding(5, 1)]] [[vk::image_format("unknown")]] RWTexture2D<float4> turnedPicture;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> turnedDepth;
 
 static const float NEAR_PLANE = 1;
@@ -85,7 +88,9 @@ float3 sharpSample(Sampler2D<float4> picture, float2 uv)
     sum += float4(picture.SampleLevel(float2(uvMiddle.x, uvAfter.y), 0).rgb, 1) * middle.x * after.y;
     sum += float4(picture.SampleLevel(float2(uvBefore.x, uvMiddle.y), 0).rgb, 1) * before.x * middle.y;
     sum += float4(picture.SampleLevel(float2(uvAfter.x, uvMiddle.y), 0).rgb, 1) * after.x * middle.y;
-    return saturate(sum.rgb / sum.a);
+    // The filter overshoots at edges, to below black and above what the picture can hold.
+    float3 color = max(sum.rgb / sum.a, 0);
+    return warp.hasHeadroom != 0 ? color : min(color, 1);
 }
 
 // Goes on past the edge with what is inside of it, mirrored and stretched to twice its size. Blurring it along the

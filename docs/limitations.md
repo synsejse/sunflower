@@ -73,6 +73,14 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Shadows on foliage ignore the wind**: Plants and leaves in the shadow of a waving tree are shaded as if it stood still, while its shadow on the ground around them sways by up to a texel.
 - **Translucent and glowing entities**: Slimes' outer layer, smoke, flames, and beacon beams cast no shadows. Particles are lit as if facing up, whichever way they are seen.
 
+## HDR Output (experimental)
+
+- **Never seen on a display by a test**: The game test runs on gamescope's HDR10 surface, which is no display (`nix-shell --run 'RT_HDR=1 scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation -Psunflower.scenes=hdr'`). It checks that the swapchain is HDR10 and the switch back to SDR, with no validation messages. scRGB, Windows, and a window that moves to another display haven't run. How the picture looks on a real display has only been judged by eye.
+- **No frame generation**: While the display gets HDR, no frames are generated, whatever the setting says. System & Compatibility names HDR output as the reason.
+- **Paper white and peak are set by hand**: Nothing is read from the display or the desktop.
+- **Everything vanilla draws stays at paper white**: hands, HUD, menus and overlays. Screenshots are vanilla's and show the 8-bit backdrop.
+- **Overlays over highlights**: A pixel that vanilla has drawn on, however faintly, shows what the 8-bit main target holds, so a highlight under a translucent overlay is cut off at paper white. A pixel that vanilla has drawn in exactly the backdrop's color gets the world's brightness instead.
+
 ## FSR 4 Upscaling (experimental)
 
 - **One GPU family**: Only the network for Radeon RX 9000 is wired up. On Linux its library is neither AMD's nor supported by AMD; on Windows it is AMD's own DLL, which has never been loaded by the game. Elsewhere the setting does nothing.
@@ -157,7 +165,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 ## Edge Cases & Platform Limits
 
 - **`F10` keeps layouts**: A reloaded shader has to have the bindings and push constants of the one it replaces. Any other change needs a restart.
-- **A pipeline compiled on first use**: The one for frame generation's inputs is compiled by the first frame that needs it, which waits for it. How long that is hasn't been timed.
+- **Pipelines compiled on first use**: Those of frame generation and of HDR output are compiled by the first frame that needs them, which waits for it. How long that is hasn't been timed.
 - **Device reports** check libraries and driver support without creating every vendor context. Only an actual render tests dispatch and presentation. A native failure remains cached until Minecraft restarts. The DLSS SDK number describes the package, which can differ from the driver implementation.
 - **Hardware requirement**: Requires a Vulkan 1.4 GPU and driver supporting `hostImageCopy`, `VK_KHR_ray_query`, and `VK_KHR_acceleration_structure`. On Windows, AMD's driver has all of them since Adrenalin 25.11.1.
 - **Motion vector gaps**: Particles count as standing still in the world. Translucent surfaces have none of their own: a pixel has the motion of what lies behind the water or glass. Animated textures (water, fire) and moving shadows don't show up in them either.

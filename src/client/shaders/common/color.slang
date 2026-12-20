@@ -56,7 +56,7 @@ public float3 denoisableLight(float3 color)
 
 // Maps linear light to what the display shows, encoded for it: Lottes' curve with Complementary Shaders' settings, and
 // its lift of the darkest colors.
-public float3 tonemap(float3 color)
+public float3 tonemap(float3 color, float headroom = 0)
 {
     static const float CONTRAST = 1.05;
     static const float MAX_INPUT = 8;
@@ -72,7 +72,18 @@ public float3 tonemap(float3 color)
 
     color = max(color, 0);
     float3 powered = pow(color, CONTRAST);
-    float3 shown = linearToSrgb(powered / (powered * slope + offset));
+    float3 mapped = powered / (powered * slope + offset);
+    if (headroom > 1)
+    {
+        // Join a Reinhard shoulder to Lottes at middle gray with the same value and derivative.
+        // This keeps shadows stable and avoids a separate brightness threshold for each channel at white.
+        float gradient = CONTRAST * (1 - slope * MIDDLE);
+        float3 above = max(color - MIDDLE, 0) * gradient;
+        float range = headroom - MIDDLE;
+        mapped = select(color > MIDDLE, MIDDLE + range * above / (range + above), mapped);
+    }
+    float3 shown = linearToSrgb(mapped);
     float lift = smoothstep(DARK_LIFT_END, 0, luma(color)) * DARK_LIFT;
-    return saturate(lerp(shown, linearToGamma(color), lift));
+    shown = lerp(shown, linearToGamma(color), lift);
+    return headroom > 1 ? shown : saturate(shown);
 }
