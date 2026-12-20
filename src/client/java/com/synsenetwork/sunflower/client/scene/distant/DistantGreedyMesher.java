@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.GreedyMeshBuilder;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.core.Direction;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -41,11 +42,15 @@ final class DistantGreedyMesher {
         return this.builder.finish();
     }
 
-    /** Only a face as high as its voxel and on the voxel grid goes into a cell. All others keep their quads. */
+    /**
+     * Only a side as high as its voxel and on the voxel grid goes into a cell. A top or bottom is as wide as its voxel
+     * at any height, like that of water. All others keep their quads.
+     */
     private void place(DistantFace face, int quad) {
         int size = face.size();
         int bottom = (int) face.bottom();
-        if (face.bottom() != bottom || bottom % size != 0 || face.top() != bottom + size) {
+        boolean isSide = face.direction().getAxis() != Direction.Axis.Y;
+        if (isSide && (face.bottom() != bottom || bottom % size != 0 || face.top() != bottom + size)) {
             this.builder.single(quad);
             return;
         }
@@ -59,9 +64,11 @@ final class DistantGreedyMesher {
         int v;
         switch (face.direction().getAxis()) {
             case Y -> {
-                u = face.direction().getStepY() > 0 ? z : ~z;
+                boolean isTop = face.direction().getStepY() > 0;
+                u = isTop ? z : ~z;
                 v = x;
                 x /= GreedyMesh.MAX_SIDE;
+                y = Float.floatToIntBits(isTop ? face.top() : face.bottom());
                 z /= GreedyMesh.MAX_SIDE;
             }
             case X -> {
@@ -79,8 +86,9 @@ final class DistantGreedyMesher {
             default -> throw new AssertionError(face.direction());
         }
 
-        // X and Z are within a 64-block tile. Keep all of signed Y, six bits per horizontal axis, five for the
-        // voxel width (1 to 16) and three for the side. Border pieces can be finer than the rest of the tile.
+        // X and Z are within a 64-block tile. Keep all of signed Y, which is the height of a top or bottom to the
+        // bit, six bits per horizontal axis, five for the voxel width (1 to 16) and three for the side. Border pieces
+        // can be finer than the rest of the tile.
         long key = ((long) y << 20) | (x << 14) | (z << 8) | (size << 3) | face.direction().ordinal();
         int next = this.grids.size();
         int grid = this.grids.putIfAbsent(key, next);

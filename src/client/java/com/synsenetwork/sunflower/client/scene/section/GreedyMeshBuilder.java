@@ -18,7 +18,7 @@ public final class GreedyMeshBuilder {
     private static final int MIN_SAVED_QUADS = 8;
     /** The same for a layer that saves less than this share of its quads. */
     private static final int MAX_QUADS_PER_SAVED_QUAD = 8;
-    /** More than a section has, with its 17 planes in each of six directions. */
+    /** More than a section has on the block grid, with its 17 planes in each of six directions. */
     private static final int INITIAL_GRIDS = 128;
 
     /** Of each grid its cells, row by row: 0 for none, {@link #DUPLICATE}, or the lower corner's vertex plus one. */

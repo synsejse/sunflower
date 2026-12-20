@@ -10,7 +10,10 @@ import net.minecraft.core.BlockPos;
 
 import java.awt.image.BufferedImage;
 
-/** A two-section wall with different textures on the same pair of triangles, before and after a block edit. */
+/**
+ * A two-section wall with different textures on the same pair of triangles, before and after a block edit, and a floor
+ * of slabs, whose tops are joined between the planes of the block grid.
+ */
 final class GreedyMeshingScenes extends SceneGroup {
     GreedyMeshingScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -56,6 +59,29 @@ final class GreedyMeshingScenes extends SceneGroup {
         this.run("setblock 4 5 5 air");
         this.configure(config -> config.debugView = DebugView.NONE);
         this.run("fill -16 0 8 15 15 8 air");
+        this.run("gamemode creative @a");
+    }
+
+    void slabFloor() {
+        this.run("gamemode spectator @a");
+        this.goTo(NOON, "8 9 4 0 90", 20);
+        this.run("fill 4 5 2 7 5 5 stone_slab");
+        this.run("fill 8 5 2 11 5 5 oak_slab");
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+
+        // One rectangle for all tops half a block up and one for the bottoms, and 24 sides that are no whole faces.
+        this.expectTriangles(0, 52);
+        // Seen from above with the east on the left: each half of the rectangle has the texture of its own slabs.
+        BufferedImage floor = this.picture("greedy_slab_floor");
+        int y = floor.getHeight() / 2;
+        int oak = floor.getRGB(floor.getWidth() * 3 / 8, y);
+        int stone = floor.getRGB(floor.getWidth() * 5 / 8, y);
+        if ((oak >> 16 & 255) - (oak & 255) < 40 || Math.abs((stone >> 16 & 255) - (stone & 255)) > 25) {
+            throw new AssertionError("Expected oak slabs on the left and stone slabs on the right");
+        }
+
+        this.configure(config -> config.debugView = DebugView.NONE);
+        this.run("fill 4 5 2 11 5 5 air");
         this.run("gamemode creative @a");
     }
 

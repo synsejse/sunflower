@@ -180,7 +180,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.entityLights();
             }
             if (SCENES.contains(Scene.GREEDY_MESHING)) {
-                new GreedyMeshingScenes(context, world).wall();
+                GreedyMeshingScenes group = new GreedyMeshingScenes(context, world);
+                group.wall();
+                group.slabFloor();
             }
             if (SCENES.contains(Scene.WIREFRAME)) {
                 new WireframeScenes(context, world).triangles();
