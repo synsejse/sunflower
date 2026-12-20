@@ -33,8 +33,11 @@ public final class DynamicMesh {
     /** Triangles that share one BLAS geometry and one {@code GeometryRecord}. */
     public record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, SurfaceMaterial material) {
         public boolean needsMotion() {
-            return this.mask != TlasBuilder.MASK_SHADOW_ONLY
-                    && (this.flags & GeometryFlags.HAND) == 0;
+            return this.mask != TlasBuilder.MASK_SHADOW_ONLY && this.keepsPositions();
+        }
+
+        private boolean keepsPositions() {
+            return (this.flags & GeometryFlags.HAND) == 0;
         }
     }
 
@@ -45,11 +48,9 @@ public final class DynamicMesh {
     private final IntArrayList runStarts = new IntArrayList();
 
     private int[] vertices = new int[INITIAL_VERTICES * VERTEX_INTS];
-    /** The positions once more on their own: next frame copies them where an object kept its shape. */
-    private float[] positions = new float[INITIAL_VERTICES * POSITION_FLOATS];
     /** Where each vertex was last frame, relative to last frame's camera. */
     private float[] previousPositions = new float[INITIAL_VERTICES * POSITION_FLOATS];
-    /** {@link #positions} of last frame's mesh, which the ones above are copied from. */
+    /** Last frame's positions in submission order, before matching objects and particles to this frame. */
     private float[] lastPositions = new float[INITIAL_VERTICES * POSITION_FLOATS];
     private int vertexCount;
 
@@ -57,11 +58,16 @@ public final class DynamicMesh {
         this.bucketIndices.defaultReturnValue(-1);
     }
 
-    /** Empties the mesh, of which the positions stay for {@link #copyPreviousPositions}. */
+    /** Keep just the positions before the next capture overwrites the vertices. A hidden caster may come into view. */
     void beginFrame() {
-        float[] reuse = this.lastPositions;
-        this.lastPositions = this.positions;
-        this.positions = reuse.length == this.positions.length ? reuse : new float[this.lastPositions.length];
+        if (this.vertexCount * POSITION_FLOATS > this.lastPositions.length) {
+            this.lastPositions = new float[this.previousPositions.length];
+        }
+        for (int run = 0; run < this.runCount(); run++) {
+            if (this.buckets.get(this.runBucket(run)).keepsPositions()) {
+                this.readPositions(this.lastPositions, this.runStart(run), this.runEnd(run), 0, 0, 0);
+            }
+        }
         this.clear();
     }
 
@@ -94,15 +100,10 @@ public final class DynamicMesh {
     void addVertex(int[] source, int offset) {
         if (this.vertexCount * VERTEX_INTS == this.vertices.length) {
             this.vertices = Arrays.copyOf(this.vertices, this.vertices.length * 2);
-            this.positions = Arrays.copyOf(this.positions, this.positions.length * 2);
             this.previousPositions = Arrays.copyOf(this.previousPositions, this.previousPositions.length * 2);
         }
 
         System.arraycopy(source, offset, this.vertices, this.vertexCount * VERTEX_INTS, VERTEX_INTS);
-        int position = this.vertexCount * POSITION_FLOATS;
-        this.positions[position] = Float.intBitsToFloat(source[offset]);
-        this.positions[position + 1] = Float.intBitsToFloat(source[offset + 1]);
-        this.positions[position + 2] = Float.intBitsToFloat(source[offset + 2]);
         this.vertexCount++;
     }
 
@@ -122,9 +123,11 @@ public final class DynamicMesh {
         float triangleMax = -1;
         Vector4f clip = new Vector4f();
         for (int vertex = firstVertex; vertex < firstVertex + count; vertex++) {
-            int offset = vertex * POSITION_FLOATS;
-            worldToClip.transform(
-                    clip.set(this.positions[offset], this.positions[offset + 1], this.positions[offset + 2], 1));
+            int offset = vertex * VERTEX_INTS;
+            worldToClip.transform(clip.set(
+                    Float.intBitsToFloat(this.vertices[offset]),
+                    Float.intBitsToFloat(this.vertices[offset + 1]),
+                    Float.intBitsToFloat(this.vertices[offset + 2]), 1));
             if (clip.w < MIN_CLIP_W) {
                 return new HandArea(0, 0, width, height);
             }
@@ -173,11 +176,16 @@ public final class DynamicMesh {
 
     /** Assumes the vertices moved as one rigid body, by the opposite of this offset. */
     void offsetPreviousPositions(int firstVertex, int count, float x, float y, float z) {
-        int end = (firstVertex + count) * POSITION_FLOATS;
-        for (int i = firstVertex * POSITION_FLOATS; i < end; i += POSITION_FLOATS) {
-            this.previousPositions[i] = this.positions[i] + x;
-            this.previousPositions[i + 1] = this.positions[i + 1] + y;
-            this.previousPositions[i + 2] = this.positions[i + 2] + z;
+        this.readPositions(this.previousPositions, firstVertex, firstVertex + count, x, y, z);
+    }
+
+    private void readPositions(float[] positions, int firstVertex, int endVertex, float x, float y, float z) {
+        for (int vertex = firstVertex; vertex < endVertex; vertex++) {
+            int source = vertex * VERTEX_INTS;
+            int target = vertex * POSITION_FLOATS;
+            positions[target] = Float.intBitsToFloat(this.vertices[source]) + x;
+            positions[target + 1] = Float.intBitsToFloat(this.vertices[source + 1]) + y;
+            positions[target + 2] = Float.intBitsToFloat(this.vertices[source + 2]) + z;
         }
     }
 
@@ -187,6 +195,10 @@ public final class DynamicMesh {
 
     List<Bucket> buckets() {
         return this.buckets;
+    }
+
+    Bucket currentBucket() {
+        return this.buckets.get(this.runBuckets.topInt());
     }
 
     int runCount() {
@@ -210,7 +222,7 @@ public final class DynamicMesh {
         return this.vertices;
     }
 
-    /** Backing array with {@link #vertexCount()} valid positions of {@link #POSITION_FLOATS} floats. */
+    /** Only the ranges of buckets with {@link Bucket#needsMotion()} have previous positions. */
     float[] previousPositions() {
         return this.previousPositions;
     }

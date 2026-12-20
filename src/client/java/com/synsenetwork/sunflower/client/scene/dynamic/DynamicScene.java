@@ -201,10 +201,15 @@ public final class DynamicScene implements AutoCloseable {
             return;
         }
 
-        TrackedObject previous = key != UNTRACKED ? this.previousObjects.get(key) : null;
         if (key != UNTRACKED) {
             this.objects.put(key, new TrackedObject(firstVertex, vertexCount, this.objectOrigin));
         }
+        // All the object's buckets share its hand and shadow-only flags.
+        if (!this.mesh.currentBucket().needsMotion()) {
+            return;
+        }
+
+        TrackedObject previous = key != UNTRACKED ? this.previousObjects.get(key) : null;
         if (previous != null && previous.vertexCount == vertexCount) {
             this.mesh.copyPreviousPositions(firstVertex, vertexCount, previous.firstVertex);
             return;
