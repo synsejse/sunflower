@@ -30,6 +30,7 @@
 		"client.renderer.extract.LevelExtractorMixin",
 		"client.renderer.feature.FlameFeatureRendererInvoker",
 		"client.renderer.feature.LeashFeatureRendererInvoker",
+		"client.renderer.feature.QuadParticleFeatureRendererMixin",
 		"client.renderer.rendertype.RenderSetupAccessor",
 		"client.renderer.rendertype.RenderTypeAccessor",
 		"client.renderer.rendertype.TextureBindingAccessor",

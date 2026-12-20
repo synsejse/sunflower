@@ -475,6 +475,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `SectionMaterialsHolderMixin` / `CompiledSectionMeshMixin` — transfer the material IDs and joined-face maps from the compiler results to the mesh. When vanilla installs the mesh, `SectionGeometry` takes them for the pending build. The installed mesh retains no copy.
   - `UberGpuBufferMixin` — sizes each terrain heap when it grows. A layer too large for the usual step gets vanilla's full heap.
   - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
+  - `QuadParticleFeatureRendererMixin` — skips the model-view copy and transform request during traced frames when vanilla has no particle group to draw.
   - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
