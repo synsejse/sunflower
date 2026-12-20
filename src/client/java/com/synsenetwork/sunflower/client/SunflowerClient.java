@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
+import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.natives.BundledNatives;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.api.ClientModInitializer;
@@ -14,12 +15,16 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackType;
 
 public final class SunflowerClient implements ClientModInitializer {
+    private final ShaderPreparation shaderPreparation = new ShaderPreparation();
     private KeyMapping settingsKey;
     private KeyMapping toggleKey;
     private KeyMapping frameWarpKey;
@@ -40,7 +45,13 @@ public final class SunflowerClient implements ClientModInitializer {
         this.reloadShadersKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.sunflower.reload_shaders", InputConstants.KEY_F10, keyCategory));
 
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> SunflowerRenderer.start());
+        // The line under the loading screen's bar is written in vanilla's font and language.
+        ResourceLoader resources = ResourceLoader.get(PackType.CLIENT_RESOURCES);
+        resources.registerReloadListener(ShaderPreparation.ID, this.shaderPreparation);
+        resources.addListenerOrdering(ResourceReloaderKeys.Client.FONTS, ShaderPreparation.ID);
+        resources.addListenerOrdering(ResourceReloaderKeys.Client.LANGUAGES, ShaderPreparation.ID);
+
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> SunflowerRenderer.start(this.shaderPreparation));
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SunflowerRenderer.stop());
         ClientTickEvents.END_CLIENT_TICK.register(this::handleKeys);
 

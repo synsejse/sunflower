@@ -12,6 +12,7 @@ import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
+import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
 import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
@@ -130,13 +131,16 @@ public final class SunflowerRenderer implements AutoCloseable {
     private RendererStats cachedStats;
     private long lastStatsUpdateNs;
     private final FrameStatusTracker frameStatus = new FrameStatusTracker();
+    private final ShaderPreparation shaderPreparation;
 
-    private SunflowerRenderer() {
-        this.ctx.pipelineCache.logTotals();
+    private SunflowerRenderer(ShaderPreparation shaderPreparation) {
+        this.shaderPreparation = shaderPreparation;
+        shaderPreparation.track(this.ctx.pipelines);
     }
 
-    public static void start() {
-        instance = new SunflowerRenderer();
+    /** @param shaderPreparation holds the loading screen until the pipelines that the renderer starts with exist */
+    public static void start(ShaderPreparation shaderPreparation) {
+        instance = new SunflowerRenderer(shaderPreparation);
     }
 
     /** Keeps the instance reference so late mesh workers observe {@code enabled == false} instead of NPEing. */
@@ -191,6 +195,10 @@ public final class SunflowerRenderer implements AutoCloseable {
     /** Its blocks are safe to look up from any thread. */
     public MaterialClassifier materials() {
         return this.materials;
+    }
+
+    public ShaderPreparation shaderPreparation() {
+        return this.shaderPreparation;
     }
 
     /** Render thread only. */

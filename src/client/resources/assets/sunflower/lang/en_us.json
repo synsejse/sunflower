@@ -9,6 +9,7 @@
 	"sunflower.frame_warp.off": "Frame Warp: OFF",
 	"sunflower.reloaded": "Shaders reloaded",
 	"sunflower.reload_failed": "Shaders failed to load, see the log",
+	"sunflower.shader_preparation": "Sunflower: preparing shaders %s / %s",
 	"sunflower.settings.button": "Sunflower Settings...",
 	"sunflower.config.debug_overview": "F3 Overview",
 	"sunflower.config.debug_overview.desc": "Show the traced and shown resolution, the upscaling and frame generation that actually run, frame warp and VRAM under System Specs.",

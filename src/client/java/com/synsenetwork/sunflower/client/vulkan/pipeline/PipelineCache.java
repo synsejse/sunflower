@@ -128,7 +128,8 @@ public final class PipelineCache implements AutoCloseable {
     }
 
     public void logTotals() {
-        Sunflower.LOGGER.info("Created {} Vulkan pipelines in {} ms, cache setup {} ms", this.createdCount.sum(),
+        Sunflower.LOGGER.info("Created {} Vulkan pipelines in {} ms summed over threads, cache setup {} ms",
+                this.createdCount.sum(),
                 String.format(Locale.ROOT, "%.1f", this.creationNanos.sum() / NANOS_PER_MILLISECOND),
                 String.format(Locale.ROOT, "%.1f", this.loadNanos / NANOS_PER_MILLISECOND));
     }

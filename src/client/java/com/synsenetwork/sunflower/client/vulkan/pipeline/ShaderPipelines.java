@@ -15,7 +15,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.ToLongFunction;
 
@@ -25,7 +28,10 @@ import java.util.function.ToLongFunction;
  * can't take a shader with other bindings or push constants. A worker compiles the replacements, and the render thread
  * swaps in all of them between two frames, or none if one has failed.
  *
- * <p>Render thread only. The worker gets its own list of the pipelines, and only reads what a reload leaves alone
+ * <p>The pipelines that the renderer registers at startup are compiled on workers too, beside Minecraft's loading
+ * screen, so that the render thread keeps drawing it. A pipeline's first use waits for its own.
+ *
+ * <p>Render thread only. The workers get their own list of the pipelines, and only read what a reload leaves alone
  * until {@link #poll} has taken its result.
  */
 public final class ShaderPipelines {
@@ -34,9 +40,16 @@ public final class ShaderPipelines {
     private static final @Nullable String SHADER_DIR = System.getProperty("sunflower.shaderDir");
     private static final int SPIRV_MAGIC = 0x07230203;
     private static final int SPIRV_HEADER_BYTES = 5 * Integer.BYTES;
+    private static final double NANOS_PER_MILLISECOND = 1e6;
 
     private final SunflowerVulkanContext ctx;
     private final List<Pipeline> pipelines = new ArrayList<>();
+    /** The compiles that {@link #register} started, in the order of registering. */
+    private final List<CompletableFuture<Long>> compiles = new ArrayList<>();
+    /** Of {@link #compiles}. Any thread. */
+    private final AtomicInteger compiledCount = new AtomicInteger();
+    /** When the first of {@link #compiles} started, as {@link System#nanoTime}. */
+    private long firstCompileNanos;
     /** The reload that is under way. Its result is {@code null} if a shader has failed to load or compile. */
     private @Nullable CompletableFuture<@Nullable List<Replacement>> reload;
     private @Nullable Consumer<Boolean> whenReloaded;
@@ -52,15 +65,21 @@ public final class ShaderPipelines {
      * Takes over the layout, also if this fails.
      *
      * @param shader     as in {@code src/client/shaders/<shader>.slang}
-     * @param compiler   makes a pipeline with the layout from the code. Called on the worker for a reload.
-     * @param onFirstUse whether to leave compiling to the first frame that needs the pipeline, which then waits for it
-     * @throws RuntimeException if the shader fails to load or to compile
+     * @param compiler   makes a pipeline with the layout from the code, on a worker unless {@code onFirstUse} is set
+     * @param onFirstUse whether to leave compiling to the first frame that needs the pipeline instead of starting now
+     * @throws RuntimeException if the shader fails to load. Compiling fails at the pipeline's first use.
      */
     public Pipeline register(String shader, long layout, ToLongFunction<ShaderCode> compiler, boolean onFirstUse) {
         try {
             ShaderPipelines.Pipeline pipeline = new Pipeline(shader, layout, compiler, this.read(shader));
             if (!onFirstUse) {
-                pipeline.handle();
+                byte[] spirv = pipeline.spirv;
+                if (this.compiles.isEmpty()) {
+                    this.firstCompileNanos = System.nanoTime();
+                }
+                pipeline.compiling = CompletableFuture.supplyAsync(() -> pipeline.compile(spirv))
+                        .whenComplete((handle, failure) -> this.compiledCount.incrementAndGet());
+                this.compiles.add(pipeline.compiling);
             }
 
             this.pipelines.add(pipeline);
@@ -69,6 +88,32 @@ public final class ShaderPipelines {
             this.ctx.queuePipelineForDestroy(VK12.VK_NULL_HANDLE, layout);
             throw e;
         }
+    }
+
+    /** How many pipelines {@link #register} has started to compile. */
+    public int compileCount() {
+        return this.compiles.size();
+    }
+
+    /** How many of those are done, also if they failed. Any thread. */
+    public int compiledCount() {
+        return this.compiledCount.get();
+    }
+
+    /**
+     * Done once every compile that {@link #register} has started so far is, and logs how long they took. It never
+     * fails: a pipeline that hasn't compiled fails at its first use.
+     */
+    public CompletableFuture<Void> compiled() {
+        long start = this.firstCompileNanos;
+        int count = this.compiles.size();
+        return CompletableFuture.allOf(this.compiles.toArray(CompletableFuture[]::new))
+                .handle((done, failure) -> {
+                    Sunflower.LOGGER.info("Compiled {} pipelines on workers in {} ms", count,
+                            String.format(Locale.ROOT, "%.1f", (System.nanoTime() - start) / NANOS_PER_MILLISECOND));
+                    this.ctx.pipelineCache.logTotals();
+                    return null;
+                });
     }
 
     /** Starts picking up recompiled shaders, unless that is under way. */
@@ -123,6 +168,7 @@ public final class ShaderPipelines {
 
         for (Replacement replacement : replacements) {
             Pipeline pipeline = replacement.pipeline;
+            pipeline.finishCompiling();
             long replaced = pipeline.handle;
             pipeline.handle = replacement.handle;
             pipeline.spirv = replacement.spirv;
@@ -168,6 +214,8 @@ public final class ShaderPipelines {
         private final ToLongFunction<ShaderCode> compiler;
         private byte[] spirv;
         private long handle;
+        /** The compile that {@link #register} started, until {@link #handle} or another step has taken its result. */
+        private @Nullable CompletableFuture<Long> compiling;
 
         private Pipeline(String shader, long layout, ToLongFunction<ShaderCode> compiler, byte[] spirv) {
             this.shader = shader;
@@ -182,12 +230,35 @@ public final class ShaderPipelines {
             }
         }
 
-        /** Compiles it first if nothing has used it yet. */
+        /** Waits for its compile if that is still running, or compiles it first if nothing has used it yet. */
         public long handle() {
+            if (this.compiling != null) {
+                CompletableFuture<Long> compiling = this.compiling;
+                this.compiling = null;
+                try {
+                    this.handle = compiling.join();
+                } catch (CompletionException e) {
+                    // The worker's exception names the shader.
+                    if (e.getCause() instanceof RuntimeException cause) {
+                        throw cause;
+                    }
+                    throw e;
+                }
+            }
             if (this.handle == VK12.VK_NULL_HANDLE) {
                 this.handle = this.compile(this.spirv);
             }
             return this.handle;
+        }
+
+        /** Takes what its compile made, if one was running: a reload replaces it, or closing destroys it. */
+        private void finishCompiling() {
+            if (this.compiling == null) {
+                return;
+            }
+
+            this.handle = this.compiling.exceptionally(failure -> VK12.VK_NULL_HANDLE).join();
+            this.compiling = null;
         }
 
         @Override
@@ -196,10 +267,11 @@ public final class ShaderPipelines {
                 return;
             }
 
-            // The worker compiles against the layout.
+            // The workers compile against the layout.
             if (ShaderPipelines.this.reload != null) {
                 ShaderPipelines.this.finishReload();
             }
+            this.finishCompiling();
             ShaderPipelines.this.ctx.queuePipelineForDestroy(this.handle, this.layout);
         }
     }

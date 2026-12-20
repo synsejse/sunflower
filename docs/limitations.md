@@ -167,6 +167,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 
 - **`F10` keeps layouts**: A reloaded shader has to have the bindings and push constants of the one it replaces. Any other change needs a restart.
 - **Pipelines compiled on first use**: Those of frame generation and of HDR output are compiled by the first frame that needs them, which waits for it. How long that is hasn't been timed.
+- **The line under the loading screen's bar** has only been seen with compiles slowed down by hand: on the development machine they finish before vanilla's loading, even with empty caches. A shader that fails to compile at startup fails at the pipeline's first use, in the first frame that needs it.
 - **Device reports** check libraries and driver support without creating every vendor context. Only an actual render tests dispatch and presentation. A native failure remains cached until Minecraft restarts. The DLSS SDK number describes the package, which can differ from the driver implementation.
 - **Hardware requirement**: Requires a Vulkan 1.4 GPU and driver supporting `hostImageCopy`, `VK_KHR_ray_query`, and `VK_KHR_acceleration_structure`. On Windows, AMD's driver has all of them since Adrenalin 25.11.1.
 - **Motion vector gaps**: Particles count as standing still in the world. Translucent surfaces have none of their own: a pixel has the motion of what lies behind the water or glass. Animated textures (water, fire) and moving shadows don't show up in them either.

@@ -11,6 +11,7 @@ This document tracks what Sunflower currently renders and supports on `main`.
 - **Zero-copy terrain buffers**: Adds storage, buffer device address, and acceleration-structure read-only usage bits to vanilla's vertex buffers so BLAS builds and shaders read vanilla's terrain heaps directly.
 - **Slang shader pipeline**: Compiles `.slang` entry points in `src/client/shaders/` to SPIR-V 1.5 with `slangc` via Gradle (`./gradlew compileShaders`) and bundles them as client resources.
 - **Pipeline cache**: The driver's compiled pipelines are kept in `.cache/sunflower` between runs, in a file per GPU and driver version, so that later starts don't compile them again: a start that took 4.2 s to create its pipelines took 0.05 s with the file, both with an empty Mesa shader cache. The log says how long all pipelines took after startup, and each one's time at debug level.
+- **Shader preparation**: The pipelines that the renderer starts with compile on worker threads beside Minecraft's loading screen, which keeps drawing and waits for them. Its bar counts them, and where they outlast vanilla's loading, a line under it says how many are done. On an RX 9060 XT with RADV, with the pipeline cache and Mesa's shader cache both empty, the 38 pipelines took 1.9 s on workers, where compiling them one after another on the render thread took 3.9 s with the window frozen; with the pipeline cache they took 21 ms.
 
 ## Scene & Acceleration Structures
 

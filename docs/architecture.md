@@ -413,6 +413,7 @@ src/
 ├── client/java/com/synsenetwork/sunflower/client/
 │   ├── SunflowerClient.java              # Lifecycle hooks, F7/F8/F9/F10 keys, BEFORE_RENDER_PASS hook
 │   ├── config/                           # YetAnotherConfigLib config, settings screen & Mod Menu hook
+│   ├── loading/                          # Holds Minecraft's loading screen until the shaders are compiled
 │   ├── mixin/                            # Hooks into vanilla, in folders like its packages
 │   ├── vulkan/                           # Vulkan 1.4 on vanilla's device
 │   │   ├── memory/                       # Buffers and images from VMA
@@ -473,6 +474,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `VulkanGpuSurfaceMixin`, `VulkanQueueSubmissionMixin` — let `FramePresenter` show a second swapchain image per frame and keep vanilla's submissions off the queue while the pacer presents, see [Frame Generation](#frame-generation). `GameRendererMixin` also says when the world is drawn in full, before `render3dHud` and before the GUI.
   - `VulkanGpuSurfaceMixin`, `HudMixin` — give vanilla's swapchain an HDR format, show what `HdrOutput` makes of the main target, and pass it the world border warning, see [HDR Output](#hdr-output-experimental).
   - `VideoSettingsScreenMixin` — adds a "Sunflower Settings..." button at the top of vanilla's Video Settings screen.
+  - `LoadingOverlayMixin` — lets the bar of Minecraft's loading screen count the shaders that compile at startup and has a line under it say how many are done, see [`loading/`](#loading--shader-preparation).
   - `DebugEntrySystemSpecsMixin` — appends the enabled Sunflower diagnostic sections directly under the GPU driver line in F3 (`DebugEntrySystemSpecs`).
 
 ### `config/` — Settings & Persistence
@@ -482,6 +484,10 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`. The last one, `HDR_BRIGHTNESS`, shows the finished picture instead and has no place there (`bufferView`).
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
+
+### `loading/` — Shader Preparation
+
+- `ShaderPreparation` — a reload listener after vanilla's fonts and languages that holds Minecraft's loading screen until the pipelines that the renderer starts with are compiled. They compile on workers from `CLIENT_STARTED` on, beside vanilla's loading, so the screen only waits where they take longer. The listener waits after its barrier, so that every listener before it, the fonts among them, has finished meanwhile and the line "Sunflower: preparing shaders 12 / 38" can be written under the bar. While it waits, the bar shows whichever of vanilla's loading and the compiles is further behind. Later reloads don't wait. The renderer hands it `ctx.pipelines` as it starts.
 
 ### `vulkan/` — Vulkan 1.4 Layer
 
@@ -498,8 +504,8 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `DescriptorSets` — `FRAMES_IN_FLIGHT` (`2`) sets from a pool, with partially bound arrays. Only set 0 uses them.
 - `PassDescriptors` — the images and buffers that only one pipeline uses, pushed into the command buffer at each dispatch or draw.
 - `ShaderCode` — SPIR-V while pipelines are created from it, without a shader module.
-- `ShaderPipelines` — every pipeline made from one of our shaders, with the SPIR-V it was made from (`-Dsunflower.shaderDir` before the classpath). `F10` has a worker read the files again and compile those that have changed against the layouts that exist, and `poll` swaps all of them in between two frames, or none if one failed. The replaced pipelines are destroyed once no frame in flight uses them. Closing a pipeline waits for the worker. A pipeline can also be left to the first frame that needs it (`ComputePipeline.onFirstUse` and `standalone`): those of frame generation and of HDR output. `ctx.pipelines`.
-- `PipelineCache` — the Vulkan pipeline cache that all of these and NRD's pipelines are created with, kept in `.cache/sunflower` of the game directory between runs, in a file per GPU, driver version and cache UUID. Vulkan's header and a CRC32C are checked before a file is taken, and it is written beside the old one and moved over it. It also sums up how long pipelines take to create, for a line in the log after startup, with each pipeline's time at debug level. Game tests keep theirs in `build/pipeline-cache`, as their game directory is emptied before every run. `ctx.pipelineCache`.
+- `ShaderPipelines` — every pipeline made from one of our shaders, with the SPIR-V it was made from (`-Dsunflower.shaderDir` before the classpath). A pipeline starts compiling on a worker of the common pool when it is registered, and its first use waits for it; `compiled()` is done once all that have started are, which `ShaderPreparation` waits for. `F10` has a worker read the files again and compile those that have changed against the layouts that exist, and `poll` swaps all of them in between two frames, or none if one failed. The replaced pipelines are destroyed once no frame in flight uses them. Closing a pipeline waits for the worker. A pipeline can also be left to the first frame that needs it (`ComputePipeline.onFirstUse` and `standalone`): those of frame generation and of HDR output. `ctx.pipelines`.
+- `PipelineCache` — the Vulkan pipeline cache that all of these and NRD's pipelines are created with, kept in `.cache/sunflower` of the game directory between runs, in a file per GPU, driver version and cache UUID. Vulkan's header and a CRC32C are checked before a file is taken, and it is written beside the old one and moved over it. It also sums up how long pipelines take to create over all threads, for a line in the log once the startup compiles are done, with each pipeline's time at debug level. Game tests keep theirs in `build/pipeline-cache`, as their game directory is emptied before every run. `ctx.pipelineCache`.
 - `AddressComputePipeline` — a compute shader that gets all its buffers as addresses in push constants (`waving_update_pass.slang`).
 - `GraphicsPipeline` — draws triangles that the shader makes up into vanilla's main target, for `DepthCopyPass`, `SelectionOutlinePass`, and `HandLayerPass`.
 - `GpuProfiler` — records timestamps while the F3 timings are on in the settings or `-Psunflower.profile` is set, whether or not F3 is open. Every mark names its `Section` (geometry, lighting, denoising, upscaling, post, generation, and the gaps between submissions), and `timings()` gives the mean of 16 frames per section as numbers, which `RendererStats` turns into lines. Logging reports individual passes over 120 frames independently.

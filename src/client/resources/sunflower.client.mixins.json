@@ -9,6 +9,7 @@
 		"client.PreferredGraphicsApiMixin",
 		"client.gui.HudMixin",
 		"client.gui.components.debug.DebugEntrySystemSpecsMixin",
+		"client.gui.screens.LoadingOverlayMixin",
 		"client.gui.screens.options.VideoSettingsScreenMixin",
 		"client.multiplayer.ClientPacketListenerMixin",
 		"client.renderer.GameRendererMixin",

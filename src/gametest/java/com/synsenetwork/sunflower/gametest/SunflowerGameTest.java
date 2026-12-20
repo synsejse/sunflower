@@ -24,7 +24,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
      */
     private enum Scene {
         DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, VOLUMES, CLOUDS, NIGHT_SKY, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS,
-        PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING, PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE
+        PACING, NETHER, END, YARD, MOTION, LIGHTS, FILTERING, PORTALS_ENTITIES, MATERIALS, WATER, FOLIAGE,
+        SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -57,6 +58,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
+        if (!BENCHMARK && SCENES.contains(Scene.SHADER_PREPARATION)) {
+            new ShaderPreparationScenes(context).titleScreen();
+        }
         if (BENCHMARK || !Collections.disjoint(SCENES, FOREST_SCENES)) {
             this.forestWorld(context);
         }
