@@ -1,10 +1,10 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.SectionPos;
 import org.jspecify.annotations.Nullable;
 
@@ -22,7 +22,7 @@ public final class DistantMesh implements BlasCompactor.Target, AutoCloseable {
     private final List<SectionGeometry.Layer> layers;
     /** Per layer, where its quads' {@code SurfaceMaterial} ordinals begin, 16 bits each, behind all vertices. */
     private final long[] materialAddresses;
-    /** Where the face map of the solid layer's {@code GreedyMesh} begins, 0 if none of its faces are joined. */
+    /** Where the face map of the {@code GreedyMesh} begins, 0 if none of its faces are joined. */
     private final long faceMapAddress;
     private final SunflowerBuffer vertices;
     private AccelerationStructure structure;
@@ -65,7 +65,7 @@ public final class DistantMesh implements BlasCompactor.Target, AutoCloseable {
 
     /** For {@code originalFace} in {@code ray_traversal.slang}, like {@code SectionBlas.faceMapAddress}. */
     public long faceMapAddress(int layer) {
-        return this.layers.get(layer).layer() == ChunkSectionLayer.SOLID ? this.faceMapAddress : 0;
+        return GreedyMesh.LAYERS.contains(this.layers.get(layer).layer()) ? this.faceMapAddress : 0;
     }
 
     /** Replaced once when the compacted copy is ready. */

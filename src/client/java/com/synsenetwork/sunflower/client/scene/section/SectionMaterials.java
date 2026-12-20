@@ -13,8 +13,8 @@ import java.util.Map;
 
 /**
  * Which {@link SurfaceMaterial} each quad of a section has, in the order of its vertices, how many quads at the end
- * of each layer move in the wind, and which solid faces greedy meshing has joined. Vanilla's vertices have no room for
- * it. Filled by the worker that meshes the section, and read-only from then on.
+ * of each layer move in the wind, and which faces greedy meshing has joined. Vanilla's vertices have no room for it.
+ * Filled by the worker that meshes the section, and read-only from then on.
  */
 public final class SectionMaterials {
     /** Vanilla's results of meshing a section and the mesh they end up in, both of which implement it. */
@@ -39,17 +39,18 @@ public final class SectionMaterials {
     private final Map<ChunkSectionLayer, Layer> layers = new EnumMap<>(ChunkSectionLayer.class);
 
     /**
-     * What {@code GreedyMesher} made of the still quads of the solid layer, {@code null} if it joined none. Kept for
-     * as long as the mesh, as every BLAS that is built of it needs it again.
+     * What {@code GreedyMesher} made of the one layer in each kind of BLAS whose faces it joins. Kept for as long as
+     * the mesh, as every BLAS that is built of it needs it again.
      */
-    private @Nullable GreedyMesh greedyMesh;
+    private final Map<SectionBlas.Kind, GreedyMesh> greedyMeshes = new EnumMap<>(SectionBlas.Kind.class);
 
-    void setGreedyMesh(@Nullable GreedyMesh greedyMesh) {
-        this.greedyMesh = greedyMesh;
+    void setGreedyMesh(SectionBlas.Kind kind, GreedyMesh greedyMesh) {
+        this.greedyMeshes.put(kind, greedyMesh);
     }
 
-    @Nullable GreedyMesh greedyMesh() {
-        return this.greedyMesh;
+    /** {@code null} if none of the faces in this BLAS are joined, as of those that move in the wind. */
+    @Nullable GreedyMesh greedyMesh(SectionBlas.Kind kind) {
+        return this.greedyMeshes.get(kind);
     }
 
     /** Gives a material to all quads that were added to the builders since the last call. */

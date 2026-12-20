@@ -10,9 +10,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * Joins the solid faces of one distant BLAS, like {@code GreedyMesher} does for a section. A cell of its grids is one
- * voxel, so faces of different voxel widths never share one. On the render thread, as the render layers come from
- * {@code DistantMaterials}. Its scratch space serves one mesh after the other.
+ * Joins the faces of one layer of a distant BLAS, like {@code GreedyMesher} does for a section. A cell of its grids
+ * is one voxel, so faces of different voxel widths never share one. On the render thread, as the render layers come
+ * from {@code DistantMaterials}. Its scratch space serves one mesh after the other.
  */
 final class DistantGreedyMesher {
     private final GreedyMeshBuilder builder = new GreedyMeshBuilder();
@@ -24,18 +24,19 @@ final class DistantGreedyMesher {
     }
 
     /**
-     * @param looks      the material of each face
-     * @param solidCount how many of them are in the solid layer, which become the layer's quads in their order
+     * @param looks     the material of each face
+     * @param quadCount how many of them are in the layer, which become its quads in their order
      */
-    @Nullable GreedyMesh build(List<DistantFace> faces, DistantMaterials.Material[] looks, int solidCount) {
-        if (!this.builder.begin(solidCount)) {
+    @Nullable GreedyMesh build(List<DistantFace> faces, DistantMaterials.Material[] looks, ChunkSectionLayer layer,
+                               int quadCount) {
+        if (!this.builder.begin(quadCount)) {
             return null;
         }
 
         this.grids.clear();
         int quad = 0;
         for (int i = 0; i < looks.length; i++) {
-            if (looks[i].layer() == ChunkSectionLayer.SOLID) {
+            if (looks[i].layer() == layer) {
                 this.place(faces.get(i), quad++);
             }
         }

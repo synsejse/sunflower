@@ -183,6 +183,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 GreedyMeshingScenes group = new GreedyMeshingScenes(context, world);
                 group.wall();
                 group.slabFloor();
+                group.glassOverWater();
             }
             if (SCENES.contains(Scene.WIREFRAME)) {
                 new WireframeScenes(context, world).triangles();

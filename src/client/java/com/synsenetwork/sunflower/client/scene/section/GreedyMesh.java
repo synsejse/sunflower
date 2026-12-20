@@ -1,6 +1,9 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+
 import java.nio.ByteBuffer;
+import java.util.Set;
 
 /**
  * The quads that a layer's BLAS is built of once greedy meshing has joined faces into rectangles, as the face map
@@ -13,6 +16,13 @@ import java.nio.ByteBuffer;
  * vertex after it is the next along the row, the one before it the next up the column.
  */
 public final class GreedyMesh {
+    /**
+     * The layers whose faces are joined, of which a BLAS has one at most. Not the cutout one: a ray has to look for a
+     * hole in each leaf that it crosses, and finding the leaf's block in the face map first slowed down every pass.
+     */
+    public static final Set<ChunkSectionLayer> LAYERS =
+            Set.of(ChunkSectionLayer.SOLID, ChunkSectionLayer.TRANSLUCENT);
+
     /** The most cells along one side of a rectangle, which is what {@link #SIDE_BITS} can hold. */
     public static final int MAX_SIDE = 16;
     static final int SIDE_BITS = 4;

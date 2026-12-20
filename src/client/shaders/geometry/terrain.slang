@@ -61,7 +61,7 @@ public struct GeometryRecord
     // from this address on, which is 0 if there are none.
     SurfaceMaterial material;
     uint2 materialBuffer;
-    // The face map of greedy_mesh.slang for a solid layer with joined faces, 0 if every quad has its own triangles.
+    // The face map of greedy_mesh.slang for a layer with joined faces, 0 if every quad has its own triangles.
     public uint2 faceMap;
 
     public bool hasFlag(uint flag)

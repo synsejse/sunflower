@@ -81,10 +81,17 @@ public final class SectionMaterialRecorder {
         this.foliage.finish(results.renderedLayers, this.materials);
 
         // After the foliage, whose waving quads stay as they are behind the still ones.
-        MeshData solid = results.renderedLayers.get(ChunkSectionLayer.SOLID);
-        if (solid != null) {
-            int wavingCount = this.materials.wavingCount(ChunkSectionLayer.SOLID);
-            this.materials.setGreedyMesh(this.greedy.build(solid, wavingCount));
+        for (ChunkSectionLayer layer : GreedyMesh.LAYERS) {
+            MeshData mesh = results.renderedLayers.get(layer);
+            if (mesh == null) {
+                continue;
+            }
+
+            GreedyMesh greedyMesh = this.greedy.build(mesh, this.materials.wavingCount(layer));
+            if (greedyMesh != null) {
+                this.materials.setGreedyMesh(
+                        layer.translucent() ? SectionBlas.Kind.TRANSLUCENT : SectionBlas.Kind.STILL, greedyMesh);
+            }
         }
 
         MeshData translucent = results.renderedLayers.get(ChunkSectionLayer.TRANSLUCENT);

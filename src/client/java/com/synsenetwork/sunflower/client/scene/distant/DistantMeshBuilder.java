@@ -29,8 +29,8 @@ import java.util.List;
 /**
  * Turns surfaces into meshes on the render thread. Writes each mesh's vertices into a staging buffer that lives for
  * one frame, copies them into device-local memory, builds the BLASes in one batch and compacts them in later frames,
- * like {@code SectionBlasManager} does for vanilla's sections. The solid faces go through {@code DistantGreedyMesher}
- * first.
+ * like {@code SectionBlasManager} does for vanilla's sections. The faces of {@code GreedyMesh.LAYERS} go
+ * through {@code DistantGreedyMesher} first.
  */
 final class DistantMeshBuilder implements AutoCloseable {
     private static final int BUILD_FLAGS =
@@ -125,9 +125,13 @@ final class DistantMeshBuilder implements AutoCloseable {
             // The materials of each layer follow all vertices, as loadMaterial in terrain.slang reads them, and the
             // face map follows those. The indices of joined faces are for the build alone, so they stay behind in
             // the staging buffer.
-            GreedyMesh greedy = kind.contains(ChunkSectionLayer.SOLID)
-                    ? this.mesher.build(faces, looks, quads[ChunkSectionLayer.SOLID.ordinal()])
-                    : null;
+            GreedyMesh greedy = null;
+            for (ChunkSectionLayer layer : kind) {
+                if (GreedyMesh.LAYERS.contains(layer)) {
+                    greedy = this.mesher.build(faces, looks, layer, quads[layer.ordinal()]);
+                }
+            }
+
             long vertexBytes = (long) quadCount * QUAD_BYTES;
             long faceMapOffset = vertexBytes + materialBytes;
             long sizeBytes = faceMapOffset + (greedy != null ? greedy.sizeBytes() : 0);
@@ -176,14 +180,14 @@ final class DistantMeshBuilder implements AutoCloseable {
     /**
      * Adds a BLAS of these layers to the batch.
      *
-     * @param greedy             the rectangles of the solid layer, {@code null} if it keeps its quads
+     * @param greedy             the rectangles of the one layer that has any, {@code null} without one
      * @param greedyIndexAddress where the build finds the indices of {@code greedy}
      */
     private AccelerationStructure buildStructure(List<SectionGeometry.Layer> layers, QuadIndexBuffer indices,
                                                  @Nullable GreedyMesh greedy, long greedyIndexAddress) {
         List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
         for (SectionGeometry.Layer layer : layers) {
-            triangles.add(greedy != null && layer.layer() == ChunkSectionLayer.SOLID
+            triangles.add(greedy != null && GreedyMesh.LAYERS.contains(layer.layer())
                     ? layer.triangles(greedy, greedyIndexAddress)
                     : layer.triangles(indices));
         }

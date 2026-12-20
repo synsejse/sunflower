@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
 
@@ -58,7 +57,7 @@ public record SectionBlas(
 
     /** For {@code originalFace} in {@code ray_traversal.slang}, 0 for a layer whose quads keep their own triangles. */
     public long faceMapAddress(int layer) {
-        return this.materials != null && this.layers.get(layer).layer() == ChunkSectionLayer.SOLID
+        return this.materials != null && GreedyMesh.LAYERS.contains(this.layers.get(layer).layer())
                 ? this.materials.faceMapAddress : 0;
     }
 }

@@ -10,14 +10,14 @@ import java.util.List;
 
 /**
  * The material of every quad in a section BLAS, 16 bits each. {@code loadMaterial} in {@code terrain.slang} reads it.
- * The face map of the solid layer's {@link GreedyMesh} follows the IDs of all layers. Device-local, written once
- * through the frame's {@link SectionUpload}.
+ * The face map of the BLAS's {@link GreedyMesh} follows the IDs of all layers. Device-local, written once through
+ * the frame's {@link SectionUpload}.
  */
 final class SectionMaterialBuffer implements AutoCloseable {
     private final SunflowerBuffer buffer;
     private final long[] layerAddresses;
 
-    /** 0 for a BLAS none of whose solid faces are joined. */
+    /** 0 for a BLAS none of whose faces are joined. */
     final long faceMapAddress;
 
     SectionMaterialBuffer(SunflowerVulkanContext ctx, SectionUpload upload, List<SectionGeometry.Layer> layers,

@@ -6,7 +6,6 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
@@ -248,11 +247,11 @@ public final class SectionBlasManager implements AutoCloseable {
     private SectionBlas prepare(SectionGeometry geometry, Kind kind, List<SectionGeometry.Layer> layers,
                                 SectionUpload upload) {
         SectionMaterials source = geometry.materials();
-        GreedyMesh greedy = kind == Kind.STILL && source != null ? source.greedyMesh() : null;
+        GreedyMesh greedy = source != null ? source.greedyMesh(kind) : null;
         List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
         int triangleCount = 0;
         for (SectionGeometry.Layer layer : layers) {
-            BlasBatch.Geometry part = greedy != null && layer.layer() == ChunkSectionLayer.SOLID
+            BlasBatch.Geometry part = greedy != null && GreedyMesh.LAYERS.contains(layer.layer())
                     ? layer.triangles(greedy, upload.indices(greedy))
                     : layer.triangles(this.indices);
             triangles.add(part);

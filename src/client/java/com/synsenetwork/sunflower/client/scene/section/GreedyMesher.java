@@ -7,10 +7,10 @@ import org.jspecify.annotations.Nullable;
 import java.nio.ByteBuffer;
 
 /**
- * Joins the faces of whole blocks in the solid layer of one section, plane by plane and winding by winding. The tops
- * of slabs and paths are as wide as a block too, in planes between those of the block grid. On the mesh worker, once
- * {@code FoliageMesher} has moved the waving quads to the end. Only the BLAS is built of the rectangles, so vanilla's
- * vertices stay as they are.
+ * Joins the faces of whole blocks in one layer of a section, plane by plane and winding by winding. The tops of slabs,
+ * paths and still water are as wide as a block too, in planes between those of the block grid. On the mesh worker,
+ * once {@code FoliageMesher} has moved the waving quads to the end. Only the BLAS is built of the rectangles, so
+ * vanilla's vertices stay as they are.
  */
 final class GreedyMesher {
     private static final int AXES = 3;
@@ -37,14 +37,14 @@ final class GreedyMesher {
     }
 
     /** @param wavingCount how many quads at the end of the layer move in the wind, and are left out */
-    @Nullable GreedyMesh build(MeshData solid, int wavingCount) {
-        int count = solid.drawState().vertexCount() / VERTICES - wavingCount;
+    @Nullable GreedyMesh build(MeshData layer, int wavingCount) {
+        int count = layer.drawState().vertexCount() / VERTICES - wavingCount;
         if (!this.builder.begin(count)) {
             return null;
         }
 
         this.gridsBetween.clear();
-        ByteBuffer vertices = solid.vertexBuffer();
+        ByteBuffer vertices = layer.vertexBuffer();
         for (int quad = 0; quad < count; quad++) {
             if (!this.place(vertices, quad)) {
                 this.builder.single(quad);

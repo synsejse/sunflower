@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import com.synsenetwork.sunflower.client.scene.distant.VoxyBorders;
 import com.synsenetwork.sunflower.client.scene.distant.VoxyBuildings;
+import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -17,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -199,7 +201,8 @@ final class DistantTerrainScenes extends SceneGroup {
 
     /**
      * Greedy meshing joins the faces of the two-colored wall as it comes from the reopened database, so the wireframe
-     * shows a single diagonal across both colors.
+     * shows a single diagonal across both colors. The water of the forest is joined in its own layer, and
+     * its leaves keep their faces.
      */
     private void joinedWall() {
         this.goTo(NOON, "8 166.38 20 180 0", 40);
@@ -215,15 +218,15 @@ final class DistantTerrainScenes extends SceneGroup {
             }
 
             boolean joined = false;
+            Set<ChunkSectionLayer> joinedLayers = EnumSet.noneOf(ChunkSectionLayer.class);
             for (DistantMesh mesh : renderer.distantTerrain().meshes()) {
                 for (int i = 0; i < mesh.layers().size(); i++) {
                     if (mesh.faceMapAddress(i) == 0) {
                         continue;
                     }
-                    if (mesh.layers().get(i).layer() != ChunkSectionLayer.SOLID) {
-                        throw new AssertionError("Non-solid distant layer has a face map");
-                    }
-                    if (mesh.tile().x() == 0 && mesh.tile().z() == -128
+                    ChunkSectionLayer layer = mesh.layers().get(i).layer();
+                    joinedLayers.add(layer);
+                    if (layer == ChunkSectionLayer.SOLID && mesh.tile().x() == 0 && mesh.tile().z() == -128
                             && (mesh.section() == null || wall.equals(mesh.section()))) {
                         joined = true;
                     }
@@ -231,6 +234,9 @@ final class DistantTerrainScenes extends SceneGroup {
             }
             if (!joined) {
                 throw new AssertionError("No joined solid faces on the distant wall's tile");
+            }
+            if (!joinedLayers.equals(GreedyMesh.LAYERS)) {
+                throw new AssertionError("Distant layers with joined faces: " + joinedLayers);
             }
         });
 

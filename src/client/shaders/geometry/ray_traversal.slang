@@ -128,8 +128,24 @@ public float4 sampleSurface(SceneHit hit, Surface surface, float3 direction, Ray
 // ends up stopping it.
 public interface IHitFilter
 {
-    // Whether this surface stops the ray, so that nothing behind it matters.
+    // Whether this surface stops the ray, so that nothing behind it matters. `hit` is on vanilla's face, also where
+    // faces are joined, so that its vertices, texture and material are those of its block.
     [mutating] bool stopsAt(SceneHit hit);
+}
+
+// The face of vanilla's that a hit on a layer with joined faces lies in, see greedy_mesh.slang. traverse returns the
+// triangle of the BLAS, so rays that shade what they hit ask for the face, and all others spare themselves the face
+// map.
+public SceneHit originalFace(SceneHit hit)
+{
+    if (!hit.exists())
+        return hit;
+    uint2 faceMap = geometryRecords[hit.record].faceMap;
+    if (all(faceMap == 0))
+        return hit;
+
+    hit.triangle = GreedyQuad(faceMap, hit.triangle / 2).originalTriangle(hit.triangle & 1, hit.barycentrics);
+    return hit;
 }
 
 // Follows a ray to the closest surface that stops it, or any such surface with
@@ -145,7 +161,7 @@ public SceneHit traverse<F : IHitFilter>(inout RayQuery<RAY_FLAG_NONE> query, Ra
         candidate.record = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         candidate.triangle = query.CandidatePrimitiveIndex();
         candidate.barycentrics = query.CandidateTriangleBarycentrics();
-        if (filter.stopsAt(candidate))
+        if (filter.stopsAt(originalFace(candidate)))
             query.CommitNonOpaqueTriangleHit();
     }
 
@@ -233,22 +249,6 @@ struct WaterFilter : IHitFilter
         return false;
     }
 };
-
-// The face of vanilla's that a hit on a layer with joined faces lies in, see greedy_mesh.slang. For rays that shade
-// what they hit: all others spare themselves the face map. A filter must not read the vertices of a joined face
-// either. Only the solid layer has them, whose triangles stop a ray without asking one, and RoofFilter, which is
-// asked about all of them, only looks at flags.
-public SceneHit originalFace(SceneHit hit)
-{
-    if (!hit.exists())
-        return hit;
-    uint2 faceMap = geometryRecords[hit.record].faceMap;
-    if (all(faceMap == 0))
-        return hit;
-
-    hit.triangle = GreedyQuad(faceMap, hit.triangle / 2).originalTriangle(hit.triangle & 1, hit.barycentrics);
-    return hit;
-}
 
 // Finds the closest opaque surface, no farther away than `reach`.
 public SceneHit trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint mask,
