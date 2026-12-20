@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
 import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
@@ -49,6 +50,11 @@ public record SectionBlas(
         if (this.materials != null) {
             this.materials.close();
         }
+    }
+
+    /** Used by loadMaterial when this layer has no per-quad IDs. */
+    public SurfaceMaterial material(int layer) {
+        return this.materials != null ? this.materials.material(layer) : SurfaceMaterial.UNKNOWN;
     }
 
     public long materialAddress(int layer) {

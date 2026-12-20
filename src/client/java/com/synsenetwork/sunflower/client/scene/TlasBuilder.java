@@ -288,7 +288,8 @@ public final class TlasBuilder implements AutoCloseable {
                     SectionGeometry.Layer layer = blas.layers().get(layerIndex);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
                             layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0,
-                            SurfaceMaterial.UNKNOWN, blas.materialAddress(layerIndex), blas.faceMapAddress(layerIndex));
+                            blas.material(layerIndex), blas.materialAddress(layerIndex),
+                            blas.faceMapAddress(layerIndex));
                 }
 
                 slot.previous[i] = blas;
@@ -319,7 +320,8 @@ public final class TlasBuilder implements AutoCloseable {
                 SectionGeometry.Layer layer = moving.layers().get(layerIndex);
                 this.putRecord(records, layer.bufferAddress(), blas.layers().get(layerIndex).vertexAddress(),
                         x, y, z, layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
-                        GeometryFlags.WAVING, SurfaceMaterial.UNKNOWN, blas.materialAddress(layerIndex), NO_FACE_MAP);
+                        GeometryFlags.WAVING, blas.material(layerIndex), blas.materialAddress(layerIndex),
+                        NO_FACE_MAP);
             }
             nextMoving++;
         }

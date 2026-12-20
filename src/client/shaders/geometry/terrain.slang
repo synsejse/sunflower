@@ -57,8 +57,8 @@ public struct GeometryRecord
     // Into textures[].
     public uint textureIndex;
     public uint flags;
-    // What MaterialClassifier takes dynamic geometry for. Terrain has one material per quad instead: 16 bits each,
-    // from this address on, which is 0 if there are none.
+    // The material of the whole geometry when materialBuffer is 0. Full-detail layers with several materials
+    // need the 16-bit IDs per quad that SectionMaterialBuffer writes.
     SurfaceMaterial material;
     uint2 materialBuffer;
     // The face map of greedy_mesh.slang for a layer with joined faces, 0 if every quad has its own triangles.

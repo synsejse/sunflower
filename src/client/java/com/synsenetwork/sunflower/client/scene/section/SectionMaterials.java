@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAcces
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.jspecify.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.BitSet;
@@ -27,6 +28,7 @@ public final class SectionMaterials {
 
     static final int ID_BYTES = Character.BYTES;
 
+    private static final SurfaceMaterial[] MATERIALS = SurfaceMaterial.values();
     private static final int INITIAL_QUADS = 256;
     private static final int VERTICES_PER_QUAD = 4;
 
@@ -96,6 +98,18 @@ public final class SectionMaterials {
     int wavingCount(ChunkSectionLayer layerKey) {
         Layer layer = this.layers.get(layerKey);
         return layer != null ? layer.wavingCount : 0;
+    }
+
+    /** The one material of these quads, or null if they need an ID each. Still and waving ranges may differ. */
+    @Nullable SurfaceMaterial sharedMaterial(SectionGeometry.Layer layer) {
+        int first = layer.firstQuad();
+        int id = this.id(layer.layer(), first);
+        for (int i = first + 1; i < first + layer.quadCount(); i++) {
+            if (this.id(layer.layer(), i) != id) {
+                return null;
+            }
+        }
+        return MATERIALS[id];
     }
 
     /** Its {@link SurfaceMaterial}'s ordinal. */
