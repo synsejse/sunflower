@@ -1,6 +1,5 @@
 // Lays the picture of the player's hands from hand_pass.slang over vanilla's main target (see HandLayerPass), and the
-// glow of a light in them from hand_glow_pass.slang over both. The glow adds light, which takes the colors that are
-// there already: the target can't blend that in, so a copy of it is read here and every pixel written anew.
+// glow of a light in them from hand_glow_pass.slang over both. Only glow needs to read the world in linear light.
 import common.color;
 
 // 32 bytes, written by HandLayerPass.draw.
@@ -50,6 +49,10 @@ float4 vertexMain(uint vertex : SV_VulkanVertexID) : SV_Position
 float4 fragmentMain(float4 position : SV_Position) : SV_Target
 {
     uint2 pixel = uint2(position.xy);
+    // With no glow the triangles cover exactly the hand rectangle. The attachment blends premultiplied RGB.
+    if (layer.glows == 0)
+        return handPicture.Load(int3(pixel, 0));
+
     float4 behind = behindHands.Load(int3(pixel, 0));
     float3 shown = behind.rgb;
     // Outside of the area is what earlier frames have left.
@@ -60,13 +63,11 @@ float4 fragmentMain(float4 position : SV_Position) : SV_Target
         shown = hands.rgb + shown * (1 - hands.a);
     }
 
-    if (layer.glows != 0)
-    {
-        float3 glow = handGlow.SampleLevel(position.xy / layer.displaySize, 0).rgb;
-        // A glow fades more finely than 8 bits can show, and the picture's own noise doesn't hide its steps.
-        if (luminance(glow) > MIN_GLOW)
-            shown = linearToSrgb(srgbToLinear(shown) + glow) + (noiseAt(position.xy) - 0.5) / 255;
-    }
-    // The target's own alpha stays as it is.
-    return float4(shown, behind.a);
+    float3 glow = handGlow.SampleLevel(position.xy / layer.displaySize, 0).rgb;
+    // A glow fades more finely than 8 bits can show, and the picture's own noise doesn't hide its steps.
+    if (luminance(glow) > MIN_GLOW)
+        shown = linearToSrgb(srgbToLinear(shown) + glow) + (noiseAt(position.xy) - 0.5) / 255;
+
+    // This includes the world already. The attachment keeps its original alpha.
+    return float4(shown, 1);
 }

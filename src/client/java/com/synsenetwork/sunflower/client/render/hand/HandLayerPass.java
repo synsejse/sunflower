@@ -245,12 +245,13 @@ public final class HandLayerPass implements AutoCloseable {
         blur.dispatch(cb, frame, this.glow.width, this.glow.height);
     }
 
-    /** The frame generator already keeps exactly the picture the hands blend over. */
+    /** Only glow needs a sample of the world. The SDR frame generator keeps that picture already. */
     public void prepareBackdrop(boolean generates) {
-        if (generates && this.behind != null) {
+        boolean needsCopy = this.hands != null && this.hands.glow() && !generates;
+        if (!needsCopy && this.behind != null) {
             this.behind.close();
             this.behind = null;
-        } else if (!generates && this.hands != null && this.behind == null) {
+        } else if (needsCopy && this.behind == null) {
             this.behind = new SunflowerImage(this.ctx, "picture behind the hands", PICTURE_FORMAT,
                     this.picture.width, this.picture.height,
                     VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
@@ -261,7 +262,7 @@ public final class HandLayerPass implements AutoCloseable {
      * Lays the hands of the last {@link #record} over vanilla's main target, which is as large as the display, once.
      * Does nothing without any. The caller has to order it after whatever else has drawn there or read from there.
      *
-     * @param backdrop freshly copied world view, or zero to copy the covered area here
+     * @param backdrop SDR world snapshot, or zero to copy the world here if a hand glows
      * @param targetImage its {@code RGBA8} colour image, in {@code VK_IMAGE_LAYOUT_GENERAL}
      * @param targetView  a view of that
      */
@@ -273,20 +274,19 @@ public final class HandLayerPass implements AutoCloseable {
         }
 
         HandArea area = drawn.area();
-        // A glow reaches further than the hands, and nothing says how far.
-        HandArea covered = drawn.glow() ? new HandArea(0, 0, this.picture.width, this.picture.height) : area;
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            if (backdrop == VK12.VK_NULL_HANDLE) {
+            if (!drawn.glow()) {
+                // The shader only samples this binding for glow, but the descriptor must still be valid.
+                backdrop = this.picture.view;
+            } else if (backdrop == VK12.VK_NULL_HANDLE) {
                 VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
                 region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
                 region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-                region.srcOffset().set(covered.x(), covered.y(), 0);
-                region.dstOffset().set(covered.x(), covered.y(), 0);
-                region.extent().set(covered.width(), covered.height(), 1);
+                region.extent().set(this.picture.width, this.picture.height, 1);
                 VK12.vkCmdCopyImage(cb, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
                         this.behind.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
                 this.ctx.barriers.copyToOverlay(cb);
-                this.ctx.profiler.count("hand copy pixels", (long) covered.width() * covered.height());
+                this.ctx.profiler.count("hand copy pixels", (long) this.picture.width * this.picture.height);
                 this.ctx.profiler.mark(cb, Section.POST, "hand copy");
                 backdrop = this.behind.view;
             }
