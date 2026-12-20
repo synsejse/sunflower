@@ -9,6 +9,8 @@ import com.synsenetwork.sunflower.client.scene.distant.VoxyBuildings;
 import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -319,6 +321,7 @@ final class DistantTerrainScenes extends SceneGroup {
     /** Check the pool's southwest section on every rendered frame, including frames between game ticks. */
     private static final class Flight {
         private final SectionPos pool = SectionPos.of(3, 3, -4);
+        private final LongSet coverage = new LongOpenHashSet();
         private boolean finished;
         private int full;
         private int distant;
@@ -333,22 +336,29 @@ final class DistantTerrainScenes extends SceneGroup {
 
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             SectionBlasManager sections = renderer.sections();
+            // Every kind shares its section's coverage, even when a replacement has fewer kinds.
+            this.coverage.clear();
             boolean vanilla = false;
             for (int i = 0; i < sections.instanceCount(); i++) {
                 SectionBlas section = sections.instance(i);
+                this.coverage.add(SectionPos.asLong(section.origin()));
                 if (section.kind() == SectionBlas.Kind.TRANSLUCENT
                         && this.pool.equals(SectionPos.of(section.origin()))) {
                     vanilla = true;
-                    break;
                 }
+            }
+            if (!this.coverage.equals(sections.coverage().positions())) {
+                throw new AssertionError("Full-detail coverage differs from the section BLASes");
             }
 
             boolean stored = false;
             for (DistantMesh mesh : renderer.distantTerrain().meshes()) {
+                if (mesh.section() != null && this.coverage.contains(mesh.section().asLong())) {
+                    throw new AssertionError("Distant mesh overlaps full detail at " + mesh.section());
+                }
                 if (mesh.tile().x() == 0 && mesh.tile().z() == -64 && mesh.translucent()
                         && (mesh.section() == null || this.pool.equals(mesh.section()))) {
                     stored = true;
-                    break;
                 }
             }
 

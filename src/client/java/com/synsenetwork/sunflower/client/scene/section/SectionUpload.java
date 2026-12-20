@@ -14,9 +14,10 @@ import java.nio.ByteBuffer;
 /**
  * What the sections that one frame builds send to the GPU: the contents of their material buffers, which it records
  * the copies of, and the indices of their joined faces, which the builds read in place. All of it shares pages of
- * host-visible memory, which stay until the frame's commands have run.
+ * host-visible memory, which stay until the frame's commands have run. Distant meshes share those pages for their
+ * vertices, materials, face maps and build indices. Each batch orders its copies before its builds.
  */
-final class SectionUpload implements AutoCloseable {
+public final class SectionUpload implements AutoCloseable {
     /** Enough for the sections of most frames. A larger slice gets a page of its own. */
     private static final int PAGE_BYTES = 256 * 1024;
     private static final int USAGE = VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT
@@ -29,7 +30,7 @@ final class SectionUpload implements AutoCloseable {
     private @Nullable SunflowerBuffer page;
     private int usedBytes;
 
-    SectionUpload(SunflowerVulkanContext ctx, VkCommandBuffer cb) {
+    public SectionUpload(SunflowerVulkanContext ctx, VkCommandBuffer cb) {
         this.ctx = ctx;
         this.cb = cb;
     }
@@ -58,12 +59,27 @@ final class SectionUpload implements AutoCloseable {
     ByteBuffer copyTo(SunflowerBuffer destination) {
         int sizeBytes = Math.toIntExact(destination.sizeBytes);
         int offset = this.reserve(sizeBytes);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack).srcOffset(offset).size(sizeBytes);
-            VK12.vkCmdCopyBuffer(this.cb, this.page.handle, destination.handle, region);
-        }
+        this.copy(destination, offset);
         ByteBuffer mapped = this.page.mapped();
         return mapped.slice(offset, sizeBytes).order(mapped.order());
+    }
+
+    /**
+     * Copies a distant mesh into a slice, then only its permanent data to the device. Returns the address of the
+     * trailing indices for the build, unused if all faces have their own triangles.
+     */
+    public long copyWithIndices(SunflowerBuffer destination, ByteBuffer contents) {
+        int offset = this.reserve(contents.limit());
+        this.page.mapped().put(offset, contents, 0, contents.limit());
+        this.copy(destination, offset);
+        return this.page.address + offset + destination.sizeBytes;
+    }
+
+    private void copy(SunflowerBuffer destination, int offset) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack).srcOffset(offset).size(destination.sizeBytes);
+            VK12.vkCmdCopyBuffer(this.cb, this.page.handle, destination.handle, region);
+        }
     }
 
     @Override

@@ -4,6 +4,9 @@ import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.SectionPos;
@@ -21,7 +24,7 @@ import java.util.List;
  * kind for the whole tile, or for each section where the tile meets full-detail terrain. The faces of
  * {@code GreedyMesh.LAYERS} go through {@link DistantGreedyMesher} first. Every thread that meshes has one of its own,
  * as the scratch space of that mesher serves one mesh after the other: the mesh worker for most tiles, and the render
- * thread for a tile that full detail has just reached.
+ * thread when full detail overtakes it. A changed tile keeps the BLASes of sections whose faces are identical.
  */
 final class DistantMesher {
     private static final int VERTICES_PER_QUAD = 4;
@@ -36,28 +39,41 @@ final class DistantMesher {
 
     private final DistantGreedyMesher greedyMesher = new DistantGreedyMesher();
 
-    /**
-     * @param split whether each full-detail section can arrive or leave on its own, even within one chunk column, so
-     *              that the faces go into a mesh per section; otherwise one of each kind does for the whole tile
-     */
-    List<DistantGeometry> mesh(DistantTile tile, DistantSurface surface, boolean split, DistantMaterials materials) {
-        List<DistantGeometry> geometries = new ArrayList<>();
-        if (!split) {
-            this.meshKinds(null, Arrays.asList(surface.faces()), materials, geometries);
-            return geometries;
-        }
+    /** New contents and the section positions that keep all their existing meshes. */
+    record Result(List<DistantGeometry> geometries, LongSet retained) {
+    }
 
+    Result whole(DistantSurface surface, DistantMaterials materials) {
+        List<DistantGeometry> geometries = new ArrayList<>(KINDS.size());
+        this.meshKinds(null, Arrays.asList(surface.faces()), materials, geometries);
+        return new Result(geometries, LongSets.EMPTY_SET);
+    }
+
+    /** @param previous surface of the current section meshes, null for the first split or after a reload */
+    Result sections(DistantTile tile, DistantSurface surface, @Nullable DistantSurface previous,
+                    DistantMaterials materials) {
+        Long2ObjectMap<List<DistantFace>> old = previous == null ? null : this.group(tile, previous);
+        LongSet retained = new LongOpenHashSet();
+        List<DistantGeometry> geometries = new ArrayList<>();
+        for (Long2ObjectMap.Entry<List<DistantFace>> entry : this.group(tile, surface).long2ObjectEntrySet()) {
+            long pos = entry.getLongKey();
+            if (old != null && entry.getValue().equals(old.get(pos))) {
+                retained.add(pos);
+                continue;
+            }
+            this.meshKinds(SectionPos.of(pos), entry.getValue(), materials, geometries);
+        }
+        return new Result(geometries, retained);
+    }
+
+    private Long2ObjectMap<List<DistantFace>> group(DistantTile tile, DistantSurface surface) {
         Long2ObjectLinkedOpenHashMap<List<DistantFace>> sections = new Long2ObjectLinkedOpenHashMap<>();
         for (DistantFace face : surface.faces()) {
             long pos = SectionPos.asLong((tile.x() + face.x()) >> 4, Mth.floor(face.bottom()) >> 4,
                     (tile.z() + face.z()) >> 4);
             sections.computeIfAbsent(pos, ignored -> new ArrayList<>()).add(face);
         }
-
-        for (Long2ObjectMap.Entry<List<DistantFace>> entry : sections.long2ObjectEntrySet()) {
-            this.meshKinds(SectionPos.of(entry.getLongKey()), entry.getValue(), materials, geometries);
-        }
-        return geometries;
+        return sections;
     }
 
     private void meshKinds(@Nullable SectionPos section, List<DistantFace> faces, DistantMaterials materials,

@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
@@ -149,14 +150,14 @@ public final class DistantTerrain implements AutoCloseable {
         }
 
         int chunks = Math.clamp(config.distantTerrainRadius, MIN_CHUNKS, MAX_CHUNKS);
-        this.tiles.beginFrame(level, camera, chunks * 16);
+        this.tiles.beginFrame(level, camera, chunks * 16, vanillaChunks);
     }
 
     /** After vanilla's section builds and before the barrier for the TLAS. */
-    public void update(VkCommandBuffer cb, SectionBlasManager sections) {
+    public void update(VkCommandBuffer cb, SectionBlasManager sections, SectionUpload upload) {
         boolean changed = this.builder.compactReady(cb);
         if (this.tiles != null) {
-            changed |= this.tiles.update(sections);
+            changed |= this.tiles.update(sections, upload);
         }
         this.builder.record(cb);
         if (changed) {

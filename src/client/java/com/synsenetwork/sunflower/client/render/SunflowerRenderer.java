@@ -45,6 +45,7 @@ import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
+import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
@@ -493,8 +494,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
             Vec3 camera = state.cameraRenderState.pos;
-            this.sections.update(cb, camera);
-            this.distantTerrain.update(cb, this.sections);
+            try (SectionUpload upload = new SectionUpload(this.ctx, cb)) {
+                this.sections.update(cb, camera, upload);
+                this.distantTerrain.update(cb, this.sections, upload);
+            }
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
             this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");

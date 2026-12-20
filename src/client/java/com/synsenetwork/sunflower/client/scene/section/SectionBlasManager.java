@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Keeps a compacted BLAS for every section mesh vanilla has on the GPU, built directly from vanilla's vertex buffers.
+ * Tracks their coverage separately so distant terrain can follow arrivals and departures alone.
  */
 public final class SectionBlasManager implements AutoCloseable {
     /** Snapshot of terrain BLAS counts, triangle count, compaction progress, and GPU buffer bytes. */
@@ -91,6 +92,7 @@ public final class SectionBlasManager implements AutoCloseable {
      * of. Removing one moves the last one into its place, so that all others stay where they are.
      */
     private final List<Entry> terrain = new ArrayList<>();
+    private final SectionCoverage coverage = new SectionCoverage();
     private long revision;
 
     public SectionBlasManager(SunflowerVulkanContext ctx) {
@@ -130,6 +132,10 @@ public final class SectionBlasManager implements AutoCloseable {
     /** Changes whenever the order of the instances or any of their BLASes does. */
     public long revision() {
         return this.revision;
+    }
+
+    public SectionCoverage coverage() {
+        return this.coverage;
     }
 
     public int instanceCount() {
@@ -172,12 +178,14 @@ public final class SectionBlasManager implements AutoCloseable {
      * Catches up with vanilla's meshes and compacts ready BLASes from prior frames. Vanilla only reuses a released
      * mesh's memory after the frame finishes, so remaining vertices stay readable for every build recorded here.
      */
-    public void update(VkCommandBuffer cb, Vec3 camera) {
+    public void update(VkCommandBuffer cb, Vec3 camera, SectionUpload upload) {
+        this.coverage.beginFrame();
         Event event;
         while ((event = this.events.poll()) != null) {
             this.waiting.remove(event.mesh);
             List<Entry> previous = this.built.remove(event.mesh);
             if (previous != null) {
+                this.coverage.remove(previous.getFirst().blas.origin());
                 previous.forEach(this::remove);
             }
             if (event.geometry != null) {
@@ -198,9 +206,7 @@ public final class SectionBlasManager implements AutoCloseable {
                 .thenComparingDouble(e -> e.getValue().origin().distToCenterSqr(camera)));
 
         List<Entry> builds = new ArrayList<>();
-        try (SectionUpload upload = new SectionUpload(this.ctx, cb)) {
-            this.prepareSections(order, builds, upload);
-        }
+        this.prepareSections(order, builds, upload);
         if (builds.isEmpty()) {
             return;
         }
@@ -232,7 +238,10 @@ public final class SectionBlasManager implements AutoCloseable {
                 section.add(added);
                 builds.add(added);
             });
-            this.built.put(entry.getKey(), section);
+            if (!section.isEmpty()) {
+                this.coverage.add(geometry.origin());
+                this.built.put(entry.getKey(), section);
+            }
             this.waiting.remove(entry.getKey());
         }
     }
@@ -286,6 +295,7 @@ public final class SectionBlasManager implements AutoCloseable {
         this.revision++;
         this.terrain.clear();
         this.built.clear();
+        this.coverage.clear();
     }
 
     @Override
