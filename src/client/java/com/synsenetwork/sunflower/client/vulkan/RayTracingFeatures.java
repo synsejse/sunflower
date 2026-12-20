@@ -4,6 +4,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanFeature;
 import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
+import org.lwjgl.vulkan.EXTCooperativeMatrixMaintenance1;
 import org.lwjgl.vulkan.EXTMemoryBudget;
 import org.lwjgl.vulkan.EXTShaderFloat8;
 import org.lwjgl.vulkan.EXTShaderImageAtomicInt64;
@@ -17,6 +18,7 @@ import org.lwjgl.vulkan.NVXBinaryImport;
 import org.lwjgl.vulkan.NVXImageViewHandle;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructureFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceHostImageCopyFeatures;
 import org.lwjgl.vulkan.VkPhysicalDeviceMaintenance5Features;
 import org.lwjgl.vulkan.VkPhysicalDeviceRayQueryFeaturesKHR;
@@ -49,6 +51,8 @@ public final class RayTracingFeatures {
             new VulkanPNextStruct(VkPhysicalDeviceSubgroupSizeControlFeatures.class);
     private static final VulkanPNextStruct COOPERATIVE_MATRIX =
             new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrixFeaturesKHR.class);
+    private static final VulkanPNextStruct COOPERATIVE_MATRIX_MAINTENANCE_1 =
+            new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT.class);
     private static final VulkanPNextStruct SHADER_FLOAT_8 =
             new VulkanPNextStruct(VkPhysicalDeviceShaderFloat8FeaturesEXT.class);
     private static final VulkanPNextStruct SHADER_IMAGE_ATOMIC_INT_64 =
@@ -120,6 +124,18 @@ public final class RayTracingFeatures {
                     features(COOPERATIVE_MATRIX, "cooperativeMatrix"),
                     features(SHADER_FLOAT_8, "shaderFloat8", "shaderFloat8CooperativeMatrix")
             ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
+    );
+
+    /**
+     * What the libraries that run FSR 4 on Linux need besides, for its upscaler and its frame generation: AMD's
+     * networks convert between matrices with an extension of NVIDIA's that Mesa doesn't have, and
+     * {@code nix/linux/fsr4_spirv.py} has them use this one for it.
+     */
+    public static final FeatureSet FSR_4_ON_LINUX = new FeatureSet(
+            "FSR 4 on Linux",
+            Set.of(EXTCooperativeMatrixMaintenance1.VK_EXT_COOPERATIVE_MATRIX_MAINTENANCE_1_EXTENSION_NAME),
+            features(COOPERATIVE_MATRIX_MAINTENANCE_1, "cooperativeMatrixConversions")
+                    .collect(Collectors.toUnmodifiableSet())
     );
 
     /**

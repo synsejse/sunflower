@@ -5,6 +5,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanFeatureSets;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import com.synsenetwork.sunflower.client.vulkan.RayTracingFeatures;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import org.lwjgl.system.Platform;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -25,6 +26,9 @@ public abstract class VulkanFeatureSetsMixin {
         sets.add(RayTracingFeatures.MEMORY_BUDGET);
         sets.add(RayTracingFeatures.FSR_3);
         sets.add(RayTracingFeatures.FSR_4);
+        if (Platform.get() == Platform.LINUX) {
+            sets.add(RayTracingFeatures.FSR_4_ON_LINUX);
+        }
         sets.add(RayTracingFeatures.FSR_4_FRAME_GENERATION);
         sets.add(RayTracingFeatures.DLSS);
         return sets;

@@ -27,10 +27,9 @@ final class FsrFrameGeneration implements FrameGeneration {
     /** @throws IllegalStateException if the device or the library is missing something */
     static FsrFrameGeneration load(SunflowerVulkanContext ctx, FsrVersion version) {
         var capabilities = ctx.vkDevice().getCapabilities();
-        if (version == FsrVersion.FSR_4 && (!capabilities.VK_KHR_cooperative_matrix
-                || !capabilities.VK_EXT_shader_float8 || !capabilities.VK_EXT_shader_image_atomic_int64)) {
-            throw new IllegalStateException("device lacks VK_KHR_cooperative_matrix, VK_EXT_shader_float8 or "
-                    + "VK_EXT_shader_image_atomic_int64");
+        version.checkDevice(capabilities);
+        if (version == FsrVersion.FSR_4 && !capabilities.VK_EXT_shader_image_atomic_int64) {
+            throw new IllegalStateException("device lacks VK_EXT_shader_image_atomic_int64");
         }
         return new FsrFrameGeneration(FsrFrameGenerationLibrary.load(version, ctx.vkDevice()));
     }

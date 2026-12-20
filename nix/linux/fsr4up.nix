@@ -10,6 +10,7 @@
 , cmake
 , ninja
 , python3
+, spirv-tools
 , vulkan-headers
 }:
 
@@ -28,8 +29,15 @@ stdenv.mkDerivation {
     hash = "sha256-nBBOgRKjSzyIpW2F6Sn9/X+orTfZCtyJYNczKsGwFqU=";
   };
 
-  nativeBuildInputs = [ cmake ninja python3 ];
+  nativeBuildInputs = [ cmake ninja python3 spirv-tools ];
   buildInputs = [ vulkan-headers ];
+
+  postPatch = ''
+    cp ${./fsr4_spirv.py} tools/fsr4_spirv.py
+    sed -i '/^sys.path.insert/a from fsr4_spirv import made_valid' tools/setup.py
+    substituteInPlace tools/setup.py \
+      --replace-fail 'blob = by_sha[sha]' 'blob = made_valid(by_sha[sha], upscaler=True)'
+  '';
 
   cmakeFlags = [
     (lib.cmakeFeature "CMAKE_BUILD_TYPE" "Release")

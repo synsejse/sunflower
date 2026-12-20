@@ -35,6 +35,19 @@ stdenv.mkDerivation {
   buildInputs = [ vulkan-headers ];
   env.SPIRV_HEADERS_DIR = "${spirv-headers}";
 
+  postPatch = ''
+    # A pass that clears the border of a tensor shares the barrier of the pass before it, though both may write the
+    # same words of the scratch buffer. Both write zeros there, but Vulkan wants a barrier between any two writes.
+    # That costs 0.15 ms on top of the 1.94 ms that a picture takes at 2560x1440 on an RX 9060 XT.
+    substituteInPlace src/fsr4fg.cpp \
+      --replace-fail 'const uint32_t joined = border_joins(*c);' 'const uint32_t joined = 0;'
+
+    cp ${./fsr4_spirv.py} tools/fsr4_spirv.py
+    sed -i '/^sys.path.insert/a from fsr4_spirv import made_valid' tools/setup.py
+    substituteInPlace tools/setup.py \
+      --replace-fail 'fixed = spv_fix.for_port(blob)' 'fixed = made_valid(spv_fix.for_port(blob))'
+  '';
+
   cmakeFlags = [
     (lib.cmakeFeature "CMAKE_BUILD_TYPE" "Release")
     (lib.cmakeFeature "FSR4FG_AMD_DLL" "${amdFrameGeneration}")
