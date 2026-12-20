@@ -61,7 +61,11 @@ final class DistantMaterials {
     }
 
     Material get(BlockState state, Direction direction) {
-        return this.materials.computeIfAbsent(state, this::resolve)[direction.ordinal()];
+        Material[] faces = this.materials.get(state);
+        if (faces == null) {
+            faces = this.materials.computeIfAbsent(state, this::resolve);
+        }
+        return faces[direction.ordinal()];
     }
 
     private Material[] resolve(BlockState state) {

@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit;
  * The worker splits tiles ahead of full detail so their section BLASes can be built over several frames.
  */
 final class DistantTiles implements AutoCloseable {
-    /** Start splitting two chunks ahead of vanilla so the worker and several frames of builds have time. */
-    private static final int SPLIT_AHEAD_CHUNKS = 2;
+    /** Start splitting one chunk ahead of vanilla so the worker and several frames of builds have time. */
+    private static final int SPLIT_AHEAD_CHUNKS = 1;
     private static final int MAX_PENDING_READS = 32;
     /** Tiles being meshed on the mesh worker or holding contents that wait for the build budget, nearest first. */
     private static final int MAX_PENDING_MESHES = 8;
@@ -143,10 +143,11 @@ final class DistantTiles implements AutoCloseable {
     private final VoxyWorld world;
     private final ExecutorService worker;
     private final ExecutorService meshWorker;
+    private final DistantMeshBuffers buffers = new DistantMeshBuffers();
     /** Only ever used on the mesh worker. */
-    private final DistantMesher workerMesher = new DistantMesher();
+    private final DistantMesher workerMesher = new DistantMesher(this.buffers);
     /** For the tiles that are split at once on the render thread. */
-    private final DistantMesher mesher = new DistantMesher();
+    private final DistantMesher mesher = new DistantMesher(this.buffers);
     private final DistantMeshBuilder builder;
     private final MaterialClassifier classifier;
     private final FoliageClassifier foliage;
@@ -450,6 +451,7 @@ final class DistantTiles implements AutoCloseable {
                     break;
                 }
                 job.built.add(this.builder.build(entry.tile, geometry, sections.indices(), upload));
+                this.buffers.release(geometry.bytes());
             }
             if (job.built.size() == result.geometries().size()) {
                 entry.replace(result.retained());
@@ -503,8 +505,7 @@ final class DistantTiles implements AutoCloseable {
                 if (entry.dropped) {
                     return DistantSurface.empty(sampling.step());
                 }
-                DistantSurface surface = world.read(tile, sampling);
-                return previous != null && previous.sameAs(surface) ? previous : surface;
+                return world.read(tile, sampling, previous);
             }, this.worker);
             this.pending.add(entry);
         }
@@ -516,7 +517,8 @@ final class DistantTiles implements AutoCloseable {
         this.farthest = 0;
         this.records = 0;
         for (Entry entry : this.populated) {
-            for (DistantMesh mesh : entry.meshes) {
+            for (int i = 0; i < entry.meshes.size(); i++) {
+                DistantMesh mesh = entry.meshes.get(i);
                 if (mesh.section() == null || !fullDetail.contains(mesh.section().asLong())) {
                     next.add(mesh);
                     this.records += mesh.layers().size();

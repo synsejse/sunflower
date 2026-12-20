@@ -12,7 +12,8 @@ import java.util.List;
  * The contents of one distant BLAS before they are uploaded, as {@link DistantMesher} made them: the vertices in the
  * section vertex format, then each layer's material IDs, then the face map of {@link #greedy} if there is one, as
  * {@link DistantMesh} describes them, and behind all of that the indices of joined faces, which only the build reads.
- * The thread that made it hands it on and never touches it again.
+ * The worker hands the bytes to the render thread, which returns them to the pool after copying them into
+ * the frame's upload pages. Only geometries that haven't been uploaded still own their bytes.
  *
  * @param section       null for a mesh of the whole tile
  * @param parts         the layers in the order of their vertices, all of them translucent or none

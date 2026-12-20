@@ -14,7 +14,6 @@ import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -38,6 +37,14 @@ final class DistantMesher {
             List.of(ChunkSectionLayer.SOLID, ChunkSectionLayer.CUTOUT), List.of(ChunkSectionLayer.TRANSLUCENT));
 
     private final DistantGreedyMesher greedyMesher = new DistantGreedyMesher();
+    private final DistantMeshBuffers buffers;
+    /** One list per section of the current and previous surface. Only the faces in them belong to a tile. */
+    private final List<List<DistantFace>> groups = new ArrayList<>();
+    private int usedGroups;
+
+    DistantMesher(DistantMeshBuffers buffers) {
+        this.buffers = buffers;
+    }
 
     /** New contents and the section positions that keep all their existing meshes. */
     record Result(List<DistantGeometry> geometries, LongSet retained) {
@@ -63,6 +70,10 @@ final class DistantMesher {
             }
             this.meshKinds(SectionPos.of(pos), entry.getValue(), materials, geometries);
         }
+        for (int i = 0; i < this.usedGroups; i++) {
+            this.groups.get(i).clear();
+        }
+        this.usedGroups = 0;
         return new Result(geometries, retained);
     }
 
@@ -71,7 +82,15 @@ final class DistantMesher {
         for (DistantFace face : surface.faces()) {
             long pos = SectionPos.asLong((tile.x() + face.x()) >> 4, Mth.floor(face.bottom()) >> 4,
                     (tile.z() + face.z()) >> 4);
-            sections.computeIfAbsent(pos, ignored -> new ArrayList<>()).add(face);
+            List<DistantFace> group = sections.get(pos);
+            if (group == null) {
+                if (this.usedGroups == this.groups.size()) {
+                    this.groups.add(new ArrayList<>());
+                }
+                group = this.groups.get(this.usedGroups++);
+                sections.put(pos, group);
+            }
+            group.add(face);
         }
         return sections;
     }
@@ -110,8 +129,7 @@ final class DistantMesher {
             int vertexBytes = quadCount * QUAD_BYTES;
             int faceMapOffset = vertexBytes + materialBytes;
             int uploadBytes = faceMapOffset + (greedy != null ? greedy.sizeBytes() : 0);
-            ByteBuffer out = ByteBuffer.allocate(uploadBytes + (greedy != null ? greedy.indexBytes() : 0))
-                    .order(ByteOrder.nativeOrder());
+            ByteBuffer out = this.buffers.take(uploadBytes + (greedy != null ? greedy.indexBytes() : 0));
             List<DistantGeometry.Part> parts = new ArrayList<>(kind.size());
             int materialOffset = vertexBytes;
             for (ChunkSectionLayer layer : kind) {
@@ -137,8 +155,8 @@ final class DistantMesher {
                 greedy.writeIndices(out.position(uploadBytes));
             }
 
-            geometries.add(new DistantGeometry(section, List.copyOf(parts), out.clear(), uploadBytes, faceMapOffset,
-                    greedy));
+            geometries.add(new DistantGeometry(section, List.copyOf(parts), out.position(0), uploadBytes,
+                    faceMapOffset, greedy));
         }
     }
 

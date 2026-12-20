@@ -27,7 +27,12 @@ public final class VoxyBuildings {
     public void check(ClientLevel level) {
         List<DistantFace> faces;
         try (VoxyWorld source = new VoxyWorld(level, ChunkPos.ZERO, 0)) {
-            DistantSurface surface = source.read(new DistantTile(64, -64), new DistantTile.Sampling(1, 1, 1, 1, 1));
+            DistantTile tile = new DistantTile(64, -64);
+            DistantTile.Sampling sampling = new DistantTile.Sampling(1, 1, 1, 1, 1);
+            DistantSurface surface = source.read(tile, sampling, null);
+            if (source.read(tile, sampling, surface) != surface) {
+                throw new AssertionError("A repeat read of the building replaced unchanged faces");
+            }
             faces = List.of(surface.faces());
         }
 

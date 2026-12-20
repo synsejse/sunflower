@@ -14,6 +14,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.lighting.LevelLightEngine;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -132,11 +133,12 @@ final class VoxyWorld implements AutoCloseable {
     }
 
     /** Worker only. Close waits for a read to finish before it lets go of the world. */
-    synchronized DistantSurface read(DistantTile tile, DistantTile.Sampling sampling) {
+    synchronized DistantSurface read(DistantTile tile, DistantTile.Sampling sampling,
+                                     @Nullable DistantSurface previous) {
         if (this.closed) {
             return DistantSurface.empty(sampling.step());
         }
-        return this.mesher.read(tile, sampling);
+        return this.mesher.read(tile, sampling, previous);
     }
 
     @Override

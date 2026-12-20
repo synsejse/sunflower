@@ -19,6 +19,7 @@ import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,7 +31,8 @@ import java.util.Map;
  * Finds the exposed faces of a tile on the worker, with reusable scratch space. One strip of samples from each
  * neighbouring tile decides which faces are exposed along the border. All coordinates except the face heights are
  * relative to the snapshot. Which blocks are drawn, how high and on which sides comes from their models, see
- * {@link DistantShape}, and which faces hide each other from vanilla's own culling.
+ * {@link DistantShape}, and which faces hide each other from vanilla's own culling. A read reuses identical faces
+ * from the same column of the last read, even when earlier columns gained or lost faces.
  */
 final class VoxyMesher {
     /**
@@ -38,13 +40,26 @@ final class VoxyMesher {
      * the next column's ground. Deeper, only what the sky lights is kept, or everything in a dimension without sky.
      */
     private static final int SURFACE_DEPTH = 24;
+    /** Every actual tint is an RGB value. */
+    private static final int NO_TINT_YET = -1;
     private static final Direction[] DIRECTIONS = Direction.values();
 
     /** One face column, split horizontally where the neighbouring tile has finer detail. */
-    private record Side(Direction direction, VoxyGrid grid, int nx, int nz, int x, int z, int size, int ground) {}
+    private static final class Side {
+        private Direction direction;
+        private VoxyGrid grid;
+        private int nx;
+        private int nz;
+        private int x;
+        private int z;
+        private int size;
+        private int ground;
+    }
 
     private final WorldEngine world;
     private final List<Side> sides = new ArrayList<>();
+    private int sideCount;
+    private final List<DistantFace> faces = new ArrayList<>();
     private final Registry<Biome> biomes;
     private final int bottom;
     private final int seaLevel;
@@ -78,7 +93,7 @@ final class VoxyMesher {
         this.biomes = level.registryAccess().lookupOrThrow(Registries.BIOME);
     }
 
-    DistantSurface read(DistantTile tile, DistantTile.Sampling sampling) {
+    DistantSurface read(DistantTile tile, DistantTile.Sampling sampling, @Nullable DistantSurface previous) {
         BlockStateModelSet models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
         if (models != this.models) {
             this.models = models;
@@ -98,18 +113,30 @@ final class VoxyMesher {
         this.north.read(this.world, this.section, x, z - sampling.north(), size, sampling.north(), sampling.north());
         this.south.read(this.world, this.section, x, z + size, size, sampling.south(), sampling.south());
 
-        List<DistantFace> faces = new ArrayList<>();
+        DistantFace[] old = previous != null && previous.step() == step ? previous.faces() : null;
+        this.faces.clear();
+        int first = 0;
         for (int dz = 0; dz < size; dz += step) {
             for (int dx = 0; dx < size; dx += step) {
-                this.column(tile, faces, dx, dz);
+                this.column(tile, dx, dz, old, first);
+                // Border pieces can be narrower than the voxel. They still belong to this column.
+                while (old != null && first < old.length && old[first].x() < dx + step
+                        && old[first].z() < dz + step && old[first].z() >= dz) {
+                    first++;
+                }
             }
         }
-        return new DistantSurface(step, faces.toArray(DistantFace[]::new));
+
+        boolean unchanged = old != null && this.faces.size() == old.length && this.faces.equals(Arrays.asList(old));
+        DistantSurface surface = unchanged ? previous
+                : new DistantSurface(step, this.faces.toArray(DistantFace[]::new));
+        this.faces.clear();
+        return surface;
     }
 
     /** Find the lowest adjacent surface once for the whole column, including both halves of a split face. */
     private int prepareSides(int x, int z, int ground) {
-        this.sides.clear();
+        this.sideCount = 0;
         int step = this.grid.step();
         int floor = ground - SURFACE_DEPTH;
         for (Direction direction : DIRECTIONS) {
@@ -134,13 +161,24 @@ final class VoxyMesher {
                 if (neighbor >= 0) {
                     floor = Math.min(floor, neighbor);
                 }
-                this.sides.add(new Side(direction, adjacent, nx + dx, nz + dz, fx, fz, size, neighbor));
+                if (this.sideCount == this.sides.size()) {
+                    this.sides.add(new Side());
+                }
+                Side side = this.sides.get(this.sideCount++);
+                side.direction = direction;
+                side.grid = adjacent;
+                side.nx = nx + dx;
+                side.nz = nz + dz;
+                side.x = fx;
+                side.z = fz;
+                side.size = size;
+                side.ground = neighbor;
             }
         }
         return floor;
     }
 
-    private void column(DistantTile tile, List<DistantFace> faces, int x, int z) {
+    private void column(DistantTile tile, int x, int z, DistantFace @Nullable [] old, int index) {
         int top = this.grid.top(x, z);
         if (top < 0) {
             return;
@@ -177,38 +215,41 @@ final class VoxyMesher {
             }
             boolean joins = TranslucentBlock.of(state).isGlass();
 
-            for (VoxyMesher.Side side : this.sides) {
+            int tint = NO_TINT_YET;
+            for (int i = 0; i < this.sideCount; i++) {
+                Side side = this.sides.get(i);
                 Direction direction = side.direction;
                 int ny = y + direction.getStepY() * step;
                 boolean intoMissingTile = this.hasSkyLight && side.ground < 0 && ground - y >= SURFACE_DEPTH;
                 if (!shape.has(direction) || ny < 0 || intoMissingTile) {
                     continue;
                 }
-                int connections = joins ? this.connections(state, x, y, z, direction.getAxis()) : 0;
-
-                // The top and bottom lie against the voxel above or below, wherever the box ends.
-                if (direction.getAxis() == Direction.Axis.Y) {
-                    long next = side.grid.voxel(side.nx, ny, side.nz);
-                    if (!(deep && this.skyLight(next) == 0) && !this.occluded(state, shape, next, direction)) {
-                        faces.add(new DistantFace(side.x, lower, side.z, side.size, direction, state,
-                                this.tint(state, voxel, tile.x() + x, tile.z() + z), Mapper.getLightId(next), upper,
-                                connections));
-                    }
-                    continue;
-                }
-
-                // The coarse side tests each piece against the finer neighbour's own voxel.
+                // Tops and bottoms meet one voxel. A coarse side can meet several finer neighbours.
+                boolean horizontal = direction.getAxis() == Direction.Axis.Y;
                 for (int dy = 0; dy < step; dy += side.size) {
-                    float pieceBottom = Math.max(base + dy, lower);
-                    float pieceTop = Math.min(base + dy + side.size, upper);
+                    float pieceBottom = horizontal ? lower : Math.max(base + dy, lower);
+                    float pieceTop = horizontal ? upper : Math.min(base + dy + side.size, upper);
                     long next = side.grid.voxel(side.nx, ny + dy, side.nz);
-                    if (pieceTop <= pieceBottom || deep && this.skyLight(next) == 0
+                    if (!horizontal && pieceTop <= pieceBottom || deep && this.skyLight(next) == 0
                             || this.occluded(state, shape, next, direction)) {
                         continue;
                     }
-                    faces.add(new DistantFace(side.x, pieceBottom, side.z, side.size, direction, state,
-                            this.tint(state, voxel, tile.x() + x, tile.z() + z), Mapper.getLightId(next), pieceTop,
-                            connections));
+                    if (tint == NO_TINT_YET) {
+                        tint = this.tint(state, voxel, tile.x() + x, tile.z() + z);
+                    }
+                    int light = Mapper.getLightId(next);
+                    int connections = joins ? this.connections(state, x, y, z, direction.getAxis()) : 0;
+                    DistantFace face = old != null && index < old.length ? old[index] : null;
+                    index++;
+                    if (face == null || face.x() != side.x || face.z() != side.z || face.size() != side.size
+                            || face.direction() != direction || face.state() != state || face.tint() != tint
+                            || face.light() != light || face.connections() != connections
+                            || Float.compare(face.bottom(), pieceBottom) != 0
+                            || Float.compare(face.top(), pieceTop) != 0) {
+                        face = new DistantFace(side.x, pieceBottom, side.z, side.size, direction, state, tint, light,
+                                pieceTop, connections);
+                    }
+                    this.faces.add(face);
                 }
             }
         }
@@ -271,7 +312,8 @@ final class VoxyMesher {
     /** Whether sky light reaches any of the voxels that the sides of this one face. */
     private boolean opensToSky(int y) {
         int step = this.grid.step();
-        for (VoxyMesher.Side side : this.sides) {
+        for (int i = 0; i < this.sideCount; i++) {
+            Side side = this.sides.get(i);
             int ny = y + side.direction.getStepY() * step;
             for (int dy = 0; dy < step; dy += side.size) {
                 if (this.skyLight(side.grid.voxel(side.nx, ny + dy, side.nz)) > 0) {

@@ -39,17 +39,17 @@ final class DistantTints implements BlockAndTintGetter {
     int color(BlockState state, Biome biome, int x, int z) {
         this.biome = biome;
         this.pos.set(x, 0, z);
-        List<BlockTintSource> sources;
         if (DistantShape.isFluid(state)) {
             FluidModel fluid =
                     Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state.getFluidState());
-            sources = fluid.tintSource() != null ? List.of(fluid.tintSource()) : List.of();
-        } else {
-            sources = this.colors.getTintSources(state);
+            BlockTintSource source = fluid.tintSource();
+            int color = source == null ? NO_COLOR : source.colorInWorld(state, this, this.pos);
+            return color == NO_COLOR ? UNTINTED : color & RGB_MASK;
         }
 
-        for (BlockTintSource source : sources) {
-            int color = source.colorInWorld(state, this, this.pos);
+        List<BlockTintSource> sources = this.colors.getTintSources(state);
+        for (int i = 0; i < sources.size(); i++) {
+            int color = sources.get(i).colorInWorld(state, this, this.pos);
             if (color != NO_COLOR) {
                 return color & RGB_MASK;
             }

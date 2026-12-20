@@ -32,7 +32,8 @@ import java.util.List;
 
 /**
  * Builds the camera-relative TLAS for each frame (preserving float precision far from world origin) and the
- * {@code GeometryRecord} table through which {@code terrain.slang} decodes hit vertices.
+ * {@code GeometryRecord} table through which {@code terrain.slang} decodes hit vertices. Each in-flight slot
+ * keeps the block origins and layer counts together so moving the eye needn't walk the meshes again.
  */
 public final class TlasBuilder implements AutoCloseable {
     // Instance masks, mirrored in terrain.slang.
@@ -85,6 +86,11 @@ public final class TlasBuilder implements AutoCloseable {
         private int distantFirstInstance;
         private SectionBlas[] previous;
         private boolean[] wasMoving;
+        /** Block coordinates stay integral until the camera is subtracted, even at the world border. */
+        private int[] originX;
+        private int[] originY;
+        private int[] originZ;
+        private int[] layerCounts;
         private int previousCount;
 
         private void close() {
@@ -103,6 +109,10 @@ public final class TlasBuilder implements AutoCloseable {
             this.camera = null;
             this.previous = null;
             this.wasMoving = null;
+            this.originX = null;
+            this.originY = null;
+            this.originZ = null;
+            this.layerCounts = null;
             this.previousCount = 0;
         }
     }
@@ -222,6 +232,10 @@ public final class TlasBuilder implements AutoCloseable {
         slot.recordCapacity = recordCapacity;
         slot.previous = new SectionBlas[instanceCapacity];
         slot.wasMoving = new boolean[instanceCapacity];
+        slot.originX = new int[instanceCapacity];
+        slot.originY = new int[instanceCapacity];
+        slot.originZ = new int[instanceCapacity];
+        slot.layerCounts = new int[instanceCapacity];
 
         int instanceUsage = VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
                 | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
@@ -247,8 +261,9 @@ public final class TlasBuilder implements AutoCloseable {
     private void writeTerrain(Slot slot, SectionBlasManager sections, WavingFoliage foliage, Vec3 camera,
                               ByteBuffer instances, ByteBuffer records) {
         boolean cameraMoved = !camera.equals(slot.camera);
-        if (!cameraMoved && slot.terrainRevision == sections.revision()
-                && slot.foliageRevision == foliage.revision()) {
+        boolean terrainChanged = slot.camera == null || slot.terrainRevision != sections.revision();
+        boolean foliageChanged = slot.camera == null || slot.foliageRevision != foliage.revision();
+        if (!cameraMoved && !terrainChanged && !foliageChanged) {
             return;
         }
 
@@ -258,18 +273,28 @@ public final class TlasBuilder implements AutoCloseable {
         int nextMoving = count;
 
         for (int i = 0; i < count; i++) {
-            SectionBlas blas = sections.instance(i);
-            WavingFoliage.Moving moving = foliage.moving(blas);
-            boolean changed = slot.previous[i] != blas || slot.wasMoving[i] != (moving != null);
+            SectionBlas blas = terrainChanged ? sections.instance(i) : slot.previous[i];
+            boolean replaced = slot.previous[i] != blas;
+            WavingFoliage.Moving moving = null;
+            if (replaced || foliageChanged || slot.wasMoving[i]) {
+                moving = foliage.moving(blas);
+            }
+            boolean changed = replaced || slot.wasMoving[i] != (moving != null);
             if (!changed && !cameraMoved && moving == null) {
                 continue;
             }
 
-            float x = (float) (blas.origin().getX() - camera.x);
-            float y = (float) (blas.origin().getY() - camera.y);
-            float z = (float) (blas.origin().getZ() - camera.z);
+            if (replaced) {
+                slot.originX[i] = blas.origin().getX();
+                slot.originY[i] = blas.origin().getY();
+                slot.originZ[i] = blas.origin().getZ();
+                slot.layerCounts[i] = blas.layers().size();
+            }
+            float x = (float) (slot.originX[i] - camera.x);
+            float y = (float) (slot.originY[i] - camera.y);
+            float z = (float) (slot.originZ[i] - camera.z);
             int firstRecord = i * TERRAIN_STRIDE;
-            int layerCount = blas.layers().size();
+            int layerCount = slot.layerCounts[i];
 
             if (changed) {
                 // Foliage that moves is there twice, and takes its shadows from how it is at rest.
