@@ -203,6 +203,7 @@ public bool isNewEmitter(uint key)
 // All emitters that reach the cell a position lies in.
 public struct LightCell
 {
+    // With only one entry LightGridBuilder puts the packed cluster itself here.
     uint firstEntry;
     uint entryCount;
 
@@ -237,14 +238,23 @@ public struct LightCell
     // The same with a number from 0 to 1 that mostly decides which one it is, for noise that is spread evenly.
     public Emitter draw(float entryNoise, inout Random random, out uint key, out float probability)
     {
-        uint entries = word(0);
-        uint index = min(uint(entryNoise * entryCount), entryCount - 1);
-        uint3 entry = lightGrid.Load3((entries + (firstEntry + index) * ENTRY_WORDS) * 4);
-        if (random.next() >= asfloat(entry.y))
-            entry = lightGrid.Load3((entries + (firstEntry + (entry.x >> ENTRY_CLUSTER_BITS)) * ENTRY_WORDS) * 4);
-        probability = asfloat(entry.z);
-
-        uint cluster = word(word(1) + (entry.x & ((1u << ENTRY_CLUSTER_BITS) - 1)));
+        // Keep the noise for the point on the emitter the same even when there is no alias to choose.
+        float aliasNoise = random.next();
+        uint cluster = firstEntry;
+        if (entryCount == 1)
+        {
+            probability = 1.0 / (cluster & ((1u << CLUSTER_COUNT_BITS) - 1));
+        }
+        else
+        {
+            uint entries = word(0) + firstEntry * ENTRY_WORDS;
+            uint index = min(uint(entryNoise * entryCount), entryCount - 1);
+            uint3 entry = lightGrid.Load3((entries + index * ENTRY_WORDS) * 4);
+            if (aliasNoise >= asfloat(entry.y))
+                entry = lightGrid.Load3((entries + (entry.x >> ENTRY_CLUSTER_BITS) * ENTRY_WORDS) * 4);
+            probability = asfloat(entry.z);
+            cluster = word(word(1) + (entry.x & ((1u << ENTRY_CLUSTER_BITS) - 1)));
+        }
         uint count = cluster & ((1u << CLUSTER_COUNT_BITS) - 1);
         uint emitterIndex = (cluster >> CLUSTER_COUNT_BITS) + min(uint(random.next() * count), count - 1);
 

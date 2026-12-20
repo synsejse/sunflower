@@ -108,8 +108,12 @@ public final class LightGridBuilder {
         for (Cluster cluster : clusters) {
             this.forEachCell(cluster, (cell, weight) -> counts[cell]++);
         }
+        int singleClusters = 0;
         int[] firstEntries = new int[cellCount + 1];
         for (int cell = 0; cell < cellCount; cell++) {
+            if (counts[cell] == 1) {
+                singleClusters++;
+            }
             firstEntries[cell + 1] = firstEntries[cell] + counts[cell];
         }
         int entryCount = firstEntries[cellCount];
@@ -127,7 +131,7 @@ public final class LightGridBuilder {
         int tableBits = Math.max(4, 33 - Integer.numberOfLeadingZeros(emitters.size()));
         int cellsOffset = HEADER_WORDS;
         int entriesOffset = cellsOffset + cellCount * CELL_WORDS;
-        int clustersOffset = entriesOffset + entryCount * ENTRY_WORDS;
+        int clustersOffset = entriesOffset + (entryCount - singleClusters) * ENTRY_WORDS;
         int emittersOffset = clustersOffset + clusters.size();
         int tableOffset = emittersOffset + emitters.size() * EMITTER_WORDS;
         int[] words = new int[tableOffset + (TABLE_WORDS << tableBits)];
@@ -141,15 +145,26 @@ public final class LightGridBuilder {
         this.thresholds = new float[largest];
         this.aliases = new int[largest];
         this.queue = new int[largest];
-        for (int cell = 0; cell < cellCount; cell++) {
-            words[cellsOffset + cell * CELL_WORDS] = firstEntries[cell];
-            words[cellsOffset + cell * CELL_WORDS + 1] = counts[cell];
-            this.writeAliasTable(words, entriesOffset, firstEntries[cell], counts[cell], entryClusters, entryWeights,
-                    clusters);
-        }
         for (int i = 0; i < clusters.size(); i++) {
             Cluster cluster = clusters.get(i);
             words[clustersOffset + i] = cluster.firstEmitter << CLUSTER_COUNT_BITS | cluster.emitterCount;
+        }
+        int written = 0;
+        for (int cell = 0; cell < cellCount; cell++) {
+            int first = firstEntries[cell];
+            int count = counts[cell];
+            int offset = cellsOffset + cell * CELL_WORDS;
+            words[offset + 1] = count;
+            if (count == 1) {
+                // LightCell in light_grid.slang reads this cluster directly, without an alias table.
+                words[offset] = words[clustersOffset + entryClusters[first]];
+                continue;
+            }
+
+            words[offset] = written;
+            this.writeAliasTable(words, entriesOffset + written * ENTRY_WORDS, first, count, entryClusters,
+                    entryWeights, clusters);
+            written += count;
         }
         IntSet keys = new IntOpenHashSet(emitters.size());
         for (int i = 0; i < emitters.size(); i++) {
@@ -283,7 +298,7 @@ public final class LightGridBuilder {
         }
 
         for (int i = 0; i < count; i++) {
-            int entry = entriesOffset + (first + i) * ENTRY_WORDS;
+            int entry = entriesOffset + i * ENTRY_WORDS;
             int cluster = entryClusters[first + i];
             double probability = weights[first + i] / total / clusters.get(cluster).emitterCount;
             words[entry] = aliases[i] << ENTRY_CLUSTER_BITS | cluster;
