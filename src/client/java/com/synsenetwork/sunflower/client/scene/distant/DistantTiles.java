@@ -451,7 +451,7 @@ final class DistantTiles implements AutoCloseable {
                     break;
                 }
                 job.built.add(this.builder.build(entry.tile, geometry, sections.indices(), upload));
-                this.buffers.release(geometry.bytes());
+                this.buffers.release(geometry);
             }
             if (job.built.size() == result.geometries().size()) {
                 entry.replace(result.retained());

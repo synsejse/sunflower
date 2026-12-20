@@ -75,7 +75,21 @@ public final class GreedyMesh {
      * {@code QuadIndexBuffer}. {@code GreedyQuad.corners} in {@code greedy_mesh.slang} finds the same ones.
      */
     public void writeIndices(ByteBuffer out) {
-        for (int i = 0; i < this.quadCount; i++) {
+        this.writeIndices(out, 0, this.quadCount);
+    }
+
+    /** The worker's pages start and end on whole quads of six indices, for either index width. */
+    public void writeIndices(ByteBuffer[] pages) {
+        int first = 0;
+        for (ByteBuffer page : pages) {
+            int end = first + page.limit() / this.format.quadBytes;
+            this.writeIndices(page, first, end);
+            first = end;
+        }
+    }
+
+    private void writeIndices(ByteBuffer out, int start, int end) {
+        for (int i = start; i < end; i++) {
             int word = this.words[i];
             int first = word >>> FIRST_SHIFT;
             if ((word & SIZE_MASK) == 0) {

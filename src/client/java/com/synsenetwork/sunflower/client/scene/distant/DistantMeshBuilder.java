@@ -53,15 +53,15 @@ final class DistantMeshBuilder implements AutoCloseable {
 
     boolean canBuild(DistantGeometry geometry) {
         return this.built.isEmpty() || this.built.size() < BLAS_PER_FRAME
-                && this.uploadBytes + geometry.bytes().limit() <= UPLOAD_BYTES_PER_FRAME;
+                && this.uploadBytes + geometry.stagingBytes() <= UPLOAD_BYTES_PER_FRAME;
     }
 
     /** Records the copy of one mesh and queues its build for {@link #record}. */
     DistantMesh build(DistantTile tile, DistantGeometry geometry, QuadIndexBuffer indices, SectionUpload upload) {
         SunflowerBuffer vertices = SunflowerBuffer.deviceLocal(this.ctx, "distant vertices",
                 geometry.uploadBytes(), VERTEX_USAGE);
-        long indexAddress = upload.copyWithIndices(vertices, geometry.bytes());
-        this.uploadBytes += geometry.bytes().limit();
+        long indexAddress = upload.copyWithIndices(vertices, geometry.pages(), geometry.greedy(), geometry.indices());
+        this.uploadBytes += geometry.stagingBytes();
 
         List<SectionGeometry.Layer> layers = new ArrayList<>(geometry.parts().size());
         long[] materialAddresses = new long[geometry.parts().size()];

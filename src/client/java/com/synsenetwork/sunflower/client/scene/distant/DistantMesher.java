@@ -26,8 +26,6 @@ import java.util.List;
  * thread when full detail overtakes it. A changed tile keeps the BLASes of sections whose faces are identical.
  */
 final class DistantMesher {
-    private static final int VERTICES_PER_QUAD = 4;
-    private static final int QUAD_BYTES = SectionGeometry.VERTEX_BYTES * VERTICES_PER_QUAD;
     /** A {@code SurfaceMaterial} ordinal per quad, as in {@code SectionMaterialBuffer}. */
     private static final int MATERIAL_ID_BYTES = Character.BYTES;
     /** Where the connections of glass begin in the light word, as in {@code vertex_light_word.slang}. */
@@ -126,10 +124,11 @@ final class DistantMesher {
                 }
             }
 
-            int vertexBytes = quadCount * QUAD_BYTES;
+            int vertexBytes = quadCount * DistantGeometry.QUAD_BYTES;
             int faceMapOffset = vertexBytes + materialBytes;
             int uploadBytes = faceMapOffset + (greedy != null ? greedy.sizeBytes() : 0);
-            ByteBuffer out = this.buffers.take(uploadBytes + (greedy != null ? greedy.indexBytes() : 0));
+            ByteBuffer[] pages = this.buffers.take(faceMapOffset);
+            int vertexOffset = 0;
             List<DistantGeometry.Part> parts = new ArrayList<>(kind.size());
             int materialOffset = vertexBytes;
             for (ChunkSectionLayer layer : kind) {
@@ -138,24 +137,28 @@ final class DistantMesher {
                     continue;
                 }
 
-                parts.add(new DistantGeometry.Part(layer, out.position() / SectionGeometry.VERTEX_BYTES, layerQuads,
+                parts.add(new DistantGeometry.Part(layer, vertexOffset / SectionGeometry.VERTEX_BYTES, layerQuads,
                         materialOffset));
-                int quad = 0;
+                int id = materialOffset;
                 for (int i = 0; i < looks.length; i++) {
-                    if (looks[i].layer() == layer) {
-                        this.write(out, faces.get(i), looks[i]);
-                        out.putChar(materialOffset + quad * MATERIAL_ID_BYTES, (char) looks[i].surface().ordinal());
-                        quad++;
+                    if (looks[i].layer() != layer) {
+                        continue;
                     }
+                    this.write(pages[vertexOffset / DistantMeshBuffers.PAGE_BYTES], faces.get(i), looks[i]);
+                    vertexOffset += DistantGeometry.QUAD_BYTES;
+                    pages[id / DistantMeshBuffers.PAGE_BYTES].putChar(id % DistantMeshBuffers.PAGE_BYTES,
+                            (char) looks[i].surface().ordinal());
+                    id += MATERIAL_ID_BYTES;
                 }
                 materialOffset += this.materialBytes(layerQuads);
             }
+            // The face map already exists as words in the greedy mesh. Only the indices still need encoding.
+            ByteBuffer[] indices = this.buffers.take(greedy == null ? 0 : greedy.indexBytes());
             if (greedy != null) {
-                greedy.write(out.position(faceMapOffset));
-                greedy.writeIndices(out.position(uploadBytes));
+                greedy.writeIndices(indices);
             }
 
-            geometries.add(new DistantGeometry(section, List.copyOf(parts), out.position(0), uploadBytes,
+            geometries.add(new DistantGeometry(section, List.copyOf(parts), pages, indices, uploadBytes,
                     faceMapOffset, greedy));
         }
     }

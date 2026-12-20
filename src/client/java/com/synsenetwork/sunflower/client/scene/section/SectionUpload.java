@@ -68,9 +68,21 @@ public final class SectionUpload implements AutoCloseable {
      * Copies a distant mesh into a slice, then only its permanent data to the device. Returns the address of the
      * trailing indices for the build, unused if all faces have their own triangles.
      */
-    public long copyWithIndices(SunflowerBuffer destination, ByteBuffer contents) {
-        int offset = this.reserve(contents.limit());
-        this.page.mapped().put(offset, contents, 0, contents.limit());
+    public long copyWithIndices(SunflowerBuffer destination, ByteBuffer[] contents, @Nullable GreedyMesh greedy,
+                                ByteBuffer[] indices) {
+        int sizeBytes = Math.toIntExact(destination.sizeBytes);
+        int offset = this.reserve(sizeBytes + (greedy == null ? 0 : greedy.indexBytes()));
+        ByteBuffer out = this.page.mapped().position(offset);
+        for (ByteBuffer part : contents) {
+            out.put(part.rewind());
+        }
+        if (greedy != null) {
+            greedy.write(out);
+            out.position(offset + sizeBytes);
+            for (ByteBuffer part : indices) {
+                out.put(part.rewind());
+            }
+        }
         this.copy(destination, offset);
         return this.page.address + offset + destination.sizeBytes;
     }
