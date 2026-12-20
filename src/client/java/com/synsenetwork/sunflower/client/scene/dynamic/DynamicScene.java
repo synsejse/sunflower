@@ -17,7 +17,6 @@ import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -166,17 +165,6 @@ public final class DynamicScene implements AutoCloseable {
         // Wherever the camera goes, they go too.
         this.beginObject(HAND_KEY, this.camera);
         this.handPlacement = placement;
-    }
-
-    /**
-     * Where the hands of this frame show up on a display of this size, which sees them through {@code worldToClip}.
-     * {@code null} without any. Only once their object has ended.
-     */
-    public @Nullable HandArea handArea(Matrix4fc worldToClip, int width, int height) {
-        TrackedObject hands = this.objects.get(HAND_KEY);
-        return hands == null
-                ? null
-                : this.mesh.screenArea(hands.firstVertex, hands.vertexCount, worldToClip, width, height);
     }
 
     private void beginObject(long key, Vec3 origin) {

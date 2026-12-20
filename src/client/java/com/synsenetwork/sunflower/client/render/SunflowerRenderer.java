@@ -630,10 +630,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         Matrix4f placement = view.fromOverlay(projection.getMatrix(new Matrix4f()));
         Matrix4f rotation = view.viewToWorld();
         Matrix4f position = new Matrix4f(rotation).scale(HAND_SCALE).mul(camera.viewRotationMatrix);
-        this.dynamic.beginHand(new HandPlacement(position, rotation.mul(camera.viewRotationMatrix), placement));
+        HandPlacement hand = new HandPlacement(position, rotation.mul(camera.viewRotationMatrix), placement,
+                view.worldToClip());
+        this.dynamic.beginHand(hand);
         ((HandSubmitter) Minecraft.getInstance().gameRenderer).sunflower$submitHands(poses, this.dynamic);
         this.dynamic.endObject();
-        return this.dynamic.handArea(view.worldToClip(), target.width, target.height);
+        return hand.area(target.width, target.height);
     }
 
     /**

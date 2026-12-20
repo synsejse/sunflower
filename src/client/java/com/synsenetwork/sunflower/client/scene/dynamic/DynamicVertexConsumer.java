@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import org.joml.Vector3f;
@@ -131,12 +132,12 @@ final class DynamicVertexConsumer implements VertexConsumer {
         this.hasVertex = false;
         int offset = this.pendingVertices * DynamicMesh.VERTEX_INTS;
         if (this.hand != null) {
-            this.hand.position().transformPosition(this.position);
-            this.hand.rotation().transformDirection(this.normal);
+            this.hand.position.transformPosition(this.position);
+            this.hand.rotation.transformDirection(this.normal);
         }
         this.position.fma(this.normalOffset, this.normal);
         if (this.hand != null) {
-            this.hand.projection().transformPosition(this.position);
+            this.hand.projection.transformPosition(this.position);
         }
         this.primitive[offset + POSITION] = Float.floatToRawIntBits(this.position.x);
         this.primitive[offset + POSITION + 1] = Float.floatToRawIntBits(this.position.y);
@@ -177,11 +178,16 @@ final class DynamicVertexConsumer implements VertexConsumer {
     }
 
     private void emitPrimitive() {
-        switch (this.material.topology()) {
+        PrimitiveTopology topology = this.material.topology();
+        if (this.normalOffset != 0 && topology == PrimitiveTopology.QUADS) {
+            this.expandQuadEdges(this.normalOffset);
+        }
+        if (this.hand != null) {
+            this.hand.includePrimitive(this.primitive, this.pendingVertices);
+        }
+
+        switch (topology) {
             case QUADS -> {
-                if (this.normalOffset != 0) {
-                    this.expandQuadEdges(this.normalOffset);
-                }
                 this.emitTriangle(0, 1, 2);
                 this.emitTriangle(2, 3, 0);
                 this.pendingVertices = 0;
