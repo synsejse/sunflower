@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.section;
 
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
@@ -9,18 +10,26 @@ import java.util.List;
 
 /**
  * The material of every quad in a section BLAS, 16 bits each. {@code loadMaterial} in {@code terrain.slang} reads it.
+ * The face map of the solid layer's {@link GreedyMesh} follows the IDs of all layers. Device-local, written once
+ * through the frame's {@link SectionUpload}.
  */
 final class SectionMaterialBuffer implements AutoCloseable {
     private final SunflowerBuffer buffer;
     private final long[] layerAddresses;
 
-    SectionMaterialBuffer(SunflowerVulkanContext ctx, List<SectionGeometry.Layer> layers, SectionMaterials materials) {
-        long sizeBytes = layers.stream().mapToLong(this::paddedBytes).sum();
-        this.buffer = SunflowerBuffer.hostVisible(
-                ctx, "section materials", sizeBytes, VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+    /** 0 for a BLAS none of whose solid faces are joined. */
+    final long faceMapAddress;
+
+    SectionMaterialBuffer(SunflowerVulkanContext ctx, SectionUpload upload, List<SectionGeometry.Layer> layers,
+                          SectionMaterials materials, @Nullable GreedyMesh greedy) {
+        long idBytes = layers.stream().mapToLong(this::paddedBytes).sum();
+        long sizeBytes = idBytes + (greedy != null ? greedy.sizeBytes() : 0);
+        this.buffer = SunflowerBuffer.deviceLocal(ctx, "section materials", sizeBytes,
+                VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        this.faceMapAddress = greedy != null ? this.buffer.address + idBytes : 0;
         this.layerAddresses = new long[layers.size()];
 
-        ByteBuffer out = this.buffer.mapped();
+        ByteBuffer out = upload.copyTo(this.buffer);
         for (int i = 0; i < layers.size(); i++) {
             SectionGeometry.Layer layer = layers.get(i);
             this.layerAddresses[i] = this.buffer.address + out.position();
@@ -29,6 +38,9 @@ final class SectionMaterialBuffer implements AutoCloseable {
                 out.putChar((char) materials.id(layer.layer(), layer.firstQuad() + quad));
             }
             out.position(end);
+        }
+        if (greedy != null) {
+            greedy.write(out);
         }
     }
 

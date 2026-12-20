@@ -50,6 +50,16 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
             return this.quadCount * VERTICES_PER_QUAD;
         }
 
+        /**
+         * With joined faces: two triangles per rectangle, whose corners are among all of the layer's vertices.
+         *
+         * @param indexAddress where {@code mesh} has written its indices
+         */
+        public BlasBatch.Geometry triangles(GreedyMesh mesh, long indexAddress) {
+            return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(),
+                    mesh.quadCount * TRIANGLES_PER_QUAD, indexAddress);
+        }
+
         public BlasBatch.Geometry triangles(QuadIndexBuffer indices) {
             return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(), this.triangleCount(),
                     indices.address(this.quadCount));

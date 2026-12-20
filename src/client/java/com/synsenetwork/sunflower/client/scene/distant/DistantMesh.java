@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.SectionPos;
 import org.jspecify.annotations.Nullable;
 
@@ -12,8 +13,8 @@ import java.util.List;
 /**
  * One BLAS of distant terrain: the opaque or the translucent faces of a whole tile or, where the tile meets
  * full-detail terrain, of one section. One geometry per layer, like {@code SectionBlas}. Vertices are in the section
- * vertex format, relative to the tile's origin at Y = 0, followed by each layer's materials, in device-local memory
- * that the mesh owns.
+ * vertex format, relative to the tile's origin at Y = 0, followed by the layers' materials and any face map in
+ * device-local memory that the mesh owns.
  */
 public final class DistantMesh implements BlasCompactor.Target, AutoCloseable {
     private final DistantTile tile;
@@ -21,16 +22,20 @@ public final class DistantMesh implements BlasCompactor.Target, AutoCloseable {
     private final List<SectionGeometry.Layer> layers;
     /** Per layer, where its quads' {@code SurfaceMaterial} ordinals begin, 16 bits each, behind all vertices. */
     private final long[] materialAddresses;
+    /** Where the face map of the solid layer's {@code GreedyMesh} begins, 0 if none of its faces are joined. */
+    private final long faceMapAddress;
     private final SunflowerBuffer vertices;
     private AccelerationStructure structure;
     private boolean closed;
 
     DistantMesh(DistantTile tile, @Nullable SectionPos section, List<SectionGeometry.Layer> layers,
-                long[] materialAddresses, SunflowerBuffer vertices, AccelerationStructure structure) {
+                long[] materialAddresses, long faceMapAddress, SunflowerBuffer vertices,
+                AccelerationStructure structure) {
         this.tile = tile;
         this.section = section;
         this.layers = layers;
         this.materialAddresses = materialAddresses;
+        this.faceMapAddress = faceMapAddress;
         this.vertices = vertices;
         this.structure = structure;
     }
@@ -56,6 +61,11 @@ public final class DistantMesh implements BlasCompactor.Target, AutoCloseable {
     /** For {@code loadMaterial} in {@code terrain.slang}, like {@code SectionBlas.materialAddress}. */
     public long materialAddress(int layer) {
         return this.materialAddresses[layer];
+    }
+
+    /** For {@code originalFace} in {@code ray_traversal.slang}, like {@code SectionBlas.faceMapAddress}. */
+    public long faceMapAddress(int layer) {
+        return this.layers.get(layer).layer() == ChunkSectionLayer.SOLID ? this.faceMapAddress : 0;
     }
 
     /** Replaced once when the compacted copy is ready. */

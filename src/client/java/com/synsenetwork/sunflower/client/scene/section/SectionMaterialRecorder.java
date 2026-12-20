@@ -18,7 +18,8 @@ import java.util.Map;
 
 /**
  * Follows a mesh worker through one section to find out what each quad is made of, which vanilla's vertices don't say.
- * It only ever looks at how far the builders have come, since Fabric's renderers replace vanilla's way of filling them.
+ * While the section is meshed it only ever looks at how far the builders have come, since Fabric's renderers replace
+ * vanilla's way of filling them. Its meshers then work on the finished vertices.
  */
 public final class SectionMaterialRecorder {
     private final RenderSectionRegion region;
@@ -26,6 +27,7 @@ public final class SectionMaterialRecorder {
     private final MaterialClassifier classifier;
     private final OverlayMesher overlays = new OverlayMesher();
     private final FoliageMesher foliage;
+    private final GreedyMesher greedy = new GreedyMesher();
     private final SectionMaterials materials = new SectionMaterials();
     /** Of the block whose quads come next. */
     private SurfaceMaterial material = SurfaceMaterial.UNKNOWN;
@@ -77,6 +79,13 @@ public final class SectionMaterialRecorder {
         // Before the foliage, which changes the order of the quads.
         this.overlays.finish(results.renderedLayers);
         this.foliage.finish(results.renderedLayers, this.materials);
+
+        // After the foliage, whose waving quads stay as they are behind the still ones.
+        MeshData solid = results.renderedLayers.get(ChunkSectionLayer.SOLID);
+        if (solid != null) {
+            int wavingCount = this.materials.wavingCount(ChunkSectionLayer.SOLID);
+            this.materials.setGreedyMesh(this.greedy.build(solid, wavingCount));
+        }
 
         MeshData translucent = results.renderedLayers.get(ChunkSectionLayer.TRANSLUCENT);
         if (translucent != null) {

@@ -4,6 +4,7 @@
 // shader.
 module ray_traversal;
 import geometry.anisotropic;
+import geometry.greedy_mesh;
 import geometry.terrain;
 import geometry.vertex_light_word;
 import translucency.water_glass;
@@ -233,13 +234,29 @@ struct WaterFilter : IHitFilter
     }
 };
 
+// The face of vanilla's that a hit on a layer with joined faces lies in, see greedy_mesh.slang. For rays that shade
+// what they hit: all others spare themselves the face map. A filter must not read the vertices of a joined face
+// either. Only the solid layer has them, whose triangles stop a ray without asking one, and RoofFilter, which is
+// asked about all of them, only looks at flags.
+public SceneHit originalFace(SceneHit hit)
+{
+    if (!hit.exists())
+        return hit;
+    uint2 faceMap = geometryRecords[hit.record].faceMap;
+    if (all(faceMap == 0))
+        return hit;
+
+    hit.triangle = GreedyQuad(faceMap, hit.triangle / 2).originalTriangle(hit.triangle & 1, hit.barycentrics);
+    return hit;
+}
+
 // Finds the closest opaque surface, no farther away than `reach`.
 public SceneHit trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint mask,
                       RayFootprint footprint, float reach = MAX_DISTANCE)
 {
     RayDesc ray = { origin, 0, direction, reach };
     CutoutFilter filter = { direction, footprint };
-    return traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
+    return originalFace(traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter));
 }
 
 // The camera ray and the nearest water on its way. The other layers need a separate ray only if they can
@@ -255,7 +272,7 @@ public SceneHit traceWithWater(inout RayQuery<RAY_FLAG_NONE> query, float3 origi
     waterFirst = water.distance + TURN_BIAS < filter.otherDistance;
     float nearest = min(filter.water.distance, filter.otherDistance);
     translucentDistance = nearest < hit.distance ? max(nearest, TURN_BIAS) : 0;
-    return hit;
+    return originalFace(hit);
 }
 
 public SceneHit traceRefracted(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
@@ -265,7 +282,7 @@ public SceneHit traceRefracted(inout RayQuery<RAY_FLAG_NONE> query, float3 origi
     RefractedFilter filter = { { direction, footprint } };
     SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
     clearBehind = filter.nearest == MAX_DISTANCE || filter.nearest > hit.distance + TURN_BIAS;
-    return hit;
+    return originalFace(hit);
 }
 
 // In TRANSLUCENT_ADD until translucency_pass.slang. Negative alpha means water alone. Its exact distance

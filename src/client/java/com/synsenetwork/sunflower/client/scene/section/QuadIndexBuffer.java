@@ -7,10 +7,13 @@ import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 
-/** The indices 0, 1, 2, 2, 3, 0 of vanilla's quads, shared by every BLAS build. terrain.slang mirrors the order. */
+/**
+ * The indices 0, 1, 2, 2, 3, 0 of vanilla's quads, shared by the builds of all layers but those with a
+ * {@link GreedyMesh}. terrain.slang mirrors the order.
+ */
 public final class QuadIndexBuffer implements AutoCloseable {
     private static final int VERTICES_PER_QUAD = 4;
-    private static final int BYTES_PER_QUAD = 6 * Integer.BYTES;
+    static final int BYTES_PER_QUAD = 6 * Integer.BYTES;
     private static final int MIN_QUADS = 1 << 14;
 
     private final SunflowerVulkanContext ctx;

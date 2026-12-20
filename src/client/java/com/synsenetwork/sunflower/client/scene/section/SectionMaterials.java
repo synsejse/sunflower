@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.BitSet;
@@ -11,9 +12,9 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Which {@link SurfaceMaterial} each quad of a section has, in the order of its vertices, and how many quads at the end
- * of each layer move in the wind. Vanilla's vertices have no room for it. Filled by the worker that meshes the section,
- * and read-only from then on.
+ * Which {@link SurfaceMaterial} each quad of a section has, in the order of its vertices, how many quads at the end
+ * of each layer move in the wind, and which solid faces greedy meshing has joined. Vanilla's vertices have no room for
+ * it. Filled by the worker that meshes the section, and read-only from then on.
  */
 public final class SectionMaterials {
     /** Vanilla's results of meshing a section and the mesh they end up in, both of which implement it. */
@@ -36,6 +37,20 @@ public final class SectionMaterials {
     }
 
     private final Map<ChunkSectionLayer, Layer> layers = new EnumMap<>(ChunkSectionLayer.class);
+
+    /**
+     * What {@code GreedyMesher} made of the still quads of the solid layer, {@code null} if it joined none. Kept for
+     * as long as the mesh, as every BLAS that is built of it needs it again.
+     */
+    private @Nullable GreedyMesh greedyMesh;
+
+    void setGreedyMesh(@Nullable GreedyMesh greedyMesh) {
+        this.greedyMesh = greedyMesh;
+    }
+
+    @Nullable GreedyMesh greedyMesh() {
+        return this.greedyMesh;
+    }
 
     /** Gives a material to all quads that were added to the builders since the last call. */
     void assign(Map<ChunkSectionLayer, BufferBuilder> builders, SurfaceMaterial material) {

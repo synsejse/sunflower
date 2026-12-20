@@ -1,0 +1,90 @@
+package com.synsenetwork.sunflower.client.scene.distant;
+
+import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
+import com.synsenetwork.sunflower.client.scene.section.GreedyMeshBuilder;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * Joins the solid faces of one distant BLAS, like {@code GreedyMesher} does for a section. A cell of its grids is one
+ * voxel, so faces of different voxel widths never share one. On the render thread, as the render layers come from
+ * {@code DistantMaterials}. Its scratch space serves one mesh after the other.
+ */
+final class DistantGreedyMesher {
+    private final GreedyMeshBuilder builder = new GreedyMeshBuilder();
+    /** The number of the grid for each direction, plane, voxel width and block of 16 by 16 cells of this mesh. */
+    private final Long2IntOpenHashMap grids = new Long2IntOpenHashMap();
+
+    DistantGreedyMesher() {
+        this.grids.defaultReturnValue(-1);
+    }
+
+    /**
+     * @param looks      the material of each face
+     * @param solidCount how many of them are in the solid layer, which become the layer's quads in their order
+     */
+    @Nullable GreedyMesh build(List<DistantFace> faces, DistantMaterials.Material[] looks, int solidCount) {
+        if (!this.builder.begin(solidCount)) {
+            return null;
+        }
+
+        this.grids.clear();
+        int quad = 0;
+        for (int i = 0; i < looks.length; i++) {
+            if (looks[i].layer() == ChunkSectionLayer.SOLID) {
+                this.place(faces.get(i), quad++);
+            }
+        }
+        return this.builder.finish();
+    }
+
+    /** Only a face as high as its voxel and on the voxel grid goes into a cell. All others keep their quads. */
+    private void place(DistantFace face, int quad) {
+        int size = face.size();
+        int bottom = (int) face.bottom();
+        if (face.bottom() != bottom || bottom % size != 0 || face.top() != bottom + size) {
+            this.builder.single(quad);
+            return;
+        }
+
+        // Match DistantMeshBuilder.write: from vertex zero the first edge goes down a side, the last across it.
+        // On the top and bottom those edges run along Z and X. Complementing reverses a whole row of cells.
+        int x = face.x() / size;
+        int y = bottom / size;
+        int z = face.z() / size;
+        int u;
+        int v;
+        switch (face.direction().getAxis()) {
+            case Y -> {
+                u = face.direction().getStepY() > 0 ? z : ~z;
+                v = x;
+                x /= GreedyMesh.MAX_SIDE;
+                z /= GreedyMesh.MAX_SIDE;
+            }
+            case X -> {
+                u = ~y;
+                v = face.direction().getStepX() > 0 ? ~z : z;
+                y = Math.floorDiv(y, GreedyMesh.MAX_SIDE);
+                z /= GreedyMesh.MAX_SIDE;
+            }
+            case Z -> {
+                u = ~y;
+                v = face.direction().getStepZ() > 0 ? x : ~x;
+                x /= GreedyMesh.MAX_SIDE;
+                y = Math.floorDiv(y, GreedyMesh.MAX_SIDE);
+            }
+            default -> throw new AssertionError(face.direction());
+        }
+
+        // X and Z are within a 64-block tile. Keep all of signed Y, six bits per horizontal axis, five for the
+        // voxel width (1 to 16) and three for the side. Border pieces can be finer than the rest of the tile.
+        long key = ((long) y << 20) | (x << 14) | (z << 8) | (size << 3) | face.direction().ordinal();
+        int next = this.grids.size();
+        int grid = this.grids.putIfAbsent(key, next);
+        int mask = GreedyMesh.MAX_SIDE - 1;
+        this.builder.place(grid < 0 ? next : grid, u & mask, v & mask, quad, 0);
+    }
+}

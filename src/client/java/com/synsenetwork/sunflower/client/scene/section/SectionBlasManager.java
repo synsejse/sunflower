@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
@@ -192,6 +193,23 @@ public final class SectionBlasManager implements AutoCloseable {
                 .thenComparingDouble(e -> e.getValue().origin().distToCenterSqr(camera)));
 
         List<Entry> builds = new ArrayList<>();
+        try (SectionUpload upload = new SectionUpload(this.ctx, cb)) {
+            this.prepareSections(order, builds, upload);
+        }
+        if (builds.isEmpty()) {
+            return;
+        }
+
+        this.revision++;
+        this.ctx.profiler.count("terrain BLAS builds", builds.size());
+        this.ctx.barriers.copyToBuild(cb);
+        this.batch.record(cb);
+        this.ctx.barriers.buildToBuild(cb);
+        this.compactor.enqueue(cb, builds);
+    }
+
+    private void prepareSections(List<Map.Entry<SectionMesh, SectionGeometry>> order, List<Entry> builds,
+                                 SectionUpload upload) {
         int maxNewSections = Math.max(1, SunflowerConfig.HANDLER.instance().blasBuildsPerFrame);
         int newSections = 0;
 
@@ -203,7 +221,7 @@ public final class SectionBlasManager implements AutoCloseable {
 
             List<Entry> section = new ArrayList<>(Kind.values().length);
             geometry.layers().forEach((kind, layers) -> {
-                SectionBlas blas = this.prepare(geometry, kind, layers);
+                SectionBlas blas = this.prepare(geometry, kind, layers, upload);
                 SectionBlasManager.Entry added = new Entry(this.terrain.size(), blas);
                 this.terrain.add(added);
                 section.add(added);
@@ -212,16 +230,6 @@ public final class SectionBlasManager implements AutoCloseable {
             this.built.put(entry.getKey(), section);
             this.waiting.remove(entry.getKey());
         }
-
-        if (builds.isEmpty()) {
-            return;
-        }
-
-        this.revision++;
-        this.ctx.profiler.count("terrain BLAS builds", builds.size());
-        this.batch.record(cb);
-        this.ctx.barriers.buildToBuild(cb);
-        this.compactor.enqueue(cb, builds);
     }
 
     /** Takes a BLAS out of {@link #terrain}, where the last one gets its place. */
@@ -237,17 +245,29 @@ public final class SectionBlasManager implements AutoCloseable {
         this.revision++;
     }
 
-    private SectionBlas prepare(SectionGeometry geometry, Kind kind, List<SectionGeometry.Layer> layers) {
-        List<BlasBatch.Geometry> triangles = layers.stream().map(layer -> layer.triangles(this.indices)).toList();
+    private SectionBlas prepare(SectionGeometry geometry, Kind kind, List<SectionGeometry.Layer> layers,
+                                SectionUpload upload) {
+        SectionMaterials source = geometry.materials();
+        GreedyMesh greedy = kind == Kind.STILL && source != null ? source.greedyMesh() : null;
+        List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
+        int triangleCount = 0;
+        for (SectionGeometry.Layer layer : layers) {
+            BlasBatch.Geometry part = greedy != null && layer.layer() == ChunkSectionLayer.SOLID
+                    ? layer.triangles(greedy, upload.indices(greedy))
+                    : layer.triangles(this.indices);
+            triangles.add(part);
+            triangleCount += part.triangleCount();
+        }
+
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
         AccelerationStructure structure = new AccelerationStructure(this.ctx, "section BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
         this.batch.build(structure, triangles, sizes);
 
-        SectionMaterialBuffer materials = geometry.materials() != null
-                ? new SectionMaterialBuffer(this.ctx, layers, geometry.materials())
+        SectionMaterialBuffer materials = source != null
+                ? new SectionMaterialBuffer(this.ctx, upload, layers, source, greedy)
                 : null;
-        return new SectionBlas(structure, geometry.origin(), layers, kind, materials);
+        return new SectionBlas(structure, geometry.origin(), layers, kind, materials, triangleCount);
     }
 
     /** Drops every tracked section when vanilla frees its terrain buffers as a whole. */

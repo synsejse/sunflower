@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.QuadIndexBuffer;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
@@ -28,7 +29,8 @@ import java.util.List;
 /**
  * Turns surfaces into meshes on the render thread. Writes each mesh's vertices into a staging buffer that lives for
  * one frame, copies them into device-local memory, builds the BLASes in one batch and compacts them in later frames,
- * like {@code SectionBlasManager} does for vanilla's sections.
+ * like {@code SectionBlasManager} does for vanilla's sections. The solid faces go through {@code DistantGreedyMesher}
+ * first.
  */
 final class DistantMeshBuilder implements AutoCloseable {
     private static final int BUILD_FLAGS =
@@ -37,6 +39,10 @@ final class DistantMeshBuilder implements AutoCloseable {
     private static final int VERTEX_USAGE = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
             | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
             | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT
+            | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+    /** The build reads the indices of joined faces from the end of the staging buffer. */
+    private static final int STAGING_USAGE = VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+            | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
             | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
     private static final int VERTICES_PER_QUAD = 4;
     private static final int QUAD_BYTES = SectionGeometry.VERTEX_BYTES * VERTICES_PER_QUAD;
@@ -48,6 +54,7 @@ final class DistantMeshBuilder implements AutoCloseable {
     private static final List<List<ChunkSectionLayer>> KINDS = List.of(
             List.of(ChunkSectionLayer.SOLID, ChunkSectionLayer.CUTOUT), List.of(ChunkSectionLayer.TRANSLUCENT));
 
+    /** A mesh's buffer and the staging buffer that begins with its contents. */
     private record Upload(SunflowerBuffer staging, SunflowerBuffer vertices) {
     }
 
@@ -57,6 +64,8 @@ final class DistantMeshBuilder implements AutoCloseable {
     private final List<Upload> uploads = new ArrayList<>();
     /** Built since the last {@link #record}, whose compacted sizes are queried after their build. */
     private final List<DistantMesh> built = new ArrayList<>();
+    /** Its scratch space is that of the largest mesh so far, so {@link #clear} lets go of it. */
+    private @Nullable DistantGreedyMesher mesher;
 
     DistantMeshBuilder(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
@@ -91,6 +100,9 @@ final class DistantMeshBuilder implements AutoCloseable {
 
     private void buildKinds(DistantTile tile, @Nullable SectionPos section, List<DistantFace> faces,
                             DistantMaterials materials, QuadIndexBuffer indices, List<DistantMesh> meshes) {
+        if (this.mesher == null) {
+            this.mesher = new DistantGreedyMesher();
+        }
         DistantMaterials.Material[] looks = new DistantMaterials.Material[faces.size()];
         int[] quads = new int[ChunkSectionLayer.values().length];
         for (int i = 0; i < looks.length; i++) {
@@ -110,11 +122,17 @@ final class DistantMeshBuilder implements AutoCloseable {
                 continue;
             }
 
-            // The materials of each layer follow all vertices, as loadMaterial in terrain.slang reads them.
+            // The materials of each layer follow all vertices, as loadMaterial in terrain.slang reads them, and the
+            // face map follows those. The indices of joined faces are for the build alone, so they stay behind in
+            // the staging buffer.
+            GreedyMesh greedy = kind.contains(ChunkSectionLayer.SOLID)
+                    ? this.mesher.build(faces, looks, quads[ChunkSectionLayer.SOLID.ordinal()])
+                    : null;
             long vertexBytes = (long) quadCount * QUAD_BYTES;
-            long sizeBytes = vertexBytes + materialBytes;
-            SunflowerBuffer staging = SunflowerBuffer.hostVisible(this.ctx, "distant vertex upload", sizeBytes,
-                    VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            long faceMapOffset = vertexBytes + materialBytes;
+            long sizeBytes = faceMapOffset + (greedy != null ? greedy.sizeBytes() : 0);
+            SunflowerBuffer staging = SunflowerBuffer.hostVisible(this.ctx, "distant vertex upload",
+                    sizeBytes + (greedy != null ? greedy.indexBytes() : 0), STAGING_USAGE);
             SunflowerBuffer vertices =
                     SunflowerBuffer.deviceLocal(this.ctx, "distant vertices", sizeBytes, VERTEX_USAGE);
             ByteBuffer out = staging.mapped();
@@ -140,19 +158,41 @@ final class DistantMeshBuilder implements AutoCloseable {
                 materialOffset += this.materialBytes(layerQuads);
                 layers.add(new SectionGeometry.Layer(layer, vertices.address, firstVertex, 0, layerQuads));
             }
+            if (greedy != null) {
+                greedy.write(out.position(Math.toIntExact(faceMapOffset)));
+                greedy.writeIndices(out.position(Math.toIntExact(sizeBytes)));
+            }
 
-            List<BlasBatch.Geometry> triangles = layers.stream().map(layer -> layer.triangles(indices)).toList();
-            BlasBatch.Sizes sizes = this.batch.measure(triangles);
-            AccelerationStructure structure = new AccelerationStructure(this.ctx, "distant BLAS",
-                    KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
-            this.batch.build(structure, triangles, sizes);
-
+            AccelerationStructure structure = this.buildStructure(layers, indices, greedy, staging.address + sizeBytes);
             DistantMesh mesh = new DistantMesh(tile, section, List.copyOf(layers),
-                    Arrays.copyOf(materialAddresses, layers.size()), vertices, structure);
+                    Arrays.copyOf(materialAddresses, layers.size()),
+                    greedy != null ? vertices.address + faceMapOffset : 0, vertices, structure);
             this.uploads.add(new Upload(staging, vertices));
             this.built.add(mesh);
             meshes.add(mesh);
         }
+    }
+
+    /**
+     * Adds a BLAS of these layers to the batch.
+     *
+     * @param greedy             the rectangles of the solid layer, {@code null} if it keeps its quads
+     * @param greedyIndexAddress where the build finds the indices of {@code greedy}
+     */
+    private AccelerationStructure buildStructure(List<SectionGeometry.Layer> layers, QuadIndexBuffer indices,
+                                                 @Nullable GreedyMesh greedy, long greedyIndexAddress) {
+        List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
+        for (SectionGeometry.Layer layer : layers) {
+            triangles.add(greedy != null && layer.layer() == ChunkSectionLayer.SOLID
+                    ? layer.triangles(greedy, greedyIndexAddress)
+                    : layer.triangles(indices));
+        }
+
+        BlasBatch.Sizes sizes = this.batch.measure(triangles);
+        AccelerationStructure structure = new AccelerationStructure(this.ctx, "distant BLAS",
+                KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
+        this.batch.build(structure, triangles, sizes);
+        return structure;
     }
 
     /** Shaders read two IDs at once, so every layer's start at a whole word. */
@@ -227,7 +267,8 @@ final class DistantMeshBuilder implements AutoCloseable {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack);
             for (DistantMeshBuilder.Upload upload : this.uploads) {
-                region.size(upload.staging.sizeBytes);
+                // Without the indices behind them.
+                region.size(upload.vertices.sizeBytes);
                 VK12.vkCmdCopyBuffer(cb, upload.staging.handle, upload.vertices.handle, region);
                 upload.staging.close();
             }
@@ -249,6 +290,7 @@ final class DistantMeshBuilder implements AutoCloseable {
         this.built.clear();
         this.batch.clear();
         this.compactor.clear();
+        this.mesher = null;
     }
 
     @Override
