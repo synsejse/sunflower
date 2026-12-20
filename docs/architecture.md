@@ -477,7 +477,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
   - `RenderTypeAccessor`, `RenderSetupAccessor`, `FlameFeatureRendererInvoker`, `LeashFeatureRendererInvoker` — open up what `DynamicMaterials` and the collector need to know about vanilla's feature rendering.
 - **Render bypass, UI & camera**:
-  - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it.
+  - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it. It skips preparing the weather mesh and scheduling terrain resorts. Panorama capture still has the initial translucent sort.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction, submits the player's [hands](#hands) to the scene, and tells the renderer where the world ends and vanilla's `render3dHud` begins.
   - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp.
   - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).

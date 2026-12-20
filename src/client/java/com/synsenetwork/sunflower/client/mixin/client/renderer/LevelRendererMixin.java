@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -124,6 +125,14 @@ public abstract class LevelRendererMixin {
         capture.scene().endObject();
     }
 
+    /** Sunflower consumes the extracted columns directly, before vanilla expands them into vertices. */
+    @WrapWithCondition(method = "prepareTranslucents", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/WeatherEffectRenderer;prepare(Lnet/minecraft/world/phys/Vec3;"
+                    + "Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V"))
+    private boolean sunflower$skipWeatherMesh(WeatherEffectRenderer weather, Vec3 camera, WeatherRenderState state) {
+        return !this.sunflower$isTracing();
+    }
+
     @WrapWithCondition(method = "executeClassicTransparency", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/WeatherEffectRenderer;render(Lnet/minecraft/client/renderer/state/level/WeatherRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
     private boolean sunflower$noWeather(WeatherEffectRenderer weather, WeatherRenderState state,
@@ -154,7 +163,7 @@ public abstract class LevelRendererMixin {
     }
 
     /** Nothing draws translucent terrain in order, so sorting it would be wasted. */
-    @Inject(method = "scheduleResort", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "scheduleTranslucentSectionResort", at = @At("HEAD"), cancellable = true)
     private void sunflower$noResort(CallbackInfo ci) {
         if (this.sunflower$isTracing()) {
             ci.cancel();
