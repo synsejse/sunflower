@@ -269,7 +269,7 @@ Vanilla draws the player's hands over the finished picture with a single light l
 - **Glow** (`hand_glow_source_pass.slang`, `bloom_downsample_pass.slang`, `hand_glow_pass.slang`): bloom runs before the hands exist, and a glow in the picture would be turned and generated with the world while the torch stays in place. So a hand that holds a light (`LightGrid.heldLight`) gets a bloom of its own, with bloom on. `hand_pass.slang` also writes its pixels before grading (`RGBA16F`, exposed, multiplied by alpha), these are halved only as far as the last sampled level of the pyramid (`BloomPyramid`), and one dispatch at a quarter of the display blurs the levels that the bloom's six tiles are made from (`BloomTile.levelOf`) and adds them up with the same weights and strength (`glowShare`). The sum is graded and stored as the linear light that it adds to the display. As in the picture, the hands themselves give up that share of their light.
 - **Overlay** (`hand_overlay_pass.slang`, `GraphicsPipeline.Output.OVERLAY`): at the head of vanilla's `render3dHud`, where vanilla's own hands would follow, `SunflowerRenderer.endWorld` lays that picture over the main target, after frame generation has taken its copy of the world. The block outline, particles, and everything else of the world are behind the hands by then without any depth. With SDR frame generation the overlay samples the existing world snapshot. Otherwise it copies just the covered rectangle, which spans the display for a glowing item. Hand lighting borrows the graded image after its last post-processing read.
 - **Held light**: Its place in the world has nothing to do with where the torch is on screen, so `heldLightOnHand` lights hands without any rays, and the lamp that `hand_light_pass.slang` draws is never the held one.
-- **What vanilla still draws**: Its own pass runs as before, but into `DynamicScene.overlayCollector`, which only lets text through, such as the names on maps. It comes right after the overlay, so the text lies on the map. In a debug view vanilla draws its own hands.
+- **What vanilla still draws**: Its own pass runs as before, but into `DynamicScene.overlayCollector`, which only lets text through, such as the names on maps. It comes right after the overlay, so the text lies on the map. In a buffer view vanilla draws its own hands.
 
 ### Temporal Anti-Aliasing
 
@@ -341,7 +341,7 @@ Whatever has a closed form is worked out per pixel in `fog.slang`; only what nee
 
 ### Frame Warp
 
-Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp.begin` finds a camera that the mouse turns: first person, mouse grabbed, no screen, no debug view.
+Experimental. `SunflowerRenderer.render()` splits the frame in two if `FrameWarp.begin` finds a camera that the mouse turns: first person, mouse grabbed, no screen, no internal buffer view.
 
 1. **First submit**: everything up to the finished picture. `EarlySubmit` ends vanilla's open command buffers, submits them with a timeline semaphore of its own, and waits for it (5 s at most). Vanilla's rings of command pools, transient memory, and deferred destruction don't move on, because this is still the same frame to them. The semaphore for acquiring the swapchain image isn't involved, as vanilla only waits for it when it presents.
 2. **Late latch**: `LateLatch` adds what `MouseHandler` has accumulated to the mouse events that still wait in SDL's queue, and applies vanilla's sensitivity and its limits of pitch and yaw. It only *peeks* at the events. Vanilla applies the same movement to the player before the next frame, so nothing is turned twice or lost.
@@ -388,6 +388,7 @@ With `hdr` set, the display gets HDR10 or scRGB, past vanilla's main target: tha
 - **The display** (`hdr_present_pass.slang`): `VulkanGpuSurfaceMixin` swaps the source of vanilla's blit for an FP16 image that `HdrOutput.present` writes first. It holds the picture wherever the main target still equals the backdrop, and whatever vanilla drew elsewhere, decoded as sRGB at paper white: hands, HUD and menus, also without a world. White text can't equal the backdrop, which is why that stops short of white. The result is Rec. 2020 with PQ for HDR10, or linear with 1 for 80 nits for scRGB, and no brighter than the peak.
 - **Vignette**: vanilla's would darken every pixel of the backdrop, and none would equal it afterwards. `HudMixin` keeps vanilla from drawing it and hands its texture and tint, which is red at the world border, to `HdrOutput`. Both passes multiply the picture with it (`hdr_vignette.slang`), in screen space and so after the frame warp.
 - **Frame generation** gets its pictures as the display does. `HdrOutput.encode` writes the main target into the generator's world picture before hands and HUD are on it, and the finished frame is the image that `present` writes, which the generator reads before vanilla's blit shows it. Both and the generated picture are FP16. FSR is told the transfer function and the peak brightness, NGX that the colors are HDR. With another color space of the swapchain the generator makes a new context.
+- **`DebugView.HDR_BRIGHTNESS`**: the frame as it is without a debug view, but for generated frames. `hdr_backdrop_pass.slang` writes how bright the display shows each pixel into the backdrop instead of the picture: gray up to paper white, then from blue through cyan, green and yellow to red at the peak, in equal steps of nits. `present` then shows the main target as it is. On an SDR display the picture is graded for the headroom of the settings all the same, so the view shows what an HDR display would get.
 
 ### DLSS (experimental, never run)
 
@@ -474,7 +475,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
 - `SunflowerConfigScreen` — groups the 78 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
-- `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`.
+- `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`. The last one, `HDR_BRIGHTNESS`, shows the finished picture instead and has no place there (`bufferView`).
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
 

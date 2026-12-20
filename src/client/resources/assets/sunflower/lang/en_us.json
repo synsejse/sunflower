@@ -301,5 +301,7 @@
 	"sunflower.config.debug_view.volumetrics.desc": "What the air scatters and gives off: lightshafts, the glow around lights, the Nether's storm, and the End's beams.",
 	"sunflower.config.debug_view.clouds": "Clouds",
 	"sunflower.config.debug_view.clouds.desc": "The clouds alone, before fog, water and everything else is laid over them. Black without them.",
+	"sunflower.config.debug_view.hdr_brightness": "HDR Brightness",
+	"sunflower.config.debug_view.hdr_brightness.desc": "Grayscale up to paper white. Brighter pixels go from blue through cyan, green and yellow to red at peak brightness. On SDR displays, previews the configured HDR range.",
 	"sunflower.config.chunks": "%s chunks"
 }

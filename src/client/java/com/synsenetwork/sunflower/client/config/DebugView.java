@@ -7,7 +7,8 @@ import java.util.Locale;
 
 /**
  * What to show in place of the finished frame: first the surfaces, then the light on them, then what is in front of
- * them. The order is that of {@code DebugView} in {@code frame.slang}, and {@code composite_pass.slang} draws them.
+ * them. Up to {@code CLOUDS} the order is that of {@code DebugView} in {@code frame.slang}, and
+ * {@code composite_pass.slang} draws them. {@code HDR_BRIGHTNESS} comes after post-processing, from {@code HdrOutput}.
  */
 public enum DebugView implements NameableEnum {
     NONE,
@@ -34,7 +35,8 @@ public enum DebugView implements NameableEnum {
     TRANSMISSION,
     REFRACTION,
     VOLUMETRICS,
-    CLOUDS;
+    CLOUDS,
+    HDR_BRIGHTNESS;
 
     private final String translationKey = "sunflower.config.debug_view." + this.name().toLowerCase(Locale.ROOT);
 
@@ -45,6 +47,14 @@ public enum DebugView implements NameableEnum {
 
     public Component description() {
         return Component.translatable(this.translationKey + ".desc");
+    }
+
+    /**
+     * The buffer that {@code composite_pass.slang} shows instead of the picture. {@code NONE} for a view of the
+     * finished picture, which needs the frame as it is without a view.
+     */
+    public DebugView bufferView() {
+        return this == HDR_BRIGHTNESS ? NONE : this;
     }
 
     /** Whether it shows light as it was traced, in place of what the denoisers make of it. */

@@ -31,14 +31,15 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * </ol>
  *
  * <p>Vanilla's vignette would change every pixel of the backdrop, so {@code HudMixin} sends it here and both passes
- * lay it over the picture themselves. Render thread only.
+ * lay it over the picture themselves. The debug view {@link DebugView#HDR_BRIGHTNESS} uses the first two steps on any
+ * display, with a backdrop that shows how bright each pixel is. Render thread only.
  */
 public final class HdrOutput implements AutoCloseable {
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
             | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     /** {@code Backdrop} in {@code hdr_backdrop_pass.slang}. */
-    private static final int BACKDROP_CONSTANT_BYTES = Integer.BYTES;
+    private static final int BACKDROP_CONSTANT_BYTES = 3 * Integer.BYTES;
     /** {@code Display} in {@code hdr_present_pass.slang}. */
     private static final int DISPLAY_CONSTANT_BYTES = 5 * Integer.BYTES;
 
@@ -55,6 +56,7 @@ public final class HdrOutput implements AutoCloseable {
     /** This frame's FP16 picture and the main target that got its backdrop. {@code null} if it got something else. */
     private @Nullable SunflowerImage picture;
     private long pictureTarget;
+    private boolean showsBrightness;
     /** Whether {@link #presented} holds this frame, which frame generation asks for before vanilla's blit does. */
     private boolean hasPresented;
     /** Vanilla's vignette of this frame: its texture and ARGB tint, which is 0 if it draws none. */
@@ -78,7 +80,8 @@ public final class HdrOutput implements AutoCloseable {
 
     /** Whether the frame that is being put together takes vanilla's vignette through {@link #vignette}. */
     public boolean drawsVignette() {
-        return SunflowerConfig.HANDLER.instance().debugView == DebugView.NONE && this.display.isHdr();
+        DebugView view = SunflowerConfig.HANDLER.instance().debugView;
+        return view == DebugView.HDR_BRIGHTNESS || view == DebugView.NONE && this.display.isHdr();
     }
 
     /** Only for the frame whose HUD vanilla is putting together, as a resource pack may replace the texture. */
@@ -93,14 +96,15 @@ public final class HdrOutput implements AutoCloseable {
      *
      * @return what post-processing has to map the picture to: how many times paper white it may get, or 0 for SDR
      */
-    public float beginFrame(int width, int height, boolean showsDebugView) {
+    public float beginFrame(int width, int height, DebugView view) {
         this.picture = null;
-        if (!this.display.isHdr()) {
+        this.showsBrightness = view == DebugView.HDR_BRIGHTNESS;
+        if (!this.showsBrightness && !this.display.isHdr()) {
             this.release();
             return 0;
         }
-        // A debug view is no picture of the world, and goes to the display like the HUD.
-        if (showsDebugView) {
+        // A buffer view is no picture of the world, and goes to the display like the HUD.
+        if (view.bufferView() != DebugView.NONE) {
             return 0;
         }
 
@@ -126,7 +130,8 @@ public final class HdrOutput implements AutoCloseable {
             return picture;
         }
 
-        this.picture = picture;
+        // What shows the brightness is no backdrop to put the picture back over.
+        this.picture = this.showsBrightness ? null : picture;
         this.pictureTarget = mainTarget;
         this.ctx.barriers.computeToCompute(cb);
 
@@ -135,7 +140,14 @@ public final class HdrOutput implements AutoCloseable {
         descriptors.image(1, this.backdrop.view, 0);
         descriptors.image(2, this.vignetteTint == 0 ? picture.view : this.vignetteView, this.vignetteSampler);
         // Backdrop in hdr_backdrop_pass.slang.
-        this.backdropPass.dispatch(cb, this.backdrop.width, this.backdrop.height, new int[]{this.vignetteTint});
+        int[] constants = {this.vignetteTint, Float.floatToIntBits(this.display.headroom()),
+                this.showsBrightness ? 1 : 0};
+        this.backdropPass.dispatch(cb, this.backdrop.width, this.backdrop.height, constants);
+
+        // On an SDR display nothing presents the frame through here, which is where the vignette ends otherwise.
+        if (this.showsBrightness) {
+            this.vignetteTint = 0;
+        }
         return this.backdrop;
     }
 

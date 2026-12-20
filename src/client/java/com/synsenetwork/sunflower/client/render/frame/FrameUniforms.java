@@ -127,15 +127,15 @@ public final class FrameUniforms implements AutoCloseable {
     /**
      * @param view         where the frame is traced from, which may be ahead of vanilla's camera
      * @param pixelSpread  how much wider a pixel gets per block of distance
+     * @param debugView    the buffer to show, see {@link DebugView#bufferView}
      * @param picture      what the frame is made into after it has been traced at the size of {@code targets}
      * @param imagesAreNew whether {@code targets} holds no previous frame. Motion vectors don't depend on the size of
      *                     the images, so they stay valid even then.
      * @param hasDenoiser  whether noisy light and shadows can be smoothed
      */
     public FrameView write(int frame, CameraView view, float pixelSpread, LevelRenderState state, FrameTargets targets,
-                           PictureSize picture, boolean imagesAreNew, boolean hasDenoiser) {
+                           DebugView debugView, PictureSize picture, boolean imagesAreNew, boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         var camera = state.cameraRenderState;
 
         CameraView previous = this.previousView != null ? this.previousView : view;

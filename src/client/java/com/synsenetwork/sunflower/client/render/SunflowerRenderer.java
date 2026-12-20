@@ -394,11 +394,12 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
-        // Debug views skip post-processing, the warp and generated frames, so that they show exact values.
+        // Views of a buffer skip post-processing, the warp and generated frames, so that they show exact values. The
+        // view of the display's brightness shows the finished picture, and only does without generated frames.
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
-        boolean showsDebugView = debugView != DebugView.NONE;
-        this.generates = !showsDebugView && this.framePresenter.isActive();
+        boolean showsDebugView = debugView.bufferView() != DebugView.NONE;
+        this.generates = debugView == DebugView.NONE && this.framePresenter.isActive();
         int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
         int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
         boolean upscales = this.upscaler.beginFrame(
@@ -410,10 +411,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean nativePicture = !upscales && !showsDebugView;
         boolean keepEdges = config.frameWarp && !showsDebugView;
         boolean imagesAreNew = this.targets.beginFrame(
-                tracedWidth, tracedHeight, debugView, nativePicture && config.taa, keepEdges);
+                tracedWidth, tracedHeight, debugView.bufferView(), nativePicture && config.taa, keepEdges);
         imagesAreNew |= this.passes.post.beginFrame(
                 pictureWidth, pictureHeight, nativePicture && config.fxaa, keepEdges,
-                this.hdr.beginFrame(target.width, target.height, showsDebugView));
+                this.hdr.beginFrame(target.width, target.height, debugView));
         if (keepEdges) {
             this.passes.warp.resize(target.width, target.height, this.passes.post.display().format);
         } else {
@@ -450,7 +451,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         // does an upscaler: textures stay as fine as the picture is, and it finds their detail over the frames.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
         FrameView view = this.uniforms.write(
-                this.frame, tracedView, pixelSpread, state, this.targets,
+                this.frame, tracedView, pixelSpread, state, this.targets, debugView.bufferView(),
                 new PictureSize(pictureWidth, pictureHeight, upscales), imagesAreNew, this.denoiser.isAvailable());
         if (!view.hasHistory()) {
             this.resetPictureHistory();

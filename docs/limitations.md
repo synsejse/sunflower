@@ -80,6 +80,7 @@ This document tracks known gaps, visual rough edges, and unverified areas on `ma
 - **Everything vanilla draws stays at paper white**: hands, HUD, menus and overlays. Screenshots are vanilla's and show the 8-bit backdrop.
 - **Overlays over highlights**: A pixel that vanilla has drawn on, however faintly, shows what the 8-bit main target holds, so a highlight under a translucent overlay is cut off at paper white. A pixel that vanilla has drawn in exactly the backdrop's color gets the world's brightness instead.
 - **Frame generation in HDR** has run with FSR 3.1 and with FSR 4 (`-Psunflower.hdrGenerator=FSR_4`, together with FSR 4 upscaling). DLSS has not. It takes two FP16 images instead of two of `RGBA8`, and one more pass that encodes the world picture.
+- **The debug view** grades the picture for an HDR display while it is on, so an SDR display shows other colors than without it, by design.
 
 ## FSR 4 Upscaling (experimental)
 

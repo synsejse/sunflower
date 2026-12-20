@@ -429,7 +429,7 @@ public final class SunflowerConfigScreen {
             return mode.getDisplayName();
         }
         var frame = renderer.currentFrame();
-        if (frame == null || frame.view() != DebugView.NONE || frame.mode() != mode) {
+        if (frame == null || frame.view().bufferView() != DebugView.NONE || frame.mode() != mode) {
             return mode.getDisplayName();
         }
         return mode.getDisplayName().copy().append(" (" + frame.tracedWidth() + "×" + frame.tracedHeight() + ")");

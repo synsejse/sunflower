@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * What an HDR display gets. {@code RT_HDR=1 scripts/headless.sh} runs the game on one, as far as Vulkan can tell;
- * without it the setting changes nothing.
+ * without it the settings change nothing but the debug view.
  */
 final class HdrScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
@@ -41,7 +41,14 @@ final class HdrScenes extends SceneGroup {
         this.reloadShaders();
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
 
-        // A debug view goes to the display like a HUD.
+        // Without the HUD vanilla has no vignette either, and the passes get a stand-in for its texture.
+        this.toggleHud();
+        this.goTo(GOLDEN_HOUR - 600, "14.823 135 58.499 90 -8", 30);
+        this.configure(config -> config.debugView = DebugView.HDR_BRIGHTNESS);
+        this.screenshot("hdr_brightness");
+        this.toggleHud();
+
+        // A view of a buffer goes to the display like a HUD.
         this.configure(config -> config.debugView = DebugView.ROUGHNESS);
         this.configure(config -> {
             config.debugView = DebugView.NONE;
@@ -85,5 +92,9 @@ final class HdrScenes extends SceneGroup {
             config.upscaler = defaults.upscaler;
             config.upscaling = defaults.upscaling;
         });
+        // On an SDR display the view shows what an HDR one would get, here with the HUD and its vignette.
+        this.configure(config -> config.debugView = DebugView.HDR_BRIGHTNESS);
+        this.screenshot("hdr_brightness_sdr_preview");
+        this.configure(config -> config.debugView = DebugView.NONE);
     }
 }

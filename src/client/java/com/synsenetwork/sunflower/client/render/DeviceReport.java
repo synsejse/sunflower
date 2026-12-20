@@ -137,7 +137,7 @@ public final class DeviceReport {
         if (this.config.upscaling == UpscalingMode.OFF || traced.upscaler() != null) {
             return null;
         }
-        if (traced.view() != DebugView.NONE) {
+        if (traced.view().bufferView() != DebugView.NONE) {
             return "debug view";
         }
 
