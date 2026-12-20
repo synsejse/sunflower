@@ -82,6 +82,14 @@ public final class SectionMaterialRecorder {
     /** Puts what it found into the results and their vertices, which vanilla has not uploaded yet. */
     public void finish(SectionCompiler.Results results) {
         ((SectionMaterials.Holder) (Object) results).sunflower$setMaterials(this.materials);
+        // A renderer can append faces outside the model and fluid calls. They move with their layer too.
+        for (Map.Entry<ChunkSectionLayer, MeshData> entry : results.renderedLayers.entrySet()) {
+            int end = entry.getValue().drawState().vertexCount() / VERTICES_PER_QUAD;
+            if (end > this.materials.quadCount(entry.getKey())) {
+                this.materials.assign(entry.getKey(), end, SurfaceMaterial.UNKNOWN);
+            }
+        }
+
         // Before the foliage, which changes the order of the quads.
         this.overlays.finish(results.renderedLayers);
         this.foliage.finish(results.renderedLayers, this.materials);

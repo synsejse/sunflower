@@ -54,9 +54,7 @@ final class SectionMaterialBuffer implements AutoCloseable {
             SectionGeometry.Layer layer = layers.get(i);
             this.layerAddresses[i] = this.buffer.address + out.position();
             int end = out.position() + this.paddedBytes(layer);
-            for (int quad = 0; quad < layer.quadCount(); quad++) {
-                out.putChar((char) materials.id(layer.layer(), layer.firstQuad() + quad));
-            }
+            materials.writeIds(layer, out);
             out.position(end);
         }
         if (greedy != null) {

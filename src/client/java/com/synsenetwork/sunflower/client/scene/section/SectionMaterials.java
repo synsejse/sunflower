@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.jspecify.annotations.Nullable;
 
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.EnumMap;
@@ -31,18 +32,32 @@ public final class SectionMaterials {
     private static final SurfaceMaterial[] MATERIALS = SurfaceMaterial.values();
     private static final int INITIAL_QUADS = 256;
 
+    /** One material until a second appears. Partitioning foliage can leave either range uniform again. */
     private static final class Layer {
-        private char[] ids = new char[INITIAL_QUADS];
+        private @Nullable SurfaceMaterial shared;
+        private @Nullable SurfaceMaterial waving;
+        private char @Nullable [] ids;
         private int quadCount;
         private int wavingCount;
+
+        private Layer(SurfaceMaterial material) {
+            this.shared = material;
+        }
+
+        private @Nullable SurfaceMaterial sharedIn(int first, int end) {
+            char id = this.ids[first];
+            for (int i = first + 1; i < end; i++) {
+                if (this.ids[i] != id) {
+                    return null;
+                }
+            }
+            return MATERIALS[id];
+        }
     }
 
     private final Map<ChunkSectionLayer, Layer> layers = new EnumMap<>(ChunkSectionLayer.class);
 
-    /**
-     * What {@code GreedyMesher} made of the one layer in each kind of BLAS whose faces it joins. Kept for as long as
-     * the mesh, as every BLAS that is built of it needs it again.
-     */
+    /** Joined faces travel with the material IDs to the pending BLAS build. */
     private final Map<SectionBlas.Kind, GreedyMesh> greedyMeshes = new EnumMap<>(SectionBlas.Kind.class);
 
     void setGreedyMesh(SectionBlas.Kind kind, GreedyMesh greedyMesh) {
@@ -61,11 +76,22 @@ public final class SectionMaterials {
     }
 
     void assign(ChunkSectionLayer key, int endQuad, SurfaceMaterial material) {
-        Layer layer = this.layers.computeIfAbsent(key, ignored -> new Layer());
-        if (endQuad > layer.ids.length) {
-            layer.ids = Arrays.copyOf(layer.ids, Math.max(endQuad, layer.ids.length * 2));
+        Layer layer = this.layers.get(key);
+        if (layer == null) {
+            layer = new Layer(material);
+            this.layers.put(key, layer);
         }
-        Arrays.fill(layer.ids, layer.quadCount, endQuad, (char) material.ordinal());
+
+        if (layer.shared != material) {
+            if (layer.ids == null) {
+                layer.ids = new char[Math.max(INITIAL_QUADS, endQuad)];
+                Arrays.fill(layer.ids, 0, layer.quadCount, (char) layer.shared.ordinal());
+                layer.shared = null;
+            } else if (endQuad > layer.ids.length) {
+                layer.ids = Arrays.copyOf(layer.ids, Math.max(endQuad, layer.ids.length * 2));
+            }
+            Arrays.fill(layer.ids, layer.quadCount, endQuad, (char) material.ordinal());
+        }
         layer.quadCount = endQuad;
     }
 
@@ -77,12 +103,15 @@ public final class SectionMaterials {
         if (wavingCount == 0 || wavingCount == quadCount) {
             return;
         }
+        if (layer.ids == null) {
+            layer.waving = layer.shared;
+            return;
+        }
 
-        int limit = Math.min(quadCount, layer.quadCount);
         char[] moved = new char[wavingCount];
         int nextMoved = 0;
         int nextStill = waving.nextSetBit(0);
-        for (int quad = nextStill; quad < limit; quad++) {
+        for (int quad = nextStill; quad < quadCount; quad++) {
             if (waving.get(quad)) {
                 moved[nextMoved++] = layer.ids[quad];
             } else {
@@ -90,6 +119,11 @@ public final class SectionMaterials {
             }
         }
         System.arraycopy(moved, 0, layer.ids, nextStill, nextMoved);
+        layer.shared = layer.sharedIn(0, nextStill);
+        layer.waving = layer.sharedIn(nextStill, quadCount);
+        if (layer.shared != null && layer.waving != null) {
+            layer.ids = null;
+        }
     }
 
     int wavingCount(ChunkSectionLayer layerKey) {
@@ -98,20 +132,17 @@ public final class SectionMaterials {
     }
 
     /** The one material of these quads, or null if they need an ID each. Still and waving ranges may differ. */
-    @Nullable SurfaceMaterial sharedMaterial(SectionGeometry.Layer layer) {
-        int first = layer.firstQuad();
-        int id = this.id(layer.layer(), first);
-        for (int i = first + 1; i < first + layer.quadCount(); i++) {
-            if (this.id(layer.layer(), i) != id) {
-                return null;
-            }
+    @Nullable SurfaceMaterial sharedMaterial(SectionGeometry.Layer range) {
+        Layer layer = this.layers.get(range.layer());
+        if (layer == null) {
+            return SurfaceMaterial.UNKNOWN;
         }
-        return MATERIALS[id];
+        return range.firstQuad() == 0 ? layer.shared : layer.waving;
     }
 
-    /** Its {@link SurfaceMaterial}'s ordinal. */
-    int id(ChunkSectionLayer layer, int quad) {
-        Layer ids = this.layers.get(layer);
-        return ids != null && quad < ids.quadCount ? ids.ids[quad] : SurfaceMaterial.UNKNOWN.ordinal();
+    /** Copies a mixed range. SectionMaterialBuffer advances the byte position past any padding. */
+    void writeIds(SectionGeometry.Layer range, ByteBuffer out) {
+        Layer layer = this.layers.get(range.layer());
+        out.asCharBuffer().put(layer.ids, range.firstQuad(), range.quadCount());
     }
 }

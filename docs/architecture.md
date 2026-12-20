@@ -111,7 +111,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 
 | What | Where it goes | Written by → read by |
 | --- | --- | --- |
-| the `SurfaceMaterial` of each quad | one ID in the geometry record for a uniform layer, otherwise 16 bits per quad in the section BLAS's `SectionMaterialBuffer` | `SectionMaterials` → `loadMaterial` in `terrain.slang` |
+| the `SurfaceMaterial` of each quad | the worker holds one material until a second appears and checks the ranges it splits for wind. A uniform range takes one ID in the geometry record. Mixed ranges copy straight to the staging buffer at 16 bits per quad | `SectionMaterials` → `loadMaterial` in `terrain.slang` |
 | how foliage takes light and waves | bits of the light word that vanilla leaves at 0 | `FoliageMesher` → `LightWord` |
 | water, kinds of glass, ice, and which neighbours are the same glass | the same bits of translucent quads | `TranslucentMaterials` with `TranslucentBlock` → `LightWord` |
 
