@@ -556,6 +556,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.ctx.profiler.mark(cb, Section.GAPS, "idle for late latch");
                 this.show(cb, target, traced, latched, ahead);
             });
+            this.frameWarp.submitPicture();
         }
         this.previousPicture = showsDebugView ? null : traced;
         this.previousShown = latched;

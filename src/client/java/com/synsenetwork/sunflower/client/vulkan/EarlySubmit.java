@@ -9,7 +9,7 @@ import org.lwjgl.vulkan.VkSemaphoreWaitInfo;
 import java.nio.LongBuffer;
 
 /**
- * Sends the GPU what a frame has recorded so far, and waits until it is done. The rest of the frame goes out with
+ * Sends the GPU what a frame has recorded so far, with an optional wait. The rest of the frame goes out with
  * vanilla's own submission as usual: its ring of command pools, staging memory and destruction queues doesn't turn in
  * between, so everything that belongs to this frame stays valid.
  */
@@ -47,9 +47,14 @@ public final class EarlySubmit implements AutoCloseable {
         ctx.label(VK12.VK_OBJECT_TYPE_SEMAPHORE, this.semaphore, "Sunflower early submit");
     }
 
+    /** Outside of any render pass. Later submissions on the same queue follow without a CPU wait. */
+    public void submit() {
+        this.ctx.submitEarly(this.semaphore, ++this.submissions);
+    }
+
     /** Outside of any render pass. Returns how long the CPU waited, in nanoseconds. */
     public long submitAndWait() {
-        this.ctx.submitEarly(this.semaphore, ++this.submissions);
+        this.submit();
 
         long start = System.nanoTime();
         try (MemoryStack stack = MemoryStack.stackPush()) {

@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  * Turns the exposed picture to where the mouse points by then, as NVIDIA's Reflex 2 does. Ray tracing takes most of a
  * frame, so waiting for it and then reading the mouse again takes that time out of the delay between hand and eye.
  * So that little is missing at the edges, more is traced than the display shows, and ahead of where the camera turns.
- * This part decides when and how far; {@link FrameWarpPass} does it on the GPU.
+ * This part decides when and how far; {@link FrameWarpPass} does it on the GPU. The turned picture goes to
+ * the queue as soon as it is recorded, while vanilla prepares the overlays.
  */
 public final class FrameWarp implements AutoCloseable {
     /** Beyond it, as after a long hitch, hardly anything on screen would still be traced. */
@@ -101,7 +102,7 @@ public final class FrameWarp implements AutoCloseable {
     }
 
     /**
-     * Once per frame. Decides whether it is submitted in two parts, with {@link #latch} in between, and how far ahead
+     * Once per frame. Decides whether to split the frame at {@link #latch}, and how far ahead
      * of the camera it is traced.
      */
     public boolean begin(CameraRenderState camera, boolean showsDebugView) {
@@ -171,6 +172,11 @@ public final class FrameWarp implements AutoCloseable {
     private void turnVanilla(CameraView turned, CameraRenderState camera) {
         Matrix4f projection = turned.worldToClip().mul(camera.viewRotationMatrix.invert(new Matrix4f()), new Matrix4f());
         RenderSystem.setProjectionMatrix(this.vanillaProjection.getBuffer(projection), ProjectionType.PERSPECTIVE);
+    }
+
+    /** The world can be drawn while the CPU records vanilla's overlays and the HUD. */
+    public void submitPicture() {
+        this.earlySubmit.submit();
     }
 
     /** Forgets how the camera has turned, as after a change of world. */
