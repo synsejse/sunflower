@@ -5,8 +5,6 @@ import common.gbuffer_surface;
 import geometry.ray_traversal;
 import translucency.translucent_rays;
 
-// Keeps the ray behind a water surface from finding the same surface again.
-static const float TURN_BIAS = 1e-3;
 // Below the ground there is no foam.
 static const float NO_GROUND = -1e6;
 
@@ -45,9 +43,15 @@ public ViewPath viewPathOf(uint2 pixel)
     return path;
 }
 
-public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path)
+public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path, float4 firstLayer = 0)
 {
     LayerStack layers;
+    if (firstLayer.a < 0)
+    {
+        layers.hits[0] = waterHit(firstLayer, path.turnDistance);
+        layers.count = 1;
+        return layers;
+    }
     layers.count = 0;
     if (path.turnDistance <= 0)
     {

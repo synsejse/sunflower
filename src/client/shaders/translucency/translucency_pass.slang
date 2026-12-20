@@ -174,8 +174,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
     // The sky is farther away than a half can hold. It must still win TAA's nearest-depth test against empty space.
     float4 motion = float4(opaque.xy, max(viewZImage[pixel], -65504), opaque.w);
 
-    // The other image has no light and no distance in it already.
-    if (translucentAddOutput[pixel].a == 0)
+    float4 firstLayer = translucentAddOutput[pixel];
+    if (firstLayer.a == 0)
     {
         pictureMotionOutput[pixel] = motion;
         translucentMulOutput[pixel] = 1;
@@ -184,7 +184,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     RayQuery<RAY_FLAG_NONE> query;
     ViewPath path = viewPathOf(pixel);
-    LayerStack layers = layersAlong(query, path);
+    LayerStack layers = layersAlong(query, path, firstLayer);
 
     AirLayer result = AirLayer();
     float3 airTint = 1;
@@ -196,6 +196,9 @@ void main(uint2 pixel : SV_DispatchThreadID)
         SceneHit hit = layers.hits[i];
         float3 direction = path.directionAt(hit.distance);
         Surface surface = hit.surface(direction);
+        // Keep wave phase and the cell for lighting independent of the rounding of the cached weights.
+        if (firstLayer.a < 0)
+            surface.position = frame.eye + direction * hit.distance;
         AirLayer fog = fogAlong(path.direction, hit.distance);
         if (isNetherPortal(hit, surface))
         {

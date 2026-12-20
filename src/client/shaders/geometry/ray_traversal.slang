@@ -182,13 +182,34 @@ struct SharpCutoutFilter : IHitFilter
     }
 };
 
-// The same, and remembers the nearest water surface, and how far away the nearest translucent surface of any kind is.
+// Keeps a ray behind a water surface from finding the same surface again.
+public static const float TURN_BIAS = 1e-3;
+
+// Behind the turn, the camera ray can tell us whether the water has anything translucent behind it.
+struct RefractedFilter : IHitFilter
+{
+    CutoutFilter cutout;
+    float nearest = MAX_DISTANCE;
+
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        // DynamicScene puts unlit cutouts under MASK_TRANSLUCENT too.
+        if (!hit.isTranslucent() && !hit.hasFlag(FLAG_UNLIT))
+            return cutout.stopsAt(hit);
+        if (hit.distance >= TURN_BIAS)
+            nearest = min(nearest, hit.distance);
+        return false;
+    }
+};
+
+// The camera ray remembers the nearest water surface and how close any other translucent surface comes.
 struct WaterFilter : IHitFilter
 {
     CutoutFilter cutout;
     SceneHit water = SceneHit.none();
     float waterMaskDistance = MAX_DISTANCE;
-    float translucentDistance = MAX_DISTANCE;
+    float otherDistance = MAX_DISTANCE;
 
     [mutating]
     bool stopsAt(SceneHit hit)
@@ -201,9 +222,13 @@ struct WaterFilter : IHitFilter
         if (!hit.isTranslucent())
             return cutout.stopsAt(hit);
 
-        translucentDistance = min(translucentDistance, hit.distance);
         if (hit.distance < water.distance && isWater(hit.translucentBlock()))
+        {
+            otherDistance = min(otherDistance, water.distance);
             water = hit;
+        }
+        else
+            otherDistance = min(otherDistance, hit.distance);
         return false;
     }
 };
@@ -217,18 +242,48 @@ public SceneHit trace(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3
     return traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
 }
 
-// The same for camera rays, with the nearest water on the way there or behind it. `translucentDistance` is how far
-// away the nearest translucent surface on the way there is, whether it shows or not, and 0 if there is none.
+// The camera ray and the nearest water on its way. The other layers need a separate ray only if they can
+// precede or overlap the water. A boat can mask that water, but not any other sort of layer.
 public SceneHit traceWithWater(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
-                               RayFootprint footprint, out SceneHit water, out float translucentDistance)
+                               RayFootprint footprint, out SceneHit water, out float translucentDistance,
+                               out bool waterFirst)
 {
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     WaterFilter filter = { { direction, footprint } };
     SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
     water = filter.water.distance > filter.waterMaskDistance ? SceneHit.none() : filter.water;
-    // The ray may have come by some behind the surface before it found that.
-    translucentDistance = filter.translucentDistance < hit.distance ? max(filter.translucentDistance, 1e-3) : 0;
+    waterFirst = water.distance + TURN_BIAS < filter.otherDistance;
+    float nearest = min(filter.water.distance, filter.otherDistance);
+    translucentDistance = nearest < hit.distance ? max(nearest, TURN_BIAS) : 0;
     return hit;
+}
+
+public SceneHit traceRefracted(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
+                               RayFootprint footprint, out bool clearBehind)
+{
+    RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
+    RefractedFilter filter = { { direction, footprint } };
+    SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
+    clearBehind = filter.nearest == MAX_DISTANCE || filter.nearest > hit.distance + TURN_BIAS;
+    return hit;
+}
+
+// In TRANSLUCENT_ADD until translucency_pass.slang. Negative alpha means water alone. Its exact distance
+// is in REFRACTION.w. Store both indices losslessly in the positive, normal, finite bit patterns of a half.
+// Larger indices take the ordinary layer search. Only the two barycentric weights round to half precision.
+static const uint FIRST_NORMAL = 0x0400;
+static const uint NORMAL_COUNT = 0x7c00 - FIRST_NORMAL;
+
+public float4 waterLayer(SceneHit water, float fallbackDistance)
+{
+    if (water.record >= NORMAL_COUNT || water.triangle >= NORMAL_COUNT)
+        return float4(0, 0, 0, fallbackDistance);
+    return float4(water.barycentrics, f16tof32(water.triangle + FIRST_NORMAL), -f16tof32(water.record + FIRST_NORMAL));
+}
+
+public SceneHit waterHit(float4 layer, float distance)
+{
+    return { distance, f32tof16(-layer.w) - FIRST_NORMAL, f32tof16(layer.z) - FIRST_NORMAL, layer.xy };
 }
 
 // Whether anything opaque is closer than `distance`. Ends at whatever the ray meets first, which makes it cheaper than

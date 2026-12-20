@@ -160,23 +160,28 @@ public void writeGBuffer<let mayBeWet : bool>(uint2 pixel)
     RayQuery<RAY_FLAG_NONE> query;
     SceneHit water;
     float translucentDistance;
-    SceneHit hit = traceWithWater(query, frame.eye, direction, footprint, water, translucentDistance);
+    bool waterFirst;
+    SceneHit hit = traceWithWater(query, frame.eye, direction, footprint, water, translucentDistance, waterFirst);
     // Most pixels have nothing translucent in front, and a ray that looks for it goes all the way for nothing.
-    translucentAddOutput[pixel] = float4(0, 0, 0, translucentDistance);
+    float4 layer = float4(0, 0, 0, translucentDistance);
 
     // Waves turn the ray, so it has to look again for what is behind them.
     float waterDistance = 0;
     if (frame.has(Feature::WaterWaves) && water.distance < hit.distance)
     {
-        waterDistance = max(water.distance, 1e-3);
+        waterDistance = max(water.distance, TURN_BIAS);
         float3 origin = frame.eye + direction * waterDistance;
         direction = refractedDirection(water.surface(direction), direction, waterDistance);
         footprint = RayFootprint.cone(frame.pixelSpread);
-        hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+        bool clearBehind;
+        hit = traceRefracted(query, origin, direction, footprint, clearBehind);
+        if (waterFirst && clearBehind && water.distance >= TURN_BIAS)
+            layer = waterLayer(water, translucentDistance);
         if (hit.exists())
             hit.distance = min(hit.distance + waterDistance, MAX_DISTANCE - 1);
     }
 
+    translucentAddOutput[pixel] = layer;
     if (!hit.exists())
         writeSky(pixel, direction, waterDistance);
     else if (isEndPortal(hit))
