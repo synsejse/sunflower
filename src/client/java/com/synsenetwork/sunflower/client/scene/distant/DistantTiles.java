@@ -100,6 +100,11 @@ final class DistantTiles implements AutoCloseable {
     /** Sections in this frame's TLAS, as {@link SectionPos#asLong}. */
     private final LongSet fullDetail = new LongOpenHashSet();
     private long coverageRevision = -1;
+    /** Earliest retry in System.nanoTime(), 0 while work remains and Long.MAX_VALUE when settled. */
+    private long nextUpdate;
+    /** Entries with a pending read, also polled while the other tiles stand. */
+    private final List<Entry> pending = new ArrayList<>(MAX_PENDING_READS);
+    private int records;
     private List<DistantMesh> visible = new ArrayList<>();
     private List<DistantMesh> previouslyVisible = new ArrayList<>();
     private @Nullable DistantTile center;
@@ -130,6 +135,11 @@ final class DistantTiles implements AutoCloseable {
     /** Valid until the next update. */
     List<DistantMesh> meshes() {
         return this.visible;
+    }
+
+    /** Geometry records of the visible meshes, one per layer. */
+    int recordCount() {
+        return this.records;
     }
 
     /** How far the meshes reach in blocks, 0 while there are none. */
@@ -180,6 +190,7 @@ final class DistantTiles implements AutoCloseable {
             }
         }
         this.tiles.values().forEach(Entry::drop);
+        this.pending.removeIf(entry -> entry.dropped);
         this.tiles = next;
         this.order = new ArrayList<>(next.values());
         this.order.sort(Comparator.comparingInt(entry -> entry.distance));
@@ -206,6 +217,7 @@ final class DistantTiles implements AutoCloseable {
     boolean update(SectionBlasManager sections) {
         // New models may also change which blocks are drawn and how, which the next reads measure again.
         if (!this.materials.isCurrent()) {
+            this.nextUpdate = 0;
             this.materials = new DistantMaterials(this.classifier, this.foliage);
             for (DistantTiles.Entry entry : this.order) {
                 entry.release();
@@ -214,16 +226,22 @@ final class DistantTiles implements AutoCloseable {
         }
         if (this.coverageRevision != sections.revision()) {
             this.updateCoverage(sections);
+            this.nextUpdate = 0;
         }
         this.world.drainChanges(tile -> {
             Entry entry = this.tiles.get(tile);
             if (entry != null) {
+                this.nextUpdate = 0;
                 entry.nextRead = 0;
             }
         });
 
         long now = System.nanoTime();
         this.collectReads(now);
+        if (now < this.nextUpdate) {
+            return false;
+        }
+        this.nextUpdate = Long.MAX_VALUE;
         this.buildMeshes(sections);
         this.startReads(now);
         return this.pickVisible();
@@ -248,11 +266,14 @@ final class DistantTiles implements AutoCloseable {
 
     /** Keeps the surface that the meshes were built from when a read finds the same faces again. */
     private void collectReads(long now) {
-        for (DistantTiles.Entry entry : this.order) {
-            if (entry.reading == null || !entry.reading.isDone()) {
+        for (int i = this.pending.size() - 1; i >= 0; i--) {
+            Entry entry = this.pending.get(i);
+            if (!entry.reading.isDone()) {
                 continue;
             }
 
+            this.pending.remove(i);
+            this.nextUpdate = 0;
             try {
                 DistantSurface surface = entry.reading.join();
                 if (surface.isEmpty()) {
@@ -286,6 +307,7 @@ final class DistantTiles implements AutoCloseable {
 
             boolean coversFullDetail = entry.overlaps && !entry.split && !entry.meshes.isEmpty();
             if (!coversFullDetail && builds == TILE_BUILDS_PER_FRAME) {
+                this.nextUpdate = 0;
                 continue;
             }
 
@@ -302,15 +324,8 @@ final class DistantTiles implements AutoCloseable {
     }
 
     private void startReads(long now) {
-        int pending = 0;
         for (DistantTiles.Entry entry : this.order) {
-            if (entry.reading != null) {
-                pending++;
-            }
-        }
-
-        for (DistantTiles.Entry entry : this.order) {
-            if (pending == MAX_PENDING_READS) {
+            if (this.pending.size() == MAX_PENDING_READS) {
                 return;
             }
             if (entry.reading != null || now < entry.nextRead) {
@@ -324,7 +339,7 @@ final class DistantTiles implements AutoCloseable {
             entry.reading = CompletableFuture.supplyAsync(
                     () -> entry.dropped ? DistantSurface.empty(sampling.step()) : world.read(tile, sampling),
                     this.worker);
-            pending++;
+            this.pending.add(entry);
         }
     }
 
@@ -332,10 +347,15 @@ final class DistantTiles implements AutoCloseable {
         List<DistantMesh> next = this.previouslyVisible;
         next.clear();
         this.farthest = 0;
+        this.records = 0;
         for (DistantTiles.Entry entry : this.order) {
+            if (entry.nextRead != 0) {
+                this.nextUpdate = Math.min(this.nextUpdate, entry.nextRead);
+            }
             for (DistantMesh mesh : entry.meshes) {
                 if (mesh.section() == null || !this.fullDetail.contains(mesh.section().asLong())) {
                     next.add(mesh);
+                    this.records += mesh.layers().size();
                     this.farthest = entry.distance;
                 }
             }
@@ -351,6 +371,7 @@ final class DistantTiles implements AutoCloseable {
         this.world.close();
         this.tiles.values().forEach(Entry::drop);
         this.tiles.clear();
+        this.pending.clear();
         this.order = List.of();
         this.visible.clear();
         this.previouslyVisible.clear();

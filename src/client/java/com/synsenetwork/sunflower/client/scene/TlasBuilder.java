@@ -155,10 +155,7 @@ public final class TlasBuilder implements AutoCloseable {
         List<DistantMesh> distantMeshes = distant.meshes();
         int terrainInstances = sections.instanceCount() + foliage.instanceCount();
         int terrainRecords = terrainInstances * TERRAIN_STRIDE;
-        int distantRecords = 0;
-        for (DistantMesh mesh : distantMeshes) {
-            distantRecords += mesh.layers().size();
-        }
+        int distantRecords = distant.recordCount();
         int instanceCount = terrainInstances + distantMeshes.size() + dynamicBlases.size();
         int recordCount = terrainRecords + distantRecords;
         for (DynamicBlas blas : dynamicBlases) {

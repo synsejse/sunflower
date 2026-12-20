@@ -99,6 +99,11 @@ public final class DistantTerrain implements AutoCloseable {
         return this.tiles != null ? this.tiles.meshes() : List.of();
     }
 
+    /** Number of geometry records to reserve for the current meshes in the TLAS. */
+    public int recordCount() {
+        return this.tiles != null ? this.tiles.recordCount() : 0;
+    }
+
     /** Changes whenever {@link #meshes} or any of their BLASes do. */
     public long revision() {
         return this.revision;

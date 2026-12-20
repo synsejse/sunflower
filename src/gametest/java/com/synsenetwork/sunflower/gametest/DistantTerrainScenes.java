@@ -156,6 +156,10 @@ final class DistantTerrainScenes extends SceneGroup {
             this.screenshot("distant_far_" + distance);
             this.context.runOnClient(client -> {
                 DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+                int records = terrain.meshes().stream().mapToInt(mesh -> mesh.layers().size()).sum();
+                if (records != terrain.recordCount()) {
+                    throw new AssertionError("Expected " + records + " distant records, got " + terrain.recordCount());
+                }
                 if (terrain.meshes().stream().noneMatch(mesh -> mesh.tile().x() == 64 && mesh.tile().z() == 64)) {
                     throw new AssertionError("Saved forest missing from x = -" + distance + ": " + terrain.status());
                 }
