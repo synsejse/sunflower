@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.renderer.state.level.WeatherRenderState;
 import net.minecraft.util.ARGB;
 
 import java.awt.image.BufferedImage;
@@ -174,9 +175,20 @@ final class SkyScenes extends SceneGroup {
         this.goTo(NOON, inTheOpen, 100);
         this.screenshot("weather_rain");
         this.configure(config -> config.weatherEffects = false);
+        this.context.runOnClient(client -> {
+            WeatherRenderState weather = client.gameRenderer.gameRenderState().levelRenderState.weatherRenderState;
+            if (weather.radius != 0 || !weather.rainColumns.isEmpty() || !weather.snowColumns.isEmpty()) {
+                throw new AssertionError("Minecraft still extracts precipitation with weather effects off");
+            }
+        });
         this.screenshot("weather_rain_off");
         this.configure(config -> config.weatherEffects = true);
         this.goTo(NOON, "202 152 192 0 -60", 10);
+        this.context.runOnClient(client -> {
+            if (client.gameRenderer.gameRenderState().levelRenderState.weatherRenderState.rainColumns.isEmpty()) {
+                throw new AssertionError("Missing rain columns after enabling weather effects");
+            }
+        });
         this.screenshot("weather_rain_upwards");
         this.goTo(NOON, underRoof, 20);
         this.screenshot("weather_rain_from_under_roof");

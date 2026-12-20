@@ -167,6 +167,12 @@ public final class SunflowerRenderer implements AutoCloseable {
                 .cameraRenderState.isPanoramicMode;
     }
 
+    /** Vanilla draws its own weather outside traced frames, including in panoramas. */
+    public boolean needsWeatherColumns() {
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        return !this.isActive() || config.weatherEffects && config.debugView != DebugView.WIREFRAME;
+    }
+
     /** Whether this frame's hands are ours to draw, see {@code HandLayerPass}, and not vanilla's. */
     public boolean tracesHands() {
         return this.tracesHands && this.isActive();
@@ -459,7 +465,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         } else {
             this.passes.hands.skipFrame();
         }
-        this.effects.write(this.frame, state.cameraRenderState.pos);
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height. Nor
         // does an upscaler: textures stay as fine as the picture is, and it finds their detail over the frames.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
@@ -473,7 +478,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.targets.prepareLighting(view);
         this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
-        this.weather.write(this.frame, state);
+        boolean wireframe = debugView == DebugView.WIREFRAME;
+        if (!wireframe) {
+            this.effects.write(this.frame, state.cameraRenderState.pos);
+            this.weather.write(this.frame, state);
+        }
 
         TracedPicture traced = new TracedPicture(
                 showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.picture(),
@@ -495,12 +504,14 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.barriers.buildToBuild(cb);
             this.tlas.build(cb, this.frame, this.sections, this.foliage, this.distantTerrain, this.dynamic, camera);
             this.sceneBindings.write(this.frame, this.targets);
-            this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
-            this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
+            if (!wireframe) {
+                this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
+                this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
+            }
             this.ctx.barriers.sceneToTracing(cb);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
 
-            if (debugView == DebugView.WIREFRAME) {
+            if (wireframe) {
                 this.radianceCache.reset();
                 this.passes.screen.get(Shader.WIREFRAME).record(cb, this.frame, this.targets);
                 this.show(cb, target, traced, shown, ahead);

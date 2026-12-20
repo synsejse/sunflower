@@ -1,6 +1,5 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
-import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
@@ -75,7 +74,7 @@ public final class WeatherColumns implements AutoCloseable {
         WeatherRenderState weather = state.weatherRenderState;
         boolean hasColumns = !weather.rainColumns.isEmpty() || !weather.snowColumns.isEmpty();
         out.putInt(OFFSET_RADIUS, 0);
-        if (!SunflowerConfig.HANDLER.instance().weatherEffects || !hasColumns) {
+        if (!hasColumns) {
             return;
         }
 

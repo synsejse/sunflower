@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer.extract;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -15,14 +16,17 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.state.level.WeatherRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -54,6 +58,17 @@ public abstract class LevelExtractorMixin {
 
     @Unique
     private final SectionCompileScheduler sunflower$scheduler = new SectionCompileScheduler();
+
+    /** LevelRenderState has already reset the lists, including when the player just switched weather off. */
+    @WrapWithCondition(method = "extract", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/WeatherEffectRenderer;extractRenderState("
+                    + "Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/world/phys/Vec3;"
+                    + "Lnet/minecraft/client/renderer/state/level/WeatherRenderState;)V"))
+    private boolean sunflower$needsWeather(WeatherEffectRenderer weather, ClientLevel level, float partialTicks,
+                                            Vec3 camera, WeatherRenderState state) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return renderer == null || renderer.needsWeatherColumns();
+    }
 
     /** Visible and hidden sections share neighbors, but only within this extraction. */
     @ModifyExpressionValue(method = "extract", at = @At(value = "NEW",
