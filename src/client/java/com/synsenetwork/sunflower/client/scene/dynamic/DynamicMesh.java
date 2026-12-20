@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -109,8 +110,9 @@ public final class DynamicMesh {
     }
 
     /** Assumes the vertices moved as one rigid body, by the opposite of this offset. */
-    void offsetPreviousPositions(int firstVertex, int count, float x, float y, float z) {
-        this.readPositions(this.previousPositions, firstVertex, firstVertex + count, x, y, z);
+    void offsetPreviousPositions(int firstVertex, int count, Vec3 offset) {
+        this.readPositions(this.previousPositions, firstVertex, firstVertex + count,
+                (float) offset.x, (float) offset.y, (float) offset.z);
     }
 
     private void readPositions(float[] positions, int firstVertex, int endVertex, float x, float y, float z) {

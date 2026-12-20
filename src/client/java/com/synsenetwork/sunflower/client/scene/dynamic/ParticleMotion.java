@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -31,11 +32,13 @@ public final class ParticleMotion {
         }
 
         void apply(SingleQuadParticle.Layer layer, DynamicMesh mesh, int first,
-                   @Nullable Object previous, Object frame) {
+                   @Nullable Object previous, Object frame, Vec3 cameraOffset) {
             List<ParticleMotion> quads = this.layers.get(layer);
             int perQuad = 2 * DynamicMesh.VERTICES_PER_TRIANGLE;
             // A custom particle may submit quads without going through SingleQuadParticle.
-            if (quads == null || mesh.vertexCount() - first != quads.size() * perQuad) {
+            int vertexCount = mesh.vertexCount() - first;
+            if (quads == null || vertexCount != quads.size() * perQuad) {
+                mesh.offsetPreviousPositions(first, vertexCount, cameraOffset);
                 return;
             }
 
@@ -50,6 +53,8 @@ public final class ParticleMotion {
                 int count = (i - start) * perQuad;
                 if (previous != null && particle.frame == previous && particle.vertexCount == count) {
                     mesh.copyPreviousPositions(vertex, count, particle.firstVertex);
+                } else {
+                    mesh.offsetPreviousPositions(vertex, count, cameraOffset);
                 }
                 particle.frame = frame;
                 particle.firstVertex = vertex;

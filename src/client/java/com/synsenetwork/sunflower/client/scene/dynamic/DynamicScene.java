@@ -75,7 +75,7 @@ public final class DynamicScene implements AutoCloseable {
     private Long2ObjectMap<TrackedObject> previousObjects = new Long2ObjectOpenHashMap<>();
     /** FrameUniforms keeps the matching previous matrices; SunflowerRenderer.resetHistory clears both. */
     private Vec3 camera;
-    private Vec3 previousCamera;
+    private Vec3 cameraOffset;
 
     private Object particleFrame = new Object();
     private @Nullable Object previousParticleFrame;
@@ -107,7 +107,7 @@ public final class DynamicScene implements AutoCloseable {
         this.objects = oldestObjects;
         this.objects.clear();
 
-        this.previousCamera = this.camera != null ? this.camera : camera;
+        this.cameraOffset = this.camera == null ? Vec3.ZERO : camera.subtract(this.camera);
         this.camera = camera;
         this.objectFirstVertex = 0;
         this.modelPasses.clear();
@@ -124,7 +124,7 @@ public final class DynamicScene implements AutoCloseable {
         return this.entities;
     }
 
-    /** Start with camera motion for the whole layer, then replace it where a particle had a previous quad. */
+    /** Each layer owns its motion. Finish its vertices without treating them as one moving object. */
     void captureParticles(QuadParticleRenderState particles, int order) {
         this.endObject();
         ParticleMotion.Batch batch = ((ParticleMotion.Holder) particles).sunflower$particleBatch();
@@ -136,8 +136,8 @@ public final class DynamicScene implements AutoCloseable {
 
             int first = this.mesh.vertexCount();
             particles.buildLayer(layer, target);
-            this.endObject();
-            batch.apply(layer, this.mesh, first, this.previousParticleFrame, this.particleFrame);
+            this.objectFirstVertex = this.completeVertices();
+            batch.apply(layer, this.mesh, first, this.previousParticleFrame, this.particleFrame, this.cameraOffset);
         }
     }
 
@@ -204,12 +204,11 @@ public final class DynamicScene implements AutoCloseable {
         }
 
         // New, or put on armour, say: no vertex has a counterpart, so follow the object as a whole.
-        Vec3 offset = this.camera.subtract(this.previousCamera);
+        Vec3 offset = this.cameraOffset;
         if (previous != null) {
             offset = offset.subtract(this.objectOrigin.subtract(previous.origin));
         }
-        this.mesh.offsetPreviousPositions(firstVertex, vertexCount,
-                (float) offset.x, (float) offset.y, (float) offset.z);
+        this.mesh.offsetPreviousPositions(firstVertex, vertexCount, offset);
     }
 
     /** How many vertices this frame has so far. What {@link #consumer} returned last is complete after this. */
