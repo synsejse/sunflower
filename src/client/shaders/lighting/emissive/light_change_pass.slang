@@ -44,7 +44,7 @@ bool findKept(uint2 square, out uint2 pixel, out uint2 prevPixel)
 float changeOfKept(uint2 square)
 {
     uint2 pixel, prevPixel;
-    if (!frame.has(Feature::ReservoirHistory) || !findKept(square, pixel, prevPixel))
+    if (!frame.has(Kept::Reservoirs) || !findKept(square, pixel, prevPixel))
         return 0;
 
     LightSample kept = LightSample.unpack(prevLightSamples[prevPixel / SAMPLE_SPACING]);

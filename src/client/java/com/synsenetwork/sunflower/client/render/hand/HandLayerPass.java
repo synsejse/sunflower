@@ -105,6 +105,8 @@ public final class HandLayerPass implements AutoCloseable {
     /** The hand light in half its size, in a quarter, and so on. */
     private SunflowerImage pyramid;
     private SunflowerImage glow;
+    /** Whether a hand holds a light this frame, with {@link #glow} there for it. */
+    private boolean glows;
     /** This frame's hands, {@code null} once they are drawn or if there are none. */
     private @Nullable Hands hands;
     /** 0 if the last frame had no hands. */
@@ -144,12 +146,14 @@ public final class HandLayerPass implements AutoCloseable {
             this.picture = new SunflowerImage(this.ctx, "hands", PICTURE_FORMAT, width, height, USAGE);
         }
 
+        // Kept while bloom is on, so that taking a torch in hand doesn't wait for new images.
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        boolean glows = holdsLight && config.bloom && config.bloomStrength > 0;
-        if (glows == (this.glow != null)) {
+        boolean blooms = config.bloom && config.bloomStrength > 0;
+        this.glows = holdsLight && blooms;
+        if (blooms == (this.glow != null)) {
             return;
         }
-        if (!glows) {
+        if (!blooms) {
             this.releaseGlow();
             return;
         }
@@ -193,7 +197,7 @@ public final class HandLayerPass implements AutoCloseable {
         this.lastLightNs = now;
 
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        boolean glows = this.glow != null;
+        boolean glows = this.glows;
         this.hands = new Hands(area, glows);
         new Std140Writer(this.settings[frame].mapped())
                 .put(area.x(), area.y())

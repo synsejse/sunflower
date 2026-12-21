@@ -30,9 +30,9 @@ import java.util.Objects;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. All 32 bits are in use. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. 31 of the 32 bits are in use. */
     private enum Feature {
-        HISTORY, RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
+        HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
@@ -45,7 +45,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE;
+        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, RESERVOIRS;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -177,7 +177,6 @@ public final class FrameUniforms implements AutoCloseable {
         boolean denoisesLight = hasDenoiser && (denoisesDiffuse || denoisesSpecular);
         boolean reblurLight = denoisesLight && config.lightDenoiser == LightDenoiser.REBLUR;
         int features = Feature.HISTORY.bitIf(hasHistory)
-                | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
                 | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
                 | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
@@ -230,8 +229,10 @@ public final class FrameUniforms implements AutoCloseable {
         LightGrid.HeldLight held = emissiveLights ? this.lights.heldLight() : null;
         out.put(held != null ? held.position().subtract(camera.pos) : Vec3.ZERO).put(held != null ? held.range() : 0F);
         out.put(held != null ? held.radiance() : NO_RADIANCE).put((float) config.cloudAltitude);
+        // quarterBlocksAt in radiance_cache.slang unpacks all ten bits of height.
         BlockPos cameraBlock = BlockPos.containing(camera.pos);
-        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.packedBlock(cameraBlock));
+        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos))
+                .put(cameraBlock.getX() & 0x7FF | (cameraBlock.getZ() & 0x7FF) << 11 | (cameraBlock.getY() & 0x3FF) << 22);
 
         this.atmosphere.write(out, state, view, renderDistanceBlocks, volumetricLight);
         boolean rainPuddles = config.rainPuddles && state.skyRenderState.skybox == Skybox.OVERWORLD
@@ -261,7 +262,8 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
                 | Kept.PICTURE.bitIf(hasHistory && antiAliases && this.hadAntiAliasing)
                 | Kept.CLOUDS.bitIf(cloudHistory)
-                | Kept.LIGHT_CONFIDENCE.bitIf(hasHistory && lightChanges && this.hadLightChanges));
+                | Kept.LIGHT_CONFIDENCE.bitIf(hasHistory && lightChanges && this.hadLightChanges)
+                | Kept.RESERVOIRS.bitIf(reservoirHistory));
         this.hadSmoothVolumetrics = smoothVolumetrics;
         this.hadAntiAliasing = antiAliases;
         this.hadLightChanges = lightChanges;

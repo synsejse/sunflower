@@ -60,7 +60,6 @@ public final class FsrLibrary {
     private static final long DISPATCH_CAMERA_FAR = 416;
     private static final long DISPATCH_CAMERA_FOV = 420;
     private static final long DISPATCH_VIEW_SPACE_TO_METERS = 424;
-    private static final float MILLIS_PER_SECOND = 1000;
 
     /**
      * What one frame is upscaled from.
@@ -74,12 +73,12 @@ public final class FsrLibrary {
      *                      where the camera rays went through them
      * @param nearDistance  of the projection that the depth is from, as the far one
      * @param verticalAngle of the whole traced picture, in radians
-     * @param frameSeconds  since the frame before
+     * @param frameMs       milliseconds since the frame before
      * @param resets        whether the frames before show something else
      */
     public record Frame(SunflowerImage color, SunflowerImage depth, SunflowerImage motion, SunflowerImage picture,
                         float jitterX, float jitterY, float nearDistance, float farDistance, float verticalAngle,
-                        float frameSeconds, boolean resets) {
+                        float frameMs, boolean resets) {
     }
 
     private final FfxApi api;
@@ -158,7 +157,7 @@ public final class FsrLibrary {
             desc.set(JAVA_INT, DISPATCH_RENDER_SIZE + Integer.BYTES, color.height);
             desc.set(JAVA_INT, DISPATCH_UPSCALE_SIZE, picture.width);
             desc.set(JAVA_INT, DISPATCH_UPSCALE_SIZE + Integer.BYTES, picture.height);
-            desc.set(JAVA_FLOAT, DISPATCH_FRAME_TIME_DELTA, frame.frameSeconds() * MILLIS_PER_SECOND);
+            desc.set(JAVA_FLOAT, DISPATCH_FRAME_TIME_DELTA, frame.frameMs());
             desc.set(JAVA_FLOAT, DISPATCH_PRE_EXPOSURE, 1);
             desc.set(JAVA_BOOLEAN, DISPATCH_RESET, frame.resets());
             desc.set(JAVA_FLOAT, DISPATCH_CAMERA_NEAR, frame.nearDistance());

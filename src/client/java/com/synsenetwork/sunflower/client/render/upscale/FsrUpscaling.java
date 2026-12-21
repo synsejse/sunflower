@@ -42,7 +42,7 @@ final class FsrUpscaling implements Upscaling {
                 // FSR counts the jitter as what moves the picture, which is the other way from where the rays go.
                 FsrUpscaling.this.library.dispatch(context, cb, new FsrLibrary.Frame(frame.color(), frame.depth(),
                         frame.motion(), frame.picture(), -frame.jitter().x(), -frame.jitter().y(),
-                        lens.nearDistance(), lens.farDistance(), lens.verticalAngle(), frame.frameSeconds(),
+                        lens.nearDistance(), lens.farDistance(), lens.verticalAngle(), frame.frameMs(),
                         frame.resets()));
             }
 

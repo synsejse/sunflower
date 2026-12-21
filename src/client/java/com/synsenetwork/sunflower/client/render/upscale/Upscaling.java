@@ -52,10 +52,10 @@ public interface Upscaling {
      * @param picture      {@code R16G16B16A16_SFLOAT}: where the result goes
      * @param view         where the frame was traced from
      * @param jitter       how far off the middle of their pixels the frame's camera rays went, in traced pixels
-     * @param frameSeconds since the frame before
+     * @param frameMs      milliseconds since the frame before
      * @param resets       whether the frames before show something else
      */
     record Frame(SunflowerImage color, SunflowerImage depth, SunflowerImage motion, SunflowerImage picture,
-                 CameraView view, Vector2fc jitter, float frameSeconds, boolean resets) {
+                 CameraView view, Vector2fc jitter, float frameMs, boolean resets) {
     }
 }

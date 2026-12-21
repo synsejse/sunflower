@@ -48,7 +48,7 @@ float3 shortBounce(Surface surface, CachedLight cached, float distance, float ce
 
     VisibleSurface visible = loadVisibleSurface(pixel);
     float3 delta = visible.position - surface.position;
-    float pixelWidth = -visible.viewZ * frame.pixelSpread * frame.pictureSize.y / frame.size.y;
+    float pixelWidth = -visible.viewZ * tracedPixelSpread();
     if (visible.isDynamic || visible.foliage != Foliage::None
         || dot(visible.geometricNormal, surface.geometricNormal) < MIN_FACE_COSINE
         || abs(dot(delta, surface.geometricNormal)) > MAX_PLANE_GAP

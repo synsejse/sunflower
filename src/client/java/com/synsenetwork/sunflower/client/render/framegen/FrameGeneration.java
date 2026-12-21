@@ -48,7 +48,7 @@ public interface FrameGeneration {
      * @param view            where the frame is seen from
      * @param anchor          the place in the world that camera positions are to be counted from, as floats get too
      *                        coarse far from the origin. It only changes with {@code resets}.
-     * @param frameSeconds    since the frame before
+     * @param frameMs         milliseconds since the frame before
      * @param finishedPicture the frame as the display gets it, with everything on it
      * @param between         where the result goes
      * @param colorSpace      Vulkan's, of the swapchain, which is how all three pictures are encoded
@@ -56,7 +56,7 @@ public interface FrameGeneration {
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
     record Frame(long number, SunflowerImage depth, SunflowerImage motion, CameraView view, Vec3 anchor,
-                 float frameSeconds, long finishedPicture, SunflowerImage between, int colorSpace,
+                 float frameMs, long finishedPicture, SunflowerImage between, int colorSpace,
                  int peakNits, boolean resets) {
     }
 }

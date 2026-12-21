@@ -56,8 +56,13 @@ public final class HdrOutput implements AutoCloseable {
     private final int[] constants = new int[BACKDROP_CONSTANT_BYTES / Integer.BYTES];
     private final ComputePipeline presentPass;
 
-    /** The picture before overlays, kept for an outline, the brightness view or HDR. */
+    /**
+     * The picture before overlays, kept for an outline, the brightness view or HDR. Once made, it stays until the size
+     * changes, as the outline comes and goes with the block under the crosshair.
+     */
     private @Nullable SunflowerImage backdrop;
+    /** Whether this frame maps the picture into {@link #backdrop} first, rather than in the draw of {@link #show}. */
+    private boolean keepsBackdrop;
     /** What the swapchain gets. {@code null} unless the display is HDR. */
     private @Nullable SunflowerImage presented;
     /** This frame's FP16 picture and the main target that got its backdrop. {@code null} if it got something else. */
@@ -107,16 +112,18 @@ public final class HdrOutput implements AutoCloseable {
         this.picture = null;
         this.showsBrightness = view == DebugView.HDR_BRIGHTNESS;
         this.sharpening = SunflowerConfig.HANDLER.instance().taa && !upscaled ? SHARPENING_AFTER_TAA : SHARPENING;
-        boolean keepsBackdrop = view.bufferView() == DebugView.NONE
+        this.keepsBackdrop = view.bufferView() == DebugView.NONE
                 && (needsOutline || this.display.isHdr() || this.showsBrightness);
-        if (this.backdrop != null
-                && (!keepsBackdrop || this.backdrop.width != width || this.backdrop.height != height)) {
+        if (!this.keepsBackdrop) {
+            this.vignetteTint = 0;
+            return;
+        }
+
+        if (this.backdrop != null && (this.backdrop.width != width || this.backdrop.height != height)) {
             this.backdrop.close();
             this.backdrop = null;
         }
-        if (!keepsBackdrop) {
-            this.vignetteTint = 0;
-        } else if (this.backdrop == null) {
+        if (this.backdrop == null) {
             this.backdrop = new SunflowerImage(this.ctx, "SDR backdrop", VK12.VK_FORMAT_R8G8B8A8_UNORM,
                     width, height, USAGE);
         }
@@ -149,7 +156,7 @@ public final class HdrOutput implements AutoCloseable {
         this.constants[5] = Float.floatToIntBits(config.hueKeeping);
         this.constants[6] = Float.floatToIntBits(config.sharpening ? this.sharpening : 0);
         this.constants[7] = config.vignette ? 1 : 0;
-        if (this.backdrop == null) {
+        if (!this.keepsBackdrop || this.backdrop == null) {
             return picture;
         }
 

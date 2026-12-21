@@ -41,9 +41,4 @@ public record FrameView(CameraView camera, boolean emissiveLights, boolean diffu
                         boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
                         boolean rainPuddles, int cachePathSpacing, FoliageWind wind, Vector2fc jitter,
                         boolean antiAliases, float frameMs, float smoothedFps) {
-    private static final float MS_PER_SECOND = 1000;
-
-    public float frameSeconds() {
-        return this.frameMs / MS_PER_SECOND;
-    }
 }

@@ -145,7 +145,11 @@ public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bo
             addWorldFog(fog, direction, distance, start + direction * distance);
         addStormHaze(fog, direction, distance, isSky, start);
     }
-    fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
+    // Boss fog is linear in the whole distance from the camera, so the camera leg's layer doesn't split it off.
+    float cameraLeg = length(origin - frame.eye);
+    float beforeMirror = bossFogOpacity(cameraLeg);
+    fog.cover(frame.vanillaFogColor,
+        saturate((bossFogOpacity(cameraLeg + distance) - beforeMirror) / max(1 - beforeMirror, 1e-4)));
     return fog;
 }
 

@@ -80,7 +80,7 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
         float3 sun = sunlightOn(surface.foliage, surface.normal, distance);
         float3 visibility = any(sun > 0) ? sunShareOn(query, hit, surface) * cloudShadow(surface.position) : 0;
         float3 emission = shaded.emission();
-        float3 light = sun * visibility + lightBesideSunOn(hit, surface) + frame.nightVision;
+        float3 light = sun * visibility + lightBesideSunOn(hit, surface) + nightVisionLift(surface.skyLight);
         radiance = radiance * shareBesideGlow(emission, radiance) * light + emission;
         radiance = addTransmittedLight(radiance, surface.foliage, -direction, distance, visibility);
     }
@@ -238,7 +238,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         {
             float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
             float3 sunLight = directRadiance() * (isPlain ? sun : celestialShare(sun));
-            color *= linearToGamma(lerp(sunLight, known.sun, knownSun) * cosLight + known.light + frame.nightVision);
+            color *= linearToGamma(lerp(sunLight, known.sun, knownSun) * cosLight + known.light + nightVisionLift(surface.skyLight));
         }
         float3 bodyColor = fog.over(color);
         float3 behindMirror = 0;

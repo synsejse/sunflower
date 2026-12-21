@@ -96,7 +96,6 @@ public final class FsrFrameGenerationLibrary {
     /** {@code FfxApiRect2D}, after its left and top edge. */
     private static final long RECT_WIDTH = 8;
     private static final long RECT_HEIGHT = 12;
-    private static final float MILLIS_PER_SECOND = 1000;
 
     /**
      * Where a frame was seen from, in any space that stays the same from frame to frame. The projection is that of the
@@ -188,14 +187,14 @@ public final class FsrFrameGenerationLibrary {
      * same number, which grows by one per frame. The library orders the commands after its own and after dispatches
      * and transfers, and leaves the images in {@code VK_IMAGE_LAYOUT_GENERAL}.
      *
-     * @param depth  {@code R32_SFLOAT}: reverse-Z
-     * @param motion Two or four FP16 channels, where each pixel was in the last frame minus where it is, in UV and
-     *               without the jitter, of the same size
-     * @param frameSeconds since the frame before
-     * @param resets       whether the frames before show something else
+     * @param depth   {@code R32_SFLOAT}: reverse-Z
+     * @param motion  Two or four FP16 channels, where each pixel was in the last frame minus where it is, in UV and
+     *                without the jitter, of the same size
+     * @param frameMs milliseconds since the frame before
+     * @param resets  whether the frames before show something else
      */
     public void prepare(MemorySegment context, VkCommandBuffer cb, long frameNumber, SunflowerImage depth,
-                        SunflowerImage motion, Camera camera, float frameSeconds, boolean resets) {
+                        SunflowerImage motion, Camera camera, float frameMs, boolean resets) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(PREPARE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, PREPARE_TYPE);
@@ -206,7 +205,7 @@ public final class FsrFrameGenerationLibrary {
             // What turns the motion vectors into pixels.
             desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE, depth.width);
             desc.set(JAVA_FLOAT, PREPARE_MOTION_VECTOR_SCALE + Float.BYTES, depth.height);
-            desc.set(JAVA_FLOAT, PREPARE_FRAME_TIME_DELTA, frameSeconds * MILLIS_PER_SECOND);
+            desc.set(JAVA_FLOAT, PREPARE_FRAME_TIME_DELTA, frameMs);
             desc.set(JAVA_BOOLEAN, PREPARE_RESET, resets);
             desc.set(JAVA_FLOAT, PREPARE_CAMERA_NEAR, camera.nearDistance());
             desc.set(JAVA_FLOAT, PREPARE_CAMERA_FAR, camera.farDistance());

@@ -58,7 +58,7 @@ final class FsrFrameGeneration implements FrameGeneration {
                 FsrFrameGenerationLibrary library = FsrFrameGeneration.this.library;
                 FsrFrameGenerationLibrary.Camera camera = FsrFrameGeneration.this.camera(frame.view(), frame.anchor());
                 library.prepare(context, cb, frame.number(), frame.depth(), frame.motion(), camera,
-                        frame.frameSeconds(), frame.resets());
+                        frame.frameMs(), frame.resets());
                 library.generate(context, cb, frame.number(), frame.finishedPicture(), frame.between(),
                         frame.colorSpace(), frame.peakNits(), frame.resets());
             }

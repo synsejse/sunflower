@@ -44,7 +44,7 @@ struct PixelTarget : ILightTarget
 // What the surface had picked last frame, with a confidence of 0 if it wasn't visible then.
 Reservoir loadPrevious(uint2 pixel, VisibleSurface surface)
 {
-    if (!frame.has(Feature::ReservoirHistory))
+    if (!frame.has(Kept::Reservoirs))
         return Reservoir.none();
 
     float4 motion = motionVectorImage[pixel];

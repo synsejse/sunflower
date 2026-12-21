@@ -140,7 +140,7 @@ final class FfxApi {
             Version newest = null;
             long newestId = 0;
             StringJoiner listed = new StringJoiner(", ", "[", "]");
-            int returned = Math.clamp(count.get(JAVA_LONG, 0), 0, MAX_VERSIONS);
+            long returned = count.get(JAVA_LONG, 0);
             for (int i = 0; i < returned; i++) {
                 MemorySegment pointer = names.getAtIndex(ADDRESS, i);
                 if (pointer.address() == 0) {
@@ -254,9 +254,12 @@ final class FfxApi {
         }
     }
 
-    /** Method handles declare {@code Throwable}, though only our own checks and the JVM itself throw here. */
-    private RuntimeException failure(String function, Throwable cause) {
-        return cause instanceof RuntimeException e
+    /**
+     * Method handles declare {@code Throwable}. Whatever goes wrong, such as a version name that doesn't parse or a
+     * count past the arrays, makes the library unavailable instead of ending the game.
+     */
+    private IllegalStateException failure(String function, Throwable cause) {
+        return cause instanceof IllegalStateException e
                 ? e
                 : new IllegalStateException("Calling " + this.name + "'s " + function, cause);
     }

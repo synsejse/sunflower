@@ -97,14 +97,9 @@ public final class LightGridBuilder {
     private int[] aliases = new int[0];
     private int[] queue = new int[0];
 
-    /** The camera block for radiance_cache.slang, with all ten bits of height. */
-    public static int packedBlock(BlockPos block) {
-        return block.getX() & 0x7FF | (block.getZ() & 0x7FF) << 11 | (block.getY() & 0x3FF) << 22;
-    }
-
     /** As in light_grid.slang. Nine bits cover the grid's height and leave bit 31 for held and entity lights. */
     public static int blockKey(BlockPos block) {
-        return packedBlock(block) & Integer.MAX_VALUE;
+        return block.getX() & 0x7FF | (block.getZ() & 0x7FF) << 11 | (block.getY() & 0x1FF) << 22;
     }
 
     /** Any worker. The render thread copies the words before handing the builder to the next worker. */

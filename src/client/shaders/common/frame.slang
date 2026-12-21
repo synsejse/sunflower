@@ -9,7 +9,6 @@ public enum Feature : uint
 {
     // Last frame's images show the same world at the same size.
     History,
-    ReservoirHistory,
     SunShadows,
     DiffuseGi,
     SpecularReflections,
@@ -63,6 +62,8 @@ public enum Kept : uint
     Clouds,
     // light_confidence_pass.slang's.
     LightConfidence,
+    // Previous emissive light samples for temporal reuse and light change detection.
+    Reservoirs,
 };
 
 // Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.
@@ -158,7 +159,7 @@ public struct Frame
     public float cloudAltitude;
     // The corner of the block that the camera is in, for radiance_cache.slang.
     public float3 cameraBlockOrigin;
-    // LightGridBuilder.packedBlock of that block, including all ten bits of height.
+    // Its x, z and y in 11, 11 and 10 bits, as FrameUniforms packs them.
     public uint cameraBlockKey;
 
     // Atmosphere writes these up to `cloudLightChange`. The moon is always opposite the sun.
@@ -307,6 +308,13 @@ public float2 pixelUv(uint2 pixel)
 public float2 pictureUv(uint2 pixel)
 {
     return (float2(pixel) + 0.5) / frame.pictureSize;
+}
+
+// Width of a traced pixel at distance 1. Frame.pixelSpread is for the finished picture, whose pixels an upscaler makes
+// finer.
+public float tracedPixelSpread()
+{
+    return frame.pixelSpread * frame.pictureSize.y / frame.size.y;
 }
 
 // The traced pixel that a pixel of the finished picture lies in: the same one without an upscaler.

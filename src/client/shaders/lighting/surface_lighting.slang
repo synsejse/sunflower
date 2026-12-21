@@ -70,6 +70,12 @@ public float3 blockIllumination(float blockLight)
     return float3(1.0, 0.62, 0.32) * 0.8 * frame.blockLightIntensity * pow(blockLight, 3);
 }
 
+// What night vision adds to light that already holds minLight, as it raises the least light that anything gets.
+public float3 nightVisionLift(float skyLight)
+{
+    return max(frame.nightVision - minLight(skyLight), 0);
+}
+
 // What a surface without any rays of its own gets besides the light from frame.lightDirection.
 public float3 illumination(float3 normal, float skyLight, float blockLight)
 {

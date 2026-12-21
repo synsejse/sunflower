@@ -129,10 +129,10 @@ uint scramble(uint value)
     return value ^ value >> 16;
 }
 
-// A cache path covers a square of traced pixels. As in takesSample, pixelSpread is for the finished picture.
+// A cache path covers a square of traced pixels.
 float3 levelDistances()
 {
-    float pathSpread = frame.pixelSpread * frame.pictureSize.y / frame.size.y * frame.cachePathSpacing;
+    float pathSpread = tracedPixelSpread() * frame.cachePathSpacing;
     float detail = SMALLEST_CELL / (sqrt(WARM_SAMPLES * 0.5) * pathSpread);
     return float3(min(detail, MAX_DETAIL_DISTANCE), OUTER_DISTANCES);
 }
@@ -285,10 +285,9 @@ public struct CacheCell
         if (depth <= 0)
             return true;
 
-        // pixelSpread is for the finished picture. The angle to the face foreshortens it, and towards the edge
-        // of the picture each pixel covers less solid angle.
-        float spread = frame.pixelSpread * frame.pictureSize.y / frame.size.y;
-        float pixels = pow2(size / (depth * spread)) * abs(dot(normal, offset)) / depth;
+        // The angle to the face foreshortens it, and towards the edge of the picture each pixel covers less solid
+        // angle.
+        float pixels = pow2(size / (depth * tracedPixelSpread())) * abs(dot(normal, offset)) / depth;
         return noise * pixels < VISIBLE_SAMPLES * frame.cachePathSpacing * frame.cachePathSpacing * layers;
     }
 };

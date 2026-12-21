@@ -495,7 +495,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.picture(),
                 this.targets.image(Target.DEPTH), tracedView);
         if (!warps) {
-            this.beginGeneratedFrame(target, shown, view.frameSeconds());
+            this.beginGeneratedFrame(target, shown, view.frameMs());
         }
 
         this.ctx.runTransient(cb -> {
@@ -554,7 +554,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         CameraView latched = warps ? this.frameWarp.latch(shown, state.cameraRenderState) : shown;
         if (warps) {
-            this.beginGeneratedFrame(target, latched, view.frameSeconds());
+            this.beginGeneratedFrame(target, latched, view.frameMs());
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
                 this.ctx.profiler.mark(cb, Section.GAPS, "idle for late latch");
@@ -576,7 +576,7 @@ public final class SunflowerRenderer implements AutoCloseable {
      *
      * @param view what {@link #show} gets
      */
-    private void beginGeneratedFrame(RenderTarget target, CameraView view, float frameSeconds) {
+    private void beginGeneratedFrame(RenderTarget target, CameraView view, float frameMs) {
         GenerationInputsPass inputs = this.passes.generationInputs;
         if (!this.generates) {
             this.frameGenerator.release();
@@ -591,11 +591,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         if (config.frameWarp || this.targets.width() != target.width || this.targets.height() != target.height) {
             inputs.resize(target.width, target.height);
-            this.frameGenerator.beginFrame(config.frameGenerator, inputs.depth(), inputs.motion(), view, frameSeconds);
+            this.frameGenerator.beginFrame(config.frameGenerator, inputs.depth(), inputs.motion(), view, frameMs);
         } else {
             inputs.release();
             this.frameGenerator.beginFrame(config.frameGenerator, this.targets.image(Target.DEPTH),
-                    this.targets.image(Target.PICTURE_MOTION), view, frameSeconds);
+                    this.targets.image(Target.PICTURE_MOTION), view, frameMs);
         }
     }
 

@@ -34,7 +34,7 @@ public final class FrameGenerator implements AutoCloseable {
     private static final double MAX_ANCHOR_DISTANCE = 4096;
 
     /** What the frame that is being drawn shows of the world. */
-    private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view, float frameSeconds) {
+    private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view, float frameMs) {
     }
 
     private final SunflowerVulkanContext ctx;
@@ -97,14 +97,14 @@ public final class FrameGenerator implements AutoCloseable {
     /**
      * Readies the frame generation for a frame. Has to come before the command buffer that writes the two images.
      *
-     * @param depth  of the picture that vanilla's main target is going to show, and as large: reverse-Z
-     * @param motion of the same picture and size: where each pixel was in the frame before minus where it is, in UV
-     * @param view   where the display sees the frame from
-     * @param frameSeconds elapsed time of the traced frame, capped after a pause
+     * @param depth   of the picture that vanilla's main target is going to show, and as large: reverse-Z
+     * @param motion  of the same picture and size: where each pixel was in the frame before minus where it is, in UV
+     * @param view    where the display sees the frame from
+     * @param frameMs elapsed milliseconds of the traced frame, capped after a pause
      * @return whether a picture is going to be generated
      */
     public boolean beginFrame(FrameGeneratorKind kind, SunflowerImage depth, SunflowerImage motion,
-                              CameraView view, float frameSeconds) {
+                              CameraView view, float frameMs) {
         int colorSpace = this.hdr.display.colorSpace();
         this.scene = null;
         this.keptWorldPicture = false;
@@ -121,7 +121,7 @@ public final class FrameGenerator implements AutoCloseable {
             return false;
         }
 
-        this.scene = new Scene(depth, motion, view, frameSeconds);
+        this.scene = new Scene(depth, motion, view, frameMs);
         return true;
     }
 
@@ -247,7 +247,7 @@ public final class FrameGenerator implements AutoCloseable {
         try {
             this.frameNumber++;
             this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, traced.depth(), traced.motion(),
-                    traced.view(), this.anchor, traced.frameSeconds(), finishedPicture, this.between,
+                    traced.view(), this.anchor, traced.frameMs(), finishedPicture, this.between,
                     this.colorSpace, this.hdr.display.peakNits(), this.restarts));
         } catch (IllegalStateException e) {
             this.lastGenerated = null;
