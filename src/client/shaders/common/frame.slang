@@ -113,7 +113,7 @@ public enum DebugView : uint
     Clouds,
 };
 
-// FrameUniforms writes this member by member, 672 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 680 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -249,6 +249,13 @@ public struct Frame
     public uint cachePathSpacing;
     // Traced frames per second, smoothed by FrameUniforms for the denoisers and air_light_pass.slang.
     public float smoothedFps;
+    // FrameWarp leaves these pixels on each side untraced while late turns are impossible.
+    public uint2 unusedMargin;
+
+    public uint2 tracedPixel(uint2 pixel)
+    {
+        return clamp(pixel, unusedMargin, size - unusedMargin - 1);
+    }
 
     // Whether this, or any of these, is on.
     public bool has(Feature anyOf)

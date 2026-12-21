@@ -9,6 +9,7 @@ import com.synsenetwork.sunflower.client.render.warp.CameraTurn;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -103,6 +104,7 @@ final class WarpScenes extends SceneGroup {
         this.turnBy(WRONG_LEAD, CameraTurn.NONE);
         BufferedImage turnedBack = this.picture("warp_turned_back_from_lead");
         this.measureEdges();
+        this.inactiveMargin();
         this.showHiddenEntity();
         this.stopTurning();
 
@@ -154,6 +156,24 @@ final class WarpScenes extends SceneGroup {
                 RIGHT_TURN.yawDegrees(), bare, led, margin, both, wide);
         this.check(bare > 0.02, "The tint of the edges isn't recognized");
         this.check(both == 0, "Edges are made up despite the margin and the lead");
+    }
+
+    /** A forced latch traces every edge. Third person normally only needs the part on screen and its filters. */
+    private void inactiveMargin() {
+        this.context.runOnClient(client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        this.configure(config -> config.frameWarpOverscan = SunflowerConfig.MAX_FRAME_WARP_OVERSCAN);
+        this.turnBy(CameraTurn.NONE, CameraTurn.NONE);
+        BufferedImage full = this.picture("warp_third_person_full");
+        int generation = this.imageGeneration();
+        this.stopTurning();
+        this.context.waitTicks(15);
+        BufferedImage cropped = this.picture("warp_third_person");
+        this.check(!this.context.computeOnClient(client -> SunflowerRenderer.instance().frameWarp().stats().active()),
+                "Third person still latches the mouse");
+        this.check(this.imageGeneration() == generation, "Inactive margins reallocate the picture");
+        this.check(this.changedShare(full, cropped) < MAX_CHANGED_SHARE, "Inactive margins change the visible picture");
+        this.context.runOnClient(client -> client.options.setCameraType(CameraType.FIRST_PERSON));
+        this.configure(config -> config.frameWarpOverscan = new SunflowerConfig().frameWarpOverscan);
     }
 
     /** A pig so far to the right that vanilla would leave it out, as its camera hasn't turned yet. */
@@ -322,7 +342,7 @@ final class WarpScenes extends SceneGroup {
         return SunflowerRenderer.instance().frameWarp().lastLead();
     }
 
-    /** Frames aren't turned then, but still have their margin, as new images would cost more than that. */
+    /** Menus turn off late latching without resizing the images. */
     private void openScreens() {
         this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2", 20);
         int generation = this.imageGeneration();

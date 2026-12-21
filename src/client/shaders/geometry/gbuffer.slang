@@ -162,6 +162,13 @@ void writeSky(uint2 pixel, float3 direction, float waterDistance)
 public void writeGBuffer<let mayBeWet : bool>(uint2 pixel)
 {
     float3 direction = cameraRay(pixel);
+    // Leave valid sky depth and motion for temporal passes, but no surface or translucent layer to light.
+    if (any(pixel != frame.tracedPixel(pixel)))
+    {
+        translucentAddOutput[pixel] = 0;
+        writeSky(pixel, direction, 0);
+        return;
+    }
     RayFootprint footprint = cameraFootprint(pixel);
     RayQuery<RAY_FLAG_NONE> query;
     SceneHit water;

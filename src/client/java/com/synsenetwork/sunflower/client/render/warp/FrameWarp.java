@@ -21,6 +21,8 @@ import org.jspecify.annotations.Nullable;
  * the queue as soon as it is recorded, while vanilla prepares the overlays.
  */
 public final class FrameWarp implements AutoCloseable {
+    /** Keep neighbours for reconstruction, sharpening and the half-resolution volumetric filter. */
+    private static final int FILTER_BORDER_PIXELS = 4;
     /** Beyond it, as after a long hitch, hardly anything on screen would still be traced. */
     private static final float MAX_TURN_DEGREES = 45;
     /** So that a wrong guess leaves most of the screen traced. */
@@ -73,6 +75,16 @@ public final class FrameWarp implements AutoCloseable {
         return config.frameWarp && !showsDebugView
                 ? shownPixels + 2 * Math.round(shownPixels * this.overscanPercent(config) / 200F)
                 : shownPixels;
+    }
+
+    /** Unused pixels per side at tracing resolution, after {@link #begin} decides whether the camera can turn. */
+    public int unusedMargin(int shownPixels, int picturePixels, int tracedPixels) {
+        if (this.active || shownPixels == picturePixels) {
+            return 0;
+        }
+
+        int margin = (picturePixels - shownPixels) / 2;
+        return Math.max(0, (int) ((long) margin * tracedPixels / picturePixels) - FILTER_BORDER_PIXELS);
     }
 
     /** Only an edited file can be outside of this range. */

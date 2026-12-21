@@ -118,6 +118,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
     /** As it was traced. {@code null} if there is none that the next frame could compare to. */
     private @Nullable TracedPicture previousPicture;
+    /** Only a fully traced margin can fill exposed edges on the next turn. */
+    private boolean previousHasMargin;
     /** What the display got to see of {@link #previousPicture}. */
     private @Nullable CameraView previousShown;
     private int frame;
@@ -437,7 +439,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean keepEdges = config.frameWarp && !showsDebugView;
         boolean imagesAreNew = this.targets.beginFrame(
                 tracedWidth, tracedHeight, debugView.bufferView(), nativePicture && config.taa, keepEdges);
-        PictureSettings picture = new PictureSettings(pictureWidth, pictureHeight, upscales);
+        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
+        PictureSettings picture = new PictureSettings(pictureWidth, pictureHeight,
+                this.frameWarp.unusedMargin(target.width, pictureWidth, tracedWidth),
+                this.frameWarp.unusedMargin(target.height, pictureHeight, tracedHeight), upscales);
         this.hdr.beginFrame(target.width, target.height, debugView, upscales,
                 this.passes.selectionOutline.needsBackdrop());
         imagesAreNew |= this.passes.post.beginFrame(picture, nativePicture && config.fxaa, keepEdges);
@@ -447,7 +452,6 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.passes.warp.release();
         }
 
-        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
         CameraView shown = CameraView.of(this.projection, state.cameraRenderState);
         CameraView ahead = this.frameWarp.ahead(shown, state.cameraRenderState);
         CameraView tracedView = pictureWidth == target.width && pictureHeight == target.height
@@ -569,6 +573,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.frameWarp.submitPicture();
         }
         this.previousPicture = showsDebugView ? null : traced;
+        this.previousHasMargin = picture.unusedX() == 0 && picture.unusedY() == 0;
         this.previousShown = latched;
 
         this.frameStatus.record(new FrameStatus(tracedWidth, tracedHeight, target.width, target.height,
@@ -675,7 +680,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         if (view != ahead) {
             boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
-            picture = this.passes.warp.record(cb, this.frame, traced, this.previousPicture, view, tintsEdges);
+            picture = this.passes.warp.record(cb, this.frame, traced,
+                    this.previousHasMargin ? this.previousPicture : null, view, tintsEdges);
         }
         if (this.passes.generationInputs.isNeeded()) {
             this.passes.generationInputs.record(

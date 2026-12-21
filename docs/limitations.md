@@ -24,7 +24,6 @@ changes across the renderer or work with an external library.
 | Moderate | [Material and glow guesses](#materials-and-emitters) can fail on some resource packs. |
 | Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines that leave alpha unchanged. |
 | Moderate | [FSR upscaling](#fsr-4-upscaling) can magnify noise and leave coarse edges around vanilla draws. |
-| Moderate | [Frame warp](#frame-warp) traces margins even when the camera cannot turn. |
 | Moderate | [Dynamic textures](#dynamic-geometry-and-frame-costs) turn white after the descriptor limit. |
 | Hard | [Off-screen block entities and modded models](#world-geometry-and-atmosphere) can disappear from shadows or the traced scene. |
 | Hard | [Reflections](#fog--volumetrics) miss fog or whole layers. [Underwater shadows](#materials-and-emitters) can stretch at low sun. |
@@ -235,7 +234,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Frame time trade-off**: The CPU waits for the GPU to finish tracing before reading the mouse. Only the turned picture can overlap with recording the overlays. An earlier 2560×1440 forest comparison records 51 instead of 55 fps (RX 9060 XT), and 43 with a margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The margin of 4 % adds half as many: by a lake at that size, 27 fps without a margin, 26 with 4 % and 24 with 8 %, and with FSR 4 at half the size and frame generation 65, 63 and 60 traced frames a second. The warp itself takes 0.12 ms. These figures predate the [earlier picture submission](#distant-terrain-and-frame-times). Input-to-display latency is unmeasured.
 - **Made-up edges**. If a turn exposes more than the overscan margin, the warp fills the missing strip using edge samples and any matching part of the previous picture. A wider margin traces more pixels. The amount of uncovered screen depends on the field of view, aspect ratio, actual turn and prediction error.
 - **Turn prediction**. The predictor estimates upcoming movement from recent turns. Starting, stopping or reversing a turn can expose more of the edge than a steady turn.
-- **Margin while inactive**. When frame warp is enabled, ordinary views keep the margin even with a menu open or in third person to avoid reallocating targets. Debug views that bypass overscan are exempt.
+- **Margin while inactive**. With a menu open or in third person, camera rays stop four traced pixels beyond the display. The targets keep their size to avoid reallocations. Denoising, upscaling and post-processing still cover the full images. The first turn after returning to first person cannot reuse skipped edges.
 - **Only camera rotation is updated late**. Walking and clicking still use the earlier game state. Late input requires an active window, captured mouse and first-person player camera. Screens, overlays, sleeping and smooth camera disable it.
 - **Detail in turns**. Warping resamples the exposed picture. The additional filter can soften fine detail, particularly near the reconstructed edges.
 

@@ -227,7 +227,7 @@ void main(uint2 block : SV_DispatchThreadID)
             continue;
 
         View view = View(pixel);
-        if (!seesOut || view.span.isEmpty())
+        if (!seesOut || view.span.isEmpty() || any(pixel != frame.tracedPixel(pixel)))
         {
             cloudsOutput[pixel] = float4(0, 0, 0, 1);
             recordOutput[pixel] = EMPTY_RECORD;

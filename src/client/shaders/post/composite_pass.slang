@@ -355,8 +355,9 @@ void main(uint2 texel : SV_DispatchThreadID)
     if (any(texel >= frame.size))
         return;
 
-    Pixel pixel = Pixel(texel);
-    Volumetrics volumetrics = upsampledVolumetrics(texel);
+    // Extend the last traced color into the unused margin so bloom never sees a strip of artificial sky.
+    Pixel pixel = Pixel(frame.tracedPixel(texel));
+    Volumetrics volumetrics = upsampledVolumetrics(pixel.texel);
     float3 aurora = pixel.isSky() ? auroraBorealis(pixel.direction, pixel.noise, AURORA_STEPS) : 0;
     float3 color = storableLight(throughAir(pixel, opaqueColor(pixel, aurora), volumetrics, aurora));
     colorOutput[texel] = float4(color, 1);
