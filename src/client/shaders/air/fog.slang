@@ -80,30 +80,30 @@ public float borderOpacity(float3 offset)
     }
 }
 
-void addWorldFog(inout AirLayer fog, float3 direction, float distance)
+void addWorldFog(inout AirLayer fog, float3 direction, float distance, float3 offset)
 {
     if (frame.dimension == Dimension::Overworld)
         fog.cover(skyPalette.caveFog, skyPalette.caveShare * (0.9 - 0.9 * exp(-distance * 0.015)));
     if (frame.dimension != Dimension::Nether)
     {
-        float haze = hazeAt(frame.cameraWorldPosition.y + frame.eye.y + direction.y * distance);
+        float haze = hazeAt(frame.cameraWorldPosition.y + frame.eye.y + offset.y);
         fog.cover(hazeColor(haze, direction), hazeOpacity(haze, distance));
     }
 
-    float border = borderOpacity(direction * distance);
+    float border = borderOpacity(offset);
     if (border > 1e-3)
         fog.cover(skyGamma(direction, false), border);
 }
 
 // Snow and sand in the air hide the sky too.
-public void addStormHaze(inout AirLayer fog, float3 direction, float distance, bool isSky)
+public void addStormHaze(inout AirLayer fog, float3 direction, float distance, bool isSky, float3 start = 0)
 {
     float storm = 0.5 * frame.rainFactor * max(frame.inSnowy, frame.inDry);
     if (frame.dimension != Dimension::Overworld || frame.cameraMedium == Medium::Water || storm <= 0)
         return;
 
-    float haze = hazeAt(frame.cameraWorldPosition.y + direction.y * distance);
-    float skyShare = isSky ? 1 : borderOpacity(direction * distance);
+    float haze = hazeAt(frame.cameraWorldPosition.y + start.y + direction.y * distance);
+    float skyShare = isSky ? 1 : borderOpacity(start + direction * distance);
     fog.cover(hazeColor(haze, direction), storm * easeOut(skyShare, 2));
 }
 
@@ -134,13 +134,28 @@ public float bossFogOpacity(float distance)
     return saturate((distance - frame.environmentalFogStart) * frame.environmentalFogScale);
 }
 
+// Only the leg beyond the mirror. The camera leg already accounts for immersion and impaired vision.
+public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bool isSky)
+{
+    AirLayer fog = AirLayer();
+    if (frame.has(Feature::Fog))
+    {
+        float3 start = origin - frame.eye;
+        if (!isSky)
+            addWorldFog(fog, direction, distance, start + direction * distance);
+        addStormHaze(fog, direction, distance, isSky, start);
+    }
+    fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
+    return fog;
+}
+
 // All fog on the way along a camera ray to a surface.
 public AirLayer fogAlong(float3 direction, float distance)
 {
     AirLayer fog = AirLayer();
     if (frame.has(Feature::Fog))
     {
-        addWorldFog(fog, direction, distance);
+        addWorldFog(fog, direction, distance, direction * distance);
         addMediumFog(fog, distance);
         addStormHaze(fog, direction, distance, false);
     }

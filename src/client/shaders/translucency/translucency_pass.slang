@@ -19,7 +19,6 @@ import geometry.vertex_light_word;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
 import material.celestial_highlight;
-import material.entity_effects;
 import material.hit_material;
 import material.portals;
 import sky.atmosphere;
@@ -27,6 +26,7 @@ import sky.celestial;
 import sky.clouds;
 import sky.night_sky;
 import sky.sky;
+import translucency.reflection;
 import translucency.translucent_light;
 import translucency.translucent_rays;
 import translucency.view_path;
@@ -85,8 +85,7 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
         radiance = addTransmittedLight(radiance, surface.foliage, -direction, distance, visibility);
     }
 
-    float3 offset = surface.position - frame.eye;
-    return fogAlong(normalize(offset), length(offset)).over(linearToGamma(radiance));
+    return linearToGamma(radiance);
 }
 
 // What a reflection shows of the sky, gamma-encoded. Where little of it reaches, the layer's own `color` takes its
@@ -208,11 +207,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             continue;
         }
 
-        float4 texel = sampleSurface(hit, surface, hit.distance * frame.pixelSpread);
-        texel.rgb = withEntityEffects(surface, texel.rgb);
-        // Blurred by the distance, the frame of clear glass would spread over all of it.
-        if (surface.translucentBlock == TranslucentBlock::Glass)
-            texel.a = min(texel.a, sampleSurface(hit, surface, 0).a);
+        float4 texel = layerTexel(hit, surface, hit.distance * frame.pixelSpread);
         bool hasNext = i + 1 < layers.count;
         float nextDistance = hasNext ? layers.hits[i + 1].distance : path.distance;
 
@@ -254,11 +249,12 @@ void main(uint2 pixel : SV_DispatchThreadID)
             reflected = normalize(reflected - 2 * min(dot(reflected, surface.geometricNormal), 0)
                 * surface.geometricNormal);
             SceneHit mirrored = SceneHit.none();
+            AirLayer reflectedLayers = AirLayer();
             if (frame.has(Feature::SpecularReflections) && reflectionRays < MAX_REFLECTION_RAYS
                 && share * material.reflectance > MIN_RAY_SHARE)
             {
-                mirrored = trace(query, surface.rayOrigin(reflected), reflected, MASK_OPAQUE | MASK_SHADOW_ONLY,
-                    RayFootprint.cone(frame.pixelSpread));
+                mirrored = traceReflection(query, surface.rayOrigin(reflected), reflected, frame.pixelSpread,
+                    reflectedLayers);
                 reflectionRays++;
             }
 
@@ -267,7 +263,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             {
                 float reflectedDistance = mirrored.distance;
                 mirrored.distance += hit.distance;
-                reflection = reflectedSurface(query, mirrored, reflected);
+                reflection = reflectedLayers.over(reflectedSurface(query, mirrored, reflected));
 
                 // Unfold the reflected ray through the local tangent plane. A pillar across a pool moves much
                 // less in a strafe than the patch of water in front of it. Keep foam and faint glints on the water.
@@ -282,7 +278,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
                 float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
                 if (isSunPending)
                     sun = sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
-                reflection = reflectedSkyOn(surface, material, color, sun, direction, reflected, noise);
+                reflection = reflectedLayers.over(reflectedSkyOn(surface, material, color, sun, direction,
+                    reflected, noise));
             }
             color = lerp(color, reflection, material.reflectance);
         }

@@ -26,7 +26,7 @@ changes across the renderer or work with an external library.
 | Moderate | [FSR upscaling](#fsr-4-upscaling) can magnify noise and leave coarse edges around vanilla draws. |
 | Moderate | [Dynamic textures](#dynamic-geometry-and-frame-costs) turn white after the descriptor limit. |
 | Hard | [Off-screen block entities and modded models](#world-geometry-and-atmosphere) can disappear from shadows or the traced scene. |
-| Hard | [Reflections](#fog--volumetrics) miss fog or whole layers. [Underwater shadows](#materials-and-emitters) can stretch at low sun. |
+| Hard | [Underwater shadows](#materials-and-emitters) can stretch at low sun. |
 | Hard | [Thin layers and moving reflections](#motion-and-reprojection) can smear or break up with TAA, upscaling or frame generation. |
 | Hard | [Hand lighting](#hands-and-denoising) misses local shadows and sharp reflections. Hands and outlines can drift in [generated frames](#fsr-frame-generation). |
 | Hard | [Fast turns](#frame-warp) expose guessed edges. A wider margin traces more pixels. |
@@ -103,7 +103,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Light in the air lags**. The air grid averages up to 32 frames for glow and 16 for shafts. Newly revealed cells use four initial samples. A moving shadow or lamp can take time to settle.
 - **Soft shafts**. One column covers 8×8 traced pixels. The 64 slices span 188 blocks with quadratic spacing, so the farthest slice is nearly six blocks deep. Thin shafts can merge.
 - **Air grid memory**. `FrameTargets` keeps two RGBA16F sunlight volumes when the grid runs and two more for colored glow when enabled. That costs 16 or 32 bytes per cell respectively, excluding the two column images. The Nether storm alone needs no grid.
-- **Fog and translucency in reflections**. Opaque reflection and diffuse bounce rays skip translucent layers and the camera’s fog pass. Diffuse and cache paths do apply a separate distance haze in the Nether. Water and glass reflections of geometry apply distance fog but do not march the reflected path through shafts, storms or beams.
+- **Light in reflections**. Reflected rays include distance fog and storm haze but skip volumetric shafts and beams. Reflected translucent layers use local sky and block light without their own shadow rays or further reflections. Motion and denoising follow the opaque hit behind those layers. Diffuse and cache rays skip translucent surfaces and use separate distance haze in the Nether.
 - **One medium per view**. Fog uses the camera’s medium. It does not divide a ray at each water surface and integrate the air and water segments separately.
 - **Volumetrics know one depth per pixel**: They are marched for every other pixel of every other row, so thin things like distant grass may take the volumetrics of the nearest depth nearby.
 - **Cave fog**. `sky_palette_pass.slang` uses camera sky light and depth below Y = 61.9. A cave high in a mountain or a tunnel seen from outside can lack cave fog.
@@ -282,6 +282,7 @@ See [current allocations and scaling](#dynamic-geometry-and-frame-costs) for the
 
 ### Other scene measurements
 
+- **Inactive frame warp and reflected layers**. One short comparison against `85b01ac` on a Radeon RX 9060 XT at 1920×1080 with TAA and 12 chunks includes both changes. Over the forest in third person, median GPU time goes from 14.41 to 14.16 ms at the default 4 % margin and from 17.98 to 15.30 ms at 20 %. Over the river with frame warp active at 4 %, it goes from 16.92 to 17.42 ms. The river's translucency pass takes 2.52 and 2.94 ms, specular GI 0.34 and 0.43 ms. Each figure uses one or two complete 120-frame reports after dropping the first report of each view. The small differences need longer runs to distinguish them from run-to-run variation. The targets keep their size.
 - **Storm without colored fog**. In the Nether wastes at 1920×1080 on a Radeon RX 9060 XT, the render targets take 328.1 MiB instead of 400.4 MiB. The three grid passes are absent. The storm pass takes 0.13 ms in both runs.
 - **Short terrain and lighting comparison**. The comparison recorded at `f23d229` uses one pass before and after the terrain, light grid, shadow, water and storm changes at 1920×1080 on a Radeon RX 9060 XT, with TAA and without frame warp. Median GPU times of the complete profiler reports after skipping the first one in each scene are 14.1 to 13.6 ms in the morning forest at 12 chunks, 13.3 to 12.6 ms with sharp shadows, 19.2 to 18.1 ms above its night pool, 8.9 to 8.7 ms at noon with four chunks and distant radius 256, and 11.5 to 10.7 ms in the Nether wastes without colored fog. One to five reports per scene and small differences in loaded geometry limit the precision. The passes overlap, so their times do not isolate the cost of each change.
 - **Particle transforms** (`08d3c00`). The hands checks with a campfire at 1280×720 on a Radeon RX 9060 XT skipped 2,949 model-view copies and transform requests for empty particle groups. Minecraft can reuse its last transform, so this count does not measure GPU uploads. The time saved is unmeasured.

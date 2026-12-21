@@ -1,0 +1,58 @@
+// The part of a reflection in front of the opaque surface or sky, shared by glossy blocks, glass and water.
+module reflection;
+import air.air_layer;
+import air.fog;
+import common.color;
+import common.frame;
+import geometry.anisotropic;
+import geometry.ray_traversal;
+import geometry.terrain;
+import geometry.vertex_light_word;
+import lighting.surface_lighting;
+import translucency.translucent_rays;
+import translucency.water_glass;
+
+// A reflected layer uses the block and sky light at the hit. It sends no further reflection or shadow rays.
+public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float spread,
+                               out AirLayer result)
+{
+    bool clearBehind;
+    SceneHit end = traceBeyondTurn(query, origin, direction, RayFootprint.cone(spread), clearBehind, MASK_SHADOW_ONLY);
+    result = AirLayer();
+    if (!clearBehind)
+    {
+        LayerStack layers;
+        layers.count = 0;
+        traceLayers(query, origin, direction, TURN_BIAS, end.distance, 0, layers);
+        float groundHeight = end.exists() ? origin.y + direction.y * end.distance : -MAX_DISTANCE;
+        for (uint i = 0; i < layers.count; i++)
+        {
+            SceneHit hit = layers.hits[i];
+            Surface surface = hit.surface(direction);
+            float4 texel = layerTexel(hit, surface, hit.distance * spread);
+            float depth = end.distance - hit.distance;
+            if (i + 1 < layers.count && !isWater(layers.hits[i + 1].translucentBlock()))
+                depth = layers.hits[i + 1].distance - hit.distance;
+            LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance, depth, groundHeight);
+            float3 color = material.color;
+            if (!hit.hasFlag(FLAG_UNLIT))
+            {
+                float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
+                float3 light = illumination(normal, surface.skyLight, surface.blockLight);
+                float cosine = material.isEvenlyLit ? 1 : directCosine(normal);
+                color *= linearToGamma(light + directRadiance() * cosine * surface.skyLight + frame.nightVision);
+            }
+
+            AirLayer fog = reflectedFog(origin, direction, hit.distance, false);
+            if (hit.hasFlag(FLAG_ADDITIVE))
+                result.light += result.transmittance * material.opacity * color * fog.transmittance;
+            else
+                result.append(fog.over(color), material.opacity);
+        }
+    }
+
+    AirLayer fog = reflectedFog(origin, direction, end.distance, !end.exists());
+    result.light = result.over(fog.light);
+    result.transmittance *= fog.transmittance;
+    return end;
+}

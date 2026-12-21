@@ -6,6 +6,7 @@ import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.vertex_light_word;
+import material.entity_effects;
 import translucency.water_glass;
 
 public static const uint MAX_LAYERS = 8;
@@ -19,6 +20,16 @@ enum LightKind
     Emitter,
     Sky,
 };
+
+public float4 layerTexel(SceneHit hit, Surface surface, float width)
+{
+    float4 texel = sampleSurface(hit, surface, width);
+    texel.rgb = withEntityEffects(surface, texel.rgb);
+    // Blurred by the distance, the frame of clear glass would spread over all of it.
+    if (surface.translucentBlock == TranslucentBlock::Glass)
+        texel.a = min(texel.a, sampleSurface(hit, surface, 0).a);
+    return texel;
+}
 
 // The nearest translucent surfaces along a ray, from near to far.
 public struct LayerStack

@@ -202,8 +202,8 @@ struct SharpCutoutFilter : IHitFilter
 // Keeps a ray behind a water surface from finding the same surface again.
 public static const float TURN_BIAS = 1e-3;
 
-// Behind the turn, the camera ray can tell us whether the water has anything translucent behind it.
-struct RefractedFilter : IHitFilter
+// A reflected or refracted ray needs a layer search only if something translucent precedes the opaque hit.
+struct TurnFilter : IHitFilter
 {
     CutoutFilter cutout;
     float nearest = MAX_DISTANCE;
@@ -275,12 +275,13 @@ public SceneHit traceWithWater(inout RayQuery<RAY_FLAG_NONE> query, float3 origi
     return originalFace(hit);
 }
 
-public SceneHit traceRefracted(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
-                               RayFootprint footprint, out bool clearBehind)
+public SceneHit traceBeyondTurn(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
+                                RayFootprint footprint, out bool clearBehind, uint extraMask = 0)
 {
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
-    RefractedFilter filter = { { direction, footprint } };
-    SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
+    TurnFilter filter = { { direction, footprint } };
+    uint mask = MASK_OPAQUE | MASK_TRANSLUCENT | extraMask;
+    SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
     clearBehind = filter.nearest == MAX_DISTANCE || filter.nearest > hit.distance + TURN_BIAS;
     return originalFace(hit);
 }

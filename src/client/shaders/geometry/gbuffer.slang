@@ -187,7 +187,7 @@ public void writeGBuffer<let mayBeWet : bool>(uint2 pixel)
         direction = refractedDirection(water.surface(direction), direction, waterDistance);
         footprint = RayFootprint.cone(frame.pixelSpread);
         bool clearBehind;
-        hit = traceRefracted(query, origin, direction, footprint, clearBehind);
+        hit = traceBeyondTurn(query, origin, direction, footprint, clearBehind);
         if (waterFirst && clearBehind && water.distance >= TURN_BIAS)
             layer = waterLayer(water, translucentDistance);
         if (hit.exists())
