@@ -80,6 +80,11 @@ public final class FrameTargets implements AutoCloseable {
          * next frame adds to it.
          */
         LIGHT_CONFIDENCE("light confidence", VK12.VK_FORMAT_R8_UNORM, 12),
+        /**
+         * Where {@code FrameDenoisers} may keep the past of another surface than the one in the pixel now, from 0 to 1.
+         * See history_tolerance_pass.slang.
+         */
+        HISTORY_TOLERANCE("history tolerance", VK12.VK_FORMAT_R8_UNORM),
         /** Diffuse light before albedo, except direct sun, and how far away it comes from in blocks. */
         DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Reflected radiance before specular reflectance, except direct sun, and the same distance. */
@@ -160,6 +165,7 @@ public final class FrameTargets implements AutoCloseable {
             return switch (this) {
                 case REFRACTION -> view.waterWaves();
                 case SUN_PENUMBRA -> view.softSunShadow();
+                case HISTORY_TOLERANCE -> view.denoisesDiffuse() || view.denoisesSpecular();
                 case DIFFUSE -> view.diffuseLight();
                 case SPECULAR -> view.specularLight();
                 case LIGHT_SAMPLE -> view.emissiveLights();

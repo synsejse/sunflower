@@ -66,7 +66,7 @@ flowchart TD
     HO --> J["Vanilla draws text on held maps, effects before the eyes, HUD"]
 ```
 
-Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, uploaded distant vertices to their builds, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. `SunflowerRenderer.endWorld` records one more command buffer at vanilla's `render3dHud`, between two full barriers, for the world picture of [frame generation](#frame-generation) and the [hands](#hands) on top. The hand light, sun shadow, translucent light, air reach and first ReSTIR passes can run together. Translucency, diffuse light, the radiance cache update, reflections, light in the air and camera clouds follow. Volumetrics can run alongside light confidence, which waits for the light change pass. SIGMA and the light denoiser each have their own barriers and timing. A noisy light view skips both denoisers. The next denoised frame starts their histories over.
+Everything inside `SunflowerRenderer.render()` runs in a single transient command buffer (`SunflowerVulkanContext.runTransient`), or in two with the [frame warp](#frame-warp). They are recorded right after vanilla clears its main render target and before any render pass opens. `Barriers` has a synchronization2 barrier for each kind of transition on the way, which waits for and flushes only what the next step needs: displaced foliage to BLAS builds, BLAS builds to size queries and the TLAS, uploaded distant vertices to their builds, the scene to ray tracing, compute pass to compute pass, the finished picture to the copy and draws into vanilla's targets, and those to the block outline. Only the end of the command buffer has a full barrier, as vanilla may do anything next and the next frame reuses scratch memory, foliage, and the sky palette. `SunflowerRenderer.endWorld` records one more command buffer at vanilla's `render3dHud`, between two full barriers, for the world picture of [frame generation](#frame-generation) and the [hands](#hands) on top. The hand light, history tolerance, sun shadow, translucent light, air reach and first ReSTIR passes can run together. Translucency, diffuse light, the radiance cache update, reflections, light in the air and camera clouds follow. Volumetrics can run alongside light confidence, which waits for the light change pass. SIGMA and the light denoiser each have their own barriers and timing. A noisy light view skips both denoisers. The next denoised frame starts their histories over.
 
 ### G-Buffer
 
@@ -92,6 +92,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `LIGHT_SAMPLE` | `R32G32B32A32_UINT`, 1/3 size, kept for a frame | which emitter lit one pixel of every 3×3, and how much (`LightSample` in `light_sample.slang`), see [Light Changes](#light-changes) |
 | `LIGHT_CHANGE` | `R16G16_SFLOAT`, 1/3 size | how much of that light has come or gone since the previous frame, and how much light there is or was |
 | `LIGHT_CONFIDENCE` | `R8_UNORM`, 1/12 size, kept for a frame | how much of the past the denoiser and the reservoirs may keep |
+| `HISTORY_TOLERANCE` | `R8_UNORM` | where the denoiser may keep the past of another surface than the one in the pixel now, see [Denoising](#denoising) |
 | `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | noisy light and hit distance in blocks for the [denoiser](#denoising) |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
 | `LIGHT_FOG` | `B10G11R11_UFLOAT_PACK32`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
@@ -107,7 +108,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `SCENE_LIGHT` × 2 for two debug views | `R16G16B16A16_SFLOAT` | the scene's linear light, which `EMISSIVE_DIFFUSE` holds otherwise (`FrameTargets.sceneLight`); in turns |
 | reservoirs × 2 | buffer, 20 bytes per pixel | each pixel's emitter, its weight and confidence, and the surface they are for (`di_reservoir.slang`); last frame's and this one's |
 
-Refraction is there for water waves, the penumbra for soft sun shadows, and each indirect light for the frames that trace it. Emissive lighting needs the light samples, and only its denoising the images of light changes. The glow volume belongs to colored light fog.
+Refraction is there for water waves, the penumbra for soft sun shadows, and each indirect light for the frames that trace it. Emissive lighting needs the light samples, and only its denoising the images of light changes. The history tolerance is for denoised light. The glow volume belongs to colored light fog.
 
 ### Materials
 
@@ -206,7 +207,9 @@ RELAX takes and returns linear RGB and distances in blocks, so `composite_pass.s
 - **Spatial filtering** — RELAX skips the diffuse prepass (`NrdRelaxSettings`). Its default radius of 30 pixels softens lamp shadows and can spread light between separate platforms at the same height when viewed at a shallow angle. The specular prepass stays on.
 - **No firefly filter** (`enableAntiFirefly`). Indoors, most indirect light comes with the few rays that find a window or a sunlit wall, and RELAX's filter cut those: a lamp-lit hall kept 86 % of its light and a room lit by sun on its floor 73 %, against 95 and 90 % without the filter. `clampRadiance` in `gi_bounce.slang` already limits what a single ray may bring. A few rays through gaps in foliage can still show as bright dots.
 - **History** is half a second, and 0.1 s for the fast one that limits it when light changes. NRD counts frames, so both follow the frame rate up to 255 frames. It starts over wherever ReSTIR's does: on a resize, a new world, a teleport, and when the clock jumps.
-- **Light changes**: where `LIGHT_CONFIDENCE` is low, NRD keeps that much less of both of its histories, see [Light Changes](#light-changes). An NRD that was built without that input ignores it.
+- **Light changes**: where `LIGHT_CONFIDENCE` is low, NRD keeps that much less of both of its histories, see [Light Changes](#light-changes).
+- **Thin foliage** (`history_tolerance_pass.slang`): blades of grass are narrower than a pixel, so the jitter shows one blade, the next one and the ground behind them in turns. RELAX drops the history of a pixel whose surface is more than 1 % of the view's height away from the last one's, and then a single ray decided how bright the pixel was. `HISTORY_TOLERANCE` raises that to 20 % on foliage and in the pixels next to it (`IN_DISOCCLUSION_THRESHOLD_MIX`). It goes back down as a surface moves by a quarter to half a pixel per frame, since the past would then belong to something else and trail behind the blades.
+- **Build options**: `nix/nrd.nix` turns both inputs on. An NRD without them refuses the settings of every frame.
 - **Binding**: one push descriptor set per dispatch, as `nix/nrd.nix` merges NRD's register spaces into one. That takes up to 28 of the 32 descriptors that Vulkan 1.4 guarantees. Dispatches read the native resource arrays directly and reuse the previous constant offset when NRD reports an exact match within the sequence.
 
 ### Soft Sun Shadows
@@ -657,6 +660,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `translucency_pass.slang` — see [Translucency](#translucency).
 - `restir_di_temporal_pass.slang`, `restir_di_spatial_pass.slang` — pick an emitter for each surface and light it, see [Emissive Lights](#emissive-lights).
 - `light_change_pass.slang`, `light_confidence_pass.slang` — find out where that light has changed, see [Light Changes](#light-changes).
+- `history_tolerance_pass.slang` — finds foliage that is narrower than a pixel, see [Denoising](#denoising).
 - `gi_diffuse_pass.slang`, `gi_specular_pass.slang` — see [Indirect Light](#indirect-light).
 - `radiance_cache_update_pass.slang`, `radiance_cache_resolve_pass.slang` — see [Radiance Cache](#radiance-cache).
 - `translucent_light_pass.slang` — finds light on water and glass for the same cache, see [Translucency](#translucency).

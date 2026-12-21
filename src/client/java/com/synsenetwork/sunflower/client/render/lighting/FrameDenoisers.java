@@ -28,8 +28,9 @@ import java.util.Map;
 
 /**
  * Turns noisy light into smooth images of its own with NVIDIA's NRD. RELAX smooths {@code DIFFUSE} and
- * {@code SPECULAR}, keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed. SIGMA smooths
- * {@code SUN_SHADOW} independently. Only takes memory for what is switched on.
+ * {@code SPECULAR}, keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed, and more where
+ * {@code HISTORY_TOLERANCE} finds thin foliage. SIGMA smooths {@code SUN_SHADOW} independently. Only takes memory for
+ * what is switched on.
  */
 public final class FrameDenoisers implements AutoCloseable {
     /** @param bytes 0 while it is off */
@@ -236,6 +237,7 @@ public final class FrameDenoisers implements AutoCloseable {
                     NrdResource.IN_NORMAL_ROUGHNESS, targets.image(Target.NORMAL_ROUGHNESS),
                     NrdResource.IN_VIEWZ, targets.image(Target.VIEW_Z),
                     NrdResource.IN_PENUMBRA, targets.image(Target.SUN_PENUMBRA),
+                    NrdResource.IN_DISOCCLUSION_THRESHOLD_MIX, targets.image(Target.HISTORY_TOLERANCE),
                     // One for both: what changes the light of emissive blocks changes their highlights too.
                     NrdResource.IN_DIFF_CONFIDENCE, targets.image(Target.LIGHT_CONFIDENCE),
                     NrdResource.IN_SPEC_CONFIDENCE, targets.image(Target.LIGHT_CONFIDENCE)));

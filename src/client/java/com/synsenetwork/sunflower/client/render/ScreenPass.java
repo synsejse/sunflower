@@ -37,6 +37,9 @@ final class ScreenPass implements AutoCloseable {
                 Reservoirs.NONE),
         /** The same in all other frames, without the puddles and the registers that they take. */
         GBUFFER_DRY("geometry/gbuffer_dry_pass", GBUFFER),
+        /** Finds the foliage that is narrower than a pixel, whose past the denoiser may keep. Traces nothing. */
+        HISTORY_TOLERANCE("lighting/history_tolerance_pass", List.of(Target.MOTION_VECTORS),
+                List.of(Target.HISTORY_TOLERANCE), Reservoirs.NONE),
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("lighting/sun/sun_shadow_pass", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
                 List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),

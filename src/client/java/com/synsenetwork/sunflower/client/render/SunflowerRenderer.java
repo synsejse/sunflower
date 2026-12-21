@@ -713,6 +713,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (this.handArea != null) {
             this.passes.hands.recordLight(cb, this.frame, this.handArea);
         }
+        if (view.denoisesDiffuse() || view.denoisesSpecular()) {
+            screen.get(Shader.HISTORY_TOLERANCE).record(cb, this.frame, this.targets);
+        }
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
         // Read the G-buffer's water hit before translucency replaces it with the light of the layers.
         if (view.translucentLight()) {

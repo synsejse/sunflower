@@ -36,14 +36,18 @@ public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc pr
     private static final float MOTION_Z_SCALE = -1;
     /** Pixels farther away are sky, see {@code SKY_VIEW_Z} in {@code frame.slang}. */
     private static final float DENOISING_RANGE = 500_000;
+    /**
+     * How far a surface may be from the one before it to keep its history, as a share of the height of the view at its
+     * distance. RELAX goes from the first to the second as {@code IN_DISOCCLUSION_THRESHOLD_MIX} goes from 0 to 1.
+     */
     private static final float DISOCCLUSION_THRESHOLD = 0.01f;
+    private static final float DISOCCLUSION_THRESHOLD_ALTERNATE = 0.2f;
 
     /** {@code nrd::AccumulationMode}, a byte */
     private static final int ACCUMULATION_CONTINUE = 0;
     private static final int ACCUMULATION_CLEAR_AND_RESTART = 2;
 
     // NRD's defaults for what our build leaves out. C++ would fill them in by itself.
-    private static final float DISOCCLUSION_THRESHOLD_ALTERNATE = 0.05f;
     private static final float NO_MATERIAL_ID = 999;
     private static final float STRAND_THICKNESS = 80e-6f;
     private static final short NO_PRINTF = 9999;
@@ -81,7 +85,8 @@ public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc pr
         out.put((byte) (this.restarts ? ACCUMULATION_CLEAR_AND_RESTART : ACCUMULATION_CONTINUE));
         out.put((byte) 0); // isMotionVectorInWorldSpace
         out.put((byte) (this.hasConfidence ? 1 : 0)); // isHistoryConfidenceAvailable
-        out.put((byte) 0).put((byte) 0); // isDisocclusionThresholdMixAvailable, enableValidation
+        out.put((byte) 1); // isDisocclusionThresholdMixAvailable, which SIGMA doesn't look at
+        out.put((byte) 0); // enableValidation
 
         // The last bytes pad it.
         if (out.position() != SIZE_BYTES - 3) {
