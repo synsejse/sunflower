@@ -230,7 +230,7 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(held != null ? held.position().subtract(camera.pos) : Vec3.ZERO).put(held != null ? held.range() : 0F);
         out.put(held != null ? held.radiance() : NO_RADIANCE).put((float) config.cloudAltitude);
         BlockPos cameraBlock = BlockPos.containing(camera.pos);
-        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.blockKey(cameraBlock));
+        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.packedBlock(cameraBlock));
 
         this.atmosphere.write(out, state, view, renderDistanceBlocks);
         boolean rainPuddles = config.rainPuddles && state.skyRenderState.skybox == Skybox.OVERWORLD

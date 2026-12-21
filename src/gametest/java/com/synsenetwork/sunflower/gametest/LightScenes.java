@@ -156,6 +156,12 @@ final class LightScenes extends SceneGroup {
         this.run("setblock 322 -60 3 campfire");
 
         this.handShots(MORNING, "morning");
+        // The glass still reflects the sky with diffuse GI off. The hand takes only direct light.
+        this.hold("glass", "diamond_sword");
+        this.configure(config -> config.diffuseGi = false);
+        this.context.waitTicks(20);
+        this.screenshot("hands_reflections_without_diffuse_gi");
+        this.configure(config -> config.diffuseGi = true);
         this.handShots(NIGHT, "night");
         this.configure(config -> config.tracedHands = false);
         this.screenshot("hands_vanilla");

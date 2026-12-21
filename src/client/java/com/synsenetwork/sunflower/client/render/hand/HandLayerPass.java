@@ -69,7 +69,7 @@ public final class HandLayerPass implements AutoCloseable {
     /** {@code HandSettings} in {@code hand_settings.slang}. */
     private static final int SETTINGS_BYTES = 64;
     /** {@code EyeLight} in {@code eye_light.slang}. */
-    private static final int EYE_LIGHT_BYTES = 160;
+    private static final int EYE_LIGHT_BYTES = 304;
     /** One workgroup, which is all of {@code hand_light_pass.slang}. */
     private static final int LIGHT_THREADS_PER_SIDE = 8;
     /** {@code Layer} in {@code hand_overlay_pass.slang}. */

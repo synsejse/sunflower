@@ -4,6 +4,7 @@
 module light_grid;
 import common.color;
 import common.frame;
+import common.math;
 import common.noise;
 import common.scene_effects;
 import geometry.ray_traversal;
@@ -30,8 +31,7 @@ static const uint ENTRY_CLUSTER_BITS = 20;
 static const uint HASH_MULTIPLIER = 0x9E3779B1;
 
 static const uint NO_EMITTER = 0xFFFFFFFF;
-// Stands for the light in the player's hand. It is also the key of one block in four million, which then goes without
-// reuse while a light is held.
+// Held and entity lights have bit 31 set. LightGridBuilder.blockKey leaves it clear.
 public static const uint HELD_KEY = 0xFFFFFFFF;
 static const float HELD_RADIUS = 0.1;
 // So that a torch doesn't outshine its flame on its own handle.
@@ -103,7 +103,7 @@ uint blockKey(int3 block)
 {
     uint x = ((frame.lightGridKey & 0x7FF) + block.x) & 0x7FF;
     uint z = ((frame.lightGridKey >> 11 & 0x7FF) + block.z) & 0x7FF;
-    uint y = ((frame.lightGridKey >> 22) + block.y) & 0x3FF;
+    uint y = ((frame.lightGridKey >> 22) + block.y) & 0x1FF;
     return x | z << 11 | y << 22;
 }
 
@@ -167,13 +167,13 @@ public Emitter drawEntityLight(uint draw, uint drawCount, inout Random random, o
 public bool emitterOf(uint key, out Emitter emitter)
 {
     emitter = {};
-    if (key == HELD_KEY && hasHeldLight())
+    if (key == HELD_KEY)
     {
         emitter = heldEmitter();
-        return true;
+        return hasHeldLight();
     }
 
-    if (key >= FIRST_ENTITY_KEY && key != HELD_KEY)
+    if (key >= FIRST_ENTITY_KEY)
     {
         EntityLight light = sceneEffects.entityLights[key - FIRST_ENTITY_KEY];
         emitter = { light.position, light.radius, light.radiance, light.range, 0 };
@@ -292,20 +292,31 @@ public float lightGridCoverage(float3 position)
 // Finds the emitter that a terrain surface belongs to. False if there is none.
 public bool emitterBehind(float3 position, float3 geometricNormal, out Emitter emitter)
 {
+    emitter = {};
+    if (!frame.has(Feature::EmissiveLights))
+        return false;
+
     int3 block = int3(floor(position - geometricNormal * 0.01 - frame.lightGridOrigin));
-    return emitterOf(blockKey(block), emitter);
+    if (any(block < 0) || any(block >= CELL_COUNT * CELL_BLOCKS))
+        return false;
+
+    uint index = findEmitter(blockKey(block));
+    if (index == NO_EMITTER)
+        return false;
+
+    emitter = loadEmitter(index);
+    return true;
 }
 
 // How much the block that a terrain surface belongs to glows, from 0 to 1.
 public float blockGlow(float3 position, float3 geometricNormal, float blockLight)
 {
     // Next to an emitter there always is block light, which settles it for nearly all surfaces.
-    if (!frame.has(Feature::EmissiveLights) || blockLight <= 0)
+    Emitter emitter;
+    if (blockLight <= 0 || !emitterBehind(position, geometricNormal, emitter))
         return 0;
 
-    int3 block = int3(floor(position - geometricNormal * 0.01 - frame.lightGridOrigin));
-    uint index = findEmitter(blockKey(block));
-    return index == NO_EMITTER ? 0 : saturate(loadEmitter(index).range / EMITTER_MAX_RANGE);
+    return saturate(emitter.range / EMITTER_MAX_RANGE);
 }
 
 // What a surface with this texture color gives off itself. Only bright texels do: those of the flame, not of the torch.
@@ -325,7 +336,7 @@ uint shadowCasters(uint key, bool fromCamera)
 // Whether something stands between a surface and this point of an emitter. `origin` is the ray's, off the surface.
 public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point)
 {
-    float3 direction = normalize(point - origin);
+    float3 direction = directionOrZero(point - origin);
     uint mask = shadowCasters(key, false);
     return isOccluded(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }
@@ -335,7 +346,7 @@ public bool isShaded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint ke
 public float3 emitterTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, uint key, Emitter emitter, float3 point,
                           bool fromCamera = false)
 {
-    float3 direction = normalize(point - origin);
+    float3 direction = directionOrZero(point - origin);
     uint mask = shadowCasters(key, fromCamera);
     return emitterShare(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }

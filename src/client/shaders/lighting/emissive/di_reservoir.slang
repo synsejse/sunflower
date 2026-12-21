@@ -79,7 +79,11 @@ public struct Selection
     [mutating]
     public void add(inout Random random, uint newKey, float2 newPoint, float newImportance, float weight)
     {
-        weightSum += weight;
+        float sum = weightSum + weight;
+        if (!isfinite(sum) || !isfinite(newImportance))
+            return;
+
+        weightSum = sum;
         if (random.next() * weightSum >= weight)
             return;
 

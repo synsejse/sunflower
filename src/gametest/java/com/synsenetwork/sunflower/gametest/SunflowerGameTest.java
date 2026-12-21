@@ -181,6 +181,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 LightDenoiserScenes group = new LightDenoiserScenes(context, world);
                 group.switchWhilePlaying();
                 group.grassAgainstLight();
+                group.separatedPlatforms();
             }
             if (SCENES.contains(Scene.LIGHT_STABILITY)) {
                 new LightStabilityScenes(context, world).underSkylights();

@@ -11,14 +11,14 @@ import net.minecraft.util.ARGB;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
 
-/** How both denoisers handle the colors of lamps and the edges of backlit grass. */
+/** How both denoisers handle the colors of lamps and the edges of backlit grass and platforms. */
 final class LightDenoiserScenes extends SceneGroup {
     /** NRD starts with empty images after every switch. */
     private static final int SETTLE_TICKS = 60;
     /** A change of filter can soften the shadows. A missing channel or a wrong color space changes much more. */
     private static final float MAX_BRIGHTNESS_CHANGE = 0.15f;
-    /** In the view depth picture, 25 blocks away is half white. The grass is 12 and 36 blocks away. */
-    private static final int NEAR_GRASS = 128;
+    /** In the view depth picture, 25 blocks away is half white. The two rows start 12 and 36 blocks away. */
+    private static final int NEAR_SURFACE = 128;
 
     LightDenoiserScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -96,17 +96,38 @@ final class LightDenoiserScenes extends SceneGroup {
         this.run("fill 1358 -57 36 1362 -57 38 glowstone");
         this.context.waitTicks(SETTLE_TICKS);
 
-        // Hold the blades still between pictures. With indirect light off, the diffuse image shows only lamp light.
+        this.checkSeparation("grass", 49, 51);
+    }
+
+    /** At a shallow angle the tops line up within a few pixels despite the gap between platforms. */
+    void separatedPlatforms() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.goTo(NIGHT, "1450.5 -60 0.5 0 0", 40);
+        this.run("fill 1444 -60 12 1456 -60 17 stone");
+        this.run("fill 1432 -60 36 1468 -60 51 stone");
+        this.run("fill 1432 -57 36 1468 -57 51 glowstone");
+        this.context.waitTicks(SETTLE_TICKS);
+
+        this.checkSeparation("platform", 50, 54);
+    }
+
+    /** Hold the view still between pictures. With indirect light off the diffuse image shows only lamp light. */
+    private void checkSeparation(String name, int topPercent, int bottomPercent) {
         this.run("tick freeze");
         try {
             this.configure(config -> {
-                config.diffuseGi = false;
+                config.frameWarp = false;
+                config.taa = false;
+                config.fxaa = false;
                 config.debugView = DebugView.VIEW_Z;
             });
-            BufferedImage depth = this.picture("grass_depth");
+            BufferedImage depth = this.picture(name + "_depth");
+            double previous = -1;
             for (LightDenoiser denoiser : LightDenoiser.values()) {
                 this.configure(config -> {
                     config.lightDenoiser = denoiser;
+                    config.diffuseGi = false;
                     config.debugView = DebugView.DIFFUSE_GI;
                 });
                 this.context.waitTicks(SETTLE_TICKS);
@@ -114,13 +135,36 @@ final class LightDenoiserScenes extends SceneGroup {
                     case RELAX -> NrdMethod.RELAX_DIFFUSE_SPECULAR;
                     case REBLUR -> NrdMethod.REBLUR_DIFFUSE_SPECULAR;
                 });
-                this.checkGrass(denoiser, depth);
+                String shot = name + "_" + denoiser.name().toLowerCase(Locale.ROOT);
+                double direct = this.foregroundRed(depth, this.picture(shot), topPercent, bottomPercent);
+                // Allow one step of red per pixel for rounding.
+                if (direct > 1) {
+                    throw new AssertionError(String.format(Locale.ROOT,
+                            "%s spreads lamp light onto %s outside its range (mean red %.1f/255)",
+                            denoiser, name, direct));
+                }
+
+                // Sky misses have a long hit distance. They must not carry the lamps across the gap.
+                this.configure(config -> config.diffuseGi = true);
+                this.context.waitTicks(SETTLE_TICKS);
+                double lit = this.foregroundRed(depth, this.picture(shot + "_gi"), topPercent, bottomPercent);
+                if (previous >= 0 && Math.abs(lit - previous) > Math.max(1, previous * MAX_BRIGHTNESS_CHANGE)) {
+                    throw new AssertionError(String.format(Locale.ROOT,
+                            "%s foreground differs between denoisers (mean red %.1f and %.1f/255)",
+                            name, previous, lit));
+                }
+                previous = lit;
+                this.configure(config -> config.debugView = DebugView.NONE);
+                this.screenshot(shot + "_picture");
             }
         } finally {
             this.run("tick unfreeze");
             this.configure(config -> {
                 config.debugView = DebugView.NONE;
                 config.diffuseGi = true;
+                config.frameWarp = true;
+                config.taa = true;
+                config.fxaa = true;
                 config.lightDenoiser = LightDenoiser.RELAX;
             });
             this.toggleHud();
@@ -128,17 +172,16 @@ final class LightDenoiserScenes extends SceneGroup {
         }
     }
 
-    /** In the middle of the picture the only surfaces are the two patches of grass. */
-    private void checkGrass(LightDenoiser denoiser, BufferedImage depth) {
-        BufferedImage light = this.picture("grass_" + denoiser.name().toLowerCase(Locale.ROOT));
+    /** Depth separates the foreground from the lit surface behind it in the middle of the picture. */
+    private double foregroundRed(BufferedImage depth, BufferedImage light, int topPercent, int bottomPercent) {
         int nearPixels = 0;
         int nearLight = 0;
         boolean litBehind = false;
-        for (int y = depth.getHeight() * 49 / 100; y < depth.getHeight() * 51 / 100; y++) {
+        for (int y = depth.getHeight() * topPercent / 100; y < depth.getHeight() * bottomPercent / 100; y++) {
             for (int x = depth.getWidth() * 48 / 100; x < depth.getWidth() * 52 / 100; x++) {
                 int shade = ARGB.red(depth.getRGB(x, y));
                 int red = ARGB.red(light.getRGB(x, y));
-                if (shade >= NEAR_GRASS) {
+                if (shade >= NEAR_SURFACE) {
                     nearPixels++;
                     nearLight += red;
                 } else if (shade > 0 && red > 0) {
@@ -147,14 +190,9 @@ final class LightDenoiserScenes extends SceneGroup {
             }
         }
         if (nearPixels == 0 || !litBehind) {
-            throw new AssertionError("Expected near grass against lit grass with " + denoiser);
+            throw new AssertionError("Expected a foreground against a lit background");
         }
-        // Allow one step of red per pixel for rounding.
-        if (nearLight > nearPixels) {
-            throw new AssertionError(String.format(Locale.ROOT,
-                    "%s spreads lamp light onto grass outside its range (mean red %.1f/255)",
-                    denoiser, (double) nearLight / nearPixels));
-        }
+        return (double) nearLight / nearPixels;
     }
 
     private void checkMethod(NrdMethod method) {

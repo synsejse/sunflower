@@ -4,6 +4,14 @@ module math;
 public static const float PI = 3.14159265;
 public static const float TWO_PI = 2 * PI;
 
+// A sample coincident with its receiver or two opposite directions have no direction of their own.
+public float3 directionOrZero(float3 offset)
+{
+    static const float MIN_LENGTH_SQUARED = 1e-12;
+    float squared = dot(offset, offset);
+    return squared > MIN_LENGTH_SQUARED ? offset * rsqrt(squared) : 0;
+}
+
 public T pow2<T : IArithmetic>(T x)
 {
     return x * x;

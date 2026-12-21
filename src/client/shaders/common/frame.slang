@@ -158,7 +158,7 @@ public struct Frame
     public float cloudAltitude;
     // The corner of the block that the camera is in, for radiance_cache.slang.
     public float3 cameraBlockOrigin;
-    // blockKey of that block.
+    // LightGridBuilder.packedBlock of that block, including all ten bits of height.
     public uint cameraBlockKey;
 
     // Atmosphere writes these up to `cloudLightChange`. The moon is always opposite the sun.

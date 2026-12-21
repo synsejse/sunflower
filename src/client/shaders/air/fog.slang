@@ -139,7 +139,7 @@ public AirLayer fogAlong(float3 direction, float distance)
 
     // Effects of the game rather than a matter of looks, so no setting turns them off.
     fog.cover(0, 1 - exp(-pow2(distance * 0.3 * frame.blindness)));
-    fog.cover(0, 1 - exp(-pow(distance * 0.075 * frame.darkness, 4)));
+    fog.cover(0, 1 - exp(-pow4(distance * 0.075 * frame.darkness)));
     return fog;
 }
 

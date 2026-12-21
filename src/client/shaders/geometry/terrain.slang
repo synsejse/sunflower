@@ -1,5 +1,6 @@
 // Finds the surface behind a ray hit in vanilla sections, distant tiles or dynamic meshes.
 module terrain;
+import common.noise;
 import foliage.waving;
 import geometry.vertex_light_word;
 import material.surface_material;
@@ -232,14 +233,25 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     float2 light = saturate(a.word.light * weights.x + b.word.light * weights.y + c.word.light * weights.z);
     surface.blockLight = light.x;
     surface.skyLight = light.y;
-    surface.uvDensity = sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));
+    float uvArea = uvAb.x * uvAc.y - uvAb.y * uvAc.x;
+    surface.uvDensity = sqrt(abs(uvArea) / length(areaNormal));
     surface.effects = isDynamic ? a.word.effects : 0;
     // The first and the last corner of either triangle lie across the quad from each other.
     surface.uvMiddle = (a.uv + c.uv) * 0.5;
     surface.uvExtent = abs(uvAc) * 0.5;
-    float winding = uvAb.x * uvAc.y - uvAb.y * uvAc.x >= 0 ? 1 : -1;
-    surface.tangent = normalize((ab * uvAc.y - ac * uvAb.y) * winding);
-    surface.bitangent = normalize((ac * uvAb.x - ab * uvAc.x) * winding);
+    if (uvArea == 0)
+    {
+        // Untextured meshes have no UV axes.
+        float3x3 basis = basisAround(surface.geometricNormal);
+        surface.tangent = mul(basis, float3(1, 0, 0));
+        surface.bitangent = mul(basis, float3(0, 1, 0));
+    }
+    else
+    {
+        float winding = sign(uvArea);
+        surface.tangent = normalize((ab * uvAc.y - ac * uvAb.y) * winding);
+        surface.bitangent = normalize((ac * uvAb.x - ab * uvAc.x) * winding);
+    }
     surface.sectionPosition = surface.position - record.origin;
     bool isTranslucentTerrain = !isDynamic && record.layer == LAYER_TRANSLUCENT;
     surface.translucentBlock = isTranslucentTerrain ? a.word.translucentBlock : TranslucentBlock::None;

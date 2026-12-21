@@ -105,7 +105,7 @@ public float3 endBeams(float3 direction, float distance)
     float offset = abs(position.y - BEAM_CENTER);
     float profile = 0.5 * smoothstep(height, 0, offset) + 0.5 * smoothstep(4 * height, 0, offset);
     // Never 0, whose powers may not be a number.
-    float glow = pow(max(pow2(noise) * 0.7 + 0.3 * fire, 1e-4), 1 - flash) * pow(profile, 4);
+    float glow = pow(max(pow2(noise) * 0.7 + 0.3 * fire, 1e-4), 1 - flash) * pow4(profile);
     glow = pow(max(glow, 1e-8), 1.75 * (1 - 0.4 * flash));
 
     float3 ambient = skyPalette.ambient;

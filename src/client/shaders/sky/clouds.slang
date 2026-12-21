@@ -233,7 +233,7 @@ CloudLayer marchClouds(Detail detail, CloudRay ray, uint marches, float noise)
         {
             float height = originHeight + offset.y;
             float horizontal = length(offset.xz);
-            if (abs(height - frame.cloudAltitude) > detail.halfHeight || horizontal > MAX_RANGE)
+            if (abs(height - frame.cloudAltitude) > detail.halfHeight || horizontal >= MAX_RANGE)
                 break;
 
             float distance = length(offset);

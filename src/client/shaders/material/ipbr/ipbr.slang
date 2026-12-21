@@ -107,6 +107,9 @@ public struct IpbrMaterial
             evaluateEntity();
         else
             evaluateItem();
+
+        // Bright texels can polish a surface past a mirror.
+        smoothness = saturate(smoothness);
     }
 
     bool isBefore(SurfaceMaterial other)

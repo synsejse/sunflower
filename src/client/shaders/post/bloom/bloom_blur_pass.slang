@@ -12,13 +12,16 @@ static const float WEIGHTS[2 * RADIUS + 1] = { 1, 6, 15, 20, 15, 6, 1 };
 float3 blurred(BloomTile tile, float2 position)
 {
     float level = tile.levelOf(frame.pictureSize);
+    // Level zero is half the picture. Above the reference size a tile samples a coarser level.
+    float2 texel = exp2(level + 1) / frame.pictureSize;
+    float2 center = (position - tile.offset) * tile.divisor;
 
     float3 sum = 0;
     for (int y = -RADIUS; y <= RADIUS; y++)
     {
         for (int x = -RADIUS; x <= RADIUS; x++)
         {
-            float2 uv = (position - tile.offset + float2(x, y) / frame.pictureSize) * tile.divisor;
+            float2 uv = center + float2(x, y) * texel;
             sum += pyramid.SampleLevel(uv, level).rgb * WEIGHTS[x + RADIUS] * WEIGHTS[y + RADIUS];
         }
     }

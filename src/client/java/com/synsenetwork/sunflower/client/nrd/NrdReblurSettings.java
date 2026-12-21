@@ -39,7 +39,8 @@ public record NrdReblurSettings(int historyFrames, int fastHistoryFrames) implem
         out.putInt(3); // historyFixFrameNum
         out.putInt(14).putInt(14); // historyFixBasePixelStride, historyFixAlternatePixelStride
         out.putFloat(2); // fastHistoryClampingSigmaScale
-        out.putFloat(30).putFloat(50); // diffusePrepassBlurRadius, specularPrepassBlurRadius
+        // The prepass spreads lamp light across gaps between level surfaces seen at a shallow angle.
+        out.putFloat(0).putFloat(50); // diffusePrepassBlurRadius, specularPrepassBlurRadius
         out.putFloat(0.1f); // minHitDistanceWeight
         out.putFloat(1).putFloat(30); // minBlurRadius, maxBlurRadius
         out.putFloat(0.15f); // lobeAngleFraction

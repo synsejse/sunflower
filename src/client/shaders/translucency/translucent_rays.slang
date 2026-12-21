@@ -101,6 +101,9 @@ struct TintFilter : IHitFilter
     float3 tint;
     // The nearest of those that tint the sun's light, MAX_DISTANCE without one.
     float tintDistance;
+    // Ray queries visit entry and exit faces in either order. Average their biome tints independently of depth.
+    float waterDepth = 0;
+    float4 waterTint = 0;
 
     [mutating]
     bool stopsAt(SceneHit hit)
@@ -109,7 +112,7 @@ struct TintFilter : IHitFilter
         // Particles, boat water masks and translucent parts of entities cast no shadow.
         if (isTranslucent && (hit.hasFlag(FLAG_DYNAMIC) || hit.hasFlag(FLAG_WATER_MASK)))
             return false;
-        if (light == LightKind::SunInWater && isWater(hit.translucentBlock()))
+        if (isTranslucent && light == LightKind::SunInWater && isWater(hit.translucentBlock()))
             return false;
 
         // Not worth a shortcut for opaque surfaces: the driver drops what they don't need, and a branch takes longer.
@@ -137,7 +140,13 @@ struct TintFilter : IHitFilter
             tint *= emitterTintOf(surface, texel);
             break;
         case LightKind::Sky:
-            tint *= skyTintOf(surface, texel, hit.distance);
+            if (isWater(surface.translucentBlock))
+            {
+                waterDepth += surface.translucentBlock == TranslucentBlock::WaterInside ? hit.distance : -hit.distance;
+                waterTint += float4(surface.tint.rgb, 1);
+            }
+            else
+                tint *= emitterTintOf(surface, texel);
             break;
         }
         return false;
@@ -153,7 +162,11 @@ float3 tintAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float dista
     RayDesc ray = { origin, 0, filter.direction, distance };
     SceneHit blocker = traverse(query, ray,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
-    return blocker.exists() ? 0 : filter.tint;
+    if (blocker.exists())
+        return 0;
+    if (filter.waterDepth > 0)
+        return filter.tint * skyThroughWater(filter.waterDepth, filter.waterTint.rgb / filter.waterTint.a);
+    return filter.tint;
 }
 
 // What a ray to the sun, the moon or the End's light has met.

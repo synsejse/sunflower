@@ -109,11 +109,12 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
     }
 
-    Bounce bounce = { 0, MAX_DISTANCE };
+    Bounce bounce = { 0, 0 };
     if (isGlossy(pixel))
         bounce = traceSpecular(pixel, loadVisibleSurface(pixel));
-    if (frame.has(Feature::EmissiveLights))
-        bounce.radiance += clampRadiance(specularOutput[pixel].rgb);
-    specularOutput[pixel] = toDenoiser(bounce.radiance, bounce.distance, viewZImage[pixel],
+
+    float4 emissive = frame.has(Feature::EmissiveLights) ? specularOutput[pixel] : 0;
+    emissive.rgb = clampRadiance(emissive.rgb);
+    specularOutput[pixel] = toDenoiser(float4(bounce.radiance, bounce.distance), emissive, viewZImage[pixel],
         normalRoughnessImage[pixel].w);
 }

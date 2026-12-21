@@ -39,7 +39,8 @@ IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFoot
     material.fromMiddle = (surface.uv - surface.uvMiddle) / max(surface.uvExtent, 1e-6);
     material.halfTexels = max(surface.uvExtent.x * width, 0.5);
     material.worldPosition = surface.position + frame.cameraWorldPosition;
-    material.normal = surface.normal;
+    // A pot has straight sides and the plant diagonal ones, even when both take light from above.
+    material.normal = isPlant(surface.foliage) ? surface.geometricNormal : surface.normal;
     material.distance = hit.distance;
     material.grazing = saturate(1 + dot(surface.normal, direction));
     material.blockLight = surface.blockLight;
@@ -121,6 +122,10 @@ public void addRelief(Surface surface, float footprint, inout IpbrMaterial mater
     float grain = material.grain * GRAIN_STRENGTH * max(1 - dot(material.color, material.color) * 0.3, 0)
         * max(1 - mipLevel * 0.25, 0);
     material.color *= pow(sampleNoise(coordinate).r + 0.6, grain);
+
+    // A plant takes light from above. Its quad's bitangent can point straight down and cancel that normal.
+    if (isPlant(surface.foliage))
+        return;
 
     float2 offset = max(RELIEF_STEP, texelsPerPixel) / size;
     float brightness = length(textures[slot].SampleLevel(surface.uv, 0).rgb);

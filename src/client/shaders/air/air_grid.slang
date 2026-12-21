@@ -3,6 +3,7 @@
 // found stays right however the camera moves. Cells that nobody can see are empty.
 module air_grid;
 import common.frame;
+import common.math;
 import sky.atmosphere;
 
 // Target.AIR_SUNLIGHT and Target.AIR_GLOW have the same.
@@ -10,8 +11,6 @@ public static const uint COLUMN_PIXELS = 8;
 public static const uint SLICES = 64;
 // As far as Complementary Shaders' shadow map.
 public static const float GRID_RANGE = 188;
-// Makes the cells about as deep as they are wide up close.
-static const float SLICE_EXPONENT = 2;
 
 public uint2 gridColumns()
 {
@@ -21,12 +20,13 @@ public uint2 gridColumns()
 // How far from the eye a slice begins, which may lie between two of them.
 public float sliceStart(float slice)
 {
-    return pow(slice / SLICES, SLICE_EXPONENT) * GRID_RANGE;
+    // A quadratic spacing makes the cells about as deep as they are wide up close.
+    return pow2(slice / SLICES) * GRID_RANGE;
 }
 
 public float sliceAt(float distance)
 {
-    return pow(distance / GRID_RANGE, 1 / SLICE_EXPONENT) * SLICES;
+    return sqrt(max(distance / GRID_RANGE, 0)) * SLICES;
 }
 
 // Where in the picture a place in the grid is, in columns from its corner.

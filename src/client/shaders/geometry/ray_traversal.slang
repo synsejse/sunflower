@@ -211,8 +211,8 @@ struct RefractedFilter : IHitFilter
     [mutating]
     bool stopsAt(SceneHit hit)
     {
-        // DynamicScene puts unlit cutouts under MASK_TRANSLUCENT too.
-        if (!hit.isTranslucent() && !hit.hasFlag(FLAG_UNLIT))
+        // The layer decides which hits stop the camera ray, even for an unlit cutout under MASK_TRANSLUCENT.
+        if (!hit.isTranslucent())
             return cutout.stopsAt(hit);
         if (hit.distance >= TURN_BIAS)
             nearest = min(nearest, hit.distance);

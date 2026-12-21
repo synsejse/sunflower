@@ -2,6 +2,7 @@
 module direct_light;
 import common.color;
 import common.frame;
+import common.math;
 import common.gbuffer_surface;
 import foliage.foliage;
 import lighting.emissive.light_grid;
@@ -24,9 +25,9 @@ public float directSpecularShare(float roughness)
 // Light of an emitter's point on a surface that nothing shades.
 public DirectLight directLight(VisibleSurface surface, Emitter emitter, float3 point)
 {
-    float3 direction = normalize(point - surface.position);
+    float3 direction = directionOrZero(point - surface.position);
     float cosLight = emitterCosine(surface.foliage, surface.normal, direction);
-    if (cosLight <= 0 || surface.isTurnedFrom(direction))
+    if (cosLight <= 0 || all(direction == 0) || surface.isTurnedFrom(direction))
         return { 0, 0 };
 
     float3 radiance = emitter.radianceAt(surface.position, point);

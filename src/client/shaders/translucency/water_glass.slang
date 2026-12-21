@@ -391,6 +391,8 @@ public float3 sunTintOf(Surface surface, float4 texel, float skyLight)
     float3 tint;
     switch (surface.translucentBlock)
     {
+    case TranslucentBlock::TintedGlass:
+        return 0;
     case TranslucentBlock::Water:
         // Counts where the light leaves the water on the way back to the sun.
         return 1;
@@ -433,14 +435,9 @@ public float3 emitterTintOf(Surface surface, float4 texel)
     }
 }
 
-// The same for light of the sky, linear. A ray enters the water at one surface and leaves it at another, whose
-// distances make up the way through the water in whatever order they come.
-public float3 skyTintOf(Surface surface, float4 texel, float distance)
+// The whole way through water counts, even when both faces are farther away than MAX_WATER_DEPTH.
+public float3 skyThroughWater(float depth, float3 tint)
 {
-    if (!isWater(surface.translucentBlock))
-        return emitterTintOf(surface, texel);
-
-    float3 density = WATER_DENSITY * (3 - 2 * surface.tint.rgb);
-    distance = min(distance, MAX_WATER_DEPTH);
-    return exp(density * (surface.translucentBlock == TranslucentBlock::Water ? distance : -distance));
+    float3 density = WATER_DENSITY * (3 - 2 * tint);
+    return exp(-density * clamp(depth, 0, MAX_WATER_DEPTH));
 }

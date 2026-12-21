@@ -3,6 +3,7 @@
 // air takes the sun's that way, the rest get it at their surface.
 module translucent_light;
 import common.frame;
+import common.math;
 import geometry.terrain;
 import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
@@ -33,7 +34,7 @@ public float transmittedShareOf(Surface surface)
 // Light over pi on the surface from a point of an emitter, on whichever side that is.
 public float3 emitterLightThrough(Surface surface, Emitter emitter, float3 point)
 {
-    float cosLight = dot(lightNormalOf(surface), normalize(point - surface.position));
+    float cosLight = dot(lightNormalOf(surface), directionOrZero(point - surface.position));
     float share = cosLight >= 0 ? cosLight : -cosLight * transmittedShareOf(surface);
     return emitter.radianceAt(surface.position, point) * share;
 }

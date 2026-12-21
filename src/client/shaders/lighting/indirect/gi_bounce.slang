@@ -54,7 +54,7 @@ struct HitTarget : ILightTarget
     float3 lightFrom(Emitter emitter, float3 point)
     {
         return emitter.radianceAt(position, point)
-            * emitterCosine(surface.foliage, surface.normal, normalize(point - position));
+            * emitterCosine(surface.foliage, surface.normal, directionOrZero(point - position));
     }
 
     float importanceOf(Emitter emitter, float3 point)
@@ -205,17 +205,6 @@ public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNorm
 
     float3 up = geometricNormal * (dot(geometricNormal, normal) >= 0 ? 1 : -1);
     return direction - 2 * min(dot(direction, up), 0) * up;
-}
-
-// Adds the light of emissive blocks from the ReSTIR DI passes to indirect light, each with the distance that it came
-// from in alpha. The denoiser blurs light from nearby less, so a part of the distance to the block keeps its shadows
-// sharp. It is at most half, as indirect light needs the blur.
-public float4 withEmissiveLight(float4 indirect, float4 emissive)
-{
-    static const float MAX_EMISSIVE_SHARE = 0.5;
-    float emissiveLight = luminance(emissive.rgb);
-    float share = min(emissiveLight / max(emissiveLight + luminance(indirect.rgb), 1e-6), MAX_EMISSIVE_SHARE);
-    return float4(indirect.rgb + emissive.rgb, lerp(indirect.a, emissive.a, share));
 }
 
 public float3 clampRadiance(float3 radiance)

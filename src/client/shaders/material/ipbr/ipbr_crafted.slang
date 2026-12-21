@@ -230,7 +230,8 @@ extension IpbrMaterial
         {
             float brightest = max3(color.r, color.g, color.b);
             float darkest = min(min(color.r, color.g), color.b);
-            float saturation = (brightest - darkest) / (1 - abs(brightest + darkest - 1));
+            float range = min(brightest + darkest, 2 - (brightest + darkest));
+            float saturation = range > 0 ? (brightest - darkest) / range : 0;
             polish(positive(color.b - pow2(saturation) * 0.5) * 0.5 + 0.1);
             emission = saturation > 0.5 ? 4 : 0;
             color = pow(color, 1 + (0.3 + 0.5 * color.r) * emission);

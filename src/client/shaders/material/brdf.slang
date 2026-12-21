@@ -41,7 +41,10 @@ public float specularResponse(float3 normal, float3 view, float3 light, float ro
         return 0;
 
     float cosView = max(dot(normal, view), 1e-3);
-    float3 halfway = normalize(view + light);
+    float3 halfway = directionOrZero(view + light);
+    if (all(halfway == 0))
+        return 0;
+
     float cosHalf = saturate(dot(normal, halfway));
     float alpha = max(roughness * roughness, MIN_ALPHA);
     float alphaSquared = alpha * alpha;

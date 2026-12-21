@@ -80,7 +80,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     }
 
     RayQuery<RAY_FLAG_NONE> query;
-    DiffuseBounce bounce = { 0, 0, true };
+    DiffuseBounce bounce = { 0, 0, false };
     if (frame.has(Feature::DiffuseGi))
         bounce = traceDiffuse(query, pixel);
 
@@ -95,6 +95,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     float4 light = float4(bounce.radiance * tint, bounce.isSky ? MAX_DISTANCE : length(bounce.way));
     float4 emissive = frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0;
-    float4 all = withEmissiveLight(light, emissive);
-    diffuseOutput[pixel] = toDenoiser(all.rgb, all.a, viewZImage[pixel], 1);
+    diffuseOutput[pixel] = toDenoiser(light, emissive, viewZImage[pixel], 1);
 }

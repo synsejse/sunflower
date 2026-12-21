@@ -155,7 +155,8 @@ extension IpbrMaterial
             return;
 
         emission = strength;
-        color *= pow(color, saturation);
+        if (saturation > 0)
+            color *= pow(color, saturation);
     }
 
     [mutating] void glowAsRedstoneOre(float strength, float otherChannels)

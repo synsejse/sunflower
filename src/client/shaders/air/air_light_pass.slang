@@ -9,6 +9,7 @@ import common.noise;
 import common.noise_texture;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
 import sky.atmosphere;
 import translucency.water_glass;
@@ -79,7 +80,11 @@ struct ShaftFilter : IHitFilter
         if (!hit.isTranslucent())
             return hit.isSolid();
 
-        float alpha = sampleSurface(hit, hit.surface(frame.lightDirection), 0).a;
+        Surface surface = hit.surface(frame.lightDirection);
+        if (surface.translucentBlock == TranslucentBlock::TintedGlass)
+            return true;
+
+        float alpha = sampleSurface(hit, surface, 0).a;
         if (alpha >= TRANSLUCENT_ALPHA && hit.distance < translucent.distance)
             translucent = hit;
         return false;

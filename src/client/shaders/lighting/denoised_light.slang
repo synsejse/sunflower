@@ -12,18 +12,23 @@ static const float HIT_DISTANCE_BASE = 3;
 static const float HIT_DISTANCE_PER_DEPTH = 0.1;
 static const float HIT_DISTANCE_SMOOTH_SCALE = 20;
 
-// Light for the denoiser, with the distance of what it came from. Diffuse light has a roughness of 1.
-public float4 toDenoiser(float3 light, float distance, float viewZ, float roughness)
+// Each input carries its hit distance in blocks. A lamp alone supplies the whole distance, even on a sky miss.
+public float4 toDenoiser(float4 indirect, float4 emissive, float viewZ, float roughness)
 {
-    float3 clamped = denoisableLight(light);
+    float3 light = denoisableLight(indirect.rgb + emissive.rgb);
+    float lamp = luminance(denoisableLight(emissive.rgb));
+    float total = lamp + luminance(indirect.rgb);
+    float share = total > 0 ? lamp / total : 0;
     if (!frame.has(Feature::ReblurLight))
-        return float4(clamped, distance);
+        return float4(light, lerp(indirect.a, emissive.a, share));
 
     // _NRD_GetSpecMagicCurve: how widely the surface spreads what it reflects.
     float spread = (1 - exp2(-200 * roughness * roughness)) * sqrt(saturate(roughness));
     float reach = (HIT_DISTANCE_BASE + abs(viewZ) * HIT_DISTANCE_PER_DEPTH)
         * lerp(HIT_DISTANCE_SMOOTH_SCALE, 1, spread);
-    return float4(toYCoCg(clamped), saturate(distance / reach));
+    // Normalize separately so a sky miss cannot push a nearby lamp beyond REBLUR's reach.
+    float2 distances = saturate(float2(indirect.a, emissive.a) / reach);
+    return float4(toYCoCg(light), lerp(distances.x, distances.y, share));
 }
 
 // Linear light from a texel of those images, noisy or denoised.

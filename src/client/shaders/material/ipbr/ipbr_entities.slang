@@ -28,23 +28,6 @@ extension IpbrMaterial
     {
         switch (id)
         {
-        case SurfaceMaterial::Sign:
-        {
-            bool isText = tint.r + tint.g + tint.b <= 2.99 || blockLight > 0.999;
-            if (!isText)
-                break;
-
-            highlightStrength = 0;
-            bool hasGlowInk = blockLight > 0.99;
-            if (hasGlowInk)
-            {
-                emission = 1;
-                color *= length(color) + 0.5;
-            }
-            else
-                color *= 5;
-            break;
-        }
         case SurfaceMaterial::Chest:
             highlightSmoothness = pow2(color.g);
             break;
