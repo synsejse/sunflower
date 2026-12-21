@@ -210,7 +210,9 @@ static const uint CAMERA_SUN_MASK = MASK_OPAQUE | MASK_TRANSLUCENT;
 public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
                      bool fromCamera = false)
 {
-    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, fromCamera ? CAMERA_SUN_MASK : SUN_MASK, skyLight, 0);
+    // The hands need only visibility, never the blocker's distance.
+    uint flags = fromCamera ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE;
+    return sunRayAlong(query, origin, direction, flags, fromCamera ? CAMERA_SUN_MASK : SUN_MASK, skyLight, 0);
 }
 
 // The same for foliage, seen from foliageSunOrigin.

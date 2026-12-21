@@ -231,14 +231,23 @@ public final class HdrOutput implements AutoCloseable {
      */
     public long present(VkCommandBuffer cb, long mainTarget, long mainTargetView) {
         if (!this.hasPresented) {
-            this.ctx.barriers.full(cb);
-            this.encode(cb, mainTarget, mainTargetView, this.presented);
+            this.encodePresentation(cb, mainTarget, mainTargetView);
             this.ctx.barriers.computeToBlit(cb);
-
-            this.picture = null;
-            this.hasPresented = true;
         }
         return this.presented.handle;
+    }
+
+    /** Before the first blit. The caller's vendor barrier orders the encoding before both generation and blit. */
+    public long presentForGeneration(VkCommandBuffer cb, long mainTarget, long mainTargetView) {
+        this.encodePresentation(cb, mainTarget, mainTargetView);
+        return this.presented.handle;
+    }
+
+    private void encodePresentation(VkCommandBuffer cb, long mainTarget, long mainTargetView) {
+        this.ctx.barriers.full(cb);
+        this.encode(cb, mainTarget, mainTargetView, this.presented);
+        this.picture = null;
+        this.hasPresented = true;
     }
 
     public long imageBytes() {

@@ -234,7 +234,7 @@ public final class FramePresenter implements AutoCloseable {
         // has to read then, and which vanilla's blit shows next without writing it again.
         long finishedImage = mainColorImage;
         if (this.hdr.display.isHdr()) {
-            finishedImage = this.hdr.present(cb, mainColorImage, mainColorView);
+            finishedImage = this.hdr.presentForGeneration(cb, mainColorImage, mainColorView);
             this.ctx.barriers.aroundVendorCommands(cb);
         } else {
             this.ctx.barriers.full(cb);
@@ -252,7 +252,7 @@ public final class FramePresenter implements AutoCloseable {
         this.ctx.barriers.blitToPresent(cb, swapchainImage);
         this.ctx.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
 
-        encoder.waitSemaphore(acquireSemaphore, 0, VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+        encoder.waitSemaphore(acquireSemaphore, 0, VK14.VK_PIPELINE_STAGE_2_BLIT_BIT);
         encoder.execute(cb);
         encoder.signalSemaphore(presentSemaphores[imageIndex], 0, VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         encoder.signalSemaphore(this.finished, ++this.finishedCount, VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);

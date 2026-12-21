@@ -18,9 +18,14 @@ public struct BloomTile
     // Scales the encoded color.
     public float weight;
 
+    public bool overlaps(float2 first, float2 last)
+    {
+        return all(last > offset - PADDING) && all(first < offset + 1 / divisor + PADDING);
+    }
+
     public bool covers(float2 position)
     {
-        return all(abs((position - offset) * divisor - 0.5) < 0.5 + PADDING * divisor);
+        return overlaps(position, position);
     }
 
     // Everything is hazy in the Nether.

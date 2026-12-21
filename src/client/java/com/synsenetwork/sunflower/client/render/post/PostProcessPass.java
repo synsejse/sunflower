@@ -36,8 +36,6 @@ public final class PostProcessPass implements AutoCloseable {
     private enum Stage {
         /** Halves the scene into the pyramid's first level, with the bloom fog in it. */
         EXTRACT("post/bloom/bloom_extract_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, OUTPUT),
-        /** Halves one level of the pyramid into the next. */
-        DOWNSAMPLE("post/bloom/bloom_downsample_pass", SAMPLED, OUTPUT),
         /** Blurs six levels of the pyramid, side by side into one image. */
         BLUR("post/bloom/bloom_blur_pass", SAMPLED, OUTPUT),
         /** Mixes these into the scene and applies exposure. */
@@ -66,6 +64,7 @@ public final class PostProcessPass implements AutoCloseable {
 
     private final SunflowerVulkanContext ctx;
     private final long sampler;
+    private final BloomDownsample bloom;
     private final SunflowerBuffer[] settings = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
     /** Only {@code null} if it has failed to load. */
@@ -83,6 +82,7 @@ public final class PostProcessPass implements AutoCloseable {
     /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
     public PostProcessPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
+        this.bloom = new BloomDownsample(ctx, scene);
         this.sampler = ctx.createLinearSampler("post-processing");
 
         for (int i = 0; i < this.settings.length; i++) {
@@ -167,7 +167,10 @@ public final class PostProcessPass implements AutoCloseable {
         this.writeSettings(frame, config, shownWidth, shownHeight);
         if (config.eyeAdaptation) {
             this.eyeAdaptation.record(cb, frame, this.settings[frame], scene);
-            this.ctx.barriers.computeToCompute(cb);
+            // Bloom's first barrier also orders the exposure before the pass that uses it.
+            if (!config.bloom) {
+                this.ctx.barriers.computeToCompute(cb);
+            }
             this.ctx.profiler.mark(cb, Section.POST, "eye adaptation");
         }
         if (config.bloom) {
@@ -199,14 +202,7 @@ public final class PostProcessPass implements AutoCloseable {
         extract.dispatch(cb, frame, this.pyramid.width, this.pyramid.height);
         this.ctx.barriers.computeToCompute(cb);
 
-        ComputePipeline downsample = this.pipelines.get(Stage.DOWNSAMPLE);
-        for (int level = 1; level < this.pyramid.levels(); level++) {
-            downsample.descriptors.image(0, this.pyramid.levelView(level - 1), this.sampler);
-            downsample.descriptors.image(1, this.pyramid.levelView(level), 0);
-            downsample.dispatch(cb, frame,
-                    Math.max(this.pyramid.width >> level, 1), Math.max(this.pyramid.height >> level, 1));
-            this.ctx.barriers.computeToCompute(cb);
-        }
+        this.bloom.record(cb, frame, this.pyramid, this.sampler);
 
         ComputePipeline blur = this.pipelines.get(Stage.BLUR);
         blur.descriptors.image(0, this.pyramid.view, this.sampler);
@@ -268,6 +264,7 @@ public final class PostProcessPass implements AutoCloseable {
 
         this.closed = true;
         this.release();
+        this.bloom.close();
         this.pipelines.values().forEach(ComputePipeline::close);
         if (this.eyeAdaptation != null) {
             this.eyeAdaptation.close();

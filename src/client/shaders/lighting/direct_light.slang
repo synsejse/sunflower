@@ -7,6 +7,7 @@ import common.gbuffer_surface;
 import foliage.foliage;
 import lighting.emissive.light_grid;
 import material.brdf;
+import material.material_response;
 
 public struct DirectLight
 {
@@ -22,8 +23,19 @@ public float directSpecularShare(float roughness)
     return frame.has(Feature::SpecularReflections) ? smoothstep(0.2, 0.4, roughness) : 1;
 }
 
+// All candidates for one surface share the same conversion from reflected light to the denoiser's input.
+public float highlightScale(VisibleSurface surface)
+{
+    float share = directSpecularShare(surface.roughness);
+    if (share <= 0 || isPlant(surface.foliage) || isMatte(surface.roughness))
+        return 0;
+
+    float cosView = saturate(dot(surface.normal, surface.view));
+    return share / specularReflectance(cosView, surface.roughness);
+}
+
 // Light of an emitter's point on a surface that nothing shades.
-public DirectLight directLight(VisibleSurface surface, Emitter emitter, float3 point)
+public DirectLight directLight(VisibleSurface surface, float scale, Emitter emitter, float3 point)
 {
     float3 direction = directionOrZero(point - surface.position);
     float cosLight = emitterCosine(surface.foliage, surface.normal, direction);
@@ -31,20 +43,15 @@ public DirectLight directLight(VisibleSurface surface, Emitter emitter, float3 p
         return { 0, 0 };
 
     float3 radiance = emitter.radianceAt(surface.position, point);
-    float share = directSpecularShare(surface.roughness);
     float highlight = 0;
-    if (share > 0 && !isPlant(surface.foliage))
-    {
-        float cosView = saturate(dot(surface.normal, surface.view));
-        highlight = share * specularResponse(surface.normal, surface.view, direction, surface.roughness)
-            / specularReflectance(cosView, surface.roughness);
-    }
+    if (scale > 0)
+        highlight = scale * specularResponse(surface.normal, surface.view, direction, surface.roughness);
     return { radiance * cosLight, radiance * highlight };
 }
 
 // What reservoirs draw lights in proportion to. Must be above 0 wherever directLight is.
-public float importance(VisibleSurface surface, Emitter emitter, float3 point)
+public float importance(VisibleSurface surface, float scale, Emitter emitter, float3 point)
 {
-    DirectLight light = directLight(surface, emitter, point);
+    DirectLight light = directLight(surface, scale, emitter, point);
     return luminance(light.diffuse) + luminance(light.specular) * 0.1;
 }

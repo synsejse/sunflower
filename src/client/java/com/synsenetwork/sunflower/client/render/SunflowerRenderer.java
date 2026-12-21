@@ -521,7 +521,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 return;
             }
 
-            this.recordLight(cb, view);
+            this.recordLight(cb, view, debugView);
             this.passes.composite.record(cb, this.frame, this.targets,
                     debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);
             SunflowerImage scene = this.targets.color(this.frame);
@@ -534,19 +534,17 @@ public final class SunflowerRenderer implements AutoCloseable {
             }
 
             if (!showsDebugView) {
-                this.ctx.barriers.computeToCompute(cb);
+                if (!upscales) {
+                    this.ctx.barriers.computeToCompute(cb);
+                }
                 this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
             }
-            if (this.handArea != null) {
-                boolean translucent = this.dynamic.blases().stream()
-                        .anyMatch(blas -> blas.mask() == TlasBuilder.MASK_HAND_TRANSLUCENT);
-                // The hands reuse post-processing scratch and read the exposure it wrote.
-                this.ctx.barriers.computeToCompute(cb);
-                this.passes.hands.record(cb, this.frame, this.handArea, translucent,
-                        this.lights.heldLight() != null, this.passes.post.exposure(),
-                        this.passes.post.scratch());
-            }
             if (!warps) {
+                // In the split frame runTransient already orders the two submissions. Here the hands reuse
+                // post-processing scratch and exposure, and generation reads the traced motion.
+                if (this.handArea != null || this.generates) {
+                    this.ctx.barriers.computeToCompute(cb);
+                }
                 this.show(cb, target, traced, shown, ahead);
             }
         });
@@ -654,9 +652,14 @@ public final class SunflowerRenderer implements AutoCloseable {
      */
     private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view, CameraView ahead) {
         TracedPicture picture = traced;
+        if (this.handArea != null) {
+            boolean translucent = this.dynamic.blases().stream()
+                    .anyMatch(blas -> blas.mask() == TlasBuilder.MASK_HAND_TRANSLUCENT);
+            this.passes.hands.record(cb, this.frame, translucent,
+                    this.passes.post.exposure(), this.passes.post.scratch());
+        }
         if (view != ahead) {
             boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
-            this.ctx.barriers.computeToCompute(cb);
             picture = this.passes.warp.record(cb, this.frame, traced, this.previousPicture, view, tintsEdges);
         }
         if (this.generates) {
@@ -676,7 +679,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them, and denoises what it can. */
-    private void recordLight(VkCommandBuffer cb, FrameView view) {
+    private void recordLight(VkCommandBuffer cb, FrameView view, DebugView debugView) {
         Map<ScreenPass.Shader, ScreenPass> screen = this.passes.screen;
         if (view.timeJumped()) {
             this.radianceCache.reset();
@@ -687,6 +690,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         // These don't depend on each other, so the GPU may overlap them.
+        if (this.handArea != null) {
+            this.passes.hands.recordLight(cb, this.frame, this.handArea, this.lights.heldLight() != null);
+        }
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
         // Read the G-buffer's water hit before translucency replaces it with the light of the layers.
         if (view.translucentLight()) {
@@ -698,8 +704,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
         }
-        if (view.emissiveLights() || view.airGrid()) {
+        if (view.emissiveLights() || view.airGrid() || this.handArea != null) {
             this.ctx.barriers.computeToCompute(cb);
+        }
+        if (this.handArea != null) {
+            this.passes.hands.resolveLight(cb, this.frame);
         }
         if (view.airGrid()) {
             screen.get(Shader.AIR_VISIBILITY).record(cb, this.frame, this.targets);
@@ -726,17 +735,26 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.ctx.barriers.computeToCompute(cb);
 
-        // Once more, nothing here depends on the rest.
-        if (view.volumetrics()) {
-            screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
-        }
         if (view.lightChanges()) {
             screen.get(Shader.LIGHT_CHANGE).record(cb, this.frame, this.targets);
             this.ctx.barriers.computeToCompute(cb);
             screen.get(Shader.LIGHT_CONFIDENCE).record(cb, this.frame, this.targets);
+        }
+        if (view.volumetrics()) {
+            screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
+        }
+        if (view.lightChanges()) {
             this.ctx.barriers.computeToCompute(cb);
         }
-        if (this.denoiser.record(cb, this.frame, view, this.targets) || view.volumetrics()) {
+
+        // A noisy view reads the inputs directly. Do not reproject across the skipped frames.
+        if (debugView.showsNoisyLight()) {
+            this.denoiser.resetHistory();
+        } else if (this.denoiser.record(cb, this.frame, view, this.targets)) {
+            this.ctx.barriers.computeToCompute(cb);
+            return;
+        }
+        if (view.volumetrics() && !view.lightChanges()) {
             this.ctx.barriers.computeToCompute(cb);
         }
     }

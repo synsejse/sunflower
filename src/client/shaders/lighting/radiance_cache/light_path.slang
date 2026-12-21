@@ -54,6 +54,14 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     if (path == LightPath::Reuse && cached.samples > 0)
         return reflector.cachedRadiance(cached.total());
 
+    // A cold hit still needs fresh light for the surface that sent the ray here.
+    uint slot = 0;
+    bool reserved = false;
+    if (reflector.isCacheable())
+        reserved = cell.reserve(cached, slot);
+    if (!reserved && cached.isWarm())
+        return reflector.cachedRadiance(cached.total());
+
     float sunlight;
     float3 direct = reflector.directLight(query, random, sunlight);
     if (!reflector.isCacheable())
@@ -62,7 +70,8 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     float3 next = aboveSurface(sampleCosine(surface.normal, random.next2()), surface.normal,
         surface.geometricNormal, surface.foliage);
     float3 indirect = lastLight(query, surface.rayOrigin(next), next, surface.skyLight) + minLight(surface.skyLight);
-    cell.add(cached, direct, sunlight, indirect);
+    if (reserved)
+        cell.add(slot, direct, sunlight, indirect);
     return reflector.cachedRadiance(cached.isWarm() ? cached.total() : direct + indirect);
 }
 

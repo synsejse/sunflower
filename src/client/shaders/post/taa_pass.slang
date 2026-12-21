@@ -27,6 +27,12 @@ static const float FRAMES_AFTER_CHANGE = 6;
 // Of the bell curve that weighs the samples around the middle of a pixel, by the square of their distance in pixels.
 static const float SAMPLE_FALLOFF = 2.0;
 
+static const uint GROUP_SIDE = 8;
+static const uint TILE_SIDE = GROUP_SIDE + 2;
+groupshared float3 colors[TILE_SIDE * TILE_SIDE];
+groupshared float3 motions[TILE_SIDE * TILE_SIDE];
+groupshared float weights[9];
+
 float3 compress(float3 light)
 {
     return light / (1 + luma(light));
@@ -47,7 +53,7 @@ struct Neighbourhood
     // Of the nearest surface. Its edges have to move along with it.
     float2 motion;
 
-    __init(uint2 pixel)
+    __init(uint2 local)
     {
         float4 colorSum = 0;
         float3 sum = 0;
@@ -58,14 +64,13 @@ struct Neighbourhood
         {
             for (int x = -1; x <= 1; x++)
             {
-                uint2 neighbour = uint2(clamp(int2(pixel) + int2(x, y), 0, int2(frame.size) - 1));
-                float3 color = toYCoCg(compress(sceneImage[neighbour].rgb));
-                float2 offset = float2(x, y) + frame.jitter * frame.size;
-                colorSum += float4(color, 1) * exp(-SAMPLE_FALLOFF * dot(offset, offset));
+                uint index = (local.y + y + 1) * TILE_SIDE + local.x + x + 1;
+                float3 color = colors[index];
+                colorSum += float4(color, 1) * weights[(y + 1) * 3 + x + 1];
                 sum += color;
                 squareSum += color * color;
 
-                float3 sampleMotion = pictureMotion[neighbour].xyz;
+                float3 sampleMotion = motions[index];
                 if (sampleMotion.z > nearestZ)
                 {
                     nearestZ = sampleMotion.z;
@@ -105,13 +110,26 @@ float3 sampleHistory(float2 uv)
 }
 
 [shader("compute")]
-[numthreads(8, 8, 1)]
-void main(uint2 pixel : SV_DispatchThreadID)
+[numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
+void main(uint2 pixel : SV_DispatchThreadID, uint2 local : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
+    int2 corner = int2(pixel - local) - 1;
+    for (uint i = index; i < TILE_SIDE * TILE_SIDE; i += GROUP_SIDE * GROUP_SIDE)
+    {
+        int2 neighbour = clamp(corner + int2(i % TILE_SIDE, i / TILE_SIDE), 0, int2(frame.size) - 1);
+        colors[i] = toYCoCg(compress(sceneImage[neighbour].rgb));
+        motions[i] = pictureMotion[neighbour].xyz;
+    }
+    if (index < 9)
+    {
+        float2 offset = float2(index % 3, index / 3) - 1 + frame.jitter * frame.size;
+        weights[index] = exp(-SAMPLE_FALLOFF * dot(offset, offset));
+    }
+    GroupMemoryBarrierWithGroupSync();
     if (any(pixel >= frame.size))
         return;
 
-    Neighbourhood now = Neighbourhood(pixel);
+    Neighbourhood now = Neighbourhood(local);
     float3 color = now.color;
     float frames = 1;
 

@@ -159,14 +159,17 @@ void main(uint2 block : SV_DispatchThreadID)
         sun = sunInWater(query, surface, path.directionAt(end), end - hit.distance, random);
     }
     float3 bounced = bouncedLight(query, surface, random);
-    cell.add(cell.load(), lamps + sun, luminance(sun), bounced);
+    uint slot;
+    if (cell.reserve(cell.load(), slot))
+        cell.add(slot, lamps + sun, luminance(sun), bounced);
 
     // The cell that takes over here once the camera has come closer or moved away must not be cold by then.
     uint levelBeyond = levelAcross(surface.position);
     if (levelBeyond != level)
     {
         CacheCell next = CacheCell(surface.position, lightNormalOf(surface), levelBeyond);
-        next.add(next.load(), lamps + sun, luminance(sun), bounced);
+        if (next.reserve(next.load(), slot))
+            next.add(slot, lamps + sun, luminance(sun), bounced);
     }
 
     // What the surface reflects may be out of the camera's sight. This is for the cells there.

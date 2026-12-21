@@ -29,10 +29,15 @@ public struct FoundLight
 // Lays highlight and reflection over a surface with Integrated PBR+. `lit` is everything else it shows, linear.
 float3 glossyColor(VisibleSurface surface, MaterialResponse material, FoundLight light, float3 lit)
 {
+    // A material can still have a sun highlight without reflecting its surroundings.
+    if (isMatte(surface.roughness) && (material.highlightStrength == 0 || all(light.sunVisibility == 0)
+        || !frame.has(Feature::SpecularReflections)))
+        return lit;
+
     float3 color = linearToGamma(lit);
     if (frame.has(Feature::SpecularReflections))
         color += material.highlight(surface.normal, surface.geometricNormal, surface.view) * light.sunVisibility;
-    if (!frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
+    if (isMatte(surface.roughness) || !frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
         return gammaToLinear(color);
 
     float reflectance = material.reflectance(saturate(dot(surface.normal, surface.view)));

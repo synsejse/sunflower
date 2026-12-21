@@ -35,8 +35,8 @@ public final class RadianceCache implements AutoCloseable {
     /** The tag of a new cell, how many samples it got, and their sums. */
     private static final int SAMPLE_BYTES_PER_SLOT = 4 + 4 + 28;
 
-    /** The resolve shader takes a bucket per thread, in rows of so many. */
-    private static final int BUCKETS_PER_ROW = 256;
+    /** One slot per thread, mirrored in radiance_cache_resolve_pass.slang. */
+    private static final int SLOTS_PER_ROW = 1024;
     private static final int FRAMES_PER_CENSUS = 240;
     /** After so many frames a copy of the tags has left the GPU, whatever is in flight. */
     private static final int FRAMES_UNTIL_COPIED = 16;
@@ -131,7 +131,7 @@ public final class RadianceCache implements AutoCloseable {
 
         resolve.descriptors.buffer(0, this.entries);
         resolve.descriptors.buffer(1, this.samples);
-        resolve.dispatch(cb, frame, BUCKETS_PER_ROW, BUCKETS / BUCKETS_PER_ROW);
+        resolve.dispatch(cb, frame, SLOTS_PER_ROW, SLOTS / SLOTS_PER_ROW);
         this.ctx.profiler.mark(cb, Section.LIGHTING, RESOLVE_SHADER);
 
         if (this.tagCopy == null) {

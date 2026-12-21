@@ -45,7 +45,9 @@ public float3 graded(float3 color, float saturation, float hueKeeping, float hea
     saturation += EXTRA_SATURATION;
     float gray = saturation < 1 ? luma(shown) : (shown.r + shown.g + shown.b) / 3;
     shown = clamp(lerp(gray, shown, saturation), 0, white);
-    return lerp(shown, withHueOf(shown, color), hueKeeping);
+    if (hueKeeping > 0)
+        shown = lerp(shown, withHueOf(shown, color), hueKeeping);
+    return shown;
 }
 
 // Darkens the corners of the display. `fromCenter` is 0 in its middle and 0.5 at its edges.

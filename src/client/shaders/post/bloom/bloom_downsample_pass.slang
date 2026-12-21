@@ -3,24 +3,19 @@
 [[vk::binding(0, 1)]] Sampler2D<float4> largerLevel;
 [[vk::binding(1, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> levelOutput;
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void main(uint2 pixel : SV_DispatchThreadID)
-{
-    uint2 size;
-    levelOutput.GetDimensions(size.x, size.y);
-    if (any(pixel >= size))
-        return;
+[[vk::binding(2, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> smallerOutput;
 
+static const uint GROUP_SIDE = 8;
+groupshared float4 level[GROUP_SIDE][GROUP_SIDE];
+
+float4 downsample(uint2 pixel, uint2 size)
+{
     uint2 sourceSize;
     largerLevel.GetDimensions(sourceSize.x, sourceSize.y);
     bool2 odd = sourceSize > size * 2;
     float2 uv = (pixel + 0.5) / size;
     if (!any(odd))
-    {
-        levelOutput[pixel] = largerLevel.SampleLevel(uv, 0);
-        return;
-    }
+        return largerLevel.SampleLevel(uv, 0);
 
     // Halving 2N+1 texels into N covers three per output. A single bilinear sample can miss a moving
     // light entirely. Give the outer texels their covered shares (N-i)/(2N+1) and (i+1)/(2N+1)
@@ -32,5 +27,32 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (all(odd))
         sum += largerLevel.SampleLevel(float2(low.x, high.y), 0) + largerLevel.SampleLevel(float2(high.x, low.y), 0);
 
-    levelOutput[pixel] = sum * (all(odd) ? 0.25 : 0.5);
+    return sum * (all(odd) ? 0.25 : 0.5);
+}
+
+[shader("compute")]
+[numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
+void main(uint2 pixel : SV_DispatchThreadID, uint2 local : SV_GroupThreadID)
+{
+    uint2 size, smaller;
+    levelOutput.GetDimensions(size.x, size.y);
+    smallerOutput.GetDimensions(smaller.x, smaller.y);
+    float4 light = 0;
+    if (all(pixel < size))
+    {
+        light = downsample(pixel, size);
+        levelOutput[pixel] = light;
+    }
+
+    // Only an even level has every 2 by 2 footprint inside a single group.
+    if (all(size == smaller))
+        return;
+    level[local.y][local.x] = f16tof32(f32tof16(light));
+    GroupMemoryBarrierWithGroupSync();
+    if (all(pixel < size) && all((local & 1) == 0))
+    {
+        float4 sum = level[local.y][local.x] + level[local.y][local.x + 1]
+            + level[local.y + 1][local.x] + level[local.y + 1][local.x + 1];
+        smallerOutput[pixel / 2] = sum * 0.25;
+    }
 }

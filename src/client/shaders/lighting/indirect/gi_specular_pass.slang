@@ -25,13 +25,6 @@ static const uint RANDOM_STREAM = 4;
 // Sets the ray apart from that of gi_diffuse_pass.slang and from the sun's, which use the same noise.
 static const uint2 NOISE_OFFSET = uint2(41, 11);
 
-// Whether a lit surface shows any reflection. Most of the world doesn't, so this reads no more than it has to.
-bool isGlossy(uint2 pixel)
-{
-    return frame.has(Feature::SpecularReflections) && !isMatte(normalRoughnessImage[pixel].w)
-        && !isPlant(decodeFoliage(motionVectorImage[pixel].w));
-}
-
 // What the surface that a ray hit sends back along it.
 float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread, float emission,
                  inout Random random)
@@ -103,18 +96,20 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= frame.size))
         return;
 
-    if (!isLit(albedoImage[pixel].a))
+    float kind = albedoImage[pixel].a;
+    float roughness = normalRoughnessImage[pixel].w;
+    if (!isLit(kind) || isMatte(roughness) || isPlant(decodeFoliage(motionVectorImage[pixel].w)))
     {
         specularOutput[pixel] = 0;
         return;
     }
 
     Bounce bounce = { 0, 0 };
-    if (isGlossy(pixel))
+    if (frame.has(Feature::SpecularReflections))
         bounce = traceSpecular(pixel, loadVisibleSurface(pixel));
 
     float4 emissive = frame.has(Feature::EmissiveLights) ? specularOutput[pixel] : 0;
     emissive.rgb = clampRadiance(emissive.rgb);
-    specularOutput[pixel] = toDenoiser(float4(bounce.radiance, bounce.distance), emissive, viewZImage[pixel],
-        normalRoughnessImage[pixel].w);
+    specularOutput[pixel] = toDenoiser(float4(bounce.radiance, bounce.distance), emissive,
+        viewZImage[pixel], roughness);
 }

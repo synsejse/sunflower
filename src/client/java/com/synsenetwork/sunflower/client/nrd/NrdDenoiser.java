@@ -97,31 +97,48 @@ public final class NrdDenoiser implements AutoCloseable {
     }
 
     /**
-     * Records the denoiser, once per frame. The caller puts barriers before and after it.
+     * Borrows this frame's commands until the next query on this instance.
      *
      * @param frame  the frame in flight
      * @param images every input and output that the method has, all in {@code VK_IMAGE_LAYOUT_GENERAL}. Nothing else
      *               may write the outputs meanwhile, which also hold what is in between
      */
-    public void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings,
-                       Map<NrdResource, SunflowerImage> images) {
-        NrdLibrary.Dispatches dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
-        MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
+    public Commands commands(int frame, NrdFrame nrdFrame, NrdSettings settings,
+                             Map<NrdResource, SunflowerImage> images) {
+        return new Commands(frame, this.instance.dispatches(nrdFrame, settings, this.width, this.height), images);
+    }
 
-        long constantsOffset = 0;
-        for (int i = 0; i < dispatches.count(); i++) {
-            NrdInstance.Dispatch dispatch = this.instance.dispatch(dispatches, i);
-            if (i == 0 || !dispatch.reuseConstants()) {
-                constantsOffset = ((long) frame * this.instance.maxDispatches + i) * this.constantsStride;
-                mapped.asSlice(constantsOffset).copyFrom(dispatch.constants());
+    /** Dispatches in NRD order. Only consecutive dispatches of the same instance need a barrier between them. */
+    public final class Commands {
+        private final int frame;
+        private final NrdLibrary.Dispatches dispatches;
+        private final Map<NrdResource, SunflowerImage> images;
+        private final MemorySegment mapped = MemorySegment.ofBuffer(NrdDenoiser.this.constants.mapped());
+        private long constantsOffset;
+
+        private Commands(int frame, NrdLibrary.Dispatches dispatches, Map<NrdResource, SunflowerImage> images) {
+            this.frame = frame;
+            this.dispatches = dispatches;
+            this.images = images;
+        }
+
+        public int count() {
+            return this.dispatches.count();
+        }
+
+        /** In increasing order, as some constants come from the preceding dispatch. */
+        public void record(VkCommandBuffer cb, int index) {
+            NrdDenoiser owner = NrdDenoiser.this;
+            NrdInstance.Dispatch dispatch = owner.instance.dispatch(this.dispatches, index);
+            if (index == 0 || !dispatch.reuseConstants()) {
+                this.constantsOffset = ((long) this.frame * owner.instance.maxDispatches + index)
+                        * owner.constantsStride;
+                this.mapped.asSlice(this.constantsOffset).copyFrom(dispatch.constants());
             }
 
-            if (i > 0) {
-                this.ctx.barriers.computeToCompute(cb);
-            }
             VK14.vkCmdBindPipeline(
-                    cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelines[dispatch.pipeline()]);
-            this.pushDescriptors(cb, dispatch, constantsOffset, images);
+                    cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, owner.pipelines[dispatch.pipeline()]);
+            owner.pushDescriptors(cb, dispatch, this.constantsOffset, this.images);
             VK14.vkCmdDispatch(cb, dispatch.groupsX(), dispatch.groupsY(), 1);
         }
     }

@@ -225,24 +225,26 @@ public struct CacheCell
         return NO_SLOT;
     }
 
-    // Adds light that was just found here, which must not be the cell's own. `cached` is what load() returned, and
-    // `sunlight` the luminance of the sun's part of `direct`.
-    public void add(CachedLight cached, float3 direct, float sunlight, float3 indirect)
+    // Reserve before tracing. A separate non-atomic load would race the other paths updating this counter.
+    public bool reserve(CachedLight cached, out uint slot)
     {
-        uint slot = cached.slot != NO_SLOT ? cached.slot : claimSlot();
+        slot = cached.slot != NO_SLOT ? cached.slot : claimSlot();
         if (slot == NO_SLOT)
-            return;
+            return false;
 
         uint count;
         cacheSamples.InterlockedAdd(COUNTS + slot * 4, 1, count);
-        if (count >= MAX_FRAME_SAMPLES)
-            return;
+        return count < MAX_FRAME_SAMPLES;
+    }
 
+    // Adds one reserved sample. `sunlight` is the luminance of the sun's part of `direct`.
+    public void add(uint slot, float3 direct, float sunlight, float3 indirect)
+    {
         addToSum(SUMS + slot * SUMS_BYTES, direct);
         addToSum(SUMS + slot * SUMS_BYTES + 12, indirect);
-        if (sunlight > 0)
-            cacheSamples.InterlockedAdd(
-                SUMS + slot * SUMS_BYTES + 24, uint(min(sunlight, MAX_LIGHT) * SUM_SCALE + 0.5));
+        uint sun = uint(clamp(sunlight, 0, MAX_LIGHT) * SUM_SCALE + 0.5);
+        if (sun != 0)
+            cacheSamples.InterlockedAdd(SUMS + slot * SUMS_BYTES + 24, sun);
     }
 
     // One pixel of each block of traced pixels gets a path, and one layer of it gets the sample. Up close that
@@ -268,9 +270,12 @@ void addToSum(uint address, float3 light)
     light = max(light, 0);
     light *= min(1, MAX_LIGHT / max(max3(light.r, light.g, light.b), 1e-6));
     uint3 sum = uint3(light * SUM_SCALE + 0.5);
-    cacheSamples.InterlockedAdd(address, sum.x);
-    cacheSamples.InterlockedAdd(address + 4, sum.y);
-    cacheSamples.InterlockedAdd(address + 8, sum.z);
+    if (sum.x != 0)
+        cacheSamples.InterlockedAdd(address, sum.x);
+    if (sum.y != 0)
+        cacheSamples.InterlockedAdd(address + 4, sum.y);
+    if (sum.z != 0)
+        cacheSamples.InterlockedAdd(address + 8, sum.z);
 }
 
 // The light of the ground below a place, for what moves and so has no cell of its own: about the same arrives a little

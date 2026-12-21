@@ -151,6 +151,13 @@ public final class Barriers {
                         | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
     }
 
+    /** HDR encoding reads the main target before the hands draw on it. The generator reads the result later. */
+    public void encodingToOverlay(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK14.VK_ACCESS_2_NONE,
+                VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK14.VK_ACCESS_2_NONE);
+    }
+
     /** From a copy out of the colour target to draws on top of it, whose fragment shaders may read the copy. */
     public void copyToOverlay(VkCommandBuffer cb) {
         this.record(cb,
@@ -168,7 +175,7 @@ public final class Barriers {
      */
     public void acquiredToBlit(VkCommandBuffer cb, long swapchainImage) {
         this.recordLayout(cb, swapchainImage,
-                VK14.VK_PIPELINE_STAGE_2_NONE, VK14.VK_ACCESS_2_NONE, VK14.VK_IMAGE_LAYOUT_UNDEFINED,
+                VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_NONE, VK14.VK_IMAGE_LAYOUT_UNDEFINED,
                 VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
                 VK14.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     }

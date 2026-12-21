@@ -23,40 +23,59 @@ static const float NEW_SHARE = 0.6;
 // Averaged to this power, a low value outlasts a high one.
 static const float BLEND_POWER = 0.25;
 
-float changedShare(uint2 cell, uint2 squares)
-{
-    // Wide and soft: where the changes of many pixels add up to little, there was none worth forgetting for.
-    int2 middle = int2(cell * CELL_SQUARES + CELL_SQUARES / 2);
-    float2 sum = 0;
-    float weightSum = 0;
-    for (int y = -REACH_SQUARES; y < REACH_SQUARES; y++)
-    {
-        for (int x = -REACH_SQUARES; x < REACH_SQUARES; x++)
-        {
-            int2 square = middle + int2(x, y);
-            if (any(square < 0) || any(square >= int2(squares)))
-                continue;
+// The 8 cells across a group share 44 squares. The tent is separable, including the weight lost off screen.
+static const int GROUP_SIDE = 8;
+static const int TILE_SIDE = (GROUP_SIDE - 1) * CELL_SQUARES + 2 * REACH_SQUARES;
+// Keep the input's RG16F precision so both arrays fit in 16 KiB.
+groupshared uint changes[TILE_SIDE][TILE_SIDE];
+groupshared float3 rows[TILE_SIDE][GROUP_SIDE];
 
-            float2 fromMiddle = abs(float2(x, y) + 0.5) / REACH_SQUARES;
-            float weight = (1 - fromMiddle.x) * (1 - fromMiddle.y);
-            sum += lightChangeImage[square] * weight;
-            weightSum += weight;
-        }
-    }
-    return saturate(sum.x / (sum.y + DARKNESS * weightSum));
+float tent(int tap)
+{
+    return 1 - abs(tap + 0.5 - REACH_SQUARES) / REACH_SQUARES;
 }
 
 [shader("compute")]
-[numthreads(8, 8, 1)]
-void main(uint2 cell : SV_DispatchThreadID)
+[numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
+void main(uint2 cell : SV_DispatchThreadID, uint2 local : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
     uint2 squares;
     lightChangeImage.GetDimensions(squares.x, squares.y);
+    int2 corner = int2((cell - local) * CELL_SQUARES + CELL_SQUARES / 2) - REACH_SQUARES;
+    for (int i = index; i < TILE_SIDE * TILE_SIDE; i += GROUP_SIDE * GROUP_SIDE)
+    {
+        int2 offset = int2(i % TILE_SIDE, i / TILE_SIDE);
+        int2 square = corner + offset;
+        float2 change = 0;
+        if (all(uint2(square) < squares))
+            change = lightChangeImage[square];
+        changes[offset.y][offset.x] = f32tof16(change.x) | (f32tof16(change.y) << 16);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    for (int y = local.y; y < TILE_SIDE; y += GROUP_SIDE)
+    {
+        float3 sum = 0;
+        for (int tap = 0; tap < 2 * REACH_SQUARES; tap++)
+        {
+            int x = local.x * CELL_SQUARES + tap;
+            bool inside = all(uint2(corner + int2(x, y)) < squares);
+            uint packed = changes[y][x];
+            sum += float3(f16tof32(packed), f16tof32(packed >> 16), inside ? 1 : 0) * tent(tap);
+        }
+        rows[y][local.x] = sum;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
     uint2 cells = (squares + CELL_SQUARES - 1) / CELL_SQUARES;
     if (any(cell >= cells))
         return;
 
-    float confidence = pow(1 - changedShare(cell, squares), SENSITIVITY);
+    float3 sum = 0;
+    for (int tap = 0; tap < 2 * REACH_SQUARES; tap++)
+        sum += rows[local.y * CELL_SQUARES + tap][local.x] * tent(tap);
+    float changed = saturate(sum.x / (sum.y + DARKNESS * sum.z));
+    float confidence = pow(1 - changed, SENSITIVITY);
 
     uint cellPixels = CELL_SQUARES * SAMPLE_SPACING;
     uint2 pixel = min(cell * cellPixels + cellPixels / 2, frame.size - 1);

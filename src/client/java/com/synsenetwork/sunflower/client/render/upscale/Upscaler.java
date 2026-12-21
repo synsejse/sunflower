@@ -118,8 +118,7 @@ public final class Upscaler implements AutoCloseable {
     }
 
     /**
-     * The upscaling orders itself after what was recorded before. The caller has to order what it does with the
-     * picture after this.
+     * Vendor barriers order the upscaling after the scene and before the next use of the picture.
      *
      * @return the scene's linear light at the size of the picture
      */

@@ -11,8 +11,9 @@ static const uint HISTORY_FRAMES = 12;
 static const uint HISTORY_SAMPLES = 48;
 // Frames without a sample.
 static const uint EVICTION_AGE = 100;
-// A thread for each bucket. Dispatched as an image of 256 x 256.
-static const uint BUCKETS_PER_ROW = 256;
+// RadianceCache.SLOTS_PER_ROW. Consecutive threads in a group read consecutive tags and counts.
+static const uint SLOTS_PER_ROW = 1024;
+static const uint GROUP_SIDE = 8;
 
 float3 averageAt(uint address, uint count)
 {
@@ -62,21 +63,14 @@ void resolve(uint slot, uint tag, uint count)
 }
 
 [shader("compute")]
-[numthreads(8, 8, 1)]
-void main(uint2 thread : SV_DispatchThreadID)
+[numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
+void main(uint2 group : SV_GroupID, uint index : SV_GroupIndex)
 {
-    uint firstSlot = (thread.y * BUCKETS_PER_ROW + thread.x) * BUCKET_SLOTS;
-    for (uint slot = firstSlot; slot < firstSlot + BUCKET_SLOTS; slot += 4)
-    {
-        uint4 tags = entries.Load4(slot * 4);
-        uint4 counts = samples.Load4(COUNTS + slot * 4);
-        if (any(counts != 0))
-            samples.Store4(COUNTS + slot * 4, uint4(0));
-
-        for (uint i = 0; i < 4; i++)
-        {
-            if (tags[i] != 0 || counts[i] != 0)
-                resolve(slot + i, tags[i], counts[i]);
-        }
-    }
+    uint slot = (group.y * SLOTS_PER_ROW + group.x * GROUP_SIDE) * GROUP_SIDE + index;
+    uint tag = entries.Load(slot * 4);
+    uint count = samples.Load(COUNTS + slot * 4);
+    if (count != 0)
+        samples.Store(COUNTS + slot * 4, 0u);
+    if (tag != 0 || count != 0)
+        resolve(slot, tag, count);
 }

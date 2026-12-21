@@ -183,7 +183,7 @@ public final class FrameGenerator implements AutoCloseable {
         this.keptWorldPicture = true;
         if (this.hdr.display.isHdr()) {
             this.hdr.encode(cb, mainColorImage, mainColorView, this.worldPicture);
-            this.ctx.barriers.full(cb);
+            this.ctx.barriers.encodingToOverlay(cb);
             return VK12.VK_NULL_HANDLE;
         }
 

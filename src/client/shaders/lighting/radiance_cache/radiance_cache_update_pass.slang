@@ -32,12 +32,16 @@ void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Rand
     if (surface.isDynamic || !cell.takesSample(surface.position, surface.geometricNormal, random.next()))
         return;
 
+    uint slot;
+    if (!cell.reserve(cell.load(), slot))
+        return;
+
     float3 sunlight =
         sunlightOn(surface.foliage, surface.normal, distance) * tracedSunVisibility(sunShadowImage[pixel]);
     float3 direct = sunlight + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (frame.has(Feature::EmissiveLights))
         direct += emissiveDiffuseImage[pixel].rgb;
-    cell.add(cell.load(), direct, luminance(sunlight), indirect + minLight(surface.skyLight));
+    cell.add(slot, direct, luminance(sunlight), indirect + minLight(surface.skyLight));
 }
 
 [shader("compute")]
