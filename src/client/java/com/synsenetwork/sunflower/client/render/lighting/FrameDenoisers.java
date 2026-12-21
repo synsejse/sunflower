@@ -32,7 +32,6 @@ import java.util.Map;
  * Turns noisy light into smooth images of its own with NVIDIA's NRD. RELAX or REBLUR smooths {@code DIFFUSE} and
  * {@code SPECULAR}, keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed. SIGMA
  * smooths {@code SUN_SHADOW} independently. Only takes memory for what is switched on.
- * Independent dispatches from the two instances share a barrier.
  */
 public final class FrameDenoisers implements AutoCloseable {
     /** @param bytes 0 while it is off */
@@ -144,12 +143,12 @@ public final class FrameDenoisers implements AutoCloseable {
         float frameMs = view.frameMs();
         float fps = view.smoothedFps();
 
-        NrdDenoiser.Commands shadows = null;
-        NrdDenoiser.Commands light = null;
+        // They don't depend on each other, so the GPU may overlap them.
         if (this.sunShadow.nrd != null) {
             NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.sunShadow.isNew, false);
             NrdSigmaSettings settings = new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES);
-            shadows = this.sunShadow.commands(frame, nrdFrame, settings, targets);
+            this.sunShadow.record(cb, frame, nrdFrame, settings, targets);
+            this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
         }
         if (this.light.nrd != null) {
             boolean reblur = view.lightDenoiser() == LightDenoiser.REBLUR;
@@ -161,24 +160,9 @@ public final class FrameDenoisers implements AutoCloseable {
                     : new NrdRelaxSettings(frames, fastFrames);
             NrdFrame nrdFrame = this.nrdFrame(
                     view, previous, frameMs, restarts || this.light.isNew, view.lightChanges());
-            light = this.light.commands(frame, nrdFrame, settings, targets);
+            this.light.record(cb, frame, nrdFrame, settings, targets);
+            this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
-
-        // SIGMA and the light denoiser have separate pools. Share the barriers between their dispatches.
-        int shadowCount = shadows == null ? 0 : shadows.count();
-        int lightCount = light == null ? 0 : light.count();
-        for (int i = 0; i < Math.max(shadowCount, lightCount); i++) {
-            if (i > 0) {
-                this.ctx.barriers.computeToCompute(cb);
-            }
-            if (i < shadowCount) {
-                shadows.record(cb, i);
-            }
-            if (i < lightCount) {
-                light.record(cb, i);
-            }
-        }
-        this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
         return true;
     }
 
@@ -255,7 +239,7 @@ public final class FrameDenoisers implements AutoCloseable {
             }
         }
 
-        NrdDenoiser.Commands commands(int frame, NrdFrame nrdFrame, NrdSettings settings, FrameTargets targets) {
+        void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings, FrameTargets targets) {
             // Each method takes from these what it needs.
             Map<NrdResource, SunflowerImage> images = new EnumMap<>(Map.of(
                     NrdResource.IN_MV, targets.image(Target.MOTION_VECTORS),
@@ -270,9 +254,8 @@ public final class FrameDenoisers implements AutoCloseable {
                 images.put(OUTPUTS.get(target), output);
             });
 
-            NrdDenoiser.Commands commands = this.nrd.commands(frame, nrdFrame, settings, images);
+            this.nrd.record(cb, frame, nrdFrame, settings, images);
             this.isNew = false;
-            return commands;
         }
 
         long sizeBytes() {

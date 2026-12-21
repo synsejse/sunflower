@@ -192,10 +192,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.writeSettings(frame, config, shownWidth, shownHeight);
         if (config.eyeAdaptation) {
             this.eyeAdaptation.record(cb, frame, this.settings[frame], scene);
-            // Bloom's first barrier also orders the exposure before the pass that uses it.
-            if (!config.bloom) {
-                this.ctx.barriers.computeToCompute(cb);
-            }
+            this.ctx.barriers.computeToCompute(cb);
             this.ctx.profiler.mark(cb, Section.POST, "eye adaptation");
         }
         if (config.bloom) {

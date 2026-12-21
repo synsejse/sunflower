@@ -47,7 +47,7 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 local : SV_GroupThreadID)
     // Only an even level has every 2 by 2 footprint inside a single group.
     if (all(size == smaller))
         return;
-    level[local.y][local.x] = f16tof32(f32tof16(light));
+    level[local.y][local.x] = light;
     GroupMemoryBarrierWithGroupSync();
     if (all(pixel < size) && all((local & 1) == 0))
     {

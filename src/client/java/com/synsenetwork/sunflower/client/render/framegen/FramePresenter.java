@@ -234,7 +234,7 @@ public final class FramePresenter implements AutoCloseable {
         // has to read then, and which vanilla's blit shows next without writing it again.
         long finishedImage = mainColorImage;
         if (this.hdr.display.isHdr()) {
-            finishedImage = this.hdr.presentForGeneration(cb, mainColorImage, mainColorView);
+            finishedImage = this.hdr.present(cb, mainColorImage, mainColorView);
             this.ctx.barriers.aroundVendorCommands(cb);
         } else {
             this.ctx.barriers.full(cb);

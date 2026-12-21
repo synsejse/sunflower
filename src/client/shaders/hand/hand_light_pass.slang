@@ -1,10 +1,11 @@
-// Gathers the light that arrives at the camera for the player's hands (see eye_light.slang). Several groups
+// Gathers the light that arrives at the camera for the player's hands (see eye_light.slang). One group of threads
 // samples the world, nearby lamps and the sun. Its bounce rays also fill the radiance cache out of view.
 import common.color;
 import common.frame;
 import common.math;
 import common.noise;
 import hand.eye_light;
+import hand.hand_settings;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
@@ -13,14 +14,18 @@ import sky.atmosphere;
 import sky.clouds;
 import translucency.translucent_rays;
 
-[[vk::binding(0, 1)]] RWStructuredBuffer<EyeLight> eyeLight;
+// Its only element, which HandLayerPass keeps from frame to frame.
+[[vk::binding(1, 1)]] RWStructuredBuffer<EyeLight> eyeLight;
 
-// As in HandLayerPass.LIGHT_THREADS_PER_SIDE.
+// One workgroup, as in HandLayerPass.LIGHT_THREADS_PER_SIDE.
 static const uint GROUP_SIDE = 8;
 static const uint THREADS = GROUP_SIDE * GROUP_SIDE;
-static const uint RAYS = THREADS * LIGHT_GROUPS;
+static const uint RAYS_PER_THREAD = 8;
+static const uint RAYS = THREADS * RAYS_PER_THREAD;
 // What is left of the golden ratio after the 1: steps of it around a circle never line up.
 static const float GOLDEN_STEP = 0.61803399;
+// How long the light takes to get most of the way to what the rays find. Walking into a shadow takes about as long.
+static const float FOLLOW_SECONDS = 0.15;
 static const uint LAMP_CANDIDATES = 4;
 static const uint ENTITY_CANDIDATES = 2;
 static const uint RANDOM_STREAM = 7;
@@ -83,29 +88,29 @@ float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
         direction = normalize(mul(basisAround(frame.lightDirection), float3(offset, 1)));
     }
     SunRay ray = cameraSunRay(query, direction, frame.cameraSkyLight);
-    return celestialShare(ray.tint);
+    return celestialShare(ray.tint) * cloudShadow(frame.eye);
 }
 
 [shader("compute")]
 [numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
-void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex, uint2 group : SV_GroupID)
+void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
-    Random random = Random(thread + 1, frame.frameIndex, RANDOM_STREAM + group.x);
+    Random random = Random(thread + 1, frame.frameIndex, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;
 
     EyeLight light = EyeLight();
     if (frame.has(Feature::DiffuseGi | Feature::SpecularReflections))
     {
-        float3 direction = directionOf(index * LIGHT_GROUPS + group.x);
-        float3 incoming = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random);
-        light.add(direction, incoming, 4 * PI / RAYS);
+        for (uint i = 0; i < RAYS_PER_THREAD; i++)
+        {
+            float3 direction = directionOf(index * RAYS_PER_THREAD + i);
+            float3 incoming = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random);
+            light.add(direction, incoming, 4 * PI / RAYS);
+        }
     }
-    if (group.x == 0)
-    {
-        if (frame.has(Feature::EmissiveLights))
-            addLamp(query, random, light);
-        light.sun.rgb = sunShare(query, (float2(thread) + 0.5) / GROUP_SIDE) / THREADS;
-    }
+    if (frame.has(Feature::EmissiveLights))
+        addLamp(query, random, light);
+    light.sun.rgb = sunShare(query, (float2(thread) + 0.5) / GROUP_SIDE) / THREADS;
 
     if (index >= PAIRS)
         found[index - PAIRS] = light;
@@ -113,18 +118,15 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex, uint2 gro
     if (index < PAIRS)
         found[index].add(light);
     GroupMemoryBarrierWithGroupSync();
-    // Shared memory works even without subgroup arithmetic.
-    for (uint stride = PAIRS / 2; stride > 0; stride /= 2)
-    {
-        if (index < stride)
-            found[index].add(found[index + stride]);
-        GroupMemoryBarrierWithGroupSync();
-    }
-    if (index == 0)
-    {
-        EyeLight sum = found[0];
-        if (group.x == 0)
-            sum.sun.rgb *= cloudShadow(frame.eye);
-        eyeLight[group.x + 1] = sum;
-    }
+    if (index != 0)
+        return;
+
+    EyeLight sum = found[0];
+    for (uint i = 1; i < PAIRS; i++)
+        sum.add(found[i]);
+
+    if (hand.secondsPassed < 0)
+        eyeLight[0] = sum;
+    else
+        eyeLight[0] = eyeLight[0].towards(sum, 1 - exp(-hand.secondsPassed / FOLLOW_SECONDS));
 }

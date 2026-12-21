@@ -22,10 +22,7 @@ float[HARMONICS] harmonicsIn(float3 direction)
     };
 }
 
-// HandLayerPass.LIGHT_GROUPS. The first element is the running average and one per group follows it.
-public static const uint LIGHT_GROUPS = 8;
-
-// 304 bytes each, see HandLayerPass.EYE_LIGHT_BYTES.
+// HandLayerPass keeps one of these, 304 bytes, see HandLayerPass.EYE_LIGHT_BYTES.
 public struct EyeLight
 {
     // Radiance by direction, as the weight of each harmonic in rgb.

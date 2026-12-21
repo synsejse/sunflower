@@ -31,7 +31,7 @@ import java.util.stream.Stream;
  * traced picture has all of the world that way, also behind the hands, which the frame warp and generated frames need:
  * both show what a hand has hidden a moment ago.
  *
- * <p>{@link #recordLight} and {@link #resolveLight} gather light at the camera alongside the world's light.
+ * <p>{@link #recordLight} gathers light at the camera alongside the world's light, see {@code hand_light_pass.slang}.
  * {@link #record} draws the hands into a picture of their own and {@link #draw} lays that over
  * vanilla's main target, see {@code hand_overlay_pass.slang}. A light in the hands glows as bloom would make it, which
  * the layer has to do for itself, see {@code hand_glow_pass.slang}. Takes no memory for images until {@link #resize}.
@@ -46,8 +46,7 @@ public final class HandLayerPass implements AutoCloseable {
     /** The dispatches, in the order they run. Those from {@link #GLOW_SOURCE} on only for hands that glow. */
     private enum Stage {
         /** Gathers the light at the camera. */
-        LIGHT("hand/hand_light_pass", BUFFER),
-        RESOLVE("hand/hand_light_resolve_pass", UNIFORMS, BUFFER),
+        LIGHT("hand/hand_light_pass", UNIFORMS, BUFFER),
         /** Draws the hands in that light, as long as nothing of them lets light through. */
         OPAQUE("hand/hand_opaque_pass", UNIFORMS, BUFFER, BUFFER, OUTPUT, OUTPUT),
         /** Draws them with what they hold of glass and the like, in place of {@link #OPAQUE}. */
@@ -70,8 +69,7 @@ public final class HandLayerPass implements AutoCloseable {
     private static final int SETTINGS_BYTES = 64;
     /** {@code EyeLight} in {@code eye_light.slang}. */
     private static final int EYE_LIGHT_BYTES = 304;
-    /** The groups in {@code eye_light.slang}, each a square in {@code hand_light_pass.slang}. */
-    private static final int LIGHT_GROUPS = 8;
+    /** One workgroup, which is all of {@code hand_light_pass.slang}. */
     private static final int LIGHT_THREADS_PER_SIDE = 8;
     /** {@code Layer} in {@code hand_overlay_pass.slang}. */
     private static final int LAYER_BYTES = 32;
@@ -125,8 +123,7 @@ public final class HandLayerPass implements AutoCloseable {
                     ctx, "hand settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         }
         this.eyeLight = SunflowerBuffer.deviceLocal(
-                ctx, "light at the camera", (LIGHT_GROUPS + 1) * EYE_LIGHT_BYTES,
-                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                ctx, "light at the camera", EYE_LIGHT_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 
         try {
             for (Stage stage : Stage.values()) {
@@ -213,17 +210,9 @@ public final class HandLayerPass implements AutoCloseable {
                 .put(area.gapEnd());
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
-        lightAtCamera.descriptors.buffer(0, this.eyeLight);
-        lightAtCamera.dispatch(cb, frame, LIGHT_GROUPS * LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
-        this.ctx.profiler.mark(cb, Section.POST, "hand light");
-    }
-
-    /** After a compute barrier, folds the groups into the running average. */
-    public void resolveLight(VkCommandBuffer cb, int frame) {
-        ComputePipeline resolve = this.pipelines.get(Stage.RESOLVE);
-        resolve.descriptors.buffer(0, this.settings[frame]);
-        resolve.descriptors.buffer(1, this.eyeLight);
-        resolve.dispatch(cb, frame, 1, 1);
+        lightAtCamera.descriptors.buffer(0, this.settings[frame]);
+        lightAtCamera.descriptors.buffer(1, this.eyeLight);
+        lightAtCamera.dispatch(cb, frame, LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
     }
 
     /**

@@ -528,12 +528,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 return;
             }
 
-            this.sceneBindings.descriptors.beginLighting(cb, this.frame);
-            try {
-                this.recordLight(cb, view);
-            } finally {
-                this.sceneBindings.descriptors.endLighting();
-            }
+            this.recordLight(cb, view);
             this.denoise(cb, view, debugView);
             this.passes.composite.record(cb, this.frame, this.targets,
                     debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);
@@ -553,11 +548,6 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
             }
             if (!warps) {
-                // In the split frame runTransient already orders the two submissions. Here the hands reuse
-                // post-processing scratch and exposure, and generation reads the traced motion.
-                if (this.handArea != null || this.generates) {
-                    this.ctx.barriers.computeToCompute(cb);
-                }
                 this.show(cb, target, traced, shown, ahead);
             }
         });
@@ -671,6 +661,8 @@ public final class SunflowerRenderer implements AutoCloseable {
      * Keep the full traced picture for the next turn and for frame generation.
      */
     private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view, CameraView ahead) {
+        // The hands reuse post-processing scratch and exposure, and the warp and generation read the picture.
+        this.ctx.barriers.computeToCompute(cb);
         TracedPicture picture = traced;
         if (this.handArea != null) {
             boolean translucent = this.dynamic.blases().stream()
@@ -725,11 +717,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
         }
-        if (view.emissiveLights() || view.airGrid() || this.handArea != null) {
+        if (view.emissiveLights() || view.airGrid()) {
             this.ctx.barriers.computeToCompute(cb);
-        }
-        if (this.handArea != null) {
-            this.passes.hands.resolveLight(cb, this.frame);
         }
         if (view.airGrid()) {
             screen.get(Shader.AIR_VISIBILITY).record(cb, this.frame, this.targets);
@@ -764,20 +753,16 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.volumetrics()) {
             screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
         }
-        if (view.lightChanges()) {
-            this.ctx.barriers.computeToCompute(cb);
-        }
+        this.ctx.barriers.computeToCompute(cb);
     }
 
     private void denoise(VkCommandBuffer cb, FrameView view, DebugView debugView) {
         // A noisy view reads the inputs directly. Do not reproject across the skipped frames.
         if (debugView.showsNoisyLight()) {
             this.denoiser.resetHistory();
-        } else if (this.denoiser.record(cb, this.frame, view, this.targets)) {
-            this.ctx.barriers.computeToCompute(cb);
             return;
         }
-        if (view.volumetrics() && !view.lightChanges()) {
+        if (this.denoiser.record(cb, this.frame, view, this.targets)) {
             this.ctx.barriers.computeToCompute(cb);
         }
     }

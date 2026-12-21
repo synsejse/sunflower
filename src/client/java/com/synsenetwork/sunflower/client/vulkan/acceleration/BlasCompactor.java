@@ -20,9 +20,6 @@ import java.util.List;
  * ready BLAS into a right-sized {@link AccelerationStructure}.
  */
 public final class BlasCompactor implements AutoCloseable {
-    /** Only ordinary batches return to the cache, after their frame retires. */
-    private static final int POOLED_QUERIES = 256;
-    private static final int MAX_POOLS = 2 * SunflowerVulkanContext.FRAMES_IN_FLIGHT;
     private static final int LONGS_PER_QUERY_RESULT = 2;
     private static final long QUERY_RESULT_STRIDE_BYTES = LONGS_PER_QUERY_RESULT * Long.BYTES;
 
@@ -43,8 +40,6 @@ public final class BlasCompactor implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     /** Of the copies, for the validation layers and memory reports. */
     private final String label;
-    private final Deque<Long> available = new ArrayDeque<>();
-    private boolean closed;
     private final Deque<Batch> pending = new ArrayDeque<>();
 
     public BlasCompactor(SunflowerVulkanContext ctx, String label) {
@@ -61,8 +56,17 @@ public final class BlasCompactor implements AutoCloseable {
             return;
         }
 
-        long queryPool = targets.size() <= POOLED_QUERIES && !this.available.isEmpty()
-                ? this.available.removeFirst() : this.createPool(Math.max(POOLED_QUERIES, targets.size()));
+        long queryPool;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer pPool = stack.mallocLong(1);
+            VkQueryPoolCreateInfo poolInfo = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
+                    .queryType(KHRAccelerationStructure.VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR)
+                    .queryCount(targets.size());
+            this.ctx.check(VK12.vkCreateQueryPool(this.ctx.vkDevice(), poolInfo, null, pPool),
+                    "Failed to create BLAS compaction query pool");
+            queryPool = pPool.get(0);
+        }
+
         // hostQueryReset is required by RenderPearl's Vulkan 1.2 feature set.
         VK12.vkResetQueryPool(this.ctx.vkDevice(), queryPool, 0, targets.size());
 
@@ -80,18 +84,6 @@ public final class BlasCompactor implements AutoCloseable {
         }
 
         this.pending.addLast(new Batch(queryPool, List.copyOf(targets)));
-    }
-
-    private long createPool(int count) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer pPool = stack.mallocLong(1);
-            VkQueryPoolCreateInfo poolInfo = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
-                    .queryType(KHRAccelerationStructure.VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR)
-                    .queryCount(count);
-            this.ctx.check(VK12.vkCreateQueryPool(this.ctx.vkDevice(), poolInfo, null, pPool),
-                    "Failed to create BLAS compaction query pool");
-            return pPool.get(0);
-        }
     }
 
     /**
@@ -127,13 +119,7 @@ public final class BlasCompactor implements AutoCloseable {
             }
 
             long finishedPool = batch.queryPool;
-            this.ctx.queueForDestroy(() -> {
-                if (!this.closed && count <= POOLED_QUERIES && this.available.size() < MAX_POOLS) {
-                    this.available.addLast(finishedPool);
-                } else {
-                    VK12.vkDestroyQueryPool(this.ctx.vkDevice(), finishedPool, null);
-                }
-            });
+            this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), finishedPool, null));
         }
         return changed;
     }
@@ -189,11 +175,6 @@ public final class BlasCompactor implements AutoCloseable {
 
     @Override
     public void close() {
-        this.closed = true;
         this.clear();
-        while (!this.available.isEmpty()) {
-            long pool = this.available.removeFirst();
-            this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), pool, null));
-        }
     }
 }
