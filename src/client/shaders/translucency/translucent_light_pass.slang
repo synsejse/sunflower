@@ -164,7 +164,7 @@ void main(uint2 block : SV_DispatchThreadID)
         cell.add(slot, lamps + sun, luminance(sun), bounced);
 
     // The cell that takes over here once the camera has come closer or moved away must not be cold by then.
-    uint levelBeyond = levelAcross(surface.position);
+    uint levelBeyond = levelAcross(surface.position, level);
     if (levelBeyond != level)
     {
         CacheCell next = CacheCell(surface.position, lightNormalOf(surface), levelBeyond);

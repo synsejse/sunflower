@@ -27,13 +27,13 @@ static const uint RANDOM_STREAM = 5;
 // Adds the light on what the camera sees, which other passes have found except for `indirect`.
 void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Random random)
 {
-    float distance = length(surface.position);
-    CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
-    if (surface.isDynamic || !cell.takesSample(surface.position, surface.geometricNormal, random.next()))
+    if (surface.isDynamic)
         return;
 
-    uint slot;
-    if (!cell.reserve(cell.load(), slot))
+    float distance = length(surface.position);
+    uint level = levelAt(surface.position);
+    CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage, level);
+    if (!cell.takesSample(surface.position, surface.geometricNormal, random.next()))
         return;
 
     float3 sunlight =
@@ -41,7 +41,19 @@ void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Rand
     float3 direct = sunlight + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (frame.has(Feature::EmissiveLights))
         direct += emissiveDiffuseImage[pixel].rgb;
-    cell.add(slot, direct, luminance(sunlight), indirect + minLight(surface.skyLight));
+    indirect += minLight(surface.skyLight);
+    uint slot;
+    if (cell.reserve(cell.load(), slot))
+        cell.add(slot, direct, luminance(sunlight), indirect);
+
+    // Reflections sample both sides of the boundary while the camera crosses it.
+    uint across = levelAcross(surface.position, level);
+    if (across != level)
+    {
+        CacheCell next = CacheCell(surface.position, surface.geometricNormal, surface.foliage, across);
+        if (next.reserve(next.load(), slot))
+            next.add(slot, direct, luminance(sunlight), indirect);
+    }
 }
 
 [shader("compute")]

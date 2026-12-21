@@ -38,20 +38,22 @@ public static const float SUM_SCALE = 1 << 20;
 // Fewer samples than this say too little about a cell.
 public static const uint WARM_SAMPLES = 16;
 
-// Where cells double their size, from half a block on.
-static const float2 LEVEL_DISTANCES = float2(32, 96);
-static const float SMALLEST_CELL = 0.5;
+// Quarter-block cells are useful where a face can collect a warm sample count in two frames.
+// Bound their reach so they cannot crowd the more distant levels out of the table.
+static const float SMALLEST_CELL = 0.25;
+static const float MAX_DETAIL_DISTANCE = 16;
+static const float2 OUTER_DISTANCES = float2(32, 96);
 // A place gets the cells of another level as the camera moves, and those would start cold. This close to where two
-// levels meet, translucent_light_pass.slang fills both.
-static const float LEVEL_OVERLAP = 8;
+// levels meet, camera hits fill both.
+static const float3 LEVEL_OVERLAP = float3(4, 8, 8);
 // Moves positions from the surface into the block behind it, whose cell then belongs to nothing on the other side.
 static const float INTO_BLOCK = 0.01;
 
-static const uint3 HALF_BLOCK_MASK = uint3(0xFFF, 0x7FF, 0xFFF);
+static const uint3 QUARTER_BLOCK_MASK = uint3(0x1FFF, 0xFFF, 0x1FFF);
 
 static const uint TAG_OCCUPIED = 1u << 31;
 // Where CellContent lies in the part of a key that only the bucket holds.
-static const uint CONTENT_SHIFT = 9;
+static const uint CONTENT_SHIFT = 12;
 static const uint NO_SLOT = 0xFFFFFFFF;
 
 // SceneBindings binds these. The first is read-only, so that all passes after the resolve can overlap.
@@ -119,41 +121,51 @@ uint scramble(uint value)
     return value ^ value >> 16;
 }
 
+// A cache path covers a square of traced pixels. As in takesSample, pixelSpread is for the finished picture.
+float3 levelDistances()
+{
+    float pathSpread = frame.pixelSpread * frame.pictureSize.y / frame.size.y * frame.cachePathSpacing;
+    float detail = SMALLEST_CELL / (sqrt(WARM_SAMPLES * 0.5) * pathSpread);
+    return float3(min(detail, MAX_DETAIL_DISTANCE), OUTER_DISTANCES);
+}
+
 public uint levelAt(float3 position)
 {
     float distance = length(position);
-    return distance < LEVEL_DISTANCES.x ? 0 : distance < LEVEL_DISTANCES.y ? 1 : 2;
+    float3 levels = levelDistances();
+    return distance < levels.x ? 0 : distance < levels.y ? 1 : distance < levels.z ? 2 : 3;
 }
 
-// The level beyond the nearest place where two levels meet, or the position's own if that is further than
-// LEVEL_OVERLAP.
-public uint levelAcross(float3 position)
+// The level across the nearest boundary, where the two levels overlap.
+public uint levelAcross(float3 position, uint levelHere)
 {
     float distance = length(position);
-    for (uint level = 0; level < 2; level++)
+    float3 levels = levelDistances();
+    for (uint level = 0; level < 3; level++)
     {
-        if (abs(distance - LEVEL_DISTANCES[level]) < LEVEL_OVERLAP)
-            return distance < LEVEL_DISTANCES[level] ? level + 1 : level;
+        if (abs(distance - levels[level]) < LEVEL_OVERLAP[level])
+            return distance < levels[level] ? level + 1 : level;
     }
-    return levelAt(position);
+    return levelHere;
 }
 
 // Where a surface lies on the grid of the smallest cells, the same for a place wherever the camera is. With
-// HALF_BLOCK_MASK it repeats after 2048 blocks to the sides and 1024 up, by when cells have long been evicted.
+// QUARTER_BLOCK_MASK it repeats after 2048 blocks to the sides and 1024 up, by when cells have long been evicted.
 // `inCell` is how far into the cell that is, from 0 to 1.
-uint3 halfBlocksAt(float3 position, float3 normal, out float3 inCell)
+uint3 quarterBlocksAt(float3 position, float3 normal, out float3 inCell)
 {
     float3 fromCameraBlock = (position - normal * INTO_BLOCK - frame.cameraBlockOrigin) / SMALLEST_CELL;
-    float3 halfBlocks = floor(fromCameraBlock);
-    inCell = fromCameraBlock - halfBlocks;
+    float3 quarterBlocks = floor(fromCameraBlock);
+    inCell = fromCameraBlock - quarterBlocks;
     uint key = frame.cameraBlockKey;
-    return uint3(key & 0x7FF, key >> 22, key >> 11 & 0x7FF) * 2 + uint3(int3(halfBlocks));
+    uint3 block = uint3(key & 0x7FF, key >> 22, key >> 11 & 0x7FF);
+    return block * uint(1 / SMALLEST_CELL) + uint3(int3(quarterBlocks));
 }
 
-uint3 halfBlocksAt(float3 position, float3 normal)
+uint3 quarterBlocksAt(float3 position, float3 normal)
 {
     float3 inCell;
-    return halfBlocksAt(position, normal, inCell);
+    return quarterBlocksAt(position, normal, inCell);
 }
 
 // The cell that a surface is in. Bucket and tag hold its whole key between them, so different cells never get mixed up.
@@ -167,24 +179,31 @@ public struct CacheCell
     // `position` is relative to the camera.
     public __init(float3 position, float3 geometricNormal, Foliage foliage)
     {
+        this = CacheCell(position, geometricNormal, foliage, levelAt(position));
+    }
+
+    public __init(float3 position, float3 geometricNormal, Foliage foliage, uint level)
+    {
         // Crossed quads have no sides, and are lit as if they faced up.
         float3 normal = isPlant(foliage) ? float3(0, 1, 0) : geometricNormal;
         CellContent content = foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid;
-        this = CacheCell(halfBlocksAt(position, normal), levelAt(position), normal, content);
+        this = CacheCell(quarterBlocksAt(position, normal), level, normal, content);
     }
 
     // For CellContent::Translucent, on levelAt or levelAcross.
     public __init(float3 position, float3 normal, uint level)
     {
-        this = CacheCell(halfBlocksAt(position, normal), level, normal, CellContent::Translucent);
+        this = CacheCell(quarterBlocksAt(position, normal), level, normal, CellContent::Translucent);
     }
 
-    __init(uint3 halfBlocks, uint level, float3 normal, CellContent content)
+    __init(uint3 quarterBlocks, uint level, float3 normal, CellContent content)
     {
         size = SMALLEST_CELL * (1u << level);
-        uint3 cell = (halfBlocks & HALF_BLOCK_MASK) >> level;
-        uint low = cell.x | cell.z << 12 | (cell.y & 0x7F) << 24;
-        uint high = cell.y >> 7 | level << 4 | facing(normal) << 6 | uint(content) << CONTENT_SHIFT;
+        uint3 cell = (quarterBlocks & QUARTER_BLOCK_MASK) >> level;
+        // The tag has 13 bits each for X and Z and 5 for Y. The bucket carries the other 7 bits of Y,
+        // two for the level, three for the face and two for the kind of surface.
+        uint low = cell.x | cell.z << 13 | (cell.y & 0x1F) << 26;
+        uint high = cell.y >> 5 | level << 7 | facing(normal) << 9 | uint(content) << CONTENT_SHIFT;
         tag = low | TAG_OCCUPIED;
         bucket = scramble(low) >> (32 - BUCKET_BITS) ^ high;
     }
@@ -307,13 +326,12 @@ public struct SmoothLight
 };
 
 // Blends the four cells of a surface that are closest to a point of it.
-public SmoothLight smoothLight(float3 position, float3 normal, CellContent content)
+SmoothLight smoothLightAt(float3 position, float3 normal, CellContent content, uint level)
 {
-    uint level = levelAt(position);
     float3 inCell;
-    uint3 halfBlocks = halfBlocksAt(position, normal, inCell);
+    uint3 quarterBlocks = quarterBlocksAt(position, normal, inCell);
     uint cellSize = 1u << level;
-    inCell = (float3(halfBlocks & (cellSize - 1)) + inCell) / cellSize;
+    inCell = (float3(quarterBlocks & (cellSize - 1)) + inCell) / cellSize;
 
     uint axis = facing(normal) / 2;
     uint2 sides = uint2((axis + 1) % 3, (axis + 2) % 3);
@@ -325,7 +343,7 @@ public SmoothLight smoothLight(float3 position, float3 normal, CellContent conte
         bool2 isBeside = bool2((i & 1) != 0, (i & 2) != 0);
         float2 weights = select(isBeside, abs(fromMiddle), 1 - abs(fromMiddle));
         int2 steps = select(isBeside, select(fromMiddle < 0, int2(-1), int2(1)), int2(0)) * int(cellSize);
-        uint3 place = halfBlocks;
+        uint3 place = quarterBlocks;
         place[sides.x] += steps.x;
         place[sides.y] += steps.y;
 
@@ -348,7 +366,7 @@ public SmoothLight smoothLight(float3 position, float3 normal, CellContent conte
         float warmth = 0;
         for (uint i = 0; i < 4; i++)
         {
-            uint3 place = halfBlocks;
+            uint3 place = quarterBlocks;
             place[i < 2 ? sides.x : sides.y] += (i % 2 == 0 ? 1 : -1) * int(cellSize);
 
             CachedLight cached = CacheCell(place, level, normal, content).load();
@@ -370,6 +388,25 @@ public SmoothLight smoothLight(float3 position, float3 normal, CellContent conte
     result.light /= max(weightSum, 1e-6);
     result.sun /= max(weightSum, 1e-6);
     return result;
+}
+
+// A sharp change of cell size draws an arc across a mirror. Blend only where both levels receive samples.
+public SmoothLight smoothLight(float3 position, float3 normal, CellContent content)
+{
+    uint level = levelAt(position);
+    uint across = levelAcross(position, level);
+    SmoothLight here = smoothLightAt(position, normal, content, level);
+    if (level == across)
+        return here;
+
+    SmoothLight there = smoothLightAt(position, normal, content, across);
+    uint boundary = min(level, across);
+    float distance = abs(length(position) - levelDistances()[boundary]);
+    float weight = 0.5 * (1 - smoothstep(0, LEVEL_OVERLAP[boundary], distance));
+    float other = weight * there.share;
+    float share = (1 - weight) * here.share + other;
+    float blend = other / max(share, 1e-6);
+    return { lerp(here.light, there.light, blend), lerp(here.sun, there.sun, blend), share };
 }
 
 // What the table keeps of a cell, 16 bytes: both lights as half floats, a sample count and the last frame.
