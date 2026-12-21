@@ -1,14 +1,14 @@
 // Average the light covered by each texel of the next smaller bloom level.
 
-[[vk::binding(0, 1)]] Sampler2D<float4> largerLevel;
-[[vk::binding(1, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> levelOutput;
+[[vk::binding(0, 1)]] Sampler2D<float3> largerLevel;
+[[vk::binding(1, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> levelOutput;
 
-[[vk::binding(2, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> smallerOutput;
+[[vk::binding(2, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> smallerOutput;
 
 static const uint GROUP_SIDE = 8;
-groupshared float4 level[GROUP_SIDE][GROUP_SIDE];
+groupshared float3 level[GROUP_SIDE][GROUP_SIDE];
 
-float4 downsample(uint2 pixel, uint2 size)
+float3 downsample(uint2 pixel, uint2 size)
 {
     uint2 sourceSize;
     largerLevel.GetDimensions(sourceSize.x, sourceSize.y);
@@ -23,7 +23,7 @@ float4 downsample(uint2 pixel, uint2 size)
     float2 middle = pixel * 2 + 1.5;
     float2 low = select(odd, (middle - 2.0 * (size - pixel) / sourceSize) / sourceSize, uv);
     float2 high = select(odd, (middle + 2.0 * (pixel + 1) / sourceSize) / sourceSize, uv);
-    float4 sum = largerLevel.SampleLevel(low, 0) + largerLevel.SampleLevel(high, 0);
+    float3 sum = largerLevel.SampleLevel(low, 0) + largerLevel.SampleLevel(high, 0);
     if (all(odd))
         sum += largerLevel.SampleLevel(float2(low.x, high.y), 0) + largerLevel.SampleLevel(float2(high.x, low.y), 0);
 
@@ -37,7 +37,7 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 local : SV_GroupThreadID)
     uint2 size, smaller;
     levelOutput.GetDimensions(size.x, size.y);
     smallerOutput.GetDimensions(smaller.x, smaller.y);
-    float4 light = 0;
+    float3 light = 0;
     if (all(pixel < size))
     {
         light = downsample(pixel, size);
@@ -51,7 +51,7 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 local : SV_GroupThreadID)
     GroupMemoryBarrierWithGroupSync();
     if (all(pixel < size) && all((local & 1) == 0))
     {
-        float4 sum = level[local.y][local.x] + level[local.y][local.x + 1]
+        float3 sum = level[local.y][local.x] + level[local.y][local.x + 1]
             + level[local.y + 1][local.x] + level[local.y + 1][local.x + 1];
         smallerOutput[pixel / 2] = sum * 0.25;
     }

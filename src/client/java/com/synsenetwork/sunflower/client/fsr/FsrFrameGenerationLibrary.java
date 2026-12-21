@@ -189,7 +189,7 @@ public final class FsrFrameGenerationLibrary {
      * and transfers, and leaves the images in {@code VK_IMAGE_LAYOUT_GENERAL}.
      *
      * @param depth  {@code R32_SFLOAT}: reverse-Z
-     * @param motion {@code R16G16B16A16_SFLOAT}: where each pixel was in the last frame minus where it is, in UV and
+     * @param motion Two or four FP16 channels, where each pixel was in the last frame minus where it is, in UV and
      *               without the jitter, of the same size
      * @param frameSeconds since the frame before
      * @param resets       whether the frames before show something else
@@ -215,7 +215,8 @@ public final class FsrFrameGenerationLibrary {
             this.api.describe(desc, PREPARE_DEPTH, depth.handle, depth.width, depth.height, FfxApi.FORMAT_R32F,
                     FfxApi.USAGE_READ_ONLY);
             this.api.describe(desc, PREPARE_MOTION_VECTORS, motion.handle, motion.width, motion.height,
-                    FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_READ_ONLY);
+                    motion.format == VK12.VK_FORMAT_R16G16_SFLOAT ? FfxApi.FORMAT_RG16F : FfxApi.FORMAT_RGBA16F,
+                    FfxApi.USAGE_READ_ONLY);
             this.set(desc, PREPARE_CAMERA_POSITION, camera.position());
             this.set(desc, PREPARE_CAMERA_UP, camera.up());
             this.set(desc, PREPARE_CAMERA_RIGHT, camera.right());

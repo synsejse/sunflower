@@ -75,9 +75,10 @@ final class FfxApi {
     private static final long RESOURCE_STATE = 40;
     /** {@code FFX_API_RESOURCE_TYPE_TEXTURE2D} */
     private static final int TEXTURE_2D = 2;
-    /** {@code FFX_API_SURFACE_FORMAT_R16G16B16A16_FLOAT}, {@code _R8G8B8A8_UNORM} and {@code _R32_FLOAT} */
+    /** Values of FfxApiSurfaceFormat in ffx_api_types.h. */
     static final int FORMAT_RGBA16F = 4;
     static final int FORMAT_RGBA8 = 10;
+    static final int FORMAT_RG16F = 18;
     static final int FORMAT_R32F = 28;
     /** {@code FFX_API_RESOURCE_USAGE_READ_ONLY} and {@code _UAV}: a storage image. */
     static final int USAGE_READ_ONLY = 0;

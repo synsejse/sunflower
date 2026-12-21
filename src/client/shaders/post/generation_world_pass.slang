@@ -19,7 +19,7 @@ struct Shown
 [[vk::binding(1, 1)]] Texture2D<float> tracedDepth;
 [[vk::binding(2, 1)]] Texture2D<float4> tracedMotion;
 [[vk::binding(3, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> shownDepth;
-[[vk::binding(4, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> shownMotion;
+[[vk::binding(4, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> shownMotion;
 
 static const float NEAR_PLANE = 1;
 
@@ -50,5 +50,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
     shownDepth[pixel] = depth;
 
     float2 previousUv = otherUv(shown.previousTracedToShown, tracedUv + tracedMotion[traced].xy);
-    shownMotion[pixel] = float4(previousUv - uv, 0, 0);
+    shownMotion[pixel] = previousUv - uv;
 }

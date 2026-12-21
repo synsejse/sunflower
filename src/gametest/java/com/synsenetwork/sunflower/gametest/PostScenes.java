@@ -66,21 +66,23 @@ final class PostScenes extends SceneGroup {
         SunflowerConfig defaults = new SunflowerConfig();
         this.context.waitTicks(60);
         this.configure(config -> {
+            config.tracedHands = false;
+            config.hdr = false;
             config.taa = true;
             config.fxaa = true;
             config.frameWarp = false;
         });
         long full = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
-        // FXAA borrows the same scratch image as hand lighting and display mapping, even with no warp.
+        // With no hands or HDR, only FXAA needs the scratch image.
         this.configure(config -> config.fxaa = false);
         long withoutFxaa = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
-        if (withoutFxaa != full) {
-            throw new AssertionError("FXAA allocated a separate image");
+        if (withoutFxaa >= full) {
+            throw new AssertionError("Disabling the last user of picture scratch did not release it");
         }
 
         this.configure(config -> config.taa = false);
         long reduced = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
-        if (reduced >= full) {
+        if (reduced >= withoutFxaa) {
             throw new AssertionError("Disabling TAA did not free its images");
         }
 
@@ -94,7 +96,26 @@ final class PostScenes extends SceneGroup {
         if (inactive.targetBytes() >= reduced || inactive.reservoirBytes() != 0) {
             throw new AssertionError("Inactive lighting targets still allocated");
         }
+        // Leave the G-buffer and composite passes running with their optional outputs unbound or tiny.
         this.configure(config -> {
+            config.diffuseGi = false;
+            config.specularReflections = false;
+            config.softSunShadows = false;
+            config.waterWaves = false;
+            config.bloom = false;
+        });
+        long minimal = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        if (minimal >= inactive.targetBytes()) {
+            throw new AssertionError("Disabling waves, indirect light, soft shadows and bloom freed no targets");
+        }
+        this.configure(config -> {
+            config.tracedHands = defaults.tracedHands;
+            config.hdr = defaults.hdr;
+            config.diffuseGi = defaults.diffuseGi;
+            config.specularReflections = defaults.specularReflections;
+            config.softSunShadows = defaults.softSunShadows;
+            config.waterWaves = defaults.waterWaves;
+            config.bloom = defaults.bloom;
             config.clouds = defaults.clouds;
             config.volumetricLight = defaults.volumetricLight;
             config.coloredLightFog = defaults.coloredLightFog;
@@ -165,12 +186,21 @@ final class PostScenes extends SceneGroup {
             throw new AssertionError("Frame generation kept stale timings in a debug view");
         }
 
+        // At native size without a warp the generator takes the traced depth and picture motion directly.
         this.configure(config -> {
             config.debugView = DebugView.NONE;
             config.limitGeneratedFrames = false;
+            config.frameWarp = false;
+            config.upscaling = UpscalingMode.OFF;
         });
         this.context.waitTicks(30);
+        if (stats.enabled() && this.context.computeOnClient(client ->
+                SunflowerRenderer.instance().currentFrame().generator()) != FrameGeneratorKind.FSR_3) {
+            throw new AssertionError("Native frame generation stopped without a warp");
+        }
         this.configure(config -> {
+            config.frameWarp = defaults.frameWarp;
+            config.upscaling = defaults.upscaling;
             config.frameGeneration = defaults.frameGeneration;
             config.frameGenerator = defaults.frameGenerator;
         });

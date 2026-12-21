@@ -104,7 +104,8 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
     FoundLight light;
     light.sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
     light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? fromDenoiser(diffuseImage[pixel]) : 0;
-    light.reflection = fromDenoiser(specularImage[pixel]);
+    light.reflection = frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
+        ? fromDenoiser(specularImage[pixel]) : 0;
     return litSurface(loadVisibleSurface(pixel), srgbAlbedo, emissionImage[pixel].rgb,
         MaterialResponse(materialImage[pixel]), light);
 }
@@ -113,7 +114,7 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
 float3 opaqueColor(Pixel pixel, float3 aurora)
 {
     if (pixel.isSky())
-        return gammaToLinear(skyWithDisc(normalize(pixel.direction + refractionImage[pixel.texel].xyz), aurora));
+        return gammaToLinear(skyWithDisc(normalize(pixel.direction + refractionAt(pixel.texel, true).xyz), aurora));
 
     return isLit(pixel.albedo.a) ? litColor(pixel.texel, pixel.albedo.rgb) : srgbToLinear(pixel.albedo.rgb);
 }
@@ -319,7 +320,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::Transmission:
         return translucentMulImage[texel].rgb;
     case DebugView::Refraction:
-        return saturate(abs(refractionImage[texel].xyz) * DEBUG_REFRACTION_SCALE);
+        return saturate(abs(refractionAt(texel, sky).xyz) * DEBUG_REFRACTION_SCALE);
     case DebugView::Volumetrics:
     {
         float3 lightFog = volumetrics.lightFog * lightFogStrength() * 0.5;

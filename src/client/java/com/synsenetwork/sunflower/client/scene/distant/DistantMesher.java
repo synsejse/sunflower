@@ -2,6 +2,8 @@ package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -15,7 +17,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -36,8 +37,8 @@ final class DistantMesher {
 
     private final DistantGreedyMesher greedyMesher = new DistantGreedyMesher();
     private final DistantMeshBuffers buffers;
-    /** One list per section of the current and previous surface. Only the faces in them belong to a tile. */
-    private final List<List<DistantFace>> groups = new ArrayList<>();
+    /** Reusable face indices, one list per section of the current and previous surface. */
+    private final List<IntList> groups = new ArrayList<>();
     private int usedGroups;
 
     DistantMesher(DistantMeshBuffers buffers) {
@@ -50,23 +51,23 @@ final class DistantMesher {
 
     Result whole(DistantSurface surface, DistantMaterials materials) {
         List<DistantGeometry> geometries = new ArrayList<>(KINDS.size());
-        this.meshKinds(null, Arrays.asList(surface.faces()), materials, geometries);
+        this.meshKinds(null, surface, null, materials, geometries);
         return new Result(geometries, LongSets.EMPTY_SET);
     }
 
     /** @param previous surface of the current section meshes, null for the first split or after a reload */
     Result sections(DistantTile tile, DistantSurface surface, @Nullable DistantSurface previous,
                     DistantMaterials materials) {
-        Long2ObjectMap<List<DistantFace>> old = previous == null ? null : this.group(tile, previous);
+        Long2ObjectMap<IntList> old = previous == null ? null : this.group(tile, previous);
         LongSet retained = new LongOpenHashSet();
         List<DistantGeometry> geometries = new ArrayList<>();
-        for (Long2ObjectMap.Entry<List<DistantFace>> entry : this.group(tile, surface).long2ObjectEntrySet()) {
+        for (Long2ObjectMap.Entry<IntList> entry : this.group(tile, surface).long2ObjectEntrySet()) {
             long pos = entry.getLongKey();
-            if (old != null && entry.getValue().equals(old.get(pos))) {
+            if (old != null && surface.matches(entry.getValue(), previous, old.get(pos))) {
                 retained.add(pos);
                 continue;
             }
-            this.meshKinds(SectionPos.of(pos), entry.getValue(), materials, geometries);
+            this.meshKinds(SectionPos.of(pos), surface, entry.getValue(), materials, geometries);
         }
         for (int i = 0; i < this.usedGroups; i++) {
             this.groups.get(i).clear();
@@ -75,31 +76,32 @@ final class DistantMesher {
         return new Result(geometries, retained);
     }
 
-    private Long2ObjectMap<List<DistantFace>> group(DistantTile tile, DistantSurface surface) {
-        Long2ObjectLinkedOpenHashMap<List<DistantFace>> sections = new Long2ObjectLinkedOpenHashMap<>();
-        for (DistantFace face : surface.faces()) {
-            long pos = SectionPos.asLong((tile.x() + face.x()) >> 4, Mth.floor(face.bottom()) >> 4,
-                    (tile.z() + face.z()) >> 4);
-            List<DistantFace> group = sections.get(pos);
+    private Long2ObjectMap<IntList> group(DistantTile tile, DistantSurface surface) {
+        Long2ObjectLinkedOpenHashMap<IntList> sections = new Long2ObjectLinkedOpenHashMap<>();
+        for (int index = 0; index < surface.count(); index++) {
+            long pos = SectionPos.asLong((tile.x() + surface.x(index)) >> 4, Mth.floor(surface.bottom(index)) >> 4,
+                    (tile.z() + surface.z(index)) >> 4);
+            IntList group = sections.get(pos);
             if (group == null) {
                 if (this.usedGroups == this.groups.size()) {
-                    this.groups.add(new ArrayList<>());
+                    this.groups.add(new IntArrayList());
                 }
                 group = this.groups.get(this.usedGroups++);
                 sections.put(pos, group);
             }
-            group.add(face);
+            group.add(index);
         }
         return sections;
     }
 
-    private void meshKinds(@Nullable SectionPos section, List<DistantFace> faces, DistantMaterials materials,
-                           List<DistantGeometry> geometries) {
-        DistantMaterials.Material[] looks = new DistantMaterials.Material[faces.size()];
+    private void meshKinds(@Nullable SectionPos section, DistantSurface surface, @Nullable IntList faces,
+                           DistantMaterials materials, List<DistantGeometry> geometries) {
+        int count = faces == null ? surface.count() : faces.size();
+        DistantMaterials.Material[] looks = new DistantMaterials.Material[count];
         int[] quads = new int[ChunkSectionLayer.values().length];
         for (int i = 0; i < looks.length; i++) {
-            DistantFace face = faces.get(i);
-            looks[i] = materials.get(face.state(), face.direction());
+            int index = faces == null ? i : faces.getInt(i);
+            looks[i] = materials.get(surface.state(index), surface.direction(index));
             quads[looks[i].layer().ordinal()]++;
         }
 
@@ -120,7 +122,7 @@ final class DistantMesher {
             GreedyMesh greedy = null;
             for (ChunkSectionLayer layer : kind) {
                 if (GreedyMesh.LAYERS.contains(layer)) {
-                    greedy = this.greedyMesher.build(faces, looks, layer, quads[layer.ordinal()]);
+                    greedy = this.greedyMesher.build(surface, faces, looks, layer, quads[layer.ordinal()]);
                 }
             }
 
@@ -144,7 +146,8 @@ final class DistantMesher {
                     if (looks[i].layer() != layer) {
                         continue;
                     }
-                    this.write(pages[vertexOffset / DistantMeshBuffers.PAGE_BYTES], faces.get(i), looks[i]);
+                    int index = faces == null ? i : faces.getInt(i);
+                    this.write(pages[vertexOffset / DistantMeshBuffers.PAGE_BYTES], surface, index, looks[i]);
                     vertexOffset += DistantGeometry.QUAD_BYTES;
                     pages[id / DistantMeshBuffers.PAGE_BYTES].putChar(id % DistantMeshBuffers.PAGE_BYTES,
                             (char) looks[i].surface().ordinal());
@@ -169,32 +172,32 @@ final class DistantMesher {
     }
 
     /** One quad in the section vertex format, across from its top left corner and then down, facing out. */
-    private void write(ByteBuffer out, DistantFace face, DistantMaterials.Material material) {
+    private void write(ByteBuffer out, DistantSurface surface, int index, DistantMaterials.Material material) {
         TextureAtlasSprite sprite = material.sprite();
-        int color = material.tinted() ? Integer.reverseBytes(face.tint() << 8 | 0xFF) : -1;
+        int color = material.tinted() ? Integer.reverseBytes(surface.tint(index) << 8 | 0xFF) : -1;
         // Block light in bits 4–7 and sky light in bits 20–23 as vanilla has them, then the tags that
         // vertex_light_word.slang reads.
-        int word = (face.light() & 0xF0) | (face.light() & 0xF) << 20 | material.lightTags();
+        int word = (surface.light(index) & 0xF0) | (surface.light(index) & 0xF) << 20 | material.lightTags();
         if (material.joinsGlass()) {
-            word |= face.connections() << CONNECTIONS_SHIFT;
+            word |= surface.connections(index) << CONNECTIONS_SHIFT;
         }
 
-        int x = face.x();
-        int z = face.z();
-        int right = x + face.size();
-        int back = z + face.size();
+        int x = surface.x(index);
+        int z = surface.z(index);
+        int right = x + surface.size(index);
+        int back = z + surface.size(index);
         int x0 = x, x1 = right, z0 = z, z1 = z;
-        float y0 = face.top(), y1 = face.bottom();
+        float y0 = surface.top(index), y1 = surface.bottom(index);
         int dz = 0;
-        switch (face.direction()) {
+        switch (surface.direction(index)) {
             case UP -> {
-                y1 = face.top();
-                dz = face.size();
+                y1 = surface.top(index);
+                dz = surface.size(index);
             }
             case DOWN -> {
-                y0 = face.bottom();
+                y0 = surface.bottom(index);
                 z0 = z1 = back;
-                dz = -face.size();
+                dz = -surface.size(index);
             }
             case WEST -> {
                 x1 = x;

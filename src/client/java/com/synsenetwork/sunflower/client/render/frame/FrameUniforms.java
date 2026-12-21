@@ -96,6 +96,7 @@ public final class FrameUniforms implements AutoCloseable {
     private @Nullable Integer previousCloudAltitude;
     /** Whether the previous frame left averages over time behind, of what is in the air and of the picture. */
     private boolean hadSmoothVolumetrics;
+    private boolean hadColoredLightFog;
     private boolean hadAntiAliasing;
     private boolean wasUpscaled;
     private DebugView previousDebugView = DebugView.NONE;
@@ -232,7 +233,7 @@ public final class FrameUniforms implements AutoCloseable {
         BlockPos cameraBlock = BlockPos.containing(camera.pos);
         out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos)).put(LightGridBuilder.packedBlock(cameraBlock));
 
-        this.atmosphere.write(out, state, view, renderDistanceBlocks);
+        this.atmosphere.write(out, state, view, renderDistanceBlocks, volumetricLight);
         boolean rainPuddles = config.rainPuddles && state.skyRenderState.skybox == Skybox.OVERWORLD
                 && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
         FoliageWind wind = this.atmosphere.wind(state, config);
@@ -247,13 +248,15 @@ public final class FrameUniforms implements AutoCloseable {
                 : JITTER_FRAMES;
         Vector2f jitter = antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
         out.put(jitter.x / targets.width(), jitter.y / targets.height());
-        boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser;
+        boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser && config.sunDiameter > 0;
         out.put(softSunShadow ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
         boolean volumetrics = volumetricLight || coloredLightFog;
         // The Nether's storm comes from noise alone. Only its colored fog samples the grid.
         boolean airGrid = coloredLightFog || volumetricLight && state.skyRenderState.skybox != Skybox.NONE;
         boolean smoothVolumetrics = airGrid && config.denoiseVolumetrics;
-        boolean keepsVolumetrics = hasHistory && smoothVolumetrics && this.hadSmoothVolumetrics;
+        boolean keepsVolumetrics = hasHistory && smoothVolumetrics && this.hadSmoothVolumetrics
+                && coloredLightFog == this.hadColoredLightFog;
+        this.hadColoredLightFog = coloredLightFog;
         boolean lightChanges = emissiveLights && denoisesLight;
         out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
                 | Kept.PICTURE.bitIf(hasHistory && antiAliases && this.hadAntiAliasing)
@@ -273,9 +276,10 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, config.lightDenoiser, lightChanges, softSunShadow, airGrid,
-                volumetrics, clouds, hasHistory, timeJumped, rainPuddles, cachePathSpacing, wind, jitter, antiAliases,
-                frameMs, smoothedFps);
+                denoisesDiffuse, denoisesSpecular, config.lightDenoiser, lightChanges, softSunShadow,
+                config.waterWaves, coloredLightFog, airGrid,
+                volumetrics, clouds, hasHistory, timeJumped, rainPuddles, cachePathSpacing, wind, jitter,
+                antiAliases, frameMs, smoothedFps);
     }
 
     /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */

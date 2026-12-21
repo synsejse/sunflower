@@ -142,7 +142,8 @@ public final class Atmosphere {
     }
 
     /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
-    public void write(Std140Writer out, LevelRenderState state, CameraView view, int renderDistanceBlocks) {
+    public void write(Std140Writer out, LevelRenderState state, CameraView view, int renderDistanceBlocks,
+                      boolean volumetricLight) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
@@ -183,14 +184,17 @@ public final class Atmosphere {
 
         float rain = level.getRainLevel(partialTicks);
         float rainFactor = this.rain.follow(rain, seconds);
-        out.put(this.followNether(level, state, seconds)).put(rainFactor);
+        BlockPos position = state.cameraRenderState.blockPos;
+        Holder<Biome> biome = level.getBiome(position);
+        Precipitation precipitation = biome.value().getPrecipitationAt(position, level.getSeaLevel());
+        out.put(this.followNether(biome, state, seconds)).put(rainFactor);
 
         // Only the Overworld's sky has a color.
         Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
         this.writeCamera(out, level, state, skyColor, viewer, seconds, renderDistanceBlocks);
         this.writeEndFlash(out, state, seconds);
         int moonPhase = state.skyRenderState.moonPhase.index();
-        out.put(this.moonCover(skyAngle, day, moonPhase)).put(switch (skybox) {
+        out.put(this.moonCover(skyAngle, day, moonPhase)).put(!volumetricLight ? 0F : switch (skybox) {
             case OVERWORLD -> this.lightshafts.followCanopy(level, view, light, seconds);
             case NONE -> 0F;
             case END -> this.lightshafts.followDragonFight(
@@ -211,7 +215,7 @@ public final class Atmosphere {
                 .put(sunFactor)
                 .put(sunVisibility);
 
-        this.writeBiome(out, level, state, seconds);
+        this.writeBiome(out, biome, precipitation, seconds);
         out.put(Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1));
         this.writeEffects(out, viewer, partialTicks);
         FogData fog = state.cameraRenderState.fogData;
@@ -219,7 +223,7 @@ public final class Atmosphere {
                 .put(1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
 
         float wetness = this.wetness.follow(rain, worldSeconds);
-        float rainy = this.rainy.follow(this.precipitation(level, state) == Precipitation.RAIN ? 1 : 0, seconds);
+        float rainy = this.rainy.follow(precipitation == Precipitation.RAIN ? 1 : 0, seconds);
         boolean rainbows = SunflowerConfig.HANDLER.instance().rainbows && skybox == Skybox.OVERWORLD;
         long nightSkyTicks = level.getOverworldClockTime() % (NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
                 + NIGHT_SKY_FIRST_DAY * DAY_TICKS;
@@ -247,11 +251,6 @@ public final class Atmosphere {
 
         float dryness = 1 - Math.max(wetness - RAINBOW_MIN_WETNESS, 0) * 1.5F;
         return strength * (1 - Mth.square(Mth.square(dryness)));
-    }
-
-    private Precipitation precipitation(ClientLevel level, LevelRenderState state) {
-        BlockPos position = state.cameraRenderState.blockPos;
-        return level.getBiome(position).value().getPrecipitationAt(position, level.getSeaLevel());
     }
 
     /** What moves foliage in the frame that {@link #write} was last called for. Snow weighs the leaves down. */
@@ -291,8 +290,8 @@ public final class Atmosphere {
         return share + (0.5F - Mth.cos(share * Mth.PI) * 0.5F - share) / 3;
     }
 
-    private Vector3f followNether(ClientLevel level, LevelRenderState state, float seconds) {
-        Vector3fc known = level.getBiome(state.cameraRenderState.blockPos).unwrapKey().map(NETHER_COLORS::get)
+    private Vector3f followNether(Holder<Biome> biome, LevelRenderState state, float seconds) {
+        Vector3fc known = biome.unwrapKey().map(NETHER_COLORS::get)
                 .orElse(null);
         Vector3fc target = known != null ? known : NO_COLOR;
         Vector3f color = new Vector3f(
@@ -336,10 +335,7 @@ public final class Atmosphere {
                 .put(intensity > followed ? (float) Math.sqrt(intensity) : followed);
     }
 
-    private void writeBiome(Std140Writer out, ClientLevel level, LevelRenderState state, float seconds) {
-        Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
-        Precipitation precipitation = this.precipitation(level, state);
-
+    private void writeBiome(Std140Writer out, Holder<Biome> biome, Precipitation precipitation, float seconds) {
         out.put(this.dry.follow(precipitation == Precipitation.NONE ? 1 : 0, seconds))
                 .put(this.snowy.follow(precipitation == Precipitation.SNOW ? 1 : 0, seconds))
                 .put(this.paleGarden.follow(biome.is(Biomes.PALE_GARDEN) ? 1 : 0, seconds))

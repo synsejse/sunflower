@@ -11,10 +11,6 @@ import post.hdr_vignette;
 [[vk::binding(2, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> hdrPicture;
 [[vk::binding(3, 0)]] Sampler2D<float4> vignetteMask;
 
-// hdr_present_pass.slang takes every pixel of the main target that still equals the backdrop for the world. White text
-// and the crosshair must not, so the backdrop stops short of white.
-static const float BRIGHTEST_BACKDROP = 0.98;
-
 // Gray up to paper white, then from blue through cyan, green and yellow to red at the peak, in equal steps of nits.
 float3 brightnessColor(float3 color)
 {
@@ -51,5 +47,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     }
 
     hdrPicture[pixel] = float4(color, 1);
-    backdrop[pixel] = float4(min(color, BRIGHTEST_BACKDROP), 1);
+    // Vanilla blends coverage over zero. Its RGB target clamps to SDR while hdrPicture keeps the highlights.
+    backdrop[pixel] = float4(color, 0);
 }

@@ -24,8 +24,8 @@ public final class VoxyBorders {
                 DistantTile.Sampling edge = new DistantTile.Sampling(step, step, coarser, step, coarser);
                 DistantSurface split = source.read(tile, edge, pool);
                 this.checkPool(split);
-                if (!Arrays.equals(split.faces(), source.read(tile, edge, null).faces())
-                        || !Arrays.equals(pool.faces(), source.read(tile, same, split).faces())) {
+                if (!Arrays.equals(DistantFace.of(split), DistantFace.of(source.read(tile, edge, null)))
+                        || !Arrays.equals(DistantFace.of(pool), DistantFace.of(source.read(tile, same, split)))) {
                     throw new AssertionError("Reused faces differ at a change of voxel width");
                 }
                 DistantTile.Sampling wide = new DistantTile.Sampling(coarser, coarser, step, coarser, step);
@@ -67,7 +67,7 @@ public final class VoxyBorders {
     private void checkPool(DistantSurface surface) {
         int water = 0;
         int bed = 0;
-        for (DistantFace face : surface.faces()) {
+        for (DistantFace face : DistantFace.of(surface)) {
             if (face.x() < 48 || face.z() < 48) {
                 continue;
             }

@@ -53,21 +53,19 @@ float4 fragmentMain(float4 position : SV_Position) : SV_Target
     if (layer.glows == 0)
         return handPicture.Load(int3(pixel, 0));
 
-    float4 behind = behindHands.Load(int3(pixel, 0));
-    float3 shown = behind.rgb;
-    // Outside of the area is what earlier frames have left.
+    // Outside the rectangle the hand image still holds earlier frames.
+    float4 hands = 0;
     if (all(pixel >= layer.corner) && all(pixel < layer.corner + layer.size))
-    {
-        // Its colors are multiplied by their alpha, which is how much of the world a pixel hides.
-        float4 hands = handPicture.Load(int3(pixel, 0));
-        shown = hands.rgb + shown * (1 - hands.a);
-    }
+        hands = handPicture.Load(int3(pixel, 0));
 
     float3 glow = handGlow.SampleLevel(position.xy / layer.displaySize, 0).rgb;
     // A glow fades more finely than 8 bits can show, and the picture's own noise doesn't hide its steps.
     if (luminance(glow) > MIN_GLOW)
-        shown = linearToSrgb(srgbToLinear(shown) + glow) + (noiseAt(position.xy) - 0.5) / 255;
-
-    // This includes the world already. The attachment keeps its original alpha.
-    return float4(shown, 1);
+    {
+        // Blend the extra light without covering the world. The attachment supplies the background once.
+        float3 background = behindHands.Load(int3(pixel, 0)).rgb * (1 - hands.a);
+        float3 shown = linearToSrgb(srgbToLinear(hands.rgb + background) + glow);
+        hands.rgb = shown - background + (noiseAt(position.xy) - 0.5) / 255;
+    }
+    return hands;
 }

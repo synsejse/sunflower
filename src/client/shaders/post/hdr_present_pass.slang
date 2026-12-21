@@ -1,5 +1,5 @@
 // What an HDR display gets in place of vanilla's main target (see HdrOutput.java): the FP16 picture of the world
-// wherever the main target still shows its backdrop, and everything that vanilla drew there at paper white.
+// under hands and overlays at paper white. The main target holds their combined coverage in alpha.
 import common.color;
 
 // HdrOutput.encode writes these four words.
@@ -44,10 +44,15 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= size))
         return;
 
-    // Hands, text and overlays are blended into the main target already, so they stay as bright as it shows them.
-    float3 shown = mainTarget[pixel].rgb;
-    if (display.hasPicture != 0 && all(abs(shown - backdrop[pixel].rgb) < 0.5 / 255))
-        shown = picture[pixel].rgb;
+    float4 composite = mainTarget[pixel];
+    float3 shown = composite.rgb;
+    if (display.hasPicture != 0)
+    {
+        // Vanilla blends in display space. Replace only the share of the SDR world left in that blend,
+        // keeping additive hand glow and any translucent overlays exactly where they were drawn.
+        float3 extra = picture[pixel].rgb - backdrop[pixel].rgb;
+        shown = max(shown + (1 - composite.a) * extra, 0);
+    }
 
     float3 nits = min(srgbToLinear(shown) * display.paperWhite, display.peak);
     presented[pixel] = float4(display.isHdr10 != 0 ? hdr10(nits) : nits / SCRGB_WHITE_NITS, 1);

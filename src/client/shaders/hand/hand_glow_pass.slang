@@ -11,7 +11,7 @@ import post.grading;
 // The hands' light: level n is the display halved n + 1 times.
 [[vk::binding(1, 1)]] Sampler2D<float4> lightLevels;
 // The light that the glow adds to what the display shows, linear. Smaller than the display, see HandLayerPass.
-[[vk::binding(2, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> glowOutput;
+[[vk::binding(2, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> glowOutput;
 
 // From a pixel to each of its four samples, in texels of the level. Every sample takes in four texels, which makes
 // this about as wide as the blur of the bloom's tiles at a twelfth of its samples.
@@ -50,5 +50,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 shown = graded(sum * TILE_SHARE * glowShare(), hand.saturation, hand.hueKeeping);
     if (hand.vignette != 0)
         shown = vignetted(shown, uv - 0.5);
-    glowOutput[pixel] = float4(srgbToLinear(shown), 1);
+    glowOutput[pixel] = srgbToLinear(shown);
 }

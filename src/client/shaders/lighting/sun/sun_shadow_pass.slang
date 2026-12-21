@@ -14,7 +14,7 @@ import sky.clouds;
 import translucency.translucent_rays;
 
 [[vk::binding(5, 1)]] Texture2D<float4> foliageSunOffsetImage;
-[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> sunShadowOutput;
+[[vk::binding(6, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> sunShadowOutput;
 [[vk::binding(7, 1)]] [[vk::image_format("r16f")]] RWTexture2D<float> penumbraOutput;
 
 // SIGMA's words for a pixel whose light nothing blocks, and for one that the light doesn't fall on.
@@ -85,5 +85,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     SunLight light = sunLightOn(pixel);
     sunShadowOutput[pixel] = packSunVisibility(light.penumbra == CLEAR_PENUMBRA, light.share);
-    penumbraOutput[pixel] = light.penumbra;
+    if (frame.sunRadius > 0)
+        penumbraOutput[pixel] = light.penumbra;
 }

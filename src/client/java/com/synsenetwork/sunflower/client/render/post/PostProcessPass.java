@@ -60,7 +60,7 @@ public final class PostProcessPass implements AutoCloseable {
     private static final double TILES_HEIGHT = 0.39;
 
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
-    private static final int LIGHT_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
+    private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
 
     private final SunflowerVulkanContext ctx;
     private final long sampler;
@@ -116,7 +116,7 @@ public final class PostProcessPass implements AutoCloseable {
         }
 
         if (warp && this.previous == null) {
-            this.previous = new SunflowerImage(this.ctx, "exposed picture 1", LIGHT_FORMAT, width, height, USAGE);
+            this.previous = new SunflowerImage(this.ctx, "exposed picture 1", PICTURE_FORMAT, width, height, USAGE);
         } else if (!warp && this.previous != null) {
             this.previous.close();
             this.previous = null;
@@ -126,19 +126,44 @@ public final class PostProcessPass implements AutoCloseable {
             this.picture = this.previous;
             this.previous = finished;
         }
+        boolean bloom = SunflowerConfig.HANDLER.instance().bloom;
+        if (bloom && this.pyramid == null) {
+            if (this.tiles != null) {
+                this.tiles.close();
+            }
+            this.pyramid = new SunflowerImage(this.ctx, "bloom pyramid", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32,
+                    Math.max(width / 2, 1), Math.max(height / 2, 1), USAGE, new BloomPyramid(width, height).levels());
+            this.tiles = new SunflowerImage(this.ctx, "bloom tiles", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32,
+                    (int) Math.ceil(Math.min(width, BloomPyramid.MAX_REFERENCE_WIDTH) * TILES_WIDTH),
+                    (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
+        } else if (!bloom && (this.pyramid != null || this.tiles == null)) {
+            if (this.pyramid != null) {
+                this.pyramid.close();
+                this.pyramid = null;
+                this.tiles.close();
+            }
+            this.tiles = new SunflowerImage(this.ctx, "unused bloom tiles",
+                    VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32, 1, 1, USAGE);
+        }
+
         if (!resized) {
             return false;
         }
-
-        this.pyramid = new SunflowerImage(this.ctx, "bloom pyramid", LIGHT_FORMAT, Math.max(width / 2, 1),
-                Math.max(height / 2, 1), USAGE, new BloomPyramid(width, height).levels());
-
-        this.tiles = new SunflowerImage(this.ctx, "bloom tiles", LIGHT_FORMAT,
-                (int) Math.ceil(Math.min(width, BloomPyramid.MAX_REFERENCE_WIDTH) * TILES_WIDTH),
-                (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT), USAGE);
-        this.scratch = new SunflowerImage(this.ctx, "picture scratch", LIGHT_FORMAT, width, height, USAGE);
-        this.picture = new SunflowerImage(this.ctx, "exposed picture 0", LIGHT_FORMAT, width, height, USAGE);
+        this.picture = new SunflowerImage(this.ctx, "exposed picture 0", PICTURE_FORMAT, width, height, USAGE);
         return true;
+    }
+
+    /** The SDR outline still has a binding for the unused HDR picture. */
+    public void prepareScratch(boolean handsOrHdr) {
+        int width = this.fxaa || handsOrHdr ? this.picture.width : 1;
+        int height = this.fxaa || handsOrHdr ? this.picture.height : 1;
+        if (this.scratch != null) {
+            if (this.scratch.width == width && this.scratch.height == height) {
+                return;
+            }
+            this.scratch.close();
+        }
+        this.scratch = new SunflowerImage(this.ctx, "picture scratch", PICTURE_FORMAT, width, height, USAGE);
     }
 
     /** Where {@link #record} puts this frame's exposed picture. The warp can read it for one more frame. */

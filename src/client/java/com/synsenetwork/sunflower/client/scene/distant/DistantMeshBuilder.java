@@ -29,16 +29,12 @@ final class DistantMeshBuilder implements AutoCloseable {
     private static final int BLAS_PER_FRAME = 48;
     private static final int UPLOAD_BYTES_PER_FRAME = 4 * 1024 * 1024;
 
-    private static final int BUILD_FLAGS =
-            KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
-                    | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
     private static final int VERTEX_USAGE = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
             | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
             | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT
             | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 
     private final SunflowerVulkanContext ctx;
-    private final BlasBatch batch;
     private final BlasCompactor compactor;
     private long uploadBytes;
     /** Built since the last {@link #record}, whose compacted sizes are queried after their build. */
@@ -46,7 +42,6 @@ final class DistantMeshBuilder implements AutoCloseable {
 
     DistantMeshBuilder(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
-        this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
         this.compactor = new BlasCompactor(ctx, "distant BLAS (compacted)");
     }
 
@@ -81,7 +76,7 @@ final class DistantMeshBuilder implements AutoCloseable {
             triangleCount += part.triangleCount();
         }
 
-        AccelerationStructure structure = this.buildStructure(triangles);
+        AccelerationStructure structure = this.buildStructure(triangles, upload.batch);
         DistantMesh mesh = new DistantMesh(tile, geometry.section(), List.copyOf(layers), materialAddresses,
                 greedy != null ? vertices.address + geometry.faceMapOffset() : 0, vertices, structure, triangleCount);
         this.built.add(mesh);
@@ -89,11 +84,11 @@ final class DistantMeshBuilder implements AutoCloseable {
     }
 
     /** Adds a BLAS of these layers to the batch. */
-    private AccelerationStructure buildStructure(List<BlasBatch.Geometry> triangles) {
-        BlasBatch.Sizes sizes = this.batch.measure(triangles);
+    private AccelerationStructure buildStructure(List<BlasBatch.Geometry> triangles, BlasBatch batch) {
+        BlasBatch.Sizes sizes = batch.measure(triangles);
         AccelerationStructure structure = new AccelerationStructure(this.ctx, "distant BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
-        this.batch.build(structure, triangles, sizes);
+        batch.build(structure, triangles, sizes);
         return structure;
     }
 
@@ -103,7 +98,7 @@ final class DistantMeshBuilder implements AutoCloseable {
     }
 
     /** Records this frame's builds, and the queries of their compacted sizes. */
-    void record(VkCommandBuffer cb) {
+    void record(VkCommandBuffer cb, SectionUpload upload) {
         if (this.built.isEmpty()) {
             return;
         }
@@ -112,28 +107,22 @@ final class DistantMeshBuilder implements AutoCloseable {
         this.ctx.barriers.copyToBuild(cb);
 
         this.ctx.profiler.count("distant BLAS builds", this.built.size());
-        this.batch.record(cb);
+        upload.batch.record(cb);
         this.ctx.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, this.built);
         this.built.clear();
-    }
-
-    long scratchBytes() {
-        return this.batch.scratchBytes();
     }
 
     /** Forgets what hasn't been recorded. The owners close the meshes. */
     void clear() {
         this.uploadBytes = 0;
         this.built.clear();
-        this.batch.clear();
         this.compactor.clear();
     }
 
     @Override
     public void close() {
         this.clear();
-        this.batch.close();
         this.compactor.close();
     }
 }

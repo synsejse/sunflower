@@ -1,6 +1,7 @@
 // Traces the camera ray and writes what it hits into the G-buffer. FrameTargets describes each image.
 module gbuffer;
 import common.frame;
+import common.refraction;
 import foliage.foliage;
 import geometry.anisotropic;
 import geometry.ray_traversal;
@@ -19,7 +20,7 @@ import translucency.water_glass;
 [[vk::binding(2, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> viewZOutput;
 [[vk::binding(3, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> motionVectorOutput;
 [[vk::binding(4, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> surfaceMetaOutput;
-[[vk::binding(5, 1)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> refractionOutput;
+[[vk::binding(5, 1)]] [[vk::image_format("rg32ui")]] RWTexture2D<uint2> refractionOutput;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
 [[vk::binding(7, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> emissionOutput;
 [[vk::binding(8, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> materialOutput;
@@ -72,9 +73,9 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
     motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ,
         hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : encodeFoliage(surface.foliage));
 
-    refractionOutput[pixel] = waterDistance > 0
-        ? float4(surface.position - reconstructPosition(cameraRay(pixel), viewZ), waterDistance)
-        : 0;
+    if (frame.has(Feature::WaterWaves))
+        refractionOutput[pixel] = packRefraction(surface.position - reconstructPosition(cameraRay(pixel), viewZ),
+            waterDistance, false);
 }
 
 // Both normals are known once the texture and any puddle have turned the shading normal.
@@ -152,7 +153,8 @@ void writeSky(uint2 pixel, float3 direction, float waterDistance)
         mul(frame.worldToClip, float4(direction, 0)), pixel, waterDistance);
     motionVectorOutput[pixel] = float4(motion, 0, 0);
 
-    refractionOutput[pixel] = waterDistance > 0 ? float4(direction - cameraRay(pixel), waterDistance) : 0;
+    if (frame.has(Feature::WaterWaves))
+        refractionOutput[pixel] = packRefraction(direction, waterDistance, true);
 }
 
 // Looking for puddles takes registers that are held for every pixel, wet or not: 120 instead of 96, which leaves room

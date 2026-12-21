@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.light;
 
 import com.synsenetwork.sunflower.client.scene.light.BlockEmitters.Emitter;
+import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -69,7 +70,10 @@ public final class LightGrid implements AutoCloseable {
     /** Whether the hand holds a light that it did not hold in the previous frame. */
     private boolean newHeldLight;
     private Level level;
+    /** Never handed to another worker until its output is in a staging page. */
+    private @Nullable LightGridBuilder builder;
     private @Nullable CompletableFuture<LightGridBuilder.Upload> building;
+    private LightGridBuilder.@Nullable Upload pending;
     private LightGridBuilder.@Nullable Grid grid;
     private @Nullable HeldLight heldLight;
     private BlockPos center = BlockPos.ZERO;
@@ -114,7 +118,7 @@ public final class LightGrid implements AutoCloseable {
     }
 
     /** Catches up with changed sections and the camera. The grid itself is built in the background. */
-    public void update(LocalPlayer player, float partialTicks, Vec3 camera) {
+    public void update(LocalPlayer player, float partialTicks) {
         if (player.level() != this.level) {
             this.clear();
             this.level = player.level();
@@ -138,16 +142,20 @@ public final class LightGrid implements AutoCloseable {
         this.replaced = false;
         if (this.building != null && this.building.isDone()) {
             this.replaced = this.grid != null;
-            LightGridBuilder.Upload upload = this.building.join();
+            this.pending = this.building.join();
             this.building = null;
+            this.grid = this.pending.grid();
+        }
+    }
 
-            // Another frame can still read the previous buffer, which close only queues for destruction.
-            SunflowerBuffer next = this.allocate((long) upload.words().length * Integer.BYTES);
-            next.mapped().asIntBuffer().put(upload.words());
+    /** After writing uniforms for the new grid and before binding the scene that reads it. */
+    public void record(SectionUpload upload, Vec3 camera) {
+        if (this.pending != null) {
+            SunflowerBuffer next = this.allocate((long) this.pending.wordCount() * Integer.BYTES);
+            upload.copyTo(next).asIntBuffer().put(this.pending.words(), 0, this.pending.wordCount());
+            this.pending = null;
             this.buffer.close();
             this.buffer = next;
-            this.grid = upload.grid();
-
             this.ctx.profiler.count("light grid uploads", 1);
             this.ctx.profiler.upload("light grid upload bytes", next.sizeBytes);
         }
@@ -265,12 +273,18 @@ public final class LightGrid implements AutoCloseable {
                 nearby.add(section);
             }
         }
+        if (this.builder == null) {
+            this.builder = new LightGridBuilder();
+        }
+        LightGridBuilder worker = this.builder;
+        LightGridBuilder.Grid previous = this.grid;
         this.building = CompletableFuture.supplyAsync(
-                new LightGridBuilder(origin, nearby, this.grid)::build, Util.backgroundExecutor());
+                () -> worker.build(origin, nearby, previous), Util.backgroundExecutor());
     }
 
     private SunflowerBuffer allocate(long sizeBytes) {
-        return SunflowerBuffer.hostVisible(this.ctx, "light grid", sizeBytes, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        return SunflowerBuffer.deviceLocal(this.ctx, "light grid", sizeBytes,
+                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
     }
 
     /**
@@ -281,6 +295,9 @@ public final class LightGrid implements AutoCloseable {
         this.level = null;
         this.heldLight = null;
         this.sections.clear();
+        // An abandoned worker can still be writing its arrays.
+        this.builder = null;
+        this.pending = null;
         this.building = null;
         this.grid = null;
         this.outdated = false;

@@ -43,7 +43,7 @@ public interface FrameGeneration {
     /**
      * @param number          grows by one per frame
      * @param depth           {@code R32_SFLOAT}, as large as the picture: reverse-Z
-     * @param motion          {@code R16G16B16A16_SFLOAT} of the same size: where each pixel was in the last frame
+     * @param motion          Two or four FP16 channels of the same size, where each pixel was in the last frame
      *                        minus where it is, in UV and without the jitter
      * @param view            where the frame is seen from
      * @param anchor          the place in the world that camera positions are to be counted from, as floats get too

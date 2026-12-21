@@ -268,7 +268,8 @@ void main(uint3 cell : SV_DispatchThreadID)
     if (!isSeen(cell))
     {
         sunlightOutput[cell] = 0;
-        glowOutput[cell] = 0;
+        if (frame.has(Feature::ColoredLightFog))
+            glowOutput[cell] = 0;
         return;
     }
 
@@ -302,5 +303,6 @@ void main(uint3 cell : SV_DispatchThreadID)
     float frames = min(history.frames + 1, glowFrames);
     float2 share = 1 / float2(min(frames, sunFrames), frames);
     sunlightOutput[cell] = roundToHalf(float4(lerp(history.sunlight, sunlight, share.x), frames));
-    glowOutput[cell] = roundToHalf(float4(lerp(history.glow, glow, share.y), 1));
+    if (frame.has(Feature::ColoredLightFog))
+        glowOutput[cell] = roundToHalf(float4(lerp(history.glow, glow, share.y), 1));
 }

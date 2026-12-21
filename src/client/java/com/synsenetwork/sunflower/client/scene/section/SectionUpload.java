@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
@@ -16,6 +17,7 @@ import java.nio.ByteBuffer;
  * the copies of, and the indices of their joined faces, which the builds read in place. All of it shares pages of
  * host-visible memory, which stay until the frame's commands have run. Distant meshes share those pages for their
  * vertices, materials, face maps and build indices. Each batch orders its copies before its builds.
+ * The light grid uses the same pages and sceneToTracing orders its copy. Each frame in flight reuses its own pages.
  */
 public final class SectionUpload implements AutoCloseable {
     /** Enough for the sections of most frames. A larger slice gets a page of its own. */
@@ -24,22 +26,56 @@ public final class SectionUpload implements AutoCloseable {
             | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
             | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 
+    /** Keep two ordinary pages per frame slot. A burst of terrain builds must not set the idle memory cost. */
+    private static final int CACHED_PAGES = 2;
+    private static final int BUILD_FLAGS =
+            KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
+                    | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
+
     private final SunflowerVulkanContext ctx;
-    private final VkCommandBuffer cb;
-    /** The page with room left, {@code null} before the first slice. Full ones are closed already. */
+    /** Sections and distant meshes record separate batches with the same scratch, ordered by buildToBuild. */
+    public final BlasBatch batch;
+    private final SunflowerBuffer[][] pages =
+            new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT][CACHED_PAGES];
+    private VkCommandBuffer cb;
+    private int frame;
+    private int nextPage;
     private @Nullable SunflowerBuffer page;
+    private @Nullable SunflowerBuffer overflow;
     private int usedBytes;
 
-    public SectionUpload(SunflowerVulkanContext ctx, VkCommandBuffer cb) {
+    public SectionUpload(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
+        this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
+    }
+
+    /** Vanilla has finished reading this frame slot's previous pages. */
+    public void beginFrame(VkCommandBuffer cb, int frame) {
+        this.batch.clear();
         this.cb = cb;
+        this.frame = frame;
+        this.nextPage = 0;
+        this.page = null;
     }
 
     /** Where a slice of so many bytes begins in {@link #page}. Both index widths take whole words per quad. */
     private int reserve(int sizeBytes) {
         if (this.page == null || this.page.sizeBytes - this.usedBytes < sizeBytes) {
-            this.close();
-            this.page = SunflowerBuffer.hostVisible(this.ctx, "section upload", Math.max(PAGE_BYTES, sizeBytes), USAGE);
+            if (this.overflow != null) {
+                this.overflow.close();
+                this.overflow = null;
+            }
+            if (sizeBytes <= PAGE_BYTES && this.nextPage < CACHED_PAGES) {
+                SunflowerBuffer[] slot = this.pages[this.frame];
+                if (slot[this.nextPage] == null) {
+                    slot[this.nextPage] = SunflowerBuffer.hostVisible(this.ctx, "section upload", PAGE_BYTES, USAGE);
+                }
+                this.page = slot[this.nextPage++];
+            } else {
+                this.page = SunflowerBuffer.hostVisible(
+                        this.ctx, "section upload", Math.max(PAGE_BYTES, sizeBytes), USAGE);
+                this.overflow = this.page;
+            }
             this.usedBytes = 0;
         }
 
@@ -56,7 +92,7 @@ public final class SectionUpload implements AutoCloseable {
     }
 
     /** Records the copy of a slice into all of a buffer. The caller fills the slice, which is as large. */
-    ByteBuffer copyTo(SunflowerBuffer destination) {
+    public ByteBuffer copyTo(SunflowerBuffer destination) {
         int sizeBytes = Math.toIntExact(destination.sizeBytes);
         int offset = this.reserve(sizeBytes);
         this.copy(destination, offset);
@@ -94,11 +130,26 @@ public final class SectionUpload implements AutoCloseable {
         }
     }
 
+    /** The last temporary page can retire once all the copies have been recorded. */
+    public void endFrame() {
+        if (this.overflow != null) {
+            this.overflow.close();
+            this.overflow = null;
+        }
+        this.page = null;
+    }
+
     @Override
     public void close() {
-        if (this.page != null) {
-            this.page.close();
-            this.page = null;
+        this.endFrame();
+        this.batch.close();
+        for (SunflowerBuffer[] slot : this.pages) {
+            for (int i = 0; i < slot.length; i++) {
+                if (slot[i] != null) {
+                    slot[i].close();
+                    slot[i] = null;
+                }
+            }
         }
     }
 }

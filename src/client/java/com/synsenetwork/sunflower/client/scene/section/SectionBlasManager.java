@@ -75,13 +75,8 @@ public final class SectionBlasManager implements AutoCloseable {
     private record Event(SectionMesh mesh, SectionGeometry geometry) {
     }
 
-    private static final int BUILD_FLAGS =
-            KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
-                    | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
-
     private final SunflowerVulkanContext ctx;
     private final QuadIndexBuffer indices;
-    private final BlasBatch batch;
     private final BlasCompactor compactor;
     /** Filled by vanilla's mesh workers as well as the render thread. */
     private final Queue<Event> events = new ConcurrentLinkedQueue<>();
@@ -98,7 +93,6 @@ public final class SectionBlasManager implements AutoCloseable {
     public SectionBlasManager(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         this.indices = new QuadIndexBuffer(ctx);
-        this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
         this.compactor = new BlasCompactor(ctx, "section BLAS (compacted)");
     }
 
@@ -151,7 +145,7 @@ public final class SectionBlasManager implements AutoCloseable {
         return this.indices;
     }
 
-    public Stats stats() {
+    public Stats stats(SectionUpload upload) {
         int compactedCount = 0;
         long blasBytes = 0;
         long uncompactedBytes = 0;
@@ -170,7 +164,7 @@ public final class SectionBlasManager implements AutoCloseable {
         }
 
         return new Stats(this.terrain.size(), compactedCount, this.compactor.pendingCount(), this.waiting.size(),
-                blasBytes, uncompactedBytes, triangleCount, this.batch.scratchBytes(), this.indices.sizeBytes(),
+                blasBytes, uncompactedBytes, triangleCount, upload.batch.scratchBytes(), this.indices.sizeBytes(),
                 materialBytes);
     }
 
@@ -214,7 +208,7 @@ public final class SectionBlasManager implements AutoCloseable {
         this.revision++;
         this.ctx.profiler.count("terrain BLAS builds", builds.size());
         this.ctx.barriers.copyToBuild(cb);
-        this.batch.record(cb);
+        upload.batch.record(cb);
         this.ctx.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, builds);
     }
@@ -273,10 +267,10 @@ public final class SectionBlasManager implements AutoCloseable {
             triangleCount += part.triangleCount();
         }
 
-        BlasBatch.Sizes sizes = this.batch.measure(triangles);
+        BlasBatch.Sizes sizes = upload.batch.measure(triangles);
         AccelerationStructure structure = new AccelerationStructure(this.ctx, "section BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
-        this.batch.build(structure, triangles, sizes);
+        upload.batch.build(structure, triangles, sizes);
 
         SectionMaterialBuffer materials = source != null
                 ? new SectionMaterialBuffer(this.ctx, upload, layers, source, greedy)
@@ -303,6 +297,5 @@ public final class SectionBlasManager implements AutoCloseable {
         this.clear();
         this.compactor.close();
         this.indices.close();
-        this.batch.close();
     }
 }

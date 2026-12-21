@@ -363,13 +363,13 @@ float2 signNotZero(float2 value)
 }
 
 // The sphere unfolded to a square from -1 to 1.
-float2 toOctahedral(float3 normal)
+public float2 toOctahedral(float3 normal)
 {
     normal /= abs(normal.x) + abs(normal.y) + abs(normal.z);
     return normal.z >= 0 ? normal.xy : (1 - abs(normal.yx)) * signNotZero(normal.xy);
 }
 
-float3 fromOctahedral(float2 oct)
+public float3 fromOctahedral(float2 oct)
 {
     float3 normal = float3(oct, 1 - abs(oct.x) - abs(oct.y));
     if (normal.z < 0)

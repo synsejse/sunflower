@@ -32,7 +32,7 @@ public final class DistantTerrain implements AutoCloseable {
     /** MAX_DISTANCE in ray_traversal.slang is 4096 blocks. */
     public static final int MAX_CHUNKS = 256;
 
-    /** Meshes and triangles in the TLAS, and GPU bytes of all resident meshes and build scratch. */
+    /** Meshes and triangles in the TLAS and GPU bytes of all resident meshes, excluding shared scratch. */
     public record Stats(int meshCount, long triangleCount, long bytes) {
     }
 
@@ -113,7 +113,7 @@ public final class DistantTerrain implements AutoCloseable {
         for (DistantMesh mesh : visible) {
             triangles += mesh.triangleCount;
         }
-        long bytes = this.builder.scratchBytes() + (this.tiles == null ? 0 : this.tiles.meshBytes());
+        long bytes = this.tiles == null ? 0 : this.tiles.meshBytes();
         return new Stats(visible.size(), triangles, bytes);
     }
 
@@ -173,7 +173,7 @@ public final class DistantTerrain implements AutoCloseable {
         if (this.tiles != null) {
             changed |= this.tiles.update(sections, upload);
         }
-        this.builder.record(cb);
+        this.builder.record(cb, upload);
         if (changed) {
             this.revision++;
         }

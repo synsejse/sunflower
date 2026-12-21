@@ -3,7 +3,7 @@ import common.frame;
 import post.bloom.bloom_tiles;
 
 [[vk::binding(0, 1)]] Sampler2D<float4> pyramid;
-[[vk::binding(1, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> tilesOutput;
+[[vk::binding(1, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> tilesOutput;
 
 static const int RADIUS = 3;
 // They add up to 64.
@@ -64,5 +64,5 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 local : SV_GroupThreadID)
         GroupMemoryBarrierWithGroupSync();
     }
     if (all(pixel < size))
-        tilesOutput[pixel] = result;
+        tilesOutput[pixel] = result.rgb;
 }

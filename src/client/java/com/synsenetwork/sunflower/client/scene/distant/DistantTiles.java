@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.section.SectionCoverage;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -17,9 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
@@ -152,7 +151,7 @@ final class DistantTiles implements AutoCloseable {
     private final MaterialClassifier classifier;
     private final FoliageClassifier foliage;
     private DistantMaterials materials;
-    private final Map<DistantTile, Entry> tiles = new HashMap<>();
+    private final Long2ObjectOpenHashMap<Entry> tiles = new Long2ObjectOpenHashMap<>();
     private final List<Entry> order = new ArrayList<>();
     /** Only tiles with faces need visiting between reads, even at the largest radius. */
     private final List<Entry> populated = new ArrayList<>();
@@ -273,8 +272,14 @@ final class DistantTiles implements AutoCloseable {
         }
         this.order.clear();
         for (DistantRange.Offset offset : this.range.offsets) {
-            DistantTile tile = new DistantTile(center.x() + offset.x(), center.z() + offset.z());
-            Entry entry = this.tiles.computeIfAbsent(tile, Entry::new);
+            int x = center.x() + offset.x();
+            int z = center.z() + offset.z();
+            long key = DistantTile.key(x, z);
+            Entry entry = this.tiles.get(key);
+            if (entry == null) {
+                entry = new Entry(new DistantTile(x, z));
+                this.tiles.put(key, entry);
+            }
             entry.index = this.order.size();
             this.order.add(entry);
             entry.distance = offset.distance();
@@ -349,7 +354,7 @@ final class DistantTiles implements AutoCloseable {
         int endZ = change.z() + change.span();
         for (int x = first.x(); x <= endX; x += DistantTile.SIZE) {
             for (int z = first.z(); z <= endZ; z += DistantTile.SIZE) {
-                Entry entry = this.tiles.get(new DistantTile(x, z));
+                Entry entry = this.tiles.get(DistantTile.key(x, z));
                 if (entry != null && change.affects(entry.tile, entry.sampling)) {
                     this.nextUpdate = 0;
                     this.nextReadIndex = Math.min(this.nextReadIndex, entry.index);
@@ -371,7 +376,7 @@ final class DistantTiles implements AutoCloseable {
 
         for (LongIterator iterator = positions.iterator(); iterator.hasNext();) {
             long pos = iterator.nextLong();
-            Entry entry = this.tiles.get(DistantTile.containing(SectionPos.x(pos) << 4, SectionPos.z(pos) << 4));
+            Entry entry = this.tiles.get(DistantTile.key(SectionPos.x(pos) << 4, SectionPos.z(pos) << 4));
             if (entry != null) {
                 entry.covered += this.resetCoverage || coverage.positions().contains(pos) ? 1 : -1;
             }

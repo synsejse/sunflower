@@ -1,6 +1,5 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
-import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import me.cortex.voxy.common.world.WorldEngine;
@@ -14,7 +13,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -31,8 +29,8 @@ import java.util.Map;
  * Finds the exposed faces of a tile on the worker, with reusable scratch space. One strip of samples from each
  * neighbouring tile decides which faces are exposed along the border. All coordinates except the face heights are
  * relative to the snapshot. Which blocks are drawn, how high and on which sides comes from their models, see
- * {@link DistantShape}, and which faces hide each other from vanilla's own culling. A read reuses identical faces
- * from the same column of the last read, even when earlier columns gained or lost faces.
+ * {@link DistantShape}, and which faces hide each other from vanilla's own culling.
+ * A read reuses the whole surface when every face agrees.
  */
 final class VoxyMesher {
     /**
@@ -59,7 +57,7 @@ final class VoxyMesher {
     private final WorldEngine world;
     private final List<Side> sides = new ArrayList<>();
     private int sideCount;
-    private final List<DistantFace> faces = new ArrayList<>();
+    private final DistantSurface.Builder faces = new DistantSurface.Builder();
     private final Registry<Biome> biomes;
     private final int bottom;
     private final int seaLevel;
@@ -113,25 +111,13 @@ final class VoxyMesher {
         this.north.read(this.world, this.section, x, z - sampling.north(), size, sampling.north(), sampling.north());
         this.south.read(this.world, this.section, x, z + size, size, sampling.south(), sampling.south());
 
-        DistantFace[] old = previous != null && previous.step() == step ? previous.faces() : null;
         this.faces.clear();
-        int first = 0;
         for (int dz = 0; dz < size; dz += step) {
             for (int dx = 0; dx < size; dx += step) {
-                this.column(tile, dx, dz, old, first);
-                // Border pieces can be narrower than the voxel. They still belong to this column.
-                while (old != null && first < old.length && old[first].x() < dx + step
-                        && old[first].z() < dz + step && old[first].z() >= dz) {
-                    first++;
-                }
+                this.column(tile, dx, dz);
             }
         }
-
-        boolean unchanged = old != null && this.faces.size() == old.length && this.faces.equals(Arrays.asList(old));
-        DistantSurface surface = unchanged ? previous
-                : new DistantSurface(step, this.faces.toArray(DistantFace[]::new));
-        this.faces.clear();
-        return surface;
+        return this.faces.finish(step, previous);
     }
 
     /** Find the lowest adjacent surface once for the whole column, including both halves of a split face. */
@@ -178,7 +164,7 @@ final class VoxyMesher {
         return floor;
     }
 
-    private void column(DistantTile tile, int x, int z, DistantFace @Nullable [] old, int index) {
+    private void column(DistantTile tile, int x, int z) {
         int top = this.grid.top(x, z);
         if (top < 0) {
             return;
@@ -203,9 +189,9 @@ final class VoxyMesher {
             int base = this.bottom + y;
             float lower = base + shape.bottom() * step;
             float upper = base + shape.top() * step;
-            if (this.isWater(state)) {
+            if (shape.isWater()) {
                 long above = this.grid.voxel(x, y + step, z);
-                if (Mapper.isAir(above) || !this.isWater(this.state(above))) {
+                if (Mapper.isAir(above) || !this.shape(this.state(above)).isWater()) {
                     // An ocean ending at Y=63 occupies the same coarse cell as the air at Y=63.
                     if (base < this.seaLevel && upper > this.seaLevel) {
                         upper = this.seaLevel;
@@ -213,7 +199,7 @@ final class VoxyMesher {
                     upper -= 1.0F / 9;
                 }
             }
-            boolean joins = TranslucentBlock.of(state).isGlass();
+            boolean joins = shape.isGlass();
 
             int tint = NO_TINT_YET;
             for (int i = 0; i < this.sideCount; i++) {
@@ -239,17 +225,8 @@ final class VoxyMesher {
                     }
                     int light = Mapper.getLightId(next);
                     int connections = joins ? this.connections(state, x, y, z, direction.getAxis()) : 0;
-                    DistantFace face = old != null && index < old.length ? old[index] : null;
-                    index++;
-                    if (face == null || face.x() != side.x || face.z() != side.z || face.size() != side.size
-                            || face.direction() != direction || face.state() != state || face.tint() != tint
-                            || face.light() != light || face.connections() != connections
-                            || Float.compare(face.bottom(), pieceBottom) != 0
-                            || Float.compare(face.top(), pieceTop) != 0) {
-                        face = new DistantFace(side.x, pieceBottom, side.z, side.size, direction, state, tint, light,
-                                pieceTop, connections);
-                    }
-                    this.faces.add(face);
+                    this.faces.add(side.x, pieceBottom, side.z, side.size, direction, state, tint, light,
+                            pieceTop, connections);
                 }
             }
         }
@@ -334,11 +311,6 @@ final class VoxyMesher {
 
     private DistantShape shape(BlockState state) {
         return this.shapes.computeIfAbsent(state, key -> DistantShape.of(key, this.models.get(key)));
-    }
-
-    /** Water and what else is tagged as water, but not a block that only stands in it, for the shape of its surface. */
-    private boolean isWater(BlockState state) {
-        return this.shape(state) == DistantShape.FLUID && state.getFluidState().is(FluidTags.WATER);
     }
 
     /** As 0xRRGGBB at world position {@code x}, {@code z}; the map colour where Voxy doesn't know the biome. */

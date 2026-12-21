@@ -31,7 +31,7 @@ public struct ViewPath
 public ViewPath viewPathOf(uint2 pixel)
 {
     bool sky = isSky(albedoImage[pixel].a);
-    float4 refraction = refractionImage[pixel];
+    float4 refraction = refractionAt(pixel, sky);
     float3 position = loadVisibleSurface(pixel).position;
 
     ViewPath path;

@@ -94,6 +94,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final TlasBuilder tlas = new TlasBuilder(this.ctx);
     private final BlockEmitters blockEmitters = new BlockEmitters();
     private final EntityLights entityLights = new EntityLights(this.blockEmitters);
+    private final SectionUpload upload = new SectionUpload(this.ctx);
     private final LightGrid lights = new LightGrid(this.ctx, this.blockEmitters, this.entityLights);
     private final NoiseTexture noise = new NoiseTexture(this.ctx, NoiseTexture.NOISE);
     private final NoiseTexture waves = new NoiseTexture(this.ctx, NoiseTexture.WAVES);
@@ -254,7 +255,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.cachedStats = new RendererStats(
                 this.ctx.queryVramStats(),
                 this.enabled,
-                this.sections.stats(),
+                this.sections.stats(this.upload),
                 this.distantTerrain.stats(),
                 this.foliage.stats(),
                 this.dynamic.stats(),
@@ -457,15 +458,16 @@ public final class SunflowerRenderer implements AutoCloseable {
         float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         // Both go on while F3 is closed, so that it has its numbers the moment it opens.
         this.radianceCache.countOccupancy(config.debugMemory);
-        this.lights.update(minecraft.player, partialTicks, state.cameraRenderState.pos);
+        this.lights.update(minecraft.player, partialTicks);
         // A debug view has no exposure to show them in, so vanilla draws its own on it.
         this.tracesHands = config.tracedHands && !showsDebugView;
         this.handArea = this.tracesHands ? this.captureHands(ahead, state.cameraRenderState, target) : null;
         if (this.handArea != null) {
-            this.passes.hands.resize(target.width, target.height);
+            this.passes.hands.resize(target.width, target.height, this.lights.heldLight() != null);
         } else {
             this.passes.hands.skipFrame();
         }
+        this.passes.post.prepareScratch(this.handArea != null || this.hdr.display.isHdr());
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height. Nor
         // does an upscaler: textures stay as fine as the picture is, and it finds their detail over the frames.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
@@ -495,10 +497,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
             Vec3 camera = state.cameraRenderState.pos;
-            try (SectionUpload upload = new SectionUpload(this.ctx, cb)) {
-                this.sections.update(cb, camera, upload);
-                this.distantTerrain.update(cb, this.sections, upload);
-            }
+            this.upload.beginFrame(cb, this.frame);
+            this.lights.record(this.upload, camera);
+            this.sections.update(cb, camera, this.upload);
+            this.distantTerrain.update(cb, this.sections, this.upload);
+            this.upload.endFrame();
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
             this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
             this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
@@ -521,7 +524,13 @@ public final class SunflowerRenderer implements AutoCloseable {
                 return;
             }
 
-            this.recordLight(cb, view, debugView);
+            this.sceneBindings.descriptors.beginLighting(cb, this.frame);
+            try {
+                this.recordLight(cb, view);
+            } finally {
+                this.sceneBindings.descriptors.endLighting();
+            }
+            this.denoise(cb, view, debugView);
             this.passes.composite.record(cb, this.frame, this.targets,
                     debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);
             SunflowerImage scene = this.targets.color(this.frame);
@@ -584,9 +593,15 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (this.previousPicture == null || this.previousShown == null) {
             this.frameGenerator.resetHistory();
         }
-        inputs.resize(target.width, target.height);
-        this.frameGenerator.beginFrame(SunflowerConfig.HANDLER.instance().frameGenerator, inputs.depth(),
-                inputs.motion(), view, frameSeconds);
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        if (config.frameWarp || this.targets.width() != target.width || this.targets.height() != target.height) {
+            inputs.resize(target.width, target.height);
+            this.frameGenerator.beginFrame(config.frameGenerator, inputs.depth(), inputs.motion(), view, frameSeconds);
+        } else {
+            inputs.release();
+            this.frameGenerator.beginFrame(config.frameGenerator, this.targets.image(Target.DEPTH),
+                    this.targets.image(Target.PICTURE_MOTION), view, frameSeconds);
+        }
     }
 
     /**
@@ -662,7 +677,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
             picture = this.passes.warp.record(cb, this.frame, traced, this.previousPicture, view, tintsEdges);
         }
-        if (this.generates) {
+        if (this.passes.generationInputs.isNeeded()) {
             this.passes.generationInputs.record(
                     cb, this.frame, traced, this.targets.image(Target.PICTURE_MOTION), view,
                     this.previousPicture == null ? null : this.previousPicture.view(), this.previousShown);
@@ -678,8 +693,8 @@ public final class SunflowerRenderer implements AutoCloseable {
                 target.width, target.height, view.worldToClip(), view.camera());
     }
 
-    /** Finds the surfaces on screen and all light on them and in the air before them, and denoises what it can. */
-    private void recordLight(VkCommandBuffer cb, FrameView view, DebugView debugView) {
+    /** Finds the surfaces on screen and all light on them and in the air before them. */
+    private void recordLight(VkCommandBuffer cb, FrameView view) {
         Map<ScreenPass.Shader, ScreenPass> screen = this.passes.screen;
         if (view.timeJumped()) {
             this.radianceCache.reset();
@@ -691,7 +706,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         // These don't depend on each other, so the GPU may overlap them.
         if (this.handArea != null) {
-            this.passes.hands.recordLight(cb, this.frame, this.handArea, this.lights.heldLight() != null);
+            this.passes.hands.recordLight(cb, this.frame, this.handArea);
         }
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
         // Read the G-buffer's water hit before translucency replaces it with the light of the layers.
@@ -746,7 +761,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.lightChanges()) {
             this.ctx.barriers.computeToCompute(cb);
         }
+    }
 
+    private void denoise(VkCommandBuffer cb, FrameView view, DebugView debugView) {
         // A noisy view reads the inputs directly. Do not reproject across the skipped frames.
         if (debugView.showsNoisyLight()) {
             this.denoiser.resetHistory();
@@ -775,6 +792,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.passes.close();
         this.sceneBindings.close();
         this.lights.close();
+        this.upload.close();
         this.effects.close();
         this.radianceCache.close();
         this.denoiser.close();

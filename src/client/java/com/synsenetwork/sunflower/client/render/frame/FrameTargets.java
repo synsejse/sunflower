@@ -45,9 +45,10 @@ public final class FrameTargets implements AutoCloseable {
         FOLIAGE_SUN_OFFSET("foliage sun offset", VK12.VK_FORMAT_A2B10G10R10_UNORM_PACK32),
         /**
          * How far refraction has moved the surface from where the camera ray would have met it, or in the sky how much
-         * it has turned the ray. Then how far away the water is that did it, 0 without any.
+         * it has turned the ray. Two half floats in the plane of the view or an octahedral direction, then the
+         * full float distance to the water, 0 without any. See refraction.slang.
          */
-        REFRACTION("refraction", VK12.VK_FORMAT_R32G32B32A32_SFLOAT),
+        REFRACTION("refraction", VK12.VK_FORMAT_R32G32_UINT),
         /**
          * Light of all translucent surfaces, gamma-encoded, and how far away the nearest one is, 0 without one. The
          * G-buffer pass leaves 0 in alpha for no layer, a positive distance to request a layer search or
@@ -64,7 +65,7 @@ public final class FrameTargets implements AutoCloseable {
          * Whether nothing is between the surface and the sun, and how much of its light arrives per color channel,
          * {@code packSunVisibility} in {@code sun_visibility.slang}.
          */
-        SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** How far that shadow has to be blurred in blocks, for {@code FrameDenoisers}. */
         SUN_PENUMBRA("sun penumbra", VK12.VK_FORMAT_R16_SFLOAT),
         /** Light straight from emissive blocks, before it meets the surface's color, and the distance it came from. */
@@ -93,7 +94,7 @@ public final class FrameTargets implements AutoCloseable {
         /**
          * How much light from emissive blocks there is in the air, to the fourth power of how bright it looks.
          */
-        LIGHT_FOG("colored light fog", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        LIGHT_FOG("colored light fog", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32, 2),
         /** How many blocks the camera can see in each column of {@code air_grid.slang}. */
         AIR_REACH("reach of the air", VK12.VK_FORMAT_R32_SFLOAT, 8),
         /** That reach, widened by the columns next to each one. */
@@ -169,7 +170,9 @@ public final class FrameTargets implements AutoCloseable {
 
     private static final Set<Target> CLOUD_TARGETS = EnumSet.of(Target.CLOUDS, Target.CLOUD_RECORD);
     private static final Set<Target> AIR_TARGETS = EnumSet.of(Target.AIR_REACH, Target.AIR_VISIBILITY,
-            Target.AIR_SUNLIGHT, Target.AIR_GLOW);
+            Target.AIR_SUNLIGHT);
+    private static final Set<Target> OPTIONAL = EnumSet.of(Target.REFRACTION, Target.SUN_PENUMBRA, Target.DIFFUSE,
+            Target.SPECULAR, Target.LIGHT_SAMPLE, Target.LIGHT_CHANGE, Target.LIGHT_CONFIDENCE, Target.AIR_GLOW);
     private static final Set<Target> AIR_OUTPUTS = EnumSet.of(Target.VOLUMETRICS, Target.LIGHT_FOG);
 
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
@@ -177,6 +180,7 @@ public final class FrameTargets implements AutoCloseable {
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private final SunflowerVulkanContext ctx;
+    private final Set<Target> active = EnumSet.noneOf(Target.class);
     private final Map<Target, SunflowerImage> images = new EnumMap<>(Target.class);
     /** Those of {@link #KEPT} that the previous frame wrote. */
     private final Map<Target, SunflowerImage> previousImages = new EnumMap<>(Target.class);
@@ -283,7 +287,7 @@ public final class FrameTargets implements AutoCloseable {
         this.generation++;
 
         for (Target target : Target.values()) {
-            if (target == Target.DEBUG || target == Target.ANTI_ALIASED
+            if (target == Target.DEBUG || target == Target.ANTI_ALIASED || OPTIONAL.contains(target)
                     || CLOUD_TARGETS.contains(target) || AIR_TARGETS.contains(target) || AIR_OUTPUTS.contains(target)) {
                 continue;
             }
@@ -297,6 +301,15 @@ public final class FrameTargets implements AutoCloseable {
 
     /** FrameUniforms gates history on consecutive active frames, including after a dimension change. */
     public void prepareLighting(FrameView view) {
+        this.prepareOptional(Target.REFRACTION, view.waterWaves());
+        this.prepareOptional(Target.SUN_PENUMBRA, view.softSunShadow());
+        this.prepareOptional(Target.DIFFUSE, view.diffuseLight());
+        this.prepareOptional(Target.SPECULAR, view.specularLight());
+        this.prepareOptional(Target.LIGHT_SAMPLE, view.emissiveLights());
+        this.prepareOptional(Target.LIGHT_CHANGE, view.lightChanges());
+        this.prepareOptional(Target.LIGHT_CONFIDENCE, view.lightChanges());
+        this.prepareOptional(Target.AIR_GLOW, view.coloredLightFog());
+
         if (view.clouds() != this.previousImages.containsKey(Target.CLOUD_RECORD)
                 || !this.images.containsKey(Target.CLOUDS)) {
             this.prepareGroup(CLOUD_TARGETS, view.clouds());
@@ -324,25 +337,36 @@ public final class FrameTargets implements AutoCloseable {
         }
     }
 
+    private void prepareOptional(Target target, boolean enabled) {
+        boolean changed = enabled ? this.active.add(target) : this.active.remove(target);
+        if (changed || !this.images.containsKey(target)) {
+            this.prepare(target, enabled);
+        }
+    }
+
     private void prepareGroup(Set<Target> group, boolean enabled) {
         for (Target target : group) {
-            SunflowerImage image = this.images.remove(target);
-            SunflowerImage previous = this.previousImages.remove(target);
-            if (image != null) {
-                image.close();
-            }
-            if (previous != null) {
-                previous.close();
-            }
+            this.prepare(target, enabled);
+        }
+    }
 
-            if (enabled) {
-                this.images.put(target, this.create(target, target.label));
-                if (KEPT.contains(target)) {
-                    this.previousImages.put(target, this.create(target, "previous " + target.label));
-                }
-            } else if (target != Target.AIR_REACH && target != Target.AIR_VISIBILITY) {
-                this.images.put(target, this.placeholder(target));
+    private void prepare(Target target, boolean enabled) {
+        SunflowerImage image = this.images.remove(target);
+        SunflowerImage previous = this.previousImages.remove(target);
+        if (image != null) {
+            image.close();
+        }
+        if (previous != null) {
+            previous.close();
+        }
+
+        if (enabled) {
+            this.images.put(target, this.create(target, target.label));
+            if (KEPT.contains(target)) {
+                this.previousImages.put(target, this.create(target, "previous " + target.label));
             }
+        } else if (target != Target.AIR_REACH && target != Target.AIR_VISIBILITY) {
+            this.images.put(target, this.placeholder(target));
         }
     }
 
@@ -352,7 +376,8 @@ public final class FrameTargets implements AutoCloseable {
 
     /** What the previous frame wrote to one of {@link #KEPT}. */
     public SunflowerImage previousImage(Target target) {
-        return this.previousImages.get(target);
+        // An inactive pass can still have a history binding. Its current placeholder is equally unused.
+        return this.previousImages.getOrDefault(target, this.images.get(target));
     }
 
     public SunflowerImage color(int frame) {
@@ -415,6 +440,7 @@ public final class FrameTargets implements AutoCloseable {
         }
 
         this.allocated().forEach(SunflowerImage::close);
+        this.active.clear();
         this.images.clear();
         this.previousImages.clear();
         this.colors[0] = null;

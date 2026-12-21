@@ -5,7 +5,7 @@ import post.bloom.bloom_fog;
 import post.post_scene;
 import post.post_settings;
 
-[[vk::binding(4, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> levelOutput;
+[[vk::binding(4, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> levelOutput;
 
 // A single pixel brighter than this, which is white on screen anyway, is noise: lights cover several.
 static const float MAX_LONE_LUMA = 16;
@@ -35,5 +35,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
         float gain = post.bloomFog != 0 ? bloomFogGain(sceneDistance(source), post.bloomStrength) : 1;
         sum += colors[i] * min(limit / max(lumas[i], 1e-4), 1) * gain;
     }
-    levelOutput[pixel] = float4(storableLight(sum / 4), 1);
+    levelOutput[pixel] = storableLight(sum / 4);
 }

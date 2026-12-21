@@ -20,7 +20,7 @@ import sky.atmosphere;
 [[vk::binding(3, 1)]] Sampler3D<float4> airSunlight;
 [[vk::binding(4, 1)]] Sampler3D<float4> airGlow;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> volumetricsOutput;
-[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> lightFogOutput;
+[[vk::binding(6, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> lightFogOutput;
 
 static const float WATER_RANGE = 128;
 static const float END_RANGE = 1536;
@@ -281,5 +281,5 @@ void main(uint2 texel : SV_DispatchThreadID)
     volumetricsOutput[texel] = max(float4(air.light, air.transmittance.x), 0);
 
     bool hasLightFog = frame.has(Feature::ColoredLightFog) && frame.cameraMedium != Medium::Lava;
-    lightFogOutput[texel] = float4(hasLightFog ? max(coloredLightFog(view), 0) : 0, 0);
+    lightFogOutput[texel] = hasLightFog ? max(coloredLightFog(view), 0) : 0;
 }

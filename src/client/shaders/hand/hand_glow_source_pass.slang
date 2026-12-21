@@ -3,7 +3,7 @@
 import hand.hand_settings;
 
 [[vk::binding(1, 1)]] Texture2D<float4> handLight;
-[[vk::binding(2, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> levelOutput;
+[[vk::binding(2, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> levelOutput;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -30,5 +30,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
         if (all(source >= hand.areaCorner) && all(source < hand.areaCorner + hand.areaSize))
             sum += handLight[source].rgb;
     }
-    levelOutput[pixel] = float4(sum / 4, 1);
+    levelOutput[pixel] = sum / 4;
 }

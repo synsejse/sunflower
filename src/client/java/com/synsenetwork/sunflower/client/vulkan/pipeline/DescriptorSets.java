@@ -2,9 +2,11 @@ package com.synsenetwork.sunflower.client.vulkan.pipeline;
 
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
+import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkDescriptorPoolCreateInfo;
@@ -33,6 +35,9 @@ public final class DescriptorSets implements AutoCloseable {
     private final long pool;
     private final long[] sets = new long[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     final long layout;
+    private @Nullable VkCommandBuffer lighting;
+    private int lightingFrame;
+    private boolean bound;
     private boolean closed;
 
     public DescriptorSets(SunflowerVulkanContext ctx, int stages, Binding... bindings) {
@@ -68,8 +73,29 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    long set(int frame) {
-        return this.sets[frame];
+    /** Every lighting pipeline up to NRD shares set zero and has the same push constant layout. */
+    public void beginLighting(VkCommandBuffer cb, int frame) {
+        this.bound = false;
+        this.lighting = cb;
+        this.lightingFrame = frame;
+    }
+
+    /** Vendor commands and standalone pipelines can replace set zero. */
+    public void endLighting() {
+        this.lighting = null;
+    }
+
+    void bind(VkCommandBuffer cb, int frame, long pipelineLayout) {
+        boolean lightingPass = this.lighting == cb && this.lightingFrame == frame;
+        if (lightingPass && this.bound) {
+            return;
+        }
+        this.bound = lightingPass;
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0,
+                    stack.longs(this.sets[frame]), null);
+        }
     }
 
     public void buffer(int frame, int binding, SunflowerBuffer buffer) {

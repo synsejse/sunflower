@@ -80,7 +80,7 @@ public final class HandLayerPass implements AutoCloseable {
     private static final int GLOW_DIVISOR = 4;
 
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R8G8B8A8_UNORM;
-    private static final int LIGHT_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
+    private static final int LIGHT_FORMAT = VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32;
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private static final double NS_PER_SECOND = 1e9;
@@ -141,13 +141,22 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     /** To the size of the display. Outside of {@link #record}, as new images need commands of their own. */
-    public void resize(int width, int height) {
-        if (this.picture != null && this.picture.width == width && this.picture.height == height) {
+    public void resize(int width, int height, boolean holdsLight) {
+        if (this.picture == null || this.picture.width != width || this.picture.height != height) {
+            this.release();
+            this.picture = new SunflowerImage(this.ctx, "hands", PICTURE_FORMAT, width, height, USAGE);
+        }
+
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        boolean glows = holdsLight && config.bloom && config.bloomStrength > 0;
+        if (glows == (this.glow != null)) {
+            return;
+        }
+        if (!glows) {
+            this.releaseGlow();
             return;
         }
 
-        this.release();
-        this.picture = new SunflowerImage(this.ctx, "hands", PICTURE_FORMAT, width, height, USAGE);
         int halfWidth = Math.max(width / 2, 1);
         int halfHeight = Math.max(height / 2, 1);
         int levels = new BloomPyramid(width, height).levels();
@@ -166,10 +175,20 @@ public final class HandLayerPass implements AutoCloseable {
     public void skipFrame() {
         this.hands = null;
         this.lastLightNs = 0;
+        this.releaseGlow();
+    }
+
+    private void releaseGlow() {
+        if (this.glow != null) {
+            this.glow.close();
+            this.pyramid.close();
+            this.glow = null;
+            this.pyramid = null;
+        }
     }
 
     /** Gathers light after the radiance cache resolve, alongside the world's sun shadows. */
-    public void recordLight(VkCommandBuffer cb, int frame, HandArea area, boolean holdsLight) {
+    public void recordLight(VkCommandBuffer cb, int frame, HandArea area) {
         long now = System.nanoTime();
         float secondsPassed = this.lastLightNs == 0
                 ? NO_PREVIOUS_FRAME
@@ -177,8 +196,7 @@ public final class HandLayerPass implements AutoCloseable {
         this.lastLightNs = now;
 
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        // Only what is as bright as a light shows its bloom, and the glow has its cost for all of the display.
-        boolean glows = holdsLight && config.bloom && config.bloomStrength > 0;
+        boolean glows = this.glow != null;
         this.hands = new Hands(area, glows);
         new Std140Writer(this.settings[frame].mapped())
                 .put(area.x(), area.y())
@@ -298,7 +316,7 @@ public final class HandLayerPass implements AutoCloseable {
 
             this.overlay.descriptors.image(0, this.picture.view, 0);
             this.overlay.descriptors.image(1, backdrop, 0);
-            this.overlay.descriptors.image(2, this.glow.view, this.sampler);
+            this.overlay.descriptors.image(2, drawn.glow() ? this.glow.view : this.picture.view, this.sampler);
             ByteBuffer pushConstants = stack.calloc(LAYER_BYTES)
                     .putInt(area.x()).putInt(area.y())
                     .putInt(area.width()).putInt(area.height())

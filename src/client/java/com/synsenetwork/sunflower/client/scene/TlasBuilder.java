@@ -82,8 +82,8 @@ public final class TlasBuilder implements AutoCloseable {
         private long terrainRevision;
         private long foliageRevision;
         private long distantRevision;
-        /** Where the distant instances began, which moves with the number of terrain instances. */
-        private int distantFirstInstance;
+        /** Distant meshes grow to the left of the terrain, sections and dynamic instances to the right. */
+        private int terrainStart;
         private SectionBlas[] previous;
         private boolean[] wasMoving;
         /** Block coordinates stay integral until the camera is subtracted, even at the world border. */
@@ -197,15 +197,23 @@ public final class TlasBuilder implements AutoCloseable {
             }
             ByteBuffer instances = slot.instances.mapped();
             ByteBuffer records = slot.records.mapped();
-            // Both checks of the camera need the camera of this slot's last frame.
-            boolean cameraMoved = !camera.equals(slot.camera);
-            this.writeDistant(slot, distant, terrainInstances, cameraMoved, camera, instances, records);
-            this.writeTerrain(slot, sections, foliage, camera, instances, records);
-            instances.position((terrainInstances + distantMeshes.size()) * INSTANCE_BYTES);
-            records.position((terrainRecords + distantRecords) * RECORD_BYTES);
-            this.writeDynamic(dynamicBlases, terrainRecords + distantRecords, instances, records);
+            // Leave room on both sides. Rebase only when one side has used up all its space.
+            if (slot.camera == null || slot.terrainStart < distantMeshes.size()
+                    || slot.terrainStart + terrainInstances + dynamicBlases.size() > slot.instanceCapacity) {
+                slot.terrainStart = distantMeshes.size() + (slot.instanceCapacity - instanceCount) / 2;
+                Arrays.fill(slot.previous, 0, slot.previousCount, null);
+                slot.camera = null;
+            }
 
-            geometry.geometry().instances().data().deviceAddress(slot.instances.address);
+            int first = slot.terrainStart - distantMeshes.size();
+            this.writeDistant(slot, distant, first, camera, instances, records);
+            this.writeTerrain(slot, sections, foliage, camera, instances, records);
+            instances.position((slot.terrainStart + terrainInstances) * INSTANCE_BYTES);
+            records.position(terrainRecords * RECORD_BYTES);
+            this.writeDynamic(dynamicBlases, terrainRecords, instances, records);
+
+            geometry.geometry().instances().data()
+                    .deviceAddress(slot.instances.address + (long) first * INSTANCE_BYTES);
             info.dstAccelerationStructure(slot.structure.handle);
             info.scratchData().deviceAddress(this.scratch.address(slot.scratchBytes));
 
@@ -303,7 +311,7 @@ public final class TlasBuilder implements AutoCloseable {
                     case WAVING -> moving != null ? MASK_FOLIAGE_SHADOW : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
                     case TRANSLUCENT -> MASK_TRANSLUCENT;
                 };
-                instances.position(i * INSTANCE_BYTES);
+                instances.position((slot.terrainStart + i) * INSTANCE_BYTES);
                 records.position(firstRecord * RECORD_BYTES);
                 this.putInstance(instances, x, y, z, firstRecord, mask, 0, blas.structure());
                 for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
@@ -317,16 +325,8 @@ public final class TlasBuilder implements AutoCloseable {
                 slot.previous[i] = blas;
                 slot.wasMoving[i] = moving != null;
             } else if (cameraMoved) {
-                int translation = i * INSTANCE_BYTES;
-                instances.putFloat(translation + TRANSLATION_X, x)
-                        .putFloat(translation + TRANSLATION_Y, y)
-                        .putFloat(translation + TRANSLATION_Z, z);
-                for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
-                    int origin = (firstRecord + layerIndex) * RECORD_BYTES + RECORD_ORIGIN;
-                    records.putFloat(origin, x)
-                            .putFloat(origin + Float.BYTES, y)
-                            .putFloat(origin + 2 * Float.BYTES, z);
-                }
+                this.translate(instances, (slot.terrainStart + i) * INSTANCE_BYTES, records, firstRecord,
+                        layerCount, x, y, z);
             }
 
             if (moving == null) {
@@ -335,7 +335,7 @@ public final class TlasBuilder implements AutoCloseable {
 
             // What moves is refitted every frame, so it comes after the terrain, whose places stay.
             int firstMovingRecord = nextMoving * TERRAIN_STRIDE;
-            instances.position(nextMoving * INSTANCE_BYTES);
+            instances.position((slot.terrainStart + nextMoving) * INSTANCE_BYTES);
             records.position(firstMovingRecord * RECORD_BYTES);
             this.putInstance(instances, x, y, z, firstMovingRecord, MASK_OPAQUE, 0, moving.structure());
             for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
@@ -371,25 +371,30 @@ public final class TlasBuilder implements AutoCloseable {
         this.lastInstanceCount = 0;
     }
 
-    /**
-     * Writes the distant meshes after the terrain, packed with one record per geometry. Nothing is written while the
-     * camera, the meshes and their place stand.
-     */
-    private void writeDistant(Slot slot, DistantTerrain distant, int firstInstance, boolean cameraMoved, Vec3 camera,
+    /** Distant records occupy the far end of the table, independent of both terrain and dynamic counts. */
+    private void writeDistant(Slot slot, DistantTerrain distant, int first, Vec3 camera,
                               ByteBuffer instances, ByteBuffer records) {
-        if (!cameraMoved && slot.distantRevision == distant.revision() && slot.distantFirstInstance == firstInstance) {
+        boolean unchanged = slot.camera != null && slot.distantRevision == distant.revision();
+        if (unchanged && camera.equals(slot.camera)) {
             return;
         }
 
         slot.distantRevision = distant.revision();
-        slot.distantFirstInstance = firstInstance;
-        instances.position(firstInstance * INSTANCE_BYTES);
-        int record = firstInstance * TERRAIN_STRIDE;
+        instances.position(first * INSTANCE_BYTES);
+        int record = slot.recordCapacity - distant.recordCount();
         records.position(record * RECORD_BYTES);
         for (DistantMesh mesh : distant.meshes()) {
             float x = (float) (mesh.tile().x() - camera.x);
             float y = (float) -camera.y;
             float z = (float) (mesh.tile().z() - camera.z);
+            if (unchanged) {
+                int layers = mesh.layers().size();
+                this.translate(instances, instances.position(), records, record, layers, x, y, z);
+                instances.position(instances.position() + INSTANCE_BYTES);
+                record += layers;
+                continue;
+            }
+
             int mask = mesh.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
             this.putInstance(instances, x, y, z, record, mask, 0, mesh.structure());
             for (int layerIndex = 0; layerIndex < mesh.layers().size(); layerIndex++) {
@@ -399,6 +404,18 @@ public final class TlasBuilder implements AutoCloseable {
                         mesh.materialAddress(layerIndex), mesh.faceMapAddress(layerIndex));
                 record++;
             }
+        }
+    }
+
+    /** Camera motion changes only the translation column and the origin of each geometry. */
+    private void translate(ByteBuffer instances, int translation, ByteBuffer records, int firstRecord, int layers,
+                           float x, float y, float z) {
+        instances.putFloat(translation + TRANSLATION_X, x)
+                .putFloat(translation + TRANSLATION_Y, y)
+                .putFloat(translation + TRANSLATION_Z, z);
+        for (int layer = 0; layer < layers; layer++) {
+            int origin = (firstRecord + layer) * RECORD_BYTES + RECORD_ORIGIN;
+            records.putFloat(origin, x).putFloat(origin + Float.BYTES, y).putFloat(origin + 2 * Float.BYTES, z);
         }
     }
 

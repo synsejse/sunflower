@@ -30,8 +30,8 @@ import java.nio.ByteBuffer;
  * overlays, hands and HUD, which {@link #show} draws into its main target together with reverse-Z depth. An SDR frame
  * is mapped in that draw. HDR output, the brightness view and a selection outline that samples the world need the
  * mapped picture as an image of its own first, the backdrop. For HDR output, {@link #backdrop} also keeps the mapped
- * FP16 picture until {@link #present} can restore it wherever vanilla left the backdrop untouched. The brightness view
- * maps to a heatmap on either display. Render thread only.
+ * FP16 picture until {@link #present} can restore the share left under the overlays using their alpha.
+ * The brightness view maps to a heatmap on either display. Render thread only.
  */
 public final class HdrOutput implements AutoCloseable {
     /** Complementary's default compensates for TAA. Without TAA the same strength brings out jagged edges. */

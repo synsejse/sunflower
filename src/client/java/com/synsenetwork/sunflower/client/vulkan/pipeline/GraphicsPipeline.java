@@ -36,7 +36,7 @@ public final class GraphicsPipeline implements AutoCloseable {
         PICTURE,
         /** Replaces the colour wherever the depth target holds nothing closer. */
         COLOR,
-        /** Premultiplied RGB over the target with its alpha left intact, independent of depth. */
+        /** Premultiplied RGB and coverage over the target, independent of depth. */
         OVERLAY
     }
 
@@ -89,7 +89,9 @@ public final class GraphicsPipeline implements AutoCloseable {
                         .srcColorBlendFactor(VK12.VK_BLEND_FACTOR_ONE)
                         .dstColorBlendFactor(VK12.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
                         .colorBlendOp(VK12.VK_BLEND_OP_ADD)
-                        .colorWriteMask(ALL_CHANNELS & ~VK12.VK_COLOR_COMPONENT_A_BIT);
+                        .srcAlphaBlendFactor(VK12.VK_BLEND_FACTOR_ONE)
+                        .dstAlphaBlendFactor(VK12.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+                        .alphaBlendOp(VK12.VK_BLEND_OP_ADD);
             }
             formats.colorAttachmentCount(1).pColorAttachmentFormats(stack.ints(VK12.VK_FORMAT_R8G8B8A8_UNORM));
             blending.attachmentCount(1).pAttachments(attachment);

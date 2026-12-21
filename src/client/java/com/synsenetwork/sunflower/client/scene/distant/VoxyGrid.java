@@ -18,6 +18,7 @@ final class VoxyGrid {
     private final int bottom;
     private final int height;
     private final long[] cells;
+    private final boolean[] settled;
     private final int[] tops;
     private final int[] ground;
     private int width;
@@ -31,6 +32,7 @@ final class VoxyGrid {
         this.bottom = bottom;
         this.height = height;
         this.cells = new long[columns * height];
+        this.settled = new boolean[columns];
         this.tops = new int[columns];
         this.ground = new int[columns];
     }
@@ -99,26 +101,31 @@ final class VoxyGrid {
     /** Keep the canopy for drawing, but measure the depth of the surface and adjacent cliffs from solid ground. */
     private void measureColumns(Mapper mapper) {
         int plane = this.width * this.depth;
-        for (int i = 0; i < plane; i++) {
-            int top = -1;
-            int ground = -1;
-            for (int row = this.rows - 1; row >= 0; row--) {
+        Arrays.fill(this.tops, 0, plane, -1);
+        Arrays.fill(this.ground, 0, plane, -1);
+        Arrays.fill(this.settled, 0, plane, false);
+        // Neighbours within a plane are contiguous. Vertical neighbours can be 32 KiB apart.
+        int remaining = plane;
+        for (int row = this.rows - 1; row >= 0 && remaining > 0; row--) {
+            for (int i = 0; i < plane; i++) {
+                if (this.settled[i]) {
+                    continue;
+                }
                 long voxel = this.cells[row * plane + i];
                 if (Mapper.isAir(voxel)) {
                     continue;
                 }
 
-                ground = row * this.step;
-                if (top < 0) {
-                    top = ground;
+                this.ground[i] = row * this.step;
+                if (this.tops[i] < 0) {
+                    this.tops[i] = this.ground[i];
                 }
                 BlockState state = mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxel));
                 if (state.isSolidRender() && !state.is(BlockTags.LOGS) && !state.is(BlockTags.LEAVES)) {
-                    break;
+                    this.settled[i] = true;
+                    remaining--;
                 }
             }
-            this.tops[i] = top;
-            this.ground[i] = ground;
         }
     }
 

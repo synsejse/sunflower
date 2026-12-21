@@ -59,6 +59,7 @@ public record RendererStats(
         return this.structureBytes()
                 + this.targetBytes
                 + this.reservoirBytes
+                + this.lights.bufferBytes()
                 + this.radianceCacheBytes
                 + this.denoiser.bytes();
     }

@@ -95,22 +95,23 @@ public final class Barriers {
                 VK14.VK_ACCESS_2_SHADER_READ_BIT);
     }
 
-    /** From BLAS builds to later commands that read them: queries about their size and the build of the TLAS. */
+    /** Orders scratch reuse, queries of BLAS sizes and the TLAS build after the BLAS builds. */
     public void buildToBuild(VkCommandBuffer cb) {
         this.record(cb,
                 KHRSynchronization2.VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
                 KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
                 KHRSynchronization2.VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-                KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR);
+                KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
+                        | KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR);
     }
 
     /** From builds, and dispatches that prepare the frame, to those that trace rays. */
     public void sceneToTracing(VkCommandBuffer cb) {
         this.record(cb,
                 KHRSynchronization2.VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR
-                        | VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                        | VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK14.VK_PIPELINE_STAGE_2_COPY_BIT,
                 KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
-                        | VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                        | VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
                 VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                 KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
                         | VK14.VK_ACCESS_2_UNIFORM_READ_BIT

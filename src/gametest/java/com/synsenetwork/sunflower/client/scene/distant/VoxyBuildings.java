@@ -33,7 +33,7 @@ public final class VoxyBuildings {
             if (source.read(tile, sampling, surface) != surface) {
                 throw new AssertionError("A repeat read of the building replaced unchanged faces");
             }
-            faces = List.of(surface.faces());
+            faces = List.of(DistantFace.of(surface));
         }
 
         // Two blocks of glass are one wall, which shaders draw without a frame between them.

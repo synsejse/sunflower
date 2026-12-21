@@ -63,8 +63,13 @@ public final class GenerationInputsPass implements AutoCloseable {
 
         this.release();
         this.depth = new SunflowerImage(this.ctx, "shown depth", VK12.VK_FORMAT_R32_SFLOAT, width, height, USAGE);
-        this.motion = new SunflowerImage(this.ctx, "shown motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, width,
+        this.motion = new SunflowerImage(this.ctx, "shown motion vectors", VK12.VK_FORMAT_R16G16_SFLOAT, width,
                 height, USAGE);
+    }
+
+    /** The native, unwarped picture already has depth and motion at display coordinates. */
+    public boolean isNeeded() {
+        return this.depth != null;
     }
 
     /** Reverse-Z depth of the shown picture. Only after {@link #resize}. */

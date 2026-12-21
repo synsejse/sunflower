@@ -2,7 +2,6 @@ package com.synsenetwork.sunflower.client.vulkan.pipeline;
 
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -66,12 +65,9 @@ public final class ComputePipeline implements AutoCloseable {
 
     /** The same for a 3D image, with workgroups for each of its slices. */
     public void dispatch(VkCommandBuffer cb, int frame, int width, int height, int depth) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
-            VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0,
-                    stack.longs(this.shared.set(frame)), null);
-            this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
-        }
+        VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
+        this.shared.bind(cb, frame, this.layout);
+        this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
         this.dispatchGroups(cb, width, height, depth);
     }
 

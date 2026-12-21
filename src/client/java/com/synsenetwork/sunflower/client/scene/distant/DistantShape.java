@@ -1,10 +1,12 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.RenderShape;
@@ -25,13 +27,14 @@ import java.util.List;
  * @param top    upper edge in the same, above {@code bottom}
  * @param sides  one bit per {@link Direction#ordinal()} of the sides that are drawn
  */
-record DistantShape(float bottom, float top, int sides) {
+record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean isWater) {
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final int ALL_SIDES = (1 << DIRECTIONS.length) - 1;
 
-    static final DistantShape NONE = new DistantShape(0, 0, 0);
+    static final DistantShape NONE = new DistantShape(0, 0, 0, false, false);
     /** Fluids, whose surface the mesher takes from the fluid around them. */
-    static final DistantShape FLUID = new DistantShape(0, 1, ALL_SIDES);
+    private static final DistantShape FLUID = new DistantShape(0, 1, ALL_SIDES, false, false);
+    private static final DistantShape WATER = new DistantShape(0, 1, ALL_SIDES, false, true);
 
     /** Share of a side that the model has to cover to be drawn: a stair's side has 3/4, a fence's about half. */
     private static final float MIN_COVERAGE = 0.75F;
@@ -41,7 +44,7 @@ record DistantShape(float bottom, float top, int sides) {
     /** Any thread: vanilla's section workers read the same models. */
     static DistantShape of(BlockState state, BlockStateModel model) {
         if (isFluid(state)) {
-            return FLUID;
+            return state.getFluidState().is(FluidTags.WATER) ? WATER : FLUID;
         }
         if (state.getRenderShape() != RenderShape.MODEL) {
             return NONE;
@@ -79,7 +82,8 @@ record DistantShape(float bottom, float top, int sides) {
                 sides |= 1 << direction.ordinal();
             }
         }
-        return sides == 0 ? NONE : new DistantShape(bottom, top, sides);
+        return sides == 0 ? NONE
+                : new DistantShape(bottom, top, sides, TranslucentBlock.of(state).isGlass(), false);
     }
 
     /** Whether the block is drawn as its fluid: water, lava, bubble columns, and the fluids of mods. */

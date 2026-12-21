@@ -12,7 +12,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Lays the emitters around the camera out for {@code light_grid.slang}, off the render thread and for one grid each.
+ * Lays the emitters around the camera out for {@code light_grid.slang}, off the render thread.
+ * One worker at a time reuses the scratch of an open world.
  *
  * <p>Emitters are grouped into clusters of 4x4x4 blocks. Each grid cell of 8x8x8 blocks lists every cluster that
  * reaches into it, with a probability that follows the light it may give there. The list is an alias table, so drawing
@@ -49,7 +50,7 @@ public final class LightGridBuilder {
     }
 
     /** A grid and the words of {@code light_grid.slang} that hold it, to be copied to a buffer as they are. */
-    record Upload(Grid grid, int[] words) {
+    record Upload(Grid grid, int[] words, int wordCount) {
     }
 
     /**
@@ -65,34 +66,36 @@ public final class LightGridBuilder {
         }
     }
 
-    /** @param cell where it is, counted in clusters */
+    /** Coordinates count clusters from the grid origin. */
     private record Cluster(int x, int y, int z, float power, float range, int firstEmitter, int emitterCount) {
     }
 
     private record PlacedEmitter(int blockX, int blockY, int blockZ, Emitter emitter) {
     }
 
-    private interface Reach {
-        void accept(int cell, float weight);
+    /** Reused by one worker at a time. Entries stay in cluster order for the same draws after a rebuild. */
+    private static final class Cell {
+        private static final int INITIAL_CAPACITY = 4;
+        private int[] clusters = new int[INITIAL_CAPACITY];
+        private float[] weights = new float[INITIAL_CAPACITY];
+        private int count;
+
+        void add(int cluster, float weight) {
+            if (this.count == this.clusters.length) {
+                this.clusters = Arrays.copyOf(this.clusters, this.count * 2);
+                this.weights = Arrays.copyOf(this.weights, this.count * 2);
+            }
+            this.clusters[this.count] = cluster;
+            this.weights[this.count++] = weight;
+        }
     }
 
-    private final BlockPos origin;
-    private final List<Section> sections;
-    private final @Nullable Grid previous;
-    // Scratch of the alias tables, as long as the cell with the most emitters needs.
-    private float[] thresholds;
-    private int[] aliases;
-    private int[] queue;
-
-    /**
-     * @param origin   the corner of the grid with the smallest coordinates
-     * @param previous the grid that this one replaces, to tell which emitters are new, or {@code null} for none
-     */
-    LightGridBuilder(BlockPos origin, List<Section> sections, @Nullable Grid previous) {
-        this.origin = origin;
-        this.sections = sections;
-        this.previous = previous;
-    }
+    private int[] indices = new int[0];
+    private final Cell[] cells = new Cell[CELLS_X * CELLS_Y * CELLS_Z];
+    private int[] words = new int[0];
+    private float[] thresholds = new float[0];
+    private int[] aliases = new int[0];
+    private int[] queue = new int[0];
 
     /** The camera block for radiance_cache.slang, with all ten bits of height. */
     public static int packedBlock(BlockPos block) {
@@ -104,99 +107,99 @@ public final class LightGridBuilder {
         return packedBlock(block) & Integer.MAX_VALUE;
     }
 
-    Upload build() {
+    /** Any worker. The render thread copies the words before handing the builder to the next worker. */
+    Upload build(BlockPos origin, List<Section> sections, @Nullable Grid previous) {
         List<PlacedEmitter> emitters = new ArrayList<>();
-        List<Cluster> clusters = this.group(emitters);
-
-        // Counted first, so that all lists fit into one array without gaps.
-        int cellCount = CELLS_X * CELLS_Y * CELLS_Z;
-        int[] counts = new int[cellCount];
-        for (Cluster cluster : clusters) {
-            this.forEachCell(cluster, (cell, weight) -> counts[cell]++);
-        }
-        int singleClusters = 0;
-        int[] firstEntries = new int[cellCount + 1];
-        for (int cell = 0; cell < cellCount; cell++) {
-            if (counts[cell] == 1) {
-                singleClusters++;
-            }
-            firstEntries[cell + 1] = firstEntries[cell] + counts[cell];
-        }
-        int entryCount = firstEntries[cellCount];
-        int[] entryClusters = new int[entryCount];
-        float[] entryWeights = new float[entryCount];
-        int[] next = Arrays.copyOf(firstEntries, cellCount);
+        List<Cluster> clusters = this.group(origin, sections, emitters);
         for (int i = 0; i < clusters.size(); i++) {
-            int index = i;
-            this.forEachCell(clusters.get(i), (cell, weight) -> {
-                entryClusters[next[cell]] = index;
-                entryWeights[next[cell]++] = weight;
-            });
+            this.place(clusters.get(i), i);
+        }
+
+        int entryCount = 0;
+        int largest = 0;
+        for (Cell cell : this.cells) {
+            if (cell != null && cell.count > 1) {
+                entryCount += cell.count;
+                largest = Math.max(largest, cell.count);
+            }
+        }
+        if (largest > this.thresholds.length) {
+            this.thresholds = new float[largest];
+            this.aliases = new int[largest];
+            this.queue = new int[largest];
         }
 
         int tableBits = Math.max(4, 33 - Integer.numberOfLeadingZeros(emitters.size()));
         int cellsOffset = HEADER_WORDS;
-        int entriesOffset = cellsOffset + cellCount * CELL_WORDS;
-        int clustersOffset = entriesOffset + (entryCount - singleClusters) * ENTRY_WORDS;
+        int entriesOffset = cellsOffset + this.cells.length * CELL_WORDS;
+        int clustersOffset = entriesOffset + entryCount * ENTRY_WORDS;
         int emittersOffset = clustersOffset + clusters.size();
         int tableOffset = emittersOffset + emitters.size() * EMITTER_WORDS;
-        int[] words = new int[tableOffset + (TABLE_WORDS << tableBits)];
+        int wordCount = tableOffset + (TABLE_WORDS << tableBits);
+        if (wordCount > this.words.length) {
+            this.words = new int[Integer.highestOneBit(wordCount - 1) * 2];
+        }
+        int[] words = this.words;
+        Arrays.fill(words, tableOffset, wordCount, 0);
         words[0] = entriesOffset;
         words[1] = clustersOffset;
         words[2] = emittersOffset;
         words[3] = tableOffset;
         words[4] = tableBits;
 
-        int largest = Arrays.stream(counts).max().orElse(0);
-        this.thresholds = new float[largest];
-        this.aliases = new int[largest];
-        this.queue = new int[largest];
         for (int i = 0; i < clusters.size(); i++) {
             Cluster cluster = clusters.get(i);
             words[clustersOffset + i] = cluster.firstEmitter << CLUSTER_COUNT_BITS | cluster.emitterCount;
         }
         int written = 0;
-        for (int cell = 0; cell < cellCount; cell++) {
-            int first = firstEntries[cell];
-            int count = counts[cell];
-            int offset = cellsOffset + cell * CELL_WORDS;
+        for (int i = 0; i < this.cells.length; i++) {
+            Cell cell = this.cells[i];
+            int count = cell == null ? 0 : cell.count;
+            int offset = cellsOffset + i * CELL_WORDS;
             words[offset + 1] = count;
-            if (count == 1) {
-                // LightCell in light_grid.slang reads this cluster directly, without an alias table.
-                words[offset] = words[clustersOffset + entryClusters[first]];
+            words[offset] = written;
+            if (count == 0) {
                 continue;
             }
 
-            words[offset] = written;
-            this.writeAliasTable(words, entriesOffset + written * ENTRY_WORDS, first, count, entryClusters,
-                    entryWeights, clusters);
-            written += count;
+            // LightCell reads a lone cluster directly, without an alias table.
+            if (count == 1) {
+                words[offset] = words[clustersOffset + cell.clusters[0]];
+            } else {
+                this.writeAliasTable(words, entriesOffset + written * ENTRY_WORDS, cell, clusters);
+                written += count;
+            }
+            cell.count = 0;
         }
         IntSet keys = new IntOpenHashSet(emitters.size());
         for (int i = 0; i < emitters.size(); i++) {
             PlacedEmitter placed = emitters.get(i);
-            BlockPos block = this.origin.offset(placed.blockX, placed.blockY, placed.blockZ);
+            BlockPos block = origin.offset(placed.blockX, placed.blockY, placed.blockZ);
             int key = blockKey(block);
             keys.add(key);
             // Not what only came into reach because the grid moved.
-            boolean isNew = this.previous != null && this.previous.covers(block) && !this.previous.keys.contains(key);
+            boolean isNew = previous != null && previous.covers(block) && !previous.keys.contains(key);
 
             this.writeEmitter(words, emittersOffset + i * EMITTER_WORDS, placed, isNew);
             this.writeTableSlot(words, tableOffset, tableBits, key, i);
         }
-        return new Upload(new Grid(this.origin, emitters.size(), keys), words);
+        return new Upload(new Grid(origin, emitters.size(), keys), words, wordCount);
     }
 
     /** Sorts all emitters within the grid by cluster into {@code sorted}. */
-    private List<Cluster> group(List<PlacedEmitter> sorted) {
+    private List<Cluster> group(BlockPos origin, List<Section> sections, List<PlacedEmitter> sorted) {
         List<List<PlacedEmitter>> byCluster = new ArrayList<>();
-        int[] indices = new int[CLUSTERS_X * CLUSTERS_Y * CLUSTERS_Z];
-        for (Section section : this.sections) {
+        if (this.indices.length == 0) {
+            this.indices = new int[CLUSTERS_X * CLUSTERS_Y * CLUSTERS_Z];
+        } else {
+            Arrays.fill(this.indices, 0);
+        }
+        for (Section section : sections) {
             for (int i = 0; i < section.blocks.size(); i++) {
                 BlockPos block = section.blocks.get(i);
-                int x = section.origin.getX() + block.getX() - this.origin.getX();
-                int y = section.origin.getY() + block.getY() - this.origin.getY();
-                int z = section.origin.getZ() + block.getZ() - this.origin.getZ();
+                int x = section.origin.getX() + block.getX() - origin.getX();
+                int y = section.origin.getY() + block.getY() - origin.getY();
+                int z = section.origin.getZ() + block.getZ() - origin.getZ();
                 int cluster = Math.floorDiv(x, CLUSTER_BLOCKS) + CLUSTERS_X
                         * (Math.floorDiv(y, CLUSTER_BLOCKS) + CLUSTERS_Y * Math.floorDiv(z, CLUSTER_BLOCKS));
                 if (x < 0 || y < 0 || z < 0 || x >= CELLS_X * CELL_BLOCKS || y >= CELLS_Y * CELL_BLOCKS
@@ -204,11 +207,11 @@ public final class LightGridBuilder {
                     continue;
                 }
 
-                if (indices[cluster] == 0) {
+                if (this.indices[cluster] == 0) {
                     byCluster.add(new ArrayList<>());
-                    indices[cluster] = byCluster.size();
+                    this.indices[cluster] = byCluster.size();
                 }
-                byCluster.get(indices[cluster] - 1).add(new PlacedEmitter(x, y, z, section.emitters.get(i)));
+                byCluster.get(this.indices[cluster] - 1).add(new PlacedEmitter(x, y, z, section.emitters.get(i)));
             }
         }
 
@@ -231,7 +234,7 @@ public final class LightGridBuilder {
     }
 
     /** Visits all cells with a point in range of the cluster, and how likely each one should draw it. */
-    private void forEachCell(Cluster cluster, Reach reach) {
+    private void place(Cluster cluster, int index) {
         int lowX = cluster.x * CLUSTER_BLOCKS;
         int lowY = cluster.y * CLUSTER_BLOCKS;
         int lowZ = cluster.z * CLUSTER_BLOCKS;
@@ -255,8 +258,12 @@ public final class LightGridBuilder {
                         continue;
                     }
 
-                    reach.accept(x + CELLS_X * (y + CELLS_Y * z),
-                            cluster.power / (dx * dx + dy * dy + dz * dz + MIN_DISTANCE_SQUARED));
+                    int cell = x + CELLS_X * (y + CELLS_Y * z);
+                    if (this.cells[cell] == null) {
+                        this.cells[cell] = new Cell();
+                    }
+                    float weight = cluster.power / (dx * dx + dy * dy + dz * dz + MIN_DISTANCE_SQUARED);
+                    this.cells[cell].add(index, weight);
                 }
             }
         }
@@ -270,45 +277,41 @@ public final class LightGridBuilder {
      * Vose's alias method: a uniformly drawn entry is kept with its threshold's probability, and else replaced by its
      * alias. The last word is the probability of drawing any one emitter of the cluster.
      */
-    private void writeAliasTable(int[] words, int entriesOffset, int first, int count, int[] entryClusters,
-                                 float[] weights, List<Cluster> clusters) {
-        if (count == 0) {
-            return;
-        }
-
+    private void writeAliasTable(int[] words, int entriesOffset, Cell cell, List<Cluster> clusters) {
+        int count = cell.count;
         double total = 0;
         for (int i = 0; i < count; i++) {
-            total += weights[first + i];
+            total += cell.weights[i];
         }
 
         int small = 0;
         int large = count;
         for (int i = 0; i < count; i++) {
-            thresholds[i] = (float) (weights[first + i] * count / total);
-            aliases[i] = i;
-            queue[thresholds[i] < 1 ? small++ : --large] = i;
+            this.thresholds[i] = (float) (cell.weights[i] * count / total);
+            this.aliases[i] = i;
+            this.queue[this.thresholds[i] < 1 ? small++ : --large] = i;
         }
         while (small > 0 && large < count) {
-            int below = queue[--small];
-            int above = queue[large];
-            aliases[below] = above;
-            thresholds[above] -= 1 - thresholds[below];
-            if (thresholds[above] < 1) {
+            int below = this.queue[--small];
+            int above = this.queue[large];
+            this.aliases[below] = above;
+            this.thresholds[above] -= 1 - this.thresholds[below];
+            if (this.thresholds[above] < 1) {
                 large++;
-                queue[small++] = above;
+                this.queue[small++] = above;
             }
         }
         // Whatever rounding errors left over would have a threshold of 1.
         while (small > 0) {
-            thresholds[queue[--small]] = 1;
+            this.thresholds[this.queue[--small]] = 1;
         }
 
         for (int i = 0; i < count; i++) {
             int entry = entriesOffset + i * ENTRY_WORDS;
-            int cluster = entryClusters[first + i];
-            double probability = weights[first + i] / total / clusters.get(cluster).emitterCount;
-            words[entry] = aliases[i] << ENTRY_CLUSTER_BITS | cluster;
-            words[entry + 1] = Float.floatToRawIntBits(thresholds[i]);
+            int cluster = cell.clusters[i];
+            double probability = cell.weights[i] / total / clusters.get(cluster).emitterCount;
+            words[entry] = this.aliases[i] << ENTRY_CLUSTER_BITS | cluster;
+            words[entry + 1] = Float.floatToRawIntBits(this.thresholds[i]);
             words[entry + 2] = Float.floatToRawIntBits((float) probability);
         }
     }

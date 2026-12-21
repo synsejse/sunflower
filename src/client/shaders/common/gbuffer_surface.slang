@@ -1,6 +1,7 @@
 // The surface that the camera sees through a pixel, for all passes after the G-buffer.
 module gbuffer_surface;
 import common.frame;
+import common.refraction;
 // Its users get to name what loadVisibleSurface returns.
 __exported import common.visible_surface;
 import foliage.foliage;
@@ -15,7 +16,14 @@ import geometry.vertex_light_word;
 [[vk::binding(4, 1)]] public Texture2D<float4> motionVectorImage;
 
 // Target.REFRACTION. In set 0, as nearly all of these passes need it.
-[[vk::binding(7, 0)]] public Texture2D<float4> refractionImage;
+[[vk::binding(7, 0)]] Texture2D<uint2> refractionImage;
+
+public float4 refractionAt(uint2 pixel, bool sky)
+{
+    if (!frame.has(Feature::WaterWaves))
+        return 0;
+    return unpackRefraction(refractionImage[pixel], pixel, sky);
+}
 
 // Meaningless for pixels of the sky.
 public VisibleSurface loadVisibleSurface(uint2 pixel)
@@ -26,7 +34,7 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
 
     VisibleSurface surface;
     surface.viewZ = viewZImage[pixel];
-    surface.position = reconstructPosition(direction, surface.viewZ) + refractionImage[pixel].xyz;
+    surface.position = reconstructPosition(direction, surface.viewZ) + refractionAt(pixel, false).xyz;
     surface.normal = normalRoughness.xyz;
     surface.geometricNormal = unpackNormal(meta.rg);
     surface.view = -direction;

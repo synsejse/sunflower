@@ -4,7 +4,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * One exposed side of a voxel's box, as the worker found it. X and Z are blocks from the tile's origin, heights are
+ * A decoded face for assertions on the packed surface. X and Z are blocks from the tile's origin, heights are
  * absolute. Its render layer and material come from the block's model where it is meshed, see
  * {@link DistantMaterials}.
  *
@@ -18,4 +18,13 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 record DistantFace(int x, float bottom, int z, int size, Direction direction, BlockState state, int tint, int light,
                    float top, int connections) {
+    static DistantFace[] of(DistantSurface surface) {
+        DistantFace[] faces = new DistantFace[surface.count()];
+        for (int i = 0; i < faces.length; i++) {
+            faces[i] = new DistantFace(surface.x(i), surface.bottom(i), surface.z(i), surface.size(i),
+                    surface.direction(i), surface.state(i), surface.tint(i), surface.light(i), surface.top(i),
+                    surface.connections(i));
+        }
+        return faces;
+    }
 }
