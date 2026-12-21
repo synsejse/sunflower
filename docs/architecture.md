@@ -254,6 +254,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 - **Once per frame**: whatever depends on nothing but the time, the weather, and the place is worked out by `sky_palette_pass.slang`, a dispatch of one thread that writes the uniform buffer `SkyPalette` (256 bytes).
 - **Overworld lighting** follows the height of the sun. In `sky_palette_pass.slang`, `applyDayPhases` blends daylight, golden hour, sunset or sunrise, blue hour and night before computing linear ambient light, highlights and average sky luminance. Rain fades the changes out. `SkyPalette.horizonFocus` fits beside `linearAmbient` and narrows the warm glow toward the sun in `clearSky`, including for reflected and indirect light.
 - **Biome and weather inputs**: `Atmosphere` computes what Iris' custom uniforms hold (`noonFactor`, `rainFactor`, `inDry`, …) and smooths them with the same half-lives.
+- **Night vision** — `Atmosphere` takes the tint and strength from Minecraft's lightmap state. Only the shaders for visible surfaces and hands use this light. It stays out of the radiance cache.
 - **Handover**: `Atmosphere` switches `lightDirection` from sun to moon when the sun has just set, where `lightStrength` is 0 for both.
 - **Tilted path**: sun and moon circle around an axis 40° off the north–south one (`Atmosphere.ORBIT_TILT`).
 - **Clouds and night sky**: `clouds.slang` marches through the clouds, see [Clouds](#clouds). `night_sky.slang` adds stars, nebulae, aurora, and rainbows. Overworld stars use the projected width of a traced pixel, including the upscaling ratio. Each of the four nearest cells contributes its share of the pixel after the star brightness threshold, so a small turn moves the light gradually between pixels. `nightHighlight` in `celestial.slang` lifts the bright ridges of the aurora and, by less, the stars of the Overworld and the End. `nightNebula` gives the most gain to the middle tones of the gas before it fades towards the horizon and the moon. The added light levels off in the brightest knots. Both work on gamma-encoded color before the sky or its reflection adds it, for every display.
@@ -334,6 +335,7 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 | Distance haze | `fog.slang` | exponential, thinner with the height of the surface above Y = 63; in the colors of the sky above and below the horizon |
 | Cave fog | `fog.slang` | `caveFactor` of the camera |
 | Border fog | `fog.slang` | into `skyGamma` of the same direction, so that it meets the sky without a seam |
+| Boss fog | `fog.slang` | Linear over the camera's environmental fog range in air. Blindness and darkness take precedence. |
 | Water, lava, powder snow, blindness | `fog.slang` | exponential, instead of the above or on top |
 | Lightshafts | `volumetric_pass.slang` | adds up the slices of the grid, and one step beyond it without shadows; smoke is three octaves of noise for every slice, each of which counts less the shorter its features are against the slice, so that distant smoke doesn't flicker as the camera moves along the ray |
 | Colored light fog | `volumetric_pass.slang` | adds up the slices of the grid up to 128 blocks |
@@ -612,7 +614,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `SunflowerRenderer` — records the frame in order and owns everything that lives as long as the client.
 - `FrameTargets` — the images described under [G-Buffer](#g-buffer).
 - `Atmosphere` — the parts of `Frame` about the sky and the air: dimension, sun and light direction, weather, moon phase, biome, the medium around the camera, End flashes, and blindness. Uses `SmoothedValue` for values that follow their target gradually and `LightshaftSense` for how strong the lightshafts are. `resetHistory`, a new world, and teleports over 32 blocks make all of it jump.
-- `FrameUniforms` — the `Frame` uniform buffer (656 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
+- `FrameUniforms` — the `Frame` uniform buffer (672 bytes) and the previous frame's view. Settings and states that are on or off share one word, whose bits are `Feature` in `frame.slang`. Returns a `FrameView` with what the CPU side of later passes needs.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders, and the view and projection apart for NRD.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.

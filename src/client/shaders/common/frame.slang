@@ -113,7 +113,7 @@ public enum DebugView : uint
     Clouds,
 };
 
-// FrameUniforms writes this member by member, 656 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 672 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -210,13 +210,17 @@ public struct Frame
     public float inSnowy;
     public float inPaleGarden;
     public float inSulfurCaves;
+    // Atmosphere writes vanilla's lightmap tint times the current effect strength. Only for visible surfaces.
+    public float3 nightVision;
+    public uint bossFog;
     // Vanilla's brightness setting, from 0 to 1.
     public float screenBrightness;
     // How much the player suffers from each effect, from 0 to 1.
     public float blindness;
     public float darkness;
-    public float lavaFogStart;
-    public float lavaFogScale;
+    // The start and reciprocal span of vanilla's fog in blocks, for lava and boss encounters.
+    public float environmentalFogStart;
+    public float environmentalFogScale;
     // The time of day that stars, nebulae and aurora drift with. Unlike driftSeconds, different each day for 100 days.
     public float nightSkySeconds;
     // How strong rainbows are. Atmosphere works it out from the weather of the last minutes, the biome and the sun.

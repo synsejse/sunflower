@@ -72,7 +72,7 @@ float3 plainColor(VisibleSurface surface, FoundLight light, float3 lit)
 public float3 evenLightOn(VisibleSurface surface, FoundLight light, float foundShare)
 {
     float3 even = sunlightOn(surface.foliage, surface.normal, length(surface.position)) * light.sunVisibility
-        + minLight(surface.skyLight)
+        + max(minLight(surface.skyLight), frame.nightVision)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (!frame.has(Feature::DiffuseGi))
         even += ambientIllumination(surface.normal, surface.skyLight);

@@ -52,8 +52,8 @@ public final class FrameUniforms implements AutoCloseable {
         }
     }
 
-    /** Of {@code Frame}. */
-    private static final int SIZE_BYTES = 656;
+    /** Of {@code Frame} in {@code common/frame.slang}. */
+    private static final int SIZE_BYTES = 672;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */

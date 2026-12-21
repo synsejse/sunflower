@@ -6,6 +6,7 @@
 import air.air_grid;
 import air.air_layer;
 import air.dimension_volumes;
+import air.fog;
 import common.color;
 import common.frame;
 import common.math;
@@ -123,11 +124,11 @@ float3 scatteredSunlight(View view, Scattering air)
             float3 tint = pow(view.transmission * 2.8, frame.sunVisibility * 3 * saturate(height * 0.03));
             sunlight *= lerp(1, tint, behindWater);
         }
-        light += sunlight * view.tintBetween(start, sliceEnd);
+        light += sunlight * view.tintBetween(start, sliceEnd) * (1 - bossFogOpacity(middle));
         start = sliceEnd;
         startShare = endShare;
     }
-    if (end <= GRID_RANGE)
+    if (end <= GRID_RANGE || frame.bossFog != 0)
         return light;
 
     // Nothing is known about what shades the rest.
@@ -203,7 +204,8 @@ float3 beamsOfTheEnd(View view, float jitter)
         float distance = isNear
             ? pow((i + jitter) / END_STEPS, END_EXPONENT) * nearRange
             : lerp(nearRange, END_RANGE, pow((i - END_STEPS + jitter) / END_FAR_STEPS, END_FAR_EXPONENT));
-        if (distance >= end)
+        float visibility = 1 - bossFogOpacity(distance);
+        if (distance >= end || visibility == 0)
             break;
 
         float share = air.upTo(distance);
@@ -216,7 +218,7 @@ float3 beamsOfTheEnd(View view, float jitter)
 
         if (distance > translucentDistance)
             density *= view.transmission;
-        light += density * endBeams(view.direction, distance);
+        light += density * endBeams(view.direction, distance) * visibility;
     }
     return light * (1 - blindnessOrDarkness());
 }
@@ -235,6 +237,7 @@ float3 coloredLightFog(View view)
         float nearness = max(1 - middle * length(view.direction * float3(1, 2, 1)) / range, 0);
         float weight = (sliceEnd - start) * nearness * pow2(min(middle / 32, 1));
         float4 light = airGlow.SampleLevel(gridUv(view.uv, sliceAt(middle)), 0);
+        weight *= 1 - bossFogOpacity(middle);
         glow += filledShare(light.rgb, light.a) * view.tintBetween(start, sliceEnd) * weight;
         start = sliceEnd;
     }

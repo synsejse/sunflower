@@ -116,7 +116,7 @@ void addMediumFog(inout AirLayer fog, float distance)
         break;
     case Medium::Lava:
         fog.cover(frame.vanillaFogColor * 5,
-            saturate(1 - exp(-(distance * 3 - frame.lavaFogStart) * frame.lavaFogScale)));
+            saturate(1 - exp(-(distance * 3 - frame.environmentalFogStart) * frame.environmentalFogScale)));
         break;
     case Medium::PowderSnow:
         fog.cover(frame.vanillaFogColor, 1 - exp(-distance * distance));
@@ -124,6 +124,14 @@ void addMediumFog(inout AirLayer fog, float distance)
     default:
         break;
     }
+}
+
+// Vanilla clamps the atmospheric fog range for boss encounters. Blindness and darkness take precedence.
+public float bossFogOpacity(float distance)
+{
+    if (frame.bossFog == 0)
+        return 0;
+    return saturate((distance - frame.environmentalFogStart) * frame.environmentalFogScale);
 }
 
 // All fog on the way along a camera ray to a surface.
@@ -138,6 +146,7 @@ public AirLayer fogAlong(float3 direction, float distance)
     }
 
     // Effects of the game rather than a matter of looks, so no setting turns them off.
+    fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
     fog.cover(0, 1 - exp(-pow2(distance * 0.3 * frame.blindness)));
     fog.cover(0, 1 - exp(-pow4(distance * 0.075 * frame.darkness)));
     return fog;
@@ -154,6 +163,7 @@ public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurfa
             addMediumFog(fog, distance);
         addStormHaze(fog, direction, distance, true);
     }
+    fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
     fog.cover(0, blindnessOrDarkness());
     return fog;
 }

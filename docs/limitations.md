@@ -20,7 +20,7 @@ changes across the renderer or work with an external library.
 | Difficulty | Visible errors or recurring performance costs |
 | --- | --- |
 | Easy | [NGX on NixOS](#dlss-never-run) can miss the driver library in the development shell. |
-| Moderate | [Night vision, boss fog and modded dimensions](#world-geometry-and-atmosphere) can be missing or wrong. |
+| Moderate | [Dimensions without a skybox](#world-geometry-and-atmosphere) inherit Nether lighting and fog. |
 | Moderate | [Material and glow guesses](#materials-and-emitters) can fail on some resource packs. |
 | Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines that leave alpha unchanged. |
 | Moderate | [FSR upscaling](#fsr-4-upscaling) can magnify noise and leave coarse edges around vanilla draws. |
@@ -87,7 +87,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Text overlays**. Vanilla draws submitted sign text and name tags after the traced world. They miss traced shadows and the tint of intervening traced glass.
 - **Overworld lighting**. The sky palette uses the sun’s height for both dawn and dusk. The direction of light still changes. Cloud lighting does not trace terrain shadows at each cloud sample.
 - **Sky and altitude**. The Overworld sky has no atmospheric model for changing elevation. Camera height still affects cave shading, haze and the view through clouds.
-- **Dimensions and camera effects**. A dimension with no skybox follows the Nether path. Sunflower reads blindness and darkness but has no separate night vision, void-darkening or vanilla boss-fog pass. The End’s lightshafts do respond to the boss overlay’s fog flag.
+- **Dimensions and camera effects**. A dimension with no skybox follows the Nether path. Sunflower does not darken the view as the camera falls into the void.
 - **Translucent layers**. `LayerStack` keeps the nearest eight hits. A pixel gets at most three reflection rays, spent only on layers whose visible reflection exceeds the threshold. Other layers use the sky approximation.
 
 ## Anti-Aliasing

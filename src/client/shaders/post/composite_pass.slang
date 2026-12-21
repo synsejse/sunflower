@@ -194,6 +194,7 @@ CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
     AirLayer storm = AirLayer();
     if (frame.has(Feature::Fog))
         addStormHaze(storm, pixel.direction, pixel.distance, pixel.isSky());
+    storm.cover(frame.vanillaFogColor, bossFogOpacity(clouds.distance));
     clouds.air.light = clouds.air.light * storm.transmittance + storm.light * (1 - clouds.air.transmittance);
     return clouds;
 }
@@ -221,7 +222,8 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
     color = cloudsInFront
         ? clouds.air.over(translucent.over(color))
         : translucent.over(clouds.air.over(color));
-    color += rainbow(direction, distance, translucentDistance, transmission, pixel.noise) * clouds.air.transmittance;
+    color += rainbow(direction, distance, translucentDistance, transmission, pixel.noise) * clouds.air.transmittance
+        * (1 - bossFogOpacity(distance));
     color = volumetrics.storm.over(color);
 
     float3 shafts = volumetrics.shafts;

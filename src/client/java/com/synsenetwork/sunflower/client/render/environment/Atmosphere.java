@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.client.renderer.state.LightmapRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
@@ -23,6 +24,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biome.Precipitation;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.dimension.DimensionType.Skybox;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -113,6 +115,7 @@ public final class Atmosphere {
     private final SmoothedValue rainy = new SmoothedValue(2, 1);
     /** Takes as long to dry as Iris' {@code wetness}. */
     private final SmoothedValue wetness = new SmoothedValue(30, 30);
+    private final Vector3f nightVision = new Vector3f();
     private final LightshaftSense lightshafts = new LightshaftSense();
     /** {@code null} if the values above belong to another world. */
     private @Nullable Vec3 lastCamera;
@@ -193,12 +196,12 @@ public final class Atmosphere {
         Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
         this.writeCamera(out, level, state, skyColor, viewer, seconds, renderDistanceBlocks);
         this.writeEndFlash(out, state, seconds);
+        boolean bossFog = minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
         int moonPhase = state.skyRenderState.moonPhase.index();
         out.put(this.moonCover(skyAngle, day, moonPhase)).put(!volumetricLight ? 0F : switch (skybox) {
             case OVERWORLD -> this.lightshafts.followCanopy(level, view, light, seconds);
             case NONE -> 0F;
-            case END -> this.lightshafts.followDragonFight(
-                    minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog(), seconds);
+            case END -> this.lightshafts.followDragonFight(bossFog, seconds);
         });
 
         out.put(rain)
@@ -216,11 +219,7 @@ public final class Atmosphere {
                 .put(sunVisibility);
 
         this.writeBiome(out, biome, precipitation, seconds);
-        out.put(Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1));
-        this.writeEffects(out, viewer, partialTicks);
-        FogData fog = state.cameraRenderState.fogData;
-        out.put(fog.environmentalStart)
-                .put(1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
+        this.writeEffects(out, state, viewer, bossFog);
 
         float wetness = this.wetness.follow(rain, worldSeconds);
         float rainy = this.rainy.follow(precipitation == Precipitation.RAIN ? 1 : 0, seconds);
@@ -342,20 +341,36 @@ public final class Atmosphere {
                 .put(this.sulfurCaves.follow(biome.is(Biomes.SULFUR_CAVES) ? 1 : 0, seconds));
     }
 
-    private void writeEffects(Std140Writer out, @Nullable Entity viewer, float partialTicks) {
+    private void writeEffects(Std140Writer out, LevelRenderState state, @Nullable Entity viewer, boolean bossFog) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LightmapRenderState lightmap = minecraft.gameRenderer.gameRenderState().lightmapRenderState;
+        out.put(this.nightVision.set(lightmap.nightVisionColor).mul(lightmap.nightVisionEffectIntensity));
+
+        // Only vanilla's atmospheric fog environment takes its distances from the boss overlay.
+        FogType medium = state.cameraRenderState.fogType;
+        boolean inAir = medium == FogType.NONE || medium == FogType.ATMOSPHERIC;
+        boolean usesBossFog = bossFog && inAir;
         float blindness = 0;
         float darkness = 0;
         if (viewer instanceof LivingEntity living) {
             MobEffectInstance blindnessEffect = living.getEffect(MobEffects.BLINDNESS);
             if (blindnessEffect != null) {
+                usesBossFog = false;
                 blindness = blindnessEffect.isInfiniteDuration()
                         ? 1 : Math.min(blindnessEffect.getDuration() / TICKS_PER_SECOND, 1);
             }
             MobEffectInstance darknessEffect = living.getEffect(MobEffects.DARKNESS);
             if (darknessEffect != null) {
-                darkness = darknessEffect.getBlendFactor(living, partialTicks);
+                usesBossFog = false;
+                darkness = darknessEffect.getBlendFactor(living, state.worldPartialTicks);
             }
         }
-        out.put(blindness).put(darkness);
+        out.put(usesBossFog ? 1 : 0)
+                .put(Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1))
+                .put(blindness).put(darkness);
+
+        FogData fog = state.cameraRenderState.fogData;
+        out.put(fog.environmentalStart)
+                .put(1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
     }
 }
