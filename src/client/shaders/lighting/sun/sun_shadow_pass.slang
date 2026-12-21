@@ -63,17 +63,19 @@ SunLight sunLightOn(uint2 pixel)
     // At the horizon of a surface, rays to the lower part of the disc would start below it, where nothing stops them.
     if (dot(direction, surface.geometricNormal) * dot(frame.lightDirection, surface.geometricNormal) <= 0)
         direction = frame.lightDirection;
+    // A soft shadow covers the pixel, through which foliage lets the open share of the light. A sharp one tests alpha.
+    float beamWidth = frame.sunRadius > 0 ? frame.pixelSpread * length(surface.position - frame.eye) : 0;
     RayQuery<RAY_FLAG_NONE> query;
     SunRay ray = foliage != Foliage::None
         ? foliageSunRay(query, surface.position + unpackSunOffset(foliageSunOffsetImage[pixel]), direction,
-            surface.skyLight, foliageShadowGap(foliage, surface.geometricNormal, surface.skyLight))
-        : sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight);
+            surface.skyLight, foliageShadowGap(foliage, surface.geometricNormal, surface.skyLight), beamWidth)
+        : sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight, beamWidth);
 
     // SIGMA_FrontEnd_PackPenumbra
     float penumbra = ray.blockerDistance < MAX_DISTANCE
         ? 0.5 * ray.blockerDistance * frame.sunRadius
         : CLEAR_PENUMBRA;
-    return { celestialShare(ray.tint) * cloudShadow(surface.position), penumbra };
+    return { celestialShare(ray.tint) * ray.transmission * cloudShadow(surface.position), penumbra };
 }
 
 [shader("compute")]

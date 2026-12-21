@@ -112,6 +112,10 @@ struct TintFilter : IHitFilter
     float3 tint;
     // The nearest of those that tint the sun's light, MAX_DISTANCE without one.
     float tintDistance;
+    // See foliageTransmission. 0 tests the alpha of foliage instead, as for sharp shadows and rays of no width.
+    float beamWidth = 0;
+    // What foliage leaves of the light, which multiplies it after celestialShare.
+    float transmission = 1;
     // Ray queries visit entry and exit faces in either order. Average their biome tints independently of depth.
     float waterDepth = 0;
     float4 waterTint = 0;
@@ -128,8 +132,20 @@ struct TintFilter : IHitFilter
 
         // Not worth a shortcut for opaque surfaces: the driver drops what they don't need, and a branch takes longer.
         Surface surface = hit.surface(direction);
-        if (surface.foliage != Foliage::None && hit.distance < foliageGap)
-            return false;
+        if (surface.foliage != Foliage::None)
+        {
+            if (hit.distance < foliageGap)
+                return false;
+            if (beamWidth > 0)
+            {
+                float open = foliageTransmission(hit, surface, direction, beamWidth);
+                transmission *= open;
+                // What foliage leaves partly open casts a penumbra like what is opaque.
+                if (open < 1)
+                    tintDistance = min(tintDistance, hit.distance);
+                return transmission < MIN_TRANSMISSION;
+            }
+        }
 
         // All of a glass block tints light like its middle, not only where it is connected.
         if (surface.connections != 0 && frame.has(Feature::FancyGlass))
@@ -185,15 +201,17 @@ public struct SunRay
 {
     // How much of the light gets through, gamma-encoded. celestialShare makes a share of directRadiance of it.
     public float3 tint;
-    // To what is opaque or else to the nearest glass or water, at least MAX_DISTANCE if there is nothing. With a sun
-    // of no radius, to the first opaque blocker that the ray accepted, which need not be the nearest one.
+    // To what is opaque or else to the nearest glass, water or foliage, at least MAX_DISTANCE if there is nothing. With
+    // a sun of no radius, to the first opaque blocker that the ray accepted, which need not be the nearest one.
     public float blockerDistance;
+    // What foliage leaves of the light, in linear light unlike the tint.
+    public float transmission = 1;
 };
 
 // `flags` may have RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH for those who don't need the distance to what is opaque.
 // It adds that flag itself for a sun of no radius, whose sharp shadow never needs the distance.
 SunRay sunRayAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint flags, uint mask,
-                   float skyLight, float foliageGap)
+                   float skyLight, float foliageGap, float beamWidth)
 {
     if (frame.lightStrength <= 0)
         return { 0, MAX_DISTANCE };
@@ -201,14 +219,14 @@ SunRay sunRayAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 di
         return { 1, MAX_DISTANCE };
 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
-    TintFilter filter = { LightKind::Sun, direction, skyLight, foliageGap, 1, MAX_DISTANCE };
+    TintFilter filter = { LightKind::Sun, direction, skyLight, foliageGap, 1, MAX_DISTANCE, beamWidth };
     // Only a soft shadow needs the distance to the nearest blocker for SIGMA.
     if (frame.sunRadius == 0)
         flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
     SceneHit blocker = traverse(query, ray, flags | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
     if (blocker.exists())
         return { 0, blocker.distance };
-    return { filter.tint, filter.tintDistance };
+    return { filter.tint, filter.tintDistance, filter.transmission };
 }
 
 static const uint SUN_MASK = MASK_OPAQUE | MASK_SHADOW_ONLY | MASK_TRANSLUCENT;
@@ -217,33 +235,38 @@ static const uint FOLIAGE_SUN_MASK = MASK_FOLIAGE_SHADOW | MASK_TRANSLUCENT;
 static const uint CAMERA_SUN_MASK = MASK_OPAQUE | MASK_TRANSLUCENT;
 
 // Follows light back from a point. `direction` is near frame.lightDirection, and `skyLight` is that of the surface at
-// the point. `fromCamera` is for an `origin` at the camera.
+// the point. `beamWidth` is that of foliageTransmission.
 public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
-                     bool fromCamera = false)
+                     float beamWidth)
 {
-    // The hands need only visibility, never the blocker's distance.
-    uint flags = fromCamera ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE;
-    return sunRayAlong(query, origin, direction, flags, fromCamera ? CAMERA_SUN_MASK : SUN_MASK, skyLight, 0);
+    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, SUN_MASK, skyLight, 0, beamWidth);
 }
 
 // The same for foliage, seen from foliageSunOrigin.
 public SunRay foliageSunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
-                            float foliageGap)
+                            float foliageGap, float beamWidth)
 {
-    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, FOLIAGE_SUN_MASK, skyLight, foliageGap);
+    return sunRayAlong(query, origin, direction, RAY_FLAG_NONE, FOLIAGE_SUN_MASK, skyLight, foliageGap, beamWidth);
+}
+
+// The same from the camera, for the hands, which need only visibility and never the blocker's distance.
+public SunRay cameraSunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, float skyLight)
+{
+    return sunRayAlong(query, frame.eye, direction, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, CAMERA_SUN_MASK,
+        skyLight, 0, 0);
 }
 
 // The tint alone, from the middle of the light, which takes less time.
 public float3 sunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight)
 {
     return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, SUN_MASK,
-        skyLight, 0).tint;
+        skyLight, 0, 0).tint;
 }
 
 public float3 foliageSunTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float skyLight, float foliageGap)
 {
     return sunRayAlong(query, origin, frame.lightDirection, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, FOLIAGE_SUN_MASK,
-        skyLight, foliageGap).tint;
+        skyLight, foliageGap, 0).tint;
 }
 
 // The same for a point inside water. Neither waves nor the water's color count, as translucency_pass.slang lights

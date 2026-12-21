@@ -94,7 +94,8 @@ float smoke(float3 position, float stretch)
 float3 airSunlightAt(View view, float distance)
 {
     float3 place = gridUv(view.uv, sliceAt(distance));
-    return filledShare(airSunlight.SampleLevel(place, 0).rgb, airGlow.SampleLevel(place, 0).a);
+    float4 light = airSunlight.SampleLevel(place, 0);
+    return filledShare(light.rgb, light.a);
 }
 
 // Sun and moon along a camera ray.

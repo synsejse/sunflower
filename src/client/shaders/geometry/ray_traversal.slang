@@ -3,6 +3,7 @@
 // A shader passes the same RayQuery variable for all of its rays, because on RADV each further one slows the whole
 // shader.
 module ray_traversal;
+import common.frame;
 import geometry.anisotropic;
 import geometry.greedy_mesh;
 import geometry.terrain;
@@ -23,6 +24,8 @@ public static const float MAX_DISTANCE = 4096;
 static const float CUTOUT_ALPHA = 0.5;
 static const float DYNAMIC_CUTOUT_ALPHA = 0.1;
 public static const float TRANSLUCENT_ALPHA = 0.1;
+// Less of the light than this left after foliage counts as none, so that rays stop in dense canopies.
+public static const float MIN_TRANSMISSION = 1.0 / 256;
 
 public struct SceneHit
 {
@@ -50,6 +53,11 @@ public struct SceneHit
     public TranslucentBlock translucentBlock()
     {
         return loadTranslucentBlock(geometryRecords[record], triangle);
+    }
+
+    public Foliage foliage()
+    {
+        return loadFoliage(geometryRecords[record], triangle);
     }
 
     public bool hasFlag(uint flag)
@@ -122,6 +130,61 @@ public float4 sampleSurface(SceneHit hit, Surface surface, float3 direction, Ray
 
     return surface.tint * sampleAnisotropic(textures[BLOCK_ATLAS], record, hit.triangle, surface.uv, direction,
         hit.distance, footprint);
+}
+
+// Of a box from `low` to `high`, in texels from the first of four, the share that lies in each of them.
+float4 texelShares(float low, float high)
+{
+    float4 edges = float4(0, 1, 2, 3);
+    return (saturate(high - edges) - saturate(low - edges)) / (high - low);
+}
+
+// The share of the box that the texture covers among the 2×2 texels around a corner. Gather returns the bottom row
+// left to right, then the top row right to left.
+float coveredAround(float2 corner, float2 x, float2 y, float vertexAlpha)
+{
+    float4 texels = textures[BLOCK_ATLAS].GatherAlpha(corner);
+    float4 covered = select(texels * vertexAlpha >= CUTOUT_ALPHA, 1.0, 0.0);
+    return dot(covered, x.xyyx * y.yyxx);
+}
+
+// What waving foliage lets through of a beam toward the sun's disc: the share of its footprint that the texture
+// leaves open, which is what alpha tests would average to over the beam. All or nothing, the small holes would flicker
+// as the leaves move. `beamWidth` is the width where the beam starts, in blocks. The disc widens it with the
+// distance, as a ray cone (Akenine-Möller et al., "Improved Shader and Texture Level of Detail Using Ray Cones").
+public float foliageTransmission(SceneHit hit, Surface surface, float3 direction, float beamWidth)
+{
+    // Close up, two texels keep the shadow of a small hole from snapping between them. Four gathers cover three.
+    static const float MIN_WIDTH_TEXELS = 2;
+    static const float MAX_WIDTH_TEXELS = 3;
+
+    uint width, height, levels;
+    textures[BLOCK_ATLAS].GetDimensions(0, width, height, levels);
+    float2 size = float2(width, height);
+
+    // At a grazing angle the beam covers more of the leaf: a square of the area of that ellipse.
+    float footprint = length(float2(beamWidth, 2 * frame.sunRadius * hit.distance))
+        * rsqrt(max(abs(dot(surface.geometricNormal, direction)), 1e-4));
+    float radius = 0.5 * clamp(footprint * surface.uvDensity * sqrt(size.x * size.y), MIN_WIDTH_TEXELS,
+        MAX_WIDTH_TEXELS);
+
+    // Only the texels of the sharpest level tell the area of the holes: vanilla scales the alpha of the smaller ones
+    // to keep the outcome of the threshold. The box ends at the sprite, as its neighbours in the atlas aren't on it.
+    float2 center = surface.uv * size;
+    float2 first = floor(center - 0.5) - 1;
+    float2 low = max(center - radius, (surface.uvMiddle - surface.uvExtent) * size) - first;
+    float2 high = min(center + radius, (surface.uvMiddle + surface.uvExtent) * size) - first;
+    if (any(high <= low))
+        return hit.isSolid() ? 0 : 1;
+
+    float4 x = texelShares(low.x, high.x);
+    float4 y = texelShares(low.y, high.y);
+    float alpha = surface.tint.a;
+    // Exactly 1 where nothing covers the box.
+    return saturate(1 - coveredAround((first + float2(1, 1)) / size, x.xy, y.xy, alpha)
+                      - coveredAround((first + float2(3, 1)) / size, x.zw, y.xy, alpha)
+                      - coveredAround((first + float2(1, 3)) / size, x.xy, y.zw, alpha)
+                      - coveredAround((first + float2(3, 3)) / size, x.zw, y.zw, alpha));
 }
 
 // Decides what a ray makes of the surfaces on its way. They come in no particular order, and some beyond the one that

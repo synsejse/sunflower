@@ -170,6 +170,16 @@ public TranslucentBlock loadTranslucentBlock(GeometryRecord record, uint triangl
     return LightWord(words[vertexIndices(record, triangle).x * TERRAIN_VERTEX_WORDS + LIGHT_WORD]).translucentBlock;
 }
 
+// Surface.foliage without the rest of it.
+public Foliage loadFoliage(GeometryRecord record, uint triangle)
+{
+    if (record.hasFlag(FLAG_DYNAMIC) || record.layer == LAYER_TRANSLUCENT)
+        return Foliage::None;
+
+    uint* words = bit_cast<uint*>(record.vertexBuffer);
+    return LightWord(words[vertexIndices(record, triangle).x * TERRAIN_VERTEX_WORDS + LIGHT_WORD]).foliage;
+}
+
 // What it takes to tell whether a ray hits a triangle's texture or a hole in it. Rays ask that of many more triangles
 // than they need a whole Surface of.
 public struct CutoutPoint

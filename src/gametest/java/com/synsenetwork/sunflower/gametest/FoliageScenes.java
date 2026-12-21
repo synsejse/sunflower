@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
 
 import java.util.Locale;
 
@@ -34,11 +36,21 @@ final class FoliageScenes extends SceneGroup {
     void grassSides() {
         this.run("gamemode spectator @a");
         this.toggleHud();
+        // The previous scene can be too far away for the server to accept the fill commands.
+        this.goTo(MORNING, "992 -57 94 -70 5", 40);
         for (int step = 0; step < 8; step++) {
             this.run("fill %d %d 92 %d %d 108 grass_block".formatted(1000 + step, step - 60, 1000 + step, step - 60));
         }
 
-        this.goTo(MORNING, "992 -57 94 -70 5", 40);
+        this.context.waitTicks(40);
+        this.context.runOnClient(client -> {
+            for (int step = 0; step < 8; step++) {
+                BlockPos middle = new BlockPos(1000 + step, step - 60, 100);
+                if (!client.level.getBlockState(middle).is(Blocks.GRASS_BLOCK)) {
+                    throw new AssertionError("Missing grass step at " + middle);
+                }
+            }
+        });
         this.screenshot("foliage_grass_sides");
         this.configure(config -> config.debugView = DebugView.ALBEDO);
         this.screenshot("foliage_grass_sides_albedo");

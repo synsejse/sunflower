@@ -19,7 +19,8 @@ import translucency.water_glass;
 [[vk::binding(1, 1)]] Texture2D<float> reachImage;
 [[vk::binding(2, 1)]] Sampler3D<float4> prevSunlight;
 [[vk::binding(3, 1)]] Sampler3D<float4> prevGlow;
-// The share of the light that arrives, colored behind glass and water, and how many frames both averages are made of.
+// Sunlight times the number of frames in its average, and that number. Unseen cells hold 0 of both, so the frame count
+// also weighs what a filtered sample takes from each cell.
 [[vk::binding(4, 1)]] [[vk::image_format("rgba16f")]] RWTexture3D<float4> sunlightOutput;
 // Light per block of air, to the fourth power of how bright it looks, and 1, or 0 in empty cells.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture3D<float4> glowOutput;
@@ -67,9 +68,12 @@ float3 waterTint(float3 position, float3 waterColor)
         * (1 + frame.sunVisibility - frame.rainFactor);
 }
 
-// Stops at what is opaque and remembers the nearest glass or water.
+// Stops at what is opaque, keeps what foliage lets through and remembers the nearest glass or water.
 struct ShaftFilter : IHitFilter
 {
+    // Of the column of the cell, see foliageTransmission.
+    float beamWidth;
+    float transmission = 1;
     SceneHit translucent = SceneHit.none();
 
     [mutating]
@@ -78,7 +82,15 @@ struct ShaftFilter : IHitFilter
         if (hit.hasFlag(FLAG_WATER_MASK))
             return false;
         if (!hit.isTranslucent())
-            return hit.isSolid();
+        {
+            if (hit.foliage() == Foliage::None)
+                return hit.isSolid();
+
+            // BlasBatch visits each triangle once, so the layers multiply in any order.
+            transmission *= foliageTransmission(hit, hit.surface(frame.lightDirection), frame.lightDirection,
+                beamWidth);
+            return transmission < MIN_TRANSMISSION;
+        }
 
         Surface surface = hit.surface(frame.lightDirection);
         if (surface.translucentBlock == TranslucentBlock::TintedGlass)
@@ -96,7 +108,7 @@ struct ShaftFilter : IHitFilter
 float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 tintShare)
 {
     RayDesc ray = { position, 0, frame.lightDirection, MAX_DISTANCE };
-    ShaftFilter filter = {};
+    ShaftFilter filter = { COLUMN_PIXELS * frame.pixelSpread * length(position - frame.eye) };
     SceneHit blocker = traverse(query, ray,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
         MASK_OPAQUE | MASK_TRANSLUCENT | MASK_SHADOW_ONLY, filter);
@@ -105,13 +117,13 @@ float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 t
 
     SceneHit translucent = filter.translucent;
     if (!translucent.exists())
-        return 1;
+        return filter.transmission;
 
     Surface surface = translucent.surface(frame.lightDirection);
     float3 tint = isWater(surface.translucentBlock)
         ? waterTint(surface.position, surface.tint.rgb)
         : normalize(sampleSurface(translucent, surface, 0).rgb + 1e-4) * 0.5;
-    return pow2(tint * TINT_GAIN) * tintShare;
+    return pow2(tint * TINT_GAIN) * tintShare * filter.transmission;
 }
 
 // The part of a camera ray that lies in a cell.
@@ -223,9 +235,7 @@ AirLight loadHistory(float3 position, bool hasGlow)
 
     float3 place = gridUv(uv, sliceAt(distance));
     float4 sunlight = prevSunlight.SampleLevel(place, 0);
-    // Sunlight and the history length need the coverage at the center, even when only the glow is filtered.
-    float filled = prevGlow.SampleLevel(place, 0).a;
-    if (filled < MIN_FILLED)
+    if (sunlight.a < MIN_FILLED)
         return {};
 
     float3 glow = 0;
@@ -236,7 +246,7 @@ AirLight loadHistory(float3 position, bool hasGlow)
             return {};
         glow = filledShare(filtered.rgb, filtered.a);
     }
-    return { filledShare(sunlight.rgb, filled), glow, sunlight.a / filled };
+    return { filledShare(sunlight.rgb, sunlight.a), glow, sunlight.a };
 }
 
 // The camera ray through a random place of a cell's column. `noise` from 0 to 1.
@@ -302,7 +312,7 @@ void main(uint3 cell : SV_DispatchThreadID)
     float glowFrames = clamp(frame.smoothedFps * GLOW_SECONDS, 2 * MIN_SUN_FRAMES, 2 * MAX_SUN_FRAMES);
     float frames = min(history.frames + 1, glowFrames);
     float2 share = 1 / float2(min(frames, sunFrames), frames);
-    sunlightOutput[cell] = roundToHalf(float4(lerp(history.sunlight, sunlight, share.x), frames));
+    sunlightOutput[cell] = roundToHalf(float4(lerp(history.sunlight, sunlight, share.x) * frames, frames));
     if (frame.has(Feature::ColoredLightFog))
         glowOutput[cell] = roundToHalf(float4(lerp(history.glow, glow, share.y), 1));
 }

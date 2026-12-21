@@ -82,7 +82,7 @@ float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
         float2 offset = concentricDisc(noise) * frame.sunRadius;
         direction = normalize(mul(basisAround(frame.lightDirection), float3(offset, 1)));
     }
-    SunRay ray = sunRay(query, frame.eye, direction, frame.cameraSkyLight, true);
+    SunRay ray = cameraSunRay(query, direction, frame.cameraSkyLight);
     return celestialShare(ray.tint);
 }
 

@@ -147,9 +147,9 @@ public final class BlasBatch implements AutoCloseable {
                 .geometryType(KHRAccelerationStructure.VK_GEOMETRY_TYPE_TRIANGLES_KHR)
                 .flags(switch (geometry.layer) {
                     case SOLID -> KHRAccelerationStructure.VK_GEOMETRY_OPAQUE_BIT_KHR;
-                    // Rays add up the layers that they pass, so none of them may count twice.
-                    case TRANSLUCENT -> KHRAccelerationStructure.VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR;
-                    case CUTOUT -> 0;
+                    // Tints and cutout coverage count each layer the ray passes exactly once.
+                    case TRANSLUCENT, CUTOUT ->
+                            KHRAccelerationStructure.VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR;
                 });
 
         VkAccelerationStructureGeometryTrianglesDataKHR triangles = description.geometry().triangles().sType$Default()
