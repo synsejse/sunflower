@@ -321,6 +321,18 @@ public uint2 tracedPixel(uint2 picturePixel)
     return min(picturePixel * frame.size / frame.pictureSize, frame.size - 1);
 }
 
+// Whether a place in the picture is part of it. What was there last frame may not be.
+public bool isOnScreen(float2 uv)
+{
+    return all(uv >= 0) && all(uv < 1);
+}
+
+// The traced pixel at a place in the picture, or the closest one.
+public uint2 pixelAt(float2 uv)
+{
+    return min(uint2(saturate(uv) * frame.size), frame.size - 1);
+}
+
 // A previous UV outside of the image, for what was behind the camera: projecting it would mirror it into view.
 static const float2 OFFSCREEN_UV = -1;
 

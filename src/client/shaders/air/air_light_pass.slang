@@ -230,7 +230,7 @@ AirLight loadHistory(float3 position, bool hasGlow)
     float3 prevPosition = position + frame.cameraDelta;
     float2 uv = clipUv(mul(frame.prevWorldToClip, float4(prevPosition, 1)));
     float distance = length(prevPosition - frame.prevEye);
-    if (any(uv < 0) || any(uv > 1) || distance > GRID_RANGE)
+    if (!isOnScreen(uv) || distance > GRID_RANGE)
         return {};
 
     float3 place = gridUv(uv, sliceAt(distance));
@@ -256,7 +256,7 @@ Segment segmentIn(uint3 cell, float2 noise)
     Segment segment = { rayThrough(uv), sliceStart(cell.z), sliceStart(cell.z + 1) };
 
     // Where a surface ends the column, only the light before it is ever seen.
-    float viewZ = viewZImage[min(uint2(uv * frame.size), frame.size - 1)];
+    float viewZ = viewZImage[pixelAt(uv)];
     float surfaceDistance = rayDistance(segment.direction, viewZ);
     if (surfaceDistance > segment.start && surfaceDistance < segment.end)
         segment.end = max(surfaceDistance - SURFACE_GAP, segment.start + 1e-3);

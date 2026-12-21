@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.vulkan.pipeline;
 
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -39,7 +40,9 @@ public final class PassDescriptors implements AutoCloseable {
                 this.buffers.get(i).range(VK14.VK_WHOLE_SIZE);
                 write.pBufferInfo(this.buffers.slice(i, 1));
             } else {
-                this.images.get(i).imageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL);
+                this.images.get(i)
+                        .imageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL)
+                        .sampler(bindings[i].equals(Binding.SAMPLED) ? ctx.linearSampler : VK14.VK_NULL_HANDLE);
                 write.pImageInfo(this.images.slice(i, 1));
             }
         }
@@ -49,9 +52,13 @@ public final class PassDescriptors implements AutoCloseable {
         this.buffers.position(binding).buffer(buffer.handle);
     }
 
-    /** {@code sampler} is 0 for storage and sampled images without a combined sampler. */
-    public void image(int binding, long view, long sampler) {
-        this.images.position(binding).imageView(view).sampler(sampler);
+    /** {@link Binding#SAMPLED} ones are read with {@link SunflowerVulkanContext#linearSampler}. */
+    public void image(int binding, SunflowerImage image) {
+        this.image(binding, image.view);
+    }
+
+    public void image(int binding, long view) {
+        this.images.position(binding).imageView(view);
     }
 
     /** Pushes what each binding was last set to. All of them must have been set. */

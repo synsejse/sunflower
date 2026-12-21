@@ -2,6 +2,7 @@
 // light that they follow back to its source.
 module translucent_rays;
 import common.frame;
+import common.noise;
 import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
@@ -234,8 +235,18 @@ static const uint FOLIAGE_SUN_MASK = MASK_FOLIAGE_SHADOW | MASK_TRANSLUCENT;
 // The camera is inside of the player's own head, which must not shade it.
 static const uint CAMERA_SUN_MASK = MASK_OPAQUE | MASK_TRANSLUCENT;
 
-// Follows light back from a point. `direction` is near frame.lightDirection, and `skyLight` is that of the surface at
-// the point. `beamWidth` is that of foliageTransmission.
+// Direction to a random point on the disc of the sun, the moon or the End's light, which makes their shadows soft.
+public float3 sampleLightDirection(float2 noise)
+{
+    if (frame.sunRadius <= 0)
+        return frame.lightDirection;
+
+    float2 onDisc = concentricDisc(noise) * frame.sunRadius;
+    return normalize(mul(basisAround(frame.lightDirection), float3(onDisc, 1)));
+}
+
+// Follows light back from a point. `direction` is that of sampleLightDirection, and `skyLight` is that of the surface
+// at the point. `beamWidth` is that of foliageTransmission.
 public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
                      float beamWidth)
 {

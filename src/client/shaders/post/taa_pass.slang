@@ -2,8 +2,8 @@
 // What has moved is looked up where it was. What has changed is told by the colors around it: an average that none of
 // them could explain is pulled back to them.
 //
-// Works on linear light, but weighs it as if it was mapped to the display already. A single bright sample would otherwise
-// outweigh all others.
+// Works on linear light, but weighs it as if it was mapped to the display already. A single bright sample would
+// otherwise outweigh all others.
 import common.color;
 import common.frame;
 import common.math;
@@ -129,7 +129,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float frames = 1;
 
     float2 prevUv = pixelUv(pixel) + now.motion;
-    if (frame.has(Kept::Picture) && all(prevUv > 0) && all(prevUv < 1))
+    if (frame.has(Kept::Picture) && isOnScreen(prevUv))
     {
         float3 previous = toYCoCg(compress(sampleHistory(prevUv)));
         float movement = saturate(length(now.motion * frame.size) / MOVING_PIXELS);

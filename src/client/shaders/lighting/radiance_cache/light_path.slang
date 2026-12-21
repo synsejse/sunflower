@@ -29,7 +29,7 @@ float3 lastLight(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dire
     // What moves has no cell of its own and takes the light of the ground below it.
     CachedLight cached = hit.hasFlag(FLAG_DYNAMIC)
         ? groundLightBelow(surface.position)
-        : lightForHit(surface.position, surface.geometricNormal, surface.foliage);
+        : lightForHit(CachePlace(surface.position, surface.geometricNormal, surface.foliage));
     float3 light = cached.isWarm()
         ? cached.total()
         : illumination(surface.normal, surface.skyLight, surface.blockLight);
@@ -49,7 +49,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
 {
     Reflector reflector = Reflector(hit, direction, DIFFUSE_SPREAD, 0);
     Surface surface = reflector.surface;
-    CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
+    CacheCell cell = CachePlace(surface.position, surface.geometricNormal, surface.foliage).cell();
     CachedLight cached = reflector.isCacheable() ? cell.load() : CachedLight.none();
     if (path == LightPath::Reuse && cached.samples > 0)
         return reflector.cachedRadiance(cached.total());

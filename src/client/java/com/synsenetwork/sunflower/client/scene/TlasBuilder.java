@@ -42,7 +42,7 @@ public final class TlasBuilder implements AutoCloseable {
     public static final int MASK_SHADOW_ONLY = 4;
     /** All that casts shadows, but waving foliage at rest. */
     static final int MASK_FOLIAGE_SHADOW = 8;
-    /** The player's own hands, which only the rays of their own pass see: they are smaller and closer than they look. */
+    /** The player's own hands, which only the rays of their pass see: they are smaller and closer than they look. */
     public static final int MASK_HAND = 16;
     public static final int MASK_HAND_TRANSLUCENT = 32;
 

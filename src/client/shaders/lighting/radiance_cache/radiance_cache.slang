@@ -83,6 +83,12 @@ public struct CachedLight
         return samples >= WARM_SAMPLES;
     }
 
+    // From 0 to 1, where it is warm.
+    float warmth()
+    {
+        return min(float(samples) / WARM_SAMPLES, 1);
+    }
+
     public float3 total()
     {
         return direct + indirect;
@@ -137,7 +143,7 @@ float3 levelDistances()
     return float3(min(detail, MAX_DETAIL_DISTANCE), OUTER_DISTANCES);
 }
 
-public uint levelAt(float3 position)
+uint levelAt(float3 position)
 {
     float distance = length(position);
     float3 levels = levelDistances();
@@ -145,7 +151,7 @@ public uint levelAt(float3 position)
 }
 
 // The level across the nearest boundary, where the two levels overlap.
-public uint levelAcross(float3 position, uint levelHere)
+uint levelAcross(float3 position, uint levelHere)
 {
     float distance = length(position);
     float3 levels = levelDistances();
@@ -170,11 +176,60 @@ uint3 quarterBlocksAt(float3 position, float3 normal, out float3 inCell)
     return block * uint(1 / SMALLEST_CELL) + uint3(int3(quarterBlocks));
 }
 
-uint3 quarterBlocksAt(float3 position, float3 normal)
+// Where a surface looks for its light: at every level, one of the cells there.
+public struct CachePlace
 {
-    float3 inCell;
-    return quarterBlocksAt(position, normal, inCell);
-}
+    // Relative to the camera.
+    public float3 position;
+    // Only the side of a block that it is closest to counts.
+    public float3 normal;
+    public CellContent content;
+
+    public __init(float3 position, float3 normal, CellContent content)
+    {
+        this.position = position;
+        this.normal = normal;
+        this.content = content;
+    }
+
+    // Of anything but CellContent::Translucent. Crossed quads have no sides, and are lit as if they faced up.
+    public __init(float3 position, float3 geometricNormal, Foliage foliage)
+    {
+        this.position = position;
+        normal = isPlant(foliage) ? float3(0, 1, 0) : geometricNormal;
+        content = foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid;
+    }
+
+    CacheCell cellOf(uint level)
+    {
+        float3 inCell;
+        return CacheCell(quarterBlocksAt(position, normal, inCell), level, normal, content);
+    }
+
+    public CacheCell cell()
+    {
+        return cellOf(levelAt(position));
+    }
+
+    void addTo(uint level, float3 direct, float sunlight, float3 indirect)
+    {
+        CacheCell cell = cellOf(level);
+        uint slot;
+        if (cell.reserve(cell.load(), slot))
+            cell.add(slot, direct, sunlight, indirect);
+    }
+
+    // Adds a sample to its cell, and to the one that takes over here once the camera has come closer or moved away,
+    // which must not be cold by then. For the rest see CacheCell.add.
+    public void add(float3 direct, float sunlight, float3 indirect)
+    {
+        uint level = levelAt(position);
+        addTo(level, direct, sunlight, indirect);
+        uint across = levelAcross(position, level);
+        if (across != level)
+            addTo(across, direct, sunlight, indirect);
+    }
+};
 
 // The cell that a surface is in. Bucket and tag hold its whole key between them, so different cells never get mixed up.
 public struct CacheCell
@@ -183,26 +238,6 @@ public struct CacheCell
     public uint tag;
     // In blocks.
     public float size;
-
-    // `position` is relative to the camera.
-    public __init(float3 position, float3 geometricNormal, Foliage foliage)
-    {
-        this = CacheCell(position, geometricNormal, foliage, levelAt(position));
-    }
-
-    public __init(float3 position, float3 geometricNormal, Foliage foliage, uint level)
-    {
-        // Crossed quads have no sides, and are lit as if they faced up.
-        float3 normal = isPlant(foliage) ? float3(0, 1, 0) : geometricNormal;
-        CellContent content = foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid;
-        this = CacheCell(quarterBlocksAt(position, normal), level, normal, content);
-    }
-
-    // For CellContent::Translucent, on levelAt or levelAcross.
-    public __init(float3 position, float3 normal, uint level)
-    {
-        this = CacheCell(quarterBlocksAt(position, normal), level, normal, CellContent::Translucent);
-    }
 
     __init(uint3 quarterBlocks, uint level, float3 normal, CellContent content)
     {
@@ -307,25 +342,24 @@ void addToSum(uint address, float3 light)
 }
 
 // Only for shading. A writer must reserve the slot of its own level, even when the other one knows the light.
-public CachedLight lightForHit(float3 position, float3 geometricNormal, Foliage foliage)
+public CachedLight lightForHit(CachePlace place)
 {
-    uint level = levelAt(position);
-    CachedLight here = CacheCell(position, geometricNormal, foliage, level).load();
+    uint level = levelAt(place.position);
+    CachedLight here = place.cellOf(level).load();
     if (here.isWarm())
         return here;
 
-    uint across = levelAcross(position, level);
+    uint across = levelAcross(place.position, level);
     if (level == across)
         return here;
 
-    CachedLight there = CacheCell(position, geometricNormal, foliage, across).load(HISTORY_FRAMES);
+    CachedLight there = place.cellOf(across).load(HISTORY_FRAMES);
     if (!there.isWarm())
         return here;
 
     // As the cell fills, replace the borrowed light with its own. Never carry the other level's slot into a write.
-    float share = float(here.samples) / WARM_SAMPLES;
-    float3 direct = lerp(there.direct, here.direct, share);
-    float3 indirect = lerp(there.indirect, here.indirect, share);
+    float3 direct = lerp(there.direct, here.direct, here.warmth());
+    float3 indirect = lerp(there.indirect, here.indirect, here.warmth());
     return { direct, indirect, WARM_SAMPLES, NO_SLOT };
 }
 
@@ -333,14 +367,15 @@ public CachedLight lightForHit(float3 position, float3 geometricNormal, Foliage 
 // above the ground. Not warm if there is none that close, or none that the cache knows.
 public CachedLight groundLightBelow(float3 position)
 {
-    static const float3 UP = float3(0, 1, 0);
     // In blocks, a little more than the tallest mobs.
     static const float REACH = 3;
 
-    float cellSize = CacheCell(position, UP, Foliage::None).size;
+    CachePlace place = CachePlace(position, float3(0, 1, 0), CellContent::Solid);
+    float cellSize = place.cell().size;
     for (float depth = 0; depth <= REACH; depth += cellSize)
     {
-        CachedLight ground = CacheCell(position - UP * depth, UP, Foliage::None).load();
+        place.position.y = position.y - depth;
+        CachedLight ground = place.cell().load();
         if (ground.isWarm())
             return ground;
     }
@@ -357,83 +392,90 @@ public struct SmoothLight
     public float share;
 };
 
+// The light of several cells, each multiplied by its weight.
+struct LightSum
+{
+    float3 light;
+    float3 sun;
+    float weight;
+
+    [mutating]
+    void add(CachedLight cached, float cellWeight)
+    {
+        float3 besideSun = cached.besideSun();
+        light += besideSun * cellWeight;
+        sun += (cached.total() - besideSun) * cellWeight;
+        weight += cellWeight;
+    }
+};
+
 // Blends the four cells of a surface that are closest to a point of it.
-SmoothLight smoothLightAt(float3 position, float3 normal, CellContent content, uint level, uint maxAge)
+SmoothLight smoothLightAt(CachePlace place, uint level, uint maxAge)
 {
     float3 inCell;
-    uint3 quarterBlocks = quarterBlocksAt(position, normal, inCell);
+    uint3 quarterBlocks = quarterBlocksAt(place.position, place.normal, inCell);
     uint cellSize = 1u << level;
     inCell = (float3(quarterBlocks & (cellSize - 1)) + inCell) / cellSize;
 
-    uint axis = facing(normal) / 2;
+    uint axis = facing(place.normal) / 2;
     uint2 sides = uint2((axis + 1) % 3, (axis + 2) % 3);
     float2 fromMiddle = float2(inCell[sides.x], inCell[sides.y]) - 0.5;
-    SmoothLight result = { 0, 0, 0 };
-    float weightSum = 0;
+    LightSum sum = { 0, 0, 0 };
+    float share = 0;
     for (uint i = 0; i < 4; i++)
     {
         bool2 isBeside = bool2((i & 1) != 0, (i & 2) != 0);
         float2 weights = select(isBeside, abs(fromMiddle), 1 - abs(fromMiddle));
         int2 steps = select(isBeside, select(fromMiddle < 0, int2(-1), int2(1)), int2(0)) * int(cellSize);
-        uint3 place = quarterBlocks;
-        place[sides.x] += steps.x;
-        place[sides.y] += steps.y;
+        uint3 beside = quarterBlocks;
+        beside[sides.x] += steps.x;
+        beside[sides.y] += steps.y;
 
-        CachedLight cached = CacheCell(place, level, normal, content).load(maxAge);
-        float weight = weights.x * weights.y * min(float(cached.samples) / WARM_SAMPLES, 1);
-        float3 besideSun = cached.besideSun();
-        result.light += besideSun * weight;
-        result.sun += (cached.total() - besideSun) * weight;
-        weightSum += weight;
+        CachedLight cached = CacheCell(beside, level, place.normal, place.content).load(maxAge);
+        sum.add(cached, weights.x * weights.y * cached.warmth());
         // Those beside it may not exist, where the surface ends.
         if (i == 0)
-            result.share = min(float(cached.samples) / WARM_SAMPLES, 1);
+            share = cached.warmth();
     }
 
     // On water, a cell that isn't warm would show as a square of its own. What it doesn't know, the four beside it
     // fill in.
-    if (content == CellContent::Translucent && result.share < 1)
+    if (place.content == CellContent::Translucent && share < 1)
     {
-        SmoothLight around = { 0, 0, 0 };
-        float warmth = 0;
+        LightSum around = { 0, 0, 0 };
+        float warmest = 0;
         for (uint i = 0; i < 4; i++)
         {
-            uint3 place = quarterBlocks;
-            place[i < 2 ? sides.x : sides.y] += (i % 2 == 0 ? 1 : -1) * int(cellSize);
+            uint3 beside = quarterBlocks;
+            beside[i < 2 ? sides.x : sides.y] += (i % 2 == 0 ? 1 : -1) * int(cellSize);
 
-            CachedLight cached = CacheCell(place, level, normal, content).load(maxAge);
-            float weight = min(float(cached.samples) / WARM_SAMPLES, 1);
-            float3 besideSun = cached.besideSun();
-            around.light += besideSun * weight;
-            around.sun += (cached.total() - besideSun) * weight;
-            around.share = max(around.share, weight);
-            warmth += weight;
+            CachedLight cached = CacheCell(beside, level, place.normal, place.content).load(maxAge);
+            around.add(cached, cached.warmth());
+            warmest = max(warmest, cached.warmth());
         }
 
-        float missing = (1 - min(weightSum, 1)) * around.share;
-        result.light += around.light * missing / max(warmth, 1e-6);
-        result.sun += around.sun * missing / max(warmth, 1e-6);
-        result.share = max(result.share, around.share);
-        weightSum += missing;
+        float missing = (1 - min(sum.weight, 1)) * warmest;
+        sum.light += around.light * missing / max(around.weight, 1e-6);
+        sum.sun += around.sun * missing / max(around.weight, 1e-6);
+        sum.weight += missing;
+        share = max(share, warmest);
     }
 
-    result.light /= max(weightSum, 1e-6);
-    result.sun /= max(weightSum, 1e-6);
-    return result;
+    return { sum.light / max(sum.weight, 1e-6), sum.sun / max(sum.weight, 1e-6), share };
 }
 
 // A sharp change of cell size draws an arc across a mirror. Blend only where both levels receive samples.
-public SmoothLight smoothLight(float3 position, float3 normal, CellContent content)
+public SmoothLight smoothLight(CachePlace place)
 {
-    uint level = levelAt(position);
-    uint across = levelAcross(position, level);
-    SmoothLight here = smoothLightAt(position, normal, content, level, ~0u);
+    uint level = levelAt(place.position);
+    uint across = levelAcross(place.position, level);
+    SmoothLight here = smoothLightAt(place, level, ~0u);
     if (level == across)
         return here;
 
-    SmoothLight there = smoothLightAt(position, normal, content, across, HISTORY_FRAMES);
+    SmoothLight there = smoothLightAt(place, across, HISTORY_FRAMES);
     uint boundary = min(level, across);
-    float distance = abs(length(position) - levelDistances()[boundary]);
+    float distance = abs(length(place.position) - levelDistances()[boundary]);
     float width = LEVEL_OVERLAP[boundary];
     float weight = 0.5 * (1 - smoothstep(0, width, distance));
     float other = weight * there.share;

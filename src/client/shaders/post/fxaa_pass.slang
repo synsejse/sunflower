@@ -1,6 +1,6 @@
 // Anti-aliasing of the HDR picture: finds edges by their brightness and blends across them, as far as the edge is
-// about to step to the next row of pixels. After temporal anti-aliasing, that is for what has just come into view or moves
-// too fast to be averaged. The method is that of NVIDIA's FXAA 3.11 by Timothy Lottes.
+// about to step to the next row of pixels. After temporal anti-aliasing, that is for what has just come into view or
+// moves too fast to be averaged. The method is that of NVIDIA's FXAA 3.11 by Timothy Lottes.
 import common.frame;
 
 // Exposed HDR in gamma space, with its brightness in the last component.
@@ -21,8 +21,8 @@ float lumaAt(float2 uv)
     return exposedImage.SampleLevel(uv, 0).a;
 }
 
-// Walks along the border between two rows of pixels until its brightness is no longer that of the edge. `reached` is how
-// many pixels away that is, and the result how much brighter or darker it is there.
+// Walks along the border between two rows of pixels until its brightness is no longer that of the edge. `reached` is
+// how many pixels away that is, and the result how much brighter or darker it is there.
 float walkAlong(float2 uv, float2 direction, float edgeLuma, float threshold, out float reached)
 {
     reached = 0;

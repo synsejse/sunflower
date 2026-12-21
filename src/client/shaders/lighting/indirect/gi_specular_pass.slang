@@ -35,16 +35,17 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     if (reflector.isCacheable())
     {
         // Anywhere within half a cell, or mirrors would show the edges between them.
-        CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
-        float3 offset = (float3(random.next2(), random.next()) - 0.5) * min(cell.size, hit.distance);
-        offset -= dot(offset, surface.geometricNormal) * surface.geometricNormal;
-        CachedLight cached =
-            CacheCell(surface.position + offset, surface.geometricNormal, surface.foliage).load();
+        CachePlace place = CachePlace(surface.position, surface.geometricNormal, surface.foliage);
+        float cellSize = place.cell().size;
+        float3 offset = (float3(random.next2(), random.next()) - 0.5) * min(cellSize, hit.distance);
+        CachePlace nearby = place;
+        nearby.position += offset - dot(offset, surface.geometricNormal) * surface.geometricNormal;
+        CachedLight cached = nearby.cell().load();
         if (!cached.isWarm())
-            cached = lightForHit(surface.position, surface.geometricNormal, surface.foliage);
+            cached = lightForHit(place);
 
         // Only blurry reflections hide that the cache knows no edges of shadows.
-        if (cached.isWarm() && hit.distance * spread > cell.size)
+        if (cached.isWarm() && hit.distance * spread > cellSize)
             return reflector.cachedRadiance(cached.total());
         if (cached.isWarm())
             indirect = cached.indirect;

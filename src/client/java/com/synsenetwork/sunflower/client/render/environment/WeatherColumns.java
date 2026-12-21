@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -49,28 +50,24 @@ public final class WeatherColumns implements AutoCloseable {
     private static final int OPEN_SKY_LIGHT = 15;
 
     private final TextureTable textures;
-    private final SunflowerBuffer[] buffers = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final FrameBuffers buffers;
     /** 1 in the open and 0 anywhere else, where leaning columns would reach into the room. */
     private final SmoothedValue wind = new SmoothedValue(0.2F, 0.2F);
     private final SmoothedValue groundHeight = new SmoothedValue(GROUND_HALF_LIFE_SECONDS, GROUND_HALF_LIFE_SECONDS);
     private long lastUpdateNs;
-    private boolean closed;
 
     public WeatherColumns(SunflowerVulkanContext ctx, TextureTable textures) {
         this.textures = textures;
-        for (int i = 0; i < this.buffers.length; i++) {
-            this.buffers[i] = SunflowerBuffer.hostVisible(
-                    ctx, "weather columns", SIZE_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        }
+        this.buffers = new FrameBuffers(ctx, "weather columns", SIZE_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
 
     public SunflowerBuffer buffer(int frame) {
-        return this.buffers[frame];
+        return this.buffers.get(frame);
     }
 
     /** Takes slots in the {@link TextureTable}, so it has to come before the table is bound. */
     public void write(int frame, LevelRenderState state) {
-        ByteBuffer out = this.buffers[frame].mapped();
+        ByteBuffer out = this.buffers.get(frame).mapped();
         WeatherRenderState weather = state.weatherRenderState;
         boolean hasColumns = !weather.rainColumns.isEmpty() || !weather.snowColumns.isEmpty();
         out.putInt(OFFSET_RADIUS, 0);
@@ -159,13 +156,6 @@ public final class WeatherColumns implements AutoCloseable {
 
     @Override
     public void close() {
-        if (this.closed) {
-            return;
-        }
-
-        this.closed = true;
-        for (SunflowerBuffer buffer : this.buffers) {
-            buffer.close();
-        }
+        this.buffers.close();
     }
 }

@@ -40,7 +40,8 @@ public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 orig
                 float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
                 float3 light = illumination(normal, surface.skyLight, surface.blockLight);
                 float cosine = material.isEvenlyLit ? 1 : directCosine(normal);
-                color *= linearToGamma(light + directRadiance() * cosine * surface.skyLight + nightVisionLift(surface.skyLight));
+                color *= linearToGamma(light + directRadiance() * cosine * surface.skyLight
+                    + nightVisionLift(surface.skyLight));
             }
 
             AirLayer fog = reflectedFog(origin, direction, hit.distance, false);

@@ -14,8 +14,8 @@ static const float DARK_DESATURATION = 0.25;
 // Complementary Shaders adds this to whatever saturation the player sets.
 static const float EXTRA_SATURATION = 0.07;
 
-// `shown` with the hue of `light`, as saturated and as bright as it is. The tone curve bends each channel on its own, so
-// the weaker ones catch up with the strongest as a color gets brighter: orange turns yellow, red orange, blue cyan.
+// `shown` with the hue of `light`, as saturated and as bright as it is. The tone curve bends each channel on its own,
+// so the weaker ones catch up with the strongest as a color gets brighter: orange turns yellow, red orange, blue cyan.
 float3 withHueOf(float3 shown, float3 light)
 {
     static const float MIN_HUE_RANGE = 1e-4;

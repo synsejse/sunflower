@@ -13,7 +13,6 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.AddressComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import org.lwjgl.vulkan.VK12;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -43,12 +42,10 @@ final class RenderPasses implements AutoCloseable {
             this.wavingUpdate =
                     new AddressComputePipeline(ctx, WavingFoliage.SHADER, WavingFoliage.PUSH_CONSTANT_BYTES);
             this.closers.add(this.wavingUpdate::close);
-            this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors,
-                    Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
+            this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors, Binding.BUFFER);
             this.closers.add(this.skyPalette::close);
             this.radianceCacheResolve = new ComputePipeline(ctx, RadianceCache.RESOLVE_SHADER, scene.descriptors,
-                    Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
-                    Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
+                    Binding.BUFFER, Binding.BUFFER);
             this.closers.add(this.radianceCacheResolve::close);
             for (Shader shader : Shader.values()) {
                 ScreenPass pass = new ScreenPass(ctx, scene, shader);

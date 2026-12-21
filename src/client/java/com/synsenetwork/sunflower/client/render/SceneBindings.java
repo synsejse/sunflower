@@ -62,18 +62,18 @@ public final class SceneBindings implements AutoCloseable {
         this.skyPalette = SunflowerBuffer.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
+                Binding.UNIFORMS,
                 Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
+                Binding.BUFFER,
                 Binding.array(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, textures.capacity()),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
+                Binding.BUFFER,
+                Binding.SAMPLED,
+                Binding.SAMPLED,
+                Binding.IMAGE,
+                Binding.UNIFORMS,
+                Binding.UNIFORMS,
+                Binding.BUFFER,
+                Binding.BUFFER);
     }
 
     /** Only the idle slot may be updated. Object identity also catches recycled Vulkan handles. */

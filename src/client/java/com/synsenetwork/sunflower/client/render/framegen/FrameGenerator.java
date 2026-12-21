@@ -101,9 +101,8 @@ public final class FrameGenerator implements AutoCloseable {
      * @param motion  of the same picture and size: where each pixel was in the frame before minus where it is, in UV
      * @param view    where the display sees the frame from
      * @param frameMs elapsed milliseconds of the traced frame, capped after a pause
-     * @return whether a picture is going to be generated
      */
-    public boolean beginFrame(FrameGeneratorKind kind, SunflowerImage depth, SunflowerImage motion,
+    public void beginFrame(FrameGeneratorKind kind, SunflowerImage depth, SunflowerImage motion,
                               CameraView view, float frameMs) {
         int colorSpace = this.hdr.display.colorSpace();
         this.scene = null;
@@ -112,19 +111,17 @@ public final class FrameGenerator implements AutoCloseable {
         FrameGeneration generation = this.generations.get(kind);
         if (generation == null) {
             this.release();
-            return false;
+            return;
         }
 
         boolean fits = this.kind == kind && this.colorSpace == colorSpace && this.between != null
                 && this.between.width == depth.width && this.between.height == depth.height;
-        if (!fits && !this.create(kind, generation, depth.width, depth.height, colorSpace)) {
-            return false;
+        if (fits || this.create(kind, generation, depth.width, depth.height, colorSpace)) {
+            this.scene = new Scene(depth, motion, view, frameMs);
         }
-
-        this.scene = new Scene(depth, motion, view, frameMs);
-        return true;
     }
 
+    /** @return whether it worked */
     private boolean create(FrameGeneratorKind kind, FrameGeneration generation, int pictureWidth,
                            int pictureHeight, int colorSpace) {
         this.release();

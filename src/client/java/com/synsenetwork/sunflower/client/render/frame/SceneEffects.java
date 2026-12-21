@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.frame;
 import com.synsenetwork.sunflower.client.scene.light.EntityLights;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.Minecraft;
@@ -33,24 +34,21 @@ public final class SceneEffects implements AutoCloseable {
 
     private final TextureTable textures;
     private final EntityLights lights;
-    private final SunflowerBuffer[] buffers = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final FrameBuffers buffers;
 
     public SceneEffects(SunflowerVulkanContext ctx, TextureTable textures, EntityLights lights) {
         this.textures = textures;
         this.lights = lights;
-        for (int i = 0; i < this.buffers.length; i++) {
-            this.buffers[i] = SunflowerBuffer.hostVisible(ctx, "scene effects", SIZE_BYTES,
-                    VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        }
+        this.buffers = new FrameBuffers(ctx, "scene effects", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
     public SunflowerBuffer buffer(int frame) {
-        return this.buffers[frame];
+        return this.buffers.get(frame);
     }
 
     /** Also registers the glint's textures, so it has to come before the texture table is written. */
     public void write(int frame, Vec3 camera) {
-        Std140Writer out = new Std140Writer(this.buffers[frame].mapped());
+        Std140Writer out = new Std140Writer(this.buffers.get(frame).mapped());
         EntityLights.Light[] lights = this.lights.slots();
         int lightCount = lights.length;
         while (lightCount > 0 && lights[lightCount - 1] == null) {
@@ -92,8 +90,6 @@ public final class SceneEffects implements AutoCloseable {
 
     @Override
     public void close() {
-        for (SunflowerBuffer buffer : this.buffers) {
-            buffer.close();
-        }
+        this.buffers.close();
     }
 }

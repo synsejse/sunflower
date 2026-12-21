@@ -430,7 +430,7 @@ final class DistantTiles implements AutoCloseable {
             this.nextUpdate = 0;
             return;
         }
-        for (DistantTiles.Entry entry : this.pendingMeshes) {
+        for (Entry entry : this.pendingMeshes) {
             if (entry.meshing.result.isDone()) {
                 this.nextUpdate = 0;
                 return;

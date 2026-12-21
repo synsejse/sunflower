@@ -96,8 +96,7 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
                   inout Random random)
 {
     float depth = min(waterDepthAt(random.next(), length), max(length - WATER_END_GAP, 0));
-    float2 onDisc = concentricDisc(random.next2()) * frame.sunRadius;
-    float3 toLight = normalize(mul(basisAround(frame.lightDirection), float3(onDisc, 1)));
+    float3 toLight = sampleLightDirection(random.next2());
     float3 tint = sunTintInWater(query, surface.position + direction * depth, toLight, surface.skyLight);
     return directRadiance() * celestialShare(tint);
 }
@@ -146,9 +145,8 @@ void main(uint2 block : SV_DispatchThreadID)
     SceneHit hit = layers.hits[layer];
     float3 direction = path.directionAt(hit.distance);
     Surface surface = layerSurface(hit, direction, firstLayer);
-    uint level = levelAt(surface.position);
-    CacheCell cell = CacheCell(surface.position, lightNormalOf(surface), level);
-    if (!cell.takesSample(surface.position, lightNormalOf(surface), random.next(), count))
+    CachePlace place = CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent);
+    if (!place.cell().takesSample(surface.position, place.normal, random.next(), count))
         return;
 
     float3 lamps = emitterLight(query, surface, random);
@@ -158,19 +156,7 @@ void main(uint2 block : SV_DispatchThreadID)
         float end = layer + 1 < layers.count ? layers.hits[layer + 1].distance : path.distance;
         sun = sunInWater(query, surface, path.directionAt(end), end - hit.distance, random);
     }
-    float3 bounced = bouncedLight(query, surface, random);
-    uint slot;
-    if (cell.reserve(cell.load(), slot))
-        cell.add(slot, lamps + sun, luminance(sun), bounced);
-
-    // The cell that takes over here once the camera has come closer or moved away must not be cold by then.
-    uint levelBeyond = levelAcross(surface.position, level);
-    if (levelBeyond != level)
-    {
-        CacheCell next = CacheCell(surface.position, lightNormalOf(surface), levelBeyond);
-        if (next.reserve(next.load(), slot))
-            next.add(slot, lamps + sun, luminance(sun), bounced);
-    }
+    place.add(lamps + sun, luminance(sun), bouncedLight(query, surface, random));
 
     // What the surface reflects may be out of the camera's sight. This is for the cells there.
     if (frame.has(Feature::SpecularReflections))

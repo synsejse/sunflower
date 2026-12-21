@@ -249,7 +249,7 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
         return 0;
 
     float2 prevUv = pixelUv(pixel) + pictureMotion[pixel].xy;
-    if (any(prevUv < 0) || any(prevUv > 1))
+    if (!isOnScreen(prevUv))
         return DEBUG_UNKNOWN;
 
     return abs(toDisplay(prevColor.SampleLevel(prevUv, 0).rgb) - finalColor) * 4;
@@ -259,7 +259,7 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
 float3 cachedLightAt(uint2 pixel)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
-    CachedLight cached = lightForHit(surface.position, surface.geometricNormal, surface.foliage);
+    CachedLight cached = lightForHit(CachePlace(surface.position, surface.geometricNormal, surface.foliage));
     return cached.isWarm() ? toDisplay(cached.total()) : DEBUG_UNKNOWN;
 }
 

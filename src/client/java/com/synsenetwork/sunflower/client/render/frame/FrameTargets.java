@@ -2,26 +2,24 @@ package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Stream;
 
 /**
  * The images between the passes of a frame, as large as the traced picture or a fraction of it, all in
- * {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs.
- * Encodings that shaders share are in {@code frame.slang}; normals, view depth and motion vectors are laid out in
- * standard denoiser-ready conventions for later denoising and upscaling.
+ * {@code VK_IMAGE_LAYOUT_GENERAL}, and the reservoirs. Encodings that shaders share are in {@code frame.slang}.
+ * Normals, view depth and motion vectors are laid out as the denoisers and upscalers of the vendors take them.
  */
 public final class FrameTargets implements AutoCloseable {
-    /** Every image that only lives for one frame, or for two in the case of {@link #KEPT}. */
+    /** Every image that only lives for one frame, or for two if {@link #isKept}. */
     public enum Target {
         /** sRGB texture times tint; alpha is the kind of surface, {@code KIND_*}. */
         ALBEDO("albedo", VK12.VK_FORMAT_R8G8B8A8_UNORM),
@@ -116,6 +114,8 @@ public final class FrameTargets implements AutoCloseable {
          * {@code CloudRecord} in {@code cloud_history.slang}.
          */
         CLOUD_RECORD("cloud record", VK12.VK_FORMAT_R32_UINT),
+        /** The scene's linear light, only while a debug view needs it apart, see {@link #sceneLight}. */
+        SCENE_LIGHT("scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /**
          * The scene's linear light after temporal anti-aliasing, and how many frames it is made of. The next frame adds
          * to it.
@@ -154,6 +154,37 @@ public final class FrameTargets implements AutoCloseable {
         public boolean isVolume() {
             return this.depth > 1;
         }
+
+        /** Whether any pass writes or reads it in this frame. */
+        private boolean isNeeded(FrameView view) {
+            return switch (this) {
+                case REFRACTION -> view.waterWaves();
+                case SUN_PENUMBRA -> view.softSunShadow();
+                case DIFFUSE -> view.diffuseLight();
+                case SPECULAR -> view.specularLight();
+                case LIGHT_SAMPLE -> view.emissiveLights();
+                case LIGHT_CHANGE, LIGHT_CONFIDENCE -> view.lightChanges();
+                case VOLUMETRICS, LIGHT_FOG -> view.volumetrics();
+                case AIR_REACH, AIR_VISIBILITY, AIR_SUNLIGHT -> view.airGrid();
+                case AIR_GLOW -> view.coloredLightFog();
+                case CLOUDS, CLOUD_RECORD -> view.clouds();
+                case SCENE_LIGHT -> view.picture().debugView() == DebugView.RESTIR_DI
+                        || view.picture().debugView() == DebugView.MOTION_REPROJECTION;
+                case ANTI_ALIASED -> view.antiAliases();
+                case DEBUG -> !view.picture().isFinished();
+                default -> true;
+            };
+        }
+
+        /** Whether the next frame reads it once more. There are two of each then, which take turns. */
+        private boolean isKept(FrameView view) {
+            return switch (this) {
+                case LIGHT_SAMPLE, LIGHT_CONFIDENCE, AIR_SUNLIGHT, AIR_GLOW, CLOUDS, CLOUD_RECORD, SCENE_LIGHT,
+                        ANTI_ALIASED -> this.isNeeded(view);
+                case DEPTH -> view.picture().warps();
+                default -> false;
+            };
+        }
     }
 
     /**
@@ -163,230 +194,92 @@ public final class FrameTargets implements AutoCloseable {
     public static final List<Target> SURFACE = List.of(
             Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.SURFACE_META, Target.MOTION_VECTORS);
 
-    /** What the next frame reads once more. There are two of each, which take turns. */
-    private static final Set<Target> KEPT = EnumSet.of(
-            Target.LIGHT_SAMPLE, Target.LIGHT_CONFIDENCE, Target.AIR_SUNLIGHT, Target.AIR_GLOW, Target.CLOUDS,
-            Target.CLOUD_RECORD, Target.ANTI_ALIASED, Target.DEPTH);
-
-    private static final Set<Target> CLOUD_TARGETS = EnumSet.of(Target.CLOUDS, Target.CLOUD_RECORD);
-    private static final Set<Target> AIR_TARGETS = EnumSet.of(Target.AIR_REACH, Target.AIR_VISIBILITY,
-            Target.AIR_SUNLIGHT);
-    private static final Set<Target> OPTIONAL = EnumSet.of(Target.REFRACTION, Target.SUN_PENUMBRA, Target.DIFFUSE,
-            Target.SPECULAR, Target.LIGHT_SAMPLE, Target.LIGHT_CHANGE, Target.LIGHT_CONFIDENCE, Target.AIR_GLOW);
-    private static final Set<Target> AIR_OUTPUTS = EnumSet.of(Target.VOLUMETRICS, Target.LIGHT_FOG);
-
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
-    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private final SunflowerVulkanContext ctx;
-    private final Set<Target> active = EnumSet.noneOf(Target.class);
-    private final Map<Target, SunflowerImage> images = new EnumMap<>(Target.class);
-    /** Those of {@link #KEPT} that the previous frame wrote. */
-    private final Map<Target, SunflowerImage> previousImages = new EnumMap<>(Target.class);
-    /**
-     * The scene's linear light of this frame and of the previous one. The first is null while that light is in
-     * the image of {@link Target#EMISSIVE_DIFFUSE}, and the second is one texel unless the motion reprojection
-     * view reads it, for which the two take turns.
-     */
-    private final SunflowerImage[] colors = new SunflowerImage[2];
-    /** Which emissive block lights each pixel, also in turns. */
-    private final SunflowerBuffer[] reservoirs = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final Map<Target, ImageSlot> images = new EnumMap<>(Target.class);
+    /** What the previous frame wrote, empty for what isn't kept. */
+    private final Map<Target, ImageSlot> previousImages = new EnumMap<>(Target.class);
+    /** Which emissive block lights each pixel, also in turns. {@code null} without emissive lights. */
+    private final @Nullable SunflowerBuffer[] reservoirs =
+            new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private Target sceneLight = Target.EMISSIVE_DIFFUSE;
     private int width;
     private int height;
-    /** Whether AIR_OUTPUTS were last made for a frame with volumetrics, which prepareLighting compares. */
-    private boolean volumetrics;
-    private boolean reprojection;
-    private boolean debug;
     private int generation;
-    private boolean closed;
 
     public FrameTargets(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
+        for (Target target : Target.values()) {
+            this.images.put(target, new ImageSlot(ctx, target.label, target.format));
+            this.previousImages.put(target, new ImageSlot(ctx, target.label, target.format));
+        }
     }
 
     /**
-     * Readies the images for a frame. Those that only a setting or a debug view reads exist only under it.
-     *
-     * @return whether the images are new, so that none of them holds a previous frame
+     * Readies the images for a frame, outside of its commands. Those that it doesn't need still have a binding in some
+     * shaders and shrink to a texel. {@code FrameUniforms} tells the shaders what the previous ones hold.
      */
-    public boolean beginFrame(int newWidth, int newHeight, DebugView view, boolean taa, boolean warp) {
-        boolean resized = this.width != newWidth || this.height != newHeight;
-        if (resized) {
-            this.release();
-            this.allocate(newWidth, newHeight);
-        } else {
-            this.previousImages.replaceAll(this.images::put);
+    public void beginFrame(FrameView view) {
+        PictureSettings picture = view.picture();
+        if (this.width != picture.tracedWidth() || this.height != picture.tracedHeight()) {
+            this.releaseReservoirs();
+            this.width = picture.tracedWidth();
+            this.height = picture.tracedHeight();
+            this.generation++;
         }
-
-        // Only frame warp reads the previous depth. What is shown now becomes that when warp goes on.
-        boolean keepsDepth = this.previousImages.containsKey(Target.DEPTH);
-        if (warp && !keepsDepth) {
-            SunflowerImage shown = this.images.put(Target.DEPTH, this.create(Target.DEPTH, Target.DEPTH.label));
-            this.previousImages.put(Target.DEPTH, shown);
-        } else if (!warp && keepsDepth) {
-            this.previousImages.remove(Target.DEPTH).close();
-        }
-
-        boolean antiAliases = this.images.containsKey(Target.ANTI_ALIASED);
-        if (taa && !antiAliases) {
-            this.images.put(Target.ANTI_ALIASED, this.create(Target.ANTI_ALIASED, Target.ANTI_ALIASED.label));
-            this.previousImages.put(Target.ANTI_ALIASED,
-                    this.create(Target.ANTI_ALIASED, "previous " + Target.ANTI_ALIASED.label));
-        } else if (!taa && antiAliases) {
-            this.images.remove(Target.ANTI_ALIASED).close();
-            this.previousImages.remove(Target.ANTI_ALIASED).close();
-        }
-
-        boolean needsDebug = view != DebugView.NONE;
-        if (resized || this.debug != needsDebug) {
-            SunflowerImage old = this.images.put(Target.DEBUG,
-                    needsDebug ? this.create(Target.DEBUG, Target.DEBUG.label) : this.placeholder(Target.DEBUG));
-            if (old != null) {
-                old.close();
-            }
-            this.debug = needsDebug;
-        }
-
-        // Composite is the last to read the emissive diffuse light, so the scene's light takes its image. The
-        // view of that light still shows it, and so does the reprojection view, which also keeps a frame.
-        boolean needsPreviousColor = view == DebugView.MOTION_REPROJECTION;
-        boolean needsOwnColor = needsPreviousColor || view == DebugView.RESTIR_DI;
-        if (needsOwnColor && this.colors[0] == null) {
-            this.colors[0] = this.create(Target.EMISSIVE_DIFFUSE, "scene light");
-        } else if (!needsOwnColor && this.colors[0] != null) {
-            this.colors[0].close();
-            this.colors[0] = null;
-        }
-
-        boolean historyChanged = this.reprojection != needsPreviousColor;
-        if (resized || historyChanged) {
-            if (!resized) {
-                this.colors[1].close();
-            }
-            this.reprojection = needsPreviousColor;
-            this.colors[1] = new SunflowerImage(this.ctx, "previous scene light", Target.EMISSIVE_DIFFUSE.format,
-                    needsPreviousColor ? newWidth : 1, needsPreviousColor ? newHeight : 1, USAGE);
-        }
-
-        return resized || historyChanged;
-    }
-
-    /** Smallest image of the right dimension for a binding that goes unread this frame. */
-    private SunflowerImage placeholder(Target target) {
-        if (target.isVolume()) {
-            // SunflowerImage makes a 2D view for depth 1.
-            return SunflowerImage.volume(this.ctx, "unused " + target.label, target.format, 1, 1, 2, USAGE);
-        }
-        return new SunflowerImage(this.ctx, "unused " + target.label, target.format, 1, 1, USAGE);
-    }
-
-    private void allocate(int newWidth, int newHeight) {
-        this.width = newWidth;
-        this.height = newHeight;
-        this.generation++;
 
         for (Target target : Target.values()) {
-            if (target == Target.DEBUG || target == Target.ANTI_ALIASED || OPTIONAL.contains(target)
-                    || CLOUD_TARGETS.contains(target) || AIR_TARGETS.contains(target) || AIR_OUTPUTS.contains(target)) {
-                continue;
-            }
-
-            this.images.put(target, this.create(target, target.label));
-            if (KEPT.contains(target) && target != Target.DEPTH) {
-                this.previousImages.put(target, this.create(target, "previous " + target.label));
-            }
-        }
-    }
-
-    /** FrameUniforms gates history on consecutive active frames, including after a dimension change. */
-    public void prepareLighting(FrameView view) {
-        this.prepareOptional(Target.REFRACTION, view.waterWaves());
-        this.prepareOptional(Target.SUN_PENUMBRA, view.softSunShadow());
-        this.prepareOptional(Target.DIFFUSE, view.diffuseLight());
-        this.prepareOptional(Target.SPECULAR, view.specularLight());
-        this.prepareOptional(Target.LIGHT_SAMPLE, view.emissiveLights());
-        this.prepareOptional(Target.LIGHT_CHANGE, view.lightChanges());
-        this.prepareOptional(Target.LIGHT_CONFIDENCE, view.lightChanges());
-        this.prepareOptional(Target.AIR_GLOW, view.coloredLightFog());
-
-        if (view.clouds() != this.previousImages.containsKey(Target.CLOUD_RECORD)
-                || !this.images.containsKey(Target.CLOUDS)) {
-            this.prepareGroup(CLOUD_TARGETS, view.clouds());
-        }
-        if (view.airGrid() != this.previousImages.containsKey(Target.AIR_SUNLIGHT)
-                || !this.images.containsKey(Target.AIR_SUNLIGHT)) {
-            this.prepareGroup(AIR_TARGETS, view.airGrid());
-        }
-        if (view.volumetrics() != this.volumetrics || !this.images.containsKey(Target.VOLUMETRICS)) {
-            this.prepareGroup(AIR_OUTPUTS, view.volumetrics());
-            this.volumetrics = view.volumetrics();
-        }
-        if (view.emissiveLights() == (this.reservoirs[0] != null)) {
-            return;
-        }
-
-        for (int i = 0; i < this.reservoirs.length; i++) {
-            if (view.emissiveLights()) {
-                this.reservoirs[i] = SunflowerBuffer.deviceLocal(this.ctx, "reservoirs " + i,
-                        (long) this.width * this.height * RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            if (target.isKept(view)) {
+                // The last frame's image becomes the previous one, and the one before that is written again.
+                ImageSlot written = this.images.put(target, this.previousImages.get(target));
+                this.previousImages.put(target, written);
+                this.fit(written, target, true);
             } else {
-                this.reservoirs[i].close();
-                this.reservoirs[i] = null;
+                this.previousImages.get(target).release();
+            }
+            this.fit(this.images.get(target), target, target.isNeeded(view));
+        }
+        this.sceneLight = Target.SCENE_LIGHT.isNeeded(view) ? Target.SCENE_LIGHT : Target.EMISSIVE_DIFFUSE;
+
+        if (!view.emissiveLights()) {
+            this.releaseReservoirs();
+        } else if (this.reservoirs[0] == null) {
+            long sizeBytes = (long) this.width * this.height * RESERVOIR_BYTES;
+            for (int i = 0; i < this.reservoirs.length; i++) {
+                this.reservoirs[i] = SunflowerBuffer.deviceLocal(
+                        this.ctx, "reservoirs " + i, sizeBytes, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
             }
         }
     }
 
-    private void prepareOptional(Target target, boolean enabled) {
-        boolean changed = enabled ? this.active.add(target) : this.active.remove(target);
-        if (changed || !this.images.containsKey(target)) {
-            this.prepare(target, enabled);
-        }
-    }
-
-    private void prepareGroup(Set<Target> group, boolean enabled) {
-        for (Target target : group) {
-            this.prepare(target, enabled);
-        }
-    }
-
-    private void prepare(Target target, boolean enabled) {
-        SunflowerImage image = this.images.remove(target);
-        SunflowerImage previous = this.previousImages.remove(target);
-        if (image != null) {
-            image.close();
-        }
-        if (previous != null) {
-            previous.close();
-        }
-
-        if (enabled) {
-            this.images.put(target, this.create(target, target.label));
-            if (KEPT.contains(target)) {
-                this.previousImages.put(target, this.create(target, "previous " + target.label));
-            }
-        } else if (target != Target.AIR_REACH && target != Target.AIR_VISIBILITY) {
-            this.images.put(target, this.placeholder(target));
+    private void fit(ImageSlot slot, Target target, boolean isNeeded) {
+        if (isNeeded) {
+            slot.fitVolume(Math.ceilDiv(this.width, target.divisor), Math.ceilDiv(this.height, target.divisor),
+                    target.depth);
+        } else {
+            // With a single slice, the view of a volume would be a 2D one.
+            slot.fitVolume(1, 1, target.isVolume() ? 2 : 1);
         }
     }
 
     public SunflowerImage image(Target target) {
-        return this.images.get(target);
+        return this.images.get(target).get();
     }
 
-    /** What the previous frame wrote to one of {@link #KEPT}. */
+    /** What the previous frame wrote. For what isn't kept, this frame's fills the binding, which nothing reads. */
     public SunflowerImage previousImage(Target target) {
-        // An inactive pass can still have a history binding. Its current placeholder is equally unused.
-        return this.previousImages.getOrDefault(target, this.images.get(target));
+        ImageSlot previous = this.previousImages.get(target);
+        return previous.isEmpty() ? this.image(target) : previous.get();
     }
 
-    public SunflowerImage color(int frame) {
-        return this.colors[0] == null ? this.image(Target.EMISSIVE_DIFFUSE)
-                : this.colors[this.reprojection ? frame % 2 : 0];
-    }
-
-    public SunflowerImage previousColor(int frame) {
-        return this.colors[this.reprojection ? 1 - frame % 2 : 1];
+    /**
+     * The scene's linear light. The composite pass writes it and is the last to read {@link Target#EMISSIVE_DIFFUSE},
+     * so it takes that image unless a debug view shows the one or compares the other to the previous frame's.
+     */
+    public SunflowerImage sceneLight() {
+        return this.image(this.sceneLight);
     }
 
     public SunflowerBuffer reservoirs(int frame) {
@@ -405,63 +298,41 @@ public final class FrameTargets implements AutoCloseable {
         return this.height;
     }
 
-    /** How many times the images have been made anew. */
+    /** How many times the images have been made for another size. */
     public int generation() {
         return this.generation;
     }
 
     public long imageBytes() {
-        return this.allocated().mapToLong(image -> image.sizeBytes).sum();
+        return this.slots().mapToLong(ImageSlot::sizeBytes).sum();
     }
 
     public long reservoirBytes() {
         return this.reservoirs[0] == null ? 0 : this.reservoirs[0].sizeBytes * this.reservoirs.length;
     }
 
-    private Stream<SunflowerImage> allocated() {
-        return this.images.isEmpty()
-                ? Stream.empty()
-                : Stream.of(this.images.values().stream(), this.previousImages.values().stream(),
-                        Stream.of(this.colors).filter(Objects::nonNull)).flatMap(stream -> stream);
+    private Stream<ImageSlot> slots() {
+        return Stream.concat(this.images.values().stream(), this.previousImages.values().stream());
     }
 
-    private SunflowerImage create(Target target, String label) {
-        int imageWidth = Math.ceilDiv(this.width, target.divisor);
-        int imageHeight = Math.ceilDiv(this.height, target.divisor);
-        return target.isVolume()
-                ? SunflowerImage.volume(
-                        this.ctx, label, target.format, imageWidth, imageHeight, target.depth, USAGE)
-                : new SunflowerImage(this.ctx, label, target.format, imageWidth, imageHeight, USAGE);
-    }
-
-    public void release() {
-        if (this.images.isEmpty()) {
-            return;
-        }
-
-        this.allocated().forEach(SunflowerImage::close);
-        this.active.clear();
-        this.images.clear();
-        this.previousImages.clear();
-        this.colors[0] = null;
-        this.colors[1] = null;
+    private void releaseReservoirs() {
         for (int i = 0; i < this.reservoirs.length; i++) {
             if (this.reservoirs[i] != null) {
                 this.reservoirs[i].close();
                 this.reservoirs[i] = null;
             }
         }
+    }
+
+    public void release() {
+        this.slots().forEach(ImageSlot::release);
+        this.releaseReservoirs();
         this.width = 0;
         this.height = 0;
     }
 
     @Override
     public void close() {
-        if (this.closed) {
-            return;
-        }
-
-        this.closed = true;
         this.release();
     }
 }

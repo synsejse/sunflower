@@ -20,6 +20,15 @@ import java.nio.LongBuffer;
 public final class DescriptorSets implements AutoCloseable {
     /** An array ({@code count > 1}) is partially bound: the shader may only index descriptors that were written. */
     public record Binding(int type, int count) {
+        public static final Binding UNIFORMS = single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
+        public static final Binding BUFFER = single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
+        /** Read texel by texel. */
+        public static final Binding IMAGE = single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+        /** Read between its texels, with a sampler. */
+        public static final Binding SAMPLED = single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+        /** Written, and read if the shader declares it so. */
+        public static final Binding OUTPUT = single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
+
         public static Binding single(int type) {
             return new Binding(type, 1);
         }
@@ -61,10 +70,13 @@ public final class DescriptorSets implements AutoCloseable {
                 layouts.put(i, this.layout);
             }
 
+            VkDescriptorSetAllocateInfo allocateInfo = VkDescriptorSetAllocateInfo.calloc(stack)
+                    .sType$Default()
+                    .descriptorPool(this.pool)
+                    .pSetLayouts(layouts);
             LongBuffer pSets = stack.mallocLong(this.sets.length);
-            ctx.check(VK12.vkAllocateDescriptorSets(ctx.vkDevice(),
-                    VkDescriptorSetAllocateInfo.calloc(stack).sType$Default().descriptorPool(this.pool).pSetLayouts(layouts),
-                    pSets), "Failed to allocate descriptor sets");
+            ctx.check(VK12.vkAllocateDescriptorSets(ctx.vkDevice(), allocateInfo, pSets),
+                    "Failed to allocate descriptor sets");
             pSets.get(this.sets);
         }
     }

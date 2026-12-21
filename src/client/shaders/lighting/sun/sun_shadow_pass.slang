@@ -1,6 +1,6 @@
-// Traces one shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light. Water and glass on
-// its way tint the light, foliage ignores very near self-hits, and clouds may dim it. For soft shadows, each ray goes to
-// another point of the light's disc, and FrameDenoisers smooths the result.
+// Traces one shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light. Water and glass
+// on its way tint the light, foliage ignores very near self-hits, and clouds may dim it. For soft shadows, each ray
+// goes to another point of the light's disc, and FrameDenoisers smooths the result.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
@@ -33,17 +33,6 @@ struct SunLight
     float penumbra;
 };
 
-// A point on the light's disc.
-float3 sampleLightDirection(uint2 pixel)
-{
-    if (frame.sunRadius <= 0)
-        return frame.lightDirection;
-
-    float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex % NOISE_FRAMES);
-    float2 offset = concentricDisc(noise) * frame.sunRadius;
-    return normalize(mul(basisAround(frame.lightDirection), float3(offset, 1)));
-}
-
 // Whatever the camera doesn't see of the world still casts a shadow.
 SunLight sunLightOn(uint2 pixel)
 {
@@ -59,7 +48,8 @@ SunLight sunLightOn(uint2 pixel)
     if (surface.isTurnedFrom(frame.lightDirection))
         return { 0, NO_PENUMBRA };
 
-    float3 direction = sampleLightDirection(pixel);
+    float3 direction = sampleLightDirection(
+        spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex % NOISE_FRAMES));
     // At the horizon of a surface, rays to the lower part of the disc would start below it, where nothing stops them.
     if (dot(direction, surface.geometricNormal) * dot(frame.lightDirection, surface.geometricNormal) <= 0)
         direction = frame.lightDirection;

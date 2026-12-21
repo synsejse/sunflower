@@ -4,9 +4,10 @@ import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.GraphicsPipeline;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.world.phys.Vec3;
@@ -46,7 +47,7 @@ public final class SelectionOutlinePass implements AutoCloseable {
 
     private final SunflowerVulkanContext ctx;
     private final GraphicsPipeline pipeline;
-    private final SunflowerBuffer[] edgeBuffers = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final FrameBuffers edgeBuffers;
     /** This frame's edges, relative to the camera. */
     private final float[] edges = new float[MAX_EDGES * EDGE_FLOATS];
     private int edgeCount;
@@ -55,12 +56,9 @@ public final class SelectionOutlinePass implements AutoCloseable {
     public SelectionOutlinePass(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         this.pipeline = new GraphicsPipeline(ctx, "post/selection_outline_pass", GraphicsPipeline.Output.COLOR,
-                PUSH_CONSTANT_BYTES, DescriptorSets.Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER),
-                DescriptorSets.Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
-        for (int i = 0; i < this.edgeBuffers.length; i++) {
-            this.edgeBuffers[i] = SunflowerBuffer.hostVisible(ctx, "selection outline " + i,
-                    (long) this.edges.length * Float.BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        }
+                PUSH_CONSTANT_BYTES, Binding.BUFFER, Binding.IMAGE);
+        this.edgeBuffers = new FrameBuffers(ctx, "selection outline",
+                (long) this.edges.length * Float.BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
 
     /** Keeps the outline for this frame's {@link #write}, as vanilla submits it before any GPU work. */
@@ -97,9 +95,10 @@ public final class SelectionOutlinePass implements AutoCloseable {
 
         int edgeCount = this.edgeCount;
         this.edgeCount = 0;
-        this.edgeBuffers[frame].mapped().asFloatBuffer().put(this.edges, 0, edgeCount * EDGE_FLOATS);
-        this.pipeline.descriptors.buffer(EDGE_BINDING, this.edgeBuffers[frame]);
-        this.pipeline.descriptors.image(SCENE_BINDING, scene.view, 0);
+        SunflowerBuffer edgeBuffer = this.edgeBuffers.get(frame);
+        edgeBuffer.mapped().asFloatBuffer().put(this.edges, 0, edgeCount * EDGE_FLOATS);
+        this.pipeline.descriptors.buffer(EDGE_BINDING, edgeBuffer);
+        this.pipeline.descriptors.image(SCENE_BINDING, scene);
 
         this.ctx.barriers.outputToOverlay(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -151,8 +150,6 @@ public final class SelectionOutlinePass implements AutoCloseable {
 
         this.closed = true;
         this.pipeline.close();
-        for (SunflowerBuffer buffer : this.edgeBuffers) {
-            buffer.close();
-        }
+        this.edgeBuffers.close();
     }
 }

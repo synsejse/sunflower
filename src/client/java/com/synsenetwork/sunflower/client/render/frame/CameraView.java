@@ -83,8 +83,8 @@ public record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld
     }
 
     /**
-     * Moves what {@link #viewToWorld} has put before the camera to where it shows up on screen at the same place as with
-     * a projection of its own. That stretches it as much as the two fields of view differ.
+     * Moves what {@link #viewToWorld} has put before the camera to where it shows up on screen at the same place as
+     * with a projection of its own. That stretches it as much as the two fields of view differ.
      */
     public Matrix4f fromOverlay(Matrix4fc overlayProjection) {
         Matrix3f overlayToWorld = this.screenRows(this.worldToClip).invert().mul(this.screenRows(overlayProjection));

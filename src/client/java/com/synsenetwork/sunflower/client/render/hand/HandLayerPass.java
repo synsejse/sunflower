@@ -7,6 +7,8 @@ import com.synsenetwork.sunflower.client.render.post.BloomPyramid;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
@@ -20,11 +22,15 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
 
 import java.nio.ByteBuffer;
-import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Stream;
+
+import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.BUFFER;
+import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.IMAGE;
+import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.OUTPUT;
+import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.SAMPLED;
+import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.UNIFORMS;
 
 /**
  * Draws the player's hands and what they hold as a layer over the finished picture, where vanilla draws its own. The
@@ -37,12 +43,6 @@ import java.util.stream.Stream;
  * the layer has to do for itself, see {@code hand_glow_pass.slang}. Takes no memory for images until {@link #resize}.
  */
 public final class HandLayerPass implements AutoCloseable {
-    private static final Binding UNIFORMS = Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
-    private static final Binding BUFFER = Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-    private static final Binding IMAGE = Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
-    private static final Binding SAMPLED = Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
-    private static final Binding OUTPUT = Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
-
     /** The dispatches, in the order they run. Those from {@link #GLOW_SOURCE} on only for hands that glow. */
     private enum Stage {
         /** Gathers the light at the camera. */
@@ -79,7 +79,6 @@ public final class HandLayerPass implements AutoCloseable {
 
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R8G8B8A8_UNORM;
     private static final int LIGHT_FORMAT = VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private static final double NS_PER_SECOND = 1e9;
     /** For a frame that has no light of one before it to go on from. */
@@ -90,21 +89,20 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     private final SunflowerVulkanContext ctx;
-    private final long sampler;
     private final BloomDownsample bloom;
-    private final SunflowerBuffer[] settings = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final FrameBuffers settings;
     /** Stays on the GPU, which gathers the light and uses it. */
     private final SunflowerBuffer eyeLight;
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
     /** Only {@code null} if it has failed to load. */
     private GraphicsPipeline overlay;
-    /** As large as the display. All images are {@code null} until the first resize. */
-    private SunflowerImage picture;
+    /** As large as the display. */
+    private final ImageSlot picture;
     /** What vanilla's main target shows where the layer goes, before it does. */
-    private SunflowerImage behind;
+    private final ImageSlot behind;
     /** The hand light in half its size, in a quarter, and so on. */
-    private SunflowerImage pyramid;
-    private SunflowerImage glow;
+    private final ImageSlot pyramid;
+    private final ImageSlot glow;
     /** Whether a hand holds a light this frame, with {@link #glow} there for it. */
     private boolean glows;
     /** This frame's hands, {@code null} once they are drawn or if there are none. */
@@ -118,12 +116,13 @@ public final class HandLayerPass implements AutoCloseable {
     public HandLayerPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
         this.bloom = new BloomDownsample(ctx, scene);
-        this.sampler = ctx.createLinearSampler("hands");
-
-        for (int i = 0; i < this.settings.length; i++) {
-            this.settings[i] = SunflowerBuffer.hostVisible(
-                    ctx, "hand settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        }
+        this.settings = new FrameBuffers(
+                ctx, "hand settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.picture = new ImageSlot(ctx, "hands", PICTURE_FORMAT);
+        this.behind = new ImageSlot(ctx, "picture behind the hands", PICTURE_FORMAT,
+                VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        this.pyramid = new ImageSlot(ctx, "light of the hands, halved", LIGHT_FORMAT);
+        this.glow = new ImageSlot(ctx, "glow of the hands", LIGHT_FORMAT);
         this.eyeLight = SunflowerBuffer.deviceLocal(
                 ctx, "light at the camera", EYE_LIGHT_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 
@@ -141,30 +140,20 @@ public final class HandLayerPass implements AutoCloseable {
 
     /** To the size of the display. Outside of {@link #record}, as new images need commands of their own. */
     public void resize(int width, int height, boolean holdsLight) {
-        if (this.picture == null || this.picture.width != width || this.picture.height != height) {
-            this.release();
-            this.picture = new SunflowerImage(this.ctx, "hands", PICTURE_FORMAT, width, height, USAGE);
-        }
+        this.picture.fit(width, height);
 
         // Kept while bloom is on, so that taking a torch in hand doesn't wait for new images.
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         boolean blooms = config.bloom && config.bloomStrength > 0;
         this.glows = holdsLight && blooms;
-        if (blooms == (this.glow != null)) {
-            return;
-        }
         if (!blooms) {
             this.releaseGlow();
             return;
         }
 
-        int halfWidth = Math.max(width / 2, 1);
-        int halfHeight = Math.max(height / 2, 1);
-        int levels = new BloomPyramid(width, height).levels();
-        this.pyramid = new SunflowerImage(
-                this.ctx, "light of the hands, halved", LIGHT_FORMAT, halfWidth, halfHeight, USAGE, levels);
-        this.glow = new SunflowerImage(this.ctx, "glow of the hands", LIGHT_FORMAT,
-                Math.max(width / GLOW_DIVISOR, 1), Math.max(height / GLOW_DIVISOR, 1), USAGE);
+        this.pyramid.fitLevels(
+                Math.max(width / 2, 1), Math.max(height / 2, 1), new BloomPyramid(width, height).levels());
+        this.glow.fit(Math.max(width / GLOW_DIVISOR, 1), Math.max(height / GLOW_DIVISOR, 1));
     }
 
     /** Keeps the light at the camera from going on from what it was, as after a change of worlds. */
@@ -180,12 +169,8 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     private void releaseGlow() {
-        if (this.glow != null) {
-            this.glow.close();
-            this.pyramid.close();
-            this.glow = null;
-            this.pyramid = null;
-        }
+        this.pyramid.release();
+        this.glow.release();
     }
 
     /** Gathers light after the radiance cache resolve, alongside the world's sun shadows. */
@@ -197,24 +182,24 @@ public final class HandLayerPass implements AutoCloseable {
         this.lastLightNs = now;
 
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        boolean glows = this.glows;
-        this.hands = new Hands(area, glows);
-        new Std140Writer(this.settings[frame].mapped())
+        SunflowerImage picture = this.picture.get();
+        this.hands = new Hands(area, this.glows);
+        new Std140Writer(this.settings.get(frame).mapped())
                 .put(area.x(), area.y())
                 .put(area.width(), area.height())
-                .put(this.picture.width, this.picture.height)
+                .put(picture.width, picture.height)
                 .put(secondsPassed)
                 .put(config.saturation)
                 .put(config.hueKeeping)
                 .put(config.vignette ? 1 : 0)
                 .put(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
-                .put(glows ? config.bloomStrength : 0)
-                .put(glows && config.bloomFog ? 1 : 0)
+                .put(this.glows ? config.bloomStrength : 0)
+                .put(this.glows && config.bloomFog ? 1 : 0)
                 .put(area.gapStart())
                 .put(area.gapEnd());
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
-        lightAtCamera.descriptors.buffer(0, this.settings[frame]);
+        lightAtCamera.descriptors.buffer(0, this.settings.get(frame));
         lightAtCamera.descriptors.buffer(1, this.eyeLight);
         lightAtCamera.dispatch(cb, frame, LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
     }
@@ -230,11 +215,11 @@ public final class HandLayerPass implements AutoCloseable {
                        SunflowerImage light) {
         HandArea area = this.hands.area();
         ComputePipeline lit = this.pipelines.get(translucent ? Stage.HANDS : Stage.OPAQUE);
-        lit.descriptors.buffer(0, this.settings[frame]);
+        lit.descriptors.buffer(0, this.settings.get(frame));
         lit.descriptors.buffer(1, this.eyeLight);
         lit.descriptors.buffer(2, exposure);
-        lit.descriptors.image(3, this.picture.view, 0);
-        lit.descriptors.image(4, light.view, 0);
+        lit.descriptors.image(3, this.picture.get());
+        lit.descriptors.image(4, light);
         lit.dispatch(cb, frame, area.width(), area.height());
 
         if (this.hands.glow()) {
@@ -245,32 +230,30 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     private void recordGlow(VkCommandBuffer cb, int frame, SunflowerImage light) {
+        SunflowerImage pyramid = this.pyramid.get();
         ComputePipeline source = this.pipelines.get(Stage.GLOW_SOURCE);
-        source.descriptors.buffer(0, this.settings[frame]);
-        source.descriptors.image(1, light.view, 0);
-        source.descriptors.image(2, this.pyramid.levelView(0), 0);
-        source.dispatch(cb, frame, this.pyramid.width, this.pyramid.height);
+        source.descriptors.buffer(0, this.settings.get(frame));
+        source.descriptors.image(1, light);
+        source.descriptors.image(2, pyramid.levelView(0));
+        source.dispatch(cb, frame, pyramid.width, pyramid.height);
         this.ctx.barriers.computeToCompute(cb);
 
-        this.bloom.record(cb, frame, this.pyramid, this.sampler);
+        this.bloom.record(cb, frame, pyramid);
 
+        SunflowerImage glow = this.glow.get();
         ComputePipeline blur = this.pipelines.get(Stage.GLOW);
-        blur.descriptors.buffer(0, this.settings[frame]);
-        blur.descriptors.image(1, this.pyramid.view, this.sampler);
-        blur.descriptors.image(2, this.glow.view, 0);
-        blur.dispatch(cb, frame, this.glow.width, this.glow.height);
+        blur.descriptors.buffer(0, this.settings.get(frame));
+        blur.descriptors.image(1, pyramid);
+        blur.descriptors.image(2, glow);
+        blur.dispatch(cb, frame, glow.width, glow.height);
     }
 
     /** Only glow needs a sample of the world. The SDR frame generator keeps that picture already. */
     public void prepareBackdrop(boolean generates) {
-        boolean needsCopy = this.hands != null && this.hands.glow() && !generates;
-        if (!needsCopy && this.behind != null) {
-            this.behind.close();
-            this.behind = null;
-        } else if (needsCopy && this.behind == null) {
-            this.behind = new SunflowerImage(this.ctx, "picture behind the hands", PICTURE_FORMAT,
-                    this.picture.width, this.picture.height,
-                    VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        if (this.hands != null && this.hands.glow() && !generates) {
+            this.behind.fit(this.picture.get().width, this.picture.get().height);
+        } else {
+            this.behind.release();
         }
     }
 
@@ -290,34 +273,35 @@ public final class HandLayerPass implements AutoCloseable {
         }
 
         HandArea area = drawn.area();
+        SunflowerImage picture = this.picture.get();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             if (!drawn.glow()) {
                 // The shader only samples this binding for glow, but the descriptor must still be valid.
-                backdrop = this.picture.view;
+                backdrop = picture.view;
             } else if (backdrop == VK12.VK_NULL_HANDLE) {
                 VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
                 region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
                 region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-                region.extent().set(this.picture.width, this.picture.height, 1);
+                region.extent().set(picture.width, picture.height, 1);
                 VK12.vkCmdCopyImage(cb, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
-                        this.behind.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
+                        this.behind.get().handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
                 this.ctx.barriers.copyToOverlay(cb);
-                this.ctx.profiler.count("hand copy pixels", (long) this.picture.width * this.picture.height);
+                this.ctx.profiler.count("hand copy pixels", (long) picture.width * picture.height);
                 this.ctx.profiler.mark(cb, Section.POST, "hand copy");
-                backdrop = this.behind.view;
+                backdrop = this.behind.get().view;
             }
 
-            this.overlay.descriptors.image(0, this.picture.view, 0);
-            this.overlay.descriptors.image(1, backdrop, 0);
-            this.overlay.descriptors.image(2, drawn.glow() ? this.glow.view : this.picture.view, this.sampler);
+            this.overlay.descriptors.image(0, picture);
+            this.overlay.descriptors.image(1, backdrop);
+            this.overlay.descriptors.image(2, drawn.glow() ? this.glow.get() : picture);
             ByteBuffer pushConstants = stack.calloc(LAYER_BYTES)
                     .putInt(area.x()).putInt(area.y())
                     .putInt(area.width()).putInt(area.height())
-                    .putFloat(this.picture.width).putFloat(this.picture.height)
+                    .putFloat(picture.width).putFloat(picture.height)
                     .putInt(drawn.glow() ? 1 : 0)
                     .putInt(this.drawnFrames++)
                     .flip();
-            this.overlay.draw(cb, this.picture.width, this.picture.height, targetView, VK12.VK_NULL_HANDLE,
+            this.overlay.draw(cb, picture.width, picture.height, targetView, VK12.VK_NULL_HANDLE,
                     pushConstants, VERTICES_PER_LAYER, 1);
         }
     }
@@ -328,20 +312,16 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     public long imageBytes() {
-        return this.images().mapToLong(image -> image.sizeBytes).sum();
+        return this.slots().stream().mapToLong(ImageSlot::sizeBytes).sum();
     }
 
-    private Stream<SunflowerImage> images() {
-        return Stream.of(this.picture, this.behind, this.pyramid, this.glow).filter(Objects::nonNull);
+    private List<ImageSlot> slots() {
+        return List.of(this.picture, this.behind, this.pyramid, this.glow);
     }
 
     public void release() {
-        this.images().forEach(SunflowerImage::close);
         this.hands = null;
-        this.picture = null;
-        this.behind = null;
-        this.pyramid = null;
-        this.glow = null;
+        this.slots().forEach(ImageSlot::release);
     }
 
     @Override
@@ -358,7 +338,6 @@ public final class HandLayerPass implements AutoCloseable {
             this.overlay.close();
         }
         this.eyeLight.close();
-        Arrays.stream(this.settings).forEach(SunflowerBuffer::close);
-        this.ctx.queueForDestroy(() -> VK12.vkDestroySampler(this.ctx.vkDevice(), this.sampler, null));
+        this.settings.close();
     }
 }

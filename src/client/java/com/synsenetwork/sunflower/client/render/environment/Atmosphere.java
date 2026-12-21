@@ -120,28 +120,60 @@ public final class Atmosphere {
     /** {@code null} if the values above belong to another world. */
     private @Nullable Vec3 lastCamera;
     private long lastUpdateNs;
+    /** Since the last frame, infinite if the values above have to catch up at once. */
+    private float seconds;
+    /** The same for those that stay as they are when the camera is teleported within the world. */
+    private float worldSeconds;
     private long lastCloudTicks;
     private Vector3f sun = new Vector3f();
     private float sunMovement;
     private Vector3fc lastSkyColor = NO_COLOR;
-    private float lastRainFactor;
-
-    /** {@code frame.rainFactor} of the frame that was written last. */
-    public float rainFactor() {
-        return this.lastRainFactor;
-    }
+    private float rainFactor;
+    private float rainChange;
 
     /** Makes the next frame take on its surroundings at once, as after a change of world. */
     public void reset() {
         this.lastCamera = null;
     }
 
-    /** Advance the sun before deciding which histories the frame can read. */
-    public boolean updateSun(LevelRenderState state) {
-        Vector3f next = this.onOrbit(state.skyRenderState.sunAngle / Mth.TWO_PI);
-        this.sunMovement = next.distance(this.sun);
-        this.sun = next;
+    /** Moves on what decides about the rest of the frame: the time, the sun, and the weather at the camera. */
+    public void beginFrame(LevelRenderState state, Vec3 camera) {
+        long now = System.nanoTime();
+        boolean isSameWorld = this.lastCamera != null;
+        boolean isNear = isSameWorld
+                && this.lastCamera.distanceToSqr(camera) < TELEPORT_BLOCKS * TELEPORT_BLOCKS;
+        float passed = (now - this.lastUpdateNs) * 1e-9F;
+        this.seconds = isNear ? passed : Float.POSITIVE_INFINITY;
+        this.worldSeconds = isSameWorld ? passed : Float.POSITIVE_INFINITY;
+        this.lastCamera = camera;
+        this.lastUpdateNs = now;
+
+        Vector3f sun = this.onOrbit(state.skyRenderState.sunAngle / Mth.TWO_PI);
+        this.sunMovement = sun.distance(this.sun);
+        this.sun = sun;
+
+        float lastRainFactor = this.rainFactor;
+        float rain = Minecraft.getInstance().level.getRainLevel(state.worldPartialTicks);
+        this.rainFactor = this.rain.follow(rain, this.seconds);
+        this.rainChange = Math.abs(this.rainFactor - lastRainFactor);
+        this.snowy.follow(this.precipitation(state) == Precipitation.SNOW ? 1 : 0, this.seconds);
+    }
+
+    /** Whether someone has set the clock or slept since the last frame. */
+    public boolean timeJumped() {
         return this.sunMovement > SUN_JUMP;
+    }
+
+    /** {@code frame.rainFactor} */
+    public float rainFactor() {
+        return this.rainFactor;
+    }
+
+    /** What falls at the camera when it rains. */
+    private Precipitation precipitation(LevelRenderState state) {
+        ClientLevel level = Minecraft.getInstance().level;
+        BlockPos position = state.cameraRenderState.blockPos;
+        return level.getBiome(position).value().getPrecipitationAt(position, level.getSeaLevel());
     }
 
     /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
@@ -152,16 +184,7 @@ public final class Atmosphere {
         Skybox skybox = state.skyRenderState.skybox;
         Entity viewer = minecraft.gameRenderer.mainCamera().entity();
         float partialTicks = state.worldPartialTicks;
-
-        long now = System.nanoTime();
-        boolean continues = this.lastCamera != null
-                && this.lastCamera.distanceToSqr(view.camera()) < TELEPORT_BLOCKS * TELEPORT_BLOCKS;
-        float seconds = continues ? (now - this.lastUpdateNs) * 1e-9F : Float.POSITIVE_INFINITY;
-        // It stays as wet as it is for someone who teleports within the world.
-        float worldSeconds = this.lastCamera != null
-                ? (now - this.lastUpdateNs) * 1e-9F : Float.POSITIVE_INFINITY;
-        this.lastCamera = view.camera();
-        this.lastUpdateNs = now;
+        float seconds = this.seconds;
 
         float skyAngle = state.skyRenderState.sunAngle / Mth.TWO_PI;
         Vector3f sun = this.sun;
@@ -186,11 +209,9 @@ public final class Atmosphere {
         });
 
         float rain = level.getRainLevel(partialTicks);
-        float rainFactor = this.rain.follow(rain, seconds);
-        BlockPos position = state.cameraRenderState.blockPos;
-        Holder<Biome> biome = level.getBiome(position);
-        Precipitation precipitation = biome.value().getPrecipitationAt(position, level.getSeaLevel());
-        out.put(this.followNether(biome, state, seconds)).put(rainFactor);
+        Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
+        Precipitation precipitation = this.precipitation(state);
+        out.put(this.followNether(biome, state, seconds)).put(this.rainFactor);
 
         // Only the Overworld's sky has a color.
         Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
@@ -221,16 +242,16 @@ public final class Atmosphere {
         this.writeBiome(out, biome, precipitation, seconds);
         this.writeEffects(out, state, viewer, bossFog);
 
-        float wetness = this.wetness.follow(rain, worldSeconds);
+        float wetness = this.wetness.follow(rain, this.worldSeconds);
         float rainy = this.rainy.follow(precipitation == Precipitation.RAIN ? 1 : 0, seconds);
         boolean rainbows = SunflowerConfig.HANDLER.instance().rainbows && skybox == Skybox.OVERWORLD;
         long nightSkyTicks = level.getOverworldClockTime() % (NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
                 + NIGHT_SKY_FIRST_DAY * DAY_TICKS;
         out.put(nightSkyTicks / TICKS_PER_SECOND)
-                .put(rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - rainFactor) * rainy : 0F);
+                .put(rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - this.rainFactor) * rainy : 0F);
 
         // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
-        float lightChange = Math.max(Math.abs(rainFactor - this.lastRainFactor), Math.max(
+        float lightChange = Math.max(this.rainChange, Math.max(
                 this.sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
         long cloudTicks = level.getOverworldClockTime() + CLOUD_START_TICKS;
         out.put(Math.floorMod(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND)
@@ -239,7 +260,6 @@ public final class Atmosphere {
                 .put((cloudTicks - this.lastCloudTicks) / TICKS_PER_SECOND)
                 .put(lightChange);
         this.lastCloudTicks = cloudTicks;
-        this.lastRainFactor = rainFactor;
         this.lastSkyColor = skyColor;
     }
 
@@ -252,7 +272,7 @@ public final class Atmosphere {
         return strength * (1 - Mth.square(Mth.square(dryness)));
     }
 
-    /** What moves foliage in the frame that {@link #write} was last called for. Snow weighs the leaves down. */
+    /** What moves foliage in this frame. Snow weighs the leaves down. */
     public FoliageWind wind(LevelRenderState state, SunflowerConfig config) {
         return new FoliageWind(FoliageWind.waveCamera(state.cameraRenderState.pos),
                 (state.gameTime % ANIMATION_PERIOD_TICKS + state.worldPartialTicks) / TICKS_PER_SECOND,
@@ -336,7 +356,7 @@ public final class Atmosphere {
 
     private void writeBiome(Std140Writer out, Holder<Biome> biome, Precipitation precipitation, float seconds) {
         out.put(this.dry.follow(precipitation == Precipitation.NONE ? 1 : 0, seconds))
-                .put(this.snowy.follow(precipitation == Precipitation.SNOW ? 1 : 0, seconds))
+                .put(this.snowy.value())
                 .put(this.paleGarden.follow(biome.is(Biomes.PALE_GARDEN) ? 1 : 0, seconds))
                 .put(this.sulfurCaves.follow(biome.is(Biomes.SULFUR_CAVES) ? 1 : 0, seconds));
     }

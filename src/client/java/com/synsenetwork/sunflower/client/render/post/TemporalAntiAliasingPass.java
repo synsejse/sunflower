@@ -8,7 +8,6 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
-import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
@@ -17,27 +16,21 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  */
 public final class TemporalAntiAliasingPass implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
-    private final long sampler;
     private final ComputePipeline pipeline;
-    private boolean closed;
 
     /** @throws RuntimeException if the shader fails to load */
     public TemporalAntiAliasingPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
         this.pipeline = new ComputePipeline(ctx, "post/taa_pass", scene.descriptors,
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
-        this.sampler = ctx.createLinearSampler("temporal anti-aliasing");
+                Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.OUTPUT);
     }
 
     public void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
         PassDescriptors descriptors = this.pipeline.descriptors;
-        descriptors.image(0, targets.color(frame).view, 0);
-        descriptors.image(1, targets.image(Target.PICTURE_MOTION).view, 0);
-        descriptors.image(2, targets.previousImage(Target.ANTI_ALIASED).view, this.sampler);
-        descriptors.image(3, targets.image(Target.ANTI_ALIASED).view, 0);
+        descriptors.image(0, targets.sceneLight());
+        descriptors.image(1, targets.image(Target.PICTURE_MOTION));
+        descriptors.image(2, targets.previousImage(Target.ANTI_ALIASED));
+        descriptors.image(3, targets.image(Target.ANTI_ALIASED));
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
         this.ctx.profiler.mark(cb, Section.POST, "temporal anti-aliasing");
@@ -45,12 +38,6 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
 
     @Override
     public void close() {
-        if (this.closed) {
-            return;
-        }
-
-        this.closed = true;
         this.pipeline.close();
-        this.ctx.queueForDestroy(() -> VK12.vkDestroySampler(this.ctx.vkDevice(), this.sampler, null));
     }
 }

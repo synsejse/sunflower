@@ -83,6 +83,16 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private static SunflowerRenderer instance;
 
+    /**
+     * A frame as the next one has to know it.
+     *
+     * @param traced    the picture as it was traced
+     * @param hasMargin whether all around it was traced too, which only then can fill what a turn exposes at the edges
+     * @param shown     what the display got to see of it
+     */
+    private record ShownPicture(TracedPicture traced, boolean hasMargin, CameraView shown) {
+    }
+
     private final SunflowerVulkanContext ctx = new SunflowerVulkanContext();
     private final SectionBlasManager sections = new SectionBlasManager(this.ctx);
     private final FoliageClassifier foliageClassifier = new FoliageClassifier();
@@ -116,12 +126,8 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
     private final RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
-    /** As it was traced. {@code null} if there is none that the next frame could compare to. */
-    private @Nullable TracedPicture previousPicture;
-    /** Only a fully traced margin can fill exposed edges on the next turn. */
-    private boolean previousHasMargin;
-    /** What the display got to see of {@link #previousPicture}. */
-    private @Nullable CameraView previousShown;
+    /** {@code null} if there is none that the next frame could be compared to. */
+    private @Nullable ShownPicture previous;
     private int frame;
     private boolean tracesHands;
     /** Where the display shows the hands of the frame that is being drawn, {@code null} without any. */
@@ -350,8 +356,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.frameGenerator.resetHistory();
         this.frameWarp.resetHistory();
         this.passes.hands.resetHistory();
-        this.previousPicture = null;
-        this.previousShown = null;
+        this.previous = null;
     }
 
     public void setProjection(Matrix4fc projection) {
@@ -421,139 +426,56 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
-        // Views of a buffer skip post-processing, the warp and generated frames, so that they show exact values. The
-        // view of the display's brightness shows the finished picture, and only does without generated frames.
+        this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
-        boolean showsDebugView = debugView.bufferView() != DebugView.NONE;
+        // The view of the display's brightness shows the finished picture, and only does without generated frames.
         this.generates = debugView == DebugView.NONE && this.framePresenter.isActive();
-        int pictureWidth = this.frameWarp.tracedPixels(target.width, showsDebugView);
-        int pictureHeight = this.frameWarp.tracedPixels(target.height, showsDebugView);
-        boolean upscales = this.upscaler.beginFrame(
-                config.upscaler, showsDebugView ? null : config.upscaling, pictureWidth, pictureHeight);
-        int tracedWidth = upscales ? this.upscaler.tracedWidth() : pictureWidth;
-        int tracedHeight = upscales ? this.upscaler.tracedHeight() : pictureHeight;
+        CameraRenderState camera = state.cameraRenderState;
+        PictureSettings settings = this.beginPicture(target, debugView.bufferView());
+        this.frameWarp.beginFrame(camera, !settings.isFinished());
+        int unusedX = this.frameWarp.unusedMargin(target.width, settings.width(), settings.tracedWidth());
+        int unusedY = this.frameWarp.unusedMargin(target.height, settings.height(), settings.tracedHeight());
 
-        this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
-        boolean nativePicture = !upscales && !showsDebugView;
-        boolean keepEdges = config.frameWarp && !showsDebugView;
-        boolean imagesAreNew = this.targets.beginFrame(
-                tracedWidth, tracedHeight, debugView.bufferView(), nativePicture && config.taa, keepEdges);
-        boolean warps = this.frameWarp.begin(state.cameraRenderState, showsDebugView);
-        PictureSettings picture = new PictureSettings(pictureWidth, pictureHeight,
-                this.frameWarp.unusedMargin(target.width, pictureWidth, tracedWidth),
-                this.frameWarp.unusedMargin(target.height, pictureHeight, tracedHeight), upscales);
-        this.hdr.beginFrame(target.width, target.height, debugView, upscales,
-                this.passes.selectionOutline.needsBackdrop());
-        imagesAreNew |= this.passes.post.beginFrame(picture, nativePicture && config.fxaa, keepEdges);
-        if (keepEdges) {
-            this.passes.warp.resize(target.width, target.height);
-        } else {
-            this.passes.warp.release();
-        }
-
-        CameraView shown = CameraView.of(this.projection, state.cameraRenderState);
-        CameraView ahead = this.frameWarp.ahead(shown, state.cameraRenderState);
-        CameraView tracedView = pictureWidth == target.width && pictureHeight == target.height
-                ? ahead
-                : ahead.widened((float) pictureWidth / target.width, (float) pictureHeight / target.height);
-
-        Minecraft minecraft = Minecraft.getInstance();
-        float partialTicks = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        // Both go on while F3 is closed, so that it has its numbers the moment it opens.
-        this.radianceCache.countOccupancy(config.debugMemory);
-        this.lights.update(minecraft.player, partialTicks);
-        // A debug view has no exposure to show them in, so vanilla draws its own on it.
-        this.tracesHands = config.tracedHands && !showsDebugView;
-        this.handArea = this.tracesHands ? this.captureHands(ahead, state.cameraRenderState, target) : null;
-        if (this.handArea != null) {
-            this.passes.hands.resize(target.width, target.height, this.lights.heldLight() != null);
-        } else {
-            this.passes.hands.skipFrame();
-        }
-        this.passes.post.prepareScratch(this.handArea != null || this.hdr.display.isHdr());
+        CameraView shown = CameraView.of(this.projection, camera);
+        CameraView ahead = this.frameWarp.ahead(shown, camera);
+        CameraView tracedFrom = ahead.widened(
+                (float) settings.width() / target.width, (float) settings.height() / target.height);
+        this.updateScene(target, state, ahead, settings);
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height. Nor
         // does an upscaler: textures stay as fine as the picture is, and it finds their detail over the frames.
         float pixelSpread = 2 / (this.projection.m11() * target.height);
-        this.distantTerrain.beginFrame(minecraft.level, state.cameraRenderState.pos,
-                minecraft.options.getEffectiveRenderDistance());
-        FrameView view = this.uniforms.write(
-                this.frame, tracedView, pixelSpread, state, this.targets, debugView.bufferView(),
-                picture, this.distantTerrain.renderDistanceBlocks(), imagesAreNew, this.denoiser.isAvailable());
+        FrameView view = this.uniforms.write(this.frame, tracedFrom, pixelSpread, state, settings, unusedX, unusedY,
+                this.distantTerrain.renderDistanceBlocks(), this.denoiser.isAvailable());
         if (!view.hasHistory()) {
             this.resetPictureHistory();
         }
-        this.targets.prepareLighting(view);
-        this.denoiser.beginFrame(view, tracedWidth, tracedHeight);
-        boolean wireframe = debugView == DebugView.WIREFRAME;
-        if (!wireframe) {
-            this.effects.write(this.frame, state.cameraRenderState.pos);
-            this.weather.write(this.frame, state);
-        }
+        this.prepareImages(target, view, debugView);
 
-        TracedPicture traced = new TracedPicture(
-                showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.picture(),
-                this.targets.image(Target.DEPTH), tracedView);
-        if (!warps) {
+        SunflowerImage color = settings.isFinished() ? this.passes.post.picture() : this.targets.image(Target.DEBUG);
+        TracedPicture traced = new TracedPicture(color, this.targets.image(Target.DEPTH), tracedFrom);
+        boolean latches = this.frameWarp.isActive();
+        if (!latches) {
             this.beginGeneratedFrame(target, shown, view.frameMs());
         }
-
         this.ctx.runTransient(cb -> {
             this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
-            Vec3 camera = state.cameraRenderState.pos;
-            this.upload.beginFrame(cb, this.frame);
-            this.lights.record(this.upload, camera);
-            this.sections.update(cb, camera, this.upload);
-            this.distantTerrain.update(cb, this.sections, this.upload);
-            this.upload.endFrame();
-            this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
-            this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
-            this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
-            this.dynamic.build(cb, this.frame);
-            this.ctx.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
-            this.ctx.barriers.buildToBuild(cb);
-            this.tlas.build(cb, this.frame, this.sections, this.foliage, this.distantTerrain, this.dynamic, camera);
-            this.sceneBindings.write(this.frame, this.targets);
-            if (!wireframe) {
-                this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
-                this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
-            }
-            this.ctx.barriers.sceneToTracing(cb);
-            this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
-
-            if (wireframe) {
+            this.recordScene(cb, view, camera.pos);
+            if (debugView == DebugView.WIREFRAME) {
                 this.radianceCache.reset();
                 this.passes.screen.get(Shader.WIREFRAME).record(cb, this.frame, this.targets);
-                this.show(cb, target, traced, shown, ahead);
-                return;
+            } else {
+                this.recordLight(cb, view);
+                this.denoise(cb, view, debugView);
+                this.recordPicture(cb, view, debugView, target);
             }
-
-            this.recordLight(cb, view);
-            this.denoise(cb, view, debugView);
-            this.passes.composite.record(cb, this.frame, this.targets,
-                    debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);
-            SunflowerImage scene = this.targets.color(this.frame);
-            if (upscales) {
-                scene = this.upscaler.record(cb, this.frame, this.targets, view);
-            } else if (view.antiAliases()) {
-                this.ctx.barriers.computeToCompute(cb);
-                this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
-                scene = this.targets.image(Target.ANTI_ALIASED);
-            }
-
-            if (!showsDebugView) {
-                if (!upscales) {
-                    this.ctx.barriers.computeToCompute(cb);
-                }
-                this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
-            }
-            if (!warps) {
+            if (!latches) {
                 this.show(cb, target, traced, shown, ahead);
             }
         });
 
-        CameraView latched = warps ? this.frameWarp.latch(shown, state.cameraRenderState) : shown;
-        if (warps) {
+        CameraView latched = latches ? this.frameWarp.latch(shown, camera) : shown;
+        if (latches) {
             this.beginGeneratedFrame(target, latched, view.frameMs());
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
@@ -562,12 +484,69 @@ public final class SunflowerRenderer implements AutoCloseable {
             });
             this.frameWarp.submitPicture();
         }
-        this.previousPicture = showsDebugView ? null : traced;
-        this.previousHasMargin = picture.unusedX() == 0 && picture.unusedY() == 0;
-        this.previousShown = latched;
 
-        this.frameStatus.record(new FrameStatus(tracedWidth, tracedHeight, target.width, target.height,
-                upscales ? config.upscaler : null, config.upscaling, this.frameGenerator.lastGenerated(), debugView, 0));
+        this.previous = settings.isFinished() ? new ShownPicture(traced, unusedX == 0 && unusedY == 0, latched) : null;
+        this.frameStatus.record(new FrameStatus(settings.tracedWidth(), settings.tracedHeight(),
+                target.width, target.height, settings.upscaled() ? config.upscaler : null, config.upscaling,
+                this.frameGenerator.lastGenerated(), debugView, 0));
+    }
+
+    /**
+     * Readies the upscaler, which decides how large the frame is traced. Views of a buffer skip post-processing, the
+     * warp and generated frames, so that they show exact values.
+     *
+     * @param bufferView {@link DebugView#bufferView}
+     */
+    private PictureSettings beginPicture(RenderTarget target, DebugView bufferView) {
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        boolean showsBuffer = bufferView != DebugView.NONE;
+        int width = this.frameWarp.tracedPixels(target.width, showsBuffer);
+        int height = this.frameWarp.tracedPixels(target.height, showsBuffer);
+        this.upscaler.beginFrame(config.upscaler, showsBuffer ? null : config.upscaling, width, height);
+
+        boolean upscales = this.upscaler.isActive();
+        return new PictureSettings(
+                upscales ? this.upscaler.tracedWidth() : width, upscales ? this.upscaler.tracedHeight() : height,
+                width, height, upscales, config.frameWarp && !showsBuffer, bufferView);
+    }
+
+    /** Follows what the CPU alone knows of the world. Has to come before {@link #uniforms} are written. */
+    private void updateScene(RenderTarget target, LevelRenderState state, CameraView ahead, PictureSettings settings) {
+        Minecraft minecraft = Minecraft.getInstance();
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        CameraRenderState camera = state.cameraRenderState;
+        // Goes on while F3 is closed, so that it has its numbers the moment it opens.
+        this.radianceCache.countOccupancy(config.debugMemory);
+        this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+        this.distantTerrain.beginFrame(
+                minecraft.level, camera.pos, minecraft.options.getEffectiveRenderDistance());
+        this.effects.write(this.frame, camera.pos);
+        this.weather.write(this.frame, state);
+
+        // A debug view has no exposure to show them in, so vanilla draws its own on it.
+        this.tracesHands = config.tracedHands && settings.isFinished();
+        this.handArea = this.tracesHands ? this.captureHands(ahead, camera, target) : null;
+    }
+
+    /** Outside of the frame's command buffers, as new images need commands of their own. */
+    private void prepareImages(RenderTarget target, FrameView view, DebugView debugView) {
+        PictureSettings settings = view.picture();
+        this.targets.beginFrame(view);
+        this.denoiser.beginFrame(view);
+        this.passes.post.beginFrame(settings, this.handArea != null || this.hdr.display.isHdr());
+        this.hdr.beginFrame(target.width, target.height, debugView, settings.upscaled(),
+                this.passes.selectionOutline.needsBackdrop());
+
+        if (this.handArea != null) {
+            this.passes.hands.resize(target.width, target.height, this.lights.heldLight() != null);
+        } else {
+            this.passes.hands.skipFrame();
+        }
+        if (settings.warps()) {
+            this.passes.warp.resize(target.width, target.height);
+        } else {
+            this.passes.warp.release();
+        }
     }
 
     /**
@@ -585,7 +564,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         // Its motion vectors lead nowhere without the views of the frame before.
-        if (this.previousPicture == null || this.previousShown == null) {
+        if (this.previous == null) {
             this.frameGenerator.resetHistory();
         }
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
@@ -657,28 +636,34 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     /**
-     * With no lead or late turn, widening only added an integer margin. Display mapping crops it.
-     * Keep the full traced picture for the next turn and for frame generation.
+     * Draws the finished picture into vanilla's main target. With no lead or late turn, it only has a margin more than
+     * the display shows, which display mapping crops. The next turn and frame generation get all of it.
+     *
+     * @param view  what the display gets to see
+     * @param ahead what it would without a turn since the frame was traced
      */
-    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view, CameraView ahead) {
+    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view,
+                      CameraView ahead) {
         // The hands reuse post-processing scratch and exposure, and the warp and generation read the picture.
         this.ctx.barriers.computeToCompute(cb);
-        TracedPicture picture = traced;
         if (this.handArea != null) {
             boolean translucent = this.dynamic.blases().stream()
                     .anyMatch(blas -> blas.mask() == TlasBuilder.MASK_HAND_TRANSLUCENT);
             this.passes.hands.record(cb, this.frame, translucent,
                     this.passes.post.exposure(), this.passes.post.scratch());
         }
+
+        ShownPicture previous = this.previous;
+        TracedPicture picture = traced;
         if (view != ahead) {
-            boolean tintsEdges = SunflowerConfig.HANDLER.instance().frameWarpDebug;
-            picture = this.passes.warp.record(cb, this.frame, traced,
-                    this.previousHasMargin ? this.previousPicture : null, view, tintsEdges);
+            TracedPicture edges = previous != null && previous.hasMargin() ? previous.traced() : null;
+            picture = this.passes.warp.record(
+                    cb, this.frame, traced, edges, view, SunflowerConfig.HANDLER.instance().frameWarpDebug);
         }
         if (this.passes.generationInputs.isNeeded()) {
             this.passes.generationInputs.record(
                     cb, this.frame, traced, this.targets.image(Target.PICTURE_MOTION), view,
-                    this.previousPicture == null ? null : this.previousPicture.view(), this.previousShown);
+                    previous != null ? previous.traced().view() : null, previous != null ? previous.shown() : null);
         }
 
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
@@ -689,6 +674,28 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
         this.passes.selectionOutline.write(cb, this.frame, backdrop, targetColor, targetDepth,
                 target.width, target.height, view.worldToClip(), view.camera());
+    }
+
+    /** Uploads what has changed in the world and builds the acceleration structures over it. */
+    private void recordScene(VkCommandBuffer cb, FrameView view, Vec3 camera) {
+        this.upload.beginFrame(cb, this.frame);
+        this.lights.record(this.upload, camera);
+        this.sections.update(cb, camera, this.upload);
+        this.distantTerrain.update(cb, this.sections, this.upload);
+        this.upload.endFrame();
+        this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
+        this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
+        this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
+        this.dynamic.build(cb, this.frame);
+        this.ctx.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
+
+        this.ctx.barriers.buildToBuild(cb);
+        this.tlas.build(cb, this.frame, this.sections, this.foliage, this.distantTerrain, this.dynamic, camera);
+        this.sceneBindings.write(this.frame, this.targets);
+        this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
+        this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
+        this.ctx.barriers.sceneToTracing(cb);
+        this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them. */
@@ -767,6 +774,29 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
     }
 
+    /** Makes the picture from the surfaces and their light, or the debug view. */
+    private void recordPicture(VkCommandBuffer cb, FrameView view, DebugView debugView, RenderTarget target) {
+        this.passes.composite.record(cb, this.frame, this.targets,
+                debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);
+        if (!view.picture().isFinished()) {
+            return;
+        }
+
+        SunflowerImage scene = this.targets.sceneLight();
+        if (view.picture().upscaled()) {
+            // Orders itself.
+            scene = this.upscaler.record(cb, this.targets, view);
+        } else {
+            this.ctx.barriers.computeToCompute(cb);
+        }
+        if (view.antiAliases()) {
+            this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
+            this.ctx.barriers.computeToCompute(cb);
+            scene = this.targets.image(Target.ANTI_ALIASED);
+        }
+        this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
+    }
+
     @Override
     public void close() {
         if (this.closed) {
@@ -799,7 +829,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.textures.close();
         this.noise.close();
         this.waves.close();
-        this.ctx.profiler.close();
-        this.ctx.pipelineCache.close();
+        this.ctx.close();
     }
 }

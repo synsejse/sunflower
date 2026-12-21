@@ -39,7 +39,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float2 uv = (pixel + 0.5) / shown.shownSize;
     float2 tracedUv = otherUv(shown.shownToTraced, uv);
     // What the warp shows beyond the edge of the traced picture is as deep as the edge and moves like it.
-    uint2 traced = min(uint2(saturate(tracedUv) * frame.size), frame.size - 1);
+    uint2 traced = pixelAt(tracedUv);
 
     float depth = tracedDepth[traced];
     if (depth > 0)

@@ -27,8 +27,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Turns noisy light into smooth images of its own with NVIDIA's NRD. RELAX smooths {@code DIFFUSE} and {@code SPECULAR},
- * keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed. SIGMA smooths
+ * Turns noisy light into smooth images of its own with NVIDIA's NRD. RELAX smooths {@code DIFFUSE} and
+ * {@code SPECULAR}, keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed. SIGMA smooths
  * {@code SUN_SHADOW} independently. Only takes memory for what is switched on.
  */
 public final class FrameDenoisers implements AutoCloseable {
@@ -101,11 +101,13 @@ public final class FrameDenoisers implements AutoCloseable {
     }
 
     /** Readies pipelines and images for what a frame needs. Has to come before the frame's command buffer. */
-    public void beginFrame(FrameView view, int width, int height) {
+    public void beginFrame(FrameView view) {
         if (this.library == null) {
             return;
         }
 
+        int width = view.picture().tracedWidth();
+        int height = view.picture().tracedHeight();
         if (view.denoisesDiffuse() && view.denoisesSpecular()) {
             this.light.prepare(NrdMethod.RELAX_DIFFUSE_SPECULAR, List.of(Target.DIFFUSE, Target.SPECULAR),
                     width, height);
@@ -133,37 +135,35 @@ public final class FrameDenoisers implements AutoCloseable {
         FrameView previous = restarts ? view : this.previousView;
         this.previousView = view;
         this.frameIndex++;
-        float frameMs = view.frameMs();
-        float fps = view.smoothedFps();
 
         // They don't depend on each other, so the GPU may overlap them.
         if (this.sunShadow.nrd != null) {
-            NrdFrame nrdFrame = this.nrdFrame(view, previous, frameMs, restarts || this.sunShadow.isNew, false);
+            NrdFrame nrdFrame = this.nrdFrame(view, previous, restarts || this.sunShadow.isNew, false);
             NrdSigmaSettings settings = new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES);
             this.sunShadow.record(cb, frame, nrdFrame, settings, targets);
             this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
         }
         if (this.light.nrd != null) {
-            int maxFrames = NrdRelaxSettings.MAX_HISTORY_FRAMES;
-            int fastFrames = Math.clamp(Math.round(FAST_HISTORY_SECONDS * fps), MIN_FAST_HISTORY_FRAMES, maxFrames - 1);
-            int frames = Math.clamp(Math.round(HISTORY_SECONDS * fps), fastFrames + 1, maxFrames);
+            float fps = view.smoothedFps();
+            int fastFrames = Math.clamp(Math.round(FAST_HISTORY_SECONDS * fps),
+                    MIN_FAST_HISTORY_FRAMES, NrdRelaxSettings.MAX_HISTORY_FRAMES - 1);
+            int frames = Math.clamp(Math.round(HISTORY_SECONDS * fps),
+                    fastFrames + 1, NrdRelaxSettings.MAX_HISTORY_FRAMES);
             NrdRelaxSettings settings = new NrdRelaxSettings(frames, fastFrames);
-            NrdFrame nrdFrame = this.nrdFrame(
-                    view, previous, frameMs, restarts || this.light.isNew, view.lightChanges());
+            NrdFrame nrdFrame = this.nrdFrame(view, previous, restarts || this.light.isNew, view.lightChanges());
             this.light.record(cb, frame, nrdFrame, settings, targets);
             this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
         return true;
     }
 
-    private NrdFrame nrdFrame(FrameView view, FrameView previous, float frameMs, boolean restarts,
-                              boolean hasConfidence) {
+    private NrdFrame nrdFrame(FrameView view, FrameView previous, boolean restarts, boolean hasConfidence) {
         CameraView camera = view.camera();
         CameraView previousCamera = previous.camera();
         return new NrdFrame(
                 camera.viewToNrdClip(), camera.worldToView(camera.camera()),
                 previousCamera.viewToNrdClip(), previousCamera.worldToView(camera.camera()),
-                view.jitter(), previous.jitter(), this.frameIndex, frameMs, restarts, hasConfidence);
+                view.jitter(), previous.jitter(), this.frameIndex, view.frameMs(), restarts, hasConfidence);
     }
 
     /** What the rest of the frame has to read in place of some targets. */

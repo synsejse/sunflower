@@ -39,22 +39,23 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Display the HDR scene in SDR (false) or HDR10 / scRGB (true, experimental).")
     public boolean hdr = false;
 
-    @SerialEntry(comment = "With HDR, how bright white text, menus and white surfaces in daylight are (80 to 400 nits).")
+    @SerialEntry(comment = "With HDR, how bright white text, menus and white surfaces in daylight are (80 to "
+            + "400 nits).")
     public int paperWhite = 200;
 
     @SerialEntry(comment = "With HDR, the brightest that the display can show (400 to 4000 nits).")
     public int peakBrightness = 1000;
 
-    @SerialEntry(comment = "Turn each finished frame to where the mouse points by then, for less delay. Costs some frames "
-            + "per second, as the next frame isn't prepared in the meantime. Also toggled in-game with F8.")
+    @SerialEntry(comment = "Turn each finished frame to where the mouse points by then, for less delay. Costs some "
+            + "frames per second, as the next frame isn't prepared in the meantime. Also toggled in-game with F8.")
     public boolean frameWarp = true;
 
-    @SerialEntry(comment = "How much wider and higher than the screen to trace for the frame warp, in percent (0 to 20). "
-            + "More keeps its edges intact in faster turns, but costs as much as that many more pixels.")
+    @SerialEntry(comment = "How much wider and higher than the screen to trace for the frame warp, in percent (0 to "
+            + "20). More keeps its edges intact in faster turns, but costs as much as that many more pixels.")
     public int frameWarpOverscan = 4;
 
-    @SerialEntry(comment = "How far ahead of the camera to trace while it turns, for the frame warp (0.0 for not at all, "
-            + "to 1.0 for as far as it will probably get).")
+    @SerialEntry(comment = "How far ahead of the camera to trace while it turns, for the frame warp (0.0 for not at "
+            + "all, to 1.0 for as far as it will probably get).")
     public float frameWarpRenderAhead = 0.6f;
 
     @SerialEntry(comment = "Tint what the frame warp fills in at the edges: cyan from the last frame, magenta made up.")
@@ -63,11 +64,12 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace shadow rays toward the sun, the moon, or the End's light.")
     public boolean sunShadows = true;
 
-    @SerialEntry(comment = "Let shadows of the sun, the moon, and the End's light get softer with the distance from what "
-            + "casts them. Needs sunShadows and NVIDIA's denoiser.")
+    @SerialEntry(comment = "Let shadows of the sun, the moon, and the End's light get softer with the distance from "
+            + "what casts them. Needs sunShadows and NVIDIA's denoiser.")
     public boolean softSunShadows = true;
 
-    @SerialEntry(comment = "How large the sun is for that, in degrees (0.5 as the real one, to 5.0 for very soft shadows).")
+    @SerialEntry(comment = "How large the sun is for that, in degrees (0.5 as the real one, to 5.0 for very soft "
+            + "shadows).")
     public float sunDiameter = 1.5f;
 
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
@@ -119,7 +121,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "How far it does so (0.0 for not at all, to 1.0 for making everything equally bright).")
     public float eyeAdaptationStrength = 0.6f;
 
-    @SerialEntry(comment = "Let distant terrain fade into haze, caves into darkness, and the world's edge into the sky.")
+    @SerialEntry(comment = "Let distant terrain fade into haze, caves into darkness, and the world's edge into the "
+            + "sky.")
     public boolean fog = true;
 
     @SerialEntry(comment = "Show the rays of sun and moon in the air, the Nether's storm, and the End's beams.")
@@ -161,8 +164,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Show falling rain and snow.")
     public boolean weatherEffects = true;
 
-    @SerialEntry(comment = "How many times to sample terrain textures that are seen at an angle (1 for plain mip levels, "
-            + "2, 4, 8 or 16).")
+    @SerialEntry(comment = "How many times to sample terrain textures that are seen at an angle (1 for plain mip "
+            + "levels, 2, 4, 8 or 16).")
     public int anisotropicFilter = 4;
 
     @SerialEntry(comment = "Look of the outline around the targeted block (OFF, DEFAULT, RAINBOW, CUSTOM_COLOR, "
@@ -172,7 +175,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Color of the outline with CUSTOM_COLOR.")
     public Color selectionOutlineColor = new Color(197, 51, 255);
 
-    @SerialEntry(comment = "Brightness multiplier for the outline with RAINBOW, CUSTOM_COLOR or VERSATILE (0.0 to 5.0).")
+    @SerialEntry(comment = "Brightness multiplier for the outline with RAINBOW, CUSTOM_COLOR or VERSATILE (0.0 "
+            + "to 5.0).")
     public float selectionOutlineBrightness = 1.0f;
 
     @SerialEntry(comment = "Smooth edges and keep fine detail from shimmering by averaging frames over time (TAA). "
@@ -269,7 +273,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let leaves and vines near the camera wave in the wind.")
     public boolean wavingLeaves = true;
 
-    @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped to render distance).")
+    @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped "
+            + "to render distance).")
     public int offscreenChunkRadius = 16;
 
     @SerialEntry(comment = "Maximum new terrain section BLAS builds per frame (8 to 256).")

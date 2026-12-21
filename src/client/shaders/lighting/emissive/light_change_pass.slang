@@ -29,10 +29,10 @@ bool findKept(uint2 square, out uint2 pixel, out uint2 prevPixel)
             continue;
 
         float2 prevUv = pixelUv(pixel) + motionVectorImage[pixel].xy;
-        if (any(prevUv < 0) || any(prevUv >= 1))
+        if (!isOnScreen(prevUv))
             continue;
 
-        prevPixel = min(uint2(prevUv * frame.size), frame.size - 1);
+        prevPixel = pixelAt(prevUv);
         if (all(prevPixel == sampledPixel(prevPixel / SAMPLE_SPACING, frame.frameIndex - 1)))
             return true;
     }

@@ -25,26 +25,13 @@ void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Rand
     if (surface.isDynamic)
         return;
 
-    uint level = levelAt(surface.position);
-    CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage, level);
-    if (!cell.takesSample(surface.position, surface.geometricNormal, random.next()))
+    CachePlace place = CachePlace(surface.position, surface.geometricNormal, surface.foliage);
+    if (!place.cell().takesSample(surface.position, surface.geometricNormal, random.next()))
         return;
 
     float3 sunlight;
     float3 direct = visibleDirectLight(pixel, surface, sunlight);
-    indirect += minLight(surface.skyLight);
-    uint slot;
-    if (cell.reserve(cell.load(), slot))
-        cell.add(slot, direct, luminance(sunlight), indirect);
-
-    // Reflections sample both sides of the boundary while the camera crosses it.
-    uint across = levelAcross(surface.position, level);
-    if (across != level)
-    {
-        CacheCell next = CacheCell(surface.position, surface.geometricNormal, surface.foliage, across);
-        if (next.reserve(next.load(), slot))
-            next.add(slot, direct, luminance(sunlight), indirect);
-    }
+    place.add(direct, luminance(sunlight), indirect + minLight(surface.skyLight));
 }
 
 [shader("compute")]

@@ -77,7 +77,7 @@ public final class FrameWarp implements AutoCloseable {
                 : shownPixels;
     }
 
-    /** Unused pixels per side at tracing resolution, after {@link #begin} decides whether the camera can turn. */
+    /** Unused pixels per side at tracing resolution, after {@link #beginFrame} decides whether the camera can turn. */
     public int unusedMargin(int shownPixels, int picturePixels, int tracedPixels) {
         if (this.active || shownPixels == picturePixels) {
             return 0;
@@ -117,7 +117,7 @@ public final class FrameWarp implements AutoCloseable {
      * Once per frame. Decides whether to split the frame at {@link #latch}, and how far ahead
      * of the camera it is traced.
      */
-    public boolean begin(CameraRenderState camera, boolean showsDebugView) {
+    public void beginFrame(CameraRenderState camera, boolean showsDebugView) {
         Minecraft minecraft = Minecraft.getInstance();
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.active = config.frameWarp && !showsDebugView
@@ -126,13 +126,13 @@ public final class FrameWarp implements AutoCloseable {
         this.lastTurn = CameraTurn.NONE;
         if (!this.active) {
             this.predictor.reset();
-            return false;
+            return;
         }
 
         this.beganNs = System.nanoTime();
         if (this.testTurn != null) {
             this.lead = this.testLead;
-            return true;
+            return;
         }
 
         this.predictor.follow(camera.yRot, camera.xRot, this.beganNs);
@@ -141,7 +141,11 @@ public final class FrameWarp implements AutoCloseable {
         this.lead = this.latch.withinLimits(minecraft.player,
                 Math.clamp(guess.yawDegrees(), -MAX_YAW_LEAD, MAX_YAW_LEAD),
                 Math.clamp(guess.pitchDegrees(), -MAX_PITCH_LEAD, MAX_PITCH_LEAD));
-        return true;
+    }
+
+    /** Whether this frame is split at {@link #latch}. */
+    public boolean isActive() {
+        return this.active;
     }
 
     /** {@code view} from where the frame is traced, which is ahead of vanilla's camera while that turns. */
@@ -182,7 +186,8 @@ public final class FrameWarp implements AutoCloseable {
      * hand and the HUD have their own and stay where they are.
      */
     private void turnVanilla(CameraView turned, CameraRenderState camera) {
-        Matrix4f projection = turned.worldToClip().mul(camera.viewRotationMatrix.invert(new Matrix4f()), new Matrix4f());
+        Matrix4f viewToWorld = camera.viewRotationMatrix.invert(new Matrix4f());
+        Matrix4f projection = turned.worldToClip().mul(viewToWorld, new Matrix4f());
         RenderSystem.setProjectionMatrix(this.vanillaProjection.getBuffer(projection), ProjectionType.PERSPECTIVE);
     }
 

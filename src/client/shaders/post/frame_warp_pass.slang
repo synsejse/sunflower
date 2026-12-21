@@ -53,7 +53,7 @@ float2 projectedUv(float4x4 turnedToOther, float2 ndc, float depth)
 // The reverse-Z depth in the turned view of what another one shows at a pixel.
 float turnedDepthOf(float4x4 otherToTurned, Texture2D<float> depths, float2 uv)
 {
-    uint2 pixel = min(uint2(saturate(uv) * frame.size), frame.size - 1);
+    uint2 pixel = pixelAt(uv);
     float depth = depths[pixel];
     // The sky stays as far away as anything can be.
     if (depth <= 0)
@@ -63,8 +63,8 @@ float turnedDepthOf(float4x4 otherToTurned, Texture2D<float> depths, float2 uv)
     return clip.w > 0 ? saturate(clip.z / clip.w) : 0;
 }
 
-// Catmull-Rom: unlike a linear filter, it keeps the edges of pixels as sharp as they are. Samples between texels get the
-// 16 that it needs in 9 reads, and the 4 at the corners hardly count and are left out.
+// Catmull-Rom: unlike a linear filter, it keeps the edges of pixels as sharp as they are. Samples between texels get
+// the 16 that it needs in 9 reads, and the 4 at the corners hardly count and are left out.
 float3 sharpSample(Sampler2D<float4> picture, float2 uv)
 {
     float2 position = uv * frame.pictureSize;

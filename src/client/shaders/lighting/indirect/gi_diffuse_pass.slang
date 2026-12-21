@@ -38,10 +38,10 @@ static const float MAX_PIXEL_GAP = 2;
 float3 shortBounce(Surface surface, CachedLight cached, float distance, float cellSize)
 {
     float2 uv = clipUv(mul(frame.worldToClip, float4(surface.position, 1))) - frame.jitter;
-    if (!all(uv >= 0) || !all(uv < 1))
+    if (!isOnScreen(uv))
         return cached.total();
 
-    uint2 pixel = uint2(uv * frame.size);
+    uint2 pixel = pixelAt(uv);
     if (!isLit(albedoImage[pixel].a))
         return cached.total();
 
@@ -65,13 +65,14 @@ float3 lightFrom(Reflector reflector)
     Surface surface = reflector.surface;
     if (reflector.isCacheable())
     {
-        CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
-        CachedLight cached = lightForHit(surface.position, surface.geometricNormal, surface.foliage);
+        CachePlace place = CachePlace(surface.position, surface.geometricNormal, surface.foliage);
+        CachedLight cached = lightForHit(place);
         if (cached.samples > 0)
         {
             float3 light = cached.total();
-            if (reflector.hit.distance < cell.size && surface.foliage == Foliage::None)
-                light = shortBounce(surface, cached, reflector.hit.distance, cell.size);
+            float cellSize = place.cell().size;
+            if (reflector.hit.distance < cellSize && surface.foliage == Foliage::None)
+                light = shortBounce(surface, cached, reflector.hit.distance, cellSize);
             return reflector.cachedRadiance(light);
         }
     }

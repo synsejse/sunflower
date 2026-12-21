@@ -61,7 +61,7 @@ void main(uint2 cell : SV_DispatchThreadID)
     uint cellPixels = CELL_SQUARES * SAMPLE_SPACING;
     uint2 pixel = min(cell * cellPixels + cellPixels / 2, frame.size - 1);
     float2 prevUv = pixelUv(pixel) + motionVectorImage[pixel].xy;
-    if (frame.has(Kept::LightConfidence) && all(prevUv >= 0) && all(prevUv < 1))
+    if (frame.has(Kept::LightConfidence) && isOnScreen(prevUv))
     {
         float before = prevConfidenceImage[min(uint2(prevUv * cells), cells - 1)];
         confidence = pow(lerp(pow(before, BLEND_POWER), pow(confidence, BLEND_POWER), NEW_SHARE), 1 / BLEND_POWER);

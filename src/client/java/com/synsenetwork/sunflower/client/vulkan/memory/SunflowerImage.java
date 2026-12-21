@@ -33,22 +33,12 @@ public final class SunflowerImage implements AutoCloseable {
     private boolean closed;
 
     public SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int usage) {
-        this(ctx, label, format, width, height, usage, 1);
+        this(ctx, label, format, width, height, 1, usage, 1);
     }
 
-    public SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int usage,
-                          int levels) {
-        this(ctx, label, format, width, height, 1, usage, levels);
-    }
-
-    /** A 3D image. */
-    public static SunflowerImage volume(SunflowerVulkanContext ctx, String label, int format, int width, int height,
-                                        int depth, int usage) {
-        return new SunflowerImage(ctx, label, format, width, height, depth, usage, 1);
-    }
-
-    private SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int depth,
-                           int usage, int levels) {
+    /** For {@link ImageSlot}. A {@code depth} above 1 makes it a 3D image. */
+    SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int depth, int usage,
+                   int levels) {
         this.ctx = ctx;
         this.format = format;
         this.width = width;

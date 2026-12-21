@@ -36,7 +36,8 @@ static const float MIN_TAP_WEIGHT = 1e-3;
 // For how many pixels of PreviousPlace.spread all marches of the past may count together. Flying through the clouds
 // would otherwise draw them out into streaks.
 static const float MAX_SPREAD = 8;
-// The same for Frame.cloudLightChange. The light of a whole day passes unnoticed, while a shower leaves 4 to 12 marches.
+// The same for Frame.cloudLightChange. The light of a whole day passes unnoticed, while a shower leaves 4 to 12
+// marches.
 static const float MAX_LIGHT_CHANGE = 0.025;
 // How far into the clouds a ray gets if nothing is known about them yet.
 static const float TYPICAL_DEPTH = 96;
@@ -112,11 +113,6 @@ struct PreviousPlace
         spread = length(cross(way, view.ray.direction)) * (1 / distance - 1 / (distance + CLOUD_STEP_BLOCKS))
             / frame.pixelSpread;
     }
-
-    bool isOnScreen()
-    {
-        return all(uv >= 0) && all(uv <= 1);
-    }
 };
 
 // What the same clouds looked like last frame, without samples where nothing has seen them.
@@ -125,14 +121,14 @@ PixelClouds previousClouds(View view)
     // The layer is so thin that this comes close. What was there then knows better.
     float along = min(0.5 * (view.span.start + view.span.end), view.span.start + TYPICAL_DEPTH);
     PreviousPlace place = PreviousPlace(view, along);
-    if (!place.isOnScreen())
+    if (!isOnScreen(place.uv))
         return PixelClouds.none();
 
-    CloudRecord known = CloudRecord(prevRecordImage[min(uint2(place.uv * frame.size), frame.size - 1)]);
+    CloudRecord known = CloudRecord(prevRecordImage[pixelAt(place.uv)]);
     if (isCloudDistance(known.distance))
     {
         place = PreviousPlace(view, min(typicalHit(view.ray.direction, known.distance), view.span.end));
-        if (!place.isOnScreen())
+        if (!isOnScreen(place.uv))
             return PixelClouds.none();
     }
 

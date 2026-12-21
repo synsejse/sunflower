@@ -50,7 +50,7 @@ SmoothLight lightOn(Surface surface, float3 normal)
     if (!frame.has(Feature::TranslucentLight) || surface.translucentBlock == TranslucentBlock::None)
         return { light, 0, 0 };
 
-    SmoothLight found = smoothLight(surface.position, lightNormalOf(surface), CellContent::Translucent);
+    SmoothLight found = smoothLight(CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent));
     return { lerp(light, found.light, found.share) + heldLightThrough(surface), found.sun, found.share };
 }
 
@@ -62,9 +62,7 @@ float3 lightBesideSunOn(SceneHit hit, Surface surface)
     if (!frame.has(Feature::TranslucentLight) || hit.hasFlag(FLAG_DYNAMIC))
         return light;
 
-    bool isPlanted = isPlant(surface.foliage);
-    SmoothLight found = smoothLight(surface.position, isPlanted ? float3(0, 1, 0) : surface.geometricNormal,
-        surface.foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid);
+    SmoothLight found = smoothLight(CachePlace(surface.position, surface.geometricNormal, surface.foliage));
     return lerp(light, found.light, found.share);
 }
 
@@ -238,7 +236,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
         {
             float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
             float3 sunLight = directRadiance() * (isPlain ? sun : celestialShare(sun));
-            color *= linearToGamma(lerp(sunLight, known.sun, knownSun) * cosLight + known.light + nightVisionLift(surface.skyLight));
+            color *= linearToGamma(lerp(sunLight, known.sun, knownSun) * cosLight + known.light
+                + nightVisionLift(surface.skyLight));
         }
         float3 bodyColor = fog.over(color);
         float3 behindMirror = 0;

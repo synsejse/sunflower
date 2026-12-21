@@ -81,13 +81,7 @@ void addLamp(inout RayQuery<RAY_FLAG_NONE> query, inout Random random, inout Eye
 // The share of the sun's light that gets to the camera from one point of its disc.
 float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
 {
-    float3 direction = frame.lightDirection;
-    if (frame.sunRadius > 0)
-    {
-        float2 offset = concentricDisc(noise) * frame.sunRadius;
-        direction = normalize(mul(basisAround(frame.lightDirection), float3(offset, 1)));
-    }
-    SunRay ray = cameraSunRay(query, direction, frame.cameraSkyLight);
+    SunRay ray = cameraSunRay(query, sampleLightDirection(noise), frame.cameraSkyLight);
     return celestialShare(ray.tint) * cloudShadow(frame.eye);
 }
 

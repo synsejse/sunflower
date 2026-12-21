@@ -171,7 +171,8 @@ public void drawHands<let translucent : bool>(uint2 thread)
     for (uint i = 0; i < SAMPLES; i++)
     {
         float3 sampleLight;
-        shown += shownAlong<translucent>(query, displayRay(pixel + 0.5 + SAMPLE_OFFSETS[i]), eye, exposure, sampleLight);
+        float3 direction = displayRay(pixel + 0.5 + SAMPLE_OFFSETS[i]);
+        shown += shownAlong<translucent>(query, direction, eye, exposure, sampleLight);
         light += sampleLight;
     }
     shown /= SAMPLES;

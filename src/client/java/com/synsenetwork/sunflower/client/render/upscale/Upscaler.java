@@ -66,14 +66,12 @@ public final class Upscaler implements AutoCloseable {
      * Readies the upscaling for a frame, or releases it. Has to come before the frame's command buffer.
      *
      * @param mode {@code null} for none
-     * @return whether the frame is to be traced at {@link #tracedWidth} by {@link #tracedHeight} and handed to
-     *         {@link #record}
      */
-    public boolean beginFrame(UpscalerKind kind, @Nullable UpscalingMode mode, int pictureWidth, int pictureHeight) {
+    public void beginFrame(UpscalerKind kind, @Nullable UpscalingMode mode, int pictureWidth, int pictureHeight) {
         Upscaling upscaling = mode == null || mode == UpscalingMode.OFF ? null : this.upscalings.get(kind);
         if (upscaling == null) {
             this.release();
-            return false;
+            return;
         }
 
         // Rounded down, as the vendors do themselves.
@@ -83,7 +81,7 @@ public final class Upscaler implements AutoCloseable {
         if (this.kind == kind && this.picture != null
                 && this.picture.width == pictureWidth && this.picture.height == pictureHeight
                 && this.tracedWidth == width && this.tracedHeight == height) {
-            return true;
+            return;
         }
 
         this.release();
@@ -91,7 +89,7 @@ public final class Upscaler implements AutoCloseable {
             this.context = upscaling.createContext(mode, width, height, pictureWidth, pictureHeight);
         } catch (IllegalStateException e) {
             this.upscalings.giveUp(kind, e);
-            return false;
+            return;
         }
 
         this.kind = kind;
@@ -101,7 +99,13 @@ public final class Upscaler implements AutoCloseable {
         this.tracedHeight = height;
         this.restarts = true;
         Sunflower.LOGGER.info("{} upscales {}x{} to {}x{}", kind, width, height, pictureWidth, pictureHeight);
-        return true;
+    }
+
+    /**
+     * Whether the frame is to be traced at {@link #tracedWidth} by {@link #tracedHeight} and handed to {@link #record}.
+     */
+    public boolean isActive() {
+        return this.context != null;
     }
 
     public int tracedWidth() {
@@ -122,10 +126,10 @@ public final class Upscaler implements AutoCloseable {
      *
      * @return the scene's linear light at the size of the picture
      */
-    public SunflowerImage record(VkCommandBuffer cb, int frame, FrameTargets targets, FrameView view) {
+    public SunflowerImage record(VkCommandBuffer cb, FrameTargets targets, FrameView view) {
         this.ctx.barriers.aroundVendorCommands(cb);
         try {
-            this.context.record(cb, new Upscaling.Frame(targets.color(frame), targets.image(Target.DEPTH),
+            this.context.record(cb, new Upscaling.Frame(targets.sceneLight(), targets.image(Target.DEPTH),
                     targets.image(Target.PICTURE_MOTION), this.picture, view.camera(), view.jitter(),
                     view.frameMs(), this.restarts));
         } catch (IllegalStateException e) {

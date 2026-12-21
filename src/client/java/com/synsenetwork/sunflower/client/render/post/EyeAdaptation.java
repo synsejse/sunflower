@@ -22,9 +22,7 @@ final class EyeAdaptation implements AutoCloseable {
 
     EyeAdaptation(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.pipeline = new ComputePipeline(ctx, "post/eye_adaptation_pass", scene.descriptors,
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER));
+                Binding.UNIFORMS, Binding.IMAGE, Binding.BUFFER);
         this.exposure = SunflowerBuffer.deviceLocal(
                 ctx, "eye adaptation", Float.BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
@@ -51,7 +49,7 @@ final class EyeAdaptation implements AutoCloseable {
 
     void record(VkCommandBuffer cb, int frame, SunflowerBuffer settings, SunflowerImage scene) {
         this.pipeline.descriptors.buffer(0, settings);
-        this.pipeline.descriptors.image(1, scene.view, 0);
+        this.pipeline.descriptors.image(1, scene);
         this.pipeline.descriptors.buffer(2, this.exposure);
         this.pipeline.dispatch(cb, frame, 1, 1);
     }

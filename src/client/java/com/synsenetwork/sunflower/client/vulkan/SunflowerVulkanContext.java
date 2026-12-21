@@ -38,7 +38,7 @@ import java.nio.LongBuffer;
 import java.util.function.Consumer;
 
 /** Vanilla's Vulkan device, with what Sunflower needs on top of it. Render thread only. */
-public final class SunflowerVulkanContext {
+public final class SunflowerVulkanContext implements AutoCloseable {
     /** Submissions the CPU may be ahead of the GPU; per-frame resources come in this many copies. */
     public static final int FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT;
 
@@ -54,6 +54,8 @@ public final class SunflowerVulkanContext {
     public final ShaderPipelines pipelines = new ShaderPipelines(this);
     public final GpuProfiler profiler;
     public final MappedBuffers mappedBuffers;
+    /** Filters linearly, also between mip levels, and repeats the edges. */
+    public final long linearSampler;
     public final String apiVersion;
 
     public SunflowerVulkanContext() {
@@ -102,12 +104,23 @@ public final class SunflowerVulkanContext {
             int version = properties.properties().apiVersion();
             this.apiVersion = VK12.VK_API_VERSION_MAJOR(version) + "." + VK12.VK_API_VERSION_MINOR(version)
                     + "." + VK12.VK_API_VERSION_PATCH(version);
-            Sunflower.LOGGER.info("Ray tracing on {} with Vulkan {}.{}.{}: up to {} instances and {} primitives, scratch alignment {}",
-                    properties.properties().deviceNameString(), VK12.VK_API_VERSION_MAJOR(version),
-                    VK12.VK_API_VERSION_MINOR(version), VK12.VK_API_VERSION_PATCH(version),
+            Sunflower.LOGGER.info("Ray tracing on {} with Vulkan {}: up to {} instances and {} primitives, "
+                            + "scratch alignment {}",
+                    properties.properties().deviceNameString(), this.apiVersion,
                     Long.toUnsignedString(accelerationStructures.maxInstanceCount()),
                     Long.toUnsignedString(accelerationStructures.maxPrimitiveCount()),
                     this.scratchAlignment);
+
+            LongBuffer pSampler = stack.mallocLong(1);
+            this.check(VK12.vkCreateSampler(this.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
+                    .magFilter(VK12.VK_FILTER_LINEAR)
+                    .minFilter(VK12.VK_FILTER_LINEAR)
+                    .mipmapMode(VK12.VK_SAMPLER_MIPMAP_MODE_LINEAR)
+                    .addressModeU(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeV(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeW(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .maxLod(VK12.VK_LOD_CLAMP_NONE), null, pSampler), "Failed to create the linear sampler");
+            this.linearSampler = pSampler.get(0);
         }
     }
 
@@ -214,22 +227,6 @@ public final class SunflowerVulkanContext {
         }
     }
 
-    /** Filters linearly, also between mip levels, and repeats the edges. The caller destroys it. */
-    public long createLinearSampler(String label) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer pSampler = stack.mallocLong(1);
-            this.check(VK12.vkCreateSampler(this.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
-                    .magFilter(VK12.VK_FILTER_LINEAR)
-                    .minFilter(VK12.VK_FILTER_LINEAR)
-                    .mipmapMode(VK12.VK_SAMPLER_MIPMAP_MODE_LINEAR)
-                    .addressModeU(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .addressModeV(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .addressModeW(VK12.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .maxLod(VK12.VK_LOD_CLAMP_NONE), null, pSampler), "Failed to create sampler of " + label);
-            return pSampler.get(0);
-        }
-    }
-
     public void queuePipelineForDestroy(long pipeline, long layout) {
         this.queueForDestroy(() -> {
             VK12.vkDestroyPipeline(this.vkDevice(), pipeline, null);
@@ -254,6 +251,7 @@ public final class SunflowerVulkanContext {
     void submitEarly(long timelineSemaphore, long value) {
         ((EarlySubmit.Encoder) this.device.createCommandEncoder()).sunflower$submitEarly(timelineSemaphore, value);
     }
+
     /** Destroys a Vulkan resource once no submitted frame can still reference it. */
     public void queueForDestroy(Destroyable destroyable) {
         this.device.createCommandEncoder().queueForDestroy(destroyable);
@@ -303,5 +301,13 @@ public final class SunflowerVulkanContext {
             smallest = Math.min(smallest, Integer.toUnsignedLong(limit));
         }
         return (int) smallest;
+    }
+
+    /** After everything that was made with it. */
+    @Override
+    public void close() {
+        this.queueForDestroy(() -> VK12.vkDestroySampler(this.vkDevice(), this.linearSampler, null));
+        this.profiler.close();
+        this.pipelineCache.close();
     }
 }

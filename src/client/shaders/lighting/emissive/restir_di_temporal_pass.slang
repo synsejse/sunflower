@@ -49,16 +49,15 @@ Reservoir loadPrevious(uint2 pixel, VisibleSurface surface)
 
     float4 motion = motionVectorImage[pixel];
     float2 prevUv = pixelUv(pixel) + motion.xy;
-    if (any(prevUv < 0) || any(prevUv >= 1))
+    if (!isOnScreen(prevUv))
         return Reservoir.none();
 
-    uint2 prevPixel = min(uint2(prevUv * frame.size), frame.size - 1);
+    uint2 prevPixel = pixelAt(prevUv);
     Reservoir previous = Reservoir.unpack(prevReservoirs[prevPixel.x + prevPixel.y * frame.size.x]);
     if (!surface.isLike(previous.normal, previous.viewZ, surface.viewZ + motion.z))
         return Reservoir.none();
 
-    previous.confidence = min(previous.confidence, MAX_CONFIDENCE)
-        * lightConfidence(prevLightConfidence, prevPixel);
+    previous.confidence = min(previous.confidence, MAX_CONFIDENCE) * lightConfidence(prevLightConfidence, prevPixel);
     return previous;
 }
 

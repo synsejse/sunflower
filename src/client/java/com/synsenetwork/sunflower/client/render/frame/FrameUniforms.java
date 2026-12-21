@@ -1,12 +1,11 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
-import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.light.LightGridBuilder;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -20,8 +19,6 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
-
-import java.util.Objects;
 
 /**
  * Per-frame uniform buffers mirrored by {@code Frame} in {@code frame.slang}, and the previous frame's view.
@@ -79,114 +76,179 @@ public final class FrameUniforms implements AutoCloseable {
     private static final float MAX_FRAME_MS = 100;
     private static final float SMOOTHING_SECONDS = 0.2f;
 
+    /**
+     * A frame as the next one has to know it, to tell what of it still holds.
+     *
+     * @param medium            what the camera is in
+     * @param cloudAltitude     of the clouds, if there are any
+     * @param smoothVolumetrics whether the light in the air is averaged over time
+     */
+    private record PastFrame(FrameView view, FogType medium, int cloudAltitude, boolean smoothVolumetrics) {
+    }
+
     private final LightGrid lights;
     private final Atmosphere atmosphere = new Atmosphere();
-    private final SunflowerBuffer[] buffers = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final FrameBuffers buffers;
     /** {@code null} until a frame has been written since the last reset. */
-    private @Nullable CameraView previousView;
-    /** {@code null} together with the view. */
-    private @Nullable FoliageWind previousWind;
+    private @Nullable PastFrame previous;
     private int frameIndex;
     private long lastFrameNs;
     private float smoothedFrameMs = INITIAL_FRAME_MS;
-    /** Whether the previous frame left reservoirs behind. */
-    private boolean hadEmissiveLights;
-    /** Of the clouds that the previous frame left behind, {@code null} if there were none. */
-    private @Nullable Integer previousCloudAltitude;
-    /** Whether the previous frame left averages over time behind, of what is in the air and of the picture. */
-    private boolean hadSmoothVolumetrics;
-    private boolean hadColoredLightFog;
-    private boolean hadAntiAliasing;
-    private boolean wasUpscaled;
-    private DebugView previousDebugView = DebugView.NONE;
-    /** Whether it left behind where the light of emissive blocks had changed. */
-    private boolean hadLightChanges;
-    /** What the camera was in on the previous frame. */
-    private @Nullable FogType previousFogType;
     private boolean closed;
 
     public FrameUniforms(SunflowerVulkanContext ctx, LightGrid lights) {
         this.lights = lights;
-        for (int i = 0; i < this.buffers.length; i++) {
-            this.buffers[i] = SunflowerBuffer.hostVisible(
-                    ctx, "frame uniforms", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        }
+        this.buffers = new FrameBuffers(ctx, "frame uniforms", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
     public SunflowerBuffer buffer(int frame) {
-        return this.buffers[frame];
+        return this.buffers.get(frame);
     }
 
     /** Makes the next frame its own predecessor, as after a change of world. */
     public void resetHistory() {
-        this.previousView = null;
+        this.previous = null;
         this.lastFrameNs = 0;
         this.smoothedFrameMs = INITIAL_FRAME_MS;
-        this.previousWind = null;
         this.atmosphere.reset();
     }
 
     /**
-     * @param view         where the frame is traced from, which may be ahead of vanilla's camera
-     * @param pixelSpread  how much wider a pixel gets per block of distance
-     * @param debugView    the buffer to show, see {@link DebugView#bufferView}
-     * @param picture      what the frame is made into after it has been traced at the size of {@code targets}
+     * @param camera      where the frame is traced from, which may be ahead of vanilla's camera
+     * @param pixelSpread how much wider a pixel gets per block of distance
+     * @param picture     what the frame is made into
+     * @param unusedX     pixels on each side that need no camera rays, at tracing resolution
+     * @param unusedY     the same at the top and bottom
      * @param renderDistanceBlocks how far the scene reaches, distant terrain included, which fog follows
-     * @param imagesAreNew whether {@code targets} holds no previous frame. Motion vectors don't depend on the size of
-     *                     the images, so they stay valid even then.
-     * @param hasDenoiser  whether noisy light and shadows can be smoothed
+     * @param hasDenoiser whether noisy light and shadows can be smoothed
      */
-    public FrameView write(int frame, CameraView view, float pixelSpread, LevelRenderState state, FrameTargets targets,
-                           DebugView debugView, PictureSettings picture, int renderDistanceBlocks, boolean imagesAreNew,
+    public FrameView write(int frame, CameraView camera, float pixelSpread, LevelRenderState state,
+                           PictureSettings picture, int unusedX, int unusedY, int renderDistanceBlocks,
                            boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        CameraRenderState camera = state.cameraRenderState;
+        CameraRenderState vanilla = state.cameraRenderState;
 
-        CameraView previous = this.previousView != null ? this.previousView : view;
-        boolean timeJumped = this.atmosphere.updateSun(state);
-        // Keep motion's previous coordinate system even when the picture itself is no longer comparable. The views of
-        // a buffer leave the same light behind as each other, but the wireframe leaves none.
-        boolean sameOutput = (this.previousDebugView == DebugView.NONE) == (debugView == DebugView.NONE)
-                && (this.previousDebugView == DebugView.WIREFRAME) == (debugView == DebugView.WIREFRAME);
-        boolean hasHistory = this.previousView != null && !imagesAreNew && !timeJumped
-                && view.camera().closerThan(previous.camera(), Atmosphere.TELEPORT_BLOCKS)
-                && view.forward().dot(previous.forward()) > 0
-                && camera.fogType == this.previousFogType
-                && this.wasUpscaled == picture.upscaled() && sameOutput;
-        this.previousView = view;
-        this.previousFogType = camera.fogType;
-        this.wasUpscaled = picture.upscaled();
-        this.previousDebugView = debugView;
         this.frameIndex++;
+        this.atmosphere.beginFrame(state, camera.camera());
+        FrameView view = this.viewOf(camera, state, picture, config, hasDenoiser);
+        PastFrame now = new PastFrame(
+                view, vanilla.fogType, config.cloudAltitude, view.airGrid() && config.denoiseVolumetrics);
+        // Motion goes on from the previous camera even when the pictures can't be compared.
+        PastFrame before = this.previous != null ? this.previous : now;
+        CameraView previousCamera = before.view().camera();
+        this.previous = now;
 
+        Std140Writer out = new Std140Writer(this.buffers.get(frame).mapped());
+        out.put(camera.worldToClip()).put(camera.clipToWorld()).put(previousCamera.worldToClip());
+        out.put(vanilla.pos.subtract(previousCamera.camera())).put(pixelSpread);
+        out.put(camera.eye()).put(this.frameIndex);
+        out.put(camera.forward()).put(this.features(view, state, config));
+        out.put(previousCamera.eye()).put(picture.debugView().ordinal());
+        // Only an edited file can be outside of this range.
+        out.put(previousCamera.forward())
+                .put(Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY));
+        out.put(picture.tracedWidth(), picture.tracedHeight())
+                .put(config.exposure)
+                .put(config.defaultRoughness)
+                .put(config.sunIntensity)
+                .put(config.ambientIntensity)
+                .put(config.blockLightIntensity)
+                .put(config.volumetricIntensity);
+
+        this.writeLights(out, view, vanilla.pos);
+        out.put((float) config.cloudAltitude);
+        // quarterBlocksAt in radiance_cache.slang unpacks all ten bits of height.
+        BlockPos cameraBlock = BlockPos.containing(vanilla.pos);
+        int cameraBlockKey = cameraBlock.getX() & 0x7FF
+                | (cameraBlock.getZ() & 0x7FF) << 11
+                | (cameraBlock.getY() & 0x3FF) << 22;
+        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(vanilla.pos)).put(cameraBlockKey);
+
+        this.atmosphere.write(out, state, camera, renderDistanceBlocks, this.hasVolumetricLight(config));
+        before.view().wind().write(out);
+
+        out.put(view.jitter().x() / picture.tracedWidth(), view.jitter().y() / picture.tracedHeight());
+        out.put(view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
+        out.put(this.kept(now, before));
+        out.put(picture.width(), picture.height()).put(view.cachePathSpacing()).put(view.smoothedFps());
+        out.put(unusedX, unusedY);
+        if (out.position() != SIZE_BYTES) {
+            throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
+        }
+        return view;
+    }
+
+    /** What the settings and the world make of a frame, after {@link Atmosphere#beginFrame}. */
+    private FrameView viewOf(CameraView camera, LevelRenderState state, PictureSettings picture,
+                             SunflowerConfig config, boolean hasDenoiser) {
+        Skybox skybox = state.skyRenderState.skybox;
         // Vanilla's block light has to do until the grid of a new world is ready.
-        BlockPos gridOrigin = this.lights.origin();
-        boolean emissiveLights = config.emissiveLights && gridOrigin != null;
-        boolean volumetricLight = config.volumetricLight && config.volumetricIntensity > 0;
+        boolean emissiveLights = config.emissiveLights && this.lights.origin() != null;
+        boolean volumetricLight = this.hasVolumetricLight(config);
         boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
-        boolean clouds = config.clouds && state.skyRenderState.skybox == Skybox.OVERWORLD;
-        boolean reservoirHistory = hasHistory && emissiveLights && this.hadEmissiveLights;
-        this.hadEmissiveLights = emissiveLights;
-        boolean cloudHistory = hasHistory && clouds && Objects.equals(this.previousCloudAltitude, config.cloudAltitude);
-        this.previousCloudAltitude = clouds ? config.cloudAltitude : null;
+        // The Nether's storm comes from noise alone. Only its colored fog samples the grid.
+        boolean airGrid = coloredLightFog || volumetricLight && skybox != Skybox.NONE;
+
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
         boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular;
-        boolean denoisesLight = hasDenoiser && (denoisesDiffuse || denoisesSpecular);
-        int features = Feature.HISTORY.bitIf(hasHistory)
+        boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
+        boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser && config.sunDiameter > 0;
+        boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
+                && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
+        double tracedPixels = (double) picture.tracedWidth() * picture.tracedHeight();
+        int cachePathSpacing = Math.clamp(
+                Math.round(Math.sqrt(tracedPixels / CACHE_PATHS)), MIN_CACHE_PATH_SPACING, MAX_CACHE_PATH_SPACING);
+
+        // Debug views show exact values, each from the middle of its pixel. An upscaler smooths the edges itself.
+        boolean antiAliases = config.taa && picture.isFinished() && !picture.upscaled();
+        float enlargement = (float) picture.width() / picture.tracedWidth();
+        int jitterFrames = picture.upscaled()
+                ? Math.round(UPSCALER_JITTER_FRAMES * enlargement * enlargement)
+                : JITTER_FRAMES;
+        Vector2f jitter = antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
+        float frameMs = this.frameMs();
+
+        return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, config.translucentLight,
+                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, config.waterWaves, coloredLightFog,
+                airGrid, volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
+                this.canCompare(camera, state, picture), this.atmosphere.timeJumped(), rainPuddles, cachePathSpacing,
+                this.atmosphere.wind(state, config), jitter, antiAliases, frameMs,
+                MS_PER_SECOND / this.smoothedFrameMs);
+    }
+
+    private boolean hasVolumetricLight(SunflowerConfig config) {
+        return config.volumetricLight && config.volumetricIntensity > 0;
+    }
+
+    /** Whether passes can find what they see in the previous picture. */
+    private boolean canCompare(CameraView camera, LevelRenderState state, PictureSettings picture) {
+        if (this.previous == null || this.atmosphere.timeJumped()) {
+            return false;
+        }
+
+        CameraView before = this.previous.view().camera();
+        return picture.equals(this.previous.view().picture())
+                && state.cameraRenderState.fogType == this.previous.medium()
+                && camera.camera().closerThan(before.camera(), Atmosphere.TELEPORT_BLOCKS)
+                && camera.forward().dot(before.forward()) > 0;
+    }
+
+    private int features(FrameView view, LevelRenderState state, SunflowerConfig config) {
+        return Feature.HISTORY.bitIf(view.hasHistory())
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
                 | Feature.DIFFUSE_GI.bitIf(config.diffuseGi)
                 | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
-                | Feature.EMISSIVE_LIGHTS.bitIf(emissiveLights)
+                | Feature.EMISSIVE_LIGHTS.bitIf(view.emissiveLights())
                 | Feature.ENTITY_LIGHTS.bitIf(config.entityDynamicLights)
                 | Feature.DISTANT_LIGHT_BOKEH.bitIf(config.distantLightBokeh)
                 | Feature.FOG.bitIf(config.fog)
-                | Feature.VOLUMETRIC_LIGHT.bitIf(volumetricLight)
+                | Feature.VOLUMETRIC_LIGHT.bitIf(this.hasVolumetricLight(config))
                 | Feature.LIGHTSHAFT_SMOKE.bitIf(config.lightshaftSmoke)
-                | Feature.COLORED_LIGHT_FOG.bitIf(coloredLightFog)
-                | Feature.CLOUDS.bitIf(clouds)
-                | Feature.CLOUD_SHADOWS.bitIf(clouds && config.cloudShadows)
+                | Feature.COLORED_LIGHT_FOG.bitIf(view.coloredLightFog())
+                | Feature.CLOUDS.bitIf(view.clouds())
+                | Feature.CLOUD_SHADOWS.bitIf(view.clouds() && config.cloudShadows)
                 | Feature.STARS.bitIf(config.stars)
                 | Feature.NIGHT_NEBULAE.bitIf(config.nightNebulae)
                 | Feature.AURORA.bitIf(config.aurora)
@@ -204,82 +266,40 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.NEW_GRID.bitIf(this.lights.replaced())
                 | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight());
+    }
 
-        Std140Writer out = new Std140Writer(this.buffers[frame].mapped());
-        out.put(view.worldToClip()).put(view.clipToWorld()).put(previous.worldToClip());
-        out.put(camera.pos.subtract(previous.camera())).put(pixelSpread);
-        out.put(view.eye()).put(this.frameIndex);
-        out.put(view.forward()).put(features);
-        out.put(previous.eye()).put(debugView.ordinal());
-        // Only an edited file can be outside of this range.
-        out.put(previous.forward()).put(Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY));
-        out.put(targets.width(), targets.height())
-                .put(config.exposure)
-                .put(config.defaultRoughness)
-                .put(config.sunIntensity)
-                .put(config.ambientIntensity)
-                .put(config.blockLightIntensity)
-                .put(config.volumetricIntensity);
-
-        out.put(emissiveLights ? Vec3.atLowerCornerOf(gridOrigin).subtract(camera.pos) : Vec3.ZERO)
-                .put(emissiveLights ? LightGridBuilder.blockKey(gridOrigin) : 0);
-        LightGrid.HeldLight held = emissiveLights ? this.lights.heldLight() : null;
-        out.put(held != null ? held.position().subtract(camera.pos) : Vec3.ZERO).put(held != null ? held.range() : 0F);
-        out.put(held != null ? held.radiance() : NO_RADIANCE).put((float) config.cloudAltitude);
-        // quarterBlocksAt in radiance_cache.slang unpacks all ten bits of height.
-        BlockPos cameraBlock = BlockPos.containing(camera.pos);
-        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(camera.pos))
-                .put(cameraBlock.getX() & 0x7FF | (cameraBlock.getZ() & 0x7FF) << 11 | (cameraBlock.getY() & 0x3FF) << 22);
-
-        this.atmosphere.write(out, state, view, renderDistanceBlocks, volumetricLight);
-        boolean rainPuddles = config.rainPuddles && state.skyRenderState.skybox == Skybox.OVERWORLD
-                && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
-        FoliageWind wind = this.atmosphere.wind(state, config);
-        (this.previousWind != null ? this.previousWind : wind).write(out);
-        this.previousWind = wind;
-
-        // Debug views show exact values, each from the middle of its pixel. An upscaler smooths the edges itself.
-        boolean antiAliases = config.taa && debugView == DebugView.NONE && !picture.upscaled();
-        float enlargement = (float) picture.width() / targets.width();
-        int jitterFrames = picture.upscaled()
-                ? Math.round(UPSCALER_JITTER_FRAMES * enlargement * enlargement)
-                : JITTER_FRAMES;
-        Vector2f jitter = antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
-        out.put(jitter.x / targets.width(), jitter.y / targets.height());
-        boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser && config.sunDiameter > 0;
-        out.put(softSunShadow ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
-        boolean volumetrics = volumetricLight || coloredLightFog;
-        // The Nether's storm comes from noise alone. Only its colored fog samples the grid.
-        boolean airGrid = coloredLightFog || volumetricLight && state.skyRenderState.skybox != Skybox.NONE;
-        boolean smoothVolumetrics = airGrid && config.denoiseVolumetrics;
-        boolean keepsVolumetrics = hasHistory && smoothVolumetrics && this.hadSmoothVolumetrics
-                && coloredLightFog == this.hadColoredLightFog;
-        this.hadColoredLightFog = coloredLightFog;
-        boolean lightChanges = emissiveLights && denoisesLight;
-        out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
-                | Kept.PICTURE.bitIf(hasHistory && antiAliases && this.hadAntiAliasing)
-                | Kept.CLOUDS.bitIf(cloudHistory)
-                | Kept.LIGHT_CONFIDENCE.bitIf(hasHistory && lightChanges && this.hadLightChanges)
-                | Kept.RESERVOIRS.bitIf(reservoirHistory));
-        this.hadSmoothVolumetrics = smoothVolumetrics;
-        this.hadAntiAliasing = antiAliases;
-        this.hadLightChanges = lightChanges;
-        int cachePathSpacing = Math.clamp(
-                Math.round(Math.sqrt((double) targets.width() * targets.height() / CACHE_PATHS)),
-                MIN_CACHE_PATH_SPACING, MAX_CACHE_PATH_SPACING);
-        float frameMs = this.frameMs();
-        float smoothedFps = MS_PER_SECOND / this.smoothedFrameMs;
-        out.put(picture.width(), picture.height()).put(cachePathSpacing).put(smoothedFps);
-        out.put(picture.unusedX(), picture.unusedY());
-        if (out.position() != SIZE_BYTES) {
-            throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
+    /** What of the previous frame the passes can add to: what both have, and have made the same way. */
+    private int kept(PastFrame now, PastFrame before) {
+        FrameView view = now.view();
+        if (!view.hasHistory()) {
+            return 0;
         }
 
-        return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow,
-                config.waterWaves, coloredLightFog, airGrid,
-                volumetrics, clouds, hasHistory, timeJumped, rainPuddles, cachePathSpacing, wind, jitter,
-                antiAliases, frameMs, smoothedFps);
+        FrameView last = before.view();
+        boolean volumetrics = now.smoothVolumetrics() && before.smoothVolumetrics()
+                && view.coloredLightFog() == last.coloredLightFog();
+        boolean clouds = view.clouds() && last.clouds() && now.cloudAltitude() == before.cloudAltitude();
+        return Kept.VOLUMETRICS.bitIf(volumetrics)
+                | Kept.PICTURE.bitIf(view.antiAliases() && last.antiAliases())
+                | Kept.CLOUDS.bitIf(clouds)
+                | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
+                | Kept.RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights());
+    }
+
+    /** From {@code lightGridOrigin} to {@code heldLightRadiance}. */
+    private void writeLights(Std140Writer out, FrameView view, Vec3 camera) {
+        if (!view.emissiveLights()) {
+            out.put(Vec3.ZERO).put(0);
+            out.put(Vec3.ZERO).put(0F);
+            out.put(NO_RADIANCE);
+            return;
+        }
+
+        BlockPos gridOrigin = this.lights.origin();
+        out.put(Vec3.atLowerCornerOf(gridOrigin).subtract(camera)).put(LightGridBuilder.blockKey(gridOrigin));
+        LightGrid.HeldLight held = this.lights.heldLight();
+        out.put(held != null ? held.position().subtract(camera) : Vec3.ZERO).put(held != null ? held.range() : 0F);
+        out.put(held != null ? held.radiance() : NO_RADIANCE);
     }
 
     /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */
@@ -318,8 +338,6 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         this.closed = true;
-        for (SunflowerBuffer buffer : this.buffers) {
-            buffer.close();
-        }
+        this.buffers.close();
     }
 }

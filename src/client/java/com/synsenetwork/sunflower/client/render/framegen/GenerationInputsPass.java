@@ -5,8 +5,9 @@ import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
@@ -16,8 +17,6 @@ import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
-
-import java.util.Arrays;
 
 /**
  * What {@link FrameGenerator} hands to FSR about the picture that the display shows: its depth, and where everything
@@ -29,14 +28,13 @@ import java.util.Arrays;
 public final class GenerationInputsPass implements AutoCloseable {
     /** {@code Shown} in {@code generation_world_pass.slang}. */
     private static final int SETTINGS_BYTES = 208;
-    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private final SunflowerVulkanContext ctx;
-    private final SunflowerBuffer[] settings = new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final FrameBuffers settings;
     private final ComputePipeline pipeline;
-    /** Both are {@code null} while no frames are generated. */
-    private @Nullable SunflowerImage depth;
-    private @Nullable SunflowerImage motion;
+    /** Both are empty while no frames are generated. */
+    private final ImageSlot depth;
+    private final ImageSlot motion;
     private boolean closed;
 
     /** @throws RuntimeException if the shader fails to load, with nothing left behind */
@@ -44,37 +42,27 @@ public final class GenerationInputsPass implements AutoCloseable {
         this.ctx = ctx;
         // Only with frame generation, which most play without.
         this.pipeline = ComputePipeline.onFirstUse(ctx, "post/generation_world_pass", scene.descriptors,
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
-                Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE));
-        for (int i = 0; i < this.settings.length; i++) {
-            this.settings[i] = SunflowerBuffer.hostVisible(
-                    ctx, "generation inputs settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        }
+                Binding.UNIFORMS, Binding.IMAGE, Binding.IMAGE, Binding.OUTPUT, Binding.OUTPUT);
+        this.settings = new FrameBuffers(
+                ctx, "generation inputs settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.depth = new ImageSlot(ctx, "shown depth", VK12.VK_FORMAT_R32_SFLOAT);
+        this.motion = new ImageSlot(ctx, "shown motion vectors", VK12.VK_FORMAT_R16G16_SFLOAT);
     }
 
     /** To the size of the display. Outside of the frame's command buffers, as new images need commands of their own. */
     public void resize(int width, int height) {
-        if (this.depth != null && this.depth.width == width && this.depth.height == height) {
-            return;
-        }
-
-        this.release();
-        this.depth = new SunflowerImage(this.ctx, "shown depth", VK12.VK_FORMAT_R32_SFLOAT, width, height, USAGE);
-        this.motion = new SunflowerImage(this.ctx, "shown motion vectors", VK12.VK_FORMAT_R16G16_SFLOAT, width,
-                height, USAGE);
+        this.depth.fit(width, height);
+        this.motion.fit(width, height);
     }
 
     /** The native, unwarped picture already has depth and motion at display coordinates. */
     public boolean isNeeded() {
-        return this.depth != null;
+        return !this.depth.isEmpty();
     }
 
     /** Reverse-Z depth of the shown picture. Only after {@link #resize}. */
     public SunflowerImage depth() {
-        return this.depth;
+        return this.depth.get();
     }
 
     /**
@@ -82,7 +70,7 @@ public final class GenerationInputsPass implements AutoCloseable {
      * {@link #resize}.
      */
     public SunflowerImage motion() {
-        return this.motion;
+        return this.motion.get();
     }
 
     /**
@@ -106,36 +94,31 @@ public final class GenerationInputsPass implements AutoCloseable {
                     .mul(new Matrix4d(previousTraced.worldToClip()).invert());
         }
 
-        new Std140Writer(this.settings[frame].mapped())
+        SunflowerImage depth = this.depth.get();
+        new Std140Writer(this.settings.get(frame).mapped())
                 .put(new Matrix4f(shownToTraced))
                 .put(new Matrix4f(shownToTraced.invert()))
                 .put(new Matrix4f(previousTracedToShown))
-                .put(this.depth.width, this.depth.height);
+                .put(depth.width, depth.height);
 
         PassDescriptors descriptors = this.pipeline.descriptors;
-        descriptors.buffer(0, this.settings[frame]);
-        descriptors.image(1, traced.depth().view, 0);
-        descriptors.image(2, tracedMotion.view, 0);
-        descriptors.image(3, this.depth.view, 0);
-        descriptors.image(4, this.motion.view, 0);
-        this.pipeline.dispatch(cb, frame, this.depth.width, this.depth.height);
+        descriptors.buffer(0, this.settings.get(frame));
+        descriptors.image(1, traced.depth());
+        descriptors.image(2, tracedMotion);
+        descriptors.image(3, depth);
+        descriptors.image(4, this.motion.get());
+        this.pipeline.dispatch(cb, frame, depth.width, depth.height);
         this.ctx.profiler.mark(cb, Section.GENERATION, "generation inputs");
     }
 
     public long imageBytes() {
-        return this.depth == null ? 0 : this.depth.sizeBytes + this.motion.sizeBytes;
+        return this.depth.sizeBytes() + this.motion.sizeBytes();
     }
 
     /** Frees the images, as when no frames are generated. */
     public void release() {
-        if (this.depth == null) {
-            return;
-        }
-
-        this.depth.close();
-        this.motion.close();
-        this.depth = null;
-        this.motion = null;
+        this.depth.release();
+        this.motion.release();
     }
 
     @Override
@@ -147,6 +130,6 @@ public final class GenerationInputsPass implements AutoCloseable {
         this.closed = true;
         this.release();
         this.pipeline.close();
-        Arrays.stream(this.settings).forEach(SunflowerBuffer::close);
+        this.settings.close();
     }
 }

@@ -12,13 +12,14 @@ import java.nio.ByteOrder;
 /**
  * The camera and the state of the history, {@code nrd::CommonSettings}. Both views are of the same world space.
  *
- * @param viewToClip      perspective projection without any offset or roll, and without the jitter. NRD takes images to be stored top-down, so
- *                        the y row is negated for images whose row 0 is at the bottom
+ * @param viewToClip      perspective projection without any offset or roll, and without the jitter. NRD takes images to
+ *                        be stored top-down, so the y row is negated for images whose row 0 is at the bottom
  * @param worldToView     rigid: NRD inverts it as an orthonormal matrix
  * @param prevViewToClip  the previous frame's, like {@code viewToClip}
  * @param prevWorldToView the previous frame's, from this frame's world space
- * @param jitter          how far off the middle of their pixels this frame's camera rays go, in pixels of the stored image
- *                        ({@code frame.jitter} in frame.slang). SIGMA finds a pixel's history with this and the next
+ * @param jitter          how far off the middle of their pixels this frame's camera rays go, in pixels of the stored
+ *                        image ({@code frame.jitter} in frame.slang). SIGMA finds a pixel's history with this and
+ *                        {@code prevJitter}
  * @param prevJitter      the previous frame's
  * @param index           one more than in the previous frame, unless {@code restarts}
  * @param frameMs         since the previous frame

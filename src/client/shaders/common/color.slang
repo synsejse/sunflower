@@ -39,8 +39,8 @@ public float3 storableLight(float3 color)
     return select(color > 0, min(color, MAX_HALF), 0);
 }
 
-// To the nearest value that a half can hold. Images cut off the rest of the bits instead, which adds up over many frames
-// and darkens whatever is averaged over time.
+// To the nearest value that a half can hold. Images cut off the rest of the bits instead, which adds up over many
+// frames and darkens whatever is averaged over time.
 public float4 roundToHalf(float4 value)
 {
     const uint droppedBits = 13;

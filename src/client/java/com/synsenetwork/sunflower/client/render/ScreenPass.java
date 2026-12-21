@@ -1,16 +1,13 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
-import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
@@ -23,7 +20,7 @@ import java.util.Locale;
  * it reads and writes.
  */
 final class ScreenPass implements AutoCloseable {
-    /** Which reservoirs of emissive blocks a shader uses: the previous frame's, this frame's, or one after the other. */
+    /** The reservoirs of emissive blocks that a shader uses: the previous frame's, this frame's, or both in turn. */
     private enum Reservoirs {
         NONE, PREVIOUS, CURRENT, BOTH
     }
@@ -166,15 +163,11 @@ final class ScreenPass implements AutoCloseable {
 
         List<Binding> bindings = new ArrayList<>();
         for (Target input : Shader.concat(shader.inputs, shader.previousInputs)) {
-            bindings.add(Binding.single(input.isVolume()
-                    ? VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
-                    : VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
+            bindings.add(input.isVolume() ? Binding.SAMPLED : Binding.IMAGE);
         }
-        bindings.addAll(Collections.nCopies(
-                shader.outputs.size(), Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)));
+        bindings.addAll(Collections.nCopies(shader.outputs.size(), Binding.OUTPUT));
         if (shader.reservoirs != Reservoirs.NONE) {
-            bindings.addAll(Collections.nCopies(shader.reservoirs == Reservoirs.BOTH ? 2 : 1,
-                    Binding.single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)));
+            bindings.addAll(Collections.nCopies(shader.reservoirs == Reservoirs.BOTH ? 2 : 1, Binding.BUFFER));
         }
         // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
         Binding[] layout = bindings.toArray(Binding[]::new);
@@ -190,16 +183,15 @@ final class ScreenPass implements AutoCloseable {
     /** @param blockSize how many texels each thread stands for in each direction in this frame */
     void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize) {
         PassDescriptors descriptors = this.pipeline.descriptors;
-        long linear = ((VulkanGpuSampler) RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)).vkSampler();
         int binding = 0;
         for (Target input : this.shader.inputs) {
-            descriptors.image(binding++, targets.image(input).view, input.isVolume() ? linear : 0);
+            descriptors.image(binding++, targets.image(input));
         }
         for (Target input : this.shader.previousInputs) {
-            descriptors.image(binding++, targets.previousImage(input).view, input.isVolume() ? linear : 0);
+            descriptors.image(binding++, targets.previousImage(input));
         }
         for (Target output : this.shader.outputs) {
-            descriptors.image(binding++, targets.image(output).view, 0);
+            descriptors.image(binding++, targets.image(output));
         }
         Reservoirs reservoirs = this.shader.reservoirs;
         if (reservoirs == Reservoirs.PREVIOUS || reservoirs == Reservoirs.BOTH) {
@@ -209,11 +201,11 @@ final class ScreenPass implements AutoCloseable {
             descriptors.buffer(binding, targets.reservoirs(frame));
         }
 
-        List<FrameTargets.Target> outputs = this.shader.outputs;
-        int width = outputs.isEmpty() ? targets.width() : targets.image(outputs.getFirst()).width;
-        int height = outputs.isEmpty() ? targets.height() : targets.image(outputs.getFirst()).height;
-        int depth = outputs.isEmpty() ? 1 : targets.image(outputs.getFirst()).depth;
-        this.pipeline.dispatch(cb, frame, Math.ceilDiv(width, blockSize), Math.ceilDiv(height, blockSize), depth);
+        List<Target> outputs = this.shader.outputs;
+        // All images of the surfaces are as large as the screen.
+        SunflowerImage covered = targets.image(outputs.isEmpty() ? Target.VIEW_Z : outputs.getFirst());
+        this.pipeline.dispatch(cb, frame,
+                Math.ceilDiv(covered.width, blockSize), Math.ceilDiv(covered.height, blockSize), covered.depth);
         this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 

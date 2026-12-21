@@ -41,7 +41,7 @@ public final class RayTracingFeatures {
     /** Lets pipelines take SPIR-V without shader modules. */
     private static final VulkanPNextStruct MAINTENANCE_5 =
             new VulkanPNextStruct(VkPhysicalDeviceMaintenance5Features.class);
-    /** The one part of Vulkan 1.4 here that devices may leave out, though current drivers for ray tracing GPUs don't. */
+    /** The one part of Vulkan 1.4 here that devices may leave out, though current ray tracing drivers don't. */
     private static final VulkanPNextStruct HOST_IMAGE_COPY =
             new VulkanPNextStruct(VkPhysicalDeviceHostImageCopyFeatures.class);
     private static final VulkanPNextStruct ACCELERATION_STRUCTURE =
