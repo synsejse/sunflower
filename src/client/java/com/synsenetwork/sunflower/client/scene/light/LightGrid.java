@@ -212,7 +212,7 @@ public final class LightGrid implements AutoCloseable {
             }
 
             Emitter emitter = this.blockEmitters.of(state);
-            if (emitter.buriable() && this.isBuried(section, origin, state, x, blockY, z)) {
+            if (emitter.buriable() && this.isBuried(section, origin, x, blockY, z)) {
                 continue;
             }
 
@@ -223,17 +223,21 @@ public final class LightGrid implements AutoCloseable {
     }
 
     /** Whether nothing can see the block, like most of a lava lake. */
-    private boolean isBuried(LevelChunkSection section, BlockPos origin, BlockState state, int x, int y, int z) {
+    private boolean isBuried(LevelChunkSection section, BlockPos origin, int x, int y, int z) {
         for (Direction side : Direction.values()) {
             int sideX = x + side.getStepX();
             int sideY = y + side.getStepY();
             int sideZ = z + side.getStepZ();
             boolean inside = ((sideX | sideY | sideZ) & ~SectionPos.SECTION_MASK) == 0;
+            // Beyond the build limit the face is exposed, even though the level returns void air there.
+            if (!inside && this.level.isOutsideBuildHeight(origin.getY() + sideY)) {
+                return false;
+            }
             BlockState neighbor = inside
                     ? section.getBlockState(sideX, sideY, sideZ)
                     : this.level.getBlockState(origin.offset(sideX, sideY, sideZ));
             // Void air is a chunk that isn't loaded yet. This section gets a new mesh, and so another look, when it is.
-            if (!neighbor.isSolidRender() && neighbor.getBlock() != state.getBlock() && !neighbor.is(Blocks.VOID_AIR)) {
+            if (!neighbor.isSolidRender() && !neighbor.is(Blocks.LAVA) && !neighbor.is(Blocks.VOID_AIR)) {
                 return false;
             }
         }

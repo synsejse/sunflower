@@ -255,6 +255,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.ctx.queryVramStats(),
                 this.enabled,
                 this.sections.stats(),
+                this.distantTerrain.stats(),
                 this.foliage.stats(),
                 this.dynamic.stats(),
                 this.tlas.stats(),
@@ -488,7 +489,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 showsDebugView ? this.targets.image(Target.DEBUG) : this.passes.post.picture(),
                 this.targets.image(Target.DEPTH), tracedView);
         if (!warps) {
-            this.beginGeneratedFrame(target, shown);
+            this.beginGeneratedFrame(target, shown, view.frameSeconds());
         }
 
         this.ctx.runTransient(cb -> {
@@ -539,6 +540,8 @@ public final class SunflowerRenderer implements AutoCloseable {
             if (this.handArea != null) {
                 boolean translucent = this.dynamic.blases().stream()
                         .anyMatch(blas -> blas.mask() == TlasBuilder.MASK_HAND_TRANSLUCENT);
+                // The hands reuse post-processing scratch and read the exposure it wrote.
+                this.ctx.barriers.computeToCompute(cb);
                 this.passes.hands.record(cb, this.frame, this.handArea, translucent,
                         this.lights.heldLight() != null, this.passes.post.exposure(),
                         this.passes.post.scratch());
@@ -550,7 +553,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         CameraView latched = warps ? this.frameWarp.latch(shown, state.cameraRenderState) : shown;
         if (warps) {
-            this.beginGeneratedFrame(target, latched);
+            this.beginGeneratedFrame(target, latched, view.frameSeconds());
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
                 this.ctx.profiler.mark(cb, Section.GAPS, "idle for late latch");
@@ -571,7 +574,7 @@ public final class SunflowerRenderer implements AutoCloseable {
      *
      * @param view what {@link #show} gets
      */
-    private void beginGeneratedFrame(RenderTarget target, CameraView view) {
+    private void beginGeneratedFrame(RenderTarget target, CameraView view, float frameSeconds) {
         GenerationInputsPass inputs = this.passes.generationInputs;
         if (!this.generates) {
             this.frameGenerator.release();
@@ -585,7 +588,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         inputs.resize(target.width, target.height);
         this.frameGenerator.beginFrame(SunflowerConfig.HANDLER.instance().frameGenerator, inputs.depth(),
-                inputs.motion(), view);
+                inputs.motion(), view, frameSeconds);
     }
 
     /**

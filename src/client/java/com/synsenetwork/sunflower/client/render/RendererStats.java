@@ -8,6 +8,7 @@ import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
+import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
@@ -33,6 +34,7 @@ public record RendererStats(
         VramStats vram,
         boolean enabled,
         SectionBlasManager.Stats blas,
+        DistantTerrain.Stats distant,
         WavingFoliage.Stats foliage,
         DynamicScene.Stats dynamic,
         TlasBuilder.Stats tlas,
@@ -146,11 +148,15 @@ public record RendererStats(
 
     private void appendScene(List<String> lines) {
         lines.add("");
+        long triangles = this.blas.triangleCount() + this.distant.triangleCount() + this.dynamic.triangleCount();
         lines.add(String.format(Locale.ROOT, "Scene: %s triangles, %d meshes, %d lights",
-                this.formatCount(this.blas.triangleCount() + this.dynamic.triangleCount()),
-                this.tlas.instanceCount(), this.lights.emitterCount()));
+                this.formatCount(triangles), this.tlas.instanceCount(), this.lights.emitterCount()));
         lines.add(String.format(Locale.ROOT, "Terrain: %d meshes, %d building, %d compacting",
                 this.blas.blasCount(), this.blas.waitingSections(), this.blas.pendingCompactCount()));
+        if (this.distant.meshCount() > 0) {
+            lines.add(String.format(Locale.ROOT, "Distant terrain: %d meshes, %s triangles",
+                    this.distant.meshCount(), this.formatCount(this.distant.triangleCount())));
+        }
         lines.add(String.format(Locale.ROOT, "Entities: %d, %s triangles",
                 this.dynamic.objectCount(), this.formatCount(this.dynamic.triangleCount())));
         lines.add(String.format(Locale.ROOT, "Waving foliage: %d sections, %s triangles",
@@ -187,6 +193,7 @@ public record RendererStats(
     private long structureBytes() {
         return this.blas.blasBytes()
                 + this.blas.scratchBytes()
+                + this.distant.bytes()
                 + this.foliage.bytes()
                 + this.dynamic.structureBytes()
                 + this.dynamic.scratchBytes()

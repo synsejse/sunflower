@@ -170,6 +170,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.LIGHTS)) {
                 LightScenes group = new LightScenes(context, world);
+                group.exposedLights();
                 group.coloredLights();
                 group.lightMotion();
                 group.hands();

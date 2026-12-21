@@ -105,12 +105,15 @@ public abstract class VulkanGpuSurfaceMixin {
         // A surface may offer a format that it then can't make a swapchain of.
         boolean refused = result == VK12.VK_ERROR_FORMAT_NOT_SUPPORTED
                 || result == VK12.VK_ERROR_INITIALIZATION_FAILED;
-        if (!display.isHdr() || !refused) {
-            return result;
+        if (refused && info.imageColorSpace() != vanillaColorSpace) {
+            display.fallBackToSdr(result);
+            info.imageFormat(vanillaFormat).imageColorSpace(vanillaColorSpace);
+            result = original.call(device, info, allocator, pSwapchain);
         }
-        display.fallBackToSdr(result);
-        info.imageFormat(vanillaFormat).imageColorSpace(vanillaColorSpace);
-        return original.call(device, info, allocator, pSwapchain);
+        if (result == VK12.VK_SUCCESS) {
+            display.created(info);
+        }
+        return result;
     }
 
     /** Vanilla makes a new swapchain for a suboptimal one before the next frame. */
@@ -146,7 +149,7 @@ public abstract class VulkanGpuSurfaceMixin {
         FramePresenter presenter = this.sunflower$presenter();
         return presenter == null
                 ? original.call(device, swapchain, timeoutNs, semaphore, fence, pImageIndex)
-                : presenter.acquire(device, swapchain, timeoutNs, semaphore, pImageIndex);
+                : presenter.acquire(device, swapchain, timeoutNs, semaphore, fence, pImageIndex);
     }
 
     @Inject(method = "blitFromTexture", at = @At("HEAD"))

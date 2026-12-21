@@ -25,6 +25,7 @@ final class LateLatch implements AutoCloseable {
     private static final float MAX_YAW_IN_BOAT = 105;
 
     private final SDL_Event.Buffer events = SDL_Event.malloc(MAX_EVENTS);
+    private boolean closed;
 
     /**
      * Whether mouse movement turns this camera around its own eye. Vanilla's cinematic camera doesn't count, as it
@@ -104,6 +105,11 @@ final class LateLatch implements AutoCloseable {
 
     @Override
     public void close() {
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
         this.events.free();
     }
 }

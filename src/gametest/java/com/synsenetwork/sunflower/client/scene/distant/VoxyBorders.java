@@ -10,6 +10,8 @@ import java.util.Arrays;
 /** Inspect saved faces before upload. A water wall under the surface can be invisible from directly overhead. */
 public final class VoxyBorders {
     public void check(ClientLevel level) {
+        this.checkRange();
+        this.checkChanges();
         try (VoxyWorld source = new VoxyWorld(level, ChunkPos.ZERO, 0)) {
             for (int step : new int[]{1, 2, 4, 8}) {
                 int coarser = step * 2;
@@ -28,6 +30,36 @@ public final class VoxyBorders {
                 }
                 DistantTile.Sampling wide = new DistantTile.Sampling(coarser, coarser, step, coarser, step);
                 this.checkPool(source.read(tile, wide, split));
+            }
+        }
+    }
+
+    /** At 14 chunks, the outer tiles on both sides are exactly half a tile beyond the radius. */
+    private void checkRange() {
+        DistantRange range = new DistantRange(14 * 16);
+        for (int sign : new int[]{-1, 1}) {
+            int edge = sign * 4 * DistantTile.SIZE;
+            if (range.offsets.stream().noneMatch(offset -> offset.x() == edge && offset.z() == 0)
+                    || range.offsets.stream().noneMatch(offset -> offset.x() == 0 && offset.z() == edge)) {
+                throw new AssertionError("Missing distant tile at " + edge);
+            }
+        }
+    }
+
+    /** At a change of detail, a tile can depend on a coarse column only through the strip along one edge. */
+    private void checkChanges() {
+        for (int step : new int[]{4, 8, 16}) {
+            int span = VoxyGrid.SECTION * step;
+            VoxyWorld.Change change = new VoxyWorld.Change(-span, 0, step);
+            DistantTile.Sampling same = new DistantTile.Sampling(step, step, step, step, step);
+            DistantTile.Sampling border = new DistantTile.Sampling(step / 2, step, 1, 1, 1);
+            int last = span - DistantTile.SIZE;
+            if (!change.affects(new DistantTile(-DistantTile.SIZE, last), same)
+                    || !change.affects(new DistantTile(0, last), border)
+                    || !change.affects(new DistantTile(-DistantTile.SIZE, last), border)
+                    || change.affects(new DistantTile(0, span), same)
+                    || change.affects(new DistantTile(-span, 0), border)) {
+                throw new AssertionError("Wrong dirty tiles at voxel width " + step);
             }
         }
     }

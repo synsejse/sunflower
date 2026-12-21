@@ -109,7 +109,7 @@ public final class WeatherColumns implements AutoCloseable {
      */
     private void writeWind(ByteBuffer out, LevelRenderState state, float top, int radius) {
         long now = System.nanoTime();
-        float seconds = (now - this.lastUpdateNs) * 1e-9F;
+        float seconds = this.lastUpdateNs == 0 ? Float.POSITIVE_INFINITY : (now - this.lastUpdateNs) * 1e-9F;
         this.lastUpdateNs = now;
 
         ClientLevel level = Minecraft.getInstance().level;

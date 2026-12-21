@@ -121,6 +121,14 @@ final class DistantTerrainScenes extends SceneGroup {
             if (terrain.meshes().size() < 8) {
                 throw new AssertionError("Missing distant terrain: " + terrain.status());
             }
+
+            // The scene counts only visible triangles, but also owns vertices and meshes hidden by full detail.
+            DistantTerrain.Stats stats = terrain.stats();
+            long visibleBytes = terrain.meshes().stream().mapToLong(mesh -> mesh.structure().sizeBytes).sum();
+            if (stats.meshCount() != terrain.meshes().size() || stats.triangleCount() <= 0
+                    || stats.bytes() <= visibleBytes) {
+                throw new AssertionError("Missing distant geometry in diagnostics: " + stats);
+            }
         });
 
         // A resource reload gives the atlas new coordinates, which meshes built before it would still sample.

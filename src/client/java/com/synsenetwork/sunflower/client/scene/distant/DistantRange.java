@@ -23,12 +23,13 @@ final class DistantRange {
     DistantRange(int radius) {
         this.radius = radius;
         int size = DistantTile.SIZE;
-        int extent = Math.ceilDiv(radius, size) * size;
+        int extent = radius + size / 2;
+        int last = extent / size * size;
         List<Offset> offsets = new ArrayList<>();
-        for (int x = -extent; x <= radius; x += size) {
-            for (int z = -extent; z <= radius; z += size) {
+        for (int x = -last; x <= last; x += size) {
+            for (int z = -last; z <= last; z += size) {
                 int distance = (int) Math.hypot(x, z);
-                if (distance > radius + size / 2) {
+                if (distance > extent) {
                     continue;
                 }
 
@@ -45,8 +46,7 @@ final class DistantRange {
 
     private int neighbor(int x, int z, int step) {
         int distance = (int) Math.hypot(x, z);
-        return x > this.radius || z > this.radius || distance > this.radius + DistantTile.SIZE / 2
-                ? step : this.step(distance);
+        return distance > this.radius + DistantTile.SIZE / 2 ? step : this.step(distance);
     }
 
     private int step(int distance) {

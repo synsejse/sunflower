@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
@@ -11,6 +12,33 @@ import java.util.Locale;
 final class LightScenes extends SceneGroup {
     LightScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
+    }
+
+    /** The grid sees a lamp open only to the sky above the build limit, and none inside a sealed lava pool. */
+    void exposedLights() {
+        this.run("gamemode spectator @a");
+        int top = this.context.computeOnClient(client -> client.level.getMaxY());
+        this.goTo(NOON, "200 " + (top + 4) + " -6 0 45", 30);
+        String atTop = "execute positioned 200 " + top + " 0 run ";
+        this.run(atTop + "fill ~-1 ~-1 ~-1 ~1 ~ ~1 stone");
+        this.run(atTop + "setblock ~ ~ ~ glowstone");
+        this.context.waitTicks(30);
+        int exposed = this.context.computeOnClient(
+                client -> SunflowerRenderer.instance().stats().lights().emitterCount());
+        if (exposed != 1) {
+            throw new AssertionError("Expected one lamp at the build limit, got " + exposed);
+        }
+
+        this.run(atTop + "fill ~-2 ~-4 ~-2 ~2 ~ ~2 stone");
+        this.run(atTop + "fill ~-1 ~-3 ~-1 ~1 ~-1 ~1 lava");
+        this.run(atTop + "setblock ~ ~-2 ~ glowstone");
+        this.context.waitTicks(30);
+        int buried = this.context.computeOnClient(
+                client -> SunflowerRenderer.instance().stats().lights().emitterCount());
+        if (buried != 0) {
+            throw new AssertionError("Expected no visible lights in sealed lava, got " + buried);
+        }
+        this.run(atTop + "fill ~-2 ~-4 ~-2 ~2 ~ ~2 air");
     }
 
     /** A windowless hall with one of each kind of light, pillars and mobs that shade them, and every setting for it. */

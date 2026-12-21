@@ -202,6 +202,22 @@ final class DistantTiles implements AutoCloseable {
         return this.visible;
     }
 
+    /** Includes meshes hidden by full-detail sections and replacements still being built. */
+    long meshBytes() {
+        long bytes = 0;
+        for (Entry entry : this.populated) {
+            for (int i = 0; i < entry.meshes.size(); i++) {
+                bytes += entry.meshes.get(i).sizeBytes();
+            }
+            if (entry.meshing != null) {
+                for (DistantMesh mesh : entry.meshing.built) {
+                    bytes += mesh.sizeBytes();
+                }
+            }
+        }
+        return bytes;
+    }
+
     /** Geometry records of the visible meshes, one per layer. */
     int recordCount() {
         return this.records;
@@ -301,14 +317,7 @@ final class DistantTiles implements AutoCloseable {
             this.updateCoverage(coverage);
             this.nextUpdate = 0;
         }
-        this.world.drainChanges(tile -> {
-            Entry entry = this.tiles.get(tile);
-            if (entry != null) {
-                this.nextUpdate = 0;
-                this.nextReadIndex = Math.min(this.nextReadIndex, entry.index);
-                entry.nextRead = 0;
-            }
-        });
+        this.world.drainChanges(this::reread);
 
         long now = System.nanoTime();
         this.collectReads(now);
@@ -331,6 +340,23 @@ final class DistantTiles implements AutoCloseable {
         pick |= this.buildMeshes(sections, upload);
         this.startReads(now);
         return pick && this.pickVisible(coverage.positions());
+    }
+
+    /** A coarse section spans several tiles. Only the tiles using its voxel width read it or its border. */
+    private void reread(VoxyWorld.Change change) {
+        DistantTile first = DistantTile.containing(change.x() - 1, change.z() - 1);
+        int endX = change.x() + change.span();
+        int endZ = change.z() + change.span();
+        for (int x = first.x(); x <= endX; x += DistantTile.SIZE) {
+            for (int z = first.z(); z <= endZ; z += DistantTile.SIZE) {
+                Entry entry = this.tiles.get(new DistantTile(x, z));
+                if (entry != null && change.affects(entry.tile, entry.sampling)) {
+                    this.nextUpdate = 0;
+                    this.nextReadIndex = Math.min(this.nextReadIndex, entry.index);
+                    entry.nextRead = 0;
+                }
+            }
+        }
     }
 
     /** A cave can't stand in for the hill above it. Count distinct section positions, across all BLAS kinds. */

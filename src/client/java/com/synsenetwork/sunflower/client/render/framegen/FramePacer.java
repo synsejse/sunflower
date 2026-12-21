@@ -93,18 +93,22 @@ final class FramePacer implements AutoCloseable {
 
     /** Waits until all but this many pairs have been shown in full. */
     void awaitAtMost(int pairCount) {
+        // An interrupt cannot give the swapchain back while a present still uses it.
+        boolean interrupted = false;
         synchronized (this.waiting) {
             while (this.unfinishedPairs > pairCount) {
                 try {
                     this.waiting.wait();
                 } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
+                    interrupted = true;
                 }
             }
             if (pairCount == 0 && this.lastBetweenNs != 0) {
                 this.resetTiming();
             }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -278,9 +282,15 @@ final class FramePacer implements AutoCloseable {
             this.waiting.notifyAll();
         }
 
-        try {
-            this.thread.join();
-        } catch (InterruptedException e) {
+        boolean interrupted = false;
+        while (this.thread.isAlive()) {
+            try {
+                this.thread.join();
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
             Thread.currentThread().interrupt();
         }
     }

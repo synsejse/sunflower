@@ -30,6 +30,29 @@ final class VoxyWorld implements AutoCloseable {
     /** Chunks whose sections are copied into Voxy per frame. */
     private static final int CAPTURES_PER_FRAME = 4;
 
+    /** Origin in blocks and voxel width of a changed column of sections. */
+    record Change(int x, int z, int step) {
+        int span() {
+            return VoxyGrid.SECTION * this.step;
+        }
+
+        /** Each of the four strips in VoxyMesher can come from another voxel width, even within this column. */
+        boolean affects(DistantTile tile, DistantTile.Sampling sampling) {
+            int west = tile.x() - this.x;
+            int north = tile.z() - this.z;
+            int east = west + DistantTile.SIZE;
+            int south = north + DistantTile.SIZE;
+            int span = this.span();
+            boolean overlapsX = west < span && east > 0;
+            boolean overlapsZ = north < span && south > 0;
+            return overlapsX && overlapsZ && sampling.step() == this.step
+                    || overlapsZ && west > 0 && west <= span && sampling.west() == this.step
+                    || overlapsZ && east >= 0 && east < span && sampling.east() == this.step
+                    || overlapsX && north > 0 && north <= span && sampling.north() == this.step
+                    || overlapsX && south >= 0 && south < span && sampling.south() == this.step;
+        }
+    }
+
     /** Voxy's own workers for storage. No Sodium chunk builder shares this pool on Vulkan. */
     private static final class Storage extends VoxyClientInstance {
         @Override
@@ -44,7 +67,7 @@ final class VoxyWorld implements AutoCloseable {
     /** Loaded chunks that haven't been copied into Voxy yet, oldest first. */
     private final Set<ChunkPos> pending = new LinkedHashSet<>();
     /** Added by Voxy's workers. */
-    private final Set<DistantTile> changed = ConcurrentHashMap.newKeySet();
+    private final Set<Change> changed = ConcurrentHashMap.newKeySet();
     private boolean closed;
 
     /** @param vanillaChunks render distance, whose chunks may have arrived before distant terrain was switched on */
@@ -54,19 +77,10 @@ final class VoxyWorld implements AutoCloseable {
             this.world = this.storage.getOrCreate(WorldIdentifier.of(level), true);
             this.mesher = new VoxyMesher(level, this.world);
             this.world.setDirtyCallback((section, flags, children) -> {
-                if (section.lvl > 1) {
-                    return;
-                }
-
-                // The four surrounding tiles may have taken their border samples from this section.
-                int span = VoxyGrid.SECTION << section.lvl;
-                int x = section.x * span;
-                int z = section.z * span;
-                this.changed.add(DistantTile.containing(x, z));
-                this.changed.add(DistantTile.containing(x - 1, z));
-                this.changed.add(DistantTile.containing(x + span, z));
-                this.changed.add(DistantTile.containing(x, z - 1));
-                this.changed.add(DistantTile.containing(x, z + span));
+                // Coalesce the vertical stack before expanding coarse sections into several tiles each.
+                int step = 1 << section.lvl;
+                int span = VoxyGrid.SECTION * step;
+                this.changed.add(new Change(section.x * span, section.z * span, step));
             });
         } catch (RuntimeException | LinkageError failure) {
             this.storage.shutdown();
@@ -122,13 +136,13 @@ final class VoxyWorld implements AutoCloseable {
         }
     }
 
-    /** Hands on every tile that Voxy changed, also those out of reach. A later visit reads those afresh anyway. */
-    void drainChanges(Consumer<DistantTile> changedTile) {
-        Iterator<DistantTile> iterator = this.changed.iterator();
+    /** The render thread knows which tiles read each voxel width, including at the borders. */
+    void drainChanges(Consumer<Change> consumer) {
+        Iterator<Change> iterator = this.changed.iterator();
         while (iterator.hasNext()) {
-            DistantTile tile = iterator.next();
+            Change change = iterator.next();
             iterator.remove();
-            changedTile.accept(tile);
+            consumer.accept(change);
         }
     }
 

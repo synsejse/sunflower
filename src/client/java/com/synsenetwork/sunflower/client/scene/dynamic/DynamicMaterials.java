@@ -148,7 +148,7 @@ final class DynamicMaterials {
         boolean hasTexture = renderType.format().contains("UV0");
         int textureIndex = hasTexture ? this.registerTexture(setup, MAIN_TEXTURE) : TextureTable.WHITE;
         return new DynamicMaterial(textureIndex, layer, flags, pipeline.getPrimitiveTopology(),
-                renderType.format().contains("Color") ? WHITE : PORTAL_COLOR, 0, uOffset, vOffset, surface,
+                WHITE, 0, uOffset, vOffset, surface,
                 this.glintOf(renderType), pipeline.getShaderDefines().flags().contains("NO_OVERLAY"));
     }
 

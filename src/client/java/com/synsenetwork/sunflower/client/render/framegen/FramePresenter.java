@@ -5,6 +5,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
+import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import it.unimi.dsi.fastutil.longs.LongList;
@@ -168,20 +169,21 @@ public final class FramePresenter implements AutoCloseable {
      * {@code vkAcquireNextImageKHR} for vanilla and for us. While the pacer still has pictures to show, it neither
      * waits for an image with the lock held, as the pacer frees them, nor without the lock.
      */
-    public int acquire(VkDevice device, long swapchain, long timeoutNs, long semaphore, IntBuffer pImageIndex) {
+    public int acquire(VkDevice device, long swapchain, long timeoutNs, long semaphore, long fence,
+                       IntBuffer pImageIndex) {
         if (this.pacer.isIdle()) {
-            return KHRSwapchain.vkAcquireNextImageKHR(device, swapchain, timeoutNs, semaphore, VK12.VK_NULL_HANDLE,
+            return KHRSwapchain.vkAcquireNextImageKHR(device, swapchain, timeoutNs, semaphore, fence,
                     pImageIndex);
         }
 
         long startNs = System.nanoTime();
         while (true) {
             int result = this.pacer.exclusively(() -> KHRSwapchain.vkAcquireNextImageKHR(
-                    device, swapchain, 0, semaphore, VK12.VK_NULL_HANDLE, pImageIndex));
-            if (result != VK12.VK_NOT_READY) {
+                    device, swapchain, 0, semaphore, fence, pImageIndex));
+            if (result != VK12.VK_NOT_READY || timeoutNs == 0) {
                 return result;
             }
-            if (System.nanoTime() - startNs >= timeoutNs) {
+            if (Long.compareUnsigned(System.nanoTime() - startNs, timeoutNs) >= 0) {
                 return VK12.VK_TIMEOUT;
             }
             LockSupport.parkNanos(ACQUIRE_RETRY_NS);
@@ -216,7 +218,7 @@ public final class FramePresenter implements AutoCloseable {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer pImageIndex = stack.mallocInt(1);
             int result = this.acquire(this.ctx.vkDevice(), swapchain, FramePacer.TIMEOUT_NS, acquireSemaphore,
-                    pImageIndex);
+                    VK12.VK_NULL_HANDLE, pImageIndex);
             // Whatever is wrong with the swapchain, vanilla finds out when it acquires or presents.
             if (result != VK12.VK_SUCCESS && result != KHRSwapchain.VK_SUBOPTIMAL_KHR) {
                 this.skippedFrame = "swapchain image acquisition returned " + result;
@@ -237,6 +239,7 @@ public final class FramePresenter implements AutoCloseable {
         } else {
             this.ctx.barriers.full(cb);
         }
+        this.ctx.profiler.mark(cb, Section.GAPS, "HUD and display encoding");
         SunflowerImage between = this.generator.record(cb, finishedImage);
         // Vanilla reads its main target again after this, as does the blit below.
         this.ctx.barriers.aroundVendorCommands(cb);

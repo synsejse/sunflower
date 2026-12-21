@@ -32,10 +32,9 @@ import org.lwjgl.vulkan.VkImageCopy;
 public final class FrameGenerator implements AutoCloseable {
     /** Positions go to the vendors as floats, which get too coarse far from where they are counted from. */
     private static final double MAX_ANCHOR_DISTANCE = 4096;
-    private static final float NANOS_PER_SECOND = 1e9f;
 
     /** What the frame that is being drawn shows of the world. */
-    private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view) {
+    private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view, float frameSeconds) {
     }
 
     private final SunflowerVulkanContext ctx;
@@ -59,7 +58,6 @@ public final class FrameGenerator implements AutoCloseable {
     /** Where the camera positions that the vendors get are counted from. */
     private Vec3 anchor = Vec3.ZERO;
     private long frameNumber;
-    private long lastRecordNanos;
     /** Whether the next frame has nothing to do with those before. */
     private boolean restarts = true;
     private boolean closed;
@@ -102,10 +100,11 @@ public final class FrameGenerator implements AutoCloseable {
      * @param depth  of the picture that vanilla's main target is going to show, and as large: reverse-Z
      * @param motion of the same picture and size: where each pixel was in the frame before minus where it is, in UV
      * @param view   where the display sees the frame from
+     * @param frameSeconds elapsed time of the traced frame, capped after a pause
      * @return whether a picture is going to be generated
      */
     public boolean beginFrame(FrameGeneratorKind kind, SunflowerImage depth, SunflowerImage motion,
-                              CameraView view) {
+                              CameraView view, float frameSeconds) {
         int colorSpace = this.hdr.display.colorSpace();
         this.scene = null;
         this.keptWorldPicture = false;
@@ -122,7 +121,7 @@ public final class FrameGenerator implements AutoCloseable {
             return false;
         }
 
-        this.scene = new Scene(depth, motion, view);
+        this.scene = new Scene(depth, motion, view, frameSeconds);
         return true;
     }
 
@@ -245,15 +244,11 @@ public final class FrameGenerator implements AutoCloseable {
             this.restarts = true;
         }
 
-        long now = System.nanoTime();
-        float frameSeconds = (now - this.lastRecordNanos) / NANOS_PER_SECOND;
-        this.lastRecordNanos = now;
-
         try {
             this.frameNumber++;
             this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, traced.depth(), traced.motion(),
-                    traced.view(), this.anchor, frameSeconds, finishedPicture, this.between, this.colorSpace,
-                    this.hdr.display.peakNits(), this.restarts));
+                    traced.view(), this.anchor, traced.frameSeconds(), finishedPicture, this.between,
+                    this.colorSpace, this.hdr.display.peakNits(), this.restarts));
         } catch (IllegalStateException e) {
             this.lastGenerated = null;
             this.generations.giveUp(this.kind, e);

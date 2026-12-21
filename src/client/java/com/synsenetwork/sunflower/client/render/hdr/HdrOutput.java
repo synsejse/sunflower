@@ -55,10 +55,8 @@ public final class HdrOutput implements AutoCloseable {
     /** This frame's {@code OutputSettings}, which {@link #backdrop} writes and {@link #show} passes on too. */
     private final int[] constants = new int[BACKDROP_CONSTANT_BYTES / Integer.BYTES];
     private final ComputePipeline presentPass;
-    /** Whether this frame maps the picture into {@link #backdrop} first, rather than in the draw of {@link #show}. */
-    private boolean keepsBackdrop;
 
-    /** The picture before overlays, allocated on first use by an outline or HDR. */
+    /** The picture before overlays, kept for an outline, the brightness view or HDR. */
     private @Nullable SunflowerImage backdrop;
     /** What the swapchain gets. {@code null} unless the display is HDR. */
     private @Nullable SunflowerImage presented;
@@ -108,21 +106,17 @@ public final class HdrOutput implements AutoCloseable {
     public void beginFrame(int width, int height, DebugView view, boolean upscaled, boolean needsOutline) {
         this.picture = null;
         this.showsBrightness = view == DebugView.HDR_BRIGHTNESS;
-        if (view.bufferView() != DebugView.NONE) {
-            return;
+        this.sharpening = SunflowerConfig.HANDLER.instance().taa && !upscaled ? SHARPENING_AFTER_TAA : SHARPENING;
+        boolean keepsBackdrop = view.bufferView() == DebugView.NONE
+                && (needsOutline || this.display.isHdr() || this.showsBrightness);
+        if (this.backdrop != null
+                && (!keepsBackdrop || this.backdrop.width != width || this.backdrop.height != height)) {
+            this.backdrop.close();
+            this.backdrop = null;
         }
-
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.sharpening = config.taa && !upscaled ? SHARPENING_AFTER_TAA : SHARPENING;
-        this.keepsBackdrop = needsOutline || this.display.isHdr() || this.showsBrightness;
-        if (!this.keepsBackdrop) {
-            return;
-        }
-
-        if (this.backdrop == null || this.backdrop.width != width || this.backdrop.height != height) {
-            if (this.backdrop != null) {
-                this.backdrop.close();
-            }
+        if (!keepsBackdrop) {
+            this.vignetteTint = 0;
+        } else if (this.backdrop == null) {
             this.backdrop = new SunflowerImage(this.ctx, "SDR backdrop", VK12.VK_FORMAT_R8G8B8A8_UNORM,
                     width, height, USAGE);
         }
@@ -138,6 +132,8 @@ public final class HdrOutput implements AutoCloseable {
      */
     public SunflowerImage backdrop(VkCommandBuffer cb, SunflowerImage picture, SunflowerImage scratch,
                                    long mainTarget) {
+        int vignetteTint = this.vignetteTint;
+        this.vignetteTint = 0;
         if (picture.format != PICTURE_FORMAT) {
             return picture;
         }
@@ -147,14 +143,13 @@ public final class HdrOutput implements AutoCloseable {
         // OutputSettings in display_mapping.slang.
         this.constants[0] = Float.floatToIntBits(headroom);
         this.constants[1] = this.showsBrightness ? 1 : 0;
-        this.constants[2] = this.vignetteTint;
+        this.constants[2] = vignetteTint;
         this.constants[3] = this.ditherFrame++;
         this.constants[4] = Float.floatToIntBits(config.saturation);
         this.constants[5] = Float.floatToIntBits(config.hueKeeping);
         this.constants[6] = Float.floatToIntBits(config.sharpening ? this.sharpening : 0);
         this.constants[7] = config.vignette ? 1 : 0;
-        if (!this.keepsBackdrop) {
-            this.vignetteTint = 0;
+        if (this.backdrop == null) {
             return picture;
         }
 
@@ -165,10 +160,9 @@ public final class HdrOutput implements AutoCloseable {
         descriptors.image(0, picture.view, this.sampler);
         descriptors.image(1, this.backdrop.view, 0);
         descriptors.image(2, scratch.view, 0);
-        descriptors.image(3, this.vignetteTint == 0 ? picture.view : this.vignetteView, this.sampler);
+        descriptors.image(3, vignetteTint == 0 ? picture.view : this.vignetteView, this.sampler);
 
         this.backdropPass.dispatch(cb, this.backdrop.width, this.backdrop.height, this.constants);
-        this.vignetteTint = 0;
         return this.backdrop;
     }
 

@@ -25,7 +25,6 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  */
 public final class Upscaler implements AutoCloseable {
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
-    private static final float NANOS_PER_SECOND = 1e9f;
 
     private final SunflowerVulkanContext ctx;
     private final Choices<UpscalerKind, Upscaling> upscalings;
@@ -38,7 +37,6 @@ public final class Upscaler implements AutoCloseable {
     private int tracedHeight;
     /** Whether the next frame has nothing to do with those before. */
     private boolean restarts;
-    private long lastRecordNanos;
     private boolean closed;
 
     /** @param ngx NVIDIA's, which DLSS shares with its frame generation */
@@ -126,15 +124,11 @@ public final class Upscaler implements AutoCloseable {
      * @return the scene's linear light at the size of the picture
      */
     public SunflowerImage record(VkCommandBuffer cb, int frame, FrameTargets targets, FrameView view) {
-        long now = System.nanoTime();
-        float frameSeconds = (now - this.lastRecordNanos) / NANOS_PER_SECOND;
-        this.lastRecordNanos = now;
-
         this.ctx.barriers.aroundVendorCommands(cb);
         try {
             this.context.record(cb, new Upscaling.Frame(targets.color(frame), targets.image(Target.DEPTH),
-                    targets.image(Target.PICTURE_MOTION), this.picture, view.camera(), view.jitter(), frameSeconds,
-                    this.restarts));
+                    targets.image(Target.PICTURE_MOTION), this.picture, view.camera(), view.jitter(),
+                    view.frameSeconds(), this.restarts));
         } catch (IllegalStateException e) {
             // This frame's picture is lost. The next one is traced in full again.
             this.upscalings.giveUp(this.kind, e);

@@ -24,18 +24,21 @@ public final class DistantMesh implements BlasCompactor.Target, AutoCloseable {
     private final long[] materialAddresses;
     /** Where the face map of the {@code GreedyMesh} begins, 0 if none of its faces are joined. */
     private final long faceMapAddress;
+    /** After joining faces, as built into the BLAS. */
+    final int triangleCount;
     private final SunflowerBuffer vertices;
     private AccelerationStructure structure;
     private boolean closed;
 
     DistantMesh(DistantTile tile, @Nullable SectionPos section, List<SectionGeometry.Layer> layers,
                 long[] materialAddresses, long faceMapAddress, SunflowerBuffer vertices,
-                AccelerationStructure structure) {
+                AccelerationStructure structure, int triangleCount) {
         this.tile = tile;
         this.section = section;
         this.layers = layers;
         this.materialAddresses = materialAddresses;
         this.faceMapAddress = faceMapAddress;
+        this.triangleCount = triangleCount;
         this.vertices = vertices;
         this.structure = structure;
     }
@@ -66,6 +69,10 @@ public final class DistantMesh implements BlasCompactor.Target, AutoCloseable {
     /** For {@code originalFace} in {@code ray_traversal.slang}, like {@code SectionBlas.faceMapAddress}. */
     public long faceMapAddress(int layer) {
         return GreedyMesh.LAYERS.contains(this.layers.get(layer).layer()) ? this.faceMapAddress : 0;
+    }
+
+    long sizeBytes() {
+        return this.vertices.sizeBytes + this.structure.sizeBytes;
     }
 
     /** Replaced once when the compacted copy is ready. */

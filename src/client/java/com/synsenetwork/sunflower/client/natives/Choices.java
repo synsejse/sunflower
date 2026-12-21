@@ -45,8 +45,9 @@ public final class Choices<K extends Enum<K>, T> {
             this.loaded.put(kind, fresh);
             return fresh;
         } catch (IllegalStateException e) {
-            Sunflower.LOGGER.info("No {} with {}: {}", this.purpose, kind, e.getMessage());
-            this.reasons.put(kind, e.getMessage());
+            String reason = this.reason(e);
+            this.reasons.put(kind, reason);
+            Sunflower.LOGGER.info("No {} with {}: {}", this.purpose, kind, reason);
             return null;
         }
     }
@@ -79,6 +80,12 @@ public final class Choices<K extends Enum<K>, T> {
     /** For one that has failed while it ran. */
     public void giveUp(K kind, IllegalStateException failure) {
         Sunflower.LOGGER.error("No more {} with {}", this.purpose, kind, failure);
-        this.reasons.put(kind, failure.getMessage());
+        this.loaded.remove(kind);
+        this.reasons.put(kind, this.reason(failure));
+    }
+
+    private String reason(IllegalStateException failure) {
+        String message = failure.getMessage();
+        return message == null || message.isBlank() ? "The vendor gave no reason for the failure" : message;
     }
 }

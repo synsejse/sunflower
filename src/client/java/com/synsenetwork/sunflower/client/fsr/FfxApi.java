@@ -9,6 +9,7 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.lang.module.ModuleDescriptor.Version;
 import java.util.StringJoiner;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
@@ -135,14 +136,24 @@ final class FfxApi {
             this.check((int) this.query.invokeExact(MemorySegment.NULL, desc), "ffxQuery");
 
             // The newest of the generation, as FSR 3 comes after FSR 2.
-            String newest = null;
+            Version newest = null;
             long newestId = 0;
             StringJoiner listed = new StringJoiner(", ", "[", "]");
-            for (int i = 0; i < count.get(JAVA_LONG, 0); i++) {
-                String name = names.getAtIndex(ADDRESS, i).reinterpret(Long.MAX_VALUE).getString(0);
+            int returned = Math.clamp(count.get(JAVA_LONG, 0), 0, MAX_VERSIONS);
+            for (int i = 0; i < returned; i++) {
+                MemorySegment pointer = names.getAtIndex(ADDRESS, i);
+                if (pointer.address() == 0) {
+                    throw new IllegalStateException(this.name + " returned a missing version name");
+                }
+                String name = pointer.reinterpret(Long.MAX_VALUE).getString(0);
                 listed.add(name);
-                if (version.holds(name) && (newest == null || name.compareTo(newest) > 0)) {
-                    newest = name;
+                if (!version.holds(name)) {
+                    continue;
+                }
+
+                Version candidate = Version.parse(name);
+                if (newest == null || candidate.compareTo(newest) > 0) {
+                    newest = candidate;
                     newestId = ids.getAtIndex(JAVA_LONG, i);
                 }
             }
@@ -150,7 +161,7 @@ final class FfxApi {
             if (newest == null) {
                 throw new IllegalStateException(this.name + " has no " + version + " for this GPU, only " + listed);
             }
-            return new EffectVersion(newestId, newest);
+            return new EffectVersion(newestId, newest.toString());
         } catch (Throwable e) {
             throw this.failure("ffxQuery", e);
         }

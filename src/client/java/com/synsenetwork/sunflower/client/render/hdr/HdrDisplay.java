@@ -109,6 +109,11 @@ public final class HdrDisplay {
         this.probe(surface, this.madeForHdr ? swapchain : null);
     }
 
+    /** Only a successful creation makes the selected color space active. */
+    public void created(VkSwapchainCreateInfoKHR swapchain) {
+        this.colorSpace = swapchain.imageColorSpace();
+    }
+
     /** For the report: vanilla makes its first swapchain before there is a renderer to ask. */
     public void probeOnce(long surface) {
         if (this.supportedFormat == null && this.unavailable == null) {
@@ -118,7 +123,6 @@ public final class HdrDisplay {
 
     /** The swapchain could not be made as {@link #chooseFormat} left it, and vanilla's own format is tried next. */
     public void fallBackToSdr(int result) {
-        this.colorSpace = KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         this.supportedFormat = null;
         this.unavailable = "Swapchain failed (VkResult " + result + ")";
         Sunflower.LOGGER.warn("Retrying in SDR: {}", this.unavailable);
@@ -175,7 +179,6 @@ public final class HdrDisplay {
                 this.supportedFormat = hdr10 ? "HDR10" : "scRGB";
                 if (swapchain != null) {
                     swapchain.imageFormat(format).imageColorSpace(space);
-                    this.colorSpace = space;
                 }
                 // HDR10 is what displays take as it is, so scRGB is only for a surface without it.
                 if (hdr10) {

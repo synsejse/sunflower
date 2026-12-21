@@ -9,7 +9,6 @@ import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructu
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -72,28 +71,25 @@ final class DistantMeshBuilder implements AutoCloseable {
         }
 
         GreedyMesh greedy = geometry.greedy();
-        AccelerationStructure structure = this.buildStructure(layers, indices, greedy, indexAddress);
+        int triangleCount = 0;
+        List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
+        for (SectionGeometry.Layer layer : layers) {
+            BlasBatch.Geometry part = greedy != null && GreedyMesh.LAYERS.contains(layer.layer())
+                    ? layer.triangles(greedy, indexAddress)
+                    : layer.triangles(indices);
+            triangles.add(part);
+            triangleCount += part.triangleCount();
+        }
+
+        AccelerationStructure structure = this.buildStructure(triangles);
         DistantMesh mesh = new DistantMesh(tile, geometry.section(), List.copyOf(layers), materialAddresses,
-                greedy != null ? vertices.address + geometry.faceMapOffset() : 0, vertices, structure);
+                greedy != null ? vertices.address + geometry.faceMapOffset() : 0, vertices, structure, triangleCount);
         this.built.add(mesh);
         return mesh;
     }
 
-    /**
-     * Adds a BLAS of these layers to the batch.
-     *
-     * @param greedy             the rectangles of the one layer that has any, {@code null} without one
-     * @param greedyIndexAddress where the build finds the indices of {@code greedy}
-     */
-    private AccelerationStructure buildStructure(List<SectionGeometry.Layer> layers, QuadIndexBuffer indices,
-                                                 @Nullable GreedyMesh greedy, long greedyIndexAddress) {
-        List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
-        for (SectionGeometry.Layer layer : layers) {
-            triangles.add(greedy != null && GreedyMesh.LAYERS.contains(layer.layer())
-                    ? layer.triangles(greedy, greedyIndexAddress)
-                    : layer.triangles(indices));
-        }
-
+    /** Adds a BLAS of these layers to the batch. */
+    private AccelerationStructure buildStructure(List<BlasBatch.Geometry> triangles) {
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
         AccelerationStructure structure = new AccelerationStructure(this.ctx, "distant BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
@@ -120,6 +116,10 @@ final class DistantMeshBuilder implements AutoCloseable {
         this.ctx.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, this.built);
         this.built.clear();
+    }
+
+    long scratchBytes() {
+        return this.batch.scratchBytes();
     }
 
     /** Forgets what hasn't been recorded. The owners close the meshes. */
