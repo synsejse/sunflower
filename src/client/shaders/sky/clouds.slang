@@ -1,5 +1,5 @@
-// The Overworld's clouds: a layer of noise that camera rays and reflections march through. Shapes and colors are those
-// of Complementary Unbound at its High profile, so the odd constants are its own.
+// Camera rays and reflections march through the Overworld's cloud layer.
+// Noise and color constants adapted from Complementary Unbound.
 module clouds;
 import air.air_layer;
 import common.frame;
@@ -185,7 +185,7 @@ CloudSpan cloudSpan(Detail detail, CloudRay ray)
 }
 
 // Where clouds at a distance `along` a ray come from, relative to its origin. Only the height starts at the edge of the
-// layer; the rest is a step ahead, as in Complementary Shaders.
+// layer. The horizontal coordinates are one step ahead.
 float3 cloudOffset(Detail detail, float3 direction, float along)
 {
     return direction * along + float3(direction.x, 0, direction.z) * detail.stepBlocks;
@@ -331,9 +331,7 @@ public CloudLayer reflectedClouds(float3 position, float3 direction, float noise
     return clouds;
 }
 
-// How much light of the sun or the moon reaches a position relative to the camera: what the cloud leaves of it that
-// its way goes through, in the middle of the layer. So the shadows lie where the clouds in the sky put them, which
-// those of Complementary Shaders don't.
+// Sample the cloud layer halfway up along the light direction so the shadows move with the visible clouds.
 public float cloudShadow(float3 position)
 {
     if (!frame.has(Feature::CloudShadows))

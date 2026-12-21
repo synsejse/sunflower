@@ -34,7 +34,7 @@ import java.nio.ByteBuffer;
  * The brightness view maps to a heatmap on either display. Render thread only.
  */
 public final class HdrOutput implements AutoCloseable {
-    /** Complementary's default compensates for TAA. Without TAA the same strength brings out jagged edges. */
+    /** Sharpening strength from Complementary Shaders. Without TAA it brings out jagged edges. */
     private static final float SHARPENING_AFTER_TAA = 5;
     private static final float SHARPENING = 2.5f;
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;

@@ -1,4 +1,4 @@
-// The image that holds the bloom in six sizes side by side, from sharp to wide, as Complementary Shaders lays it out.
+// Bloom layout adapted from Complementary Shaders. Six tiles sit side by side, from sharp to wide.
 // Positions are in parts of referenceSize.
 module bloom_tiles;
 import common.frame;

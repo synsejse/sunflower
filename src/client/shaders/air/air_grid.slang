@@ -9,7 +9,7 @@ import sky.atmosphere;
 // Target.AIR_SUNLIGHT and Target.AIR_GLOW have the same.
 public static const uint COLUMN_PIXELS = 8;
 public static const uint SLICES = 64;
-// As far as Complementary Shaders' shadow map.
+// Grid range in blocks, derived from the shadow map distance in Complementary Shaders.
 public static const float GRID_RANGE = 188;
 
 public uint2 gridColumns()

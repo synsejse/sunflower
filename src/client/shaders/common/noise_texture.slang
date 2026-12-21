@@ -1,4 +1,4 @@
-// Complementary Shaders' noise image. Its sky, smoke, storm and beams only look the same with the same noise.
+// Complementary Shaders' noise image supplies the sky, smoke, storms and End beams.
 module noise_texture;
 
 // NoiseTexture fills it: white noise in red, soft clouds in green, blue noise in blue. It repeats after 1.

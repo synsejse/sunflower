@@ -1,6 +1,5 @@
-// Falling rain and snow, as Complementary's improved rain looks. Vanilla lets it fall in columns, one per block around
-// the camera, each a picture that faces the camera and scrolls down. WeatherColumns hands over where they end, so that
-// they stop at roofs and leaves; here each camera ray looks for the first one with a drop in its way.
+// Rain and snow adapted from Complementary Shaders. Vanilla supplies a column per block around the camera.
+// WeatherColumns clips them to roofs and leaves. Each camera ray finds the first column with a drop in its way.
 module weather;
 import common.color;
 import common.frame;

@@ -10,8 +10,7 @@ import sky.night_sky;
 
 // Brighter discs than this would leave sparks in reflections that nothing smooths out.
 static const float MAX_REFLECTED_DISC = 12;
-// How much the light of the Overworld's sky depends on where it comes from. The rest is the same from everywhere, as in
-// Complementary Shaders.
+// Fraction of sky light that depends on direction. The ambient split comes from Complementary Shaders.
 static const float DIRECTIONALITY = 0.5;
 
 // The Overworld's sky without any light source or fog in it. Darker below the horizon if there is `ground`.
@@ -92,7 +91,7 @@ public float3 skyWithDisc(float3 direction, float3 aurora)
     if (frame.dimension == Dimension::Nether)
         return sky;
 
-    // Stars behind the moon, aurora and nebulae before it, as in Complementary.
+    // Stars lie behind the moon, aurora and nebulae in front of it.
     Disc disc = celestialDisc(direction);
     return lerp(sky + nightStars(direction), disc.color, disc.opacity) + aurora + nightNebula(direction);
 }

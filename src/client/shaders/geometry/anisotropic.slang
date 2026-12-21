@@ -23,7 +23,7 @@ public struct RayFootprint
         return { spread, 1, 0, 0 };
     }
 
-    // Like Complementary Shaders, only for opaque terrain.
+    // Exclude dynamic meshes and translucent terrain.
     public bool isAnisotropicOn(GeometryRecord record)
     {
         return maxAnisotropy > 1 && !record.hasFlag(FLAG_DYNAMIC) && record.layer != LAYER_TRANSLUCENT;

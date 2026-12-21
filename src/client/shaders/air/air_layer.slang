@@ -1,5 +1,5 @@
-// Fog, clouds, glass and whatever else a picture is seen through. All of it is mixed gamma-encoded, as Complementary
-// Shaders does: its colors are made for that and would be far too bright otherwise.
+// Fog, clouds and glass use gamma-encoded blending adapted from Complementary Shaders.
+// Linear blending would make these layers too bright.
 module air_layer;
 
 public struct AirLayer

@@ -19,7 +19,7 @@ public enum Fresnel : uint
 static const float MAX_HIGHLIGHT_STRENGTH = 8;
 // Less smooth surfaces don't reflect enough to see it.
 static const float MIN_SMOOTHNESS = 0.005;
-// As far apart as Complementary Shaders' noise sets the reflection rays of the roughest surfaces.
+// Roughness limit derived from the reflection ray spread in Complementary Shaders.
 static const float MAX_REFLECTION_ROUGHNESS = 0.35;
 
 public struct MaterialResponse

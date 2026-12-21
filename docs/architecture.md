@@ -122,7 +122,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 - **Overlays**: Vanilla draws the tinted grass on the sides of a grass block (cutout layer) as a second quad in the same place as the dirt (solid layer), and the later one wins. Both are equally far along a ray, so which one it met used to be up to the BVH. `OverlayMesher` compares the cutout quads of each block with those that the block added before, in both layers, and lifts any that has the same four corners and faces the same way by half a millimetre. The two sides of a plant share their corners too, but face away from each other and stay. Blocks that move and items are lifted by `DynamicScene` in the same way.
 - `SurfaceMaterial` is a dense enum that exists twice, in `surface_material.slang` and `SurfaceMaterial.java`. The Gradle task `checkMaterials` fails the build if they differ. Its groups (`isBlock()`, entities, items) are ranges, so the order matters.
 - `MaterialClassifier` reads `materials/{block,entity,item}.properties`, which list the names in the game for each `SurfaceMaterial`. Everything else is `Unknown` and looks matte.
-- `ipbr.slang` turns a `SurfaceMaterial` and the color of a texel into smoothness, reflectance, emission, and relief. The functions for each group of materials are in `ipbr_ground`, `ipbr_plants`, `ipbr_metals`, `ipbr_crafted`, and `ipbr_entities`, which implement the same module. Their numbers are Complementary's.
+- `ipbr.slang` turns a `SurfaceMaterial` and the color of a texel into smoothness, reflectance, emission, and relief. The functions for each group of materials are in `ipbr_ground`, `ipbr_plants`, `ipbr_metals`, `ipbr_crafted`, and `ipbr_entities`, which implement the same module. The material constants come from Complementary Shaders’ Integrated PBR+.
 - `ShadedHit` in `hit_material.slang` is what any ray makes of a hit, with entity effects and foliage, for the G-buffer, indirect light, and reflections in water alike.
 
 ### History
@@ -249,7 +249,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 | `skyAmbient` | a whole hemisphere at once, at ray hits and without indirect light |
 | `celestialLight` | direct light from `Frame.lightDirection` |
 
-- **Gamma space**: the base colors and formulas in `atmosphere.slang`, `sky.slang`, `fog.slang`, and `celestial.slang` are Complementary Unbound's, which mixes colors gamma-encoded (2.2). They stay in that encoding until the end of a formula. `celestialLight`, `skyLightFrom`, and `reflectedSky` return linear light for the rays.
+- **Gamma space**: the base colors and formulas in `atmosphere.slang`, `sky.slang`, `fog.slang`, and `celestial.slang` come from Complementary Unbound and use gamma-encoded colors (2.2). They stay in that encoding until the end of a formula. `celestialLight`, `skyLightFrom`, and `reflectedSky` return linear light for the rays.
 - **Calibration**: direct light is `(light + ambient)^2.2 − ambient^2.2` and ambient light `ambient^2.2`, using the colors in `SkyPalette`. `skyLightFrom` is half that ambient light and half the visible sky, scaled to the same average.
 - **Once per frame**: whatever depends on nothing but the time, the weather, and the place is worked out by `sky_palette_pass.slang`, a dispatch of one thread that writes the uniform buffer `SkyPalette` (256 bytes).
 - **Overworld lighting** follows the height of the sun. In `sky_palette_pass.slang`, `applyDayPhases` blends daylight, golden hour, sunset or sunrise, blue hour and night before computing linear ambient light, highlights and average sky luminance. Rain fades the changes out. `SkyPalette.horizonFocus` fits beside `linearAmbient` and narrows the warm glow toward the sun in `clearSky`, including for reflected and indirect light.
@@ -262,7 +262,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 ### Clouds
 
-`clouds.slang` has the layer itself, Complementary's noise in 4 octaves, and marches through it in steps of 32 blocks, or 64 for reflections. Where the steps fall is random, so a single march is noisy. Complementary leaves that to its TAA. `camera_clouds_pass.slang` averages up to 16 marches of a pixel over time instead, without touching the rest of the picture:
+`clouds.slang` has the layer itself, Complementary's noise in 4 octaves, and marches through it in steps of 32 blocks, or 64 for reflections. Where the steps fall is random, so a single march is noisy. `camera_clouds_pass.slang` averages up to 16 marches of a pixel over time, without touching the rest of the picture:
 
 - **A quarter of the pixels** takes a new march each frame, in turns within blocks of 2×2. A thread has a whole block: with one thread per pixel, three of four lanes would wait for the marching one, and nothing would be saved. The frame's noise moves on by 0.619 from one turn of a pixel to the next, so that its marches are spread evenly.
 - **All of them** take over last frame's average from where the clouds were then. `PreviousPlace` follows the camera, the wind (`Frame.cloudSecondsPassed`), and the fact that each ray samples the noise a step ahead of itself (`cloudOffset`), without which clouds would seem too near by a quarter.
@@ -272,7 +272,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 
 `composite_pass.slang` applies blindness, the aurora's glow, and the haze of snowstorms and sandstorms, which need nothing but the average. Reflections take a single march without history (`reflectedClouds`).
 
-**Their shadows** (`cloudShadow`, with `Feature.CloudShadows`) follow the light from a surface up to the middle of the layer and take the density of the cloud there, from the same noise with only its 2 largest octaves: a single point of all 4 puts blotches a few blocks wide on the ground. The thickest cloud keeps 70 % of the sun or moon away. Below a height of 17° the shadows fade and below 6° there are none, as the light then comes through clouds thousands of blocks away. Complementary takes them from another noise that drifts by itself, so its shadows don't belong to any cloud.
+**Their shadows** (`cloudShadow`, with `Feature.CloudShadows`) follow the light from a surface up to the middle of the layer and take the density of the cloud there, from the same noise with only its 2 largest octaves: a single point of all 4 puts blotches a few blocks wide on the ground. The thickest cloud keeps 70 % of the sun or moon away. Below a height of 17° the shadows fade and below 6° there are none, as the light then comes through clouds thousands of blocks away.
 
 ### Hands
 
@@ -345,7 +345,7 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 - **Upsampling**: `composite_pass.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
 - **Order, back to front** (`throughAir` in `composite_pass.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, the light fog, and rain or snow, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
 - **World-anchored noise** comes from Complementary's own noise image (`NoiseTexture`, `noise_texture.slang`), and the waves of water from its `cloud-water.png`, as their shapes depend on them. **Both belong to Complementary and must not be redistributed**, see the README. The noise uses `Frame.cameraWorldPosition`, which repeats every 64,000 blocks to stay exact in floats.
-- **Scene-aware shafts**: With volumetric light enabled, `LightshaftSense` samples the heightmap where Complementary samples its shadow map, 15 times a second, and moves `Frame.lightshaftSense` by the same small steps.
+- **Scene-aware shafts**: With volumetric light enabled, `LightshaftSense` samples the heightmap around the camera 15 times a second and adjusts `Frame.lightshaftSense` gradually.
 
 ### Post-Processing
 
@@ -697,15 +697,3 @@ Structs with members that aren't public need an explicit `__init()`: in other mo
 3. **Target orientation & depth**: Vanilla's main color target (`R8G8B8A8_UNORM`) is stored bottom-up (row 0 = bottom); main depth (`D32_SFLOAT`) is reverse-Z (`0.0` at far/sky, `1.0` at near).
 4. **Frames in flight**: `SunflowerVulkanContext.FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT` (`2`). Per-frame uniforms, TLAS slots, dynamic geometry and BLASes, and descriptor set 0 are double-buffered.
 5. **Panoramic mode**: `SunflowerRenderer.isActive()` yields to vanilla during panoramic screenshots so six views in one submission do not overwrite the same frame buffers.
-
-## Planned Direction
-
-Sunflower is intentionally growing in small, visually verified milestones:
-
-1. **Foundation + raw RT sun shadows + BLAS compaction & F3 telemetry** *(done)*
-2. **Dynamic geometry** — entities, block entities, particles, and player shadows, with previous positions *(done)*.
-3. **G-buffer & motion vectors** — multi-pass G-buffer, camera/entity motion vectors, and debug views *(done)*.
-4. **Emissive lights, indirect light & reflections** — light grid, ReSTIR DI, and diffuse and reflected light *(done)*.
-5. **Visuals & materials** — atmosphere, clouds, night sky and weather, water and glass, Integrated PBR+ materials and puddles, foliage and wind, portals and entity effects, post-processing *(done, see [visual-todo.md](visual-todo.md))*.
-6. **Performance optimization** *(TBD, see [visual-todo.md](visual-todo.md))* — Hi-Z SSRT before BVH fallback. Volumetrics have a temporal 3D grid, `gi_diffuse`/`gi_specular` are split, clouds are temporal, and rays end in a world-space radiance cache *(done)*.
-7. **Denoising, upscaling & frame generation** — NVIDIA NRD for diffuse light, reflections, and soft sun shadows, TAA and FXAA *(done)*; FSR 4 and FSR 3.1 upscaling and frame generation *(done)*; DLSS upscaling and frame generation *(never run)*; all of them on Windows *(never run)*; XeSS *(left out)*.

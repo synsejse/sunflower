@@ -10,8 +10,7 @@ import org.joml.Vector4f;
 
 /**
  * Finds out whether the camera stands under a canopy or a roof with gaps, where lightshafts are worth showing strongly.
- * Complementary's scene-aware lightshafts look that up in the middle of their shadow map. Here the world's heightmap
- * says what that would hold.
+ * Adapts the scene-aware lightshafts from Complementary Shaders to the world's heightmap.
  */
 final class LightshaftSense {
     private static final int GRID = 5;
@@ -67,7 +66,7 @@ final class LightshaftSense {
         return this.strength;
     }
 
-    /** Looks along the light at what is nearest to it, at points as far around the camera as Complementary's. */
+    /** Averages the height of shadow casters along the light direction around the camera. */
     private float heightOfSurroundings(Level level, Vec3 camera, Vector3fc light) {
         Vector3f right = new Vector3f(0, 0, 1).cross(light).normalize();
         Vector3f up = light.cross(right, new Vector3f());

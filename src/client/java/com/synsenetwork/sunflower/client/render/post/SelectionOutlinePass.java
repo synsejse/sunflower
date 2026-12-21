@@ -39,7 +39,7 @@ public final class SelectionOutlinePass implements AutoCloseable {
     private static final int EDGE_BINDING = 0;
     private static final int SCENE_BINDING = 1;
 
-    /** What a channel of the custom colour stands for at most, as Complementary Shaders' default goes beyond 1. */
+    /** Maximum per channel, derived from the outline colour range in Complementary Shaders. */
     private static final float MAX_CUSTOM_COLOR = 1.75f;
     private static final long RAINBOW_PERIOD_NS = 4_000_000_000L;
     private static final double RAINBOWS_PER_BLOCK = 0.2;

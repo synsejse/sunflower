@@ -183,7 +183,7 @@ public float3 auroraBorealis(float3 direction, float noise, uint steps)
     float2 slope = direction.xz / direction.y;
     float2 drift = frame.cameraWorldPosition.xz * 0.0075 + float2(frame.nightSkySeconds * 0.04, 0);
     float flicker = frame.seconds * 0.001;
-    // The first ones would be too near. Fewer steps leave out the same share of the last ones as in Complementary.
+    // Skip nearby samples and shorten the far end of the march when using fewer steps.
     float lastStep = steps + (steps == AURORA_STEPS ? 5 : 10);
     float3 aurora = 0;
     for (uint i = 0; i < steps; i++)

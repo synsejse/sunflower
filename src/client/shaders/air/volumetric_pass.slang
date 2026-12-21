@@ -2,7 +2,7 @@
 // rays of sun and moon, the Nether's storm, the End's beams, and the glow around emissive blocks. What reaches the air
 // is in air_grid.slang already, so this traces nothing.
 //
-// The shapes and colors are those of Complementary Shaders.
+// Volume shapes and color formulas adapted from Complementary Shaders.
 import air.air_grid;
 import air.air_layer;
 import air.dimension_volumes;

@@ -1,5 +1,5 @@
-// The highlight of the sun, the moon or the End's light on anything smooth, as Complementary Shaders draws it. It has
-// little to do with the physical one in brdf.slang, and is added to gamma-encoded colors.
+// Sun, moon and End highlights adapted from Complementary Shaders. They apply to gamma-encoded colors,
+// separately from the physical highlights in brdf.slang.
 module celestial_highlight;
 import common.frame;
 import common.math;

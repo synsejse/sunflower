@@ -1,6 +1,5 @@
-// The clouds before each pixel, for the composite pass to lay over the picture. Complementary Shaders takes a single
-// march per pixel and has its TAA average those of successive frames. Here each pixel keeps its own average, so that
-// nothing but the clouds gets any softer.
+// Cloud marching adapted from Complementary Shaders. Averaging the cloud layer separately before compositing
+// keeps the surfaces in front of it sharp.
 //
 // A thread has a block of 2x2 pixels. All of them take over what was there last frame, moved along with the clouds, and
 // one after the other adds a march to it. Threads of their own for each pixel would leave three quarters of the GPU's

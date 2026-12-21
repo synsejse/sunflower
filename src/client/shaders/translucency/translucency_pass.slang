@@ -3,7 +3,7 @@
 //
 // Only where the camera ray of the G-buffer pass has come by any, which it leaves in the alpha of translucentAddOutput.
 //
-// They are mixed gamma-encoded, as Complementary Shaders does.
+// Gamma-encoded blending adapted from Complementary Shaders.
 import air.air_layer;
 import air.fog;
 import common.color;

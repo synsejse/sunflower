@@ -18,8 +18,8 @@ public struct OutputSettings
     public uint vignette;
 };
 
-// Complementary Shaders uses the same step horizontally and vertically. A bright neighbour can be many
-// times brighter than white before tone mapping, so keep its dark fringe within the detail of this pixel.
+// Sharpening adapted from Complementary Shaders. A neighbour can be many times brighter than white before
+// tone mapping, so keep its dark fringe within the detail of this pixel.
 float3 sharpened(Sampler2D<float4> picture, OutputSettings settings, float3 color, float2 uv, float step)
 {
     if (settings.sharpening <= 0)

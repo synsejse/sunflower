@@ -1,5 +1,5 @@
-// The colors of sky, sun, moon, fog and shade: those of Complementary Unbound, as sky_palette_pass.slang finds them for
-// each frame. All are gamma-encoded unless they say otherwise, as that is how the formulas mix them.
+// Sky, sun, moon, fog and shade use palette formulas adapted from Complementary Unbound.
+// sky_palette_pass.slang computes the colors each frame. They are gamma-encoded unless marked otherwise.
 module atmosphere;
 import common.color;
 import common.frame;

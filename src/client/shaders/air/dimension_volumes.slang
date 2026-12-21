@@ -1,5 +1,5 @@
-// What drifts through the air of the Nether and the End and glows by itself. Both are noise in the world that a camera
-// ray marches through, as in Complementary Shaders.
+// The Nether storm and End beams use noise functions adapted from Complementary Shaders.
+// Camera rays sample both volumes in world space.
 module dimension_volumes;
 import air.air_layer;
 import common.frame;

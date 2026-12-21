@@ -90,7 +90,7 @@ public final class SunflowerConfig {
             + "vanilla's block light does.")
     public boolean emissiveLights = true;
 
-    @SerialEntry(comment = "Give every block, mob and item its own shine and glow, as Complementary's Integrated PBR+.")
+    @SerialEntry(comment = "Use block, mob and item textures to determine shine, reflections and glow.")
     public boolean integratedPbr = true;
 
     @SerialEntry(comment = "Let ores, amethyst and glow lichen glow. Needs integratedPbr.")
