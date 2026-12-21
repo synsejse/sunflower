@@ -1,0 +1,36 @@
+# Running Sunflower
+
+Enter the development shell with `nix-shell` or `nix develop`. It provides Java 25 and `slangc` and builds the NRD denoiser.
+
+| Command | Purpose |
+| --- | --- |
+| `./gradlew build` | Build Sunflower |
+| `./gradlew runClient` | Start Minecraft with Sunflower |
+| `./gradlew compileShaders` | Recompile shaders, then press F10 in the client to reload them |
+| `./scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation -Psunflower.scenes=foliage` | Render one scene group with Vulkan validation in a temporary world |
+
+Game tests save screenshots in `build/sunflower-m1/`. The headless script also works with `runClient`.
+
+## Gradle options
+
+| Option | Effect |
+| --- | --- |
+| `-Psunflower.validation` | Enable Vulkan validation, including synchronization checks |
+| `-Psunflower.mute` | Mute audio (automatic for game tests) |
+| `-Psunflower.world=<name>` | Open a save directly with `runClient` |
+| `-Psunflower.voxy` | Load the Voxy storage companion |
+| `-Psunflower.profile` | Log GPU time per pass |
+| `-Psunflower.scenes=<a,b>` | Limit game tests to the named scene groups |
+| `-Psunflower.benchmark` | Measure GPU times at 1920×1080 in game tests. Omit `-Psunflower.validation` for timings. |
+
+## Distant terrain
+
+Run `./gradlew runClient -Psunflower.voxy` and enable **F9 → Performance → Scene → Distant Terrain**.
+Explore to fill Voxy's local cache. Vanilla's render distance sets the full-detail range.
+**Distant Terrain Radius** sets the outer range from 8 to 256 chunks (64 by default).
+The `distant_terrain` game test uses a temporary world and cache.
+
+For a separate Minecraft installation, run `./gradlew voxyStorage` to build
+`build/voxy/voxy-storage-0.2.21-beta.jar` from [Voxy 0.2.21-beta](https://modrinth.com/mod/voxy/version/5tsTC1sY).
+Install that jar alongside Sunflower. Leave out the regular Voxy client, which forces OpenGL, and Sodium.
+Sunflower needs vanilla's Vulkan chunk meshes and ships without Voxy.
