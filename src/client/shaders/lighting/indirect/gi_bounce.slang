@@ -215,7 +215,7 @@ public float4 withEmissiveLight(float4 indirect, float4 emissive)
     static const float MAX_EMISSIVE_SHARE = 0.5;
     float emissiveLight = luminance(emissive.rgb);
     float share = min(emissiveLight / max(emissiveLight + luminance(indirect.rgb), 1e-6), MAX_EMISSIVE_SHARE);
-    return float4(denoisableLight(indirect.rgb + emissive.rgb), lerp(indirect.a, emissive.a, share));
+    return float4(indirect.rgb + emissive.rgb, lerp(indirect.a, emissive.a, share));
 }
 
 public float3 clampRadiance(float3 radiance)

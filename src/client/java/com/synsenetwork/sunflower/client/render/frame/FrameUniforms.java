@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.LightDenoiser;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
@@ -29,13 +30,13 @@ import java.util.Objects;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. All 32 bits are in use. */
     private enum Feature {
         HISTORY, RESERVOIR_HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, NEW_GRID, NEW_HELD_LIGHT;
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, NEW_GRID, NEW_HELD_LIGHT, REBLUR_LIGHT;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -168,6 +169,12 @@ public final class FrameUniforms implements AutoCloseable {
         this.hadEmissiveLights = emissiveLights;
         boolean cloudHistory = hasHistory && clouds && Objects.equals(this.previousCloudAltitude, config.cloudAltitude);
         this.previousCloudAltitude = clouds ? config.cloudAltitude : null;
+        boolean diffuseLight = emissiveLights || config.diffuseGi;
+        boolean specularLight = emissiveLights || config.specularReflections;
+        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
+        boolean denoisesSpecular = specularLight && config.denoiseSpecular;
+        boolean denoisesLight = hasDenoiser && (denoisesDiffuse || denoisesSpecular);
+        boolean reblurLight = denoisesLight && config.lightDenoiser == LightDenoiser.REBLUR;
         int features = Feature.HISTORY.bitIf(hasHistory)
                 | Feature.RESERVOIR_HISTORY.bitIf(reservoirHistory)
                 | Feature.SUN_SHADOWS.bitIf(config.sunShadows)
@@ -198,7 +205,8 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.NEW_GRID.bitIf(this.lights.replaced())
-                | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight());
+                | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight())
+                | Feature.REBLUR_LIGHT.bitIf(reblurLight);
 
         Std140Writer out = new Std140Writer(this.buffers[frame].mapped());
         out.put(view.worldToClip()).put(view.clipToWorld()).put(previous.worldToClip());
@@ -246,11 +254,7 @@ public final class FrameUniforms implements AutoCloseable {
         boolean airGrid = coloredLightFog || volumetricLight && state.skyRenderState.skybox != Skybox.NONE;
         boolean smoothVolumetrics = airGrid && config.denoiseVolumetrics;
         boolean keepsVolumetrics = hasHistory && smoothVolumetrics && this.hadSmoothVolumetrics;
-        boolean diffuseLight = emissiveLights || config.diffuseGi;
-        boolean specularLight = emissiveLights || config.specularReflections;
-        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
-        boolean denoisesSpecular = specularLight && config.denoiseSpecular;
-        boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
+        boolean lightChanges = emissiveLights && denoisesLight;
         out.put(Kept.VOLUMETRICS.bitIf(keepsVolumetrics)
                 | Kept.PICTURE.bitIf(hasHistory && antiAliases && this.hadAntiAliasing)
                 | Kept.CLOUDS.bitIf(cloudHistory)
@@ -269,8 +273,9 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         return new FrameView(view, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, airGrid, volumetrics, clouds,
-                hasHistory, timeJumped, rainPuddles, cachePathSpacing, wind, jitter, antiAliases, frameMs, smoothedFps);
+                denoisesDiffuse, denoisesSpecular, config.lightDenoiser, lightChanges, softSunShadow, airGrid,
+                volumetrics, clouds, hasHistory, timeJumped, rainPuddles, cachePathSpacing, wind, jitter, antiAliases,
+                frameMs, smoothedFps);
     }
 
     /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */

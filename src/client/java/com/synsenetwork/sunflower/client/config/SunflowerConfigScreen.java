@@ -193,7 +193,10 @@ public final class SunflowerConfigScreen {
                         this.toggle("denoise_diffuse", c -> c.denoiseDiffuse,
                                 (c, value) -> c.denoiseDiffuse = value),
                         this.toggle("denoise_specular", c -> c.denoiseSpecular,
-                                (c, value) -> c.denoiseSpecular = value)),
+                                (c, value) -> c.denoiseSpecular = value),
+                        this.option("light_denoiser", c -> c.lightDenoiser, (c, value) -> c.lightDenoiser = value)
+                                .controller(opt -> EnumControllerBuilder.create(opt).enumClass(LightDenoiser.class))
+                                .build()),
                 this.group("intensities",
                         this.slider("sun_intensity", c -> c.sunIntensity, (c, value) -> c.sunIntensity = value,
                                 0.2f, 2.5f, SLIDER_STEP, this::percent),
@@ -417,7 +420,10 @@ public final class SunflowerConfigScreen {
                     c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
             case "distant_terrain_radius" -> c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
-            case "denoise_specular" -> c.specularReflections ? null : "specular_reflections";
+            case "denoise_diffuse" -> c.diffuseGi || c.emissiveLights ? null : "diffuse_light";
+            case "denoise_specular" -> c.specularReflections || c.emissiveLights ? null : "specular_light";
+            case "light_denoiser" -> c.denoiseDiffuse && (c.diffuseGi || c.emissiveLights)
+                    || c.denoiseSpecular && (c.specularReflections || c.emissiveLights) ? null : "denoisers";
             case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";

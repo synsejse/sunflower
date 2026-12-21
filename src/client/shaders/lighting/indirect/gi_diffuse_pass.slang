@@ -6,6 +6,7 @@ import common.noise;
 import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import lighting.denoised_light;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
@@ -94,5 +95,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     float4 light = float4(bounce.radiance * tint, bounce.isSky ? MAX_DISTANCE : length(bounce.way));
     float4 emissive = frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0;
-    diffuseOutput[pixel] = withEmissiveLight(light, emissive);
+    float4 all = withEmissiveLight(light, emissive);
+    diffuseOutput[pixel] = toDenoiser(all.rgb, all.a, viewZImage[pixel], 1);
 }

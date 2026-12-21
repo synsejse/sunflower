@@ -5,6 +5,7 @@
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
+import lighting.denoised_light;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_grid;
 import lighting.emissive.light_sample;
@@ -75,7 +76,7 @@ void main(uint2 square : SV_DispatchThreadID)
 
     // All that the denoiser gets here. A change only matters by its share of that.
     uint2 middle = min(square * SAMPLE_SPACING + SAMPLE_SPACING / 2, frame.size - 1);
-    float present = luminance(diffuseImage[middle].rgb);
+    float present = luminance(fromDenoiser(diffuseImage[middle]));
 
     float change = changeOfKept(square);
     // What it had picked hasn't been there last frame, so none of the kept ones could tell.

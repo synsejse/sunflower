@@ -1,10 +1,12 @@
 package com.synsenetwork.sunflower.client.render.lighting;
 
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.config.LightDenoiser;
 import com.synsenetwork.sunflower.client.nrd.NrdDenoiser;
 import com.synsenetwork.sunflower.client.nrd.NrdFrame;
 import com.synsenetwork.sunflower.client.nrd.NrdLibrary;
 import com.synsenetwork.sunflower.client.nrd.NrdMethod;
+import com.synsenetwork.sunflower.client.nrd.NrdReblurSettings;
 import com.synsenetwork.sunflower.client.nrd.NrdRelaxSettings;
 import com.synsenetwork.sunflower.client.nrd.NrdResource;
 import com.synsenetwork.sunflower.client.nrd.NrdSettings;
@@ -27,9 +29,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Turns noisy light into smooth images of its own, with NVIDIA's NRD: {@code DIFFUSE} and {@code SPECULAR} with RELAX,
- * and {@code SUN_SHADOW} with SIGMA. RELAX forgets the past where {@code LIGHT_CONFIDENCE} says that the light has
- * changed. Only takes memory for what is switched on.
+ * Turns noisy light into smooth images of its own with NVIDIA's NRD. RELAX or REBLUR smooths {@code DIFFUSE} and
+ * {@code SPECULAR}, keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed. SIGMA
+ * smooths {@code SUN_SHADOW} independently. Only takes memory for what is switched on.
  */
 public final class FrameDenoisers implements AutoCloseable {
     /** @param bytes 0 while it is off */
@@ -80,11 +82,14 @@ public final class FrameDenoisers implements AutoCloseable {
         if (this.library == null) {
             return "Unavailable (" + this.failure + ")";
         }
-        String active = this.light.nrd != null ? "RELAX" : "";
-        if (this.sunShadow.nrd != null) {
-            active = active.isEmpty() ? "SIGMA" : active + " + SIGMA";
+        List<String> active = new ArrayList<>();
+        if (this.light.method != null) {
+            active.add(this.light.method.label);
         }
-        return this.library.version + (active.isEmpty() ? " (idle)" : " (" + active + ")");
+        if (this.sunShadow.method != null) {
+            active.add(this.sunShadow.method.label);
+        }
+        return this.library.version + (active.isEmpty() ? " (idle)" : " (" + String.join(" + ", active) + ")");
     }
 
     /** Whether there is anything to denoise with. */
@@ -110,10 +115,12 @@ public final class FrameDenoisers implements AutoCloseable {
         if (view.denoisesSpecular()) {
             lightTargets.add(Target.SPECULAR);
         }
-        NrdMethod lightMethod = switch (lightTargets.size()) {
-            case 0 -> null;
-            case 1 -> view.denoisesDiffuse() ? NrdMethod.RELAX_DIFFUSE : NrdMethod.RELAX_SPECULAR;
-            default -> NrdMethod.RELAX_DIFFUSE_SPECULAR;
+        boolean both = lightTargets.size() == 2;
+        NrdMethod lightMethod = lightTargets.isEmpty() ? null : switch (view.lightDenoiser()) {
+            case RELAX -> both ? NrdMethod.RELAX_DIFFUSE_SPECULAR
+                    : view.denoisesDiffuse() ? NrdMethod.RELAX_DIFFUSE : NrdMethod.RELAX_SPECULAR;
+            case REBLUR -> both ? NrdMethod.REBLUR_DIFFUSE_SPECULAR
+                    : view.denoisesDiffuse() ? NrdMethod.REBLUR_DIFFUSE : NrdMethod.REBLUR_SPECULAR;
         };
         this.light.prepare(lightMethod, lightTargets, width, height);
         this.sunShadow.prepare(view.softSunShadow() ? NrdMethod.SIGMA_SHADOW_TRANSLUCENCY : null,
@@ -144,12 +151,16 @@ public final class FrameDenoisers implements AutoCloseable {
             this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
         }
         if (this.light.nrd != null) {
-            int fastFrames = Math.max(Math.round(FAST_HISTORY_SECONDS * fps), MIN_FAST_HISTORY_FRAMES);
-            int frames = Math.clamp(
-                    Math.round(HISTORY_SECONDS * fps), fastFrames + 1, NrdRelaxSettings.MAX_HISTORY_FRAMES);
+            boolean reblur = view.lightDenoiser() == LightDenoiser.REBLUR;
+            int maxFrames = reblur ? NrdReblurSettings.MAX_HISTORY_FRAMES : NrdRelaxSettings.MAX_HISTORY_FRAMES;
+            int fastFrames = Math.clamp(Math.round(FAST_HISTORY_SECONDS * fps), MIN_FAST_HISTORY_FRAMES, maxFrames - 1);
+            int frames = Math.clamp(Math.round(HISTORY_SECONDS * fps), fastFrames + 1, maxFrames);
+            NrdSettings settings = reblur
+                    ? new NrdReblurSettings(frames, fastFrames)
+                    : new NrdRelaxSettings(frames, fastFrames);
             NrdFrame nrdFrame = this.nrdFrame(
                     view, previous, frameMs, restarts || this.light.isNew, view.lightChanges());
-            this.light.record(cb, frame, nrdFrame, new NrdRelaxSettings(frames, fastFrames), targets);
+            this.light.record(cb, frame, nrdFrame, settings, targets);
             this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
         return true;

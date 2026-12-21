@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.LightDenoiser;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
@@ -30,6 +31,7 @@ final class SettingsScenes extends SceneGroup {
     private static final int TAB_COUNT = 7;
     private static final int GENERAL_TAB = 0;
     private static final int PERFORMANCE_TAB = 1;
+    private static final int LIGHTING_TAB = 2;
     private static final int DIAGNOSTICS_TAB = 6;
     private static final float SAVED_STRENGTH = 0.25f;
 
@@ -57,6 +59,9 @@ final class SettingsScenes extends SceneGroup {
 
         this.deviceReport(menu);
         this.unsupportedUpscaler(menu);
+        this.context.runOnClient(client -> menu.tabNavigationBar.selectTab(LIGHTING_TAB, false));
+        this.context.waitTicks(4);
+        this.screenshot("settings_lighting");
         this.profiles(menu);
     }
 
@@ -105,6 +110,7 @@ final class SettingsScenes extends SceneGroup {
     /** Leaves the settings and the profile folder as they were. */
     private void profiles(YACLScreen menu) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        LightDenoiser denoiser = config.lightDenoiser;
         boolean bloom = config.bloom;
         float strength = config.bloomStrength;
         String name = "Test-" + UUID.randomUUID().toString().substring(0, 12);
@@ -112,6 +118,19 @@ final class SettingsScenes extends SceneGroup {
 
         try {
             this.context.runOnClient(client -> {
+                Option<LightDenoiser> filter = this.option(menu, "light_denoiser", LightDenoiser.class);
+                filter.requestSet(LightDenoiser.REBLUR);
+                this.option(menu, "denoise_diffuse", Boolean.class).requestSet(false);
+                this.option(menu, "denoise_specular", Boolean.class).requestSet(false);
+                if (filter.available() || config.lightDenoiser != LightDenoiser.REBLUR) {
+                    throw new AssertionError("Disabling both denoisers should only disable the selector");
+                }
+                this.option(menu, "denoise_diffuse", Boolean.class).requestSet(true);
+                if (!filter.available()) {
+                    throw new AssertionError("Diffuse light alone needs the denoiser selector");
+                }
+                this.option(menu, "denoise_specular", Boolean.class).requestSet(true);
+
                 this.option(menu, "bloom", Boolean.class).requestSet(true);
                 this.option(menu, "bloom_strength", Float.class).requestSet(SAVED_STRENGTH);
                 this.option(menu, "bloom", Boolean.class).requestSet(false);
@@ -130,14 +149,16 @@ final class SettingsScenes extends SceneGroup {
                 client.gui.screen().onClose();
                 this.option(menu, "bloom", Boolean.class).requestSet(true);
                 this.option(menu, "bloom_strength", Float.class).requestSet(0.1f);
+                this.option(menu, "light_denoiser", LightDenoiser.class).requestSet(denoiser);
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() != menu || config.bloom || config.bloomStrength != SAVED_STRENGTH) {
+                if (client.gui.screen() != menu || config.bloom || config.bloomStrength != SAVED_STRENGTH
+                        || config.lightDenoiser != LightDenoiser.REBLUR) {
                     throw new AssertionError("Named profile did not round-trip");
                 }
 
                 menu.undo();
-                if (config.bloom != bloom || config.bloomStrength != strength) {
+                if (config.bloom != bloom || config.bloomStrength != strength || config.lightDenoiser != denoiser) {
                     throw new AssertionError("Undo did not restore settings");
                 }
             });

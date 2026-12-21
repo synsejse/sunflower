@@ -8,6 +8,7 @@ import foliage.foliage;
 import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import lighting.denoised_light;
 import lighting.direct_light;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
@@ -113,5 +114,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
         bounce = traceSpecular(pixel, loadVisibleSurface(pixel));
     if (frame.has(Feature::EmissiveLights))
         bounce.radiance += clampRadiance(specularOutput[pixel].rgb);
-    specularOutput[pixel] = float4(denoisableLight(bounce.radiance), bounce.distance);
+    specularOutput[pixel] = toDenoiser(bounce.radiance, bounce.distance, viewZImage[pixel],
+        normalRoughnessImage[pixel].w);
 }

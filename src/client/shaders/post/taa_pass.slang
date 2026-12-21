@@ -37,18 +37,6 @@ float3 expand(float3 compressed)
     return compressed / max(1 - luma(compressed), 1e-4);
 }
 
-// Brightness and two differences of color, along which colors differ the least from each other.
-float3 toYCoCg(float3 color)
-{
-    return float3(dot(color, float3(0.25, 0.5, 0.25)), 0.5 * (color.r - color.b), dot(color, float3(-0.25, 0.5, -0.25)));
-}
-
-float3 fromYCoCg(float3 color)
-{
-    float withoutGreen = color.x - color.z;
-    return float3(withoutGreen + color.y, color.x + color.z, withoutGreen - color.y);
-}
-
 // What a pixel and its neighbours show this frame, compressed and as YCoCg.
 struct Neighbourhood
 {

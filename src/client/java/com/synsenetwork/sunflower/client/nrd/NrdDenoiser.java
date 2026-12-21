@@ -244,8 +244,10 @@ public final class NrdDenoiser implements AutoCloseable {
     private int vkFormat(int format) {
         return switch (format) {
             case 0 -> VK14.VK_FORMAT_R8_UNORM;
+            case 2 -> VK14.VK_FORMAT_R8_UINT;
             case 4 -> VK14.VK_FORMAT_R8G8_UNORM;
             case 8 -> VK14.VK_FORMAT_R8G8B8A8_UNORM;
+            case 15 -> VK14.VK_FORMAT_R16_UINT;
             case 17 -> VK14.VK_FORMAT_R16_SFLOAT;
             case 27 -> VK14.VK_FORMAT_R16G16B16A16_SFLOAT;
             case 28 -> VK14.VK_FORMAT_R32_UINT;

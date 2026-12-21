@@ -9,6 +9,7 @@ import common.gbuffer_surface;
 import common.math;
 import common.noise;
 import foliage.foliage;
+import lighting.denoised_light;
 import lighting.lit_surface;
 import lighting.radiance_cache.radiance_cache;
 import lighting.sun.sun_visibility;
@@ -102,8 +103,8 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
 {
     FoundLight light;
     light.sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
-    light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? diffuseImage[pixel].rgb : 0;
-    light.reflection = specularImage[pixel].rgb;
+    light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? fromDenoiser(diffuseImage[pixel]) : 0;
+    light.reflection = fromDenoiser(specularImage[pixel]);
     return litSurface(loadVisibleSurface(pixel), srgbAlbedo, emissionImage[pixel].rgb,
         MaterialResponse(materialImage[pixel]), light);
 }
@@ -304,11 +305,13 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
         return frame.has(Feature::EmissiveLights) ? toDisplay(emissiveDiffuseImage[texel].rgb) : 0;
     case DebugView::DiffuseGi:
     case DebugView::NoisyDiffuse:
-        return frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? toDisplay(diffuseImage[texel].rgb) : 0;
+        return frame.has(Feature::DiffuseGi | Feature::EmissiveLights)
+            ? toDisplay(fromDenoiser(diffuseImage[texel]))
+            : 0;
     case DebugView::SpecularGi:
     case DebugView::NoisySpecular:
         return frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
-            ? toDisplay(specularImage[texel].rgb)
+            ? toDisplay(fromDenoiser(specularImage[texel]))
             : 0;
     case DebugView::Translucent:
         // Gamma-encoded already, and black without a layer.

@@ -25,7 +25,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private enum Scene {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CLOUDS, NIGHT_SKY, STAR_MOTION, POST,
         HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY, LIGHTS, HANDS,
-        FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME, MATERIALS, WATER, FOLIAGE, SHADER_PREPARATION
+        LIGHT_DENOISER, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME, MATERIALS, WATER,
+        FOLIAGE, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -33,8 +34,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.VOLUMES, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.STAR_MOTION, Scene.POST, Scene.HDR, Scene.VIGNETTE,
             Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
-            Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.FILTERING,
-            Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
+            Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
+            Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME,
+            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -174,6 +176,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.bouncingLight();
             } else if (SCENES.contains(Scene.HANDS)) {
                 new LightScenes(context, world).hands();
+            }
+            if (SCENES.contains(Scene.LIGHT_DENOISER)) {
+                new LightDenoiserScenes(context, world).switchWhilePlaying();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

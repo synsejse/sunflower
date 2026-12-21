@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
+import com.synsenetwork.sunflower.client.config.LightDenoiser;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
 import org.joml.Vector2fc;
 
@@ -13,6 +14,7 @@ import org.joml.Vector2fc;
  * @param translucentLight whether water, glass and the like get their light from the {@code RadianceCache}
  * @param denoisesDiffuse  whether {@code FrameDenoisers} should smooth {@code Target.DIFFUSE}
  * @param denoisesSpecular the same for {@code Target.SPECULAR}
+ * @param lightDenoiser  which of NRD's denoisers smooths both
  * @param lightChanges   whether {@code Target.LIGHT_CONFIDENCE} tells the denoiser where to forget the past
  * @param softSunShadow  whether {@code Target.SUN_SHADOW} needs it to, as each ray goes to another part of the sun
  * @param airGrid        whether the air samples light from the grid
@@ -32,8 +34,8 @@ import org.joml.Vector2fc;
  */
 public record FrameView(CameraView camera, boolean emissiveLights, boolean diffuseLight, boolean specularLight,
                         boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular,
-                        boolean lightChanges, boolean softSunShadow, boolean airGrid, boolean volumetrics,
-                        boolean clouds, boolean hasHistory, boolean timeJumped, boolean rainPuddles,
-                        int cachePathSpacing, FoliageWind wind, Vector2fc jitter, boolean antiAliases, float frameMs,
-                        float smoothedFps) {
+                        LightDenoiser lightDenoiser, boolean lightChanges, boolean softSunShadow, boolean airGrid,
+                        boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
+                        boolean rainPuddles, int cachePathSpacing, FoliageWind wind, Vector2fc jitter,
+                        boolean antiAliases, float frameMs, float smoothedFps) {
 }

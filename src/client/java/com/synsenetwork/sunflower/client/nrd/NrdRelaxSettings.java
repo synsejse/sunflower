@@ -50,7 +50,7 @@ public record NrdRelaxSettings(int historyFrames, int fastHistoryFrames) impleme
         out.putInt(0); // checkerboardMode and hitDistanceReconstructionMode, one byte each, and padding
         out.putFloat(4).putFloat(4); // minMaterial, which needs another encoding of normals
         // enableAntiFirefly. Indoors, most light comes with the few rays that find a window or a bright wall. The
-        // filter took those for errors and left rooms up to a quarter darker, and no bright dots show without it.
+        // filter took those for errors and left rooms up to a quarter darker.
         out.put((byte) 0);
         out.put((byte) 1); // enableRoughnessEdgeStopping
 
