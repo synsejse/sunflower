@@ -79,10 +79,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Smooth reflections and the highlights of emissive blocks with NVIDIA's denoiser.")
     public boolean denoiseSpecular = true;
 
-    @SerialEntry(comment = "NVIDIA denoiser for both diffuse light and reflections (RELAX, REBLUR). "
-            + "REBLUR is experimental.")
-    public LightDenoiser lightDenoiser = LightDenoiser.RELAX;
-
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
 

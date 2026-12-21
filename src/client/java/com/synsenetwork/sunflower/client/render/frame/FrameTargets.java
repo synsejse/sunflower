@@ -82,9 +82,9 @@ public final class FrameTargets implements AutoCloseable {
          * next frame adds to it.
          */
         LIGHT_CONFIDENCE("light confidence", VK12.VK_FORMAT_R8_UNORM, 12),
-        /** Diffuse light before albedo, except direct sun. Both signals use the encoding in denoised_light.slang. */
+        /** Diffuse light before albedo, except direct sun, and how far away it comes from in blocks. */
         DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
-        /** Reflected radiance before specular reflectance, except direct sun. */
+        /** Reflected radiance before specular reflectance, except direct sun, and the same distance. */
         SPECULAR("specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /**
          * Lightshafts or the End's beams, linear RGB, and 1. In the Nether the storm's gamma-encoded color instead,

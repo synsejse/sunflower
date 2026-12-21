@@ -8,7 +8,6 @@ import common.noise;
 import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
-import lighting.denoised_light;
 import lighting.direct_light;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
@@ -108,6 +107,5 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     float4 emissive = frame.has(Feature::EmissiveLights) ? specularOutput[pixel] : 0;
     emissive.rgb = clampRadiance(emissive.rgb);
-    specularOutput[pixel] = toDenoiser(float4(bounce.radiance, bounce.distance), emissive,
-        viewZImage[pixel], roughness);
+    specularOutput[pixel] = withEmissiveLight(float4(bounce.radiance, bounce.distance), emissive);
 }

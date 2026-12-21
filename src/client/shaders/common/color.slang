@@ -54,20 +54,6 @@ public float3 denoisableLight(float3 color)
     return select(color > 0, min(color, MAX_SQUARABLE), 0);
 }
 
-// Brightness and two differences of color, along which colors differ the least from each other. NRD's REBLUR keeps
-// light in the same form.
-public float3 toYCoCg(float3 color)
-{
-    float brightness = dot(color, float3(0.25, 0.5, 0.25));
-    return float3(brightness, 0.5 * (color.r - color.b), dot(color, float3(-0.25, 0.5, -0.25)));
-}
-
-public float3 fromYCoCg(float3 color)
-{
-    float withoutGreen = color.x - color.z;
-    return float3(withoutGreen + color.y, color.x + color.z, withoutGreen - color.y);
-}
-
 // Maps linear light to what the display shows, encoded for it: Lottes' curve with Complementary Shaders' settings, and
 // its lift of the darkest colors.
 public float3 tonemap(float3 color, float headroom = 0)

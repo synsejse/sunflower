@@ -45,7 +45,7 @@ flowchart TD
     S --> SD["FrameDenoisers (NRD's SIGMA)"]
     SD --> K["CompositePass: composite_pass.slang (lighting, fog, clouds, translucency, weather)"]
     TR --> K
-    RG --> D["FrameDenoisers (NRD's RELAX or REBLUR, averages over time and neighbours)"]
+    RG --> D["FrameDenoisers (NRD's RELAX, averages over time and neighbours)"]
     VS --> D
     D --> K
     M --> K
@@ -92,7 +92,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `LIGHT_SAMPLE` | `R32G32B32A32_UINT`, 1/3 size, kept for a frame | which emitter lit one pixel of every 3×3, and how much (`LightSample` in `light_sample.slang`), see [Light Changes](#light-changes) |
 | `LIGHT_CHANGE` | `R16G16_SFLOAT`, 1/3 size | how much of that light has come or gone since the previous frame, and how much light there is or was |
 | `LIGHT_CONFIDENCE` | `R8_UNORM`, 1/12 size, kept for a frame | how much of the past the denoiser and the reservoirs may keep |
-| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | noisy light and hit distance for the [denoiser](#denoising), RGB and blocks for RELAX or YCoCg and normalized distance for REBLUR |
+| `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | noisy light and hit distance in blocks for the [denoiser](#denoising) |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
 | `LIGHT_FOG` | `B10G11R11_UFLOAT_PACK32`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
 | `AIR_REACH` | `R32_SFLOAT`, 1/8 size | how far each column of the [grid of the air](#the-grid-of-the-air) can be seen |
@@ -159,7 +159,7 @@ The light denoiser averages about half a second and the reservoirs 20 frames, so
 2. **Comparing** (`light_change_pass.slang`, a thread per square): finds the pixel that was last frame's kept one, by its motion vector, makes sure with the reservoir's normal and depth that it is the same surface, and lights it with the kept pick again, with one shadow ray. An emitter that is gone gives nothing. That catches lamps that were broken, dimmed, moved (the held one and those of entities) or hidden, and ones that come out from behind something where a pixel had picked them all the same. What is new can't show that way, so `LightGrid` marks emitters that the grid before didn't have (a word per emitter, valid for the grid's first frame, `Feature.NewGrid`) and a light that the player has just taken into its hand (`Feature.NewHeldLight`). Light of such a pick of this frame counts as changed in full. The result is the change and the brighter of all diffuse light now and before.
 3. **Confidence** (`light_confidence_pass.slang`, a thread per 12×12 pixels): sums both over 16×16 squares with a tent, so that the changes of single picks only count by their share of the light around them, and turns the share into `(1 − share)⁸`. It blends the fourth roots of that confidence and the one reprojected from the last frame. A low value then lasts for several frames.
 
-`FrameDenoisers` gives `LIGHT_CONFIDENCE` to the chosen light denoiser as both of its confidence inputs (`CommonSettings::isHistoryConfidenceAvailable`, for which `nix/nrd.nix` builds NRD with `NRD_SUPPORTS_HISTORY_CONFIDENCE`), which multiplies how many frames it may average. The temporal pass of ReSTIR DI multiplies its confidence with last frame's image (`lightConfidence` in `reservoir_history.slang`, valid with `Kept.LightConfidence`). Without that, a pick that says "nothing here" held a new lamp back for 20 frames, and the pick of a lamp that is gone dimmed all others.
+`FrameDenoisers` gives `LIGHT_CONFIDENCE` to the light denoiser as both of its confidence inputs (`CommonSettings::isHistoryConfidenceAvailable`, for which `nix/nrd.nix` builds NRD with `NRD_SUPPORTS_HISTORY_CONFIDENCE`), which multiplies how many frames it may average. The temporal pass of ReSTIR DI multiplies its confidence with last frame's image (`lightConfidence` in `reservoir_history.slang`, valid with `Kept.LightConfidence`). Without that, a pick that says "nothing here" held a new lamp back for 20 frames, and the pick of a lamp that is gone dimmed all others.
 
 It has no setting of its own: it runs whenever emissive lights and one of the denoisers are on. `DebugView.LIGHT_CHANGE` shows the confidence.
 
@@ -196,16 +196,16 @@ The light that falls on the surfaces around the camera, remembered by place (`Ra
 
 ### Denoising
 
-After the lighting passes, `FrameDenoisers` gives `DIFFUSE` and `SPECULAR` to NVIDIA's NRD. `composite_pass.slang` reads the resulting images. `Light Denoiser` (`lightDenoiser`) chooses RELAX or REBLUR for both signals. Each has a diffuse method, a specular method and a combined method. Switching methods while playing replaces the light denoiser and clears its history. SIGMA keeps its own history for sun shadows.
+After the lighting passes, `FrameDenoisers` gives `DIFFUSE` and `SPECULAR` to NVIDIA's NRD. `composite_pass.slang` reads the resulting images. RELAX has a diffuse method, a specular method and a combined method. Switching a signal on or off replaces the light denoiser and clears its history. SIGMA keeps its own history for sun shadows.
 
-RELAX takes linear RGB and distances in blocks. REBLUR takes YCoCg and distances normalized by depth and roughness, then keeps a second average of the filtered light (`maxStabilizedFrameNum`). `Feature.ReblurLight` selects the encoding in `denoised_light.slang`. `toDenoiser` packs both signals in the GI passes, including one that goes straight to the picture when only the other is denoised. `fromDenoiser` decodes the noisy and denoised images in `composite_pass.slang` and the noisy diffuse light in `light_change_pass.slang`.
+RELAX takes and returns linear RGB and distances in blocks, so `composite_pass.slang` reads a noisy image the same way as a denoised one.
 
 - **Inputs**: `VIEW_Z`, `NORMAL_ROUGHNESS`, and `MOTION_VECTORS` as they are in the G-buffer. NRD wants a camera that only turns and moves, and a plain projection. `CameraView` therefore splits its matrix into `worldToView` and `viewToNrdClip`, whose second row is negated because row 0 is at the bottom.
 - **Plants** take light as if they faced up. With that normal, NRD would treat blades at the same height as one plane however far apart they stand. `writeNormals` gives NRD the triangle's normal instead. It and `loadVisibleSurface` use `swapPlantNormals` so lighting and the debug views still get both normals.
-- **Light**: `denoisableLight` in `color.slang` keeps NaN and extreme values out, which would spread. `toDenoiser` adds the light of emitters to both diffuse light and reflections and weights the two distances by each source's share of the luminance. A ray that misses has the distance of the sky. A ray that never ran contributes no distance. REBLUR normalizes each distance before mixing them, so a faint sky reflection cannot give a nearby lamp the full blur radius.
-- **Spatial filtering** — Both denoisers skip the diffuse prepass (`NrdRelaxSettings`, `NrdReblurSettings`). Its default radius of 30 pixels softens lamp shadows and can spread light between separate platforms at the same height when viewed at a shallow angle. Both keep the specular prepass.
+- **Light**: `denoisableLight` in `color.slang` keeps NaN and extreme values out, which would spread. `withEmissiveLight` in `gi_bounce.slang` adds the light of emitters to both diffuse light and reflections and weights the two distances by each source's share of the luminance. A ray that misses has the distance of the sky. A ray that never ran contributes no distance.
+- **Spatial filtering** — RELAX skips the diffuse prepass (`NrdRelaxSettings`). Its default radius of 30 pixels softens lamp shadows and can spread light between separate platforms at the same height when viewed at a shallow angle. The specular prepass stays on.
 - **No firefly filter** (`enableAntiFirefly`). Indoors, most indirect light comes with the few rays that find a window or a sunlit wall, and RELAX's filter cut those: a lamp-lit hall kept 86 % of its light and a room lit by sun on its floor 73 %, against 95 and 90 % without the filter. `clampRadiance` in `gi_bounce.slang` already limits what a single ray may bring. A few rays through gaps in foliage can still show as bright dots.
-- **History** is half a second, and 0.1 s for the fast one that limits it when light changes. NRD counts frames, so both follow the frame rate up to 255 frames for RELAX and 63 for REBLUR. It starts over wherever ReSTIR's does: on a resize, a new world, a teleport, and when the clock jumps.
+- **History** is half a second, and 0.1 s for the fast one that limits it when light changes. NRD counts frames, so both follow the frame rate up to 255 frames. It starts over wherever ReSTIR's does: on a resize, a new world, a teleport, and when the clock jumps.
 - **Light changes**: where `LIGHT_CONFIDENCE` is low, NRD keeps that much less of both of its histories, see [Light Changes](#light-changes). An NRD that was built without that input ignores it.
 - **Binding**: one push descriptor set per dispatch, as `nix/nrd.nix` merges NRD's register spaces into one. That takes up to 28 of the 32 descriptors that Vulkan 1.4 guarantees. Dispatches read the native resource arrays directly and reuse the previous constant offset when NRD reports an exact match within the sequence.
 
@@ -511,8 +511,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — groups the 81 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
-- `LightDenoiser` — which of NRD's denoisers smooths diffuse light and reflections.
+- `SunflowerConfigScreen` — groups the 80 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`. The last one, `HDR_BRIGHTNESS`, shows the finished picture instead and has no place there (`bufferView`).
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
@@ -572,7 +571,7 @@ Knows NRD and Vulkan, but nothing about the renderer.
 - `NrdLibrary` — loads `libNRD.so` or `NRD.dll` and calls its C functions. Checks version, encodings, and register spaces against those of `nix/nrd.nix`. Without the library, the renderer logs an error and shows the noisy light.
 - `NrdInstance` — one denoiser: which pipelines and images it needs, and which dispatches a frame takes.
 - `NrdDenoiser` — creates those pipelines and images, and records the dispatches.
-- `NrdFrame`, `NrdRelaxSettings`, `NrdReblurSettings`, `NrdSigmaSettings` — write NRD's `CommonSettings`, `RelaxSettings`, `ReblurSettings`, and `SigmaSettings` byte by byte. `NrdSettings` stands for the settings of any denoiser.
+- `NrdFrame`, `NrdRelaxSettings`, `NrdSigmaSettings` — write NRD's `CommonSettings`, `RelaxSettings` and `SigmaSettings` byte by byte. `NrdSettings` stands for the settings of any denoiser.
 - `NrdMethod`, `NrdResource` — NRD's numbers for the denoisers and images in use.
 
 ### `scene/` — Geometry & Acceleration Structures
@@ -628,7 +627,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `SceneBindings` — descriptor set 0, shared by all passes. Each idle slot refreshes replaced resources and writes the texture array only when its revision changes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the entries and samples of the radiance cache.
 - `RadianceCache` — the buffers of the [radiance cache](#radiance-cache), and the pass that brings it up to date.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists all eighteen with the images they read, also from last frame, and write, in the order of their bindings.
-- `FrameDenoisers` — RELAX or REBLUR, and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
+- `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `Upscaler`, `Upscaling`, `FsrUpscaling`, `DlssUpscaling` (`upscale/`) — see [Upscaling](#upscaling). `PictureSettings` gives `FrameUniforms` and `PostProcessPass` the size of the picture and whether an upscaler makes it.
 - `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather. For a debug view of noisy light (`DebugView.showsNoisyLight`) it binds the traced targets in place of the denoisers' outputs.
@@ -680,7 +679,7 @@ A shader with an entry point ends in `_pass`, and Java names it by its path with
 | `material/` | `surface_material`, `hit_material`, `material_response`, `celestial_highlight`, `brdf`, `wet_puddles`, `portals`, `entity_effects`; `ipbr/` with `ipbr` and its parts |
 | `translucency/` | `translucent_rays` (rays that go on through water and glass), `translucent_light` (what they make of light from either side), `view_path` (a camera ray's way through them), `water_glass` |
 | `foliage/` | `foliage`, `waving` |
-| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known), `denoised_light` (the form that the denoiser takes light in) |
+| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known) |
 | `lighting/emissive/` | `light_grid`, `light_candidates`, `di_reservoir` |
 | `lighting/indirect/` | `gi_bounce` (light from where a ray ends) |
 | `lighting/radiance_cache/` | `radiance_cache`, `light_path` (what a ray finds, and leaves there) |

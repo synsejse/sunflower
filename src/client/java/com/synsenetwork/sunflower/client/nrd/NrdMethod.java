@@ -1,14 +1,10 @@
 package com.synsenetwork.sunflower.client.nrd;
 
 /**
- * The denoisers in use, of {@code nrd::Denoiser}. RELAX was made for light from ReSTIR. REBLUR takes light in another
- * form, see {@code denoised_light.slang}. {@code NRDDescs.h} lists what each of them reads and writes.
+ * The denoisers in use, of {@code nrd::Denoiser}. RELAX was made for light from ReSTIR. {@code NRDDescs.h} lists what
+ * each of them reads and writes.
  */
 public enum NrdMethod {
-    REBLUR_DIFFUSE(0, "REBLUR diffuse"),
-    REBLUR_SPECULAR(3, "REBLUR reflections"),
-    /** Both at once, for less than the two others take together. */
-    REBLUR_DIFFUSE_SPECULAR(6, "REBLUR"),
     RELAX_DIFFUSE(10, "RELAX diffuse"),
     RELAX_SPECULAR(12, "RELAX reflections"),
     /** Both at once, for less than the two others take together. */

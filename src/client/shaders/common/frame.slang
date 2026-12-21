@@ -46,8 +46,6 @@ public enum Feature : uint
     PortalEdgeEffect,
     NewGrid,
     NewHeldLight,
-    // NRD's REBLUR denoises diffuse light or reflections, so both are kept in its form, see denoised_light.slang.
-    ReblurLight,
 };
 
 // What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept.

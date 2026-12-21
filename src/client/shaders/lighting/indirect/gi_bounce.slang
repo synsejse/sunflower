@@ -199,6 +199,17 @@ public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNorm
     return direction - 2 * min(dot(direction, up), 0) * up;
 }
 
+// Adds the light of emissive blocks from the ReSTIR passes to indirect light, for the denoiser. Alpha is how far away
+// each comes from, in blocks, and counts by its share of the light: a lamp alone keeps its own distance, whatever the
+// indirect ray has found.
+public float4 withEmissiveLight(float4 indirect, float4 emissive)
+{
+    float lamp = luminance(denoisableLight(emissive.rgb));
+    float total = lamp + luminance(indirect.rgb);
+    float lampShare = total > 0 ? lamp / total : 0;
+    return float4(denoisableLight(indirect.rgb + emissive.rgb), lerp(indirect.a, emissive.a, lampShare));
+}
+
 public float3 clampRadiance(float3 radiance)
 {
     return radiance * min(1, MAX_RADIANCE / max(luminance(radiance), 1e-4));
