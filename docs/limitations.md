@@ -6,21 +6,13 @@ Issues are sorted by impact on the affected player, then by estimated effort to 
 **Easy** means a local change, **Moderate** spans several paths or scenes, and **Hard** involves GPU debugging,
 changes across the renderer or work with an external library.
 
-[Critical](#critical) · [High](#high) · [Medium](#medium) · [Low](#low) · [Verification gaps](#verification-gaps) · [Measurements](#memory--performance)
-
-### Critical
-
-| Difficulty | What can stop the game | First step |
-| --- | --- | --- |
-| Hard | [Stonehill Castle capture](#device-loss) ended in a GPU reset and client crash. | Identify the last completed GPU work. The failing semaphore wait does not establish the cause. |
+[High](#high) · [Medium](#medium) · [Low](#low) · [Verification gaps](#verification-gaps) · [Measurements](#memory--performance)
 
 ### High
 
 | Difficulty | What blocks a feature or disrupts play | First step |
 | --- | --- | --- |
 | Moderate | [Older Linux systems](#jars-with-libraries) can fail to load NRD or FSR. | Check the failing library’s symbol versions before changing the build baseline. |
-| Moderate | [Pipeline compilation failures](#window-and-pipeline-lifetime) can stay hidden until first use. | Report the failing pipeline during loading. |
-| Hard | [Distant terrain](#distant-terrain) can leave holes or stall the render thread during travel and reloads. | Distinguish missing tiles from pending splits, uploads and builds. |
 | Hard | [FSR frame generation](#fsr-frame-generation) rebuilds its context when the picture size changes. | Time context creation separately from swapchain recreation. |
 
 ### Medium
@@ -35,7 +27,6 @@ changes across the renderer or work with an external library.
 | Moderate | [Frame warp](#frame-warp) traces margins even when the camera cannot turn. |
 | Moderate | [Dynamic textures](#dynamic-geometry-and-frame-costs) turn white after the descriptor limit. |
 | Hard | [Off-screen block entities and modded models](#world-geometry-and-atmosphere) can disappear from shadows or the traced scene. |
-| Hard | [Lamp light and shadows](#indirect-light-and-history) can linger or arrive late. |
 | Hard | [Reflections](#fog--volumetrics) miss fog or whole layers. [Underwater shadows](#materials-and-emitters) can stretch at low sun. |
 | Hard | [Thin layers and moving reflections](#motion-and-reprojection) can smear or break up with TAA, upscaling or frame generation. |
 | Hard | [Hand lighting](#hands-and-denoising) misses local shadows and sharp reflections. Hands and outlines can drift in [generated frames](#fsr-frame-generation). |
@@ -84,7 +75,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 
 - **Storage and range**. Experimental distant terrain uses Voxy 0.2.21-beta. In the Nether the border fog reaches full opacity at the smaller of the render distance and 256 blocks, using the greater of horizontal distance and vertical offset. Terrain comes from chunks the client has received. Distant Terrain Radius stops at 256 chunks (the 4096-block ray limit). Larger populated areas require more memory and take longer to load. The platform jars omit Voxy. Players need the [locally built storage companion](development.md#distant-terrain).
 
-  **Memory and loading**. Splitting tiles one chunk ahead of full detail puts more instances in the TLAS. The mesh buffer pool holds up to 32 MiB of idle heap buffers per world, up to 24 MiB for 168 KiB pages and 8 MiB for smaller ends of meshes. Pending meshes can use more. Large tiles still need contiguous arrays for face maps and material references and a contiguous GPU upload slice. The TLAS caches three block coordinates and a layer count per reserved instance in each in-flight slot. Up to eight mesh jobs can wait for builds. Old GPU buffers can remain live until deferred destruction. Peak memory hasn't been measured. A teleport or a fast enough flight can still force a split on the render thread when full detail reaches a whole tile. After a resource reload, distant tiles are missing until the worker reads and meshes them again and the render thread finishes their builds, nearest first.
+  **Memory and loading**. Splitting tiles one chunk ahead of full detail puts more instances in the TLAS. The mesh buffer pool holds up to 32 MiB of idle heap buffers per world, up to 24 MiB for 168 KiB pages and 8 MiB for smaller ends of meshes. Pending meshes can use more. Large tiles still need contiguous arrays for face maps and material references and a contiguous GPU upload slice. The TLAS caches three block coordinates and a layer count per reserved instance in each in-flight slot. Up to eight mesh jobs can wait for builds. Old GPU buffers can remain live until deferred destruction. Peak memory hasn't been measured. Neither [measured Mosslorn flight](#distant-terrain-and-frame-times) forces a split after `043d738`. A teleport or a fast enough flight can still force a split on the render thread when full detail reaches a whole tile. After a resource reload, distant tiles are missing until the worker reads and meshes them again and the render thread finishes their builds, nearest first.
 
   **Geometry and coverage**. Unexplored areas stay empty. The mesher uses vertical bounds and face coverage, with one sprite per side. Stairs can become boxes, thin shapes can disappear, and connected textures and flowing fluids lose detail. Biome tints come from each block's own tint sources at its voxel's biome, without the blending between biomes that full detail has, and a block with several tints uses the first source that provides a color. Below the surface, dimensions with sky light keep only what the sky lights, and those without mesh every exposed face down to the bottom of the world, sealed caves included, which hasn't been timed. Gaps can appear before Voxy has saved or loaded an area. Changing voxel size can shift the silhouette. Linux singleplayer coverage on a Radeon RX 9060 XT includes the forest and [Mosslorn flights](#distant-terrain-and-frame-times). Multiplayer and Windows are untested. There is no full-cache timing at the largest radius.
 
@@ -337,7 +328,7 @@ An earlier log entry concerns an unknown Axiom game rule in the save. No evidenc
 
 - **Live window resize**. The game-test launcher starts at its target size to avoid an oversized first frame on growth. A prior report attributes a swapchain validation error to vanilla. There is no current paired resize trace with and without Sunflower, so attribution and reproducibility remain open.
 - **First-use pipelines**. Wireframe, generation input remapping and the standalone presentation passes can compile when first used. The native unwarped frame-generation path skips input remapping. The first-use stall has no isolated timing.
-- **Startup pipeline errors**. `ShaderPreparation` waits for the worker tasks. A failed Vulkan pipeline compilation can surface only when `ShaderPipelines.Pipeline.handle` first needs its result. Missing shader files fail earlier, during registration.
+- **Startup pipeline errors**. By design (`ced74fe`), `ShaderPreparation` waits for the worker tasks without propagating their errors. A failed Vulkan pipeline compilation can surface only when `ShaderPipelines.Pipeline.handle` first needs its result. Missing shader files fail earlier, during registration.
 
 ### Device support
 
