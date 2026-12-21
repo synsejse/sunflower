@@ -25,7 +25,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private enum Scene {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CLOUDS, NIGHT_SKY, STAR_MOTION, POST,
         HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY, LIGHTS, HANDS,
-        LIGHT_DENOISER, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME, MATERIALS, WATER,
+        LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME, MATERIALS, WATER,
         FOLIAGE, SHADER_PREPARATION
     }
 
@@ -35,7 +35,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER, Scene.END, Scene.FOLIAGE);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
-            Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME,
+            Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME,
             Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
@@ -178,7 +178,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 new LightScenes(context, world).hands();
             }
             if (SCENES.contains(Scene.LIGHT_DENOISER)) {
-                new LightDenoiserScenes(context, world).switchWhilePlaying();
+                LightDenoiserScenes group = new LightDenoiserScenes(context, world);
+                group.switchWhilePlaying();
+                group.grassAgainstLight();
+            }
+            if (SCENES.contains(Scene.LIGHT_STABILITY)) {
+                new LightStabilityScenes(context, world).underSkylights();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

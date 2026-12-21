@@ -16,8 +16,8 @@ public struct VisibleSurface
     public float blockLight;
     // None with that setting off.
     public Foliage foliage;
-    // Of the dynamic scene, where `normal` may be a vertex's own or a fixed one. On terrain it is the triangle's, and
-    // differs only by the relief of the texture.
+    // Of the dynamic scene, where `normal` may be a vertex's own or a fixed one. On terrain it starts as the
+    // triangle's normal, or straight up on plants, before texture relief and puddles.
     public bool isDynamic;
 
     public float3 rayOrigin(float3 direction)

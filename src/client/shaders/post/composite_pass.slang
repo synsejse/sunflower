@@ -270,9 +270,9 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::Albedo:
         return sky ? DEBUG_SKY : pixel.albedo.rgb;
     case DebugView::Normals:
-        return sky ? DEBUG_SKY : normalRoughnessImage[texel].xyz * 0.5 + 0.5;
+        return sky ? DEBUG_SKY : loadVisibleSurface(texel).normal * 0.5 + 0.5;
     case DebugView::GeometricNormals:
-        return sky ? DEBUG_SKY : unpackNormal(surfaceMetaImage[texel].rg) * 0.5 + 0.5;
+        return sky ? DEBUG_SKY : loadVisibleSurface(texel).geometricNormal * 0.5 + 0.5;
     case DebugView::Roughness:
         return sky ? DEBUG_SKY : normalRoughnessImage[texel].w;
     case DebugView::Material:

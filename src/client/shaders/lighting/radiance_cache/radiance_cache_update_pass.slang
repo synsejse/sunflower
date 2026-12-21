@@ -23,18 +23,13 @@ import material.brdf;
 [[vk::binding(6, 1)]] Texture2D<float4> sunShadowImage;
 
 static const uint RANDOM_STREAM = 5;
-// How many samples a cell on screen should get each frame. Up close it covers far more pixels.
-static const float VISIBLE_SAMPLES = 16;
 
 // Adds the light on what the camera sees, which other passes have found except for `indirect`.
 void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Random random)
 {
     float distance = length(surface.position);
     CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
-    // 1 on dynamic geometry, which the cache has no place for.
-    bool isDynamic = motionVectorImage[pixel].w > 0.5;
-    float pixelsPerPath = frame.cachePathSpacing * frame.cachePathSpacing;
-    if (isDynamic || random.next() * cell.pixels(distance) > VISIBLE_SAMPLES * pixelsPerPath)
+    if (surface.isDynamic || !cell.takesSample(surface.position, surface.geometricNormal, random.next()))
         return;
 
     float3 sunlight =

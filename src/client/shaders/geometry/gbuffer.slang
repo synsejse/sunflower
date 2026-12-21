@@ -61,8 +61,6 @@ float steadyDepth(uint2 pixel, Surface surface, float4 clip, float waterDistance
 // have turned the camera ray, or 0.
 void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistance)
 {
-    surfaceMetaOutput[pixel] = float4(packNormal(surface.geometricNormal), surface.skyLight, surface.blockLight);
-
     float viewZ = viewDepth(surface.position);
     float4 clip = mul(frame.worldToClip, float4(surface.position, 1));
     viewZOutput[pixel] = viewZ;
@@ -77,6 +75,15 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
     refractionOutput[pixel] = waterDistance > 0
         ? float4(surface.position - reconstructPosition(cameraRay(pixel), viewZ), waterDistance)
         : 0;
+}
+
+// Both normals are known once the texture and any puddle have turned the shading normal.
+void writeNormals(uint2 pixel, Surface surface, float3 normal, float roughness)
+{
+    float3 metaNormal = surface.geometricNormal;
+    swapPlantNormals(surface.foliage, normal, metaNormal);
+    normalRoughnessOutput[pixel] = float4(normal, roughness);
+    surfaceMetaOutput[pixel] = float4(packNormal(metaNormal), surface.skyLight, surface.blockLight);
 }
 
 // `mayBeWet` is false for a pass that leaves the puddles out.
@@ -94,14 +101,12 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
         shaded.material.color = distantLightAlbedo(
             shaded.material.color, surface.position, surface.geometricNormal, hit.distance);
     }
-    float3 emission = shaded.emission();
+    emissionOutput[pixel] = shaded.emission();
+
     IpbrMaterial material = shaded.material;
     float3 normal = surface.normal;
     if (!hit.hasFlag(FLAG_DYNAMIC))
     {
-        emission = smallLampEmission(emission, material.id, surface.position, surface.geometricNormal, direction,
-            hit.distance);
-
         // Relief has a shade for each block. The faces of leaves lie right between two of them, so wherever the wind
         // bends them, parts would change to the other one's.
         float3 restingPosition = surface.position;
@@ -113,11 +118,10 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
         if (mayBeWet)
             addPuddle(query, surface, footprint, material, normal);
     }
-    emissionOutput[pixel] = emission;
     materialOutput[pixel] = MaterialResponse(material.highlightSmoothness, material.smoothness, material.fresnel,
         material.highlightStrength).packed();
     albedoOutput[pixel] = float4(material.color, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
-    normalRoughnessOutput[pixel] = float4(normal, roughnessOf(material.smoothness));
+    writeNormals(pixel, surface, normal, roughnessOf(material.smoothness));
 }
 
 // Portals only give off light. They still count as lit, so that the surfaces in front of them look the same as
@@ -130,7 +134,7 @@ void writeEndPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit h
     emissionOutput[pixel] = shadeEndPortal(query, pixel, hit, surface);
     materialOutput[pixel] = 0;
     albedoOutput[pixel] = float4(0, 0, 0, KIND_LIT);
-    normalRoughnessOutput[pixel] = float4(surface.normal, 1);
+    writeNormals(pixel, surface, surface.normal, 1);
 }
 
 void writeSky(uint2 pixel, float3 direction, float waterDistance)

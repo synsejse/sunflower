@@ -24,8 +24,8 @@ import translucency.water_glass;
 [[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
 
 static const uint RANDOM_STREAM = 8;
-// How many samples a cell should get each frame. Up close it covers far more pixels.
-static const float CELL_SAMPLES = 16;
+// The back gets one ray, as it contributes half as much (transmittedShareOf).
+static const uint FRONT_RAYS = 2;
 static const uint GRID_CANDIDATES = 8;
 static const uint ENTITY_CANDIDATES = 2;
 static const uint NO_LAYER = MAX_LAYERS;
@@ -55,10 +55,10 @@ struct TranslucentTarget : ILightTarget
 
 // Any one of the translucent blocks along a camera ray, NO_LAYER if there is none. Particles and what is held have no
 // cells.
-uint pickLayer(LayerStack layers, inout Random random)
+uint pickLayer(LayerStack layers, inout Random random, out uint count)
 {
     uint picked = NO_LAYER;
-    uint count = 0;
+    count = 0;
     for (uint i = 0; i < layers.count; i++)
     {
         SceneHit hit = layers.hits[i];
@@ -102,14 +102,23 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
     return directRadiance() * celestialShare(tint);
 }
 
-// What comes by way of other surfaces and from the sky, from a random direction on either side.
+// Two cosine-weighted rays on the front and one behind, proportional to what passes through the surface.
+// Only one path needs to light the surfaces it hits again. The others reuse that work as diffuse GI does.
 float3 bouncedLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
 {
-    float sides = 1 + transmittedShareOf(surface);
-    float3 normal = lightNormalOf(surface) * (random.next() * sides < 1 ? 1 : -1);
-    float3 direction = sampleCosine(normal, random.next2());
-    return lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random) * sides
-        + minLight(surface.skyLight);
+    float3 normal = lightNormalOf(surface);
+    float transmitted = transmittedShareOf(surface);
+    uint rays = FRONT_RAYS + (transmitted > 0 ? 1 : 0);
+    uint refresh = uint(random.next() * rays);
+    float3 bounced = 0;
+    for (uint i = 0; i < rays; i++)
+    {
+        float3 direction = sampleCosine(i < FRONT_RAYS ? normal : -normal, random.next2());
+        float3 arriving = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random,
+            i == refresh ? LightPath::Refresh : LightPath::Reuse);
+        bounced += arriving * (i < FRONT_RAYS ? 1.0 / FRONT_RAYS : transmitted);
+    }
+    return bounced + minLight(surface.skyLight);
 }
 
 [shader("compute")]
@@ -129,7 +138,8 @@ void main(uint2 block : SV_DispatchThreadID)
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     ViewPath path = viewPathOf(pixel);
     LayerStack layers = layersAlong(query, path, firstLayer);
-    uint layer = pickLayer(layers, random);
+    uint count;
+    uint layer = pickLayer(layers, random, count);
     if (layer == NO_LAYER)
         return;
 
@@ -138,8 +148,7 @@ void main(uint2 block : SV_DispatchThreadID)
     Surface surface = layerSurface(hit, direction, firstLayer);
     uint level = levelAt(surface.position);
     CacheCell cell = CacheCell(surface.position, lightNormalOf(surface), level);
-    float pixelsPerLayer = frame.cachePathSpacing * frame.cachePathSpacing;
-    if (random.next() * cell.pixels(hit.distance) > CELL_SAMPLES * pixelsPerLayer)
+    if (!cell.takesSample(surface.position, lightNormalOf(surface), random.next(), count))
         return;
 
     float3 lamps = emitterLight(query, surface, random);

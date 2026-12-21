@@ -17,8 +17,9 @@ import java.util.Locale;
 /**
  * The light on the surfaces around the camera, in a hash table of small cells of the world that outlives frames, so
  * that rays of the GI passes can look up what they hit. {@code radiance_cache_update_pass.slang} finds that light, and
- * {@code translucent_light_pass.slang} that of water and glass. {@code radiance_cache_resolve_pass.slang} averages it
- * before the next frame. {@code radiance_cache.slang} has the layout of both buffers.
+ * {@code translucent_light_pass.slang} that of water and glass. Both and {@code hand_light_pass.slang} also light what
+ * their rays hit outside the picture. {@code radiance_cache_resolve_pass.slang} averages it before the next frame.
+ * {@code radiance_cache.slang} has the layout of both buffers.
  */
 public final class RadianceCache implements AutoCloseable {
     public static final String RESOLVE_SHADER = "lighting/radiance_cache/radiance_cache_resolve_pass";

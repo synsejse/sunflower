@@ -40,7 +40,7 @@ float3 lightFrom(Reflector reflector)
     CachedLight cached = reflector.hit.hasFlag(FLAG_DYNAMIC)
         ? groundLightBelow(surface.position)
         : reflector.cachedLight();
-    if (cached.hasLight())
+    if (cached.samples > 0)
         return reflector.cachedRadiance(cached.total());
 
     return reflector.radiance(illumination(surface.normal, surface.skyLight, surface.blockLight));

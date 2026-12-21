@@ -2,9 +2,8 @@
 // surface find it lit already, by the sun, by emitters and by all bounces so far.
 //
 // A hash table of cells, each for one side of the blocks in a small cube of the world. RadianceCache.java owns it.
-// radiance_cache_update_pass.slang and translucent_light_pass.slang find light for cacheSamples, and
-// radiance_cache_resolve_pass.slang turns that into entries before the next frame. Everything else only reads
-// cacheEntries.
+// radiance_cache_update_pass.slang, translucent_light_pass.slang and hand_light_pass.slang add to cacheSamples.
+// radiance_cache_resolve_pass.slang turns those sums into cacheEntries before the next frame.
 module radiance_cache;
 import common.color;
 import common.frame;
@@ -32,6 +31,8 @@ public static const uint SUMS_BYTES = 28;
 // Of one slot and frame. Further ones would only queue up for the same words. With this many of the brightest the sums
 // still fit into 32 bits.
 public static const uint MAX_FRAME_SAMPLES = 32;
+// The share to aim for from camera rays. Other paths that hit this cell can still contribute.
+static const float VISIBLE_SAMPLES = 16;
 static const float MAX_LIGHT = 64;
 public static const float SUM_SCALE = 1 << 20;
 // Fewer samples than this say too little about a cell.
@@ -67,19 +68,10 @@ public struct CachedLight
     public uint samples;
     // Where it is, NO_SLOT if there is no such cell yet.
     public uint slot;
-    // Whether what it holds is from before it lost its light, see CacheEntry.
-    public bool startsOver;
 
     public static CachedLight none()
     {
-        return { 0, 0, 0, NO_SLOT, false };
-    }
-
-    // Whether it holds any light at all that is still true. A single sample says little, which is enough for those who
-    // average many cells, as the rays for diffuse light do.
-    public bool hasLight()
-    {
-        return samples > 0 && !startsOver;
+        return { 0, 0, 0, NO_SLOT };
     }
 
     public bool isWarm()
@@ -214,7 +206,7 @@ public struct CacheCell
 
         uint slot = firstSlot() + index - 1;
         CacheEntry entry = CacheEntry(cacheEntries.Load4(ENTRIES + slot * ENTRY_BYTES));
-        return { entry.direct, entry.indirect, entry.samples, slot, entry.startsOver };
+        return { entry.direct, entry.indirect, entry.samples, slot };
     }
 
     // Finds a place for a cell that isn't in cacheEntries. Others that do the same at this moment find the same one.
@@ -241,9 +233,8 @@ public struct CacheCell
         if (slot == NO_SLOT)
             return;
 
-        uint count = cacheSamples.Load(COUNTS + slot * 4);
-        if (count < MAX_FRAME_SAMPLES)
-            cacheSamples.InterlockedAdd(COUNTS + slot * 4, 1, count);
+        uint count;
+        cacheSamples.InterlockedAdd(COUNTS + slot * 4, 1, count);
         if (count >= MAX_FRAME_SAMPLES)
             return;
 
@@ -254,19 +245,22 @@ public struct CacheCell
                 SUMS + slot * SUMS_BYTES + 24, uint(min(sunlight, MAX_LIGHT) * SUM_SCALE + 0.5));
     }
 
-    // How many pixels it covers, for a surface this far away that faces the camera.
-    public float pixels(float distance)
+    // One pixel of each block of traced pixels gets a path, and one layer of it gets the sample. Up close that
+    // would be far too many paths. Project the cell's area on the image plane to find how many to keep.
+    public bool takesSample(float3 position, float3 normal, float noise, uint layers = 1)
     {
-        return pow2(size / (distance * frame.pixelSpread));
+        float3 offset = position - frame.eye;
+        float depth = dot(offset, frame.cameraForward);
+        if (depth <= 0)
+            return true;
+
+        // pixelSpread is for the finished picture. The angle to the face foreshortens it, and towards the edge
+        // of the picture each pixel covers less solid angle.
+        float spread = frame.pixelSpread * frame.pictureSize.y / frame.size.y;
+        float pixels = pow2(size / (depth * spread)) * abs(dot(normal, offset)) / depth;
+        return noise * pixels < VISIBLE_SAMPLES * frame.cachePathSpacing * frame.cachePathSpacing * layers;
     }
 };
-
-// What the cell in a slot holds. Its bucket and its tag tell that between them, as CacheCell has made them.
-public CellContent contentOf(uint slot, uint tag)
-{
-    uint high = slot / BUCKET_SLOTS ^ scramble(tag & ~TAG_OCCUPIED) >> (32 - BUCKET_BITS);
-    return (CellContent)(high >> CONTENT_SHIFT);
-}
 
 void addToSum(uint address, float3 light)
 {
@@ -373,29 +367,16 @@ public SmoothLight smoothLight(float3 position, float3 normal, CellContent conte
     return result;
 }
 
-// What the table keeps of a cell, 16 bytes: both lights as half floats, how many samples they are worth in 9 bits, the
-// frame of the latest one in 7, and recentShare and scatter in 8 each.
+// What the table keeps of a cell, 16 bytes: both lights as half floats, a sample count and the last frame.
 public struct CacheEntry
 {
-    static const uint SAMPLES_BITS = 9;
+    static const uint SAMPLES_BITS = 16;
     static const uint SAMPLES_MASK = (1u << SAMPLES_BITS) - 1;
-    // The numbers above it are those below WARM_SAMPLES of a cell that starts over.
-    static const uint MAX_SAMPLES = SAMPLES_MASK - WARM_SAMPLES;
-    static const uint FRAME_MASK = 0x7F;
-    static const float MAX_RECENT_SHARE = 4;
-    // Stored as a logarithm.
-    static const float2 SCATTER_OCTAVES = float2(-4, 8);
+    static const uint FRAME_MASK = 0xFFFF;
 
     public float3 direct;
     public float3 indirect;
     public uint samples;
-    // Whether it has lost its light and counts frames in `samples` until it is warm again, see
-    // radiance_cache_resolve_pass.slang.
-    public bool startsOver;
-    // The luminance of `direct` over the last few frames only, as a share of that of `direct`.
-    public float recentShare;
-    // How far single samples of direct light are from each other: their variance over the square of the average.
-    public float scatter;
     uint latestFrame;
 
     public __init(uint4 words)
@@ -403,41 +384,26 @@ public struct CacheEntry
         float2 middle = unpackHalf2x16ToFloat(words.y);
         direct = float3(unpackHalf2x16ToFloat(words.x), middle.x);
         indirect = float3(middle.y, unpackHalf2x16ToFloat(words.z));
-        uint counted = words.w & SAMPLES_MASK;
-        startsOver = counted > MAX_SAMPLES;
-        samples = startsOver ? counted - MAX_SAMPLES - 1 : counted;
-        latestFrame = words.w >> SAMPLES_BITS & FRAME_MASK;
-        float2 packedStatistics = unpackUnorm4x8ToFloat(words.w).zw;
-        recentShare = pow2(packedStatistics.x) * MAX_RECENT_SHARE;
-        scatter = exp2(lerp(SCATTER_OCTAVES.x, SCATTER_OCTAVES.y, packedStatistics.y));
+        samples = words.w & SAMPLES_MASK;
+        latestFrame = words.w >> SAMPLES_BITS;
     }
 
-    // As of this frame.
-    public __init(float3 direct, float3 indirect, float recentShare, float scatter, uint samples, bool startsOver)
+    public __init(float3 direct, float3 indirect, uint samples)
     {
         this.direct = direct;
         this.indirect = indirect;
-        this.recentShare = recentShare;
-        this.scatter = scatter;
-        this.samples = min(samples, MAX_SAMPLES);
-        this.startsOver = startsOver && samples < WARM_SAMPLES;
+        this.samples = samples;
         this.latestFrame = frame.frameIndex & FRAME_MASK;
     }
 
-    // Rounds up or down by `random`, as a single sample moves averages by less than a step.
-    public uint4 packed(float2 random)
+    public uint4 packed()
     {
-        float2 statistics = float2(sqrt(recentShare / MAX_RECENT_SHARE),
-            (log2(max(scatter, 1e-6)) - SCATTER_OCTAVES.x) / (SCATTER_OCTAVES.y - SCATTER_OCTAVES.x));
-        uint2 steps = uint2(saturate(statistics) * 255 + random);
-        uint counted = startsOver ? MAX_SAMPLES + 1 + samples : samples;
         return uint4(packHalf2x16(direct.xy), packHalf2x16(float2(direct.z, indirect.x)), packHalf2x16(indirect.yz),
-            counted | latestFrame << SAMPLES_BITS | min(steps.x, 255) << 16 | min(steps.y, 255) << 24);
+            samples | latestFrame << SAMPLES_BITS);
     }
 
-    // How many frames ago something was added. Has to be checked more often than every 128 frames.
     public uint age()
     {
-        return frame.frameIndex - latestFrame & FRAME_MASK;
+        return (frame.frameIndex - latestFrame) & FRAME_MASK;
     }
 };

@@ -11,12 +11,14 @@ import net.minecraft.util.ARGB;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
 
-/** Switches the light denoiser in a room lit by lamps of different colors. */
+/** How both denoisers handle the colors of lamps and the edges of backlit grass. */
 final class LightDenoiserScenes extends SceneGroup {
     /** NRD starts with empty images after every switch. */
     private static final int SETTLE_TICKS = 60;
     /** A change of filter can soften the shadows. A missing channel or a wrong color space changes much more. */
     private static final float MAX_BRIGHTNESS_CHANGE = 0.15f;
+    /** In the view depth picture, 25 blocks away is half white. The grass is 12 and 36 blocks away. */
+    private static final int NEAR_GRASS = 128;
 
     LightDenoiserScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -80,6 +82,79 @@ final class LightDenoiserScenes extends SceneGroup {
         this.checkMethod(NrdMethod.RELAX_DIFFUSE_SPECULAR);
         this.toggleHud();
         this.run("gamemode creative @a");
+    }
+
+    /** Two patches of grass at eye level, 24 blocks apart. Only the far one is in range of the lamps. */
+    void grassAgainstLight() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.goTo(NIGHT, "1360.5 -60 0.5 0 0", 40);
+        this.run("setblock 1360 -60 12 moss_block");
+        this.run("setblock 1360 -59 12 short_grass");
+        this.run("fill 1358 -60 36 1362 -60 38 moss_block");
+        this.run("fill 1358 -59 36 1362 -59 38 short_grass");
+        this.run("fill 1358 -57 36 1362 -57 38 glowstone");
+        this.context.waitTicks(SETTLE_TICKS);
+
+        // Hold the blades still between pictures. With indirect light off, the diffuse image shows only lamp light.
+        this.run("tick freeze");
+        try {
+            this.configure(config -> {
+                config.diffuseGi = false;
+                config.debugView = DebugView.VIEW_Z;
+            });
+            BufferedImage depth = this.picture("grass_depth");
+            for (LightDenoiser denoiser : LightDenoiser.values()) {
+                this.configure(config -> {
+                    config.lightDenoiser = denoiser;
+                    config.debugView = DebugView.DIFFUSE_GI;
+                });
+                this.context.waitTicks(SETTLE_TICKS);
+                this.checkMethod(switch (denoiser) {
+                    case RELAX -> NrdMethod.RELAX_DIFFUSE_SPECULAR;
+                    case REBLUR -> NrdMethod.REBLUR_DIFFUSE_SPECULAR;
+                });
+                this.checkGrass(denoiser, depth);
+            }
+        } finally {
+            this.run("tick unfreeze");
+            this.configure(config -> {
+                config.debugView = DebugView.NONE;
+                config.diffuseGi = true;
+                config.lightDenoiser = LightDenoiser.RELAX;
+            });
+            this.toggleHud();
+            this.run("gamemode creative @a");
+        }
+    }
+
+    /** In the middle of the picture the only surfaces are the two patches of grass. */
+    private void checkGrass(LightDenoiser denoiser, BufferedImage depth) {
+        BufferedImage light = this.picture("grass_" + denoiser.name().toLowerCase(Locale.ROOT));
+        int nearPixels = 0;
+        int nearLight = 0;
+        boolean litBehind = false;
+        for (int y = depth.getHeight() * 49 / 100; y < depth.getHeight() * 51 / 100; y++) {
+            for (int x = depth.getWidth() * 48 / 100; x < depth.getWidth() * 52 / 100; x++) {
+                int shade = ARGB.red(depth.getRGB(x, y));
+                int red = ARGB.red(light.getRGB(x, y));
+                if (shade >= NEAR_GRASS) {
+                    nearPixels++;
+                    nearLight += red;
+                } else if (shade > 0 && red > 0) {
+                    litBehind = true;
+                }
+            }
+        }
+        if (nearPixels == 0 || !litBehind) {
+            throw new AssertionError("Expected near grass against lit grass with " + denoiser);
+        }
+        // Allow one step of red per pixel for rounding.
+        if (nearLight > nearPixels) {
+            throw new AssertionError(String.format(Locale.ROOT,
+                    "%s spreads lamp light onto grass outside its range (mean red %.1f/255)",
+                    denoiser, (double) nearLight / nearPixels));
+        }
     }
 
     private void checkMethod(NrdMethod method) {

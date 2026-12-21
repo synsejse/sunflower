@@ -24,12 +24,11 @@ import translucency.water_glass;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture3D<float4> glowOutput;
 
 static const uint RANDOM_STREAM = 3;
-// At 60 Hz these are close to the old 16 and 32 frame averages. Cap the work of forgetting at high rates.
+// Keep the averaging time steady as the frame rate varies, within the limits of the half-float histories.
 static const float SUN_SECONDS = 0.25;
 static const float GLOW_SECONDS = 0.5;
 static const float MIN_SUN_FRAMES = 4;
 static const float MAX_SUN_FRAMES = 16;
-static const float FAST_SHARE = 0.5;
 // For cells that have just come into view.
 static const uint REVEALED_SAMPLES = 4;
 // Keeps points off the surface that ends their column.
@@ -255,96 +254,48 @@ bool isSeen(uint3 cell)
     return sliceStart(max(cell.z, 1) - 1) <= reachImage[cell.xy];
 }
 
-// Compare each sample with its own reprojected history. This keeps a stationary edge from looking like a
-// change of light. Negative history lengths mark lanes that cannot vote, including partial workgroups.
-groupshared float3 changes[8][8];
-
-float2 fastShare(uint2 lane)
-{
-    float2 sum = 0;
-    float2 squares = 0;
-    float count = 0;
-    for (int y = -1; y <= 1; y++)
-        for (int x = -1; x <= 1; x++)
-        {
-            int2 at = int2(lane) + int2(x, y);
-            if (any(at < 0) || any(at >= 8))
-                continue;
-            float3 neighbor = changes[at.y][at.x];
-            if (neighbor.z < 0)
-                continue;
-            sum += neighbor.xy;
-            squares += neighbor.xy * neighbor.xy;
-            count++;
-        }
-
-    if (count < 4)
-        return 0;
-
-    // Require agreement beyond three standard errors. Never spread a neighbor's light into this cell.
-    float2 mean = sum / count;
-    float2 error = sqrt(max(squares / count - mean * mean, 0) / (count - 1));
-    float2 threshold = 3 * error + float2(0.35, 0.5);
-    float2 local = changes[lane.y][lane.x].xy;
-    return select((abs(mean) > threshold) & (local * mean > 0), FAST_SHARE, 0);
-}
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint3 cell : SV_DispatchThreadID, uint3 groupThread : SV_GroupThreadID)
+void main(uint3 cell : SV_DispatchThreadID)
 {
-    bool valid = all(cell.xy < gridColumns());
-    bool seen = valid && isSeen(cell);
-    AirLight history = {};
-    float3 sunlight = 0;
-    float3 glow = 0;
-    if (seen)
-    {
-        bool hasSunlight = frame.has(Feature::VolumetricLight) && frame.dimension != Dimension::Nether;
-        bool hasGlow = frame.has(Feature::ColoredLightFog)
-            && sliceStart(cell.z) < min(GLOW_RANGE, frame.renderDistanceBlocks);
-        float3 tintShare = frame.dimension == Dimension::Overworld && frame.sunVisibility >= 0.5
-            ? 1 / sqrt(shaftColor())
-            : 1;
-
-        float3 middle = frame.eye
-            + rayThrough(min(columnUv(cell.xy + 0.5), 1)) * 0.5 * (sliceStart(cell.z) + sliceStart(cell.z + 1));
-        Random random = Random(cell.xy + cell.z * uint2(977, 1571), frame.frameIndex, RANDOM_STREAM);
-        history = loadHistory(middle, hasGlow);
-        uint samples = history.frames < 1 ? REVEALED_SAMPLES : 1;
-        float2 noise = spatiotemporalNoise(cell.xy + cell.z * uint2(19, 47), frame.frameIndex);
-        RayQuery<RAY_FLAG_NONE> query;
-        for (uint i = 0; i < samples; i++)
-        {
-            Segment segment = segmentIn(cell, float2(noise.y, random.next()));
-            float along = frac(noise.x + float(i) / samples);
-            if (hasSunlight)
-                sunlight += sunlightAt(query, segment.at(along), tintShare) / samples;
-            if (hasGlow)
-                glow += glowAlong(query, segment, random.next2(), random) / samples;
-        }
-    }
-
-    // Sun visibility is near [0,1]. Lamp power varies by orders of magnitude, so compare relative changes.
-    float sunDelta = luminance(sunlight - history.sunlight);
-    float glowDelta = luminance(glow - history.glow) / max(luminance(history.glow), MIN_GLOW);
-    changes[groupThread.y][groupThread.x] = float3(sunDelta, glowDelta, history.frames - 1);
-    GroupMemoryBarrierWithGroupSync();
-    if (!valid)
+    if (any(cell.xy >= gridColumns()))
         return;
-    if (!seen)
+    if (!isSeen(cell))
     {
         sunlightOutput[cell] = 0;
         glowOutput[cell] = 0;
         return;
     }
 
+    bool hasSunlight = frame.has(Feature::VolumetricLight) && frame.dimension != Dimension::Nether;
+    bool hasGlow = frame.has(Feature::ColoredLightFog)
+        && sliceStart(cell.z) < min(GLOW_RANGE, frame.renderDistanceBlocks);
+    float3 tintShare = frame.dimension == Dimension::Overworld && frame.sunVisibility >= 0.5
+        ? 1 / sqrt(shaftColor())
+        : 1;
+    float3 middle = frame.eye
+        + rayThrough(min(columnUv(cell.xy + 0.5), 1)) * 0.5 * (sliceStart(cell.z) + sliceStart(cell.z + 1));
+    Random random = Random(cell.xy + cell.z * uint2(977, 1571), frame.frameIndex, RANDOM_STREAM);
+    AirLight history = loadHistory(middle, hasGlow);
+    float3 sunlight = 0;
+    float3 glow = 0;
+    uint samples = history.frames < 1 ? REVEALED_SAMPLES : 1;
+    float2 noise = spatiotemporalNoise(cell.xy + cell.z * uint2(19, 47), frame.frameIndex);
+    RayQuery<RAY_FLAG_NONE> query;
+    for (uint i = 0; i < samples; i++)
+    {
+        Segment segment = segmentIn(cell, float2(noise.y, random.next()));
+        float along = frac(noise.x + float(i) / samples);
+        if (hasSunlight)
+            sunlight += sunlightAt(query, segment.at(along), tintShare) / samples;
+        if (hasGlow)
+            glow += glowAlong(query, segment, random.next2(), random) / samples;
+    }
+
     float sunFrames = clamp(frame.smoothedFps * SUN_SECONDS, MIN_SUN_FRAMES, MAX_SUN_FRAMES);
     float glowFrames = clamp(frame.smoothedFps * GLOW_SECONDS, 2 * MIN_SUN_FRAMES, 2 * MAX_SUN_FRAMES);
     float frames = min(history.frames + 1, glowFrames);
     float2 share = 1 / float2(min(frames, sunFrames), frames);
-    if (history.frames >= 2)
-        share = max(share, fastShare(groupThread.xy));
     sunlightOutput[cell] = roundToHalf(float4(lerp(history.sunlight, sunlight, share.x), frames));
     glowOutput[cell] = roundToHalf(float4(lerp(history.glow, glow, share.y), 1));
 }

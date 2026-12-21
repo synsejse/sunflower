@@ -1,5 +1,5 @@
-// Follows light back from a surface by two bounces, and leaves what it finds on the way in the radiance cache. Only the
-// last one relies on what the cache knows already, which is how light gets another bounce farther each frame.
+// Follows light back from a surface by up to two bounces and leaves what it finds in the radiance cache. The last
+// bounce relies on what the cache knows already, which is how light gets another bounce farther each frame.
 module light_path;
 import common.color;
 import common.frame;
@@ -36,11 +36,24 @@ float3 lastLight(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dire
     return clampRadiance(throughHaze(min(albedo, MAX_CACHED_ALBEDO) * light, direction, hit.distance));
 }
 
-// Lights what a ray hit, adds that to its cell and returns what it sends back along the ray.
-float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, inout Random random)
+// When several paths leave the same surface just one needs to refresh the cells they reach. All fill empty cells.
+public enum LightPath
+{
+    Refresh,
+    Reuse,
+};
+
+// Lights what a ray hit and returns what it sends back along the ray.
+float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, inout Random random,
+                 LightPath path)
 {
     Reflector reflector = Reflector(hit, direction, DIFFUSE_SPREAD, 0);
     Surface surface = reflector.surface;
+    CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
+    CachedLight cached = reflector.isCacheable() ? cell.load() : CachedLight.none();
+    if (path == LightPath::Reuse && cached.samples > 0)
+        return reflector.cachedRadiance(cached.total());
+
     float sunlight;
     float3 direct = reflector.directLight(query, random, sunlight);
     if (!reflector.isCacheable())
@@ -49,19 +62,17 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     float3 next = aboveSurface(sampleCosine(surface.normal, random.next2()), surface.normal,
         surface.geometricNormal, surface.foliage);
     float3 indirect = lastLight(query, surface.rayOrigin(next), next, surface.skyLight) + minLight(surface.skyLight);
-    CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
-    CachedLight cached = cell.load();
     cell.add(cached, direct, sunlight, indirect);
     return reflector.cachedRadiance(cached.isWarm() ? cached.total() : direct + indirect);
 }
 
 // The light that reaches a surface along a ray, whose cell isn't part of this. `skyLight` is the surface's.
 public float3 lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
-                         inout Random random)
+                         inout Random random, LightPath path = LightPath::Refresh)
 {
     SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, RayFootprint.cone(DIFFUSE_SPREAD));
     float3 light = hit.exists()
-        ? throughHaze(lightFrom(query, hit, direction, random), direction, hit.distance)
+        ? throughHaze(lightFrom(query, hit, direction, random, path), direction, hit.distance)
         : skyLightAlong(query, origin, direction, skyLight);
     return clampRadiance(light);
 }

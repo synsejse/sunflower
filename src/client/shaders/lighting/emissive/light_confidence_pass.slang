@@ -17,11 +17,9 @@ static const int REACH_SQUARES = 8;
 static const float DARKNESS = 0.002;
 // How fast the past goes with the share of light that has changed: a tenth of it leaves less than half.
 static const float SENSITIVITY = 8;
-// A lamp can disappear in a frame. Its indirect light takes a few more to leave the radiance cache.
-// Recover slowly after a large change so the denoiser does not keep those last bounces.
-static const float RECOVERY_SHARE = 0.25;
-// Above half the gap, an R8 value can return to full confidence even from one step below it.
-static const float SETTLED_SHARE = 0.6;
+// What this frame counts for against the frames before. A change shows in one frame only, but the reservoirs need a
+// few to settle after it, and what they find meanwhile shouldn't stay.
+static const float NEW_SHARE = 0.6;
 // Averaged to this power, a low value outlasts a high one.
 static const float BLEND_POWER = 0.25;
 
@@ -66,11 +64,7 @@ void main(uint2 cell : SV_DispatchThreadID)
     if (frame.has(Kept::LightConfidence) && all(prevUv >= 0) && all(prevUv < 1))
     {
         float before = prevConfidenceImage[min(uint2(prevUv * cells), cells - 1)];
-        if (confidence > before)
-        {
-            float share = lerp(RECOVERY_SHARE, SETTLED_SHARE, before);
-            confidence = pow(lerp(pow(before, BLEND_POWER), pow(confidence, BLEND_POWER), share), 1 / BLEND_POWER);
-        }
+        confidence = pow(lerp(pow(before, BLEND_POWER), pow(confidence, BLEND_POWER), NEW_SHARE), 1 / BLEND_POWER);
     }
     confidenceOutput[cell] = confidence;
 }

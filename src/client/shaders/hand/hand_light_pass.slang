@@ -1,21 +1,15 @@
-// Gathers the light that arrives at the camera, for the player's hands (see eye_light.slang): rays all around find
-// what the world sends back, one goes to a lamp nearby and one to the sun. A single group of threads does it, each with
-// a few rays, and the result follows that of the frames before, so that the hands show no noise.
+// Gathers the light that arrives at the camera for the player's hands (see eye_light.slang). One group of threads
+// samples the world, nearby lamps and the sun. Its bounce rays also fill the radiance cache out of view.
 import common.color;
 import common.frame;
 import common.math;
 import common.noise;
-import geometry.anisotropic;
-import geometry.ray_traversal;
-import geometry.terrain;
 import hand.eye_light;
 import hand.hand_settings;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
-import lighting.indirect.gi_bounce;
-import lighting.radiance_cache.radiance_cache;
-import lighting.surface_lighting;
+import lighting.radiance_cache.light_path;
 import sky.atmosphere;
 import sky.clouds;
 import translucency.translucent_rays;
@@ -23,8 +17,9 @@ import translucency.translucent_rays;
 // Its only element, which HandLayerPass keeps from frame to frame.
 [[vk::binding(1, 1)]] RWStructuredBuffer<EyeLight> eyeLight;
 
-// As many as the one group that HandLayerPass dispatches has.
-static const uint THREADS = 64;
+// One workgroup, as in HandLayerPass.LIGHT_THREADS_PER_SIDE.
+static const uint GROUP_SIDE = 8;
+static const uint THREADS = GROUP_SIDE * GROUP_SIDE;
 static const uint RAYS_PER_THREAD = 8;
 static const uint RAYS = THREADS * RAYS_PER_THREAD;
 // What is left of the golden ratio after the 1: steps of it around a circle never line up.
@@ -57,28 +52,13 @@ struct CameraTarget : ILightTarget
     }
 };
 
-// One of RAYS directions that are spread evenly over the sphere. `shift` moves all of them, another way each frame.
-float3 directionOf(uint ray, float2 shift)
+// A spherical Fibonacci grid in world space. Rotating it between frames would let a small gap in the foliage
+// light up a whole hand whenever a ray happens to pass through it.
+float3 directionOf(uint ray)
 {
-    float height = 1 - 2 * (ray + shift.x) / RAYS;
-    float angle = TWO_PI * frac(ray * GOLDEN_STEP + shift.y);
+    float height = 1 - 2 * (ray + 0.5) / RAYS;
+    float angle = TWO_PI * frac(ray * GOLDEN_STEP);
     return float3(sqrt(saturate(1 - height * height)) * float2(cos(angle), sin(angle)), height);
-}
-
-// What the world sends to the camera from a direction. Not the glow of lamps, which lampLight finds.
-float3 radianceFrom(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, inout Random random)
-{
-    // Not the player's own body, which the camera is inside of.
-    SceneHit hit = trace(query, frame.eye, direction, MASK_OPAQUE, RayFootprint.cone(DIFFUSE_SPREAD));
-    if (!hit.exists())
-        return skyLightAlong(query, frame.eye, direction, frame.cameraSkyLight);
-
-    Reflector reflector = Reflector(hit, direction, DIFFUSE_SPREAD, 0);
-    CachedLight cached = reflector.cachedLight();
-    float3 light = cached.isWarm()
-        ? reflector.cachedRadiance(cached.total())
-        : reflector.radiance(reflector.directLight(query, random) + reflector.standInIndirectLight());
-    return clampRadiance(throughHaze(light, direction, hit.distance));
 }
 
 // Adds the light of one lamp, drawn among those nearby by how bright each is here.
@@ -110,12 +90,9 @@ float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
 }
 
 [shader("compute")]
-[numthreads(8, 8, 1)]
+[numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
 void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
-    // The same for all threads.
-    Random frameRandom = Random(0, frame.frameIndex, RANDOM_STREAM);
-    float2 shift = frameRandom.next2();
     Random random = Random(thread + 1, frame.frameIndex, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;
 
@@ -124,13 +101,14 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
     {
         for (uint i = 0; i < RAYS_PER_THREAD; i++)
         {
-            float3 direction = directionOf(index * RAYS_PER_THREAD + i, shift);
-            light.add(direction, radianceFrom(query, direction, random), 4 * PI / RAYS);
+            float3 direction = directionOf(index * RAYS_PER_THREAD + i);
+            float3 incoming = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random);
+            light.add(direction, incoming, 4 * PI / RAYS);
         }
     }
     if (frame.has(Feature::EmissiveLights))
         addLamp(query, random, light);
-    light.sun.rgb = sunShare(query, spatiotemporalNoise(thread, frame.frameIndex)) / THREADS;
+    light.sun.rgb = sunShare(query, (float2(thread) + 0.5) / GROUP_SIDE) / THREADS;
 
     found[index] = light;
     GroupMemoryBarrierWithGroupSync();

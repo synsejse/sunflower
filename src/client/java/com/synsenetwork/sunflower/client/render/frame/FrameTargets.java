@@ -25,7 +25,7 @@ public final class FrameTargets implements AutoCloseable {
     public enum Target {
         /** sRGB texture times tint; alpha is the kind of surface, {@code KIND_*}. */
         ALBEDO("albedo", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        /** World-space shading normal and linear roughness, 0 in the sky. */
+        /** World-space shading normal (geometric on plants for NRD) and linear roughness, 0 in the sky. */
         NORMAL_ROUGHNESS("normal roughness", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Linear depth, negative in front of the camera, {@code SKY_VIEW_Z} in the sky. */
         VIEW_Z("view depth", VK12.VK_FORMAT_R32_SFLOAT),
@@ -39,7 +39,7 @@ public final class FrameTargets implements AutoCloseable {
          * UV, view depth for TAA, and the same dynamic marker as MOTION_VECTORS.
          */
         PICTURE_MOTION("picture motion", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
-        /** Octahedral geometric normal, sky light, block light. */
+        /** Octahedral geometric normal (shading on plants), sky light, block light. See swapPlantNormals in Slang. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** Where foliage starts its shadow ray, {@code packSunOffset} in {@code foliage.slang}. Undefined elsewhere. */
         FOLIAGE_SUN_OFFSET("foliage sun offset", VK12.VK_FORMAT_A2B10G10R10_UNORM_PACK32),

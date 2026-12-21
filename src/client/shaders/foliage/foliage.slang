@@ -40,6 +40,18 @@ public Foliage decodeFoliage(float code)
     return code <= MAX_FOLIAGE_CODE ? Foliage(uint(code / FOLIAGE_CODE_STEP + 0.5)) : Foliage::None;
 }
 
+// With the upward shading normal NRD would blur light between plants at the same height, however far apart.
+// writeNormals puts the triangle's normal in NORMAL_ROUGHNESS for NRD. loadVisibleSurface swaps the two back.
+public void swapPlantNormals(Foliage foliage, inout float3 normal, inout float3 metaNormal)
+{
+    if (!isPlant(foliage))
+        return;
+
+    float3 saved = normal;
+    normal = metaNormal;
+    metaNormal = saved;
+}
+
 // Makes a surface ready for everything below. With the setting off, foliage becomes a surface like any other.
 public Surface foliageSurface(Surface surface)
 {
