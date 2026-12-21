@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.util.ARGB;
 
 import java.awt.image.BufferedImage;
 
@@ -11,6 +12,8 @@ import java.awt.image.BufferedImage;
 final class RadianceCacheScenes extends SceneGroup {
     /** At this distance half-block cells give about 14 color changes across a row of the cache view. */
     private static final int MIN_EDGES_PER_ROW = 19;
+    /** How much brighter the floor should be beside the wall than a short way away. */
+    private static final double MIN_BOUNCE_RATIO = 1.45;
 
     RadianceCacheScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -87,9 +90,9 @@ final class RadianceCacheScenes extends SceneGroup {
 
     /** The overhang lets the noon sun reach just the bottom eighth of the wall, less than one cell. */
     private void sunlitCorner() {
-        this.run("fill -10 150 82 10 150 99 gray_concrete");
-        this.run("fill -10 151 84 10 155 84 smooth_quartz");
-        this.run("fill -10 153 85 10 153 86 smooth_quartz_slab[type=top]");
+        this.run("fill -10 150 18 10 150 35 gray_concrete");
+        this.run("fill -10 151 20 10 155 20 smooth_quartz");
+        this.run("fill -10 153 21 10 153 22 smooth_quartz_slab[type=top]");
         this.configure(config -> {
             config.debugView = DebugView.NONE;
             config.ambientIntensity = 0.25F;
@@ -97,10 +100,30 @@ final class RadianceCacheScenes extends SceneGroup {
             config.emissiveLights = false;
             config.softSunShadows = false;
         });
-        this.goTo(NOON, "0.5 151 87.5 180 32", 85);
+        this.goTo(NOON, "0.5 151 23.5 180 32", 85);
         this.screenshot("cache_sun");
         this.configure(config -> config.debugView = DebugView.DIFFUSE_GI);
         this.context.waitTicks(45);
-        this.screenshot("cache_sun_diffuse");
+        this.checkBounce(this.picture("cache_sun_diffuse"));
+    }
+
+    /** Light from the narrow strip should be strongest where the floor meets the wall. */
+    private void checkBounce(BufferedImage diffuse) {
+        int width = diffuse.getWidth();
+        int height = diffuse.getHeight();
+        int near = height * 51 / 100 + 2;
+        int offset = height / 24;
+        int rows = height / 120;
+        long besideWall = 0;
+        long fartherAway = 0;
+        for (int y = near; y < near + rows; y++) {
+            for (int x = width / 4; x < width * 3 / 4; x++) {
+                besideWall += ARGB.green(diffuse.getRGB(x, y));
+                fartherAway += ARGB.green(diffuse.getRGB(x, y + offset));
+            }
+        }
+        if (besideWall <= MIN_BOUNCE_RATIO * fartherAway) {
+            throw new AssertionError("The bounce from the sunlit strip is spread across the floor");
+        }
     }
 }

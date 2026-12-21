@@ -63,7 +63,8 @@ final class ScreenPass implements AutoCloseable {
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
          * adds that of emissive blocks.
          */
-        GI_DIFFUSE("lighting/indirect/gi_diffuse_pass", concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
+        GI_DIFFUSE("lighting/indirect/gi_diffuse_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)),
                 List.of(Target.DIFFUSE), Reservoirs.NONE),
         /** The same for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",

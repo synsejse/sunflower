@@ -137,14 +137,6 @@ public struct Reflector
         return !hit.hasFlag(FLAG_DYNAMIC | FLAG_UNLIT);
     }
 
-    public CachedLight cachedLight()
-    {
-        if (!isCacheable())
-            return CachedLight.none();
-
-        return CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
-    }
-
     // The sun and emitters, with a shadow ray. `sunlight` is the luminance of the sun's part.
     public float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random, out float sunlight)
     {

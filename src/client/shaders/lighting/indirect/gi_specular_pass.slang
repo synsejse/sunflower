@@ -37,7 +37,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     {
         // Anywhere within half a cell, or mirrors would show the edges between them.
         CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
-        float3 offset = (float3(random.next2(), random.next()) - 0.5) * cell.size;
+        float3 offset = (float3(random.next2(), random.next()) - 0.5) * min(cell.size, hit.distance);
         offset -= dot(offset, surface.geometricNormal) * surface.geometricNormal;
         CachedLight cached =
             CacheCell(surface.position + offset, surface.geometricNormal, surface.foliage).load();

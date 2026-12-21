@@ -86,6 +86,12 @@ public struct CachedLight
         return direct + indirect;
     }
 
+    // Across a short gap the point in the shadow can be in the same cell as a point in the light.
+    public float3 atHit(float3 directAtHit, float distance, float cellSize)
+    {
+        return lerp(directAtHit, direct, smoothstep(0, cellSize, distance)) + indirect;
+    }
+
     // The same without the sun's.
     public float3 besideSun()
     {

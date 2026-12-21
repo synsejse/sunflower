@@ -72,7 +72,10 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
     float3 indirect = lastLight(query, surface.rayOrigin(next), next, surface.skyLight) + minLight(surface.skyLight);
     if (reserved)
         cell.add(slot, direct, sunlight, indirect);
-    return reflector.cachedRadiance(cached.isWarm() ? cached.total() : direct + indirect);
+    // When the path turns a corner inside a cell, the shadow ray here knows more than the cell average.
+    if (cached.isWarm())
+        return reflector.cachedRadiance(cached.atHit(direct, hit.distance, cell.size));
+    return reflector.cachedRadiance(direct + indirect);
 }
 
 // The light that reaches a surface along a ray, whose cell isn't part of this. `skyLight` is the surface's.

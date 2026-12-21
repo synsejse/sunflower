@@ -6,16 +6,16 @@ import common.noise;
 import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.vertex_light_word;
 import lighting.denoised_light;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
+import lighting.radiance_cache.visible_light;
 import lighting.surface_lighting;
 import material.brdf;
 import translucency.translucent_rays;
 
-// Empty without Feature.EmissiveLights.
-[[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
-[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
 
 // Sets the ray apart from that of gi_specular_pass.slang and from the sun's, which use the same noise.
 static const uint2 NOISE_OFFSET = uint2(19, 47);
@@ -30,18 +30,58 @@ struct DiffuseBounce
     bool isSky;
 };
 
-// What the surface that a ray hit sends back along it. Each pixel's ray ends in another cell every frame and the
-// denoiser averages them, so a cell's first sample will do. Where there is none yet, vanilla's light levels stand in
-// without the sun, as at the end of the cache's own paths: a shadow ray for those few took a third of this shader.
+// A short ray can see only a small part of a cell across a corner. Take direct light at the hit if the camera
+// sees that same face. A nearby pixel over the edge or on the other side of a thin wall must not count.
+static const float MIN_FACE_COSINE = 0.99;
+static const float MAX_PLANE_GAP = 0.01;
+static const float MAX_PIXEL_GAP = 2;
+
+float3 shortBounce(Surface surface, CachedLight cached, float distance, float cellSize)
+{
+    float2 uv = clipUv(mul(frame.worldToClip, float4(surface.position, 1))) - frame.jitter;
+    if (!all(uv >= 0) || !all(uv < 1))
+        return cached.total();
+
+    uint2 pixel = uint2(uv * frame.size);
+    if (!isLit(albedoImage[pixel].a))
+        return cached.total();
+
+    VisibleSurface visible = loadVisibleSurface(pixel);
+    float3 delta = visible.position - surface.position;
+    float pixelWidth = -visible.viewZ * frame.pixelSpread * frame.pictureSize.y / frame.size.y;
+    if (visible.isDynamic || visible.foliage != Foliage::None
+        || dot(visible.geometricNormal, surface.geometricNormal) < MIN_FACE_COSINE
+        || abs(dot(delta, surface.geometricNormal)) > MAX_PLANE_GAP
+        || length(delta) > min(MAX_PIXEL_GAP * pixelWidth, cellSize * 0.5))
+        return cached.total();
+
+    float3 sunlight;
+    float3 direct = visibleDirectLight(pixel, visible, sunlight);
+    return cached.atHit(direct, distance, cellSize);
+}
+
+// The denoiser averages these rays, so a cell's first sample will do. Vanilla light stands in for missing cells.
 float3 lightFrom(Reflector reflector)
 {
     Surface surface = reflector.surface;
-    // What moves has no cell of its own and takes the light of the ground below it.
-    CachedLight cached = reflector.hit.hasFlag(FLAG_DYNAMIC)
-        ? groundLightBelow(surface.position)
-        : reflector.cachedLight();
-    if (cached.samples > 0)
-        return reflector.cachedRadiance(cached.total());
+    if (reflector.isCacheable())
+    {
+        CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
+        CachedLight cached = cell.load();
+        if (cached.samples > 0)
+        {
+            float3 light = cached.total();
+            if (reflector.hit.distance < cell.size && surface.foliage == Foliage::None)
+                light = shortBounce(surface, cached, reflector.hit.distance, cell.size);
+            return reflector.cachedRadiance(light);
+        }
+    }
+    else if (reflector.hit.hasFlag(FLAG_DYNAMIC))
+    {
+        CachedLight ground = groundLightBelow(surface.position);
+        if (ground.samples > 0)
+            return reflector.cachedRadiance(ground.total());
+    }
 
     return reflector.radiance(illumination(surface.normal, surface.skyLight, surface.blockLight));
 }

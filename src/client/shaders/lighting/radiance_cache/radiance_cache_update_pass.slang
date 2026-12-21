@@ -10,17 +10,12 @@ import common.gbuffer_surface;
 import common.noise;
 import foliage.foliage;
 import geometry.ray_traversal;
-import lighting.emissive.light_grid;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.light_path;
 import lighting.radiance_cache.radiance_cache;
-import lighting.sun.sun_visibility;
+import lighting.radiance_cache.visible_light;
 import lighting.surface_lighting;
 import material.brdf;
-
-// Empty without Feature.EmissiveLights.
-[[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
-[[vk::binding(6, 1)]] Texture2D<float4> sunShadowImage;
 
 static const uint RANDOM_STREAM = 5;
 
@@ -30,17 +25,13 @@ void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Rand
     if (surface.isDynamic)
         return;
 
-    float distance = length(surface.position);
     uint level = levelAt(surface.position);
     CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage, level);
     if (!cell.takesSample(surface.position, surface.geometricNormal, random.next()))
         return;
 
-    float3 sunlight =
-        sunlightOn(surface.foliage, surface.normal, distance) * tracedSunVisibility(sunShadowImage[pixel]);
-    float3 direct = sunlight + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
-    if (frame.has(Feature::EmissiveLights))
-        direct += emissiveDiffuseImage[pixel].rgb;
+    float3 sunlight;
+    float3 direct = visibleDirectLight(pixel, surface, sunlight);
     indirect += minLight(surface.skyLight);
     uint slot;
     if (cell.reserve(cell.load(), slot))
