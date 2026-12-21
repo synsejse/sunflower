@@ -42,7 +42,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
         CachedLight cached =
             CacheCell(surface.position + offset, surface.geometricNormal, surface.foliage).load();
         if (!cached.isWarm())
-            cached = cell.load();
+            cached = lightForHit(surface.position, surface.geometricNormal, surface.foliage);
 
         // Only blurry reflections hide that the cache knows no edges of shadows.
         if (cached.isWarm() && hit.distance * spread > cell.size)

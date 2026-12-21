@@ -29,7 +29,7 @@ float3 lastLight(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dire
     // What moves has no cell of its own and takes the light of the ground below it.
     CachedLight cached = hit.hasFlag(FLAG_DYNAMIC)
         ? groundLightBelow(surface.position)
-        : CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
+        : lightForHit(surface.position, surface.geometricNormal, surface.foliage);
     float3 light = cached.isWarm()
         ? cached.total()
         : illumination(surface.normal, surface.skyLight, surface.blockLight);

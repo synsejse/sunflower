@@ -260,7 +260,7 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
 float3 cachedLightAt(uint2 pixel)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
-    CachedLight cached = CacheCell(surface.position, surface.geometricNormal, surface.foliage).load();
+    CachedLight cached = lightForHit(surface.position, surface.geometricNormal, surface.foliage);
     return cached.isWarm() ? toDisplay(cached.total()) : DEBUG_UNKNOWN;
 }
 

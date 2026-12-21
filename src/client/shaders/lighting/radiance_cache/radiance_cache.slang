@@ -46,6 +46,8 @@ static const float2 OUTER_DISTANCES = float2(32, 96);
 // A place gets the cells of another level as the camera moves, and those would start cold. This close to where two
 // levels meet, camera hits fill both.
 static const float3 LEVEL_OVERLAP = float3(4, 8, 8);
+// An old level can outlive a change of light. Borrow for at most one history window after its last update.
+public static const uint HISTORY_FRAMES = 12;
 // Moves positions from the surface into the block behind it, whose cell then belongs to nothing on the other side.
 static const float INTO_BLOCK = 0.01;
 
@@ -219,7 +221,7 @@ public struct CacheCell
         return bucket * BUCKET_SLOTS;
     }
 
-    public CachedLight load()
+    public CachedLight load(uint maxAge = ~0u)
     {
         uint address = firstSlot() * 4;
         // No tag is there twice, so this adds up one index and zeros.
@@ -231,6 +233,8 @@ public struct CacheCell
 
         uint slot = firstSlot() + index - 1;
         CacheEntry entry = CacheEntry(cacheEntries.Load4(ENTRIES + slot * ENTRY_BYTES));
+        if (entry.age() > maxAge)
+            return CachedLight.none();
         return { entry.direct, entry.indirect, entry.samples, slot };
     }
 
@@ -303,6 +307,29 @@ void addToSum(uint address, float3 light)
         cacheSamples.InterlockedAdd(address + 8, sum.z);
 }
 
+// Only for shading. A writer must reserve the slot of its own level, even when the other one knows the light.
+public CachedLight lightForHit(float3 position, float3 geometricNormal, Foliage foliage)
+{
+    uint level = levelAt(position);
+    CachedLight here = CacheCell(position, geometricNormal, foliage, level).load();
+    if (here.isWarm())
+        return here;
+
+    uint across = levelAcross(position, level);
+    if (level == across)
+        return here;
+
+    CachedLight there = CacheCell(position, geometricNormal, foliage, across).load(HISTORY_FRAMES);
+    if (!there.isWarm())
+        return here;
+
+    // As the cell fills, replace the borrowed light with its own. Never carry the other level's slot into a write.
+    float share = float(here.samples) / WARM_SAMPLES;
+    float3 direct = lerp(there.direct, here.direct, share);
+    float3 indirect = lerp(there.indirect, here.indirect, share);
+    return { direct, indirect, WARM_SAMPLES, NO_SLOT };
+}
+
 // The light of the ground below a place, for what moves and so has no cell of its own: about the same arrives a little
 // above the ground. Not warm if there is none that close, or none that the cache knows.
 public CachedLight groundLightBelow(float3 position)
@@ -332,7 +359,7 @@ public struct SmoothLight
 };
 
 // Blends the four cells of a surface that are closest to a point of it.
-SmoothLight smoothLightAt(float3 position, float3 normal, CellContent content, uint level)
+SmoothLight smoothLightAt(float3 position, float3 normal, CellContent content, uint level, uint maxAge)
 {
     float3 inCell;
     uint3 quarterBlocks = quarterBlocksAt(position, normal, inCell);
@@ -353,7 +380,7 @@ SmoothLight smoothLightAt(float3 position, float3 normal, CellContent content, u
         place[sides.x] += steps.x;
         place[sides.y] += steps.y;
 
-        CachedLight cached = CacheCell(place, level, normal, content).load();
+        CachedLight cached = CacheCell(place, level, normal, content).load(maxAge);
         float weight = weights.x * weights.y * min(float(cached.samples) / WARM_SAMPLES, 1);
         float3 besideSun = cached.besideSun();
         result.light += besideSun * weight;
@@ -375,7 +402,7 @@ SmoothLight smoothLightAt(float3 position, float3 normal, CellContent content, u
             uint3 place = quarterBlocks;
             place[i < 2 ? sides.x : sides.y] += (i % 2 == 0 ? 1 : -1) * int(cellSize);
 
-            CachedLight cached = CacheCell(place, level, normal, content).load();
+            CachedLight cached = CacheCell(place, level, normal, content).load(maxAge);
             float weight = min(float(cached.samples) / WARM_SAMPLES, 1);
             float3 besideSun = cached.besideSun();
             around.light += besideSun * weight;
@@ -401,17 +428,19 @@ public SmoothLight smoothLight(float3 position, float3 normal, CellContent conte
 {
     uint level = levelAt(position);
     uint across = levelAcross(position, level);
-    SmoothLight here = smoothLightAt(position, normal, content, level);
+    SmoothLight here = smoothLightAt(position, normal, content, level, ~0u);
     if (level == across)
         return here;
 
-    SmoothLight there = smoothLightAt(position, normal, content, across);
+    SmoothLight there = smoothLightAt(position, normal, content, across, HISTORY_FRAMES);
     uint boundary = min(level, across);
     float distance = abs(length(position) - levelDistances()[boundary]);
-    float weight = 0.5 * (1 - smoothstep(0, LEVEL_OVERLAP[boundary], distance));
+    float width = LEVEL_OVERLAP[boundary];
+    float weight = 0.5 * (1 - smoothstep(0, width, distance));
     float other = weight * there.share;
-    float share = (1 - weight) * here.share + other;
-    float blend = other / max(share, 1e-6);
+    float blend = other / max((1 - weight) * here.share + other, 1e-6);
+    // A cold level should not dilute a warm one with vanilla light. Ease out before the second lookup stops.
+    float share = max(here.share, there.share * (1 - smoothstep(width * 0.5, width, distance)));
     return { lerp(here.light, there.light, blend), lerp(here.sun, there.sun, blend), share };
 }
 

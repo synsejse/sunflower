@@ -6,8 +6,7 @@ import lighting.radiance_cache.radiance_cache;
 [[vk::binding(0, 1)]] RWByteAddressBuffer entries;
 [[vk::binding(1, 1)]] RWByteAddressBuffer samples;
 
-// Keep up to this many frames of samples. A cell that rays seldom reach needs at least this many samples.
-static const uint HISTORY_FRAMES = 12;
+// A cell that rays seldom reach keeps at least this many samples.
 static const uint HISTORY_SAMPLES = 48;
 // Frames without a sample.
 static const uint EVICTION_AGE = 100;
@@ -31,7 +30,7 @@ void resolve(uint slot, uint tag, uint count)
     }
 
     uint sumsAddress = SUMS + slot * SUMS_BYTES;
-    // Some gave up after they had counted themselves in.
+    // Paths beyond MAX_FRAME_SAMPLES counted themselves in without adding to the sums.
     count = min(count, MAX_FRAME_SAMPLES);
     float3 direct = averageAt(sumsAddress, count);
     float3 indirect = averageAt(sumsAddress + 12, count);

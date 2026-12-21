@@ -67,7 +67,7 @@ float3 lightFrom(Reflector reflector)
     if (reflector.isCacheable())
     {
         CacheCell cell = CacheCell(surface.position, surface.geometricNormal, surface.foliage);
-        CachedLight cached = cell.load();
+        CachedLight cached = lightForHit(surface.position, surface.geometricNormal, surface.foliage);
         if (cached.samples > 0)
         {
             float3 light = cached.total();

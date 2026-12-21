@@ -14,6 +14,8 @@ final class RadianceCacheScenes extends SceneGroup {
     private static final int MIN_EDGES_PER_ROW = 19;
     /** How much brighter the floor should be beside the wall than a short way away. */
     private static final double MIN_BOUNCE_RATIO = 1.45;
+    /** A few full buckets can leave holes even in a wall that has been in view for many frames. */
+    private static final int MAX_UNKNOWN_PERCENT = 5;
 
     RadianceCacheScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -54,6 +56,7 @@ final class RadianceCacheScenes extends SceneGroup {
         this.configure(config -> config.debugView = DebugView.RADIANCE_CACHE);
         this.checkDetail(this.picture("cache_corner_cells"));
         this.sunlitCorner();
+        this.crossLevels();
         this.toggleHud();
 
         SunflowerConfig defaults = new SunflowerConfig();
@@ -124,6 +127,43 @@ final class RadianceCacheScenes extends SceneGroup {
         }
         if (besideWall <= MIN_BOUNCE_RATIO * fartherAway) {
             throw new AssertionError("The bounce from the sunlit strip is spread across the floor");
+        }
+    }
+
+    /** Jump from beyond the overlap straight into it, before the nearer level can collect its own samples. */
+    private void crossLevels() {
+        this.goTo(NOON, "80.5 165 0.5 0 0", 40);
+        this.run("fill 43 139 48 117 191 48 smooth_quartz");
+        this.configure(config -> config.debugView = DebugView.RADIANCE_CACHE);
+        this.context.waitTicks(85);
+        this.screenshot("cache_far");
+
+        // Move between frames. Waiting for a server teleport can give the new cells time to warm up.
+        this.context.runOnClient(client -> client.player.snapTo(80.5, 165, 18.5, 0, 0));
+        this.checkCoverage(this.picture("cache_arrival"));
+        this.context.waitTicks(55);
+        this.screenshot("cache_near");
+        this.context.runOnClient(client -> client.player.snapTo(80.5, 165, 36.5, 0, 0));
+        this.checkCoverage(this.picture("cache_close"));
+        this.context.waitTicks(50);
+        this.screenshot("cache_settled");
+    }
+
+    /** The center of the wall crosses the level boundary. Magenta means neither level has usable light. */
+    private void checkCoverage(BufferedImage cells) {
+        int unknown = 0;
+        int pixels = 0;
+        for (int y = cells.getHeight() * 2 / 5; y < cells.getHeight() * 3 / 5; y++) {
+            for (int x = cells.getWidth() * 2 / 5; x < cells.getWidth() * 3 / 5; x++) {
+                int color = cells.getRGB(x, y);
+                if (ARGB.red(color) == 255 && ARGB.green(color) == 0 && ARGB.blue(color) == 255) {
+                    unknown++;
+                }
+                pixels++;
+            }
+        }
+        if (unknown * 100 > pixels * MAX_UNKNOWN_PERCENT) {
+            throw new AssertionError("Missing cached light on " + unknown + " of " + pixels + " wall pixels");
         }
     }
 }
