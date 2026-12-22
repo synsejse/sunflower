@@ -48,7 +48,7 @@ float stormDensity(float3 position, float distanceShare)
 
 // The storm between the camera and a surface at `distance`. What lies behind a translucent surface at
 // `translucentDistance` takes on its color.
-public AirLayer netherStorm(float3 direction, float distance, float translucentDistance, float3 transmission,
+public AirLayer netherStorm(float3 direction, float distance, float translucentDistance, float transmission,
                             float jitter)
 {
     if (frame.cameraMedium != Medium::Air)
@@ -56,7 +56,7 @@ public AirLayer netherStorm(float3 direction, float distance, float translucentD
 
     float range = min(frame.renderDistanceBlocks, STORM_MAX_RANGE);
     uint stepCount = uint(range / STORM_STEP_BLOCKS);
-    float3 stepTransmission = pow(max(transmission, 1e-3), 1.0 / stepCount);
+    float stepTransmission = pow(max(transmission, 1e-3), 1.0 / stepCount);
     float3 color = frame.netherColor * 3 * (1 - blindnessOrDarkness());
     float opacity = 0;
     for (uint i = 0; i < stepCount; i++)

@@ -22,8 +22,6 @@ public final class HandPlacement {
     private float minY = Float.POSITIVE_INFINITY;
     private float maxX = Float.NEGATIVE_INFINITY;
     private float maxY = Float.NEGATIVE_INFINITY;
-    private float leftEdge = -1;
-    private float rightEdge = 1;
     private boolean behindCamera;
 
     public HandPlacement(Matrix4fc position, Matrix4fc rotation, Matrix4fc projection, Matrix4fc worldToClip) {
@@ -33,14 +31,11 @@ public final class HandPlacement {
         this.worldToClip = worldToClip;
     }
 
-    /** The two triangles of a quad meet on their diagonal, so their horizontal spans have no gap. */
     void includePrimitive(int[] vertices, int count) {
         if (this.behindCamera) {
             return;
         }
 
-        float left = Float.POSITIVE_INFINITY;
-        float right = Float.NEGATIVE_INFINITY;
         for (int vertex = 0; vertex < count; vertex++) {
             int offset = vertex * DynamicMesh.VERTEX_INTS;
             this.worldToClip.transform(this.clip.set(
@@ -54,20 +49,10 @@ public final class HandPlacement {
 
             float x = this.clip.x / this.clip.w;
             float y = this.clip.y / this.clip.w;
-            left = Math.min(left, x);
-            right = Math.max(right, x);
+            this.minX = Math.min(this.minX, x);
+            this.maxX = Math.max(this.maxX, x);
             this.minY = Math.min(this.minY, y);
             this.maxY = Math.max(this.maxY, y);
-        }
-
-        this.minX = Math.min(this.minX, left);
-        this.maxX = Math.max(this.maxX, right);
-        // A primitive across the middle closes the gap, even if none of its vertices lie in it.
-        if (left <= 0) {
-            this.leftEdge = Math.max(this.leftEdge, right);
-        }
-        if (right >= 0) {
-            this.rightEdge = Math.min(this.rightEdge, left);
         }
     }
 
@@ -87,11 +72,6 @@ public final class HandPlacement {
         if (right <= left || top <= bottom) {
             return null;
         }
-
-        int gapStart = (int) Math.ceil((this.leftEdge * 0.5f + 0.5f) * width) + 1;
-        int gapEnd = (int) Math.floor((this.rightEdge * 0.5f + 0.5f) * width) - 1;
-        return gapStart < gapEnd && gapStart >= left && gapEnd <= right
-                ? new HandArea(left, bottom, right - left, top - bottom, gapStart, gapEnd)
-                : new HandArea(left, bottom, right - left, top - bottom);
+        return new HandArea(left, bottom, right - left, top - bottom);
     }
 }

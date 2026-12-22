@@ -181,22 +181,30 @@ public struct CachePlace
         return min(uint(log2(cellSizeAt(position) / SMALLEST_CELL) + random.next()), LARGEST_LEVEL);
     }
 
-    // The grid stays in place as the camera moves. With QUARTER_BLOCK_MASK it repeats after 2048 blocks to the sides
-    // and 1024 up, by when cells have long been evicted.
-    CacheCell cellAt(float3 point, uint level)
+    // In cells of the smallest level. The grid stays in place as the camera moves. With QUARTER_BLOCK_MASK it repeats
+    // after 2048 blocks to the sides and 1024 up, by when cells have long been evicted.
+    float3 inGrid(float3 point)
     {
-        int3 fromCameraBlock = int3(floor(
-            (point - normal * INTO_BLOCK - frame.cameraBlockOrigin) / SMALLEST_CELL));
+        float3 fromCameraBlock = (point - normal * INTO_BLOCK - frame.cameraBlockOrigin) / SMALLEST_CELL;
         uint key = frame.cameraBlockKey;
         uint3 block = uint3(key & 0x7FF, key >> 22, key >> 11 & 0x7FF);
-        uint3 cell = (block * uint(1 / SMALLEST_CELL) + uint3(fromCameraBlock) & QUARTER_BLOCK_MASK) >> level;
+        uint3 cell = block * uint(1 / SMALLEST_CELL) + uint3(int3(floor(fromCameraBlock))) & QUARTER_BLOCK_MASK;
+        return float3(cell) + frac(fromCameraBlock);
+    }
 
+    CacheCell cellAt(uint3 cell, uint level)
+    {
         // The tag has 13 bits each for X and Z and 5 for Y. The bucket carries the other 7 bits of Y,
         // two for the level, three for the face and two for the kind of surface.
         uint low = cell.x | cell.z << 13 | (cell.y & 0x1F) << 26;
         uint high = cell.y >> 5 | level << 7 | facing(normal) << 9 | uint(content) << 12;
         uint bucket = scramble(low) >> (32 - BUCKET_BITS) ^ high;
         return { bucket * BUCKET_SLOTS, low | TAG_OCCUPIED };
+    }
+
+    CacheCell cellAt(float3 point, uint level)
+    {
+        return cellAt(uint3(inGrid(point)) >> level, level);
     }
 
     // The light around here, from a random point of a square as large as a cell. Over a few pixels or frames that
@@ -207,6 +215,32 @@ public struct CachePlace
         float2 offset = (random.next2() - 0.5) * SMALLEST_CELL * (1u << level);
         CachedLight nearby = cellAt(position + mul(basisAround(normal), float3(offset, 0)), level).load();
         return nearby.isKnown() ? nearby : cellAt(position, level).load();
+    }
+
+    // The same without noise, for what no denoiser smooths: blended from the four closest cells along the surface.
+    public CachedLight loadBlended(inout Random random)
+    {
+        static const uint2 PLANE_AXES[3] = { uint2(1, 2), uint2(0, 2), uint2(0, 1) };
+
+        uint level = randomLevel(random);
+        uint2 axes = PLANE_AXES[facing(normal) / 2];
+        float3 middle = inGrid(position) / (1u << level);
+        float2 first = float2(middle[axes.x], middle[axes.y]) - 0.5;
+        float4 sum = 0;
+        for (uint i = 0; i < 4; i++)
+        {
+            int2 step = int2(i & 1, i >> 1);
+            int3 cell = int3(middle);
+            cell[axes.x] = int(floor(first.x)) + step.x;
+            cell[axes.y] = int(floor(first.y)) + step.y;
+            CachedLight light = cellAt(uint3(cell) & (QUARTER_BLOCK_MASK >> level), level).load();
+            float2 weight = select(step == 1, frac(first), 1 - frac(first));
+            if (light.isKnown())
+                sum += float4(light.light, 1) * (weight.x * weight.y);
+        }
+        if (sum.a == 0)
+            return CachedLight.none();
+        return { sum.rgb / sum.a, 1 };
     }
 
     // Adds a sample of the light, over pi.

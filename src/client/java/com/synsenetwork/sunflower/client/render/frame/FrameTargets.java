@@ -52,7 +52,7 @@ public final class FrameTargets implements AutoCloseable {
          */
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** What they leave of the light in the air behind them, and of the gamma-encoded picture behind them. */
-        TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8_UNORM),
         /** Light that the surface gives off by itself, linear RGB. */
         EMISSION("emission", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
         /** Metalness and reflectance, {@code Gloss} in {@code brdf.slang}. */
@@ -98,8 +98,6 @@ public final class FrameTargets implements AutoCloseable {
         LIGHT_FOG("colored light fog", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32, 2),
         /** How many blocks the camera can see in each column of {@code air_grid.slang}. */
         AIR_REACH("reach of the air", VK12.VK_FORMAT_R32_SFLOAT, 8),
-        /** That reach, widened by the columns next to each one. */
-        AIR_VISIBILITY("air neighbourhood reach", VK12.VK_FORMAT_R32_SFLOAT, 8),
         /**
          * How much light of the sun, the moon, or the End reaches the air in each cell of {@code air_grid.slang}, and
          * how many frames that is the average of. The next frame adds to it.
@@ -169,7 +167,7 @@ public final class FrameTargets implements AutoCloseable {
                 case LIGHT_SAMPLE -> view.emissiveLights();
                 case LIGHT_CHANGE, LIGHT_CONFIDENCE -> view.lightChanges();
                 case VOLUMETRICS, LIGHT_FOG -> view.volumetrics();
-                case AIR_REACH, AIR_VISIBILITY, AIR_SUNLIGHT -> view.airGrid();
+                case AIR_REACH, AIR_SUNLIGHT -> view.airGrid();
                 case AIR_GLOW -> view.coloredLightFog();
                 case CLOUDS, CLOUD_RECORD -> view.clouds();
                 case SCENE_LIGHT -> view.picture().debugView() == DebugView.RESTIR_DI

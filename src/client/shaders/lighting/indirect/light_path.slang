@@ -109,7 +109,7 @@ public struct PathVertex : ILightTarget
             return light;
         if (random.next() * total < sunImportance)
         {
-            sun *= sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
+            sun *= sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
             return light + sun * total / sunImportance;
         }
 
@@ -152,20 +152,32 @@ public struct PathVertex : ILightTarget
         }
     }
 
-    // What it sends back along a ray that stands for a beam as wide as `width` there. A cell of the radiance cache can
-    // reach around a corner or into a shadow, so a beam that is narrower than that often finds the light itself.
+    // What the radiance cache knows of that, for a beam as wide as `width` here. A cell can reach around a corner or
+    // into a shadow, so a beam that is narrower than that often has to find the light itself.
+    CachedLight cachedLight(float width, inout Random random)
+    {
+        return random.next() * cellSizeAt(position) < width ? place().load(random) : CachedLight.none();
+    }
+
+    // What it sends back along a mirrored ray.
     public float3 radiance(inout RayQuery<RAY_FLAG_NONE> query, float width, inout Random random)
     {
         if (all(albedo == 0))
             return glow;
 
-        if (random.next() * cellSizeAt(position) < width)
-        {
-            CachedLight cached = place().load(random);
-            if (cached.isKnown())
-                return glow + albedo * cached.light;
-        }
-        return glow + albedo * arrivingLight(query, random);
+        CachedLight cached = cachedLight(width, random);
+        return glow + albedo * (cached.isKnown() ? cached.light : arrivingLight(query, random));
+    }
+
+    // The same for diffuse light. In the few places where the ray has to find it, that of further bounces is too little
+    // to be missed.
+    float3 diffuseRadiance(inout RayQuery<RAY_FLAG_NONE> query, float width, inout Random random)
+    {
+        if (all(albedo == 0))
+            return glow;
+
+        CachedLight cached = cachedLight(width, random);
+        return glow + albedo * (cached.isKnown() ? cached.light : directLight(query, random));
     }
 
     // The same, but always finds the light and leaves it in the radiance cache.
@@ -192,7 +204,8 @@ float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
 {
     // Windows and deep water color it.
     return seesSky(skyLight)
-        ? skyLightFrom(direction) * frame.ambientIntensity * skyShare(query, origin, direction)
+        ? skyLightFrom(direction) * frame.ambientIntensity
+            * lightShare(query, origin, direction, MAX_DISTANCE, MASK_TRANSLUCENT)
         : 0;
 }
 
@@ -210,7 +223,7 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
     PathVertex vertex = PathVertex(hit, direction, footprint, 0);
     float3 radiance = refreshesCache
         ? vertex.refreshedRadiance(query, random)
-        : vertex.radiance(query, hit.distance, random);
+        : vertex.diffuseRadiance(query, hit.distance, random);
     return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance };
 }
 
@@ -237,12 +250,8 @@ public float3 clampRadiance(float3 radiance)
 }
 
 // Adds the light of emissive blocks from the ReSTIR passes to indirect light, for the denoiser. Alpha is how far away
-// each comes from, in blocks, and counts by its share of the light: a lamp alone keeps its own distance, whatever the
-// indirect ray has found.
+// the indirect ray has found something, or the lamp without a ray, as 0 would mean that nothing is known.
 public float4 withEmissiveLight(float4 indirect, float4 emissive)
 {
-    float lamp = luminance(denoisableLight(emissive.rgb));
-    float total = lamp + luminance(indirect.rgb);
-    float lampShare = total > 0 ? lamp / total : 0;
-    return float4(denoisableLight(indirect.rgb + emissive.rgb), lerp(indirect.a, emissive.a, lampShare));
+    return float4(denoisableLight(indirect.rgb + emissive.rgb), indirect.a > 0 ? indirect.a : emissive.a);
 }

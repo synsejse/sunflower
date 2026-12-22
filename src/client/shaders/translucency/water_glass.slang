@@ -1,6 +1,6 @@
-// What water, glass and other translucent blocks look like and how they tint light: the materials of Complementary
-// Unbound. Colors are gamma-encoded, as its formulas mix them. Traces nothing, see translucent_rays.slang and
-// translucency_pass.slang for that.
+// What water, glass and other translucent blocks look like and how much light they let through. Traces nothing, see
+// translucent_rays.slang and translucency_pass.slang for that. Waves, foam and the color of water are adapted from
+// Complementary Shaders. Colors are gamma-encoded unless marked otherwise.
 module water_glass;
 import common.color;
 import common.frame;
@@ -14,7 +14,6 @@ import geometry.vertex_light_word;
 
 // Width of the frame around a block of glass.
 static const float GLASS_FRAME = 1.0 / 16;
-static const float GLASS_OPACITY = 0.25;
 
 static const float WAVE_TEXELS = 256;
 // Waves narrower than this many texels per pixel would flicker, as nothing smooths them out over time yet.
@@ -23,12 +22,20 @@ static const float WAVE_FADE_TEXELS = 8;
 static const float WAVE_PERIOD = 1000;
 static const float WAVE_SCALE = 0.032;
 static const float WATER_SPEED = 1.1;
+static const float WAVE_SLOPE = 0.24;
+// Of waves too small to see. They spread the mirrored sun over more of the water.
+public static const float RIPPLE_ROUGHNESS = 0.2;
 static const float WATER_IOR = 1.333;
 // How far waves may turn a ray, at most. Close to total reflection there would be no limit.
 static const float MAX_REFRACTION = 0.1;
 // Water swallows what is behind it as exp(-WATER_DENSITY * distance).
 static const float WATER_DENSITY = 0.075;
-// Beyond this, more water makes no difference to the light of the sky, but exp would overflow.
+// What smooth surfaces reflect straight on, gamma-encoded. It is 0.02 of the light for water and 0.04 for glass.
+static const float STRAIGHT_REFLECTANCE = 0.15;
+static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
+// After this many blocks of water, white light has the biome's water color.
+static const float WATER_TINT_BLOCKS = 8;
+// Farther into water than this, nothing of its color reaches the surface.
 static const float MAX_WATER_DEPTH = 64;
 
 public bool isWater(TranslucentBlock block)
@@ -105,53 +112,29 @@ float3x3 waterBasis(float3 normal)
     return float3x3(tangent, cross(tangent, normal), normal);
 }
 
-struct Waves
-{
-    float3 normal;
-    // Bends more, for the glitter of the sun.
-    float3 highlightNormal;
-};
-
 // The width of a pixel on a surface that far away. Grazing views stretch it, but only in one direction.
 float footprintOn(Surface surface, float3 direction, float distance)
 {
     return distance * frame.pixelSpread / sqrt(max(abs(dot(surface.geometricNormal, direction)), 0.05));
 }
 
-Waves wavesOn(Surface surface, float3 direction, float distance)
+float3 waveNormal(Surface surface, float3 direction, float distance)
 {
     float3 flat = surface.geometricNormal;
     if (!frame.has(Feature::WaterWaves))
-        return { flat, flat };
+        return flat;
 
-    float fresnel = saturate(1 + dot(flat, direction));
-    float3x3 basis = waterBasis(flat);
     float2 position = wavePosition(surface.position) * 2.5;
     float2 wind = waveWind() * 2.5;
     float footprint = footprintOn(surface, direction, distance) * WAVE_SCALE * 2.5;
-
-    // Moves the waves to where the ray would meet their height.
-    float3 view = mul(basis, direction);
-    float2 parallax = -0.01 * view.xy / min(view.z, -0.05);
-    for (int i = 0; i < 4; i++)
-    {
-        position += parallax * waveImage.SampleLevel(position - wind, 0).a;
-        position += parallax * waveImage.SampleLevel(position * 0.25 - 0.5 * wind, 0).a;
-    }
-
-    float2 medium = waveSlope(position + wind, footprint);
-    float2 small = waveSlope(position * 4 - 2 * wind, footprint * 4);
-    float2 big = waveSlope(position * 0.25 - 0.5 * wind, footprint * 0.25)
-        + waveSlope(position * 0.05 - 0.05 * wind, footprint * 0.05);
-    float2 slope = (medium * 1.70 + small * 0.75 + big * 2.00) * 6 * (1 - 0.7 * fresnel);
-    slope *= 0.03 * min(surface.skyLight * 1.07, 1) + 0.01;
-
-    float3 normal = mul(float3(slope, sqrt(saturate(1 - dot(slope, slope)))), basis);
-    // Waves that face away from the viewer would reflect what is below them.
-    float reflectedUp = max(dot(flat, reflect(direction, normal)), 0);
-    normal = normalize(lerp(normal, flat, pow(saturate(1 - reflectedUp), 8) * 0.5));
-    float3 highlightNormal = normalize(mul(float3(medium + 0.5 * small, 1), basis));
-    return { normal, highlightNormal };
+    float2 slope = waveSlope(position + wind, footprint) * 1.70
+        + waveSlope(position * 4 - 2 * wind, footprint * 4) * 0.75
+        + waveSlope(position * 0.25 - 0.5 * wind, footprint * 0.25) * 2
+        + waveSlope(position * 0.05 - 0.05 * wind, footprint * 0.05) * 2;
+    // Waves hide each other's far sides from a low angle, which makes the water look calmer.
+    float grazing = saturate(1 + dot(flat, direction));
+    slope *= WAVE_SLOPE * (1 - 0.7 * grazing);
+    return mul(normalize(float3(slope, 1)), waterBasis(flat));
 }
 
 // Where a ray goes on behind a water surface. Only the waves turn it, by as much as Snell's law says: what still water
@@ -161,7 +144,7 @@ public float3 refractedDirection(Surface surface, float3 direction, float distan
     float3 flat = surface.geometricNormal;
     float ratio = surface.translucentBlock == TranslucentBlock::WaterInside ? WATER_IOR : 1 / WATER_IOR;
     float3 expected = refract(direction, flat, ratio);
-    float3 bent = refract(direction, wavesOn(surface, direction, distance).normal, ratio);
+    float3 bent = refract(direction, waveNormal(surface, direction, distance), ratio);
     if (all(expected == 0) || all(bent == 0))
         return direction;
 
@@ -175,35 +158,28 @@ public float3 refractedDirection(Surface surface, float3 direction, float distan
 public struct LayerMaterial
 {
     public float3 color;
+    // Of the color, over what is behind.
     public float opacity;
-    // What it leaves of the light in the air behind it.
-    public float3 airTint;
     public float3 normal;
-    public float smoothness;
-    // How bright the sun's highlight is.
-    public float highlight;
-    // How much of the color a reflection replaces.
+    // The share of a mirror image that lies over both.
     public float reflectance;
-    // Looks the same from all directions.
-    public bool isEvenlyLit;
-
-    // Glass reflects more the further away it is, and nothing right in front of the camera, where it is also clearer.
-    [mutating]
-    void adjustToDistance(inout float fresnel, inout float strength, float distance)
-    {
-        float far = smoothstep(0, 192, distance);
-        opacity = lerp(opacity, 1, far * 0.75);
-        fresnel = lerp(fresnel, 1, far * 0.25);
-        strength = lerp(strength, strength / max(opacity, 1e-3), far);
-        strength *= smoothstep(0.3, 1.8, distance);
-        opacity = lerp(pow2(opacity), opacity, 0.5 + 0.5 * smoothstep(0.5, 4, distance));
-    }
 };
+
+// How much a smooth surface reflects, after Schlick. The powers are lower than for linear light.
+float reflectanceOf(float3 normal, float3 direction, bool isInside)
+{
+    float cosine = abs(dot(normal, direction));
+    // From within water, the angle outside of it counts. Light that can't get out at any angle is all reflected.
+    if (isInside)
+        cosine = sqrt(saturate(1 - WATER_IOR * WATER_IOR * (1 - cosine * cosine)));
+    float grazing = saturate(1 - cosine);
+    return lerp(STRAIGHT_REFLECTANCE, 1, grazing * grazing * grazing);
+}
 
 // The share of what is behind water that this much of it hides.
 public float waterOpacity(float depth)
 {
-    return 0.98 * (0.25 + 0.75 * (1 - exp(-WATER_DENSITY * max(depth, 0))));
+    return 1 - 0.75 * exp(-WATER_DENSITY * max(depth, 0));
 }
 
 // How far into `length` of water a ray has come when it has passed this share of all that colors it on the way.
@@ -227,217 +203,61 @@ float foamOn(Surface surface, float groundHeight)
     return foam * saturate((frac(frame.cameraWorldPosition.y + surface.position.y) - 0.7) * 10);
 }
 
-// `depth` is how much water there is behind the surface along the ray.
-LayerMaterial waterMaterial(Surface surface, float alpha, float3 direction, float distance, float depth,
-                            float groundHeight)
-{
-    float3 flat = surface.geometricNormal;
-    float fresnel = saturate(1 + dot(flat, direction));
-    float fresnel4 = pow4(fresnel);
-    float skyLight = min(surface.skyLight * 1.07, 1);
-    Waves waves = wavesOn(surface, direction, distance);
-
-    float3 tint = saturate(surface.tint.rgb);
-    float3 base = tint;
-    base.g = max(base.g, 0.39);
-    LayerMaterial material;
-    material.color = 0.375 * base * (2 - base) * float3(1, 0.85, 0.8);
-    material.airTint = normalize(1 - pow4(1 - tint) + 1e-4) * float3(1, 0.88, 1);
-    material.normal = waves.normal;
-    material.smoothness = 1;
-    material.isEvenlyLit = frame.cameraMedium == Medium::Water;
-
-    float upwards = 0.5 + 0.5 * max(flat.y, 0);
-    if (material.isEvenlyLit)
-    {
-        material.opacity = max(alpha, 0.1);
-        material.reflectance = upwards / material.opacity;
-        material.airTint *= 1 - 0.9 * max(0.5 * sqrt(fresnel4), fresnel4);
-    }
-    else
-    {
-        float noise = sampleNoise((wavePosition(surface.position) + waveWind()) * 0.25).g;
-        material.color = pow(material.color, 1 + (noise - 0.5) * 0.25);
-        material.opacity = waterOpacity(depth);
-        // Clearer water in caves, and more color under the open sky.
-        float fog = 1 - exp(-WATER_DENSITY * max(depth, 0));
-        material.color *= 2.5 - easeOut(fog, 4) - 0.5 * skyLight;
-
-        float foam = foamOn(surface, groundHeight);
-        material.color = lerp(material.color, float3(0.9, 0.95, 1.05), foam);
-        material.opacity = lerp(material.opacity, 1, foam);
-        material.reflectance = (fresnel * fresnel * fresnel * 0.85 + 0.15) * (1 - foam) * upwards;
-    }
-    material.reflectance = saturate(material.reflectance);
-    material.opacity = lerp(material.opacity, 1, fresnel4);
-
-    float texels = footprintOn(surface, direction, distance) * 16;
-    float glitter = max(dot(waves.highlightNormal, frame.lightDirection), 0)
-        / max(dot(flat, frame.lightDirection), 0.17);
-    float blur = min(sqrt(log2(max(texels, 1))) * 0.45, 1);
-    material.highlight = 0.24 * lerp(pow4(glitter * 1.1), 1, blur);
-    return material;
-}
-
-// What a translucent surface is made of. `texel` is its texture times its tint; `depth` and `groundHeight` as for
-// waterMaterial.
+// What a translucent surface is made of. `texel` is its texture times its tint, `depth` how much water there is behind
+// the surface along the ray, and `groundHeight` as for foamOn.
 public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 direction, float distance, float depth,
                                    float groundHeight)
 {
-    if (isWater(surface.translucentBlock))
-        return waterMaterial(surface, texel.a, direction, distance, depth, groundHeight);
-
-    LayerMaterial material;
-    material.color = texel.rgb;
-    material.opacity = texel.a;
-    material.normal = surface.normal;
-    material.smoothness = 0;
-    material.highlight = 1;
-    material.isEvenlyLit = false;
-
-    float fresnel = saturate(1 + dot(surface.geometricNormal, direction));
-    fresnel *= fresnel * fresnel;
-    float strength = 0;
-    bool hasAirTint = false;
-    switch (surface.translucentBlock)
+    LayerMaterial material = { texel.rgb, texel.a, surface.normal, 0 };
+    if (!isWater(surface.translucentBlock))
     {
-    case TranslucentBlock::Glass:
-        if (texel.a > 0.001)
-        {
-            material.smoothness = 1;
-            material.highlight = 3.5;
-            strength = 0.5;
-            material.airTint = 0;
-            hasAirTint = true;
-            break;
-        }
-        material.smoothness = 0.5;
-        material.highlight = 2.5;
-        strength = 1;
-        material.color = float3(0.75, 0.8, 0.85);
-        material.opacity = GLASS_OPACITY;
-        material.adjustToDistance(fresnel, strength, distance);
-        // In the dark, Complementary Shaders leaves out some of its pixels. This is what they add up to.
-        material.opacity *= saturate(pow2(frame.cameraSkyLight) * 1.1 - 0.05);
-        break;
-    case TranslucentBlock::TintedGlass:
-    case TranslucentBlock::StainedGlass:
-        if (surface.translucentBlock == TranslucentBlock::TintedGlass)
-            material.opacity = pow(max(material.opacity, 1e-3), 1 - fresnel);
-        else
-            material.highlight = 1.5;
-        material.smoothness = surface.translucentBlock == TranslucentBlock::TintedGlass ? 0 : 0.5;
-        strength = 1;
-        material.adjustToDistance(fresnel, strength, distance);
-        break;
-    case TranslucentBlock::Ice:
-        material.smoothness = texel.g * texel.g * texel.g;
-        material.highlight = pow2(min(pow2(texel.g) * 1.5, 1)) * 3.5;
-        strength = 0.7;
-        break;
-    case TranslucentBlock::Slime:
-    case TranslucentBlock::Honey:
-        material.smoothness = (surface.translucentBlock == TranslucentBlock::Slime ? texel.g : texel.r) * 0.7;
-        material.highlight = 2.5;
-        strength = surface.translucentBlock == TranslucentBlock::Slime ? 0.7 : 1;
-        material.airTint = pow2(texel.rgb) * 0.2;
-        hasAirTint = true;
-        break;
-    default:
-        break;
+        if (surface.translucentBlock != TranslucentBlock::None)
+            material.reflectance = reflectanceOf(surface.normal, direction, false);
+        return material;
     }
 
-    if (!hasAirTint)
-    {
-        float clearness = 1 - pow4(material.opacity);
-        material.airTint = lerp(0.666, material.color * clearness, material.opacity);
-    }
-    material.reflectance = saturate((fresnel * 0.85 + 0.15) * strength);
+    bool isInside = surface.translucentBlock == TranslucentBlock::WaterInside;
+    float foam = foamOn(surface, groundHeight);
+    float3 tint = saturate(surface.tint.rgb);
+    material.color = lerp(0.375 * tint * (2 - tint) * float3(1, 0.85, 0.8), FOAM_COLOR, foam);
+    // From within, all of the water is in front of the surface.
+    material.opacity = isInside ? 0 : lerp(waterOpacity(depth), 1, foam);
+    material.normal = waveNormal(surface, direction, distance);
+    material.reflectance = reflectanceOf(material.normal, direction, isInside) * (1 - foam);
     return material;
 }
 
-float3 tintedBy(float3 color, float alpha)
+// The light that waves bundle where it goes through the surface of water, 1 on average.
+public float causticsAt(float3 position)
 {
-    float3 tint = lerp(1, color, pow(alpha, (1 - alpha) * 0.5) * 1.05);
-    return max(tint, 0) * (1 - pow(alpha, 64));
-}
-
-// Light that waves bundle on the ground, in the color of the water.
-float3 caustics(Surface surface)
-{
-    float pattern = 0;
-    if (frame.has(Feature::WaterCaustics))
-    {
-        static const float OFFSET = 0.001;
-        static const float CONTRAST = 14;
-        float2 position = fmod(frame.cameraWorldPosition.xz, WAVE_PERIOD) + surface.position.xz;
-        float2 wind = float2(0, frame.seconds * WATER_SPEED * 0.035);
-        float2 first = position * 0.08 + wind;
-        float2 second = position * 0.06 - wind;
-        float2 difference = waveImage.SampleLevel(first + float2(OFFSET, 0), 0).rg
-            - waveImage.SampleLevel(first - float2(OFFSET, 0), 0).rg
-            + waveImage.SampleLevel(second + float2(0, OFFSET), 0).rg
-            - waveImage.SampleLevel(second - float2(0, OFFSET), 0).rg;
-        pattern = (difference.x + difference.y) * CONTRAST;
-    }
-    float brightness = saturate(pattern * 0.8 + 0.35) * 0.65 + 0.35;
-    return pow(brightness * surface.tint.rgb * float3(0.6, 0.8, 1.1), 0.75) * 0.5;
-}
-
-// What is left of the light of sun and moon behind a translucent block, gamma-encoded. Where `skyLight` on the
-// surface that it falls on is high, it can be more than without: waves bundle it.
-public float3 sunTintOf(Surface surface, float4 texel, float skyLight)
-{
-    float3 tint;
-    switch (surface.translucentBlock)
-    {
-    case TranslucentBlock::TintedGlass:
-        return 0;
-    case TranslucentBlock::Water:
-        // Counts where the light leaves the water on the way back to the sun.
+    if (!frame.has(Feature::WaterCaustics))
         return 1;
-    case TranslucentBlock::WaterInside:
-        tint = caustics(surface);
-        break;
-    case TranslucentBlock::Glass:
-        if (texel.a > 0.5)
-            return 0;
-        tint = 0.1 * (1 - GLASS_OPACITY);
-        break;
-    case TranslucentBlock::Ice:
-        tint = tintedBy(pow4(texel.rgb), texel.a) * 0.14;
-        break;
-    default:
-        tint = tintedBy(texel.rgb, texel.a) * 0.1;
-        break;
-    }
 
-    float gain = 2.5 + 5.5 * (skyLight - skyLight * pow2(1 - skyLight)) + 2 * pow2(skyLight);
-    float power = lerp(frame.cameraMedium == Medium::Water ? 1.5 : 2, 0.5, pow4(skyLight));
-    return pow(tint * gain, power);
+    static const float OFFSET = 0.001;
+    static const float CONTRAST = 11;
+    float2 world = fmod(frame.cameraWorldPosition.xz, WAVE_PERIOD) + position.xz;
+    float2 wind = float2(0, frame.seconds * WATER_SPEED * 0.035);
+    float2 first = world * 0.08 + wind;
+    float2 second = world * 0.06 - wind;
+    float2 difference = waveImage.SampleLevel(first + float2(OFFSET, 0), 0).rg
+        - waveImage.SampleLevel(first - float2(OFFSET, 0), 0).rg
+        + waveImage.SampleLevel(second + float2(0, OFFSET), 0).rg
+        - waveImage.SampleLevel(second - float2(0, OFFSET), 0).rg;
+    return lerp(0.6, 1.7, saturate(0.35 + CONTRAST * (difference.x + difference.y)));
 }
 
-// The same for light of emissive blocks, linear. Vanilla's passes through clear glass and water too, but not through
-// tinted glass.
-public float3 emitterTintOf(Surface surface, float4 texel)
+// Light that a face of anything but water lets through, linear.
+public float3 transmittanceOf(Surface surface, float4 texel)
 {
-    switch (surface.translucentBlock)
-    {
-    case TranslucentBlock::TintedGlass:
+    if (surface.translucentBlock == TranslucentBlock::TintedGlass || texel.a > 0.99)
         return 0;
-    case TranslucentBlock::StainedGlass:
-    case TranslucentBlock::Ice:
-    case TranslucentBlock::Slime:
-    case TranslucentBlock::Honey:
-        return gammaToLinear(tintedBy(texel.rgb, texel.a));
-    default:
-        return 1;
-    }
+
+    // The faces are all that there is of a block, so even a thin color has to stand for the glass between them.
+    return gammaToLinear(lerp(1, texel.rgb, pow(texel.a, 0.25)));
 }
 
-// The whole way through water counts, even when both faces are farther away than MAX_WATER_DEPTH.
-public float3 skyThroughWater(float depth, float3 tint)
+// Light that is left after a way through water, linear.
+public float3 waterTransmittance(float depth, float3 tint)
 {
-    float3 density = WATER_DENSITY * (3 - 2 * tint);
-    return exp(-density * clamp(depth, 0, MAX_WATER_DEPTH));
+    return pow(srgbToLinear(max(tint, 0.01)), max(depth, 0) / WATER_TINT_BLOCKS);
 }

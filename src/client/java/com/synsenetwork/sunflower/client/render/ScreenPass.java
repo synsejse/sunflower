@@ -78,11 +78,8 @@ final class ScreenPass implements AutoCloseable {
                 Reservoirs.NONE),
         /** Finds out which cells of the next one can be seen. Traces nothing. */
         AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
-        /** Widens that by the columns next to each one, once for all slices of the column. Traces nothing. */
-        AIR_VISIBILITY("air/air_visibility_pass", List.of(Target.AIR_REACH), List.of(Target.AIR_VISIBILITY),
-                Reservoirs.NONE),
         /** Traces shadow rays from the air to the sun and to emissive blocks, for a grid of cells before the camera. */
-        AIR_LIGHT("air/air_light_pass", List.of(Target.VIEW_Z, Target.AIR_VISIBILITY),
+        AIR_LIGHT("air/air_light_pass", List.of(Target.VIEW_Z, Target.AIR_REACH),
                 List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW),
                 Reservoirs.NONE, 1),
         /**

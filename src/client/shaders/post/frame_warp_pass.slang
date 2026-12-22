@@ -5,6 +5,7 @@
 // frame.pictureSize is that of the traced pictures, which may be larger than the display. A pixel covers the same angle
 // in both. Their depths have frame.size, which is smaller with an upscaler.
 import common.frame;
+import post.sharp_sample;
 
 // FrameWarpPass.record writes this, 272 bytes. All matrices go from clip space to clip space.
 struct Warp
@@ -36,13 +37,6 @@ static const float FAR_PLANE = 0;
 static const float FEATHER_PIXELS = 12;
 static const int PREVIOUS_DEPTH_STEPS = 3;
 
-// No farther apart than 2 pixels, or noise in the picture turns into patterns.
-static const int BLUR_TAPS_PER_SIDE = 10;
-static const float MAX_BLUR_PIXELS = 20;
-// How much darker made up edges get, and how far out.
-static const float EDGE_DIMMING = 0.2;
-static const float EDGE_DIMMING_PIXELS = 300;
-
 // Where a point of the turned view is in another one. Far outside of it, in the right direction, if it is behind it.
 float2 projectedUv(float4x4 turnedToOther, float2 ndc, float depth)
 {
@@ -61,49 +55,6 @@ float turnedDepthOf(float4x4 otherToTurned, Texture2D<float> depths, float2 uv)
 
     float4 clip = mul(otherToTurned, float4(uv * 2 - 1, depth, 1));
     return clip.w > 0 ? saturate(clip.z / clip.w) : 0;
-}
-
-// Catmull-Rom: unlike a linear filter, it keeps the edges of pixels as sharp as they are. Samples between texels get
-// the 16 that it needs in 9 reads, and the 4 at the corners hardly count and are left out.
-float3 sharpSample(Sampler2D<float4> picture, float2 uv)
-{
-    float2 position = uv * frame.pictureSize;
-    float2 center = floor(position - 0.5) + 0.5;
-    float2 f = position - center;
-
-    float2 before = f * (-0.5 + f * (1 - 0.5 * f));
-    float2 first = 1 + f * f * (1.5 * f - 2.5);
-    float2 second = f * (0.5 + f * (2 - 1.5 * f));
-    float2 after = f * f * (0.5 * f - 0.5);
-    float2 middle = first + second;
-
-    float2 uvBefore = (center - 1) / frame.pictureSize;
-    float2 uvMiddle = (center + second / middle) / frame.pictureSize;
-    float2 uvAfter = (center + 2) / frame.pictureSize;
-
-    float4 sum = float4(picture.SampleLevel(uvMiddle, 0).rgb, 1) * middle.x * middle.y;
-    sum += float4(picture.SampleLevel(float2(uvMiddle.x, uvBefore.y), 0).rgb, 1) * middle.x * before.y;
-    sum += float4(picture.SampleLevel(float2(uvMiddle.x, uvAfter.y), 0).rgb, 1) * middle.x * after.y;
-    sum += float4(picture.SampleLevel(float2(uvBefore.x, uvMiddle.y), 0).rgb, 1) * before.x * middle.y;
-    sum += float4(picture.SampleLevel(float2(uvAfter.x, uvMiddle.y), 0).rgb, 1) * after.x * middle.y;
-    // Catmull-Rom can overshoot below black. Keep highlights for the tone mapper.
-    return max(sum.rgb / sum.a, 0);
-}
-
-// Goes on past the edge with what is inside of it, mirrored and stretched to twice its size. Blurring it along the
-// edge keeps single pixels from turning into streaks.
-float3 madeUp(float2 sourceUv, float2 outward, float outside)
-{
-    float radius = min(outside * 0.2, MAX_BLUR_PIXELS);
-    float2 step = float2(-outward.y, outward.x) * radius / BLUR_TAPS_PER_SIDE / frame.pictureSize;
-
-    float4 sum = 0;
-    for (int i = -BLUR_TAPS_PER_SIDE; i <= BLUR_TAPS_PER_SIDE; i++)
-    {
-        float distance = float(i) / BLUR_TAPS_PER_SIDE;
-        sum += float4(tracedPicture.SampleLevel(sourceUv + step * i, 0).rgb, 1) * exp(-2 * distance * distance);
-    }
-    return sum.rgb / sum.a * (1 - EDGE_DIMMING * smoothstep(0, EDGE_DIMMING_PIXELS, outside));
 }
 
 struct PreviousSample
@@ -150,21 +101,22 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float outside = length(beyond);
     if (outside == 0)
     {
-        turnedPicture[pixel] = float4(sharpSample(tracedPicture, uv), 1);
+        turnedPicture[pixel] = float4(sampleSharp(tracedPicture, uv, size), 1);
         turnedDepth[pixel] = turnedDepthOf(warp.tracedToTurned, tracedDepth, uv);
         return;
     }
 
     float2 outward = beyond / outside;
     outside = min(outside, size.x);
+    // Goes on past the edge with what is inside of it, mirrored and stretched to twice its size.
     float2 sourceUv = saturate(edgeUv - outward * outside * 0.5 / size);
-    float3 color = madeUp(sourceUv, outward, outside);
+    float3 color = tracedPicture.SampleLevel(sourceUv, 0).rgb;
     float depth = turnedDepthOf(warp.tracedToTurned, tracedDepth, sourceUv);
 
     PreviousSample previous = findInPrevious(ndc);
     previous.weight *= saturate(outside / FEATHER_PIXELS);
     if (previous.weight > 0)
-        color = lerp(color, sharpSample(previousPicture, previous.uv), previous.weight);
+        color = lerp(color, sampleSharp(previousPicture, previous.uv, size), previous.weight);
     if (previous.weight > 0.5)
         depth = previous.depth;
 

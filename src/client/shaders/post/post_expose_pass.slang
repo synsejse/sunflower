@@ -2,12 +2,11 @@
 import common.color;
 import common.frame;
 import post.bloom.bloom_fog;
-import post.bloom.bloom_upsample;
 import post.post_scene;
 import post.post_settings;
 
 // Not valid without bloom.
-[[vk::binding(4, 1)]] Sampler2D<float4> bloomTiles;
+[[vk::binding(4, 1)]] Sampler2D<float4> bloom;
 // With its brightness in the last component, for fxaa_pass.slang.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> exposedOutput;
 // What eye_adaptation_pass.slang leaves, a power of 2. Not valid without PostSettings.eyeAdaptation.
@@ -18,7 +17,7 @@ float3 withBloom(uint2 pixel, float3 color)
     float share = bloomShare(post.bloomStrength);
     if (post.bloomFog != 0)
         share *= bloomFogShare(sceneDistance(pixel));
-    return lerp(color, upsampledBloom(bloomTiles, pictureUv(pixel)), share);
+    return lerp(color, bloom.SampleLevel(pictureUv(pixel), 0).rgb, share);
 }
 
 [shader("compute")]

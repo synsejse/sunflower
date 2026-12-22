@@ -1,5 +1,5 @@
-// Halves the light of the player's hands from hand_pass.slang into the first level of the pyramid that their glow is
-// made from. The picture's own bloom starts the same way, see bloom_extract_pass.slang.
+// Halves the light of the player's hands from hand_pass.slang into the largest level of their bloom. The picture's own
+// starts the same way, see bloom_extract_pass.slang.
 import hand.hand_settings;
 
 [[vk::binding(1, 1)]] Texture2D<float4> handLight;
@@ -15,8 +15,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     uint2 first = pixel * 2;
-    if (any(first + 1 < hand.areaCorner) || any(first >= hand.areaCorner + hand.areaSize)
-        || (first.x >= hand.gapStart && first.x + 1 < hand.gapEnd))
+    if (any(first + 1 < hand.areaCorner) || any(first >= hand.areaCorner + hand.areaSize))
     {
         levelOutput[pixel] = 0;
         return;

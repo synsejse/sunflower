@@ -148,15 +148,6 @@ float3 ambientColor()
     return lerp(clear, rain, frame.rainFactor);
 }
 
-// What a highlight shows of the light, see SkyPalette.highlight. Hardly any of the light's own color is left.
-float3 highlightOf(float3 light)
-{
-    float3 hue = normalize(pow(max(light, 1e-4), 0.37));
-    // Highlights are added to gamma-encoded colors.
-    return hue * (0.3 + 1.5 * pow2(frame.sunVisibility)) * (1 - 0.85 * frame.rainFactor) * frame.lightStrength
-        * highlightStrength() * pow(frame.sunIntensity, 1 / 2.2);
-}
-
 // The y component of the unit direction is the sine of the sun's elevation. The same colors run backwards at dawn.
 // Adjacent phases share a smooth transition. Rain leaves more of the biome's overcast palette in place.
 void applyDayPhases(inout SkyPalette palette)
@@ -244,7 +235,6 @@ void main()
         applyDayPhases(palette);
 
     palette.linearAmbient = gammaToLinear(palette.ambient);
-    palette.highlight = highlightOf(palette.light);
     float3 up = lerp(palette.night.up, palette.day.up, frame.sunFactor);
     float3 middle = lerp(palette.night.middle, palette.day.middle, frame.sunFactor);
     palette.averageLuminance = luminance(gammaToLinear(lerp(middle, up, UP_SHARE)));

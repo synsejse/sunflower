@@ -1,58 +1,24 @@
-// Average the light covered by each texel of the next smaller bloom level.
+// Halves a level of the bloom into the next one with five samples that overlap those of the neighbours, so that a small
+// light glows steadily while it moves (Bjørge, "Bandwidth-Efficient Rendering", 2015).
 
 [[vk::binding(0, 1)]] Sampler2D<float3> largerLevel;
 [[vk::binding(1, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> levelOutput;
 
-[[vk::binding(2, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> smallerOutput;
-
-static const uint GROUP_SIDE = 8;
-groupshared float3 level[GROUP_SIDE][GROUP_SIDE];
-
-float3 downsample(uint2 pixel, uint2 size)
-{
-    uint2 sourceSize;
-    largerLevel.GetDimensions(sourceSize.x, sourceSize.y);
-    bool2 odd = sourceSize > size * 2;
-    float2 uv = (pixel + 0.5) / size;
-    if (!any(odd))
-        return largerLevel.SampleLevel(uv, 0);
-
-    // Halving 2N+1 texels into N covers three per output. A single bilinear sample can miss a moving
-    // light entirely. Give the outer texels their covered shares (N-i)/(2N+1) and (i+1)/(2N+1)
-    // with two equally weighted bilinear samples, leaving the rest for the middle texel.
-    float2 middle = pixel * 2 + 1.5;
-    float2 low = select(odd, (middle - 2.0 * (size - pixel) / sourceSize) / sourceSize, uv);
-    float2 high = select(odd, (middle + 2.0 * (pixel + 1) / sourceSize) / sourceSize, uv);
-    float3 sum = largerLevel.SampleLevel(low, 0) + largerLevel.SampleLevel(high, 0);
-    if (all(odd))
-        sum += largerLevel.SampleLevel(float2(low.x, high.y), 0) + largerLevel.SampleLevel(float2(high.x, low.y), 0);
-
-    return sum * (all(odd) ? 0.25 : 0.5);
-}
-
 [shader("compute")]
-[numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
-void main(uint2 pixel : SV_DispatchThreadID, uint2 local : SV_GroupThreadID)
+[numthreads(8, 8, 1)]
+void main(uint2 pixel : SV_DispatchThreadID)
 {
-    uint2 size, smaller;
+    uint2 size;
     levelOutput.GetDimensions(size.x, size.y);
-    smallerOutput.GetDimensions(smaller.x, smaller.y);
-    float3 light = 0;
-    if (all(pixel < size))
-    {
-        light = downsample(pixel, size);
-        levelOutput[pixel] = light;
-    }
-
-    // Only an even level has every 2 by 2 footprint inside a single group.
-    if (all(size == smaller))
+    if (any(pixel >= size))
         return;
-    level[local.y][local.x] = light;
-    GroupMemoryBarrierWithGroupSync();
-    if (all(pixel < size) && all((local & 1) == 0))
-    {
-        float3 sum = level[local.y][local.x] + level[local.y][local.x + 1]
-            + level[local.y + 1][local.x] + level[local.y + 1][local.x + 1];
-        smallerOutput[pixel / 2] = sum * 0.25;
-    }
+
+    float2 uv = (pixel + 0.5) / size;
+    float2 offset = 0.5 / size;
+    float3 sum = largerLevel.SampleLevel(uv, 0) * 4;
+    sum += largerLevel.SampleLevel(uv + offset, 0);
+    sum += largerLevel.SampleLevel(uv - offset, 0);
+    sum += largerLevel.SampleLevel(uv + float2(offset.x, -offset.y), 0);
+    sum += largerLevel.SampleLevel(uv + float2(-offset.x, offset.y), 0);
+    levelOutput[pixel] = sum / 8;
 }

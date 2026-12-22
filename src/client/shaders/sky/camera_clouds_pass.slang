@@ -18,7 +18,7 @@ import sky.clouds;
 [[vk::binding(3, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> cloudsOutput;
 [[vk::binding(4, 1)]] [[vk::image_format("r32ui")]] RWTexture2D<uint> recordOutput;
 
-// ScreenPass.Shader.CLOUDS has the same.
+// ScreenPass.Shader.CAMERA_CLOUDS has the same.
 static const uint BLOCK_SIZE = 2;
 static const uint BLOCK_PIXELS = BLOCK_SIZE * BLOCK_SIZE;
 // Which pixel of a block it is in each of four frames. Diagonal neighbours follow each other. spatiotemporalNoise then
@@ -58,7 +58,7 @@ struct View
         float distance = rayDistance(direction, viewZ);
         float border = frame.has(Feature::Fog) ? borderOpacity(direction * distance) : 0;
         ray = cameraCloudRay(direction, distance, viewZ == SKY_VIEW_Z ? 1 : border);
-        span = cameraCloudSpan(ray);
+        span = cloudSpan(ray);
     }
 
     CloudView cloudView()
@@ -96,18 +96,17 @@ struct PreviousPlace
 
     __init(View view, float along)
     {
-        along = max(along, 1);
-        float3 offset = cloudOffset(view.ray.direction, along);
+        float distance = max(along, 1);
+        float3 offset = view.ray.direction * distance;
         float3 drift = float3(0, 0, CLOUD_BLOCKS_PER_SECOND * frame.cloudSecondsPassed);
         float3 way = frame.eye + frame.cameraDelta - drift - frame.prevEye;
         float3 prevOffset = offset + way;
-        float3 prevDirection = cloudDirection(prevOffset, along);
+        float3 prevDirection = normalize(prevOffset);
 
         // The difference to where the ray is now, as it may sway under water.
         float2 motion = clipUv(mul(frame.prevWorldToClip, float4(frame.prevEye + prevDirection, 1)))
             - clipUv(mul(frame.worldToClip, float4(frame.eye + view.ray.direction, 1)));
         uv = pixelUv(view.pixel) + motion;
-        float distance = length(offset);
         approach = length(prevOffset) - distance;
         spread = length(cross(way, view.ray.direction)) * (1 / distance - 1 / (distance + CLOUD_STEP_BLOCKS))
             / frame.pixelSpread;
@@ -126,7 +125,8 @@ PixelClouds previousClouds(View view)
     CloudRecord known = CloudRecord(prevRecordImage[pixelAt(place.uv)]);
     if (isCloudDistance(known.distance))
     {
-        place = PreviousPlace(view, min(typicalHit(view.ray.direction, known.distance), view.span.end));
+        // They all start within the length of a step.
+        place = PreviousPlace(view, min(known.distance + 0.5 * CLOUD_STEP_BLOCKS, view.span.end));
         if (!isOnScreen(place.uv))
             return PixelClouds.none();
     }
@@ -181,7 +181,7 @@ PixelClouds addMarches(View view, PixelClouds previous, uint maxMarches)
 {
     uint marches = previous.samples > 0 ? 1 : min(view.span.marches(), maxMarches);
     float noise = spatiotemporalNoise(view.pixel, frame.frameIndex).x;
-    CloudLayer current = cloudsBefore(view.ray, marches, noise);
+    CloudLayer current = marchClouds(view.ray, marches, noise);
     if (previous.samples == 0)
         return { current, marches };
 

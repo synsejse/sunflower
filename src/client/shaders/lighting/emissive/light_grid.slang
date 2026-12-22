@@ -347,6 +347,6 @@ public float3 emitterTint(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, ui
                           bool fromCamera = false)
 {
     float3 direction = directionOrZero(point - origin);
-    uint mask = shadowCasters(key, fromCamera);
-    return emitterShare(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
+    uint mask = shadowCasters(key, fromCamera) | MASK_TRANSLUCENT;
+    return lightShare(query, origin, direction, emitter.distanceToCube(origin, direction), mask);
 }

@@ -34,8 +34,6 @@ public struct SkyPalette
     public float3 linearAmbient;
     // How much the last warm light gathers towards the sun and the horizon. In the padding of SceneBindings' 256 bytes.
     public float horizonFocus;
-    // Of highlights of the sun, the moon and the End's light, as bright as they are before the surface's own share.
-    public float3 highlight;
     // What the Overworld's air scatters of `light`.
     public float3 lightshaft;
     public float3 cloudAmbient;
@@ -74,12 +72,4 @@ public float3 ambientColorFrom(float3 direction)
 public float3 celestialLight()
 {
     return (gammaToLinear(skyPalette.light + skyPalette.ambient) - skyPalette.linearAmbient) * frame.lightStrength;
-}
-
-// How bright highlights are, which is all that the phase of the moon changes.
-public float highlightStrength()
-{
-    if (frame.dimension != Dimension::Overworld || frame.moonPhase == 0)
-        return 1;
-    return pow2(lerp(frame.moonPhase == 4 ? 0.6 : 0.85, 1, pow2(frame.sunVisibility)));
 }

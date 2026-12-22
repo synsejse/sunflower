@@ -3,6 +3,7 @@
 module portals;
 import common.color;
 import common.frame;
+import common.noise;
 import common.scene_effects;
 import geometry.ray_traversal;
 import geometry.terrain;
@@ -34,25 +35,6 @@ static const float3 STAR_COLORS[STAR_LAYERS] = {
     float3(0.5361914, 0.4476583, 0.8008522)
 };
 
-float bayer2(float2 cell)
-{
-    cell = 0.5 * floor(cell);
-    return frac(1.5 * frac(cell.y) + cell.x);
-}
-
-// Always the same for a pixel, so that nothing flickers without temporal antialiasing.
-float bayer64(float2 pixel)
-{
-    float sum = 0;
-    float weight = 1;
-    for (uint i = 0; i < 6; i++)
-    {
-        sum += bayer2(pixel * weight) * weight * weight;
-        weight *= 0.5;
-    }
-    return sum;
-}
-
 // Whether a block lies this way within `distance`. `local` is the position in the block along the direction.
 bool touchesBlock(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 axis, float local, float distance)
 {
@@ -83,7 +65,8 @@ public bool isEndPortal(SceneHit hit)
 public float4 shadeNetherPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit, Surface surface,
                                 float3 direction)
 {
-    float dither = bayer64(pixel);
+    // Always the same for a pixel, so that nothing flickers without temporal antialiasing.
+    float dither = spatiotemporalNoise(pixel, 0).x;
     float3 normal = surface.geometricNormal;
     float3 right = cross(float3(0, 1, 0), normal);
     float2 spriteCorner = sceneEffects.netherPortalSprite.xy;
@@ -203,7 +186,8 @@ public float3 shadeEndPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, S
     if (!frame.has(Feature::SpecialPortals))
         return srgbToLinear(surface.tint.rgb);
 
-    float dither = bayer64(pixel);
+    // Always the same for a pixel, so that nothing flickers without temporal antialiasing.
+    float dither = spatiotemporalNoise(pixel, 0).x;
     if (isAtEndPortalEdge(query, surface, dither))
         return gammaToLinear(END_EDGE_COLOR * EDGE_EMISSION);
 

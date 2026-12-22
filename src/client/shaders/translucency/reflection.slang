@@ -3,11 +3,14 @@ module reflection;
 import air.air_layer;
 import air.fog;
 import common.color;
+import common.frame;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
 import lighting.surface_lighting;
+import sky.clouds;
+import sky.sky;
 import translucency.translucent_rays;
 import translucency.water_glass;
 
@@ -36,10 +39,8 @@ public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 orig
             float3 color = material.color;
             if (!hit.hasFlag(FLAG_UNLIT))
             {
-                float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
-                float3 light = illumination(normal, surface.skyLight, surface.blockLight);
-                float cosine = material.isEvenlyLit ? 1 : directCosine(normal);
-                color *= linearToGamma(light + directRadiance() * cosine * surface.skyLight
+                color *= linearToGamma(illumination(material.normal, surface.skyLight, surface.blockLight)
+                    + directRadiance() * directCosine(material.normal) * surface.skyLight
                     + nightVisionLift(surface.skyLight));
             }
 
@@ -55,4 +56,12 @@ public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 orig
     result.light = result.over(fog.light);
     result.transmittance *= fog.transmittance;
     return end;
+}
+
+// What a reflected ray sees where it has hit nothing, gamma-encoded. `discShare` as for reflectedSky, `noise` hides the
+// steps through clouds and aurora.
+public float3 skyInMirror(float3 position, float3 direction, float discShare, float noise)
+{
+    float3 sky = linearToGamma(reflectedSky(direction, discShare, noise));
+    return frame.has(Feature::Clouds) ? reflectedClouds(position, direction, noise).air.over(sky) : sky;
 }

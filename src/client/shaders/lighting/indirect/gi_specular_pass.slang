@@ -12,8 +12,6 @@ import lighting.direct_light;
 import lighting.indirect.light_path;
 import lighting.surface_lighting;
 import material.brdf;
-import sky.clouds;
-import sky.sky;
 import translucency.reflection;
 
 // Spatial DI wrote this pixel's emissive highlight before the compute barrier.
@@ -48,9 +46,7 @@ Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
     else if (seesSky(surface.skyLight))
     {
         // Rough surfaces rarely find the sun, so the composite pass adds its highlight there.
-        color = linearToGamma(reflectedSky(direction, mirrorShare(surface.roughness), noise.x));
-        if (frame.has(Feature::Clouds))
-            color = reflectedClouds(surface.position, direction, random.next()).air.over(color);
+        color = skyInMirror(surface.position, direction, mirrorShare(surface.roughness), noise.x);
     }
     return { clampRadiance(gammaToLinear(layers.over(color))), hit.distance };
 }

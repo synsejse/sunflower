@@ -1,7 +1,6 @@
 // The light that arrives at the camera from all around. The player's hands are drawn within a step of it, so it is
 // what falls on them. hand_light_pass.slang gathers it and hand_pass.slang lights the hands with it.
 module eye_light;
-import common.frame;
 import common.math;
 
 static const uint HARMONICS = 9;
@@ -22,23 +21,18 @@ float[HARMONICS] harmonicsIn(float3 direction)
     };
 }
 
-// HandLayerPass keeps one of these, 304 bytes, see HandLayerPass.EYE_LIGHT_BYTES.
+// HandLayerPass keeps one of these, 160 bytes, see HandLayerPass.EYE_LIGHT_BYTES.
 public struct EyeLight
 {
     // Radiance by direction, as the weight of each harmonic in rgb.
     float4 sphere[HARMONICS];
-    // Kept apart so a glossy hand can reflect the world with diffuse GI off and still take light from lamps.
-    float4 lamps[HARMONICS];
     // The share of the light from frame.lightDirection that arrives, in rgb.
     public float4 sun;
 
     public __init()
     {
         for (uint i = 0; i < HARMONICS; i++)
-        {
             sphere[i] = 0;
-            lamps[i] = 0;
-        }
         sun = 0;
     }
 
@@ -58,17 +52,14 @@ public struct EyeLight
     {
         float harmonics[HARMONICS] = harmonicsIn(direction);
         for (uint i = 0; i < HARMONICS; i++)
-            lamps[i].rgb += light * PI * harmonics[i];
+            sphere[i].rgb += light * PI * harmonics[i];
     }
 
     [mutating]
     public void add(EyeLight other)
     {
         for (uint i = 0; i < HARMONICS; i++)
-        {
             sphere[i] += other.sphere[i];
-            lamps[i] += other.lamps[i];
-        }
         sun += other.sun;
     }
 
@@ -77,10 +68,7 @@ public struct EyeLight
     {
         EyeLight result;
         for (uint i = 0; i < HARMONICS; i++)
-        {
             result.sphere[i] = lerp(sphere[i], other.sphere[i], share);
-            result.lamps[i] = lerp(lamps[i], other.lamps[i], share);
-        }
         result.sun = lerp(sun, other.sun, share);
         return result;
     }
@@ -91,7 +79,7 @@ public struct EyeLight
         float harmonics[HARMONICS] = harmonicsIn(direction);
         float3 radiance = 0;
         for (uint i = 0; i < HARMONICS; i++)
-            radiance += (sphere[i].rgb + lamps[i].rgb) * harmonics[i];
+            radiance += sphere[i].rgb * harmonics[i];
         // Next to something bright, the harmonics dip below nothing.
         return max(radiance, 0);
     }
@@ -102,12 +90,7 @@ public struct EyeLight
         float harmonics[HARMONICS] = harmonicsIn(normal);
         float3 light = 0;
         for (uint i = 0; i < HARMONICS; i++)
-        {
-            float3 incoming = lamps[i].rgb;
-            if (frame.has(Feature::DiffuseGi))
-                incoming += sphere[i].rgb;
-            light += incoming * harmonics[i] * DIFFUSE_SHARES[i];
-        }
+            light += sphere[i].rgb * harmonics[i] * DIFFUSE_SHARES[i];
         return max(light, 0);
     }
 };

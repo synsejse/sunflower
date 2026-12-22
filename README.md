@@ -25,7 +25,6 @@ nix-shell --run "./gradlew runClient"
 
 Sunflower is [CC0-1.0](LICENSE) except for the following third-party work.
 
-- [Anisotropic filtering](src/client/shaders/geometry/anisotropic.slang) is under the Mozilla Public License 2.0.
 - EminGT owns the [Complementary Shaders](https://www.complementary.dev) assets `noise.png`, `cloud-water.png`,
   `materials/*.properties` and the formulas and constants credited in the shaders.
   **Do not redistribute them separately or in mod builds.**

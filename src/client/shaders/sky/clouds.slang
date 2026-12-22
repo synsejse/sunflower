@@ -45,21 +45,11 @@ static const float THICK_DENSITY = 0.125;
 // wide in it, and a single point of the noise would put that on the ground as blotches.
 static const uint SHADOW_OCTAVES = 2;
 
-// Of camera rays.
+// Half the height of the layer.
+static const float HALF_HEIGHT = 16;
+// Of a march. Opacity grows with each step through the clouds, so this can't change on its own.
 public static const float CLOUD_STEP_BLOCKS = 32;
-
-// How precisely a ray sees the clouds. Opacity grows with each step through them, so none of it can change on its own.
-struct Detail
-{
-    // Half the height of the layer.
-    float halfHeight;
-    float stepBlocks;
-    float amount;
-};
-
-static const Detail CAMERA_DETAIL = { 16, CLOUD_STEP_BLOCKS, 1.14 };
-// Complementary Shaders' own for reflections, for half the steps.
-static const Detail REFLECTION_DETAIL = { 11, 64, 1.14 * 1.2 };
+static const float AMOUNT = 1.14;
 
 // How much of the aurora behind clouds they glow with themselves.
 static const float AURORA_SHARE = 0.1;
@@ -118,7 +108,6 @@ public struct CloudSpan
 {
     public float start;
     public float end;
-    public float stepBlocks;
 
     // Also if a surface hides all of it.
     public bool isEmpty()
@@ -129,7 +118,7 @@ public struct CloudSpan
     // Not always whole.
     float steps()
     {
-        return (end - start) / stepBlocks;
+        return (end - start) / CLOUD_STEP_BLOCKS;
     }
 
     // How many of them give a smooth picture within a single frame.
@@ -141,7 +130,7 @@ public struct CloudSpan
 
 // At a position relative to the camera. `height` is the position's real one and `depth` how far it lies below the eye.
 // Nothing is there unless the result is positive.
-float cloudDensity(Detail detail, float3 position, float height, float depth, uint octaves = OCTAVES)
+float cloudDensity(float3 position, float height, float depth, uint octaves = OCTAVES)
 {
     float2 origin = frame.cloudOrigin;
     float3 coordinate = float3(position.x + origin.x, height, position.z + origin.y) * NOISE_SCALE;
@@ -158,11 +147,11 @@ float cloudDensity(Detail detail, float3 position, float height, float depth, ui
         weight *= 0.5;
     }
     noise = pow2(noise / weightSum);
-    noise *= detail.amount * (BASE_AMOUNT + ABOVE_AMOUNT * saturate(depth / (2 * detail.halfHeight))
+    noise *= AMOUNT * (BASE_AMOUNT + ABOVE_AMOUNT * saturate(depth / (2 * HALF_HEIGHT))
         + RAIN_AMOUNT * frame.rainFactor);
 
     // Clouds only taper off right at the top and the bottom of the layer, which makes them look puffy.
-    float edge = clamp(abs(frame.cloudAltitude - height) / detail.halfHeight, 0.001, 0.999);
+    float edge = clamp(abs(frame.cloudAltitude - height) / HALF_HEIGHT, 0.001, 0.999);
     return noise - (pow(edge, 8) * 0.2 + 0.25);
 }
 
@@ -172,36 +161,29 @@ float originHeightOf(CloudRay ray)
     return frame.cameraWorldPosition.y + ray.origin.y;
 }
 
-CloudSpan cloudSpan(Detail detail, CloudRay ray)
+public CloudSpan cloudSpan(CloudRay ray)
 {
     float slope = abs(ray.direction.y) < MIN_SLOPE ? MIN_SLOPE : ray.direction.y;
-    float toBottom = (frame.cloudAltitude - detail.halfHeight - originHeightOf(ray)) / slope;
-    float toTop = (frame.cloudAltitude + detail.halfHeight - originHeightOf(ray)) / slope;
+    float toBottom = (frame.cloudAltitude - HALF_HEIGHT - originHeightOf(ray)) / slope;
+    float toTop = (frame.cloudAltitude + HALF_HEIGHT - originHeightOf(ray)) / slope;
     float start = max(min(toBottom, toTop), 0);
     float end = min(max(toBottom, toTop), MAX_RANGE / max(length(ray.direction.xz), MIN_SLOPE));
     if (ray.isHidden() && start >= ray.surfaceDistance)
         end = start;
-    return { start, end, detail.stepBlocks };
+    return { start, end };
 }
 
-// Where clouds at a distance `along` a ray come from, relative to its origin. Only the height starts at the edge of the
-// layer. The horizontal coordinates are one step ahead.
-float3 cloudOffset(Detail detail, float3 direction, float along)
+// The clouds along a ray, on average over so many marches. `noise` from 0 to 1, spread evenly over neighbouring pixels.
+public CloudLayer marchClouds(CloudRay ray, uint marches, float noise)
 {
-    return direction * along + float3(direction.x, 0, direction.z) * detail.stepBlocks;
-}
-
-// Averages `marches` of them. `noise` from 0 to 1.
-CloudLayer marchClouds(Detail detail, CloudRay ray, uint marches, float noise)
-{
-    CloudSpan span = cloudSpan(detail, ray);
+    CloudSpan span = cloudSpan(ray);
     if (span.isEmpty())
         return CloudLayer.none();
 
     float3 direction = ray.direction;
     float skyShare = ray.skyShare;
     float originHeight = originHeightOf(ray);
-    float bottom = frame.cloudAltitude - detail.halfHeight;
+    float bottom = frame.cloudAltitude - HALF_HEIGHT;
     float3 sky = skyGamma(direction, false);
     float beyondSurface = pow2(skyShare * 3.333333 - 2.333333);
     // From above and in rain they keep more of their color at a distance.
@@ -218,7 +200,7 @@ CloudLayer marchClouds(Detail detail, CloudRay ray, uint marches, float noise)
     float glare = pow(clearTowardsLight, 100) * frame.sunVisibility;
     float thinning = 0.5 + 10 * pow(clearTowardsLight, 90);
 
-    float3 stride = direction * detail.stepBlocks;
+    float3 stride = direction * CLOUD_STEP_BLOCKS;
     float3 lightSum = 0;
     float opacitySum = 0;
     float firstHit = CloudLayer.none().distance;
@@ -226,14 +208,14 @@ CloudLayer marchClouds(Detail detail, CloudRay ray, uint marches, float noise)
     {
         float jitter = frac(noise + float(march) / marches);
         uint stepCount = uint(span.steps() + jitter + 1);
-        float3 offset = cloudOffset(detail, direction, span.start + jitter * detail.stepBlocks);
+        float3 offset = direction * (span.start + jitter * CLOUD_STEP_BLOCKS);
         float3 color = 0;
         float opacity = 0;
         for (uint i = 0; i < stepCount; i++, offset += stride)
         {
             float height = originHeight + offset.y;
             float horizontal = length(offset.xz);
-            if (abs(height - frame.cloudAltitude) > detail.halfHeight || horizontal >= MAX_RANGE)
+            if (abs(height - frame.cloudAltitude) > HALF_HEIGHT || horizontal >= MAX_RANGE)
                 break;
 
             float distance = length(offset);
@@ -241,13 +223,13 @@ CloudLayer marchClouds(Detail detail, CloudRay ray, uint marches, float noise)
             if (isBeyond && ray.isHidden())
                 break;
 
-            float density = cloudDensity(detail, ray.origin + offset, height, -offset.y);
+            float density = cloudDensity(ray.origin + offset, height, -offset.y);
             if (density <= MIN_DENSITY)
                 continue;
 
             firstHit = min(firstHit, distance);
             float thickness = min(density / THICK_DENSITY, 1);
-            float lit = (height - bottom) / (2 * detail.halfHeight);
+            float lit = (height - bottom) / (2 * HALF_HEIGHT);
             lit *= 1 + 0.2 * silverLining * (1 - thickness) + glare;
             float3 sampleColor = (skyPalette.cloudAmbient * (0.4 + 0.6 * lit) + skyPalette.cloudLight * lit) * shade;
 
@@ -280,54 +262,11 @@ public CloudRay cameraCloudRay(float3 direction, float distance, float skyShare)
     return { frame.eye, direction, distance - 1, skyShare };
 }
 
-public CloudSpan cameraCloudSpan(CloudRay ray)
-{
-    return cloudSpan(CAMERA_DETAIL, ray);
-}
-
-// The clouds along a camera ray. `noise` from 0 to 1, spread evenly over neighbouring pixels.
-public CloudLayer cloudsBefore(CloudRay ray, uint marches, float noise)
-{
-    return marchClouds(CAMERA_DETAIL, ray, marches, noise);
-}
-
-public float3 cloudOffset(float3 direction, float along)
-{
-    return cloudOffset(CAMERA_DETAIL, direction, along);
-}
-
-// How far along a camera ray its marches meet clouds on average, if the first of them did at this distance. They all
-// start within the length of a step. Solves length(cloudOffset(direction, along)) == distance.
-public float typicalHit(float3 direction, float distance)
-{
-    float flatness = 1 - pow2(direction.y);
-    float ahead = CLOUD_STEP_BLOCKS * flatness;
-    return sqrt(max(pow2(ahead) - CLOUD_STEP_BLOCKS * ahead + pow2(distance), 0)) - ahead + 0.5 * CLOUD_STEP_BLOCKS;
-}
-
-// The camera ray that shows the clouds at an offset from the eye, the inverse of cloudOffset. `along` is about how far
-// they are along it, at least 1.
-public float3 cloudDirection(float3 offset, float along)
-{
-    // A single step of Newton's method finds the distance that makes the direction a unit vector.
-    float flat = dot(offset.xz, offset.xz);
-    float high = pow2(offset.y);
-    float ahead = along + CLOUD_STEP_BLOCKS;
-    float error = flat / pow2(ahead) + high / pow2(along) - 1;
-    float slope = 2 * (flat / (pow2(ahead) * ahead) + high / (pow2(along) * along));
-    along = max(along + error / max(slope, 1e-6), 0.5 * along);
-    ahead = along + CLOUD_STEP_BLOCKS;
-    return normalize(offset / float3(ahead, along, ahead));
-}
-
 // The clouds before the sky that a ray from `position` has found. In a single march, as reflections are noisy anyway.
-// `aurora` is what the sky behind them shows of it.
-public CloudLayer reflectedClouds(float3 position, float3 direction, float noise, float3 aurora = 0)
+public CloudLayer reflectedClouds(float3 position, float3 direction, float noise)
 {
-    CloudLayer clouds =
-        marchClouds(REFLECTION_DETAIL, { position, direction, NO_CLOUDS_DISTANCE, 1 }, 1, noise);
+    CloudLayer clouds = marchClouds({ position, direction, NO_CLOUDS_DISTANCE, 1 }, 1, noise);
     clouds.applyBlindness();
-    clouds.addAurora(aurora);
     return clouds;
 }
 
@@ -344,6 +283,6 @@ public float cloudShadow(float3 position)
         return 1;
 
     float3 inLayer = position + toLight * (rise / toLight.y);
-    float density = cloudDensity(CAMERA_DETAIL, inLayer, frame.cloudAltitude, 0, SHADOW_OCTAVES);
+    float density = cloudDensity(inLayer, frame.cloudAltitude, 0, SHADOW_OCTAVES);
     return 1 - strength * saturate(density / THICK_DENSITY);
 }

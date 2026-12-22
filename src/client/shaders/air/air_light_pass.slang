@@ -4,18 +4,15 @@
 import air.air_grid;
 import common.color;
 import common.frame;
-import common.math;
 import common.noise;
-import common.noise_texture;
 import geometry.ray_traversal;
 import geometry.terrain;
-import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
 import sky.atmosphere;
-import translucency.water_glass;
+import translucency.translucent_rays;
 
 [[vk::binding(0, 1)]] Texture2D<float> viewZImage;
-// See air_visibility_pass.slang.
+// See air_reach_pass.slang.
 [[vk::binding(1, 1)]] Texture2D<float> reachImage;
 [[vk::binding(2, 1)]] Sampler3D<float4> prevSunlight;
 [[vk::binding(3, 1)]] Sampler3D<float4> prevGlow;
@@ -36,9 +33,6 @@ static const uint REVEALED_SAMPLES = 4;
 // Keeps points off the surface that ends their column.
 static const float SURFACE_GAP = 0.05;
 
-// What daylight is worth in shafts through glass and water, per unit of their color.
-static const float TINT_GAIN = 4;
-
 static const float GLOW_RANGE = 128;
 // How many emitters compete for the shadow ray of a point.
 static const uint GLOW_CANDIDATES = 8;
@@ -55,76 +49,6 @@ static const float MIN_FILLED = 0.1;
 static const float MIN_GLOW = 1e-6;
 // The fraction of the golden ratio, whose multiples stay apart from each other.
 static const float GOLDEN = 0.61803399;
-
-// Beams that the waves above bundle, in the color that water gives to light.
-float3 waterTint(float3 position, float3 waterColor)
-{
-    float2 coordinate = position.xz + frame.cameraWorldPosition.xz;
-    float2 wind = float2(frame.driftSeconds * 0.01, 0);
-    float waves = sampleNoise(coordinate * 0.012 - wind).g + sampleNoise(coordinate * 0.05 + wind).g;
-    float sharpness = max(2.5 - 0.025 * length(position.xz), 0.8333) * 1.3;
-    waves = pow(waves * 0.5, sharpness) * sharpness * 1.3;
-    return normalize(waterColor * (2 - waterColor) + 1e-4) * float3(0.24, 0.22, 0.26) * waves
-        * (1 + frame.sunVisibility - frame.rainFactor);
-}
-
-// Stops at what is opaque, keeps what foliage lets through and remembers the nearest glass or water.
-struct ShaftFilter : IHitFilter
-{
-    // Of the column of the cell, see foliageTransmission.
-    float beamWidth;
-    float transmission = 1;
-    SceneHit translucent = SceneHit.none();
-
-    [mutating]
-    bool stopsAt(SceneHit hit)
-    {
-        if (hit.hasFlag(FLAG_WATER_MASK))
-            return false;
-        if (!hit.isTranslucent())
-        {
-            if (hit.foliage() == Foliage::None)
-                return hit.isSolid();
-
-            // BlasBatch visits each triangle once, so the layers multiply in any order.
-            transmission *= foliageTransmission(hit, hit.surface(frame.lightDirection), frame.lightDirection,
-                beamWidth);
-            return transmission < MIN_TRANSMISSION;
-        }
-
-        Surface surface = hit.surface(frame.lightDirection);
-        if (surface.translucentBlock == TranslucentBlock::TintedGlass)
-            return true;
-
-        float alpha = sampleSurface(hit, surface).a;
-        if (alpha >= TRANSLUCENT_ALPHA && hit.distance < translucent.distance)
-            translucent = hit;
-        return false;
-    }
-};
-
-// Light of the sun, the moon or the End at a place, 1 where nothing is in its way. Glass and water tint it, whose
-// colors count less by `tintShare`.
-float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 tintShare)
-{
-    RayDesc ray = { position, 0, frame.lightDirection, MAX_DISTANCE };
-    ShaftFilter filter = { COLUMN_PIXELS * frame.pixelSpread * length(position - frame.eye) };
-    SceneHit blocker = traverse(query, ray,
-        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
-        MASK_OPAQUE | MASK_TRANSLUCENT | MASK_SHADOW_ONLY, filter);
-    if (blocker.exists())
-        return 0;
-
-    SceneHit translucent = filter.translucent;
-    if (!translucent.exists())
-        return filter.transmission;
-
-    Surface surface = translucent.surface(frame.lightDirection);
-    float3 tint = isWater(surface.translucentBlock)
-        ? waterTint(surface.position, surface.tint.rgb)
-        : normalize(sampleSurface(translucent, surface).rgb + 1e-4) * 0.5;
-    return pow2(tint * TINT_GAIN) * tintShare * filter.transmission;
-}
 
 // The part of a camera ray that lies in a cell.
 struct Segment
@@ -266,7 +190,10 @@ Segment segmentIn(uint3 cell, float2 noise)
 // Whether any pixel shows air of a cell, or of one next to it that it is blended with.
 bool isSeen(uint3 cell)
 {
-    return sliceStart(max(cell.z, 1) - 1) <= reachImage[cell.xy];
+    float reach = 0;
+    for (int i = 0; i < 9; i++)
+        reach = max(reach, reachImage[clamp(int2(cell.xy) + int2(i % 3, i / 3) - 1, 0, int2(gridColumns()) - 1)]);
+    return sliceStart(max(cell.z, 1) - 1) <= reach;
 }
 
 [shader("compute")]
@@ -286,11 +213,9 @@ void main(uint3 cell : SV_DispatchThreadID)
     bool hasSunlight = frame.has(Feature::VolumetricLight) && frame.dimension != Dimension::Nether;
     bool hasGlow = frame.has(Feature::ColoredLightFog)
         && sliceStart(cell.z) < min(GLOW_RANGE, frame.renderDistanceBlocks);
-    float3 tintShare = frame.dimension == Dimension::Overworld && frame.sunVisibility >= 0.5
-        ? 1 / sqrt(shaftColor())
-        : 1;
     float3 middle = frame.eye
         + rayThrough(min(columnUv(cell.xy + 0.5), 1)) * 0.5 * (sliceStart(cell.z) + sliceStart(cell.z + 1));
+    float beamWidth = COLUMN_PIXELS * frame.pixelSpread * length(middle - frame.eye);
     Random random = Random(cell.xy + cell.z * uint2(977, 1571), frame.frameIndex, RANDOM_STREAM);
     AirLight history = loadHistory(middle, hasGlow);
     float3 sunlight = 0;
@@ -303,7 +228,7 @@ void main(uint3 cell : SV_DispatchThreadID)
         Segment segment = segmentIn(cell, float2(noise.y, random.next()));
         float along = frac(noise.x + float(i) / samples);
         if (hasSunlight)
-            sunlight += sunlightAt(query, segment.at(along), tintShare) / samples;
+            sunlight += sunShare(query, segment.at(along), frame.lightDirection, SUN_MASK, beamWidth) / samples;
         if (hasGlow)
             glow += glowAlong(query, segment, random.next2(), random) / samples;
     }

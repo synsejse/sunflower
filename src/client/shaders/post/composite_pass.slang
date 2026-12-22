@@ -21,7 +21,7 @@ import sky.sky;
 // The order of CompositePass.INPUTS. For the debug views of noisy light, CompositePass leaves the sun shadow and both
 // kinds of light as they were traced, where they are otherwise what the denoisers have made of them.
 [[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
-[[vk::binding(6, 1)]] Texture2D<float4> translucentMulImage;
+[[vk::binding(6, 1)]] Texture2D<float> translucentMulImage;
 [[vk::binding(7, 1)]] Texture2D<float4> sunShadowImage;
 [[vk::binding(8, 1)]] Texture2D<float4> emissiveDiffuseImage;
 [[vk::binding(9, 1)]] Texture2D<float4> diffuseImage;
@@ -203,16 +203,15 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
     float3 direction = pixel.direction;
     float distance = pixel.distance;
     float4 translucentAdd = translucentAddImage[pixel.texel];
-    float4 translucentMul = translucentMulImage[pixel.texel];
+    float transmission = translucentMulImage[pixel.texel];
     float translucentDistance = translucentAdd.a;
-    float3 transmission = translucentMul.rgb;
     bool hasTranslucent = translucentDistance > 0;
 
     AirLayer fog = pixel.isSky()
         ? fogBeforeSky(direction, distance, hasTranslucent)
         : fogAlong(direction, distance);
     // Comes with the fog in front of it, which covers the surface behind it already.
-    AirLayer translucent = AirLayer(translucentAdd.rgb, translucentMul.a);
+    AirLayer translucent = AirLayer(translucentAdd.rgb, transmission);
     CloudLayer clouds = cloudsIn(pixel, hasTranslucent, aurora);
     bool cloudsInFront = hasTranslucent && clouds.distance < translucentDistance;
 
@@ -316,7 +315,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
         // Gamma-encoded already, and black without a layer.
         return translucentAddImage[texel].rgb;
     case DebugView::Transmission:
-        return translucentMulImage[texel].rgb;
+        return translucentMulImage[texel];
     case DebugView::Refraction:
         return saturate(abs(refractionAt(texel, sky).xyz) * DEBUG_REFRACTION_SCALE);
     case DebugView::Volumetrics:

@@ -55,7 +55,7 @@ SunLight sunLightOn(uint2 pixel)
     // A soft shadow covers the pixel, through which foliage lets the open share of the light. A sharp one tests alpha.
     float beamWidth = frame.sunRadius > 0 ? frame.pixelSpread * length(surface.position - frame.eye) : 0;
     RayQuery<RAY_FLAG_NONE> query;
-    SunRay ray = sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight, beamWidth);
+    SunRay ray = sunRay(query, surface.rayOrigin(direction), direction, beamWidth);
 
     // SIGMA_FrontEnd_PackPenumbra
     float penumbra = ray.blockerDistance < MAX_DISTANCE

@@ -209,7 +209,7 @@ float3 spectrum(float share)
 
 // To add to everything up to `distance` along a camera ray, far beyond the land in the sky. `translucentDistance` is 0
 // without a surface that lets through `transmission`.
-public float3 rainbow(float3 direction, float distance, float translucentDistance, float3 transmission, float noise)
+public float3 rainbow(float3 direction, float distance, float translucentDistance, float transmission, float noise)
 {
     if (frame.rainbow <= MIN_VISIBILITY)
         return 0;

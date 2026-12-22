@@ -1,6 +1,7 @@
 // Lays the picture of the player's hands from hand_pass.slang over vanilla's main target (see HandLayerPass), and the
 // glow of a light in them from hand_glow_pass.slang over both. Only glow needs to read the world in linear light.
 import common.color;
+import post.grading;
 
 // 32 bytes, written by HandLayerPass.draw.
 struct Layer
@@ -24,13 +25,6 @@ struct Layer
 
 // Less light than this changes nothing that 8 bits can show.
 static const float MIN_GLOW = 1e-4;
-
-// Interleaved gradient noise (Jimenez 2014), moved from frame to frame. From 0 to 1.
-float noiseAt(float2 position)
-{
-    position += 5.588238 * (layer.frameIndex % 64);
-    return frac(52.9829189 * frac(dot(position, float2(0.06711056, 0.00583715))));
-}
 
 // Two triangles that cover what is drawn.
 [shader("vertex")]
@@ -65,7 +59,7 @@ float4 fragmentMain(float4 position : SV_Position) : SV_Target
         // Blend the extra light without covering the world. The attachment supplies the background once.
         float3 background = behindHands.Load(int3(pixel, 0)).rgb * (1 - hands.a);
         float3 shown = linearToSrgb(srgbToLinear(hands.rgb + background) + glow);
-        hands.rgb = shown - background + (noiseAt(position.xy) - 0.5) / 255;
+        hands.rgb = shown - background + dither(pixel, layer.frameIndex);
     }
     return hands;
 }

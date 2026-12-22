@@ -1,4 +1,4 @@
-// Halves the scene into the first level of the bloom's pyramid. Level n of it is mip n + 1 of the scene.
+// Halves the scene into the largest level of the bloom.
 import common.color;
 import common.frame;
 import post.bloom.bloom_fog;

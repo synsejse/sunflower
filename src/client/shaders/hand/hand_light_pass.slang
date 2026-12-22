@@ -30,9 +30,7 @@ static const uint LAMP_CANDIDATES = 4;
 static const uint ENTITY_CANDIDATES = 2;
 static const uint RANDOM_STREAM = 7;
 
-// Combine pairs first so the two sets of harmonics fit in 16 KiB of shared memory.
-static const uint PAIRS = THREADS / 2;
-groupshared EyeLight found[PAIRS];
+groupshared EyeLight found[THREADS];
 
 // The camera, as far as it decides which lamps matter: light from any side falls on some part of a hand.
 struct CameraTarget : ILightTarget
@@ -81,7 +79,7 @@ void addLamp(inout RayQuery<RAY_FLAG_NONE> query, inout Random random, inout Eye
 // The share of the sun's light that gets to the camera from one point of its disc.
 float3 sunShareAtEye(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
 {
-    return cameraSunShare(query, sampleLightDirection(noise), frame.cameraSkyLight) * cloudShadow(frame.eye);
+    return sunShare(query, frame.eye, sampleLightDirection(noise), CAMERA_SUN_MASK) * cloudShadow(frame.eye);
 }
 
 [shader("compute")]
@@ -92,7 +90,7 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
     RayQuery<RAY_FLAG_NONE> query;
 
     EyeLight light = EyeLight();
-    if (frame.has(Feature::DiffuseGi | Feature::SpecularReflections))
+    if (frame.has(Feature::DiffuseGi))
     {
         for (uint i = 0; i < RAYS_PER_THREAD; i++)
         {
@@ -105,17 +103,13 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
         addLamp(query, random, light);
     light.sun.rgb = sunShareAtEye(query, (float2(thread) + 0.5) / GROUP_SIDE) / THREADS;
 
-    if (index >= PAIRS)
-        found[index - PAIRS] = light;
-    GroupMemoryBarrierWithGroupSync();
-    if (index < PAIRS)
-        found[index].add(light);
+    found[index] = light;
     GroupMemoryBarrierWithGroupSync();
     if (index != 0)
         return;
 
     EyeLight sum = found[0];
-    for (uint i = 1; i < PAIRS; i++)
+    for (uint i = 1; i < THREADS; i++)
         sum.add(found[i]);
 
     if (hand.secondsPassed < 0)

@@ -13,6 +13,13 @@ static const float NETHER_GAIN = 14;
 static const float NETHER_MAX_VIEW = 256;
 // The gains belong to this strength of the bloom.
 static const float USUAL_BLOOM_STRENGTH = 0.12;
+static const float DARKNESS_BLOOM = 0.2;
+
+// How much of the picture the bloom takes the place of, for the strength that the player has set.
+public float bloomShare(float strength)
+{
+    return strength + DARKNESS_BLOOM * frame.darkness;
+}
 
 // The light of something at this distance is this many times as strong in the bloom.
 public float bloomFogGain(float distance, float bloomStrength)

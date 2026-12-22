@@ -6,6 +6,7 @@
 // otherwise outweigh all others.
 import common.color;
 import common.frame;
+import post.sharp_sample;
 
 [[vk::binding(0, 1)]] Texture2D<float4> sceneImage;
 [[vk::binding(1, 1)]] Texture2D<float4> pictureMotion;
@@ -91,31 +92,6 @@ struct Neighbourhood
     }
 };
 
-// Catmull-Rom, as in frame_warp_pass.slang. A linear filter would blur the average a little more with each frame.
-float3 sampleHistory(float2 uv)
-{
-    float2 position = uv * frame.size;
-    float2 center = floor(position - 0.5) + 0.5;
-    float2 f = position - center;
-
-    float2 before = f * (-0.5 + f * (1 - 0.5 * f));
-    float2 first = 1 + f * f * (1.5 * f - 2.5);
-    float2 second = f * (0.5 + f * (2 - 1.5 * f));
-    float2 after = f * f * (0.5 * f - 0.5);
-    float2 middle = first + second;
-
-    float2 uvBefore = (center - 1) / frame.size;
-    float2 uvMiddle = (center + second / middle) / frame.size;
-    float2 uvAfter = (center + 2) / frame.size;
-
-    float4 sum = float4(history.SampleLevel(uvMiddle, 0).rgb, 1) * middle.x * middle.y;
-    sum += float4(history.SampleLevel(float2(uvMiddle.x, uvBefore.y), 0).rgb, 1) * middle.x * before.y;
-    sum += float4(history.SampleLevel(float2(uvMiddle.x, uvAfter.y), 0).rgb, 1) * middle.x * after.y;
-    sum += float4(history.SampleLevel(float2(uvBefore.x, uvMiddle.y), 0).rgb, 1) * before.x * middle.y;
-    sum += float4(history.SampleLevel(float2(uvAfter.x, uvMiddle.y), 0).rgb, 1) * after.x * middle.y;
-    return max(sum.rgb / sum.a, 0);
-}
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint2 pixel : SV_DispatchThreadID)
@@ -130,7 +106,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float2 prevUv = pixelUv(pixel) + now.motion;
     if (frame.has(Kept::Picture) && isOnScreen(prevUv))
     {
-        float3 previous = toYCoCg(compress(sampleHistory(prevUv)));
+        float3 previous = toYCoCg(compress(sampleSharp(history, prevUv, frame.size)));
         float movement = saturate(length(now.motion * frame.size) / MOVING_PIXELS);
         float3 reach = now.deviation * lerp(STILL_DEVIATIONS, MOVING_DEVIATIONS, movement) + 1e-4;
         float3 offset = previous - now.mean;

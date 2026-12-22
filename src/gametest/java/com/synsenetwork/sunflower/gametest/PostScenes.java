@@ -294,7 +294,7 @@ final class PostScenes extends SceneGroup {
             config.debugView = DebugView.NONE;
         });
 
-        // The smallest tiles of the bloom need another level on a larger screen.
+        // The bloom has another level on a larger screen.
         this.context.takeScreenshot(TestScreenshotOptions.of("post_grading_1440p").withDestinationDir(SCREENSHOTS)
                 .withSize(2560, 1440));
 

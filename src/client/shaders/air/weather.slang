@@ -1,7 +1,6 @@
 // Rain and snow adapted from Complementary Shaders. Vanilla supplies a column per block around the camera.
 // WeatherColumns clips them to roofs and leaves. Each camera ray finds the first column with a drop in its way.
 module weather;
-import common.color;
 import common.frame;
 import common.math;
 import geometry.ray_traversal;
@@ -154,7 +153,7 @@ Drop nearestDrop(float3 direction, float reach)
 // Lays rain and snow over the gamma-encoded `color` of a camera ray that ends after `distance`. `translucentDistance`
 // is 0 without a surface that lets through `transmission`. `lightFog` is the glow of the air that `color` already has.
 public float3 throughWeather(float3 color, float3 direction, float distance, float translucentDistance,
-                             float3 transmission, float3 lightFog)
+                             float transmission, float3 lightFog)
 {
     Drop drop = nearestDrop(direction, distance);
     if (drop.opacity <= 0 || frame.cameraMedium == Medium::PowderSnow)
@@ -167,8 +166,6 @@ public float3 throughWeather(float3 color, float3 direction, float distance, flo
         ? RAIN_TINT * light + lightFog * 9 + color * 0.25
         : light + lightFog;
 
-    float3 opacity = drop.opacity;
-    if (translucentDistance > 0 && drop.distance > translucentDistance)
-        opacity *= pow2(transmission / lerp(luma(transmission), 1, 0.25));
-    return lerp(color, dropColor, opacity);
+    bool isBehind = translucentDistance > 0 && drop.distance > translucentDistance;
+    return lerp(color, dropColor, drop.opacity * (isBehind ? transmission : 1));
 }

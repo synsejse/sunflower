@@ -34,11 +34,9 @@ import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.B
 public final class PostProcessPass implements AutoCloseable {
     /** The shaders, in the order they run. */
     private enum Stage {
-        /** Halves the scene into the pyramid's first level, with the bloom fog in it. */
+        /** Halves the scene for the bloom, with the bloom fog in it. */
         EXTRACT("post/bloom/bloom_extract_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, OUTPUT),
-        /** Blurs six levels of the pyramid, side by side into one image. */
-        BLUR("post/bloom/bloom_blur_pass", SAMPLED, OUTPUT),
-        /** Mixes these into the scene and applies exposure. */
+        /** Mixes the bloom into the scene and applies exposure. */
         EXPOSE("post/post_expose_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER),
         /** Smooths the edges in that. */
         FXAA("post/fxaa_pass", SAMPLED, OUTPUT);
@@ -55,22 +53,15 @@ public final class PostProcessPass implements AutoCloseable {
     /** {@code PostSettings} in {@code post_settings.slang}. */
     private static final int SETTINGS_BYTES = 32;
 
-    // Fraction covered by the tiles in bloom_tiles.slang.
-    private static final double TILES_WIDTH = 0.255;
-    private static final double TILES_HEIGHT = 0.39;
-
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
-    private static final int BLOOM_FORMAT = VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32;
 
     private final SunflowerVulkanContext ctx;
-    private final BloomDownsample bloom;
+    /** Without images while it is off. */
+    private final Bloom bloom;
     private final FrameBuffers settings;
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
     /** Only {@code null} if it has failed to load. */
     private EyeAdaptation eyeAdaptation;
-    /** The scene in half its size, in a quarter, and so on. Empty without bloom. */
-    private final ImageSlot pyramid;
-    private final ImageSlot tiles;
     private final ImageSlot scratch;
     private ImageSlot picture;
     /** While the warp is on, the picture from the frame before this one. */
@@ -81,11 +72,9 @@ public final class PostProcessPass implements AutoCloseable {
     /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
     public PostProcessPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
-        this.bloom = new BloomDownsample(ctx, scene);
+        this.bloom = new Bloom(ctx, scene, "bloom");
         this.settings = new FrameBuffers(
                 ctx, "post-processing settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.pyramid = new ImageSlot(ctx, "bloom pyramid", BLOOM_FORMAT);
-        this.tiles = new ImageSlot(ctx, "bloom tiles", BLOOM_FORMAT);
         this.scratch = new ImageSlot(ctx, "picture scratch", PICTURE_FORMAT);
         this.picture = new ImageSlot(ctx, "exposed picture 0", PICTURE_FORMAT);
         this.previous = new ImageSlot(ctx, "exposed picture 1", PICTURE_FORMAT);
@@ -130,13 +119,9 @@ public final class PostProcessPass implements AutoCloseable {
         }
 
         if (config.bloom) {
-            this.pyramid.fitLevels(Math.max(width / 2, 1), Math.max(height / 2, 1),
-                    new BloomPyramid(width, height).levels());
-            this.tiles.fit((int) Math.ceil(Math.min(width, BloomPyramid.MAX_REFERENCE_WIDTH) * TILES_WIDTH),
-                    (int) Math.ceil(Math.min(height, BloomPyramid.MAX_REFERENCE_HEIGHT) * TILES_HEIGHT));
+            this.bloom.fit(width, height);
         } else {
-            this.pyramid.release();
-            this.tiles.fit(1, 1);
+            this.bloom.release();
         }
     }
 
@@ -176,7 +161,8 @@ public final class PostProcessPass implements AutoCloseable {
         SunflowerImage picture = this.picture.get();
         ComputePipeline expose = this.pipelines.get(Stage.EXPOSE);
         this.bindScene(expose.descriptors, frame, targets, scene);
-        expose.descriptors.image(4, this.tiles.get());
+        // The shader doesn't read this without bloom, but it needs a binding.
+        expose.descriptors.image(4, config.bloom ? this.bloom.image() : scene);
         expose.descriptors.image(5, this.fxaa ? this.scratch.get() : picture);
         expose.descriptors.buffer(6, this.eyeAdaptation.exposure());
         expose.dispatch(cb, frame, picture.width, picture.height);
@@ -191,22 +177,14 @@ public final class PostProcessPass implements AutoCloseable {
         this.ctx.profiler.mark(cb, Section.POST, "exposure and FXAA");
     }
 
-    /** Halves and blurs the light into the six tiles that the exposure pass adds to the picture. */
     private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene) {
-        SunflowerImage pyramid = this.pyramid.get();
+        SunflowerImage bloom = this.bloom.image();
         ComputePipeline extract = this.pipelines.get(Stage.EXTRACT);
         this.bindScene(extract.descriptors, frame, targets, scene);
-        extract.descriptors.image(4, pyramid.levelView(0));
-        extract.dispatch(cb, frame, pyramid.width, pyramid.height);
-        this.ctx.barriers.computeToCompute(cb);
+        extract.descriptors.image(4, bloom.levelView(0));
+        extract.dispatch(cb, frame, bloom.width, bloom.height);
 
-        this.bloom.record(cb, frame, pyramid);
-
-        SunflowerImage tiles = this.tiles.get();
-        ComputePipeline blur = this.pipelines.get(Stage.BLUR);
-        blur.descriptors.image(0, pyramid);
-        blur.descriptors.image(1, tiles);
-        blur.dispatch(cb, frame, tiles.width, tiles.height);
+        this.bloom.record(cb, frame);
         this.ctx.barriers.computeToCompute(cb);
         this.ctx.profiler.mark(cb, Section.POST, "bloom");
     }
@@ -236,15 +214,16 @@ public final class PostProcessPass implements AutoCloseable {
     }
 
     public long imageBytes() {
-        return this.slots().stream().mapToLong(ImageSlot::sizeBytes).sum();
+        return this.slots().stream().mapToLong(ImageSlot::sizeBytes).sum() + this.bloom.imageBytes();
     }
 
     private List<ImageSlot> slots() {
-        return List.of(this.pyramid, this.tiles, this.scratch, this.picture, this.previous);
+        return List.of(this.scratch, this.picture, this.previous);
     }
 
     public void release() {
         this.slots().forEach(ImageSlot::release);
+        this.bloom.release();
     }
 
     @Override

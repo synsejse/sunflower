@@ -643,10 +643,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         // The hands reuse post-processing scratch and exposure, and the warp and generation read the picture.
         this.ctx.barriers.computeToCompute(cb);
         if (this.handArea != null) {
-            boolean translucent = this.dynamic.blases().stream()
-                    .anyMatch(blas -> blas.mask() == TlasBuilder.MASK_HAND_TRANSLUCENT);
-            this.passes.hands.record(cb, this.frame, translucent,
-                    this.passes.post.exposure(), this.passes.post.scratch());
+            this.passes.hands.record(cb, this.frame, this.passes.post.exposure(), this.passes.post.scratch());
         }
 
         ShownPicture previous = this.previous;
@@ -723,13 +720,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
         }
-        if (view.emissiveLights() || view.airGrid()) {
-            this.ctx.barriers.computeToCompute(cb);
-        }
-        if (view.airGrid()) {
-            screen.get(Shader.AIR_VISIBILITY).record(cb, this.frame, this.targets);
-        }
         if (view.emissiveLights()) {
+            this.ctx.barriers.computeToCompute(cb);
             screen.get(Shader.RESTIR_DI_SPATIAL).record(cb, this.frame, this.targets);
         }
         this.ctx.barriers.computeToCompute(cb);

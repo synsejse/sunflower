@@ -17,7 +17,7 @@ import sky.atmosphere;
 
 [[vk::binding(0, 1)]] Texture2D<float> viewZImage;
 [[vk::binding(1, 1)]] Texture2D<float4> translucentAddImage;
-[[vk::binding(2, 1)]] Texture2D<float4> translucentMulImage;
+[[vk::binding(2, 1)]] Texture2D<float> translucentMulImage;
 [[vk::binding(3, 1)]] Sampler3D<float4> airSunlight;
 [[vk::binding(4, 1)]] Sampler3D<float4> airGlow;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> volumetricsOutput;
@@ -46,10 +46,10 @@ struct View
     float distance;
     // `distance` without a translucent surface.
     float translucentDistance;
-    float3 transmission;
+    float transmission;
 
-    // What the translucent surface leaves of the light between two distances.
-    float3 tintBetween(float start, float end)
+    // What the translucent surface lets through of the light between two distances, on average.
+    float shareBetween(float start, float end)
     {
         return lerp(1, transmission, saturate((end - translucentDistance) / (end - start)));
     }
@@ -103,8 +103,6 @@ float3 scatteredSunlight(View view, Scattering air)
 {
     float end = min(view.distance, air.range);
     float smokePower = frame.has(Feature::LightshaftSmoke) ? pow2(1 - end / air.range) : 0;
-    // What comes from above a water surface takes on more of its color.
-    float behindWater = frame.cameraMedium == Medium::Water ? saturate(61.9 - frame.cameraWorldPosition.y) : 0;
     float gridEnd = min(end, GRID_RANGE);
     float3 light = 0;
     float start = 0;
@@ -119,13 +117,7 @@ float3 scatteredSunlight(View view, Scattering air)
 
         float endShare = air.upTo(sliceEnd);
         float3 sunlight = airSunlightAt(view, middle) * ((endShare - startShare) * smokeShare);
-        if (behindWater > 0 && middle > view.translucentDistance)
-        {
-            float height = frame.eye.y + view.direction.y * middle;
-            float3 tint = pow(view.transmission * 2.8, frame.sunVisibility * 3 * saturate(height * 0.03));
-            sunlight *= lerp(1, tint, behindWater);
-        }
-        light += sunlight * view.tintBetween(start, sliceEnd) * (1 - bossFogOpacity(middle));
+        light += sunlight * view.shareBetween(start, sliceEnd) * (1 - bossFogOpacity(middle));
         start = sliceEnd;
         startShare = endShare;
     }
@@ -136,7 +128,7 @@ float3 scatteredSunlight(View view, Scattering air)
     float rest = frame.cameraSkyLight * (air.upTo(end) - startShare);
     if (smokePower > 0)
         rest *= pow(smoke(worldPosition(view.direction, 0.5 * (GRID_RANGE + end)), end - GRID_RANGE), smokePower);
-    return light + rest * view.tintBetween(GRID_RANGE, end);
+    return light + rest * view.shareBetween(GRID_RANGE, end);
 }
 
 // Light of the sun or the moon that the Overworld's air scatters on its way past the camera.
@@ -239,7 +231,7 @@ float3 coloredLightFog(View view)
         float weight = (sliceEnd - start) * nearness * pow2(min(middle / 32, 1));
         float4 light = airGlow.SampleLevel(gridUv(view.uv, sliceAt(middle)), 0);
         weight *= 1 - bossFogOpacity(middle);
-        glow += filledShare(light.rgb, light.a) * view.tintBetween(start, sliceEnd) * weight;
+        glow += filledShare(light.rgb, light.a) * view.shareBetween(start, sliceEnd) * weight;
         start = sliceEnd;
     }
     if (frame.dimension == Dimension::Nether)
@@ -279,7 +271,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     view.distance = viewZ == SKY_VIEW_Z ? MAX_DISTANCE : rayDistance(view.direction, viewZ);
     float translucentDistance = translucentAddImage[pixel].a;
     view.translucentDistance = translucentDistance > 0 ? translucentDistance : view.distance;
-    view.transmission = translucentMulImage[pixel].rgb;
+    view.transmission = translucentMulImage[pixel];
 
     AirLayer air = volumetrics(view, spatiotemporalNoise(texel, frame.frameIndex).x);
     volumetricsOutput[texel] = max(float4(air.light, air.transmittance.x), 0);
