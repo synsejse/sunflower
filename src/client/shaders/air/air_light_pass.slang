@@ -4,6 +4,7 @@
 import air.air_grid;
 import common.color;
 import common.frame;
+import common.math;
 import common.noise;
 import geometry.ray_traversal;
 import geometry.terrain;
@@ -41,7 +42,7 @@ static const uint GLOW_POINTS = 3;
 // time. In open air that ends up as exp(-GLOW_DECAY * r) * GLOW_SPREAD / r.
 static const float GLOW_DECAY = 0.648;
 static const float GLOW_SPREAD = 0.396;
-// Where nothing of it is left to see.
+// How far from an emitter it fades to nothing.
 static const float GLOW_RADIUS = 16;
 // Less than this is too little of a sample to go by.
 static const float MIN_FILLED = 0.1;
@@ -87,7 +88,9 @@ float3 emitterGlow(Emitter emitter, Segment segment, float noise, inout Random r
         if (random.next() * sum < value)
             point = frame.eye + segment.direction * (closest + width * sinh(position));
     }
-    return emitter.haze() * (GLOW_SPREAD * stride * sum / (segment.end - segment.start));
+    // Even the last of the glow is visible, so that it would end at an edge.
+    float fade = pow2(1 - pow2(offsetSquared / (GLOW_RADIUS * GLOW_RADIUS)));
+    return emitter.haze() * (GLOW_SPREAD * fade * stride * sum / (segment.end - segment.start));
 }
 
 // The glow of all emitters along a segment, of which one that is drawn decides about their shadows.

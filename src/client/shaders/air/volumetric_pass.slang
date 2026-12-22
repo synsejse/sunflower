@@ -228,7 +228,7 @@ float3 coloredLightFog(View view)
         float sliceEnd = min(sliceStart(slice + 1), end);
         float middle = 0.5 * (start + sliceEnd);
         float nearness = max(1 - middle * length(view.direction * float3(1, 2, 1)) / range, 0);
-        float weight = (sliceEnd - start) * nearness * pow2(min(middle / 32, 1));
+        float weight = (sliceEnd - start) * nearness;
         float4 light = airGlow.SampleLevel(gridUv(view.uv, sliceAt(middle)), 0);
         weight *= 1 - bossFogOpacity(middle);
         glow += filledShare(light.rgb, light.a) * view.shareBetween(start, sliceEnd) * weight;
@@ -277,5 +277,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     volumetricsOutput[texel] = max(float4(air.light, air.transmittance.x), 0);
 
     bool hasLightFog = frame.has(Feature::ColoredLightFog) && frame.cameraMedium != Medium::Lava;
-    lightFogOutput[texel] = hasLightFog ? max(coloredLightFog(view), 0) : 0;
+    // The square of how bright it looks. The fourth power of faint light is too small for the format, so each color
+    // would end at an edge of its own.
+    lightFogOutput[texel] = hasLightFog ? sqrt(max(coloredLightFog(view), 0)) : 0;
 }

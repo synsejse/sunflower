@@ -92,9 +92,7 @@ public final class FrameTargets implements AutoCloseable {
          * and how much it lets through of what is behind.
          */
         VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        /**
-         * How much light from emissive blocks there is in the air, to the fourth power of how bright it looks.
-         */
+        /** The glow of the air around emissive blocks, as the square of how bright it looks. */
         LIGHT_FOG("colored light fog", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32, 2),
         /** How many blocks the camera can see in each column of {@code air_grid.slang}. */
         AIR_REACH("reach of the air", VK12.VK_FORMAT_R32_SFLOAT, 8),
@@ -103,7 +101,10 @@ public final class FrameTargets implements AutoCloseable {
          * how many frames that is the average of. The next frame adds to it.
          */
         AIR_SUNLIGHT("sunlight in the air", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 8, 64),
-        /** The same for the light of emissive blocks, encoded like {@link #LIGHT_FOG}. */
+        /**
+         * The same for the light of emissive blocks, to the fourth power of how bright it looks, as noise has to be
+         * averaged before the root.
+         */
         AIR_GLOW("glow in the air", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 8, 64),
         /**
          * The clouds before everything else, gamma-encoded and without the aurora's glow and blindness, and how much

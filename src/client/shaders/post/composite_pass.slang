@@ -163,8 +163,7 @@ Volumetrics upsampledVolumetrics(uint2 pixel)
         result.storm = AirLayer(volumetrics.rgb, volumetrics.a);
     else
         result.shafts = volumetrics.rgb;
-    // Only now, as the root of a noisy value would be too dark.
-    result.lightFog = pow(max(lightFog, 0), 0.25);
+    result.lightFog = sqrt(lightFog);
     return result;
 }
 

@@ -94,10 +94,10 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `HISTORY_TOLERANCE` | `R8_UNORM` | where the denoiser may keep the past of another surface than the one in the pixel now, see [Denoising](#denoising) |
 | `DIFFUSE`, `SPECULAR` | `R16G16B16A16_SFLOAT` | noisy light and hit distance in blocks for the [denoiser](#denoising) |
 | `VOLUMETRICS` | `R16G16B16A16_SFLOAT`, half size | lightshafts or the End's beams, linear, and `1`; in the Nether the storm's gamma-encoded color × opacity, and what it lets through; each texel belongs to the pixel at its corner |
-| `LIGHT_FOG` | `B10G11R11_UFLOAT_PACK32`, half size | the glow around emissive blocks, to the fourth power of how bright it looks, as noise has to be averaged before the root |
+| `LIGHT_FOG` | `B10G11R11_UFLOAT_PACK32`, half size | the glow around emissive blocks, as the square of how bright it looks |
 | `AIR_REACH` | `R32_SFLOAT`, 1/8 size | how far each column of the [grid of the air](#the-grid-of-the-air) can be seen |
 | `AIR_SUNLIGHT` × 2 | `R16G16B16A16_SFLOAT`, 1/8 size, 64 deep | sun, moon or End light per cell times the number of frames in its average, and that number, which is 0 in cells that nobody sees; in turns |
-| `AIR_GLOW` × 2 | `R16G16B16A16_SFLOAT`, 1/8 size, 64 deep | light of emissive blocks in each cell, and `1`, or `0` in cells that nobody sees; in turns |
+| `AIR_GLOW` × 2 | `R16G16B16A16_SFLOAT`, 1/8 size, 64 deep | light of emissive blocks in each cell, to the fourth power of how bright it looks, as noise has to be averaged before the root, and `1`, or `0` in cells that nobody sees; in turns |
 | `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
 | `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
 | `ANTI_ALIASED` × 2 with TAA | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
@@ -340,6 +340,7 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 - **Foliage** lets the sun through by `foliageTransmission` as in [soft shadows](#soft-sun-shadows), with the column's width as the beam's.
 - **Glow history** comes from four points around the reprojected cell center. The points form a tetrahedron with two samples a quarter cell to each side along every axis. This keeps the filter centered as the camera moves. The shader averages glow and coverage together before dividing out the empty space. Sunlight is stored times its frame count, which is 0 in empty cells, so the history and the march divide the count out of the filtered sample as the glow's coverage (`filledShare`), and sunlight needs no glow volume.
 - **Dim lights glow dimly**: `BlockEmitters` limits the haze of a block by its light level. Emitters are drawn by the light they cast, so one with far more haze than that, such as a mushroom at level 1, would show as bright specks.
+- **No edges in the dark**: the fourth root makes even the last of a glow visible. So it fades to nothing 16 blocks from its emitter, and `LIGHT_FOG` holds the square of the result, as the format rounds the fourth power of faint light to 0.
 - **Hidden cells are empty**: `air_reach_pass.slang` finds how far each column can be seen, and cells behind that of all neighbours trace nothing (`isSeen`), which more than halves the cost. Their alpha is 0, so that they don't darken what is sampled between them and others (`filledShare`).
 
 | Part | Where | How |
