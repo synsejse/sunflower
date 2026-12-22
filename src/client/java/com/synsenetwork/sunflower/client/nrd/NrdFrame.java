@@ -41,7 +41,7 @@ public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc pr
      * distance. RELAX goes from the first to the second as {@code IN_DISOCCLUSION_THRESHOLD_MIX} goes from 0 to 1.
      */
     private static final float DISOCCLUSION_THRESHOLD = 0.01f;
-    private static final float DISOCCLUSION_THRESHOLD_ALTERNATE = 0.2f;
+    private static final float DISOCCLUSION_THRESHOLD_ALTERNATE = 1;
 
     /** {@code nrd::AccumulationMode}, a byte */
     private static final int ACCUMULATION_CONTINUE = 0;

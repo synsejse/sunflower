@@ -29,7 +29,7 @@ import java.util.Map;
 /**
  * Turns noisy light into smooth images of its own with NVIDIA's NRD. RELAX smooths {@code DIFFUSE} and
  * {@code SPECULAR}, keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed, and more where
- * {@code HISTORY_TOLERANCE} finds thin foliage. SIGMA smooths {@code SUN_SHADOW} independently. Only takes memory for
+ * {@code HISTORY_TOLERANCE} finds an edge. SIGMA smooths {@code SUN_SHADOW} independently. Only takes memory for
  * what is switched on.
  */
 public final class FrameDenoisers implements AutoCloseable {
@@ -48,7 +48,7 @@ public final class FrameDenoisers implements AutoCloseable {
             Target.SUN_SHADOW, NrdResource.OUT_SHADOW_TRANSLUCENCY);
 
     /** How far back the averages reach. NRD counts frames, which would be more or less time at other frame rates. */
-    private static final float HISTORY_SECONDS = 0.5f;
+    private static final float HISTORY_SECONDS = 1;
     private static final float FAST_HISTORY_SECONDS = 0.1f;
     private static final int MIN_FAST_HISTORY_FRAMES = 4;
 
