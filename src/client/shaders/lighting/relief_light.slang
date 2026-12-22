@@ -5,26 +5,25 @@ import common.frame;
 
 // Of a slope that faces a lamp which only grazes the block.
 static const float MAX_GAIN = 4;
-// How far to the side light comes from on average if all directions give the same, by the cosine that weighs them.
-static const float EVEN_DIRECTION = 2.0 / 3;
 
 // What a slope with the normal `relief` gets of diffuse light that `normal` got. `direction` is where that comes from
-// on average, times how bright it is. Takes the light for a mix of an even one from all around, which small slopes
-// don't change, and a beam from one direction: the only such mix that has the same average.
+// on average, times how bright it is. Takes all of it to come from the same height above the face: a beam from the
+// side that is brighter, and the rest from all around, which small slopes don't change. Lights on opposite sides
+// cancel each other out in the average, so the height can't be found from its length.
 public float3 lightOnRelief(float3 light, float3 direction, float3 normal, float3 relief)
 {
     float3 average = direction / max(luminance(light), 1e-6);
     average *= min(1, 1 / max(length(average), 1e-6));
 
-    // The beam's direction has a length of 1: |average - evenShare * EVEN_DIRECTION * normal| = 1 - evenShare.
-    float a = 1 - EVEN_DIRECTION * EVEN_DIRECTION;
-    float b = 1 - EVEN_DIRECTION * dot(average, normal);
-    float c = 1 - dot(average, average);
-    float evenShare = saturate((b - sqrt(max(b * b - a * c, 0))) / a);
+    float height = max(dot(average, normal), 1e-3);
+    float3 aside = average - height * normal;
+    float asideLength = max(length(aside), 1e-6);
+    // How far to the side a beam from that height points.
+    float beamAside = sqrt(max(1 - height * height, 1e-6));
+    float3 beam = aside / asideLength * beamAside + height * normal;
 
-    float3 beam = average - evenShare * EVEN_DIRECTION * normal;
-    float gain = max(dot(beam, relief), 0) / max(dot(beam, normal), 1e-4);
-    return light * lerp(min(gain, MAX_GAIN), 1, evenShare);
+    float gain = clamp(dot(beam, relief) / height, 0, MAX_GAIN);
+    return light * lerp(1, gain, min(asideLength / beamAside, 1));
 }
 
 // RELAX returns light with a direction as brightness and two color differences.
