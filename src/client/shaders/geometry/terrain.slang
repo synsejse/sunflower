@@ -28,6 +28,8 @@ public static const uint FLAG_HAND = 32;
 public static const uint FLAG_END_PORTAL = 1 << 16;
 // Invisible itself, but hides translucent surfaces behind it: the water inside of a boat.
 public static const uint FLAG_WATER_MASK = 1 << 17;
+// Drops of water, which look like weather.slang's rain whatever color their texture has.
+public static const uint FLAG_WATER_DROP = 1 << 18;
 
 // Off the surface, for rays that start on it.
 static const float ORIGIN_BIAS = 1e-3;

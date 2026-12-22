@@ -1,6 +1,7 @@
 // Rays that go on through water and glass: some collect all such surfaces on their way, others what is left of the
 // light that they follow back to its source.
 module translucent_rays;
+import air.weather;
 import common.frame;
 import common.noise;
 import geometry.ray_traversal;
@@ -15,6 +16,8 @@ public static const uint MAX_LAYERS = 8;
 public float4 layerTexel(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
 {
     float4 texel = sampleSurface(hit, surface, direction, footprint);
+    if (hit.hasFlag(FLAG_WATER_DROP))
+        return waterDrop(surface, texel.a);
     texel.rgb = withEntityEffects(surface, texel.rgb);
     // Blurred by the distance, the frame of clear glass would spread over all of it.
     if (surface.translucentBlock == TranslucentBlock::Glass)

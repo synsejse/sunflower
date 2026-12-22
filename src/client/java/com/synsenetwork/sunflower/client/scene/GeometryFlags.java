@@ -11,6 +11,8 @@ public final class GeometryFlags {
     public static final int HAND = 32;
     public static final int END_PORTAL = 1 << 16;
     public static final int WATER_MASK = 1 << 17;
+    /** Drops of water, which look like our rain whatever color their texture has. */
+    public static final int WATER_DROP = 1 << 18;
 
     private GeometryFlags() {
     }

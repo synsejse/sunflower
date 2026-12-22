@@ -4,6 +4,7 @@ module weather;
 import common.frame;
 import common.math;
 import geometry.ray_traversal;
+import geometry.terrain;
 import sky.atmosphere;
 
 static const int MAX_RADIUS = 10;
@@ -20,6 +21,8 @@ static const float RAIN_REPEATS = 2;
 static const float MIN_ALPHA = 0.1;
 static const float RAIN_OPACITY = 0.25;
 static const float SNOW_OPACITY = 0.75;
+// Of splashes and drips. They are only a texel or two wide, so with as little as rain they would hardly show.
+static const float DROP_OPACITY = 0.4;
 // Beside the camera and at the farthest columns.
 static const float RAIN_NEAR_ALPHA = 1;
 static const float SNOW_NEAR_ALPHA = 0.8;
@@ -150,6 +153,19 @@ Drop nearestDrop(float3 direction, float reach)
     return drop;
 }
 
+// The light on something that falls, gamma-encoded.
+float3 fallingLight(float skyLight, float blockLight)
+{
+    return BLOCK_LIGHT * 2 * blockLight
+        + (skyPalette.ambient + 0.2 * skyPalette.lightshaft) * (0.6 + 0.3 * frame.sunFactor) * skyLight;
+}
+
+// The color and opacity of a drop that vanilla draws as a particle, gamma-encoded and with its light.
+public float4 waterDrop(Surface surface, float alpha)
+{
+    return float4(RAIN_TINT * fallingLight(surface.skyLight, surface.blockLight), DROP_OPACITY * alpha);
+}
+
 // Lays rain and snow over the gamma-encoded `color` of a camera ray that ends after `distance`. `translucentDistance`
 // is 0 without a surface that lets through `transmission`. `lightFog` is the glow of the air that `color` already has.
 public float3 throughWeather(float3 color, float3 direction, float distance, float translucentDistance,
@@ -159,8 +175,7 @@ public float3 throughWeather(float3 color, float3 direction, float distance, flo
     if (drop.opacity <= 0 || frame.cameraMedium == Medium::PowderSnow)
         return color;
 
-    float3 light = BLOCK_LIGHT * 2 * drop.blockLight
-        + (skyPalette.ambient + 0.2 * skyPalette.lightshaft) * (0.6 + 0.3 * frame.sunFactor);
+    float3 light = fallingLight(1, drop.blockLight);
     // Rain also shows some of what is behind it and catches more of the glow around lights.
     float3 dropColor = drop.isRain
         ? RAIN_TINT * light + lightFog * 9 + color * 0.25

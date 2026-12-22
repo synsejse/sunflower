@@ -524,6 +524,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `UberGpuBufferMixin` — sizes each terrain heap when it grows. A layer too large for the usual step gets vanilla's full heap.
   - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
   - `QuadParticleFeatureRendererMixin` — skips the model-view copy and transform request during traced frames when vanilla has no particle group to draw.
+  - `WaterDropParticleMixin` / `DripParticleMixin` — put splashes and dripping water into `DynamicMaterials.WATER_DROPS`, a layer of their own. Its geometry has `FLAG_WATER_DROP`, and `layerTexel` gives it the color and light of the rain in `weather.slang` instead of its texture's.
   - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.

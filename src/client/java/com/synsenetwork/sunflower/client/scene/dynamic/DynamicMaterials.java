@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import org.joml.Matrix4f;
 
 import java.util.IdentityHashMap;
@@ -30,7 +31,11 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Translates vanilla's render types into materials and puts their textures into the frame's texture table. */
-final class DynamicMaterials {
+public final class DynamicMaterials {
+    /** Takes the place of {@code OPAQUE} for drops of water, unlike any layer of vanilla's to stay apart from them. */
+    public static final SingleQuadParticle.Layer WATER_DROPS = new SingleQuadParticle.Layer(true,
+            TextureAtlas.LOCATION_PARTICLES, RenderPipelines.OPAQUE_PARTICLE);
+
     /** Overlay passes over geometry that is captured anyway. */
     private static final Set<RenderPipeline> UNTRACED_PIPELINES = Set.of(
             RenderPipelines.GLINT, RenderPipelines.CRUMBLING, RenderPipelines.ENTITY_SHADOW);
@@ -84,9 +89,14 @@ final class DynamicMaterials {
     DynamicMaterial of(SingleQuadParticle.Layer layer) {
         AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(layer.textureAtlasLocation());
         int textureIndex = this.textures.register(texture.getTextureView(), texture.getSampler());
+        int flags = GeometryFlags.DYNAMIC | GeometryFlags.TWO_SIDED;
+        if (layer.equals(WATER_DROPS)) {
+            // Their color comes with the light in it.
+            flags |= GeometryFlags.WATER_DROP | GeometryFlags.UNLIT;
+        }
         return new DynamicMaterial(textureIndex,
                 layer.translucent() ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.CUTOUT,
-                GeometryFlags.DYNAMIC | GeometryFlags.TWO_SIDED, PrimitiveTopology.QUADS,
+                flags, PrimitiveTopology.QUADS,
                 WHITE, FIXED_NORMAL_UP, 0, 0, SurfaceMaterial.UNKNOWN, NO_GLINT, false);
     }
 
