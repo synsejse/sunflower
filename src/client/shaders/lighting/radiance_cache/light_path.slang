@@ -5,9 +5,9 @@ import common.color;
 import common.frame;
 import common.noise;
 import foliage.foliage;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
@@ -15,7 +15,7 @@ import lighting.surface_lighting;
 // The light on what a ray hit, reflected back along it. Takes the cache's word for it if it can.
 float3 lastLight(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
 {
-    RayFootprint footprint = RayFootprint.cone(DIFFUSE_SPREAD);
+    RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
     SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
     if (!hit.exists())
         return skyLightAlong(query, origin, direction, skyLight);
@@ -47,7 +47,7 @@ public enum LightPath
 float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, inout Random random,
                  LightPath path)
 {
-    Reflector reflector = Reflector(hit, direction, DIFFUSE_SPREAD, 0);
+    Reflector reflector = Reflector(hit, direction, RayFootprint.cone(direction, DIFFUSE_SPREAD), 0);
     Surface surface = reflector.surface;
     CacheCell cell = CachePlace(surface.position, surface.geometricNormal, surface.foliage).cell();
     CachedLight cached = reflector.isCacheable() ? cell.load() : CachedLight.none();
@@ -82,7 +82,7 @@ float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direc
 public float3 lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
                          inout Random random, LightPath path = LightPath::Refresh)
 {
-    SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, RayFootprint.cone(DIFFUSE_SPREAD));
+    SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, RayFootprint.cone(direction, DIFFUSE_SPREAD));
     float3 light = hit.exists()
         ? throughHaze(lightFrom(query, hit, direction, random, path), direction, hit.distance)
         : skyLightAlong(query, origin, direction, skyLight);

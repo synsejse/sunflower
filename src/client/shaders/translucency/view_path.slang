@@ -4,6 +4,7 @@ import common.frame;
 import common.gbuffer_surface;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import translucency.translucent_rays;
 
 // Below the ground there is no foam.
@@ -44,7 +45,8 @@ public ViewPath viewPathOf(uint2 pixel)
     return path;
 }
 
-public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path, float4 firstLayer)
+public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path, RayFootprint footprint,
+                             float4 firstLayer)
 {
     LayerStack layers;
     if (firstLayer.a < 0)
@@ -56,13 +58,13 @@ public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path
     layers.count = 0;
     if (path.turnDistance <= 0)
     {
-        traceLayers(query, frame.eye, path.direction, 0, path.distance, 0, layers);
+        traceLayers(query, frame.eye, path.direction, footprint, 0, path.distance, 0, layers);
         return layers;
     }
 
-    traceLayers(query, frame.eye, path.direction, 0, path.turnDistance + TURN_BIAS * 0.5, 0, layers);
-    traceLayers(query, frame.eye + path.direction * path.turnDistance, path.bentDirection, TURN_BIAS,
-        path.distance - path.turnDistance, path.turnDistance, layers);
+    traceLayers(query, frame.eye, path.direction, footprint, 0, path.turnDistance + TURN_BIAS * 0.5, 0, layers);
+    traceLayers(query, frame.eye + path.direction * path.turnDistance, path.bentDirection, footprint,
+        TURN_BIAS, path.distance - path.turnDistance, path.turnDistance, layers);
     return layers;
 }
 

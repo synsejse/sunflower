@@ -5,7 +5,7 @@ extension IpbrMaterial
 {
     [mutating] void anvil()
     {
-        polish(color.r, 0.33);
+        polish(color.r);
     }
 
     bool isCauldronContent()
@@ -41,40 +41,35 @@ extension IpbrMaterial
         switch (id)
         {
         case SurfaceMaterial::Prismarine:
-            polish(pow2(color.g) * 0.8, 0.66);
+            polish(pow2(color.g) * 0.8);
             highlightStrength = 1.5;
             break;
         case SurfaceMaterial::DarkPrismarine:
-            polish(atMost1(pow2(color.g) * 2), 0.77);
+            polish(atMost1(pow2(color.g) * 2));
             highlightStrength = 1.5;
             break;
         case SurfaceMaterial::Terracotta:
             highlightSmoothness = 0.25;
             highlightStrength = 1.5;
             smoothness = 0.17;
-            grain = 0.33;
             break;
         case SurfaceMaterial::GlazedTerracotta:
             highlightSmoothness = 0.75;
             smoothness = 0.35;
-            grain = 0.5;
             break;
         case SurfaceMaterial::Concrete:
             highlightSmoothness = 0.4;
             highlightStrength = 1.5;
             smoothness = 0.3;
-            grain = 0.2;
             break;
         case SurfaceMaterial::ConcretePowder:
             highlightSmoothness = 0.2;
             smoothness = 0.1;
-            grain = 0.5;
             break;
         case SurfaceMaterial::Wool:
-            grain = 0.77;
             break;
         case SurfaceMaterial::BoneBlock:
-            polish(color.r * 0.2, 0.33);
+            polish(color.r * 0.2);
             evenHighlights(0.5);
             break;
         case SurfaceMaterial::Anvil:
@@ -86,7 +81,6 @@ extension IpbrMaterial
                 fresnel = Fresnel::Intense;
                 highlightSmoothness = 0.3;
                 smoothness = 1;
-                grain = 0;
             }
             else
                 anvil();
@@ -250,7 +244,7 @@ extension IpbrMaterial
 
     [mutating] void lanternMetal()
     {
-        polish(color.b, 0.66);
+        polish(color.b);
     }
 
     // Of a smoker or a blast furnace.
@@ -323,7 +317,6 @@ extension IpbrMaterial
         emission = pow2(positive(1 - fromMiddleToEdge()) * color.g) * 5.4 + 1.2 * color.g;
         color.g *= 1 - emission * 0.07;
         color *= color.g;
-        grain = 0.66;
         return true;
     }
 
@@ -461,7 +454,6 @@ extension IpbrMaterial
             emission = pow2(color.b) * 1.6 + 2.2 * pow2(positive(1 - 1.7 * pow4(fromMiddleSquared())));
             emission *= fadingWithDistance();
             color.rb *= float2(1.13, 1.1);
-            grain = 0.5;
             break;
         case SurfaceMaterial::EndRod:
             if (dot(color, color) > 2)

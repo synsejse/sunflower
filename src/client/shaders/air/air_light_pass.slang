@@ -96,7 +96,7 @@ struct ShaftFilter : IHitFilter
         if (surface.translucentBlock == TranslucentBlock::TintedGlass)
             return true;
 
-        float alpha = sampleSurface(hit, surface, 0).a;
+        float alpha = sampleSurface(hit, surface).a;
         if (alpha >= TRANSLUCENT_ALPHA && hit.distance < translucent.distance)
             translucent = hit;
         return false;
@@ -122,7 +122,7 @@ float3 sunlightAt(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 t
     Surface surface = translucent.surface(frame.lightDirection);
     float3 tint = isWater(surface.translucentBlock)
         ? waterTint(surface.position, surface.tint.rgb)
-        : normalize(sampleSurface(translucent, surface, 0).rgb + 1e-4) * 0.5;
+        : normalize(sampleSurface(translucent, surface).rgb + 1e-4) * 0.5;
     return pow2(tint * TINT_GAIN) * tintShare * filter.transmission;
 }
 

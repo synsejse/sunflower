@@ -4,9 +4,9 @@
 // shader.
 module ray_traversal;
 import common.frame;
-import geometry.anisotropic;
 import geometry.greedy_mesh;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import translucency.water_glass;
 
@@ -80,7 +80,8 @@ public struct SceneHit
     public bool isSolid()
     {
         GeometryRecord geometry = geometryRecords[record];
-        return isSolid(candidateAlpha(geometry, CutoutPoint(geometry, triangle, barycentrics), 0));
+        CutoutPoint point = CutoutPoint(geometry, triangle, barycentrics);
+        return isSolid(sampleTexel(geometry.textureIndex, point.uv).a * point.alpha);
     }
 
     // For rays that cover as much as `footprint` says, so that the holes blur with the distance.
@@ -88,48 +89,34 @@ public struct SceneHit
     {
         GeometryRecord geometry = geometryRecords[record];
         CutoutPoint point = CutoutPoint(geometry, triangle, barycentrics);
-        // Has to see the same as sampleSurface. With a single tap, grass would be thinner from afar.
-        if (footprint.isAnisotropicOn(geometry))
-            return isSolid(point.alpha * sampleAnisotropic(
-                textures[BLOCK_ATLAS], geometry, triangle, point.uv, direction, distance, footprint).a);
-
-        return isSolid(candidateAlpha(geometry, point, distance * footprint.spread * point.uvDensity()));
+        float alpha = sampleFiltered(textures[NonUniformResourceIndex(geometry.textureIndex)], point.mapping(),
+            point.uv, direction, distance, footprint).a;
+        return isSolid(alpha * point.alpha);
     }
 };
 
-// The mip level at which a texel is as wide as this much of the texture.
-float mipLevelFor(uint slot, float uvWidth)
+// The texel around a UV.
+float4 sampleTexel(uint textureIndex, float2 uv)
 {
+    uint slot = NonUniformResourceIndex(textureIndex);
     uint width, height, levels;
     textures[slot].GetDimensions(0, width, height, levels);
-    return log2(max(uvWidth * sqrt(float(width) * float(height)), 1));
+    float2 size = float2(width, height);
+    return textures[slot].SampleLevel((floor(uv * size) + 0.5) / size, 0);
 }
 
-// The alpha of sampleSurface for opaque surfaces. `uvWidth` is how much of the texture one sample has to cover.
-float candidateAlpha(GeometryRecord geometry, CutoutPoint point, float uvWidth)
-{
-    uint slot = NonUniformResourceIndex(geometry.textureIndex);
-    float mipLevel = uvWidth > 0 ? mipLevelFor(slot, uvWidth) : 0;
-    return textures[slot].SampleLevel(point.uv, mipLevel).a * point.alpha;
-}
-
-// Texture times vertex colour. `footprint` is the width of what one sample has to cover, 0 for the sharpest mip level.
-public float4 sampleSurface(SceneHit hit, Surface surface, float footprint)
-{
-    uint slot = NonUniformResourceIndex(geometryRecords[hit.record].textureIndex);
-    float mipLevel = mipLevelFor(slot, footprint * surface.uvDensity);
-    return textures[slot].SampleLevel(connectedUv(surface), mipLevel) * surface.tint;
-}
-
-// The same for a ray that knows its exact footprint.
+// Texture times vertex colour.
 public float4 sampleSurface(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
 {
-    GeometryRecord record = geometryRecords[hit.record];
-    if (!footprint.isAnisotropicOn(record))
-        return sampleSurface(hit, surface, hit.distance * footprint.spread);
+    uint slot = NonUniformResourceIndex(geometryRecords[hit.record].textureIndex);
+    return surface.tint
+        * sampleFiltered(textures[slot], surface.mapping, connectedUv(surface), direction, hit.distance, footprint);
+}
 
-    return surface.tint * sampleAnisotropic(textures[BLOCK_ATLAS], record, hit.triangle, surface.uv, direction,
-        hit.distance, footprint);
+// The same for a ray without a width.
+public float4 sampleSurface(SceneHit hit, Surface surface)
+{
+    return surface.tint * sampleTexel(geometryRecords[hit.record].textureIndex, connectedUv(surface));
 }
 
 // Of a box from `low` to `high`, in texels from the first of four, the share that lies in each of them.
@@ -165,15 +152,15 @@ public float foliageTransmission(SceneHit hit, Surface surface, float3 direction
     // At a grazing angle the beam covers more of the leaf: a square of the area of that ellipse.
     float footprint = length(float2(beamWidth, 2 * frame.sunRadius * hit.distance))
         * rsqrt(max(abs(dot(surface.geometricNormal, direction)), 1e-4));
-    float radius = 0.5 * clamp(footprint * surface.uvDensity * sqrt(size.x * size.y), MIN_WIDTH_TEXELS,
+    float radius = 0.5 * clamp(footprint * length(surface.mapping.uGrowth) * size.x, MIN_WIDTH_TEXELS,
         MAX_WIDTH_TEXELS);
 
     // Only the texels of the sharpest level tell the area of the holes: vanilla scales the alpha of the smaller ones
     // to keep the outcome of the threshold. The box ends at the sprite, as its neighbours in the atlas aren't on it.
     float2 center = surface.uv * size;
     float2 first = floor(center - 0.5) - 1;
-    float2 low = max(center - radius, (surface.uvMiddle - surface.uvExtent) * size) - first;
-    float2 high = min(center + radius, (surface.uvMiddle + surface.uvExtent) * size) - first;
+    float2 low = max(center - radius, (surface.mapping.uvMiddle - surface.mapping.uvExtent) * size) - first;
+    float2 high = min(center + radius, (surface.mapping.uvMiddle + surface.mapping.uvExtent) * size) - first;
     if (any(high <= low))
         return hit.isSolid() ? 0 : 1;
 

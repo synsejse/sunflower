@@ -5,9 +5,9 @@ import common.frame;
 import common.math;
 import common.noise;
 import foliage.foliage;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
@@ -103,9 +103,9 @@ public struct Reflector
 
     // `emission` is how much of its own glow to count if it is an emissive block, whose light the ReSTIR passes have
     // already found.
-    public __init(SceneHit hit, float3 direction, float spread, float emission)
+    public __init(SceneHit hit, float3 direction, RayFootprint footprint, float emission)
     {
-        ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(spread));
+        ShadedHit shaded = ShadedHit(hit, direction, footprint);
         this.hit = hit;
         surface = shaded.surface;
         float3 glow = shaded.emission();

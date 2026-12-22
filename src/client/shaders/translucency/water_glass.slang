@@ -62,7 +62,7 @@ public float2 connectedUv(Surface surface)
     bool columnConnected = edge.x == 0 || isConnected(surface.connections, edge.x, 0);
     bool rowConnected = edge.y == 0 || isConnected(surface.connections, 0, edge.y);
     bool cornerConnected = any(edge == 0) || isConnected(surface.connections, edge.x, edge.y);
-    return columnConnected && rowConnected && cornerConnected ? surface.uvMiddle : surface.uv;
+    return columnConnected && rowConnected && cornerConnected ? surface.mapping.uvMiddle : surface.uv;
 }
 
 // Whether the camera sees anything of a translucent surface whose texture has this alpha there.

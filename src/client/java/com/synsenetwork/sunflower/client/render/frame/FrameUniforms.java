@@ -144,9 +144,7 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(camera.eye()).put(this.frameIndex);
         out.put(camera.forward()).put(this.features(view, state, config));
         out.put(previousCamera.eye()).put(picture.debugView().ordinal());
-        // Only an edited file can be outside of this range.
-        out.put(previousCamera.forward())
-                .put(Math.clamp(config.anisotropicFilter, 1, SunflowerConfig.MAX_ANISOTROPY));
+        out.put(previousCamera.forward());
         out.put(picture.tracedWidth(), picture.tracedHeight())
                 .put(config.exposure)
                 .put(config.defaultRoughness)

@@ -3,9 +3,9 @@
 module translucent_rays;
 import common.frame;
 import common.noise;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import material.entity_effects;
 import translucency.water_glass;
@@ -22,13 +22,13 @@ enum LightKind
     Sky,
 };
 
-public float4 layerTexel(SceneHit hit, Surface surface, float width)
+public float4 layerTexel(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
 {
-    float4 texel = sampleSurface(hit, surface, width);
+    float4 texel = sampleSurface(hit, surface, direction, footprint);
     texel.rgb = withEntityEffects(surface, texel.rgb);
     // Blurred by the distance, the frame of clear glass would spread over all of it.
     if (surface.translucentBlock == TranslucentBlock::Glass)
-        texel.a = min(texel.a, sampleSurface(hit, surface, 0).a);
+        texel.a = min(texel.a, sampleSurface(hit, surface).a);
     return texel;
 }
 
@@ -58,6 +58,7 @@ public struct LayerStack
 struct LayerFilter : IHitFilter
 {
     float3 direction;
+    RayFootprint footprint;
     float travelled;
     LayerStack layers;
     float waterMaskDistance;
@@ -73,7 +74,7 @@ struct LayerFilter : IHitFilter
         }
 
         Surface surface = hit.surface(direction);
-        float alpha = sampleSurface(hit, surface, hit.distance * frame.pixelSpread).a;
+        float alpha = sampleSurface(hit, surface, direction, footprint).a;
         if (isLayerVisible(surface, alpha, TRANSLUCENT_ALPHA))
             layers.insert(hit);
         return false;
@@ -82,14 +83,15 @@ struct LayerFilter : IHitFilter
 
 // Adds the translucent surfaces between two distances along a camera ray. `travelled` is how far the light has come
 // before the ray's origin, and counts towards the distances in `layers`.
-public void traceLayers(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float start, float end,
-                        float travelled, inout LayerStack layers, uint mask = MASK_TRANSLUCENT)
+public void traceLayers(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, RayFootprint footprint,
+                        float start, float end, float travelled, inout LayerStack layers,
+                        uint mask = MASK_TRANSLUCENT)
 {
     if (end <= start)
         return;
 
     RayDesc ray = { origin, start, direction, end };
-    LayerFilter filter = { direction, travelled, layers, MAX_DISTANCE };
+    LayerFilter filter = { direction, footprint, travelled, layers, MAX_DISTANCE };
     traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
 
     layers.count = 0;
@@ -150,8 +152,8 @@ struct TintFilter : IHitFilter
 
         // All of a glass block tints light like its middle, not only where it is connected.
         if (surface.connections != 0 && frame.has(Feature::FancyGlass))
-            surface.uv = surface.uvMiddle;
-        float4 texel = sampleSurface(hit, surface, 0);
+            surface.uv = surface.mapping.uvMiddle;
+        float4 texel = sampleSurface(hit, surface);
         if (!isTranslucent)
             return hit.isSolid(texel.a);
         if (surface.isCovered && frame.has(Feature::FancyGlass))

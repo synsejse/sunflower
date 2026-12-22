@@ -5,7 +5,7 @@ extension IpbrMaterial
 {
     [mutating] void stone()
     {
-        polish(pow4(color.g) * 2, 0.77);
+        polish(pow4(color.g) * 2);
     }
 
     [mutating] void cobblestone()
@@ -45,7 +45,6 @@ extension IpbrMaterial
         highlightSmoothness = 1 - 0.5 * brightness;
         highlightStrength = pow2(brightness) * 3.5;
         smoothness = brightness;
-        grain = 0.33;
     }
 
     [mutating] void netherrack()
@@ -66,7 +65,6 @@ extension IpbrMaterial
         highlightSmoothness = atMost1(factor);
         highlightStrength = 2 + atMost1(factor * 2) * 1.5;
         smoothness = atMost1(factor + 0.07);
-        grain = 1.25;
     }
 
     [mutating] void cryingObsidian()
@@ -84,7 +82,6 @@ extension IpbrMaterial
     {
         highlightSmoothness = pow4(color.r) * 0.65;
         smoothness = highlightSmoothness * 0.6;
-        grain = 0.66;
     }
 
     [mutating] void evaluateGround()
@@ -96,7 +93,6 @@ extension IpbrMaterial
             break;
         case SurfaceMaterial::StoneBricks:
             stone();
-            grain = 0.66;
             break;
         case SurfaceMaterial::Cobblestone:
             cobblestone();
@@ -105,28 +101,27 @@ extension IpbrMaterial
             polish(pow4(color.r) * 0.75);
             break;
         case SurfaceMaterial::PolishedGranite:
-            polish(0.1 + color.r * 0.4, 0.77);
+            polish(0.1 + color.r * 0.4);
             break;
         case SurfaceMaterial::Diorite:
             polish(pow4(color.g) * 0.5);
             evenHighlights(0.75);
             break;
         case SurfaceMaterial::PolishedDiorite:
-            polish(pow2(color.g) * 0.7, 0.77);
+            polish(pow2(color.g) * 0.7);
             evenHighlights(0.75);
             break;
         case SurfaceMaterial::Andesite:
             polish(pow4(color.g) * 1.3);
             break;
         case SurfaceMaterial::PolishedAndesite:
-            polish(pow2(color.g), 0.77);
+            polish(pow2(color.g));
             break;
         case SurfaceMaterial::Deepslate:
             deepslate();
             break;
         case SurfaceMaterial::PolishedDeepslate:
             deepslate();
-            grain = 0.77;
             break;
         case SurfaceMaterial::ReinforcedDeepslate:
             if (abs(color.r - color.g) < 0.01)
@@ -143,22 +138,22 @@ extension IpbrMaterial
             evenHighlights(0.75);
             break;
         case SurfaceMaterial::Dripstone:
-            polish(pow2(luma(color)) * 0.9 + 0.1, 0.66);
+            polish(pow2(luma(color)) * 0.9 + 0.1);
             break;
         case SurfaceMaterial::Sulfur:
             polish(pow4(max3(color.r, color.g, color.b)) * 0.35);
             break;
         case SurfaceMaterial::PolishedSulfur:
-            polish(pow4(max3(color.r, color.g, color.b)) * 0.8, 0.77);
+            polish(pow4(max3(color.r, color.g, color.b)) * 0.8);
             break;
         case SurfaceMaterial::Cinnabar:
             polish(pow4(color.r) * 0.7);
             break;
         case SurfaceMaterial::PolishedCinnabar:
-            polish(fastPow1_5(color.r) * 0.7, 0.5);
+            polish(fastPow1_5(color.r) * 0.7);
             break;
         case SurfaceMaterial::Bedrock:
-            polish(color.b * 0.2 + 0.1, 1.5);
+            polish(color.b * 0.2 + 0.1);
             break;
         case SurfaceMaterial::Dirt:
             dirt();
@@ -189,14 +184,12 @@ extension IpbrMaterial
         case SurfaceMaterial::Gravel:
             stone();
             keepDryInside();
-            grain = 1.25;
             break;
         case SurfaceMaterial::Clay:
             highlightSmoothness = atMost1(pow4(color.g) * 0.5);
             highlightStrength = 2;
             smoothness = highlightSmoothness * 0.7;
             keepDryInside();
-            grain = 0.77;
             break;
         case SurfaceMaterial::Sand:
             polish(pow(color.g, 16) * 2);
@@ -206,17 +199,17 @@ extension IpbrMaterial
             drainage = 1;
             break;
         case SurfaceMaterial::RedSand:
-            polish(pow(color.r, 10), 0.77);
+            polish(pow(color.r, 10));
             highlightStrength = 2;
             drainage = 1;
             break;
         case SurfaceMaterial::Sandstone:
-            polish(pow4(color.g) * 0.5, 0.77);
+            polish(pow4(color.g) * 0.5);
             highlightStrength = 2;
             evenHighlights(0.5);
             break;
         case SurfaceMaterial::RedSandstone:
-            polish(pow4(color.r) * 0.35, 0.5);
+            polish(pow4(color.r) * 0.35);
             highlightStrength = 2;
             break;
         case SurfaceMaterial::Snow:
@@ -250,13 +243,13 @@ extension IpbrMaterial
             if (color.g == color.b && color.g > 0.0001 && color.r < 0.522)
                 netherrack();
             else
-                polish(color.r * 0.5, 0.77);
+                polish(color.r * 0.5);
             break;
         case SurfaceMaterial::WarpedNylium:
             if (color.g == color.b && color.g > 0.0001)
                 netherrack();
             else
-                polish(color.g * 0.5, 0.77);
+                polish(color.g * 0.5);
             break;
         case SurfaceMaterial::Blackstone:
             blackstone();
@@ -271,7 +264,7 @@ extension IpbrMaterial
                 blackstone();
             break;
         case SurfaceMaterial::Basalt:
-            polish(color.r * 0.45, 0.77);
+            polish(color.r * 0.45);
             break;
         case SurfaceMaterial::SoulSand:
             highlightSmoothness = color.r * 0.4;
@@ -298,7 +291,7 @@ extension IpbrMaterial
             break;
         }
         case SurfaceMaterial::RedNetherBricks:
-            polish(color.r * (color.r > 0.215 ? 0.9 : 0.225), 0.77);
+            polish(color.r * (color.r > 0.215 ? 0.9 : 0.225));
             break;
         case SurfaceMaterial::NetherGoldOre:
             if (color.g != color.b)
@@ -319,7 +312,7 @@ extension IpbrMaterial
                 netherrack();
             break;
         case SurfaceMaterial::AncientDebris:
-            polish(pow2(color.r), 1.5);
+            polish(pow2(color.r));
             glowAsOre(1.5 + 0.6 * min(pow2(color.g * 6), 8), 0.75);
             break;
         case SurfaceMaterial::Obsidian:
@@ -349,7 +342,7 @@ extension IpbrMaterial
             endStone();
             break;
         case SurfaceMaterial::Purpur:
-            polish(pow2(color.r) * 0.6, 0.5);
+            polish(pow2(color.r) * 0.6);
             highlightStrength = 2;
             break;
         case SurfaceMaterial::EndPortalFrame:

@@ -78,6 +78,41 @@ public float3 rayOriginOn(float3 position, float3 geometricNormal, float3 direct
     return position + geometricNormal * (dot(geometricNormal, direction) >= 0 ? ORIGIN_BIAS : -ORIGIN_BIAS);
 }
 
+// How a triangle maps its texture.
+public struct TextureMapping
+{
+    // How much the UV grows per block along each axis, in the plane of the triangle.
+    public float3 uGrowth;
+    public float3 vGrowth;
+    // Square to the plane, of any length.
+    float3 areaNormal;
+    // The middle of the quad's part of the texture, and how far that reaches from there.
+    public float2 uvMiddle;
+    public float2 uvExtent;
+
+    __init(float3 ab, float3 ac, float2 uvA, float2 uvB, float2 uvC)
+    {
+        areaNormal = cross(ab, ac);
+        // How much the weights of the second and the third corner grow.
+        float3 towardsB = cross(ac, areaNormal) / dot(areaNormal, areaNormal);
+        float3 towardsC = cross(areaNormal, ab) / dot(areaNormal, areaNormal);
+        uGrowth = towardsB * (uvB.x - uvA.x) + towardsC * (uvC.x - uvA.x);
+        vGrowth = towardsB * (uvB.y - uvA.y) + towardsC * (uvC.y - uvA.y);
+        // The first and the last corner of either triangle lie across the quad from each other. Flowing water and lava
+        // show a turned part of their texture, which reaches farther along the other diagonal.
+        uvMiddle = (uvA + uvC) * 0.5;
+        uvExtent = max(abs(uvC - uvMiddle), abs(uvB - uvMiddle));
+    }
+
+    // How far the UV moves where a ray does by `offset`. That is moved on along the ray to the triangle's plane, which
+    // unlike the hit of a ray next to it stays finite up to the horizon.
+    public float2 uvStep(float3 direction, float3 offset)
+    {
+        float3 step = offset - direction * (dot(areaNormal, offset) / dot(areaNormal, direction));
+        return float2(dot(uGrowth, step), dot(vGrowth, step));
+    }
+};
+
 public struct Surface
 {
     // Relative to the camera.
@@ -90,16 +125,9 @@ public struct Surface
     public float4 tint;
     public float blockLight;
     public float skyLight;
-    // UV distance per block, to pick a mip level.
-    public float uvDensity;
+    public TextureMapping mapping;
     // What vanilla draws over the texture, see entity_effects.slang. Terrain has none.
     public uint effects;
-    // The middle of the quad's part of the texture, and how far that reaches from there.
-    public float2 uvMiddle;
-    public float2 uvExtent;
-    // Where u and v grow on the surface.
-    public float3 tangent;
-    public float3 bitangent;
     // These are for translucent terrain only, see LightWord.
     public TranslucentBlock translucentBlock;
     public uint connections;
@@ -206,14 +234,11 @@ public struct CutoutPoint
         alpha = loadTint(a).a * weights.x + loadTint(b).a * weights.y + loadTint(c).a * weights.z;
     }
 
-    // Surface.uvDensity. Only this takes the positions of the corners.
-    public float uvDensity()
+    // Only this takes the positions of the corners.
+    public TextureMapping mapping()
     {
         float3 position = loadPosition(a);
-        float3 areaNormal = cross(loadPosition(b) - position, loadPosition(c) - position);
-        float2 uvAb = loadUv(b) - loadUv(a);
-        float2 uvAc = loadUv(c) - loadUv(a);
-        return sqrt(abs(uvAb.x * uvAc.y - uvAb.y * uvAc.x) / length(areaNormal));
+        return TextureMapping(loadPosition(b) - position, loadPosition(c) - position, loadUv(a), loadUv(b), loadUv(c));
     }
 };
 
@@ -229,13 +254,10 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
 
     float3 ab = b.position - a.position;
     float3 ac = c.position - a.position;
-    float3 areaNormal = cross(ab, ac);
-    float2 uvAb = b.uv - a.uv;
-    float2 uvAc = c.uv - a.uv;
 
     Surface surface;
     surface.position = record.origin + a.position + ab * barycentrics.x + ac * barycentrics.y;
-    surface.geometricNormal = normalize(areaNormal);
+    surface.geometricNormal = normalize(cross(ab, ac));
     surface.normal = surface.geometricNormal;
     surface.uv = a.uv * weights.x + b.uv * weights.y + c.uv * weights.z;
     surface.tint = a.tint * weights.x + b.tint * weights.y + c.tint * weights.z;
@@ -243,25 +265,8 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     float2 light = saturate(a.word.light * weights.x + b.word.light * weights.y + c.word.light * weights.z);
     surface.blockLight = light.x;
     surface.skyLight = light.y;
-    float uvArea = uvAb.x * uvAc.y - uvAb.y * uvAc.x;
-    surface.uvDensity = sqrt(abs(uvArea) / length(areaNormal));
+    surface.mapping = TextureMapping(ab, ac, a.uv, b.uv, c.uv);
     surface.effects = isDynamic ? a.word.effects : 0;
-    // The first and the last corner of either triangle lie across the quad from each other.
-    surface.uvMiddle = (a.uv + c.uv) * 0.5;
-    surface.uvExtent = abs(uvAc) * 0.5;
-    if (uvArea == 0)
-    {
-        // Untextured meshes have no UV axes.
-        float3x3 basis = basisAround(surface.geometricNormal);
-        surface.tangent = mul(basis, float3(1, 0, 0));
-        surface.bitangent = mul(basis, float3(0, 1, 0));
-    }
-    else
-    {
-        float winding = sign(uvArea);
-        surface.tangent = normalize((ab * uvAc.y - ac * uvAb.y) * winding);
-        surface.bitangent = normalize((ac * uvAb.x - ab * uvAc.x) * winding);
-    }
     surface.sectionPosition = surface.position - record.origin;
     bool isTranslucentTerrain = !isDynamic && record.layer == LAYER_TRANSLUCENT;
     surface.translucentBlock = isTranslucentTerrain ? a.word.translucentBlock : TranslucentBlock::None;
@@ -269,7 +274,7 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.isCovered = isTranslucentTerrain && a.word.isCovered;
     surface.foliage = isDynamic || isTranslucentTerrain ? Foliage::None : a.word.foliage;
     surface.foliageSide = surface.foliage != Foliage::None
-        ? dot(sign(float3(a.uv.x, b.uv.x, c.uv.x) - surface.uvMiddle.x), weights)
+        ? dot(sign(float3(a.uv.x, b.uv.x, c.uv.x) - surface.mapping.uvMiddle.x), weights)
         : 0;
     if (!isDynamic)
         return surface;

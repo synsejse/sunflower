@@ -138,7 +138,7 @@ uint scramble(uint value)
 // A cache path covers a square of traced pixels.
 float3 levelDistances()
 {
-    float pathSpread = tracedPixelSpread() * frame.cachePathSpacing;
+    float pathSpread = frame.pixelSpread * frame.cachePathSpacing;
     float detail = SMALLEST_CELL / (sqrt(WARM_SAMPLES * 0.5) * pathSpread);
     return float3(min(detail, MAX_DETAIL_DISTANCE), OUTER_DISTANCES);
 }
@@ -322,7 +322,7 @@ public struct CacheCell
 
         // The angle to the face foreshortens it, and towards the edge of the picture each pixel covers less solid
         // angle.
-        float pixels = pow2(size / (depth * tracedPixelSpread())) * abs(dot(normal, offset)) / depth;
+        float pixels = pow2(size / (depth * frame.pixelSpread)) * abs(dot(normal, offset)) / depth;
         return noise * pixels < VISIBLE_SAMPLES * frame.cachePathSpacing * frame.cachePathSpacing * layers;
     }
 };

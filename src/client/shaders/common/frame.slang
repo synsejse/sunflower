@@ -122,7 +122,7 @@ public struct Frame
     public float4x4 prevWorldToClip;
     // How far the camera has moved since last frame.
     public float3 cameraDelta;
-    // Width of a pixel at distance 1.
+    // Width of a traced pixel at distance 1.
     public float pixelSpread;
     // Where camera rays start. View bobbing moves it off the camera position.
     public float3 eye;
@@ -133,8 +133,6 @@ public struct Frame
     public float3 prevEye;
     public DebugView debugView;
     public float3 prevCameraForward;
-    // How many times the camera rays sample terrain along the long axis of their footprint, 1 for plain mip levels.
-    public uint maxAnisotropy;
     // Of the images that the frame is traced into.
     public uint2 size;
     public float exposure;
@@ -306,13 +304,6 @@ public float2 pixelUv(uint2 pixel)
 public float2 pictureUv(uint2 pixel)
 {
     return (float2(pixel) + 0.5) / frame.pictureSize;
-}
-
-// Width of a traced pixel at distance 1. Frame.pixelSpread is for the finished picture, whose pixels an upscaler makes
-// finer.
-public float tracedPixelSpread()
-{
-    return frame.pixelSpread * frame.pictureSize.y / frame.size.y;
 }
 
 // The traced pixel that a pixel of the finished picture lies in: the same one without an upscaler.

@@ -1,10 +1,10 @@
 // DebugView.WIREFRAME: the triangles that the BLASes are built of, where the camera sees them, over their textures.
 // Joined faces show as the rectangles of greedy_mesh.slang, before originalFace finds vanilla's face in them.
 import common.frame;
-import geometry.anisotropic;
 import geometry.greedy_mesh;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 
 [[vk::binding(0, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
 [[vk::binding(1, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
@@ -85,7 +85,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 direction = steadyCameraRay(pixel);
     RayDesc ray = { frame.eye, 0, direction, MAX_DISTANCE };
     RayQuery<RAY_FLAG_NONE> query;
-    WireframeFilter filter = { direction, RayFootprint.cone(frame.pixelSpread) };
+    RayFootprint footprint = RayFootprint.cone(direction, frame.pixelSpread);
+    WireframeFilter filter = { direction, footprint };
     SceneHit hit = traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_OPAQUE | MASK_TRANSLUCENT, filter);
     if (!hit.exists())
     {
@@ -106,7 +107,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     SceneHit face = originalFace(hit);
     Surface surface = face.surface(direction);
-    float3 color = sampleSurface(face, surface, hit.distance * frame.pixelSpread).rgb;
+    float3 color = sampleSurface(face, surface, direction, footprint).rgb;
     float3 edge = isJoined ? JOINED_COLOR : EDGE_COLOR;
     debugOutput[pixel] = float4(lerp(color * TEXTURE_SHARE, edge, edgeCoverage(a, b, c)), 1);
     float4 clip = mul(frame.worldToClip, float4(surface.position, 1));

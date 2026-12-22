@@ -12,9 +12,9 @@ import common.gbuffer_surface;
 import common.math;
 import common.noise;
 import foliage.foliage;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
@@ -67,9 +67,9 @@ float3 lightBesideSunOn(SceneHit hit, Surface surface)
 }
 
 // What a reflection shows of a surface, gamma-encoded.
-float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction)
+float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, RayFootprint footprint)
 {
-    ShadedHit shaded = ShadedHit(hit, direction, RayFootprint.cone(frame.pixelSpread));
+    ShadedHit shaded = ShadedHit(hit, direction, footprint);
     Surface surface = shaded.surface;
     float3 radiance = srgbToLinear(shaded.material.color);
     if (!hit.hasFlag(FLAG_UNLIT))
@@ -184,7 +184,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     RayQuery<RAY_FLAG_NONE> query;
     ViewPath path = viewPathOf(pixel);
-    LayerStack layers = layersAlong(query, path, firstLayer);
+    RayFootprint footprint = cameraFootprint(pixel);
+    LayerStack layers = layersAlong(query, path, footprint, firstLayer);
 
     AirLayer result = AirLayer();
     float3 airTint = 1;
@@ -205,7 +206,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             continue;
         }
 
-        float4 texel = layerTexel(hit, surface, hit.distance * frame.pixelSpread);
+        float4 texel = layerTexel(hit, surface, direction, footprint);
         bool hasNext = i + 1 < layers.count;
         float nextDistance = hasNext ? layers.hits[i + 1].distance : path.distance;
 
@@ -248,12 +249,13 @@ void main(uint2 pixel : SV_DispatchThreadID)
             reflected = normalize(reflected - 2 * min(dot(reflected, surface.geometricNormal), 0)
                 * surface.geometricNormal);
             SceneHit mirrored = SceneHit.none();
+            RayFootprint reflectedFootprint = RayFootprint.cone(reflected, frame.pixelSpread);
             AirLayer reflectedLayers = AirLayer();
             if (frame.has(Feature::SpecularReflections) && reflectionRays < MAX_REFLECTION_RAYS
                 && share * material.reflectance > MIN_RAY_SHARE)
             {
-                mirrored = traceReflection(query, surface.rayOrigin(reflected), reflected, frame.pixelSpread,
-                    reflectedLayers);
+                mirrored = traceReflection(query, surface.rayOrigin(reflected), reflected,
+                    reflectedFootprint, reflectedLayers);
                 reflectionRays++;
             }
 
@@ -262,7 +264,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
             {
                 float reflectedDistance = mirrored.distance;
                 mirrored.distance += hit.distance;
-                reflection = reflectedLayers.over(reflectedSurface(query, mirrored, reflected));
+                reflection = reflectedLayers.over(reflectedSurface(query, mirrored, reflected,
+                    reflectedFootprint));
 
                 // Unfold the reflected ray through the local tangent plane. A pillar across a pool moves much
                 // less in a strafe than the patch of water in front of it. Keep foam and faint glints on the water.

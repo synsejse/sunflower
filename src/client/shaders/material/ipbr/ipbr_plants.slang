@@ -5,7 +5,7 @@ extension IpbrMaterial
 {
     [mutating] void oakPlanks()
     {
-        polish(pow2(dot(color, color)) * 0.105, 0.77);
+        polish(pow2(dot(color, color)) * 0.105);
     }
 
     [mutating] void oakWood()
@@ -15,27 +15,27 @@ extension IpbrMaterial
 
     [mutating] void sprucePlanks()
     {
-        polish(pow2(dot(color, float3(0.3))), 0.66);
+        polish(pow2(dot(color, float3(0.3))));
     }
 
     [mutating] void birchPlanks()
     {
-        polish(pow4(color.g) * 0.55, 0.66);
+        polish(pow4(color.g) * 0.55);
     }
 
     [mutating] void junglePlanks()
     {
-        polish(pow8(color.g) * 12, 0.66);
+        polish(pow8(color.g) * 12);
     }
 
     [mutating] void acaciaPlanks()
     {
-        polish(pow4(color.r) * 0.45, 0.5);
+        polish(pow4(color.r) * 0.45);
     }
 
     [mutating] void darkOakPlanks()
     {
-        polish(dot(color, float3(0.2)), 0.66);
+        polish(dot(color, float3(0.2)));
     }
 
     [mutating] void mangrovePlanks()
@@ -45,12 +45,12 @@ extension IpbrMaterial
 
     [mutating] void cherryPlanks()
     {
-        polish(pow4(color.g) * 0.5, 0.66);
+        polish(pow4(color.g) * 0.5);
     }
 
     [mutating] void paleOakPlanks()
     {
-        polish(pow2(color.g) * 0.22, 0.66);
+        polish(pow2(color.g) * 0.22);
     }
 
     [mutating] void paleOakWood()
@@ -60,12 +60,12 @@ extension IpbrMaterial
 
     [mutating] void crimsonPlanks()
     {
-        polish(pow2(color.r) * 0.5, 0.77);
+        polish(pow2(color.r) * 0.5);
     }
 
     [mutating] void warpedPlanks()
     {
-        polish(pow2(color.g) * 0.5, 0.77);
+        polish(pow2(color.g) * 0.5);
     }
 
     // Logs look like planks where they were cut.
@@ -98,7 +98,7 @@ extension IpbrMaterial
             if (color.r - color.b > 0.15)
                 birchPlanks();
             else
-                polish(pow2(color.g) * 0.25, 1.25);
+                polish(pow2(color.g) * 0.25);
             break;
         case SurfaceMaterial::JunglePlanks:
             junglePlanks();
@@ -107,7 +107,7 @@ extension IpbrMaterial
             if (color.g > 0.405)
                 junglePlanks();
             else
-                polish(pow4(color.g) * 5, 0.77);
+                polish(pow4(color.g) * 5);
             break;
         case SurfaceMaterial::AcaciaPlanks:
             acaciaPlanks();
@@ -116,7 +116,7 @@ extension IpbrMaterial
             if (color.r - color.b > 0.2)
                 acaciaPlanks();
             else
-                polish(pow2(color.b) * 1.3, 0.66);
+                polish(pow2(color.b) * 1.3);
             break;
         case SurfaceMaterial::DarkOakPlanks:
             darkOakPlanks();
@@ -191,11 +191,10 @@ extension IpbrMaterial
                 warpedPlanks();
             break;
         case SurfaceMaterial::NoteBlock:
-            polish(color.r * 0.5, 0.66);
+            polish(color.r * 0.5);
             break;
         case SurfaceMaterial::Barrel:
             cobblestone();
-            grain = 0.66;
             break;
         }
     }
@@ -254,7 +253,6 @@ extension IpbrMaterial
         highlightSmoothness = amount;
         highlightStrength = 1.5;
         this.smoothness = amount * smoothness;
-        grain = 0.33;
     }
 
     [mutating] void evaluatePlant()
@@ -377,7 +375,6 @@ extension IpbrMaterial
         case SurfaceMaterial::Coral:
             highlightSmoothness = length(color) * 0.2;
             smoothness = length(color) * 0.15;
-            grain = 0.66;
             break;
         case SurfaceMaterial::Pumpkin:
             highlightSmoothness = color.g * 0.25;
@@ -390,14 +387,13 @@ extension IpbrMaterial
         case SurfaceMaterial::Melon:
             highlightSmoothness = color.r * 0.75;
             smoothness = color.r * 0.5;
-            grain = 0.66;
             break;
         case SurfaceMaterial::Hay:
             highlightSmoothness = pow2(color.r) * 0.5;
             smoothness = float(color.r > color.g * 2) * 0.3;
             break;
         case SurfaceMaterial::DriedKelp:
-            polish(pow2(color.b) * 0.8, 0.5);
+            polish(pow2(color.b) * 0.8);
             break;
         case SurfaceMaterial::Sponge:
             highlightSmoothness = pow2(color.g) * 0.2;

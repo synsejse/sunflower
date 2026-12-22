@@ -69,8 +69,6 @@ public struct IpbrMaterial
     public float emission = 0;
     // On top of that, gamma-encoded.
     public float3 addedGlow = 0;
-    // How much of the noise against flat looking textures it gets. Only for blocks.
-    public float grain = 1;
     // How much it keeps puddles away.
     public float drainage = 0;
     // 0 for opaque surfaces. Plants let more light through.
@@ -157,12 +155,6 @@ public struct IpbrMaterial
     {
         highlightSmoothness = amount;
         smoothness = amount;
-    }
-
-    [mutating] void polish(float amount, float grain)
-    {
-        polish(amount);
-        this.grain = grain;
     }
 
     // Keeps the highlight on bright texels from standing out. `minimum` is how much it would stand out from dark ones.

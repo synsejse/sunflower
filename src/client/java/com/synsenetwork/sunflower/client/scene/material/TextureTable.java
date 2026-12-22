@@ -1,5 +1,9 @@
 package com.synsenetwork.sunflower.client.scene.material;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
@@ -10,6 +14,7 @@ import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkClearColorValue;
@@ -19,6 +24,7 @@ import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
 import java.nio.LongBuffer;
 import java.util.Arrays;
+import java.util.OptionalDouble;
 
 /**
  * The textures this frame's geometry uses, bound as {@code textures[]} in {@code ray_traversal.slang} and indexed by
@@ -39,6 +45,9 @@ public final class TextureTable implements AutoCloseable {
     /** What each slot holds, compared by identity. {@code null} for {@link #WHITE} and for unused slots. */
     private final VulkanGpuTextureView[] views;
     private final VulkanGpuSampler[] samplers;
+    /** Vanilla's own for terrain, with our setting. {@code null} before the first frame. */
+    private @Nullable GpuSampler blockAtlasSampler;
+    private int maxAnisotropy;
     /** The descriptors of all slots, kept between frames, as the array is too long for the stack. */
     private final VkDescriptorImageInfo.Buffer images;
     /** Changes with any descriptor of the occupied slots, see {@link #revision()}. */
@@ -83,14 +92,29 @@ public final class TextureTable implements AutoCloseable {
     }
 
     /** The frame builds a fresh list in draw order. Only changed slots need a new descriptor. */
-    public void beginFrame(VulkanGpuTextureView blockAtlasView, VulkanGpuSampler blockAtlasSampler) {
+    public void beginFrame(VulkanGpuTextureView blockAtlasView, int maxAnisotropy) {
         if (this.count < this.previousCount) {
             Arrays.fill(this.views, this.count, this.previousCount, null);
             Arrays.fill(this.samplers, this.count, this.previousCount, null);
         }
         this.previousCount = this.count;
-        this.set(BLOCK_ATLAS, blockAtlasView, blockAtlasSampler);
+        if (this.blockAtlasSampler == null || this.maxAnisotropy != maxAnisotropy) {
+            this.replaceBlockAtlasSampler(maxAnisotropy);
+        }
+        this.set(BLOCK_ATLAS, blockAtlasView, (VulkanGpuSampler) this.blockAtlasSampler);
         this.count = WHITE + 1;
+    }
+
+    private void replaceBlockAtlasSampler(int maxAnisotropy) {
+        if (this.blockAtlasSampler != null) {
+            this.blockAtlasSampler.close();
+        }
+        GpuDevice device = RenderSystem.getDevice();
+        // Only an edited file can be outside of this range.
+        int supported = Math.clamp(maxAnisotropy, 1, device.getDeviceInfo().limits().maxAnisotropy());
+        this.blockAtlasSampler = device.createSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
+                FilterMode.LINEAR, FilterMode.LINEAR, supported, OptionalDouble.empty());
+        this.maxAnisotropy = maxAnisotropy;
     }
 
     private void set(int index, VulkanGpuTextureView view, VulkanGpuSampler sampler) {
@@ -154,6 +178,9 @@ public final class TextureTable implements AutoCloseable {
         this.closed = true;
         this.images.free();
         this.white.close();
+        if (this.blockAtlasSampler != null) {
+            this.blockAtlasSampler.close();
+        }
         this.ctx.queueForDestroy(() -> VK12.vkDestroySampler(this.ctx.vkDevice(), this.whiteSampler, null));
     }
 }

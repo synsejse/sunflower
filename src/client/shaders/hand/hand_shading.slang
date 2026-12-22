@@ -9,9 +9,9 @@ import air.fog;
 import common.color;
 import common.frame;
 import common.visible_surface;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import hand.eye_light;
 import hand.hand_settings;
@@ -95,10 +95,10 @@ float3 handColor(SceneHit hit, float3 direction, RayFootprint footprint, EyeLigh
 
 // A see-through part of what the hands hold: its color, gamma-encoded as translucency_pass.slang mixes such layers,
 // and how much it hides of what is behind it.
-float4 heldLayer(SceneHit hit, float3 direction, EyeLight eye)
+float4 heldLayer(SceneHit hit, float3 direction, RayFootprint footprint, EyeLight eye)
 {
     Surface surface = hit.surface(direction);
-    float4 texel = sampleSurface(hit, surface, hit.distance * frame.pixelSpread);
+    float4 texel = sampleSurface(hit, surface, direction, footprint);
     texel.rgb = withEntityEffects(surface, texel.rgb);
     LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance, 0, 0);
 
@@ -115,7 +115,7 @@ float4 shownAlong<let translucent : bool>(inout RayQuery<RAY_FLAG_NONE> query, f
                                           float exposure, out float3 light)
 {
     light = 0;
-    RayFootprint footprint = RayFootprint.cone(frame.pixelSpread);
+    RayFootprint footprint = RayFootprint.cone(direction, frame.pixelSpread);
     SceneHit hit = trace(query, frame.eye, direction, MASK_HAND, footprint, HAND_REACH);
     // Gamma-encoded and multiplied by alpha while the layers go on, from back to front.
     float4 shown = hit.exists() ? float4(linearToGamma(handColor(hit, direction, footprint, eye)), 1) : 0;
@@ -123,11 +123,11 @@ float4 shownAlong<let translucent : bool>(inout RayQuery<RAY_FLAG_NONE> query, f
     {
         LayerStack layers;
         layers.count = 0;
-        traceLayers(query, frame.eye, direction, 0, hit.exists() ? hit.distance : HAND_REACH, 0, layers,
+        traceLayers(query, frame.eye, direction, footprint, 0, hit.exists() ? hit.distance : HAND_REACH, 0, layers,
             MASK_HAND_TRANSLUCENT);
         for (int i = int(layers.count) - 1; i >= 0; i--)
         {
-            float4 layer = heldLayer(layers.hits[i], direction, eye);
+            float4 layer = heldLayer(layers.hits[i], direction, footprint, eye);
             // What only adds light hides nothing.
             if (layers.hits[i].hasFlag(FLAG_ADDITIVE))
                 shown.rgb += layer.rgb * layer.a;

@@ -7,6 +7,7 @@ import common.gbuffer_surface;
 import common.noise;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
@@ -136,7 +137,7 @@ void main(uint2 block : SV_DispatchThreadID)
     RayQuery<RAY_FLAG_NONE> query;
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     ViewPath path = viewPathOf(pixel);
-    LayerStack layers = layersAlong(query, path, firstLayer);
+    LayerStack layers = layersAlong(query, path, cameraFootprint(pixel), firstLayer);
     uint count;
     uint layer = pickLayer(layers, random, count);
     if (layer == NO_LAYER)

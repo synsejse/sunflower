@@ -3,9 +3,9 @@
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
@@ -47,7 +47,7 @@ float3 shortBounce(Surface surface, CachedLight cached, float distance, float ce
 
     VisibleSurface visible = loadVisibleSurface(pixel);
     float3 delta = visible.position - surface.position;
-    float pixelWidth = -visible.viewZ * tracedPixelSpread();
+    float pixelWidth = -visible.viewZ * frame.pixelSpread;
     if (visible.isDynamic || visible.foliage != Foliage::None
         || dot(visible.geometricNormal, surface.geometricNormal) < MIN_FACE_COSINE
         || abs(dot(delta, surface.geometricNormal)) > MAX_PLANE_GAP
@@ -95,12 +95,12 @@ DiffuseBounce traceDiffuse(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel)
     float3 origin = surface.rayOrigin(direction);
 
     // Skip the invisible first-person player so its soles don't burn dark footprints into the ground.
-    SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, RayFootprint.cone(DIFFUSE_SPREAD));
+    SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, RayFootprint.cone(direction, DIFFUSE_SPREAD));
     if (!hit.exists())
         return { skyLightBehind(direction, surface.skyLight), direction, true };
 
     // Emissive blocks light the first surface directly already.
-    Reflector reflector = Reflector(hit, direction, DIFFUSE_SPREAD, 0);
+    Reflector reflector = Reflector(hit, direction, RayFootprint.cone(direction, DIFFUSE_SPREAD), 0);
     float3 way = direction * hit.distance;
     float3 light = lightFrom(reflector);
     return { clampRadiance(throughHaze(light, normalize(way), length(way))), way, false };

@@ -85,8 +85,7 @@ public float3 nightStars(float3 direction)
 
     // A traced pixel spans more of the sky when upscaling. Weigh the four nearest cells by how much
     // of the pixel they cover, in the same gamma space as the sky. Limit the footprint to one cell.
-    float spread = frame.pixelSpread * float(frame.pictureSize.y) / frame.size.y;
-    float width = min(1, spread * SCALE / (direction.y + 0.5 * length(direction.xz)));
+    float width = min(1, frame.pixelSpread * SCALE / (direction.y + 0.5 * length(direction.xz)));
     float2 cell = floor(position - 0.5);
     float2 share = saturate((position - cell - 1) / width + 0.5);
     float3 upper = lerp(starLight(cell, visibility), starLight(cell + float2(1, 0), visibility), share.x);

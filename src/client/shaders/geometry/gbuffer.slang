@@ -3,14 +3,15 @@ module gbuffer;
 import common.frame;
 import common.refraction;
 import foliage.foliage;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import material.hit_material;
 import material.ipbr.ipbr;
 import material.material_response;
 import material.portals;
+import material.relief;
 import material.wet_puddles;
 import post.bloom.distant_light_bokeh;
 import translucency.water_glass;
@@ -108,16 +109,9 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
     float3 normal = surface.normal;
     if (!hit.hasFlag(FLAG_DYNAMIC))
     {
-        // Relief has a shade for each block. The faces of leaves lie right between two of them, so wherever the wind
-        // bends them, parts would change to the other one's.
-        float3 restingPosition = surface.position;
-        float3 restingNormal = surface.geometricNormal;
-        loadResting(geometryRecords[hit.record], hit.triangle, hit.barycentrics, restingPosition, restingNormal);
-        material.worldPosition = restingPosition + frame.cameraWorldPosition;
-        float footprint = hit.distance * frame.pixelSpread;
-        addRelief(surface, footprint, material, normal);
+        addRelief(surface, material, direction, footprint, normal);
         if (mayBeWet)
-            addPuddle(query, surface, footprint, material, normal);
+            addPuddle(query, surface, direction, footprint, material, normal);
     }
     materialOutput[pixel] = MaterialResponse(material.highlightSmoothness, material.smoothness, material.fresnel,
         material.highlightStrength).packed();
@@ -185,7 +179,6 @@ public void writeGBuffer<let mayBeWet : bool>(uint2 pixel)
         waterDistance = max(water.distance, TURN_BIAS);
         float3 origin = frame.eye + direction * waterDistance;
         direction = refractedDirection(water.surface(direction), direction, waterDistance);
-        footprint = RayFootprint.cone(frame.pixelSpread);
         bool clearBehind;
         hit = traceBeyondTurn(query, origin, direction, footprint, clearBehind);
         if (waterFirst && clearBehind && water.distance >= TURN_BIAS)

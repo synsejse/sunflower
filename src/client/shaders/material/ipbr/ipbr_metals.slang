@@ -16,7 +16,7 @@ extension IpbrMaterial
     [mutating] void ironBlock()
     {
         fresnel = Fresnel::Intense;
-        polish(pow4(color.r), 0.33);
+        polish(pow4(color.r));
         highlightStrength = highlightSmoothness * 3;
         color *= 0.6 + 0.5 * luma(color);
     }
@@ -31,7 +31,7 @@ extension IpbrMaterial
     [mutating] void copperBlock()
     {
         fresnel = Fresnel::Copper;
-        polish(pow4(color.r) + pow2(positive(color.g - color.r * 0.5)) * 0.3, 0.5);
+        polish(pow4(color.r) + pow2(positive(color.g - color.r * 0.5)) * 0.3);
         color *= atMost1(0.6 + 0.7 * luma(color));
     }
 
@@ -69,7 +69,6 @@ extension IpbrMaterial
         highlightStrength = 3.5 * max(brightness, 0.2);
         smoothness = brightness;
         color *= 0.5 + 0.4 * luma(color);
-        grain = 0.33;
     }
 
     [mutating] void rawGoldBlock()
@@ -86,7 +85,6 @@ extension IpbrMaterial
         highlightSmoothness = 0.4;
         highlightStrength = factor + 0.2;
         smoothness = factor * 0.5 + 0.1;
-        grain = 0.77;
     }
 
     [mutating] void diamondBlock()
@@ -97,7 +95,6 @@ extension IpbrMaterial
         highlightStrength = 3 * max(pow8(factor), 0.2);
         smoothness = pow4(factor) * 0.75;
         color *= 0.7 + 0.4 * luma(color);
-        grain = 0.5;
     }
 
     [mutating] void emeraldBlock()
@@ -107,12 +104,11 @@ extension IpbrMaterial
         highlightSmoothness = factor - pow4(factor) * 0.4;
         highlightStrength = 3 * pow4(factor);
         smoothness = pow4(factor) * 0.75;
-        grain = 0.5;
     }
 
     [mutating] void lapisBlock()
     {
-        polish(pow2(color.b) * 0.8, 0.5);
+        polish(pow2(color.b) * 0.8);
     }
 
     [mutating] void amethyst()
@@ -130,7 +126,6 @@ extension IpbrMaterial
         highlightSmoothness = color.g - smoothness * 0.5;
         highlightStrength = 3.5 * smoothness;
         evenHighlights(0.5);
-        grain = 0.5;
     }
 
     // The rock around an ore.
@@ -312,11 +307,9 @@ extension IpbrMaterial
         case SurfaceMaterial::AmethystBlock:
             amethyst();
             color *= 0.7 + 0.3 * luma(color);
-            grain = 0.66;
             break;
         case SurfaceMaterial::AmethystCluster:
             amethyst();
-            grain = 0.66;
             if (!frame.has(Feature::GlowingOres))
                 break;
 
@@ -333,7 +326,7 @@ extension IpbrMaterial
             polish(dot(color, float3(0.5)));
             break;
         case SurfaceMaterial::NetheriteBlock:
-            polish(atMost1(pow2(color.r * 2)), 0.33);
+            polish(atMost1(pow2(color.r * 2)));
             highlightStrength = highlightSmoothness * 2;
             break;
         }

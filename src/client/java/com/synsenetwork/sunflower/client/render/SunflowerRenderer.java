@@ -1,10 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
@@ -298,8 +294,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
     public void beginCapture(LevelRenderState state) {
         AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true);
-        this.textures.beginFrame((VulkanGpuTextureView) atlas.getTextureView(), (VulkanGpuSampler) sampler);
+        this.textures.beginFrame((VulkanGpuTextureView) atlas.getTextureView(),
+                SunflowerConfig.HANDLER.instance().anisotropicFilter);
 
         this.dynamic.beginFrame(state.cameraRenderState.pos);
     }
@@ -442,9 +438,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         CameraView tracedFrom = ahead.widened(
                 (float) settings.width() / target.width, (float) settings.height() / target.height);
         this.updateScene(target, state, ahead, settings);
-        // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height. Nor
-        // does an upscaler: textures stay as fine as the picture is, and it finds their detail over the frames.
-        float pixelSpread = 2 / (this.projection.m11() * target.height);
+        // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
+        float pixelSpread = 2F * settings.height()
+                / (this.projection.m11() * target.height * settings.tracedHeight());
         FrameView view = this.uniforms.write(this.frame, tracedFrom, pixelSpread, state, settings, unusedX, unusedY,
                 this.distantTerrain.renderDistanceBlocks(), this.denoiser.isAvailable());
         if (!view.hasHistory()) {

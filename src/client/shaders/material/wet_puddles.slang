@@ -7,7 +7,9 @@ import common.noise;
 import common.noise_texture;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import material.ipbr.ipbr;
+import material.relief;
 
 // How fast waves travel across puddles.
 static const float WAVE_SPEED = 0.03;
@@ -88,16 +90,13 @@ float waterLevel(float2 position)
     return min(form * (easeOut2(frame.rainFactor) * 0.5625 + 0.4375) - 7, FULL_LEVEL);
 }
 
-// How far a texel stands out from the rest of its block, judged by how bright it is. Nothing is left of that at a
-// distance, where a pixel holds many.
-float texelHeight(Surface surface, IpbrMaterial material, float footprint)
+// How far a texel stands out from the rest of its block. Nothing is left of that at a distance, where a pixel holds
+// many.
+float texelHeight(Surface surface, IpbrMaterial material, float3 direction, RayFootprint footprint)
 {
     uint slot = NonUniformResourceIndex(material.textureIndex);
-    uint width, height, levels;
-    textures[slot].GetDimensions(0, width, height, levels);
-    float mipLevel = log2(max(footprint * surface.uvDensity * sqrt(float(width) * height), 1));
-    float average = length(textures[slot].SampleLevel(surface.uvMiddle, min(levels - 1, AVERAGE_MIP)).rgb);
-    float brightness = length(textures[slot].SampleLevel(surface.uv, mipLevel).rgb);
+    float average = length(textures[slot].SampleLevel(surface.mapping.uvMiddle, AVERAGE_MIP).rgb);
+    float brightness = heightAt(surface, material, surface.uv, direction, footprint);
     return clamp((brightness - average) * TEXEL_HEIGHT, -MAX_TEXEL_HEIGHT, MAX_TEXEL_HEIGHT);
 }
 
@@ -135,9 +134,8 @@ float2 dropRings(float2 position, float distance)
     return slope * RING_HEIGHT * nearness * frame.rainFactor;
 }
 
-// Makes a surface wet if rain falls on it. `footprint` is how wide a pixel is there, and `normal` the one to shade it
-// with.
-public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float footprint,
+// Makes a surface wet if rain falls on it. `normal` is the one to shade it with.
+public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 direction, RayFootprint footprint,
                       inout IpbrMaterial material, inout float3 normal)
 {
     if (!frame.has(Feature::RainPuddles) || frame.dimension != Dimension::Overworld)
@@ -164,7 +162,7 @@ public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, floa
     if (damp <= 0)
         return;
 
-    float ground = texelHeight(surface, material, footprint) + (dither.y - 0.5) * DITHER_HEIGHT;
+    float ground = texelHeight(surface, material, direction, footprint) + (dither.y - 0.5) * DITHER_HEIGHT;
     float water = smoothstep(ground, ground + SHORE, level);
 
     float lowSun = 1 - frame.noonFactor;

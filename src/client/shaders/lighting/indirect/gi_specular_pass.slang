@@ -8,6 +8,7 @@ import common.noise;
 import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import lighting.direct_light;
 import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
@@ -29,7 +30,7 @@ static const uint2 NOISE_OFFSET = uint2(41, 11);
 float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread, float emission,
                  inout Random random)
 {
-    Reflector reflector = Reflector(hit, direction, spread, emission);
+    Reflector reflector = Reflector(hit, direction, RayFootprint.cone(direction, spread), emission);
     Surface surface = reflector.surface;
     float3 indirect = reflector.standInIndirectLight();
     if (reflector.isCacheable())
@@ -65,10 +66,11 @@ Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
         surface.foliage);
 
     float spread = frame.pixelSpread + surface.roughness * surface.roughness * 0.5;
+    RayFootprint footprint = RayFootprint.cone(direction, spread);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;
     AirLayer layers;
-    SceneHit hit = traceReflection(query, surface.rayOrigin(direction), direction, spread, layers);
+    SceneHit hit = traceReflection(query, surface.rayOrigin(direction), direction, footprint, layers);
     float3 color = 0;
     if (hit.exists())
     {

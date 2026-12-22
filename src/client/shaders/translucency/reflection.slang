@@ -4,32 +4,32 @@ import air.air_layer;
 import air.fog;
 import common.color;
 import common.frame;
-import geometry.anisotropic;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.texture_filter;
 import geometry.vertex_light_word;
 import lighting.surface_lighting;
 import translucency.translucent_rays;
 import translucency.water_glass;
 
 // A reflected layer uses the block and sky light at the hit. It sends no further reflection or shadow rays.
-public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float spread,
-                               out AirLayer result)
+public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
+                                RayFootprint footprint, out AirLayer result)
 {
     bool clearBehind;
-    SceneHit end = traceBeyondTurn(query, origin, direction, RayFootprint.cone(spread), clearBehind, MASK_SHADOW_ONLY);
+    SceneHit end = traceBeyondTurn(query, origin, direction, footprint, clearBehind, MASK_SHADOW_ONLY);
     result = AirLayer();
     if (!clearBehind)
     {
         LayerStack layers;
         layers.count = 0;
-        traceLayers(query, origin, direction, TURN_BIAS, end.distance, 0, layers);
+        traceLayers(query, origin, direction, footprint, TURN_BIAS, end.distance, 0, layers);
         float groundHeight = end.exists() ? origin.y + direction.y * end.distance : -MAX_DISTANCE;
         for (uint i = 0; i < layers.count; i++)
         {
             SceneHit hit = layers.hits[i];
             Surface surface = hit.surface(direction);
-            float4 texel = layerTexel(hit, surface, hit.distance * spread);
+            float4 texel = layerTexel(hit, surface, direction, footprint);
             float depth = end.distance - hit.distance;
             if (i + 1 < layers.count && !isWater(layers.hits[i + 1].translucentBlock()))
                 depth = layers.hits[i + 1].distance - hit.distance;
