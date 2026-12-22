@@ -40,11 +40,9 @@ public final class TlasBuilder implements AutoCloseable {
     public static final int MASK_OPAQUE = 1;
     public static final int MASK_TRANSLUCENT = 2;
     public static final int MASK_SHADOW_ONLY = 4;
-    /** All that casts shadows, but waving foliage at rest. */
-    static final int MASK_FOLIAGE_SHADOW = 8;
     /** The player's own hands, which only the rays of their pass see: they are smaller and closer than they look. */
-    public static final int MASK_HAND = 16;
-    public static final int MASK_HAND_TRANSLUCENT = 32;
+    public static final int MASK_HAND = 8;
+    public static final int MASK_HAND_TRANSLUCENT = 16;
 
     // A BLAS contains at most one geometry per chunk layer. Fixed ranges keep other instances in place on edits.
     private static final int TERRAIN_STRIDE = ChunkSectionLayer.values().length;
@@ -305,10 +303,10 @@ public final class TlasBuilder implements AutoCloseable {
             int layerCount = slot.layerCounts[i];
 
             if (changed) {
-                // Foliage that moves is there twice, and takes its shadows from how it is at rest.
                 int mask = switch (blas.kind()) {
-                    case STILL -> MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
-                    case WAVING -> moving != null ? MASK_FOLIAGE_SHADOW : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
+                    case STILL -> MASK_OPAQUE;
+                    // Foliage that moves has an instance of its own below.
+                    case WAVING -> moving != null ? 0 : MASK_OPAQUE;
                     case TRANSLUCENT -> MASK_TRANSLUCENT;
                 };
                 instances.position((slot.terrainStart + i) * INSTANCE_BYTES);
@@ -395,7 +393,7 @@ public final class TlasBuilder implements AutoCloseable {
                 continue;
             }
 
-            int mask = mesh.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE | MASK_FOLIAGE_SHADOW;
+            int mask = mesh.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE;
             this.putInstance(instances, x, y, z, record, mask, 0, mesh.structure());
             for (int layerIndex = 0; layerIndex < mesh.layers().size(); layerIndex++) {
                 SectionGeometry.Layer layer = mesh.layers().get(layerIndex);
@@ -425,9 +423,7 @@ public final class TlasBuilder implements AutoCloseable {
             int instanceFlags = blas.twoSided()
                     ? KHRAccelerationStructure.VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR
                     : 0;
-            boolean castsShadow = blas.mask() == MASK_OPAQUE || blas.mask() == MASK_SHADOW_ONLY;
-            int mask = castsShadow ? blas.mask() | MASK_FOLIAGE_SHADOW : blas.mask();
-            this.putInstance(instances, 0, 0, 0, recordIndex, mask, instanceFlags, blas.structure());
+            this.putInstance(instances, 0, 0, 0, recordIndex, blas.mask(), instanceFlags, blas.structure());
             for (DynamicBlas.Geometry geometry : blas.geometries()) {
                 DynamicMesh.Bucket bucket = geometry.bucket();
                 this.putRecord(records, blas.vertexAddress(),

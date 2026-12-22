@@ -74,13 +74,15 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
     float3 radiance = srgbToLinear(shaded.material.color);
     if (!hit.hasFlag(FLAG_UNLIT))
     {
-        float distance = length(surface.position);
-        float3 sun = sunlightOn(surface.foliage, surface.normal, distance);
-        float3 visibility = any(sun > 0) ? sunShareOn(query, hit, surface) * cloudShadow(surface.position) : 0;
+        float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal, glowTowards(-direction));
+        if (any(sun > 0))
+        {
+            sun *= sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight)
+                * cloudShadow(surface.position);
+        }
         float3 emission = shaded.emission();
-        float3 light = sun * visibility + lightBesideSunOn(hit, surface) + nightVisionLift(surface.skyLight);
+        float3 light = sun + lightBesideSunOn(hit, surface) + nightVisionLift(surface.skyLight);
         radiance = radiance * shareBesideGlow(emission, radiance) * light + emission;
-        radiance = addTransmittedLight(radiance, surface.foliage, -direction, distance, visibility);
     }
 
     return linearToGamma(radiance);
@@ -229,15 +231,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
         float knownSun = tracesSun && takesSunInDepth(surface) ? known.share : 0;
         bool isSunPending = knownSun >= 1;
         float3 sun = tracesSun && !isSunPending
-            ? sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight)
+            ? sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight)
             : surface.skyLight;
 
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT))
         {
             float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
-            float3 sunLight = directRadiance() * (isPlain ? sun : celestialShare(sun));
-            color *= linearToGamma(lerp(sunLight, known.sun, knownSun) * cosLight + known.light
+            color *= linearToGamma(lerp(directRadiance() * sun, known.sun, knownSun) * cosLight + known.light
                 + nightVisionLift(surface.skyLight));
         }
         float3 bodyColor = fog.over(color);
@@ -279,7 +280,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             {
                 float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
                 if (isSunPending)
-                    sun = sunTint(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
+                    sun = sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
                 reflection = reflectedLayers.over(reflectedSkyOn(surface, material, color, sun, direction,
                     reflected, noise));
             }

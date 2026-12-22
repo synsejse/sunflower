@@ -32,8 +32,7 @@ final class ScreenPass implements AutoCloseable {
         /** Traces the camera rays. Only while rain may leave puddles, see {@code FrameView.rainPuddles}. */
         GBUFFER("geometry/gbuffer_pass", List.of(), List.of(
                 Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
-                Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL, Target.FOLIAGE_SUN_OFFSET,
-                Target.TRANSLUCENT_ADD),
+                Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL, Target.TRANSLUCENT_ADD),
                 Reservoirs.NONE),
         /** The same in all other frames, without the puddles and the registers that they take. */
         GBUFFER_DRY("geometry/gbuffer_dry_pass", GBUFFER),
@@ -41,7 +40,7 @@ final class ScreenPass implements AutoCloseable {
         HISTORY_TOLERANCE("lighting/history_tolerance_pass", List.of(Target.VIEW_Z, Target.MOTION_VECTORS),
                 List.of(Target.HISTORY_TOLERANCE), Reservoirs.NONE),
         /** Traces a shadow ray from each surface to the sun. */
-        SUN_SHADOW("lighting/sun/sun_shadow_pass", concat(FrameTargets.SURFACE, List.of(Target.FOLIAGE_SUN_OFFSET)),
+        SUN_SHADOW("lighting/sun/sun_shadow_pass", FrameTargets.SURFACE,
                 List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),
         /** Finds light on the water and glass in front of one pixel per block for the radiance cache. */
         TRANSLUCENT_LIGHT("translucency/translucent_light_pass",

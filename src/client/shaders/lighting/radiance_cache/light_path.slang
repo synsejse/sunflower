@@ -22,7 +22,7 @@ float3 lastLight(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 dire
 
     // Its whole material would make no difference to the average of a cell.
     Surface surface = foliageSurface(hit.surface(direction));
-    float3 albedo = srgbToLinear(sampleSurface(hit, surface, direction, footprint).rgb * foliageTint(surface));
+    float3 albedo = srgbToLinear(sampleSurface(hit, surface, direction, footprint).rgb);
     if (hit.hasFlag(FLAG_UNLIT))
         return clampRadiance(albedo);
 

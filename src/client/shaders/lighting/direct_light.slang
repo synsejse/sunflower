@@ -29,7 +29,7 @@ public float directSpecularShare(float roughness)
 public DirectLight directLight(VisibleSurface surface, float highlightShare, Emitter emitter, float3 point)
 {
     float3 direction = directionOrZero(point - surface.position);
-    float cosLight = emitterCosine(surface.foliage, surface.normal, direction);
+    float cosLight = emitterCosine(surface.foliage, surface.normal, surface.geometricNormal, direction);
     if (cosLight <= 0 || all(direction == 0) || surface.isTurnedFrom(direction))
         return { 0, 0 };
 

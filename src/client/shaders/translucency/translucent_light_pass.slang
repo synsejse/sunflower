@@ -98,8 +98,8 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
 {
     float depth = min(waterDepthAt(random.next(), length), max(length - WATER_END_GAP, 0));
     float3 toLight = sampleLightDirection(random.next2());
-    float3 tint = sunTintInWater(query, surface.position + direction * depth, toLight, surface.skyLight);
-    return directRadiance() * celestialShare(tint);
+    return directRadiance()
+        * sunShareInWater(query, surface.position + direction * depth, toLight, surface.skyLight);
 }
 
 // Two cosine-weighted rays on the front and one behind, proportional to what passes through the surface.

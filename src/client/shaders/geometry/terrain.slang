@@ -12,11 +12,9 @@ public static const uint LAYER_TRANSLUCENT = 2;
 public static const uint MASK_OPAQUE = 1;
 public static const uint MASK_TRANSLUCENT = 2;
 public static const uint MASK_SHADOW_ONLY = 4;
-// All that casts shadows, but waving foliage at rest. Only for rays from foliageSunOrigin.
-public static const uint MASK_FOLIAGE_SHADOW = 8;
 // The player's own hands, which are smaller and closer to the eye than they look. Only for hand_pass.slang.
-public static const uint MASK_HAND = 16;
-public static const uint MASK_HAND_TRANSLUCENT = 32;
+public static const uint MASK_HAND = 8;
+public static const uint MASK_HAND_TRANSLUCENT = 16;
 
 // GeometryRecord.flags, mirrored in GeometryFlags.java. Terrain has none but FLAG_WAVING.
 public static const uint FLAG_DYNAMIC = 1;
@@ -136,8 +134,6 @@ public struct Surface
     public float3 sectionPosition;
     // None for anything but solid and cutout terrain.
     public Foliage foliage;
-    // Which side of a foliage quad this is, from -1 at the left edge of its texture to 1 at the right.
-    public float foliageSide;
 
     public float3 rayOrigin(float3 direction)
     {
@@ -273,9 +269,6 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.connections = isTranslucentTerrain ? a.word.connections : 0;
     surface.isCovered = isTranslucentTerrain && a.word.isCovered;
     surface.foliage = isDynamic || isTranslucentTerrain ? Foliage::None : a.word.foliage;
-    surface.foliageSide = surface.foliage != Foliage::None
-        ? dot(sign(float3(a.uv.x, b.uv.x, c.uv.x) - surface.mapping.uvMiddle.x), weights)
-        : 0;
     if (!isDynamic)
         return surface;
 
@@ -303,22 +296,6 @@ public SurfaceMaterial loadMaterial(GeometryRecord record, uint triangle)
     uint quad = triangle / 2;
     uint* pairs = bit_cast<uint*>(record.materialBuffer);
     return SurfaceMaterial(pairs[quad / 2] >> (quad % 2 * 16) & 0xFFFF);
-}
-
-// Where a surface point is while the wind is still, and its triangle's normal then.
-public void loadResting(GeometryRecord record, uint triangle, float2 barycentrics, inout float3 position,
-                        inout float3 geometricNormal)
-{
-    if (!record.hasFlag(FLAG_WAVING))
-        return;
-
-    uint3 offsets = (vertexIndices(record, triangle) - record.firstVertex) * TERRAIN_VERTEX_WORDS;
-    uint* words = bit_cast<uint*>(record.prevPositionBuffer);
-    float3 a = loadVertex(words + offsets.x).position;
-    float3 ab = loadVertex(words + offsets.y).position - a;
-    float3 ac = loadVertex(words + offsets.z).position - a;
-    position = record.origin + a + ab * barycentrics.x + ac * barycentrics.y;
-    geometricNormal = normalize(cross(ab, ac));
 }
 
 float3 loadWavingPosition(uint* words, float3 origin, FoliageWind wind)

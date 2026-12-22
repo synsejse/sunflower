@@ -79,10 +79,9 @@ void addLamp(inout RayQuery<RAY_FLAG_NONE> query, inout Random random, inout Eye
 }
 
 // The share of the sun's light that gets to the camera from one point of its disc.
-float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
+float3 sunShareAtEye(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
 {
-    SunRay ray = cameraSunRay(query, sampleLightDirection(noise), frame.cameraSkyLight);
-    return celestialShare(ray.tint) * cloudShadow(frame.eye);
+    return cameraSunShare(query, sampleLightDirection(noise), frame.cameraSkyLight) * cloudShadow(frame.eye);
 }
 
 [shader("compute")]
@@ -104,7 +103,7 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
     }
     if (frame.has(Feature::EmissiveLights))
         addLamp(query, random, light);
-    light.sun.rgb = sunShare(query, (float2(thread) + 0.5) / GROUP_SIDE) / THREADS;
+    light.sun.rgb = sunShareAtEye(query, (float2(thread) + 0.5) / GROUP_SIDE) / THREADS;
 
     if (index >= PAIRS)
         found[index - PAIRS] = light;

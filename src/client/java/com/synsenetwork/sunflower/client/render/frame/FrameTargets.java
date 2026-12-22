@@ -39,8 +39,6 @@ public final class FrameTargets implements AutoCloseable {
         PICTURE_MOTION("picture motion", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Octahedral geometric normal (shading on plants), sky light, block light. See swapPlantNormals in Slang. */
         SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
-        /** Where foliage starts its shadow ray, {@code packSunOffset} in {@code foliage.slang}. Undefined elsewhere. */
-        FOLIAGE_SUN_OFFSET("foliage sun offset", VK12.VK_FORMAT_A2B10G10R10_UNORM_PACK32),
         /**
          * How far refraction has moved the surface from where the camera ray would have met it, or in the sky how much
          * it has turned the ray. Two half floats in the plane of the view or an octahedral direction, then the

@@ -1,10 +1,10 @@
 // Surfaces that stand out from their block, as if bright texels lay higher than dark ones.
 module relief;
 import common.frame;
-import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
+import geometry.vertex_light_word;
 import material.ipbr.ipbr;
 
 // How wide the slope between two texels of different brightness is, and how steep it gets.
@@ -23,7 +23,7 @@ public void addRelief(Surface surface, IpbrMaterial material, float3 direction, 
                       inout float3 normal)
 {
     // A plant takes light from above, whatever its quad looks like.
-    if (!frame.has(Feature::TextureRelief) || !material.isBlock() || isPlant(surface.foliage))
+    if (!frame.has(Feature::TextureRelief) || !material.isBlock() || surface.foliage == Foliage::Plant)
         return;
 
     uint width, height, levels;

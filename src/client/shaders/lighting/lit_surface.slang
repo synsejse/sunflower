@@ -25,7 +25,8 @@ public struct FoundLight
 
 float3 sunlightReaching(VisibleSurface surface, FoundLight light)
 {
-    return sunlightOn(surface.foliage, surface.normal, length(surface.position)) * light.sunVisibility;
+    return sunlightOn(surface.foliage, surface.normal, surface.geometricNormal, glowTowards(surface.view))
+        * light.sunVisibility;
 }
 
 // All other light on a surface, over pi. `foundShare` is how much of FoundLight.diffuse it takes.
@@ -72,7 +73,6 @@ public float3 litSurface(VisibleSurface surface, float3 srgbAlbedo, float3 emiss
     float3 around = lightAround(surface, light, shareBesideGlow(emission, albedo));
     float3 mirrored = specularReflectance(gloss.straightOn(albedo), saturate(dot(surface.normal, surface.view)),
         surface.roughness);
-    float3 color = albedo * (1 - gloss.metalness) * (1 - mirrored) * (sun + around)
+    return albedo * (1 - gloss.metalness) * (1 - mirrored) * (sun + around)
         + mirrored * mirroredLight(surface, light, sun, around) + emission;
-    return addTransmittedLight(color, surface.foliage, surface.view, length(surface.position), light.sunVisibility);
 }

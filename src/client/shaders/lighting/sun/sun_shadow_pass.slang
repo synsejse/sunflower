@@ -1,6 +1,6 @@
 // Traces one shadow ray from each lit surface of the G-buffer to the sun, the moon or the End's light. Water and glass
-// on its way tint the light, foliage ignores very near self-hits, and clouds may dim it. For soft shadows, each ray
-// goes to another point of the light's disc, and FrameDenoisers smooths the result.
+// on its way tint the light, and clouds may dim it. For soft shadows, each ray goes to another point of the light's
+// disc, and FrameDenoisers smooths the result.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
@@ -13,9 +13,8 @@ import sky.atmosphere;
 import sky.clouds;
 import translucency.translucent_rays;
 
-[[vk::binding(5, 1)]] Texture2D<float4> foliageSunOffsetImage;
-[[vk::binding(6, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> sunShadowOutput;
-[[vk::binding(7, 1)]] [[vk::image_format("r16f")]] RWTexture2D<float> penumbraOutput;
+[[vk::binding(5, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> sunShadowOutput;
+[[vk::binding(6, 1)]] [[vk::image_format("r16f")]] RWTexture2D<float> penumbraOutput;
 
 // SIGMA's words for a pixel whose light nothing blocks, and for one that the light doesn't fall on.
 static const float CLEAR_PENUMBRA = 65504;
@@ -40,8 +39,8 @@ SunLight sunLightOn(uint2 pixel)
         return { 0, NO_PENUMBRA };
 
     // Foliage takes light from behind too.
-    Foliage foliage = decodeFoliage(motionVectorImage[pixel].w);
-    if (foliage == Foliage::None && directCosine(normalRoughnessImage[pixel].xyz) <= 0)
+    if (decodeFoliage(motionVectorImage[pixel].w) == Foliage::None
+        && directCosine(normalRoughnessImage[pixel].xyz) <= 0)
         return { 0, NO_PENUMBRA };
 
     VisibleSurface surface = loadVisibleSurface(pixel);
@@ -56,16 +55,13 @@ SunLight sunLightOn(uint2 pixel)
     // A soft shadow covers the pixel, through which foliage lets the open share of the light. A sharp one tests alpha.
     float beamWidth = frame.sunRadius > 0 ? frame.pixelSpread * length(surface.position - frame.eye) : 0;
     RayQuery<RAY_FLAG_NONE> query;
-    SunRay ray = foliage != Foliage::None
-        ? foliageSunRay(query, surface.position + unpackSunOffset(foliageSunOffsetImage[pixel]), direction,
-            surface.skyLight, foliageShadowGap(foliage, surface.geometricNormal, surface.skyLight), beamWidth)
-        : sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight, beamWidth);
+    SunRay ray = sunRay(query, surface.rayOrigin(direction), direction, surface.skyLight, beamWidth);
 
     // SIGMA_FrontEnd_PackPenumbra
     float penumbra = ray.blockerDistance < MAX_DISTANCE
         ? 0.5 * ray.blockerDistance * frame.sunRadius
         : CLEAR_PENUMBRA;
-    return { celestialShare(ray.tint) * ray.transmission * cloudShadow(surface.position), penumbra };
+    return { ray.share * cloudShadow(surface.position), penumbra };
 }
 
 [shader("compute")]

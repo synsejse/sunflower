@@ -54,7 +54,8 @@ struct HitTarget : ILightTarget
     float3 lightFrom(Emitter emitter, float3 point)
     {
         return emitter.radianceAt(position, point)
-            * emitterCosine(surface.foliage, surface.normal, directionOrZero(point - position));
+            * emitterCosine(surface.foliage, surface.normal, surface.geometricNormal,
+                directionOrZero(point - position));
     }
 
     float importanceOf(Emitter emitter, float3 point)
@@ -65,11 +66,11 @@ struct HitTarget : ILightTarget
 
 // Direct light on a point that a ray hit, from the sun (or what takes its place) or one emitter. A single shadow ray
 // has to do, so the brighter one gets it more often. `isSunlight` tells which one it was.
-float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, Surface surface, inout Random random,
+float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random,
                      out bool isSunlight)
 {
     HitTarget target = { surface };
-    float3 sun = sunlightOn(surface.foliage, surface.normal, length(surface.position)) * cloudShadow(surface.position);
+    float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal) * cloudShadow(surface.position);
     Selection selection = Selection();
     if (frame.has(Feature::EmissiveLights))
         selection = drawEmitters(target, HIT_LIGHT_CANDIDATES, HIT_ENTITY_CANDIDATES, random);
@@ -81,7 +82,8 @@ float3 directLightAt(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, Surface 
     if (total <= 0)
         return 0;
     if (isSunlight)
-        return sun * sunShareOn(query, hit, surface) * total / sunImportance;
+        return sun * sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight) * total
+            / sunImportance;
 
     Emitter emitter;
     if (!emitterOf(selection.key, emitter))
@@ -145,7 +147,7 @@ public struct Reflector
             return 0;
 
         bool isSunlight;
-        float3 light = directLightAt(query, hit, surface, random, isSunlight);
+        float3 light = directLightAt(query, surface, random, isSunlight);
         if (isSunlight)
             sunlight = luminance(light);
         return light + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
@@ -192,7 +194,7 @@ public float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, 
 public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNormal, Foliage foliage)
 {
     // A plant's normal has nothing to do with its quads, and both sides of them are open.
-    if (isPlant(foliage))
+    if (foliage == Foliage::Plant)
         return direction;
 
     float3 up = geometricNormal * (dot(geometricNormal, normal) >= 0 ? 1 : -1);

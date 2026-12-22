@@ -8,6 +8,7 @@ import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
+import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
 import material.entity_effects;
 import material.ipbr.ipbr;
@@ -32,7 +33,7 @@ IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFoot
     material.halfTexels = max(surface.mapping.uvExtent.x * width, 0.5);
     material.worldPosition = surface.position + frame.cameraWorldPosition;
     // A pot has straight sides and the plant diagonal ones, even when both take light from above.
-    material.normal = isPlant(surface.foliage) ? surface.geometricNormal : surface.normal;
+    material.normal = surface.foliage == Foliage::Plant ? surface.geometricNormal : surface.normal;
     material.distance = hit.distance;
     material.blockLight = surface.blockLight;
     material.skyLight = surface.skyLight;
@@ -67,7 +68,7 @@ public struct ShadedHit
         surface = foliageSurface(hit.surface(direction));
         material = materialOf(hit, surface, direction, footprint);
         material.evaluate();
-        material.color = withEntityEffects(surface, material.color * foliageTint(surface));
+        material.color = withEntityEffects(surface, material.color);
         // Hands are fully lit by vanilla when the player stands in a torch, and don't glow for that.
         bool isHand = hit.hasFlag(FLAG_HAND);
         glint = isHand ? glintLight(surface) : 0;

@@ -25,10 +25,8 @@ import translucency.water_glass;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
 [[vk::binding(7, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> emissionOutput;
 [[vk::binding(8, 1)]] [[vk::image_format("rg8")]] RWTexture2D<float2> materialOutput;
-// Only for foliage.
-[[vk::binding(9, 1)]] [[vk::image_format("rgb10_a2")]] RWTexture2D<float4> foliageSunOffsetOutput;
 // Target.TRANSLUCENT_ADD, which translucency_pass.slang fills in where this pass has found something for it.
-[[vk::binding(10, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
+[[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
 
 // How much farther or nearer than this frame's camera ray has met it a surface may be in the middle of the pixel.
 static const float MAX_STEADY_SHIFT = 0.1;
@@ -95,8 +93,6 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
     ShadedHit shaded = ShadedHit(hit, direction, footprint);
     Surface surface = shaded.surface;
     writeGeometry(pixel, hit, surface, waterDistance);
-    if (surface.foliage != Foliage::None)
-        foliageSunOffsetOutput[pixel] = packSunOffset(foliageSunOrigin(hit, surface) - surface.position);
 
     if (shaded.glow > 0 || shaded.material.emission > 0)
     {
@@ -115,7 +111,7 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
     }
     materialOutput[pixel] = float2(material.metalness, material.reflectance);
     albedoOutput[pixel] = float4(material.color, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
-    writeNormals(pixel, surface, normal, isPlant(surface.foliage) ? 1 : roughnessOf(material.smoothness));
+    writeNormals(pixel, surface, normal, surface.foliage == Foliage::Plant ? 1 : roughnessOf(material.smoothness));
 }
 
 // Portals only give off light. They still count as lit, so that the surfaces in front of them look the same as

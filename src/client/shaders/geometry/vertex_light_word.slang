@@ -9,10 +9,7 @@ public enum Foliage : uint
     None,
     // Grass, flowers and crops. They are lit like the ground they grow on, whichever way their quads face.
     Plant,
-    // The same without the variation that hides how flat they are.
-    PlainPlant,
     Leaves,
-    Vine,
 };
 
 // How wind moves it, in the order of FoliageType.Wave.

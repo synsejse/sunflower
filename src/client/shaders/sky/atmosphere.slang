@@ -70,24 +70,10 @@ public float3 ambientColorFrom(float3 direction)
 }
 
 // Radiance of the light from frame.lightDirection on a surface that faces it, linear and over pi. The formulas add it
-// to the ambient light before they decode both, so on its own it is what it brings to the sum. Some foliage gets a
-// `boost`.
-public float3 celestialLight(float boost = 1)
+// to the ambient light before they decode both, so on its own it is what it brings to the sum.
+public float3 celestialLight()
 {
-    float3 sum = gammaToLinear(skyPalette.light * boost + skyPalette.ambient);
-    return (sum - skyPalette.linearAmbient) * frame.lightStrength;
-}
-
-// What is left of celestialLight if something tints the light, whose color `tint` multiplies gamma-encoded.
-public float3 celestialShare(float3 tint)
-{
-    if (all(tint == 0) || all(tint == 1))
-        return tint;
-
-    float3 dark = skyPalette.linearAmbient;
-    float3 light = skyPalette.light;
-    float3 ambient = skyPalette.ambient;
-    return (gammaToLinear(light * tint + ambient) - dark) / max(gammaToLinear(light + ambient) - dark, 1e-6);
+    return (gammaToLinear(skyPalette.light + skyPalette.ambient) - skyPalette.linearAmbient) * frame.lightStrength;
 }
 
 // How bright highlights are, which is all that the phase of the moon changes.

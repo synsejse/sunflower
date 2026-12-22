@@ -13,7 +13,7 @@ import lighting.surface_lighting;
 
 public float3 visibleDirectLight(uint2 pixel, VisibleSurface surface, out float3 sunlight)
 {
-    sunlight = sunlightOn(surface.foliage, surface.normal, length(surface.position))
+    sunlight = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
         * tracedSunVisibility(sunShadowImage[pixel]);
     float3 direct = sunlight + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (frame.has(Feature::EmissiveLights))

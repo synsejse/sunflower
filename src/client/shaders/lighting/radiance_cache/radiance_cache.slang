@@ -196,7 +196,7 @@ public struct CachePlace
     public __init(float3 position, float3 geometricNormal, Foliage foliage)
     {
         this.position = position;
-        normal = isPlant(foliage) ? float3(0, 1, 0) : geometricNormal;
+        normal = foliage == Foliage::Plant ? float3(0, 1, 0) : geometricNormal;
         content = foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid;
     }
 
