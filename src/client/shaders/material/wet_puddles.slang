@@ -22,6 +22,9 @@ static const float DAMP_SMOOTHNESS = 0.5;
 // Rain falls at a slant, so it gets a little way below a roof: farther the higher that is.
 static const uint RAIN_RAYS = 4;
 static const float RAIN_SPREAD = 0.25;
+// What lies flat on the ground is no roof: fallen leaves, petals, rails. Without this, their whole quads would keep it
+// dry, holes included.
+static const float LOWEST_ROOF = 0.125;
 
 // Water levels, with that of the ground around 0. Where no rain falls it is at DRY_LEVEL, and deeper than FULL_LEVEL
 // makes no difference.
@@ -72,7 +75,7 @@ float rainShare(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float nois
         float angle = PI * (i + i / 2 * 0.5 + noise);
         float slant = RAIN_SPREAD * sqrt(1 - (i + 0.5) / RAIN_RAYS);
         float3 direction = normalize(float3(cos(angle) * slant, 1, sin(angle) * slant));
-        RayDesc ray = { surface.rayOrigin(direction), 0, direction, MAX_DISTANCE };
+        RayDesc ray = { surface.rayOrigin(direction), LOWEST_ROOF, direction, MAX_DISTANCE };
         RoofFilter filter = {};
         if (!traverse(query, ray, RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
             MASK_OPAQUE | MASK_TRANSLUCENT, filter).exists())
