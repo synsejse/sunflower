@@ -19,6 +19,8 @@ static const uint CANDIDATES = 8;
 static const uint ENTITY_CANDIDATES = 4;
 // Frames that the past may count for. More would be smoother, but slower to notice changes.
 static const float MAX_CONFIDENCE = 20;
+// With Feature.RadianceStyleReuse.
+static const float RADIANCE_STYLE_CONFIDENCE = 1;
 
 struct PixelTarget : ILightTarget
 {
@@ -57,7 +59,8 @@ Reservoir loadPrevious(uint2 pixel, VisibleSurface surface)
     if (!surface.isLike(previous.normal, previous.viewZ, surface.viewZ + motion.z))
         return Reservoir.none();
 
-    previous.confidence = min(previous.confidence, MAX_CONFIDENCE) * lightConfidence(prevLightConfidence, prevPixel);
+    float maxConfidence = frame.has(Feature::RadianceStyleReuse) ? RADIANCE_STYLE_CONFIDENCE : MAX_CONFIDENCE;
+    previous.confidence = min(previous.confidence, maxConfidence) * lightConfidence(prevLightConfidence, prevPixel);
     return previous;
 }
 

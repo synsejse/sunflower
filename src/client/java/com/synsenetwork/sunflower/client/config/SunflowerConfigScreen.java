@@ -197,7 +197,9 @@ public final class SunflowerConfigScreen {
                         this.toggle("denoise_diffuse", c -> c.denoiseDiffuse,
                                 (c, value) -> c.denoiseDiffuse = value),
                         this.toggle("denoise_specular", c -> c.denoiseSpecular,
-                                (c, value) -> c.denoiseSpecular = value)),
+                                (c, value) -> c.denoiseSpecular = value),
+                        this.toggle("radiance_style_reuse", c -> c.radianceStyleReuse,
+                                (c, value) -> c.radianceStyleReuse = value)),
                 this.group("intensities",
                         this.slider("sun_intensity", c -> c.sunIntensity, (c, value) -> c.sunIntensity = value,
                                 0.2f, 2.5f, SLIDER_STEP, this::percent),
@@ -423,6 +425,7 @@ public final class SunflowerConfigScreen {
             case "distant_terrain_radius" -> c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
             case "indirect_rays" -> c.diffuseGi ? null : "diffuse_gi";
+            case "radiance_style_reuse" -> c.emissiveLights ? null : "emissive_lights";
             case "smooth_relief" -> !c.textureRelief ? "texture_relief" : !c.denoiseDiffuse ? "denoise_diffuse" : null;
             case "denoise_diffuse" -> c.diffuseGi || c.emissiveLights ? null : "diffuse_light";
             case "denoise_specular" -> c.specularReflections || c.emissiveLights ? null : "specular_light";

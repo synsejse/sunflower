@@ -116,6 +116,8 @@
 	"sunflower.config.denoise_diffuse.desc": "Smooth indirect light and the light of emissive blocks over time and between neighbouring pixels, with NVIDIA's denoiser. Without it, both show the noise of their few rays.",
 	"sunflower.config.denoise_specular": "Denoise Reflections (NRD)",
 	"sunflower.config.denoise_specular.desc": "Smooth reflections and the highlights of emissive blocks in the same way.",
+	"sunflower.config.radiance_style_reuse": "Radiance-Style Light Reuse",
+	"sunflower.config.radiance_style_reuse.desc": "Reuse light as the mod Radiance does. Each pixel keeps its choice of lamp for one frame instead of 20, single lamp samples that are far too bright are dimmed, and the light around you is averaged over 64 frames instead of 32.",
 	"sunflower.config.default_roughness": "Surface Roughness",
 	"sunflower.config.default_roughness.desc": "How rough all surfaces are while Integrated PBR+ is off. Low values make them shine like polished stone, 1 makes them matte.",
 	"sunflower.config.integrated_pbr": "Integrated PBR+",

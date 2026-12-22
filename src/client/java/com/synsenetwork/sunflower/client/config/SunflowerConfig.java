@@ -87,6 +87,10 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Smooth reflections and the highlights of emissive blocks with NVIDIA's denoiser.")
     public boolean denoiseSpecular = true;
 
+    @SerialEntry(comment = "Reuse light as the mod Radiance does: lamps from the last frame only and without outliers, "
+            + "and the light around the camera from 64 frames instead of 32.")
+    public boolean radianceStyleReuse = true;
+
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
 

@@ -48,6 +48,8 @@ public enum Feature : uint
     NewHeldLight,
     // Only with TextureRelief and a denoiser for diffuse light, see relief_light.slang.
     SmoothRelief,
+    // Lamps and cached light count for as long as in the mod Radiance.
+    RadianceStyleReuse,
 };
 
 // What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept.

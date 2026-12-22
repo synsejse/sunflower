@@ -1,5 +1,6 @@
 // Turns the light that the last frame has found for each cell of the radiance cache into its entry, lets in new cells
 // and drops those that no path has met for a while.
+import common.frame;
 import lighting.radiance_cache.radiance_cache;
 
 [[vk::binding(0, 1)]] RWByteAddressBuffer entries;
@@ -7,6 +8,8 @@ import lighting.radiance_cache.radiance_cache;
 
 // How many frames a cell averages over, or how many samples if it gets less than one a frame.
 static const uint HISTORY_FRAMES = 32;
+// With Feature.RadianceStyleReuse.
+static const uint RADIANCE_STYLE_HISTORY_FRAMES = 64;
 // Frames without a sample.
 static const uint EVICTION_AGE = 100;
 // RadianceCache.SLOTS_PER_ROW. Consecutive threads in a group read consecutive tags and counts.
@@ -33,7 +36,8 @@ void resolve(uint slot, uint tag, uint count)
     if (tag != 0)
     {
         CacheEntry previous = CacheEntry(entries.Load3(entryAddress));
-        total += previous.samples - previous.samples / (HISTORY_FRAMES + 1);
+        uint historyFrames = frame.has(Feature::RadianceStyleReuse) ? RADIANCE_STYLE_HISTORY_FRAMES : HISTORY_FRAMES;
+        total += previous.samples - previous.samples / (historyFrames + 1);
         light = lerp(previous.light, light, float(count) / total);
     }
     else
