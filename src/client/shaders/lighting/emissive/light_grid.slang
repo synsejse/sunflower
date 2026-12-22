@@ -194,8 +194,8 @@ public bool emitterOf(uint key, out Emitter emitter)
 public bool isNewEmitter(uint key)
 {
     if (key == HELD_KEY)
-        return frame.has(Feature::NewHeldLight);
-    if (!frame.has(Feature::NewGrid) || key >= FIRST_ENTITY_KEY)
+        return !frame.has(Kept::HeldLight);
+    if (frame.has(Kept::LightGrid) || key >= FIRST_ENTITY_KEY)
         return false;
 
     uint index = findEmitter(key);

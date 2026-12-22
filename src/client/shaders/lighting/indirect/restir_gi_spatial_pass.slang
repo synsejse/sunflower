@@ -1,7 +1,8 @@
 // Lets each surface choose between its own indirect light and that of two neighbours, by NVIDIA's RTXDI with the
 // settings of its sample, and lights it with the result if a ray finds nothing in between. A sample that turns out to
 // be hidden here leaves the surface dark for this frame, so corners and tall grass get a little darker: only a ray to
-// each neighbour could tell beforehand. Adds the light of emissive blocks from the ReSTIR DI passes.
+// each neighbour could tell beforehand. Rough surfaces also mirror that result. Adds the light of emissive blocks from
+// the ReSTIR DI passes.
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
@@ -9,9 +10,12 @@ import common.math;
 import common.noise;
 import geometry.ray_traversal;
 import geometry.terrain;
+import lighting.direct_light;
 import lighting.emissive.lamp_outliers;
 import lighting.indirect.light_path;
 import lighting.rtxdi_bridge;
+import material.brdf;
+import sky.sky;
 #include <Rtxdi/GI/ReSTIRGIParameters.h>
 
 // Empty without Feature.EmissiveLights.
@@ -20,7 +24,9 @@ import lighting.rtxdi_bridge;
 [[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
 // See gi_diffuse_pass.slang.
 [[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> directionOutput;
-[[vk::binding(9, 1)]] RWStructuredBuffer<RTXDI_PackedGIReservoir> reservoirs;
+// Has the light of emissive blocks and what gi_specular_pass.slang has found.
+[[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specularOutput;
+[[vk::binding(10, 1)]] RWStructuredBuffer<RTXDI_PackedGIReservoir> reservoirs;
 
 RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previousFrame)
 {
@@ -39,6 +45,8 @@ static const uint NEIGHBORS = 2;
 static const float RADIUS_PIXELS = 32;
 // How much of the way to a sample's light is left out of the ray to it, so that it doesn't end on the light itself.
 static const float SHORTENED_BY = 1e-3;
+// Samples farther away are of the sky: a neighbour's lies not quite at MAX_DISTANCE from here.
+static const float SKY_DISTANCE = MAX_DISTANCE * 0.95;
 
 RTXDI_GIReservoir resample(uint2 pixel)
 {
@@ -59,6 +67,12 @@ RTXDI_GIReservoir resample(uint2 pixel)
     RTXDI_GIReservoir own = RTXDI_LoadGIReservoir(layout, pixel, FOUND_RESERVOIRS);
     return RTXDI_GISpatialResampling(pixel, RAB_Surface(surfacePointImage[pixel]), FOUND_RESERVOIRS, own, random,
         runtime, layout, settings);
+}
+
+// How much brighter the sky looks than the light that surfaces reflect evenly from there, see skyLightFrom.
+float3 mirroredSkyRatio(float3 direction)
+{
+    return reflectedSky(direction, 0, 0) / max(skyLightFrom(direction) * frame.ambientIntensity, 1e-6);
 }
 
 [shader("compute")]
@@ -83,13 +97,24 @@ void main(uint2 pixel : SV_DispatchThreadID)
     VisibleSurface surface = loadVisibleSurface(pixel);
     float distance = length(reservoir.position - surface.position);
     float3 direction = (reservoir.position - surface.position) / max(distance, 1e-3);
-    float3 light = reservoir.radiance * saturate(dot(surface.normal, direction)) / PI * reservoir.weightSum;
+    float3 light = reservoir.radiance / PI * reservoir.weightSum;
     RayQuery<RAY_FLAG_NONE> query;
     if (any(light > 0) && isOccluded(query, surface.rayOrigin(direction), direction, distance * (1 - SHORTENED_BY),
         MASK_OPAQUE))
         light = 0;
 
-    light = clampRadiance(light);
+    float specularShare = sharedSpecularShare(surface.roughness);
+    if (specularShare > 0)
+    {
+        float3 mirrored = light * specularShare
+            * specularResponse(surface.normal, surface.view, direction, surface.roughness);
+        if (distance > SKY_DISTANCE)
+            mirrored *= mirroredSkyRatio(direction);
+        specularOutput[pixel] = withEmissiveLight(float4(clampRadiance(mirrored), min(distance, MAX_DISTANCE)),
+            specularOutput[pixel]);
+    }
+
+    light = clampRadiance(light * saturate(dot(surface.normal, direction)));
     diffuseOutput[pixel] = withEmissiveLight(float4(light, min(distance, MAX_DISTANCE)),
         emissiveLightAt(emissiveDiffuseImage, pixel));
     if (frame.has(Feature::SmoothRelief))

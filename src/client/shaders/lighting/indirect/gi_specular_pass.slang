@@ -1,5 +1,5 @@
 // Traces one ray for the highlight of each glossy surface, lights what it hits, and adds the highlights of emissive
-// blocks from the ReSTIR passes.
+// blocks from the ReSTIR passes. With Feature.RestirGi it leaves rough surfaces to restir_gi_spatial_pass.slang.
 import air.air_layer;
 import common.color;
 import common.frame;
@@ -24,14 +24,14 @@ static const uint2 NOISE_OFFSET = uint2(41, 11);
 // The light, and how far away it comes from.
 float4 traceSpecular(uint2 pixel, VisibleSurface surface)
 {
-    float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex);
-    float3x3 basis = basisAround(surface.normal);
-    float3 localView = mul(surface.view, basis);
-    localView.z = max(localView.z, 1e-3);
-    float3 facet = mul(basis, sampleMicrofacet(normalize(localView), surface.roughness, noise));
-    float3 direction = aboveSurface(normalize(reflect(-surface.view, facet)), surface.normal, surface.geometricNormal,
-        surface.foliage);
+    float sharedShare = sharedSpecularShare(surface.roughness);
+    if (sharedShare == 1)
+        return 0;
 
+    // Emitters are only missing in the shared part, so this one shows all of them.
+    float emitterShare = sharedShare > 0 ? 1 : 1 - directSpecularShare(surface.roughness);
+    float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex);
+    float3 direction = mirror(surface, noise);
     float spread = frame.pixelSpread + surface.roughness * surface.roughness * 0.5;
     RayFootprint footprint = RayFootprint.cone(direction, spread);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
@@ -41,7 +41,7 @@ float4 traceSpecular(uint2 pixel, VisibleSurface surface)
     float3 color = 0;
     if (hit.exists())
     {
-        PathVertex vertex = PathVertex(hit, direction, footprint, 1 - directSpecularShare(surface.roughness));
+        PathVertex vertex = PathVertex(hit, direction, footprint, emitterShare);
         color = linearToGamma(vertex.radiance(query, hit.distance * spread, random));
     }
     else if (seesSky(surface.skyLight))
@@ -49,7 +49,7 @@ float4 traceSpecular(uint2 pixel, VisibleSurface surface)
         // Rough surfaces rarely find the sun, so the composite pass adds its highlight there.
         color = skyInMirror(surface.position, direction, mirrorShare(surface.roughness), noise.x);
     }
-    return float4(clampRadiance(gammaToLinear(layers.over(color))), hit.distance);
+    return float4(clampRadiance(gammaToLinear(layers.over(color))) * (1 - sharedShare), hit.distance);
 }
 
 [shader("compute")]

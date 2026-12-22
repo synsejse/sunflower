@@ -8,6 +8,9 @@ import foliage.foliage;
 import lighting.emissive.light_grid;
 import material.brdf;
 
+// About the share that surfaces reflect of what a perfect mirror would.
+public static const float SPECULAR_IMPORTANCE = 0.1;
+
 public struct DirectLight
 {
     public float3 diffuse;
@@ -23,6 +26,13 @@ public float directSpecularShare(float roughness)
     if (!frame.has(Feature::SpecularReflections))
         return 1;
     return roughness < MAX_TRACED_ROUGHNESS ? smoothstep(0.2, 0.4, roughness) : 0;
+}
+
+// How much of what a surface mirrors besides emitters it takes from the samples of ReSTIR GI. On smooth surfaces those
+// of its neighbours are of no use.
+public float sharedSpecularShare(float roughness)
+{
+    return frame.has(Feature::RestirGi) && frame.has(Feature::SpecularReflections) ? directSpecularShare(roughness) : 0;
 }
 
 // Light of an emitter's point on a surface that nothing shades.
@@ -44,5 +54,5 @@ public DirectLight directLight(VisibleSurface surface, float highlightShare, Emi
 public float importance(VisibleSurface surface, float highlightShare, Emitter emitter, float3 point)
 {
     DirectLight light = directLight(surface, highlightShare, emitter, point);
-    return luminance(light.diffuse) + luminance(light.specular) * 0.1;
+    return luminance(light.diffuse) + luminance(light.specular) * SPECULAR_IMPORTANCE;
 }

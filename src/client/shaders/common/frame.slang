@@ -44,15 +44,15 @@ public enum Feature : uint
     RainPuddles,
     SpecialPortals,
     PortalEdgeEffect,
-    NewGrid,
-    NewHeldLight,
     // Only with TextureRelief and a denoiser for diffuse light, see relief_light.slang.
     SmoothRelief,
     // Lamps and cached light count for as long as in the mod Radiance.
     RadianceStyleReuse,
+    // Only with DiffuseGi. Pixels share indirect light, and what rough surfaces mirror of it.
+    RestirGi,
 };
 
-// What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept.
+// What still holds of last frame, mirrored in FrameUniforms.Kept.
 [Flags]
 public enum Kept : uint
 {
@@ -68,6 +68,10 @@ public enum Kept : uint
     DiReservoirs,
     // The same for indirect light, from restir_gi_spatial_pass.slang.
     GiReservoirs,
+    // The emitters in light_grid.slang.
+    LightGrid,
+    // The light in the player's hand, or there is none.
+    HeldLight,
 };
 
 // Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.

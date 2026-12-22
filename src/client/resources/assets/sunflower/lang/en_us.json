@@ -109,7 +109,7 @@
 	"sunflower.config.indirect_rays": "Indirect Light Rays",
 	"sunflower.config.indirect_rays.desc": "How many rays look for indirect light in each pixel. More make dark places calmer while you move, and every further ray costs about as much time as the first.",
 	"sunflower.config.restir_gi": "Shared Indirect Light",
-	"sunflower.config.restir_gi.desc": "Let pixels reuse the indirect light that their neighbours and the last frames have found (ReSTIR GI, by NVIDIA's RTXDI), as path traced games do. Dark places get calmer, but bounced light follows changes a little later.",
+	"sunflower.config.restir_gi.desc": "Let pixels reuse the indirect light that their neighbours and the last frames have found (ReSTIR GI, by NVIDIA's RTXDI), as path traced games do. Rough surfaces take their reflections from it too. Dark places get calmer, but bounced light follows changes a little later.",
 	"sunflower.config.specular_reflections": "Reflections",
 	"sunflower.config.specular_reflections.desc": "Trace what surfaces reflect. How clear reflections are depends on the roughness.",
 	"sunflower.config.emissive_lights": "Emissive Lights",

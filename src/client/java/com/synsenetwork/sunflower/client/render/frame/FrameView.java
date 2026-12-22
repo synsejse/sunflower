@@ -13,7 +13,7 @@ import org.joml.Vector2fc;
  * @param specularLight    whether it reads {@code Target.SPECULAR}
  * @param smoothRelief     whether it shades the relief of textures itself, from {@code Target.DIFFUSE_DIRECTION}
  * @param indirectRays     how many rays look for the diffuse light of each pixel, 1 also if there is no such light
- * @param restirGi         whether surfaces share what those rays find, by ReSTIR GI
+ * @param restirGi         whether surfaces share what those rays find, by ReSTIR GI, and mirror it if they are rough
  * @param translucentLight whether water, glass and the like get their light from the {@code RadianceCache}
  * @param denoisesDiffuse  whether {@code FrameDenoisers} should smooth {@code Target.DIFFUSE}
  * @param denoisesSpecular the same for {@code Target.SPECULAR}

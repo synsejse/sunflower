@@ -5,6 +5,7 @@ import common.color;
 import common.frame;
 import common.math;
 import common.noise;
+import common.visible_surface;
 import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
@@ -14,6 +15,7 @@ import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
+import material.brdf;
 import material.hit_material;
 import sky.clouds;
 import sky.sky;
@@ -274,6 +276,17 @@ public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNorm
 public float3 scatter(float3 normal, float3 geometricNormal, Foliage foliage, float2 noise)
 {
     return aboveSurface(sampleCosine(normal, noise), normal, geometricNormal, foliage);
+}
+
+// A direction for light that a surface mirrors to the viewer.
+public float3 mirror(VisibleSurface surface, float2 noise)
+{
+    float3x3 basis = basisAround(surface.normal);
+    float3 localView = mul(surface.view, basis);
+    localView.z = max(localView.z, 1e-3);
+    float3 facet = mul(basis, sampleMicrofacet(normalize(localView), surface.roughness, noise));
+    return aboveSurface(normalize(reflect(-surface.view, facet)), surface.normal, surface.geometricNormal,
+        surface.foliage);
 }
 
 public float3 clampRadiance(float3 radiance)

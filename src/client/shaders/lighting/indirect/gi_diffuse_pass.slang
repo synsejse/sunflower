@@ -41,7 +41,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 incoming = 0;
     if (frame.has(Feature::DiffuseGi))
     {
-        IndirectRay ray = IndirectRay(pixel, loadVisibleSurface(pixel), rayIndex.value);
+        IndirectRay ray = IndirectRay(pixel, loadVisibleSurface(pixel), rayIndex.value, 0);
         indirect = float4(ray.bounce.radiance, ray.bounce.distance) / frame.indirectRays;
         incoming = ray.direction * luminance(denoisableLight(ray.bounce.radiance)) / frame.indirectRays;
     }

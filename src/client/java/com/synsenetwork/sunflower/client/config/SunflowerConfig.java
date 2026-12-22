@@ -81,8 +81,8 @@ public final class SunflowerConfig {
             + "longer.")
     public int indirectRays = 2;
 
-    @SerialEntry(comment = "Share indirect light between pixels and frames before it is smoothed (ReSTIR GI). Needs "
-            + "diffuseGi.")
+    @SerialEntry(comment = "Share indirect light and the reflections of rough surfaces between pixels and frames "
+            + "before they are smoothed (ReSTIR GI). Needs diffuseGi.")
     public boolean restirGi = true;
 
     @SerialEntry(comment = "Smooth indirect light and the light of emissive blocks with NVIDIA's denoiser.")

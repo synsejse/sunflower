@@ -10,6 +10,7 @@ import common.surface_point;
 import common.visible_surface;
 import lighting.direct_light;
 import lighting.emissive.light_grid;
+import material.brdf;
 
 // How much longer or shorter the way to a sample's light may be from one surface than from the other, as the share of
 // light that it stands for there, and what that counts for at most.
@@ -135,11 +136,17 @@ public float RAB_GetLightSampleTargetPdfForSurface(RAB_LightSample sample, RAB_S
     return importance(surface.seen, directSpecularShare(surface.seen.roughness), sample.emitter, sample.point);
 }
 
-// The same for indirect light, of which only what surfaces reflect evenly is resampled.
+// The same for indirect light.
 public float RAB_GetGISampleTargetPdfForSurface(float3 position, float3 radiance, RAB_Surface surface)
 {
-    float3 direction = normalize(position - surface.seen.position);
-    return luminance(radiance) * saturate(dot(surface.seen.normal, direction)) / PI;
+    VisibleSurface seen = surface.seen;
+    float3 direction = normalize(position - seen.position);
+    float share = saturate(dot(seen.normal, direction));
+    float specularShare = sharedSpecularShare(seen.roughness);
+    if (specularShare > 0)
+        share += specularShare * SPECULAR_IMPORTANCE
+            * specularResponse(seen.normal, seen.view, direction, seen.roughness);
+    return luminance(radiance) * share / PI;
 }
 
 public bool RAB_ValidateGISampleWithJacobian(inout float jacobian)

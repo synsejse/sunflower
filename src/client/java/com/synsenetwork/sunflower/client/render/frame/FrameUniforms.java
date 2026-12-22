@@ -26,14 +26,13 @@ import org.lwjgl.vulkan.VK12;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. All 32 bits are in use. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. One of the 32 bits is free. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, NEW_GRID, NEW_HELD_LIGHT, SMOOTH_RELIEF,
-        RADIANCE_STYLE_REUSE;
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RADIANCE_STYLE_REUSE, RESTIR_GI;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -42,7 +41,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, GI_RESERVOIRS;
+        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, GI_RESERVOIRS, LIGHT_GRID, HELD_LIGHT;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -263,13 +262,12 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.RAIN_PUDDLES.bitIf(config.rainPuddles)
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
-                | Feature.NEW_GRID.bitIf(this.lights.replaced())
-                | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight())
                 | Feature.SMOOTH_RELIEF.bitIf(view.smoothRelief())
-                | Feature.RADIANCE_STYLE_REUSE.bitIf(config.radianceStyleReuse);
+                | Feature.RADIANCE_STYLE_REUSE.bitIf(config.radianceStyleReuse)
+                | Feature.RESTIR_GI.bitIf(view.restirGi());
     }
 
-    /** What of the previous frame the passes can add to: what both have, and have made the same way. */
+    /** What of the previous frame still holds: what both have, and have made the same way. */
     private int kept(PastFrame now, PastFrame before) {
         FrameView view = now.view();
         if (!view.hasHistory()) {
@@ -285,7 +283,9 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.CLOUDS.bitIf(clouds)
                 | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
                 | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights())
-                | Kept.GI_RESERVOIRS.bitIf(view.restirGi() && last.restirGi());
+                | Kept.GI_RESERVOIRS.bitIf(view.restirGi() && last.restirGi())
+                | Kept.LIGHT_GRID.bitIf(!this.lights.replaced())
+                | Kept.HELD_LIGHT.bitIf(!this.lights.newHeldLight());
     }
 
     /** From {@code lightGridOrigin} to {@code heldLightRadiance}. */

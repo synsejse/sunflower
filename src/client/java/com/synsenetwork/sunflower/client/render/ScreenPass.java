@@ -80,11 +80,12 @@ final class ScreenPass implements AutoCloseable {
                 List.of(Target.SURFACE_POINT, Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.INDIRECT, 1),
         /**
          * Picks again among the neighbours' samples, and lights the surface with the result and with emissive blocks,
-         * in the place of {@link #GI_DIFFUSE}.
+         * in the place of {@link #GI_DIFFUSE} and, on rough surfaces, of {@link #GI_SPECULAR}. That has to come before
+         * it.
          */
         RESTIR_GI_SPATIAL("lighting/indirect/restir_gi_spatial_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SURFACE_POINT)),
-                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION), Reservoirs.INDIRECT),
+                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION, Target.SPECULAR), Reservoirs.INDIRECT),
         /** The same as {@link #GI_DIFFUSE} for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 FrameTargets.SURFACE,

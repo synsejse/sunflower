@@ -29,7 +29,7 @@ flowchart TD
     T --> U["restir_di_spatial_pass.slang (a light from 2 neighbours, 1 ray)"]
     U --> V["gi_diffuse_pass.slang, or restir_gi_initial_pass.slang (1 to 4 rays, and a shadow ray for each where the radiance cache can't tell)"]
     V -. "with ReSTIR GI" .-> VR["restir_gi_temporal_pass.slang, restir_gi_spatial_pass.slang (a sample from last frame or 2 neighbours, 1 ray)"]
-    U --> VS["gi_specular_pass.slang (1 reflected ray and up to 3 more where the cache can't tell, glossy surfaces only)"]
+    U --> VS["gi_specular_pass.slang (1 reflected ray and up to 3 more where the cache can't tell, glossy surfaces only, and with ReSTIR GI only smooth ones)"]
     U --> RU["radiance_cache_update_pass.slang (a path from one pixel of each block)"]
     RU --> RS["radiance_cache_resolve_pass.slang (NVIDIA's SHaRC, light by place)"]
     RS --> V
@@ -132,7 +132,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 ### History
 
 - **Jitter** (`Frame.jitter`) only moves the camera rays (`cameraRay`). Matrices and motion vectors know nothing of it, and `steadyDepth` in `gbuffer_pass.slang` gives vanilla the depth in the middle of each pixel, as its overlays would flicker otherwise. There is none without TAA or with a debug view.
-- What the last frame has left behind is told by `Frame.kept` (`Kept` in `frame.slang`), as `Feature` has no bits left.
+- What still holds of the last frame is told by `Frame.kept` (`Kept` in `frame.slang`), as `Feature` has only one bit left.
 - UV `(0, 0)` is the corner of pixel `(0, 0)`, which is at the bottom left. `prevUV = uv + motion.xy`.
 - Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`. The radiance cache starts over with them.
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
@@ -178,7 +178,7 @@ It has no setting of its own: it runs whenever emissive lights and one of the de
 
 `gi_diffuse_pass.slang` traces diffuse rays (cosine distribution), as many per pixel as `indirectRays` says, and `gi_specular_pass.slang` a reflected one (visible GGX normals), unless the surface is matte or a plant. Each adds its part of ReSTIR DI's result and runs if `composite_pass.slang` reads its image. Both follow light as a path tracer does (`light_path.slang`): `PathVertex` is a surface that a ray has hit. Its `directLight` picks the sun (or moon) or one emitter, out of 4 from the grid, 2 of entities, and the held one, by brightness for a single shadow ray, and `arrivingLight` goes on along another ray from there. The [radiance cache](#radiance-cache) ends a path early where it knows the light, and stands for all of its further bounces. Emitters are drawn like those of the first ReSTIR pass; `ILightTarget` is what the two do differently. Light is divided by π throughout, so that `color × light` is what leaves a surface.
 
-- **When the cache may answer** (`PathVertex.cachedLight`): a cell averages light over its size, which can reach around a corner or into a shadow. So the wider the beam that a ray stands for is against the cell, the more often the ray takes the cell's light, at random in proportion. A diffuse ray is as wide as it is long, so only those that are shorter than a cell find light for themselves, and that without a further bounce. The beam of a reflection grows with the roughness, so sharp ones light what they show.
+- **When the cache may answer** (`PathVertex.cachedLight`): a cell averages light over its size, which can reach around a corner or into a shadow. So the wider the beam that a ray stands for is against the cell, the more often the ray takes the cell's light, at random in proportion. A diffuse ray is as wide as it is long, so only those that are shorter than a cell find light for themselves, and that without a further bounce, which took 1.4 to 2.0 ms and changed nothing that could be seen. The beam of a reflection grows with the roughness, so sharp ones light what they show.
 - They are two passes because of their registers: the one that also reflects the sky and its clouds needs more of them, and fewer of its waves fit a SIMD.
 - Hits get their whole Integrated PBR+ material, although only its color and glow count. The driver drops all that is only about smoothness and reflectance: removing it from the source gives the same machine code statistics.
 - Diffuse rays ignore the glow of emissive blocks, because ReSTIR already has their light. Reflected rays see it on smooth surfaces, while ReSTIR provides the highlights on rough ones (`directSpecularShare` fades between roughness 0.2 and 0.4).
@@ -190,12 +190,13 @@ It has no setting of its own: it runs whenever emissive lights and one of the de
 
 #### ReSTIR GI
 
-With `restirGi`, pixels share what their diffuse rays find, by the shaders of NVIDIA's RTXDI library (Ouyang et al., "ReSTIR GI: Path Resampling for Real-Time Path Tracing"). Three passes take the place of `gi_diffuse_pass.slang`:
+With `restirGi`, pixels share what their rays find, by the shaders of NVIDIA's RTXDI library (Ouyang et al., "ReSTIR GI: Path Resampling for Real-Time Path Tracing"). Three passes take the place of `gi_diffuse_pass.slang`:
 
 1. `restir_gi_initial_pass.slang` traces the same rays (`indirect_ray.slang`), and keeps where one of them ended and the light that it found there. It runs once per ray. A later ray competes with those before it, by how much light each brings.
 2. `restir_gi_temporal_pass.slang` picks between that and what the pixel kept last frame, or a neighbour within 3 pixels (RTXDI's permutation sampling). What is kept counts for up to 3 frames, and less where [the light has changed](#light-changes). Its boiling filter drops samples that are far brighter than those of the other 63 pixels of a group. Traces nothing.
 3. `restir_gi_spatial_pass.slang` picks between the pixel's own and those of 2 neighbours within 32 pixels, traces one ray to the result, and lights the surface with it. The next frame starts from what it has picked.
 
+- **Reflections of rough surfaces** come from the same samples, as in Cyberpunk 2077, instead of a ray of their own. `sharedSpecularShare` fades that in between roughness 0.2 and 0.4, like the highlights of ReSTIR DI, as smoother surfaces have no use for what a neighbour mirrors. Every other ray of such a surface goes where it mirrors, and `IndirectRay.pdf` counts with both kinds. `RAB_GetGISampleTargetPdfForSurface` adds the highlight to what a sample is worth, and the last pass adds it to `SPECULAR`. Samples of the sky are as bright there as the sky looks (`mirroredSkyRatio`), not as the light that surfaces reflect evenly. `gi_specular_pass.slang` traces the smooth part. In the corridor and the street in Mosslorn that takes 0.4 to 0.6 ms less, with as much noise as before.
 - **What is ours**: the same two files as for [emissive lights](#emissive-lights), and `MovedReservoirs`, through which RTXDI reads last frame's reservoirs: it moves their positions along with the camera.
 - **History of 3 frames, not 8** as in RTXDI's sample: with 8, a sample stays for so long that the denoiser takes it for the light itself, and a walk through a street by day flickered more than without ReSTIR GI.
 - **A bit darker**: the choice between pixels doesn't ask whether a neighbour's light is hidden from this one (RTXDI's "basic" bias correction). Where the ray then finds something in between, the pixel gets no light for a frame. Asking takes a ray per neighbour, which cost 1.2 ms, halved the loss and flickered more.

@@ -79,6 +79,18 @@ public float specularResponse(float3 normal, float3 view, float3 light, float ro
     return min(distribution * visibility, MAX_HIGHLIGHT) * cosLight / specularReflectance(1, cosView, roughness).x;
 }
 
+// How likely a microfacet from sampleMicrofacet mirrors the viewer towards this light, out of all directions.
+public float microfacetPdf(float3 normal, float3 view, float3 light, float roughness)
+{
+    float cosView = max(dot(normal, view), 1e-3);
+    float cosHalf = saturate(dot(normal, directionOrZero(view + light)));
+    float alpha = max(roughness * roughness, MIN_ALPHA);
+    float alphaSquared = alpha * alpha;
+    float spread = cosHalf * cosHalf * (alphaSquared - 1) + 1;
+    return alphaSquared / (TWO_PI * spread * spread
+        * (cosView + sqrt(cosView * cosView * (1 - alphaSquared) + alphaSquared)));
+}
+
 // Normal of a random microfacet that the viewer sees, in the space where z is the surface's normal. From "Sampling
 // Visible GGX Normals with Spherical Caps" by Dupuy and Benyoub.
 public float3 sampleMicrofacet(float3 view, float roughness, float2 noise)

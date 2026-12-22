@@ -1,10 +1,11 @@
-// Traces one ray for the light that a surface reflects evenly, as gi_diffuse_pass.slang does, and keeps what it finds
+// Traces one ray for the light that a surface reflects, as gi_diffuse_pass.slang does, and keeps what it finds
 // as a sample for ReSTIR GI: Ouyang et al., "ReSTIR GI: Path Resampling for Real-Time Path Tracing", by NVIDIA's RTXDI.
 // Runs once for each of frame.indirectRays.
 import common.frame;
 import common.gbuffer_surface;
 import common.math;
 import common.surface_point;
+import lighting.direct_light;
 import lighting.indirect.indirect_ray;
 import lighting.indirect.light_path;
 import lighting.rtxdi_bridge;
@@ -26,9 +27,8 @@ struct RayIndex
 
 RTXDI_GIReservoir sampleOf(IndirectRay ray, VisibleSurface surface)
 {
-    float cosine = saturate(dot(surface.normal, ray.direction));
     return RTXDI_MakeGIReservoir(surface.position + ray.direction * ray.bounce.distance, ray.bounce.normal,
-        ray.bounce.radiance, cosine / PI);
+        ray.bounce.radiance, ray.pdf);
 }
 
 // One of two samples, more likely the one that brings more light.
@@ -70,7 +70,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
     VisibleSurface surface = loadVisibleSurface(pixel);
     if (keepsSurface)
         surfacePointOutput[pixel] = packSurfacePoint(surface);
-    RTXDI_GIReservoir found = sampleOf(IndirectRay(pixel, surface, rayIndex.value), surface);
+    IndirectRay ray = IndirectRay(pixel, surface, rayIndex.value, sharedSpecularShare(surface.roughness));
+    RTXDI_GIReservoir found = sampleOf(ray, surface);
     if (rayIndex.value > 0)
         found = pick(pixel, RAB_Surface(surface), RTXDI_LoadGIReservoir(layout, pixel, FOUND_RESERVOIRS), found);
     RTXDI_StoreGIReservoir(found, layout, pixel, FOUND_RESERVOIRS);
