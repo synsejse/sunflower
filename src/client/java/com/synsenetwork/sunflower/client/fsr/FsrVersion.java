@@ -26,8 +26,10 @@ public enum FsrVersion {
             return;
         }
 
-        if (!capabilities.VK_KHR_cooperative_matrix || !capabilities.VK_EXT_shader_float8) {
-            throw new IllegalStateException("device lacks VK_KHR_cooperative_matrix or VK_EXT_shader_float8");
+        if (!capabilities.VK_KHR_cooperative_matrix || !capabilities.VK_EXT_shader_float8
+                || !capabilities.VK_KHR_compute_shader_derivatives) {
+            throw new IllegalStateException("device lacks VK_KHR_cooperative_matrix, VK_EXT_shader_float8 or "
+                    + "VK_KHR_compute_shader_derivatives");
         }
         // See RayTracingFeatures.FSR_4_ON_LINUX.
         if (Platform.get() == Platform.LINUX && !capabilities.VK_EXT_cooperative_matrix_maintenance1) {

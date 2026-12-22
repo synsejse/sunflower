@@ -10,6 +10,7 @@ import org.lwjgl.vulkan.EXTShaderFloat8;
 import org.lwjgl.vulkan.EXTShaderImageAtomicInt64;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.KHRBufferDeviceAddress;
+import org.lwjgl.vulkan.KHRComputeShaderDerivatives;
 import org.lwjgl.vulkan.KHRCooperativeMatrix;
 import org.lwjgl.vulkan.KHRDeferredHostOperations;
 import org.lwjgl.vulkan.KHRPushDescriptor;
@@ -17,6 +18,7 @@ import org.lwjgl.vulkan.KHRRayQuery;
 import org.lwjgl.vulkan.NVXBinaryImport;
 import org.lwjgl.vulkan.NVXImageViewHandle;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructureFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceHostImageCopyFeatures;
@@ -49,6 +51,8 @@ public final class RayTracingFeatures {
     private static final VulkanPNextStruct RAY_QUERY = new VulkanPNextStruct(VkPhysicalDeviceRayQueryFeaturesKHR.class);
     private static final VulkanPNextStruct SUBGROUP_SIZE_CONTROL =
             new VulkanPNextStruct(VkPhysicalDeviceSubgroupSizeControlFeatures.class);
+    private static final VulkanPNextStruct COMPUTE_SHADER_DERIVATIVES =
+            new VulkanPNextStruct(VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR.class);
     private static final VulkanPNextStruct COOPERATIVE_MATRIX =
             new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrixFeaturesKHR.class);
     private static final VulkanPNextStruct COOPERATIVE_MATRIX_MAINTENANCE_1 =
@@ -110,7 +114,8 @@ public final class RayTracingFeatures {
             "FSR 4",
             Set.of(
                     KHRCooperativeMatrix.VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,
-                    EXTShaderFloat8.VK_EXT_SHADER_FLOAT8_EXTENSION_NAME
+                    EXTShaderFloat8.VK_EXT_SHADER_FLOAT8_EXTENSION_NAME,
+                    KHRComputeShaderDerivatives.VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME
             ),
             Stream.of(
                     features(VulkanFeatureSets.VK10_FEATURES_STRUCT, "shaderInt16"),
@@ -121,6 +126,8 @@ public final class RayTracingFeatures {
                             // With the memory model on, our own shaders need this for their atomics.
                             "vulkanMemoryModelDeviceScope"),
                     features(SUBGROUP_SIZE_CONTROL, "subgroupSizeControl"),
+                    // For the pass that measures the exposure.
+                    features(COMPUTE_SHADER_DERIVATIVES, "computeDerivativeGroupLinear"),
                     features(COOPERATIVE_MATRIX, "cooperativeMatrix"),
                     features(SHADER_FLOAT_8, "shaderFloat8", "shaderFloat8CooperativeMatrix")
             ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())

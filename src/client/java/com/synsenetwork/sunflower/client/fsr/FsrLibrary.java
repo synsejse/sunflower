@@ -38,10 +38,16 @@ public final class FsrLibrary {
     private static final int HIGH_DYNAMIC_RANGE = 1;
     /** {@code FFX_UPSCALE_ENABLE_DEPTH_INVERTED}: reverse-Z. */
     private static final int DEPTH_INVERTED = 1 << 3;
-    /** {@code FFX_UPSCALE_ENABLE_AUTO_EXPOSURE}: it works out how bright the frame is by itself. */
+    /**
+     * {@code FFX_UPSCALE_ENABLE_AUTO_EXPOSURE}: it works out how bright the frame is by itself. Without that, FSR 3.1's
+     * thresholds don't fit, and what FSR 4 makes of our light shimmers more in motion.
+     */
     private static final int AUTO_EXPOSURE = 1 << 5;
 
-    /** {@code ffxDispatchDescUpscale}. The exposure and the two masks stay empty, and there is no sharpening. */
+    /**
+     * {@code ffxDispatchDescUpscale}. The two masks stay empty, as the exposure does with {@link #AUTO_EXPOSURE}, and
+     * there is no sharpening.
+     */
     private static final long DISPATCH_TYPE = 0x10001;
     private static final long DISPATCH_BYTES = 432;
     private static final long DISPATCH_COMMAND_LIST = 16;
@@ -82,13 +88,11 @@ public final class FsrLibrary {
     }
 
     private final FfxApi api;
-    private final FsrVersion version;
     private final VkDevice device;
     private final FfxApi.EffectVersion effect;
 
     private FsrLibrary(FfxApi api, FsrVersion version, VkDevice device) {
         this.api = api;
-        this.version = version;
         this.device = device;
         this.effect = api.selectVersion(CREATE_TYPE, device, version);
     }
@@ -110,14 +114,11 @@ public final class FsrLibrary {
      * @throws IllegalStateException if the device can't run it, or was created without what it needs
      */
     public MemorySegment createContext(int renderWidth, int renderHeight, int pictureWidth, int pictureHeight) {
-        // FSR 4's network was trained on what it gets here. FSR 3.1 has thresholds that only fit a known brightness.
-        int flags = HIGH_DYNAMIC_RANGE | DEPTH_INVERTED | (this.version == FsrVersion.FSR_3 ? AUTO_EXPOSURE : 0);
-
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CREATE_TYPE);
             desc.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.effect.id()));
-            desc.set(JAVA_INT, CREATE_FLAGS, flags);
+            desc.set(JAVA_INT, CREATE_FLAGS, HIGH_DYNAMIC_RANGE | DEPTH_INVERTED | AUTO_EXPOSURE);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE, renderWidth);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE + Integer.BYTES, renderHeight);
             desc.set(JAVA_INT, CREATE_MAX_UPSCALE_SIZE, pictureWidth);

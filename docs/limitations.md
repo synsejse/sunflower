@@ -176,9 +176,8 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 
 ## FSR 4 Upscaling
 
-- **Device and library support**. `FsrVersion.checkDevice` checks cooperative matrices and float8 support. The library must also offer a matching version. The available hardware tests cover a Radeon RX 9060 XT. Linux uses the independent fsr4up-vk build, Windows the SDK DLL. Neither a product name nor an extension list guarantees that a context will run.
+- **Device and library support**. `FsrVersion.checkDevice` checks cooperative matrices, float8 and compute shader derivatives. The library must also offer a matching version. The available hardware tests cover a Radeon RX 9060 XT. Linux uses the independent fsr4up-vk build, Windows the SDK DLL. Neither a product name nor an extension list guarantees that a context will run.
 - **FSR 4 test coverage**. Recorded runs include the daylight canal, nighttime torches in Faldokar, [Mosslorn flights](#distant-terrain-and-frame-times) and headless HDR10. Earlier still comparisons look softer at lower traced resolutions. Rain, caves, fast turns, hands and close views of water need more coverage.
-- **Exposure input**. FSR 4 receives scene light before Sunflower’s eye adaptation, without a separate exposure image. The FSR 3.1 path requests automatic exposure. The effect on very bright or dark scenes needs a comparison.
 - **Noise is upscaled too**: The denoisers work on fewer pixels, so their grain and lag cover more of the screen.
 - **Leaves against a bright sky flicker**, also in a frozen world and with all indirect light off. In a view of Mosslorn by day at 2560×1440, about 1,000 pixels per frame stand out from their median by more than 20 of 1023 PQ steps in Performance mode, 750 without sharpening and 270 at native resolution.
 - **Depth stays small**: What vanilla draws on top is hidden by the traced depth stretched to the screen, whose edges are coarser than those of the picture and move with the jitter.
