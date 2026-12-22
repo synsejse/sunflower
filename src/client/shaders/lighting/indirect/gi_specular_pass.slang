@@ -5,7 +5,6 @@ import common.color;
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
-import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
@@ -14,7 +13,6 @@ import lighting.indirect.gi_bounce;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
 import material.brdf;
-import material.material_response;
 import sky.clouds;
 import sky.sky;
 import translucency.reflection;
@@ -79,10 +77,8 @@ Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
     }
     else if (seesSky(surface.skyLight))
     {
-        // Rough surfaces rarely find the sun, so the composite pass adds its highlight there. With Integrated
-        // PBR+ it does everywhere.
-        float discShare = frame.has(Feature::IntegratedPbr) ? 0 : mirrorShare(surface.roughness);
-        color = linearToGamma(reflectedSky(direction, discShare, noise.x));
+        // Rough surfaces rarely find the sun, so the composite pass adds its highlight there.
+        color = linearToGamma(reflectedSky(direction, mirrorShare(surface.roughness), noise.x));
         if (frame.has(Feature::Clouds))
             color = reflectedClouds(surface.position, direction, random.next()).air.over(color);
     }
@@ -96,9 +92,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= frame.size))
         return;
 
-    float kind = albedoImage[pixel].a;
-    float roughness = normalRoughnessImage[pixel].w;
-    if (!isLit(kind) || isMatte(roughness) || isPlant(decodeFoliage(motionVectorImage[pixel].w)))
+    if (!isLit(albedoImage[pixel].a) || normalRoughnessImage[pixel].w >= MAX_TRACED_ROUGHNESS)
     {
         specularOutput[pixel] = 0;
         return;

@@ -15,31 +15,26 @@ extension IpbrMaterial
 {
     [mutating] void ironBlock()
     {
-        fresnel = Fresnel::Intense;
-        polish(pow4(color.r));
-        highlightStrength = highlightSmoothness * 3;
-        color *= 0.6 + 0.5 * luma(color);
+        metalness = 1;
+        smoothness = pow4(color.r);
     }
 
     [mutating] void rawIronBlock()
     {
-        fresnel = Fresnel::Intense;
-        highlightSmoothness = pow4(color.r) * 0.7;
-        smoothness = highlightSmoothness * 0.6;
+        metalness = 1;
+        smoothness = pow4(color.r) * 0.7;
     }
 
     [mutating] void copperBlock()
     {
-        fresnel = Fresnel::Copper;
-        polish(pow4(color.r) + pow2(positive(color.g - color.r * 0.5)) * 0.3);
-        color *= atMost1(0.6 + 0.7 * luma(color));
+        metalness = 1;
+        smoothness = pow4(color.r) + pow2(positive(color.g - color.r * 0.5)) * 0.3;
     }
 
     [mutating] void rawCopperBlock()
     {
-        fresnel = Fresnel::Copper;
-        highlightSmoothness = atMost1(pow2(color.r + color.g * 0.25) * 0.4);
-        smoothness = atMost1(pow2(highlightSmoothness) * 2);
+        metalness = 1;
+        smoothness = pow2(color.r + color.g * 0.25) * 0.4;
     }
 
     [mutating] void copperBulb()
@@ -47,8 +42,7 @@ extension IpbrMaterial
         bool isLamp = abs(hue(color) - 0.09722) < 0.04305 && max3(color.r, color.g, color.b) > 0.7;
         if (isLamp)
         {
-            highlightSmoothness = 0.75;
-            smoothness = 0.35;
+            smoothness = 0.75;
             float centerGlow = pow2(positive(1 - 1.7 * pow4(fromMiddleSquared())));
             emission = (pow2(blockLight) + 0.3 * color.r) * (0.7 + 2 * pow2(centerGlow));
         }
@@ -63,69 +57,46 @@ extension IpbrMaterial
 
     [mutating] void goldBlock()
     {
-        fresnel = Fresnel::Gold;
-        float brightness = pow4(color.g);
-        highlightSmoothness = atMost1(max(color.g, 0.8) - brightness * 0.5);
-        highlightStrength = 3.5 * max(brightness, 0.2);
-        smoothness = brightness;
-        color *= 0.5 + 0.4 * luma(color);
+        metalness = 1;
+        smoothness = max(color.g, 0.8) - pow4(color.g) * 0.5;
     }
 
     [mutating] void rawGoldBlock()
     {
-        fresnel = Fresnel::Gold;
-        highlightSmoothness = pow4(color.g);
-        smoothness = 0.5 * (highlightSmoothness + color.b);
+        metalness = 1;
+        smoothness = pow4(color.g);
     }
 
     [mutating] void redstoneBlock()
     {
-        fresnel = Fresnel::Redstone;
-        float factor = pow2(color.r);
-        highlightSmoothness = 0.4;
-        highlightStrength = factor + 0.2;
-        smoothness = factor * 0.5 + 0.1;
+        smoothness = 0.4;
     }
 
     [mutating] void diamondBlock()
     {
-        fresnel = Fresnel::Intense;
-        float factor = max(color.g, 0.8);
-        highlightSmoothness = factor - pow4(color.g) * 0.4;
-        highlightStrength = 3 * max(pow8(factor), 0.2);
-        smoothness = pow4(factor) * 0.75;
-        color *= 0.7 + 0.4 * luma(color);
+        reflectance = 1;
+        smoothness = max(color.g, 0.8) - pow4(color.g) * 0.4;
     }
 
     [mutating] void emeraldBlock()
     {
-        fresnel = Fresnel::Intense;
-        float factor = pow2(easeOut4(luma(color)));
-        highlightSmoothness = factor - pow4(factor) * 0.4;
-        highlightStrength = 3 * pow4(factor);
-        smoothness = pow4(factor) * 0.75;
+        float brightness = pow2(easeOut4(luma(color)));
+        smoothness = brightness - pow4(brightness) * 0.4;
     }
 
     [mutating] void lapisBlock()
     {
-        polish(pow2(color.b) * 0.8);
+        smoothness = pow2(color.b) * 0.8;
     }
 
     [mutating] void amethyst()
     {
-        fresnel = Fresnel::Intense;
-        smoothness = pow2(color.r);
-        highlightSmoothness = 0.8 - smoothness * 0.3;
-        highlightStrength = smoothness * 3;
+        smoothness = 0.8 - pow2(color.r) * 0.3;
     }
 
     [mutating] void quartzBlock()
     {
-        fresnel = Fresnel::Intense;
-        smoothness = pow8(color.g);
-        highlightSmoothness = color.g - smoothness * 0.5;
-        highlightStrength = 3.5 * smoothness;
-        evenHighlights(0.5);
+        smoothness = color.g - pow8(color.g) * 0.5;
     }
 
     // The rock around an ore.
@@ -165,15 +136,9 @@ extension IpbrMaterial
         switch (id)
         {
         case SurfaceMaterial::IronBars:
-            ironBlock();
-            break;
         case SurfaceMaterial::IronBlock:
-            ironBlock();
-            color *= max(color.r, 0.85) * 0.9;
-            break;
         case SurfaceMaterial::IronDoor:
             ironBlock();
-            color *= 0.9;
             break;
         case SurfaceMaterial::RawIronBlock:
             rawIronBlock();
@@ -300,13 +265,12 @@ extension IpbrMaterial
             }
 
             lapisBlock();
-            polish(smoothness * 0.5);
+            smoothness *= 0.5;
             if (color.b - color.r > 0.2)
                 glowAsOre(2, 1);
             break;
         case SurfaceMaterial::AmethystBlock:
             amethyst();
-            color *= 0.7 + 0.3 * luma(color);
             break;
         case SurfaceMaterial::AmethystCluster:
             amethyst();
@@ -323,11 +287,10 @@ extension IpbrMaterial
             quartzBlock();
             break;
         case SurfaceMaterial::CoalBlock:
-            polish(dot(color, float3(0.5)));
+            smoothness = dot(color, float3(0.5));
             break;
         case SurfaceMaterial::NetheriteBlock:
-            polish(atMost1(pow2(color.r * 2)));
-            highlightStrength = highlightSmoothness * 2;
+            smoothness = pow2(color.r * 2);
             break;
         }
     }

@@ -7,35 +7,26 @@ import common.gbuffer_surface;
 import foliage.foliage;
 import lighting.emissive.light_grid;
 import material.brdf;
-import material.material_response;
 
 public struct DirectLight
 {
     public float3 diffuse;
-    // Before specularReflectance, like the light that reflection rays find.
+    // As a perfect mirror's, like the light that reflection rays find.
     public float3 specular;
 };
 
 // How much of the emitters' highlights reflection rays leave to direct light: they hit emitters by themselves on smooth
-// surfaces, where drawing lights would find a point of them that shows up in the highlight only by chance.
+// surfaces, where drawing lights would find a point of them that shows up in the highlight only by chance. The roughest
+// ones show no highlights of their own.
 public float directSpecularShare(float roughness)
 {
-    return frame.has(Feature::SpecularReflections) ? smoothstep(0.2, 0.4, roughness) : 1;
-}
-
-// All candidates for one surface share the same conversion from reflected light to the denoiser's input.
-public float highlightScale(VisibleSurface surface)
-{
-    float share = directSpecularShare(surface.roughness);
-    if (share <= 0 || isPlant(surface.foliage) || isMatte(surface.roughness))
-        return 0;
-
-    float cosView = saturate(dot(surface.normal, surface.view));
-    return share / specularReflectance(cosView, surface.roughness);
+    if (!frame.has(Feature::SpecularReflections))
+        return 1;
+    return roughness < MAX_TRACED_ROUGHNESS ? smoothstep(0.2, 0.4, roughness) : 0;
 }
 
 // Light of an emitter's point on a surface that nothing shades.
-public DirectLight directLight(VisibleSurface surface, float scale, Emitter emitter, float3 point)
+public DirectLight directLight(VisibleSurface surface, float highlightShare, Emitter emitter, float3 point)
 {
     float3 direction = directionOrZero(point - surface.position);
     float cosLight = emitterCosine(surface.foliage, surface.normal, direction);
@@ -44,14 +35,14 @@ public DirectLight directLight(VisibleSurface surface, float scale, Emitter emit
 
     float3 radiance = emitter.radianceAt(surface.position, point);
     float highlight = 0;
-    if (scale > 0)
-        highlight = scale * specularResponse(surface.normal, surface.view, direction, surface.roughness);
+    if (highlightShare > 0)
+        highlight = highlightShare * specularResponse(surface.normal, surface.view, direction, surface.roughness);
     return { radiance * cosLight, radiance * highlight };
 }
 
 // What reservoirs draw lights in proportion to. Must be above 0 wherever directLight is.
-public float importance(VisibleSurface surface, float scale, Emitter emitter, float3 point)
+public float importance(VisibleSurface surface, float highlightShare, Emitter emitter, float3 point)
 {
-    DirectLight light = directLight(surface, scale, emitter, point);
+    DirectLight light = directLight(surface, highlightShare, emitter, point);
     return luminance(light.diffuse) + luminance(light.specular) * 0.1;
 }

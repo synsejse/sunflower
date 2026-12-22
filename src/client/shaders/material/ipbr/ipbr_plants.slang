@@ -5,67 +5,67 @@ extension IpbrMaterial
 {
     [mutating] void oakPlanks()
     {
-        polish(pow2(dot(color, color)) * 0.105);
+        smoothness = pow2(dot(color, color)) * 0.105;
     }
 
     [mutating] void oakWood()
     {
-        polish(pow4(color.g) * 2.5);
+        smoothness = pow4(color.g) * 2.5;
     }
 
     [mutating] void sprucePlanks()
     {
-        polish(pow2(dot(color, float3(0.3))));
+        smoothness = pow2(dot(color, float3(0.3)));
     }
 
     [mutating] void birchPlanks()
     {
-        polish(pow4(color.g) * 0.55);
+        smoothness = pow4(color.g) * 0.55;
     }
 
     [mutating] void junglePlanks()
     {
-        polish(pow8(color.g) * 12);
+        smoothness = pow8(color.g) * 12;
     }
 
     [mutating] void acaciaPlanks()
     {
-        polish(pow4(color.r) * 0.45);
+        smoothness = pow4(color.r) * 0.45;
     }
 
     [mutating] void darkOakPlanks()
     {
-        polish(dot(color, float3(0.2)));
+        smoothness = dot(color, float3(0.2));
     }
 
     [mutating] void mangrovePlanks()
     {
-        polish(pow2(color.r) * 0.5);
+        smoothness = pow2(color.r) * 0.5;
     }
 
     [mutating] void cherryPlanks()
     {
-        polish(pow4(color.g) * 0.5);
+        smoothness = pow4(color.g) * 0.5;
     }
 
     [mutating] void paleOakPlanks()
     {
-        polish(pow2(color.g) * 0.22);
+        smoothness = pow2(color.g) * 0.22;
     }
 
     [mutating] void paleOakWood()
     {
-        polish(pow2(color.g) * 0.7);
+        smoothness = pow2(color.g) * 0.7;
     }
 
     [mutating] void crimsonPlanks()
     {
-        polish(pow2(color.r) * 0.5);
+        smoothness = pow2(color.r) * 0.5;
     }
 
     [mutating] void warpedPlanks()
     {
-        polish(pow2(color.g) * 0.5);
+        smoothness = pow2(color.g) * 0.5;
     }
 
     // Logs look like planks where they were cut.
@@ -89,7 +89,7 @@ extension IpbrMaterial
             if (color.g > 0.25)
                 sprucePlanks();
             else
-                polish(pow2(color.g) * 2.5);
+                smoothness = pow2(color.g) * 2.5;
             break;
         case SurfaceMaterial::BirchPlanks:
             birchPlanks();
@@ -98,7 +98,7 @@ extension IpbrMaterial
             if (color.r - color.b > 0.15)
                 birchPlanks();
             else
-                polish(pow2(color.g) * 0.25);
+                smoothness = pow2(color.g) * 0.25;
             break;
         case SurfaceMaterial::JunglePlanks:
             junglePlanks();
@@ -107,7 +107,7 @@ extension IpbrMaterial
             if (color.g > 0.405)
                 junglePlanks();
             else
-                polish(pow4(color.g) * 5);
+                smoothness = pow4(color.g) * 5;
             break;
         case SurfaceMaterial::AcaciaPlanks:
             acaciaPlanks();
@@ -116,7 +116,7 @@ extension IpbrMaterial
             if (color.r - color.b > 0.2)
                 acaciaPlanks();
             else
-                polish(pow2(color.b) * 1.3);
+                smoothness = pow2(color.b) * 1.3;
             break;
         case SurfaceMaterial::DarkOakPlanks:
             darkOakPlanks();
@@ -125,7 +125,7 @@ extension IpbrMaterial
             if (color.r - color.g > 0.08 || isColor(color, 48, 30, 14))
                 darkOakPlanks();
             else
-                polish(color.r * 0.4);
+                smoothness = color.r * 0.4;
             break;
         case SurfaceMaterial::MangrovePlanks:
             mangrovePlanks();
@@ -134,7 +134,7 @@ extension IpbrMaterial
             if (color.r - color.g > 0.2)
                 mangrovePlanks();
             else
-                polish(pow2(color.r) * 0.6);
+                smoothness = pow2(color.r) * 0.6;
             break;
         case SurfaceMaterial::CherryPlanks:
             cherryPlanks();
@@ -143,7 +143,7 @@ extension IpbrMaterial
             if (color.g > 0.33)
                 cherryPlanks();
             else
-                polish(pow2(color.r));
+                smoothness = pow2(color.r);
             break;
         case SurfaceMaterial::PaleOakPlanks:
             paleOakPlanks();
@@ -163,11 +163,10 @@ extension IpbrMaterial
                 emission = pow2(color.r) * 2.5 + 0.2;
             break;
         case SurfaceMaterial::Resin:
-            polish(color.r * 0.25);
+            smoothness = color.r * 0.25;
             break;
         case SurfaceMaterial::BambooPlanks:
-            highlightSmoothness = color.r * 0.3;
-            smoothness = color.r * 0.25;
+            smoothness = color.r * 0.3;
             break;
         case SurfaceMaterial::CrimsonPlanks:
             crimsonPlanks();
@@ -191,7 +190,7 @@ extension IpbrMaterial
                 warpedPlanks();
             break;
         case SurfaceMaterial::NoteBlock:
-            polish(color.r * 0.5);
+            smoothness = color.r * 0.5;
             break;
         case SurfaceMaterial::Barrel:
             cobblestone();
@@ -207,17 +206,10 @@ extension IpbrMaterial
 
     [mutating] void torchflower()
     {
-        subsurface = 1;
         if (color.r + color.g > color.b + 1.1)
             emission = 0.8;
         else if (color.r > color.g + color.b)
             emission = 0.2;
-    }
-
-    [mutating] void openEyeblossom()
-    {
-        subsurface = 1;
-        glowOrange();
     }
 
     // The middle of the flower, and the eyes of a creaking.
@@ -247,66 +239,20 @@ extension IpbrMaterial
             && (id == SurfaceMaterial::MushroomStem ? color.b < 0.6 : color.b > 0.37);
     }
 
-    // `smoothness` is the share of it that reflections get.
-    [mutating] void mushroomSkin(float amount, float smoothness)
-    {
-        highlightSmoothness = amount;
-        highlightStrength = 1.5;
-        this.smoothness = amount * smoothness;
-    }
-
     [mutating] void evaluatePlant()
     {
         switch (id)
         {
-        case SurfaceMaterial::Plant:
-            subsurface = 1;
-            break;
-        case SurfaceMaterial::Leaves:
-        {
-            subsurface = 2;
-            float factor = atMost1(pow2(color.g - 0.15 * (color.r + color.b)) * 2.5);
-            highlightSmoothness = factor * 0.4;
-            highlightStrength = (factor * 4 + 2) * (1 - pow4(grazing));
-            break;
-        }
-        case SurfaceMaterial::Vine:
-            subsurface = 3;
-            highlightSmoothness = color.g * 0.5;
-            highlightStrength = (color.g * 4 + 2) * (1 - pow4(grazing));
-            break;
-        case SurfaceMaterial::LilyPad:
-            subsurface = 2;
-            highlightStrength = atMost1(color.g * 2);
-            highlightSmoothness = highlightStrength * 0.5;
-            break;
-        case SurfaceMaterial::Cactus:
-            highlightStrength = easeOut2(color.r);
-            highlightSmoothness = highlightStrength * 0.5;
-            break;
-        case SurfaceMaterial::Bamboo:
-        {
-            float3 shade = texel();
-            bool isLeaf = isColor(shade, 55, 90, 21) || isColor(shade, 47, 69, 23) || isColor(shade, 82, 137, 25)
-                || isColor(shade, 103, 161, 36) || isColor(shade, 69, 118, 22) || isColor(shade, 43, 62, 22)
-                || isColor(shade, 105, 144, 34) || isColor(shade, 80, 117, 22) || isColor(shade, 148, 187, 79)
-                || isColor(shade, 86, 129, 18);
-            if (isLeaf)
-                subsurface = 1;
-            break;
-        }
         case SurfaceMaterial::Torchflower:
             torchflower();
             break;
         case SurfaceMaterial::OpenEyeblossom:
-            openEyeblossom();
+            glowOrange();
             break;
         case SurfaceMaterial::FireflyBush:
-            subsurface = 1;
             color *= 1.5;
             break;
         case SurfaceMaterial::GlowBerries:
-            subsurface = 1;
             if (color.r > 0.64)
             {
                 emission = color.r < 0.75 ? 2.5 : 8;
@@ -316,17 +262,13 @@ extension IpbrMaterial
         case SurfaceMaterial::NetherFungus:
             netherFungus();
             break;
-        case SurfaceMaterial::PottedPlant:
-            if (!isPot())
-                subsurface = 1;
-            break;
         case SurfaceMaterial::PottedTorchflower:
             if (!isPot())
                 torchflower();
             break;
         case SurfaceMaterial::PottedOpenEyeblossom:
             if (!isPot())
-                openEyeblossom();
+                glowOrange();
             break;
         case SurfaceMaterial::PottedNetherFungus:
             if (!isPot())
@@ -336,19 +278,19 @@ extension IpbrMaterial
             if (isMushroomFlesh())
                 cobblestone();
             else
-                mushroomSkin(pow2(color.r) * color.r * 0.8, 0.9);
+                smoothness = pow2(color.r) * color.r * 0.8;
             break;
         case SurfaceMaterial::RedMushroomBlock:
             if (isMushroomFlesh())
                 cobblestone();
             else
-                mushroomSkin(atMost1(pow2(color.g) + 0.25), 0.7);
+                smoothness = pow2(color.g) + 0.25;
             break;
         case SurfaceMaterial::MushroomStem:
             if (isMushroomFlesh())
                 cobblestone();
             else
-                mushroomSkin(pow4(color.g), 0.5);
+                smoothness = pow4(color.g);
             break;
         case SurfaceMaterial::Shroomlight:
             emission = min(pow8(dot(color, color) * 0.6), 6) * 0.8 + 0.5;
@@ -373,40 +315,33 @@ extension IpbrMaterial
             }
             break;
         case SurfaceMaterial::Coral:
-            highlightSmoothness = length(color) * 0.2;
-            smoothness = length(color) * 0.15;
+            smoothness = length(color) * 0.2;
             break;
         case SurfaceMaterial::Pumpkin:
-            highlightSmoothness = color.g * 0.25;
+            smoothness = color.g * 0.25;
             break;
         case SurfaceMaterial::JackOLantern:
-            highlightSmoothness = color.g * 0.25;
+            smoothness = color.g * 0.25;
             if (color.b > 0.28 && color.r > 0.9)
                 emission = pow2(pow2(color.g) * color.g) * 5;
             break;
         case SurfaceMaterial::Melon:
-            highlightSmoothness = color.r * 0.75;
-            smoothness = color.r * 0.5;
+            smoothness = color.r * 0.75;
             break;
         case SurfaceMaterial::Hay:
-            highlightSmoothness = pow2(color.r) * 0.5;
-            smoothness = float(color.r > color.g * 2) * 0.3;
+            smoothness = pow2(color.r) * 0.5;
             break;
         case SurfaceMaterial::DriedKelp:
-            polish(pow2(color.b) * 0.8);
+            smoothness = pow2(color.b) * 0.8;
             break;
         case SurfaceMaterial::Sponge:
-            highlightSmoothness = pow2(color.g) * 0.2;
-            smoothness = highlightSmoothness * 0.5;
+            smoothness = pow2(color.g) * 0.2;
             break;
         case SurfaceMaterial::WetSponge:
-            highlightSmoothness = color.g * 0.75;
-            highlightStrength = 0.3;
-            smoothness = highlightSmoothness * 0.25;
+            smoothness = color.g * 0.5;
             break;
         case SurfaceMaterial::Egg:
-            highlightSmoothness = (color.r + color.g) * 0.35;
-            smoothness = (color.r + color.g) * 0.25;
+            smoothness = (color.r + color.g) * 0.35;
             break;
         }
     }

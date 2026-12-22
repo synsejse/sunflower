@@ -1,16 +1,40 @@
-// How surfaces reflect light: evenly in all directions, and as a GGX highlight on top. All of them are dielectric here;
-// material_response.slang has the metals of Integrated PBR+.
+// How surfaces reflect light: evenly in all directions, and as a GGX highlight on top.
 module brdf;
+import common.frame;
 import common.math;
 
-static const float REFLECTANCE = 0.04;
+// Of nearly everything but metals.
+public static const float DEFAULT_REFLECTANCE = 0.5;
+// Rougher surfaces reflect about the same as the light that falls on them from all around, so they get no ray for it.
+public static const float MAX_TRACED_ROUGHNESS = 0.7;
 // Below this a highlight would be too small to hit and too bright to show.
 static const float MIN_ALPHA = 0.002;
+static const float MAX_HIGHLIGHT = 300;
+
+// What a surface reflects, besides its color and how rough it is.
+public struct Gloss
+{
+    // 1 for metals, which reflect nothing evenly and everything else in their own color.
+    public float metalness;
+    // Of what isn't metal. The share that it reflects straight on is 0.16 times the square of this.
+    public float reflectance;
+
+    public float3 straightOn(float3 albedo)
+    {
+        return lerp(0.16 * reflectance * reflectance, albedo, metalness);
+    }
+};
+
+// Without Integrated PBR+ only puddles are smooth.
+public float roughnessOf(float smoothness)
+{
+    return (frame.has(Feature::IntegratedPbr) ? 1 : frame.defaultRoughness) * (1 - smoothness);
+}
 
 // The share of light from all around that the highlight reflects to the viewer. Multiplies the specular image, while
 // the rest of the light goes on to be reflected diffusely. The fit is _NRD_EnvironmentTerm_Rtg in NRD.hlsli, from
 // "Accurate Real-Time Specular Reflections with Radiance Caching" in Ray Tracing Gems.
-public float specularReflectance(float cosView, float roughness)
+public float3 specularReflectance(float3 straightOn, float cosView, float roughness)
 {
     float m = saturate(roughness * roughness);
     float4 x = float4(1, cosView, cosView * cosView, cosView * cosView * cosView);
@@ -23,7 +47,7 @@ public float specularReflectance(float cosView, float roughness)
 
     float bias = dot(mul(m1, x.xy), y.xy) / max(dot(mul(m2, x.xyw), y.xyw), 1e-6);
     float scale = dot(mul(m3, x.xy), y.xy) / max(dot(mul(m4, x.xzw), y.xyw), 1e-6);
-    return saturate(REFLECTANCE * scale + bias);
+    return saturate(straightOn * scale + bias);
 }
 
 // How much of a highlight of the sun or the moon is left to reflection rays that show its disc. The disc only looks as
@@ -33,18 +57,16 @@ public float mirrorShare(float roughness)
     return 1 - smoothstep(0.08, 0.2, roughness);
 }
 
-// What the highlight makes of light over pi from one direction, including the cosine to that direction.
+// What the highlight of a perfect mirror's color makes of light over pi from one direction, including the cosine to
+// that direction. specularReflectance has the share of it that a surface reflects.
 public float specularResponse(float3 normal, float3 view, float3 light, float roughness)
 {
     float cosLight = dot(normal, light);
-    if (cosLight <= 0)
+    float3 halfway = directionOrZero(view + light);
+    if (cosLight <= 0 || all(halfway == 0))
         return 0;
 
     float cosView = max(dot(normal, view), 1e-3);
-    float3 halfway = directionOrZero(view + light);
-    if (all(halfway == 0))
-        return 0;
-
     float cosHalf = saturate(dot(normal, halfway));
     float alpha = max(roughness * roughness, MIN_ALPHA);
     float alphaSquared = alpha * alpha;
@@ -54,8 +76,7 @@ public float specularResponse(float3 normal, float3 view, float3 light, float ro
     float distribution = alphaSquared / (spread * spread);
     float visibility = 0.5 / (cosLight * sqrt(cosView * cosView * (1 - alphaSquared) + alphaSquared)
         + cosView * sqrt(cosLight * cosLight * (1 - alphaSquared) + alphaSquared));
-    float fresnel = REFLECTANCE + (1 - REFLECTANCE) * pow(1 - saturate(dot(view, halfway)), 5);
-    return distribution * visibility * fresnel * cosLight;
+    return min(distribution * visibility, MAX_HIGHLIGHT) * cosLight / specularReflectance(1, cosView, roughness).x;
 }
 
 // Normal of a random microfacet that the viewer sees, in the space where z is the surface's normal. From "Sampling

@@ -5,7 +5,7 @@ extension IpbrMaterial
 {
     [mutating] void anvil()
     {
-        polish(color.r);
+        smoothness = color.r;
     }
 
     bool isCauldronContent()
@@ -13,15 +13,6 @@ extension IpbrMaterial
         float3 position = frac(worldPosition);
         float2 fromAxis = abs(position.xz - 0.5);
         return normal.y > 0.9 && position.y > 0.3 && max(fromAxis.x, fromAxis.y) < 0.375;
-    }
-
-    [mutating] void unlitRedstone()
-    {
-        fresnel = Fresnel::Redstone;
-        float factor = pow2(color.r);
-        highlightSmoothness = 0.4;
-        highlightStrength = factor + 0.4;
-        smoothness = factor * 0.7 + 0.3;
     }
 
     [mutating] void redstoneTorch()
@@ -33,7 +24,7 @@ extension IpbrMaterial
             color.gb = max(color.gb * float2(0.75, 0.5), color.gb * color.gb);
         }
         else if (color.r > color.g * 2)
-            unlitRedstone();
+            redstoneBlock();
     }
 
     [mutating] void evaluateCrafted()
@@ -41,36 +32,25 @@ extension IpbrMaterial
         switch (id)
         {
         case SurfaceMaterial::Prismarine:
-            polish(pow2(color.g) * 0.8);
-            highlightStrength = 1.5;
+            smoothness = pow2(color.g) * 0.8;
             break;
         case SurfaceMaterial::DarkPrismarine:
-            polish(atMost1(pow2(color.g) * 2));
-            highlightStrength = 1.5;
+            smoothness = pow2(color.g) * 2;
             break;
         case SurfaceMaterial::Terracotta:
-            highlightSmoothness = 0.25;
-            highlightStrength = 1.5;
-            smoothness = 0.17;
+            smoothness = 0.25;
             break;
         case SurfaceMaterial::GlazedTerracotta:
-            highlightSmoothness = 0.75;
-            smoothness = 0.35;
+            smoothness = 0.75;
             break;
         case SurfaceMaterial::Concrete:
-            highlightSmoothness = 0.4;
-            highlightStrength = 1.5;
-            smoothness = 0.3;
+            smoothness = 0.4;
             break;
         case SurfaceMaterial::ConcretePowder:
-            highlightSmoothness = 0.2;
-            smoothness = 0.1;
-            break;
-        case SurfaceMaterial::Wool:
+            smoothness = 0.2;
             break;
         case SurfaceMaterial::BoneBlock:
-            polish(color.r * 0.2);
-            evenHighlights(0.5);
+            smoothness = color.r * 0.2;
             break;
         case SurfaceMaterial::Anvil:
             anvil();
@@ -78,8 +58,7 @@ extension IpbrMaterial
         case SurfaceMaterial::WaterCauldron:
             if (isCauldronContent())
             {
-                fresnel = Fresnel::Intense;
-                highlightSmoothness = 0.3;
+                reflectance = WATER_REFLECTANCE;
                 smoothness = 1;
             }
             else
@@ -107,7 +86,7 @@ extension IpbrMaterial
                     emission = 8 * color.r;
                 }
                 else if (color.r > color.g * 2)
-                    unlitRedstone();
+                    redstoneBlock();
             }
             else if (abs(color.r - color.b) < 0.15)
                 ironBlock();
@@ -134,10 +113,7 @@ extension IpbrMaterial
                 redstoneTorch();
             }
             else
-            {
-                polish(pow2(color.g) * 0.6);
-                highlightStrength = 1 + 2.5 * highlightSmoothness;
-            }
+                smoothness = pow2(color.g) * 0.6;
             break;
         case SurfaceMaterial::Observer:
             if (color.r > 0.1 && color.g + color.b < 0.1)
@@ -146,8 +122,7 @@ extension IpbrMaterial
                 cobblestone();
             break;
         case SurfaceMaterial::Crafter:
-            highlightSmoothness = pow2(color.b);
-            smoothness = max(highlightSmoothness, 0.2);
+            smoothness = max(pow2(color.b), 0.2);
             if (color.r > 2.5 * (color.g + color.b))
             {
                 emission = 4;
@@ -155,12 +130,10 @@ extension IpbrMaterial
             }
             break;
         case SurfaceMaterial::Target:
-            highlightSmoothness = pow2(color.r) * 0.5;
-            smoothness = highlightSmoothness * 0.5;
+            smoothness = pow2(color.r) * 0.5;
             break;
         case SurfaceMaterial::HitTarget:
-            highlightSmoothness = pow2(color.r) * 0.5;
-            smoothness = highlightSmoothness * 0.5;
+            smoothness = pow2(color.r) * 0.5;
             if (color.r > color.g + color.b)
             {
                 bool isOuterRing = isColor(color, 220, 74, 74);
@@ -184,7 +157,7 @@ extension IpbrMaterial
             else if (color.g >= color.r)
                 diamondBlock();
             else
-                highlightSmoothness = color.r * 0.3 + 0.1;
+                smoothness = color.r * 0.3 + 0.1;
             break;
         case SurfaceMaterial::CommandBlock:
         {
@@ -197,11 +170,10 @@ extension IpbrMaterial
             {
                 emission = 6;
                 color *= color;
-                highlightStrength = 2;
                 addedGlow = 0.5;
             }
             else
-                polish(dot(color, color) * 0.33);
+                smoothness = dot(color, color) * 0.33;
             break;
         }
         case SurfaceMaterial::StructureBlock:
@@ -209,14 +181,14 @@ extension IpbrMaterial
             color = lerp(color, pow2(color), 0.5);
             break;
         case SurfaceMaterial::Spawner:
-            polish(color.b + 0.2);
+            smoothness = color.b + 0.2;
             emission = 7 * float(isColor(color, 110, 4, 83));
             break;
         case SurfaceMaterial::TrialSpawner:
-            polish(positive(color.b - color.r * 0.5));
+            smoothness = positive(color.b - color.r * 0.5);
             break;
         case SurfaceMaterial::ActiveTrialSpawner:
-            polish(positive(color.b - color.r * 0.5));
+            smoothness = positive(color.b - color.r * 0.5);
             emission = positive(color.r - color.b) * 3;
             color = pow(color, 1 + 0.5 * sqrt(emission));
             break;
@@ -226,7 +198,7 @@ extension IpbrMaterial
             float darkest = min(min(color.r, color.g), color.b);
             float range = min(brightest + darkest, 2 - (brightest + darkest));
             float saturation = range > 0 ? (brightest - darkest) / range : 0;
-            polish(positive(color.b - pow2(saturation) * 0.5) * 0.5 + 0.1);
+            smoothness = positive(color.b - pow2(saturation) * 0.5) * 0.5 + 0.1;
             emission = saturation > 0.5 ? 4 : 0;
             color = pow(color, 1 + (0.3 + 0.5 * color.r) * emission);
             break;
@@ -244,7 +216,7 @@ extension IpbrMaterial
 
     [mutating] void lanternMetal()
     {
-        polish(color.b);
+        smoothness = color.b;
     }
 
     // Of a smoker or a blast furnace.
@@ -269,8 +241,7 @@ extension IpbrMaterial
     {
         if (color.b <= 0.5)
         {
-            highlightSmoothness = atMost1(color.r * 1.5);
-            highlightStrength = 2 + atMost1(color.r * 3) * 1.5;
+            smoothness = color.r * 1.5;
             return;
         }
 
@@ -298,7 +269,7 @@ extension IpbrMaterial
     [mutating] bool sculk()
     {
         float bone = positive(color.r * 1.25 - color.b);
-        polish(atMost1(bone * 1.7));
+        smoothness = bone * 1.7;
         return bone < 0.0001;
     }
 
@@ -367,10 +338,7 @@ extension IpbrMaterial
         case SurfaceMaterial::LitRedstoneLamp:
         {
             bool isLit = id == SurfaceMaterial::LitRedstoneLamp;
-            fresnel = Fresnel::Intense;
-            highlightSmoothness = color.r * (isLit ? 0.35 : 0.5) + 0.2;
-            highlightStrength = pow2(highlightSmoothness) * 2 + 1;
-            smoothness = atMost1(pow2(highlightSmoothness) * 2);
+            smoothness = color.r * (isLit ? 0.35 : 0.5) + 0.2;
             if (isLit && color.b > 0.1)
             {
                 emission = pow2(dot(color, color));
@@ -449,8 +417,7 @@ extension IpbrMaterial
             color.rg += emission * float2(0.15, 0.05);
             break;
         case SurfaceMaterial::SeaLantern:
-            highlightSmoothness = color.g;
-            smoothness = atMost1(positive(0.5 - color.r) * 2);
+            smoothness = color.g;
             emission = pow2(color.b) * 1.6 + 2.2 * pow2(positive(1 - 1.7 * pow4(fromMiddleSquared())));
             emission *= fadingWithDistance();
             color.rb *= float2(1.13, 1.1);

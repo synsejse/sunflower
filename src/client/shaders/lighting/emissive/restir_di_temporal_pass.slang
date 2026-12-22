@@ -23,7 +23,7 @@ static const float MAX_CONFIDENCE = 20;
 struct PixelTarget : ILightTarget
 {
     VisibleSurface surface;
-    float scale;
+    float highlightShare;
 
     property float3 position
     {
@@ -37,7 +37,7 @@ struct PixelTarget : ILightTarget
 
     float importanceOf(Emitter emitter, float3 point)
     {
-        return importance(surface, scale, emitter, point);
+        return importance(surface, highlightShare, emitter, point);
     }
 };
 
@@ -69,7 +69,7 @@ Reservoir resample(uint2 pixel)
     VisibleSurface surface = loadVisibleSurface(pixel);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     // The best of this frame's candidates, which counts as one frame.
-    PixelTarget target = { surface, highlightScale(surface) };
+    PixelTarget target = { surface, directSpecularShare(surface.roughness) };
     Selection current = drawEmitters(target, CANDIDATES, ENTITY_CANDIDATES, random);
 
     // Lights that turn out to be hidden must not spread to other pixels and frames.

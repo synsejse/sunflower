@@ -8,12 +8,9 @@ import foliage.foliage;
 import lighting.emissive.light_grid;
 import lighting.surface_lighting;
 import material.brdf;
-import material.material_response;
-import sky.atmosphere;
 
-// The sun's reflection on a smooth surface would be brighter than the sun as the sky shows it.
-static const float MAX_SUN_HIGHLIGHT = 12;
-static const float SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ = 0.004;
+// The disc of the sun makes highlights at least this wide.
+static const float SUN_ALPHA = 0.004;
 
 // The light that rays have found for a surface.
 public struct FoundLight
@@ -26,73 +23,56 @@ public struct FoundLight
     public float3 reflection;
 };
 
-// Lays highlight and reflection over a surface with Integrated PBR+. `lit` is everything else it shows, linear.
-float3 glossyColor(VisibleSurface surface, MaterialResponse material, FoundLight light, float3 lit)
+float3 sunlightReaching(VisibleSurface surface, FoundLight light)
 {
-    // A material can still have a sun highlight without reflecting its surroundings.
-    if (isMatte(surface.roughness) && (material.highlightStrength == 0 || all(light.sunVisibility == 0)
-        || !frame.has(Feature::SpecularReflections)))
-        return lit;
-
-    float3 color = linearToGamma(lit);
-    if (frame.has(Feature::SpecularReflections))
-        color += material.highlight(surface.normal, surface.geometricNormal, surface.view) * light.sunVisibility;
-    if (isMatte(surface.roughness) || !frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
-        return gammaToLinear(color);
-
-    float reflectance = material.reflectance(saturate(dot(surface.normal, surface.view)));
-    float3 reflection = linearToGamma(light.reflection) * material.reflectionTint();
-    // Without reflection rays there are only the highlights of emissive blocks, which don't replace anything.
-    float remaining = frame.has(Feature::SpecularReflections) ? 1 - reflectance : 1;
-    return gammaToLinear(color * remaining + reflection * reflectance);
+    return sunlightOn(surface.foliage, surface.normal, length(surface.position)) * light.sunVisibility;
 }
 
-// The same without it: every surface is as glossy as its roughness makes it.
-float3 plainColor(VisibleSurface surface, FoundLight light, float3 lit)
+// All other light on a surface, over pi. `foundShare` is how much of FoundLight.diffuse it takes.
+float3 lightAround(VisibleSurface surface, FoundLight light, float foundShare)
 {
-    float3 color = lit;
-    if (frame.has(Feature::SpecularReflections | Feature::EmissiveLights))
-    {
-        float reflectance = specularReflectance(saturate(dot(surface.normal, surface.view)), surface.roughness);
-        color = lit * (1 - reflectance) + light.reflection * reflectance;
-    }
-    if (!frame.has(Feature::SpecularReflections))
-        return color;
-
-    // The End's light has no disc that reflection rays could show.
-    float share = frame.dimension == Dimension::Overworld ? 1 - mirrorShare(surface.roughness) : 1;
-    // As wide as the sun's disc at least.
-    float roughness = sqrt(surface.roughness * surface.roughness + SUN_HIGHLIGHT_MIN_ROUGHNESS_SQ);
-    float response = specularResponse(surface.normal, surface.view, frame.lightDirection, roughness);
-    return color
-        + directRadiance() * light.sunVisibility * share * highlightStrength() * min(response, MAX_SUN_HIGHLIGHT);
-}
-
-// All light that a surface reflects evenly, over pi. `foundShare` is how much of FoundLight.diffuse it takes.
-public float3 evenLightOn(VisibleSurface surface, FoundLight light, float foundShare)
-{
-    float3 even = sunlightOn(surface.foliage, surface.normal, length(surface.position)) * light.sunVisibility
-        + max(minLight(surface.skyLight), frame.nightVision)
+    float3 around = max(minLight(surface.skyLight), frame.nightVision)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (!frame.has(Feature::DiffuseGi))
-        even += ambientIllumination(surface.normal, surface.skyLight);
-    return even + light.diffuse * foundShare;
+        around += ambientIllumination(surface.normal, surface.skyLight);
+    return around + light.diffuse * foundShare;
 }
 
-// Linear. `srgbAlbedo` is the surface's own color, `emission` the light that it gives off, and `material` only counts
-// with Feature.IntegratedPbr.
-public float3 litSurface(VisibleSurface surface, float3 srgbAlbedo, float3 emission, MaterialResponse material,
-                         FoundLight light)
+public float3 evenLightOn(VisibleSurface surface, FoundLight light)
 {
-    float distance = length(surface.position);
+    return sunlightReaching(surface, light) + lightAround(surface, light, 1);
+}
+
+// The sun, the moon or the End's light as a surface mirrors it.
+float3 sunHighlight(VisibleSurface surface, FoundLight light)
+{
+    // The End's light has no disc that reflection rays could show.
+    float share = frame.dimension == Dimension::Overworld ? 1 - mirrorShare(surface.roughness) : 1;
+    float roughness = sqrt(surface.roughness * surface.roughness + SUN_ALPHA);
+    return directRadiance() * light.sunVisibility * share
+        * specularResponse(surface.normal, surface.view, frame.lightDirection, roughness);
+}
+
+// What a perfect mirror that is as rough as the surface would show.
+float3 mirroredLight(VisibleSurface surface, FoundLight light, float3 sun, float3 around)
+{
+    // Without reflection rays there are only the highlights of emissive blocks, and metals would be black.
+    if (!frame.has(Feature::SpecularReflections))
+        return sun + around + light.reflection;
+
+    float diffuseShare = smoothstep(MAX_TRACED_ROUGHNESS - 0.1, MAX_TRACED_ROUGHNESS, surface.roughness);
+    return lerp(light.reflection, around, diffuseShare) + sunHighlight(surface, light);
+}
+
+// Linear. `srgbAlbedo` is the surface's own color, `emission` the light that it gives off.
+public float3 litSurface(VisibleSurface surface, float3 srgbAlbedo, float3 emission, Gloss gloss, FoundLight light)
+{
     float3 albedo = srgbToLinear(srgbAlbedo);
-    float3 lit = albedo * evenLightOn(surface, light, shareBesideGlow(emission, albedo));
-    float3 color;
-    if (isPlant(surface.foliage))
-        color = lit + emission;
-    else if (frame.has(Feature::IntegratedPbr))
-        color = glossyColor(surface, material, light, lit + emission);
-    else
-        color = plainColor(surface, light, lit) + emission;
-    return addTransmittedLight(color, surface.foliage, surface.view, distance, light.sunVisibility);
+    float3 sun = sunlightReaching(surface, light);
+    float3 around = lightAround(surface, light, shareBesideGlow(emission, albedo));
+    float3 mirrored = specularReflectance(gloss.straightOn(albedo), saturate(dot(surface.normal, surface.view)),
+        surface.roughness);
+    float3 color = albedo * (1 - gloss.metalness) * (1 - mirrored) * (sun + around)
+        + mirrored * mirroredLight(surface, light, sun, around) + emission;
+    return addTransmittedLight(color, surface.foliage, surface.view, length(surface.position), light.sunVisibility);
 }

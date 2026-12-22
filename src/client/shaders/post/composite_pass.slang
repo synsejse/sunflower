@@ -13,7 +13,7 @@ import lighting.lit_surface;
 import lighting.radiance_cache.radiance_cache;
 import lighting.sun.sun_visibility;
 import lighting.surface_lighting;
-import material.material_response;
+import material.brdf;
 import sky.atmosphere;
 import sky.cloud_history;
 import sky.clouds;
@@ -32,7 +32,7 @@ import sky.sky;
 [[vk::binding(11, 1)]] Texture2D<float4> volumetricsImage;
 [[vk::binding(12, 1)]] Texture2D<float4> lightFogImage;
 [[vk::binding(13, 1)]] Texture2D<float4> emissionImage;
-[[vk::binding(14, 1)]] Texture2D<float4> materialImage;
+[[vk::binding(14, 1)]] Texture2D<float2> materialImage;
 // Only valid with Feature.Clouds, see camera_clouds_pass.slang.
 [[vk::binding(15, 1)]] Texture2D<float4> cloudsImage;
 [[vk::binding(16, 1)]] Texture2D<uint> cloudRecordImage;
@@ -105,8 +105,9 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
     light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? diffuseImage[pixel].rgb : 0;
     light.reflection = frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
         ? specularImage[pixel].rgb : 0;
-    return litSurface(loadVisibleSurface(pixel), srgbAlbedo, emissionImage[pixel].rgb,
-        MaterialResponse(materialImage[pixel]), light);
+    float2 material = materialImage[pixel];
+    Gloss gloss = { material.x, material.y };
+    return litSurface(loadVisibleSurface(pixel), srgbAlbedo, emissionImage[pixel].rgb, gloss, light);
 }
 
 // `aurora` is what the sky shows of it.
@@ -278,11 +279,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::Roughness:
         return sky ? DEBUG_SKY : normalRoughnessImage[texel].w;
     case DebugView::Material:
-    {
-        // As MaterialResponse.packed has them: smoothness, the strength of the highlight, and any Fresnel but Plain.
-        float4 packed = materialImage[texel];
-        return sky ? DEBUG_SKY : float3(packed.y, packed.w, packed.z > 0 ? 1 : 0);
-    }
+        return sky ? DEBUG_SKY : float3(1 - normalRoughnessImage[texel].w, materialImage[texel]);
     case DebugView::Emission:
         return sky ? 0 : toDisplay(emissionImage[texel].rgb);
     case DebugView::LightLevels:

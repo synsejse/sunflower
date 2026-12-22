@@ -29,12 +29,12 @@ extension IpbrMaterial
         switch (id)
         {
         case SurfaceMaterial::Chest:
-            highlightSmoothness = pow2(color.g);
+            smoothness = pow2(color.g);
             break;
         case SurfaceMaterial::EnderChest:
         {
             float factor = min(pow2(color.g), 0.25);
-            highlightSmoothness = factor * 2;
+            smoothness = factor * 2;
             if (color.g > color.r || color.b > color.g)
                 emission = pow2(factor) * 20;
             emission += 0.35;
@@ -60,7 +60,7 @@ extension IpbrMaterial
             copperBlock();
             break;
         case SurfaceMaterial::EnchantingBook:
-            highlightSmoothness = pow2(color.g) * 0.35;
+            smoothness = pow2(color.g) * 0.35;
             lightUpIf(color.b < 0.0001 && color.r > color.g, color.g * 3.5);
             break;
         case SurfaceMaterial::EndCrystal:
@@ -203,12 +203,10 @@ extension IpbrMaterial
         switch (id)
         {
         case SurfaceMaterial::ArmorTrim:
-            polish(0.5);
-            highlightStrength = 2;
+            smoothness = 0.5;
             break;
         case SurfaceMaterial::WoodenTool:
             sprucePlanks();
-            polish(min(highlightSmoothness, 0.4));
             break;
         case SurfaceMaterial::StoneTool:
             if (isStick(color))
@@ -235,34 +233,26 @@ extension IpbrMaterial
                 diamondBlock();
             break;
         case SurfaceMaterial::NetheriteTool:
-            fresnel = Fresnel::Intense;
-            highlightSmoothness = atMost1(color.b * 1.65);
-            highlightStrength = highlightSmoothness * 2;
-            smoothness = pow2(highlightSmoothness) * 0.5;
+            smoothness = color.b * 1.65;
             break;
         case SurfaceMaterial::CopperTool:
             copperBlock();
             smoothness *= 0.5;
             break;
         case SurfaceMaterial::Trident:
-            polish(color.g);
+            smoothness = color.g;
             break;
         case SurfaceMaterial::Shield:
-            polish(min(color.r * color.g * color.b * 4, 0.7) * 0.7);
-            highlightStrength = smoothness * 3;
+            smoothness = min(color.r * color.g * color.b * 4, 0.7) * 0.7;
             break;
         case SurfaceMaterial::TurtleHelmet:
-            polish(color.g * 0.7);
-            highlightStrength = smoothness * 3;
+            smoothness = color.g * 0.7;
             break;
         case SurfaceMaterial::Bucket:
             if (maxDifference(color) < 0.01)
                 ironBlock();
             else
-            {
-                polish(color.b);
-                highlightStrength = color.b * 2;
-            }
+                smoothness = color.b;
             break;
         case SurfaceMaterial::LavaBucket:
             if (color.r + color.g > color.b * 2)
@@ -288,12 +278,10 @@ extension IpbrMaterial
             emission = color.b * 2;
             break;
         case SurfaceMaterial::EnderPearl:
-            polish(1);
-            highlightStrength = 2;
+            smoothness = 1;
             break;
         case SurfaceMaterial::EnderEye:
-            polish(1);
-            highlightStrength = 2;
+            smoothness = 1;
             emission = positive(color.g - color.b * 0.25);
             color = pow(color, 1 - 0.75 * emission);
             break;
@@ -350,8 +338,7 @@ extension IpbrMaterial
                 || isColor(color, 168, 208, 217)
                 || (isColor(color, 255, 255, 255) && isColor(texel(int2(0, 1)), 109, 152, 161)))
             {
-                polish(1);
-                highlightStrength = 2 - dot(color, float3(0.25));
+                smoothness = 1;
             }
             break;
         }

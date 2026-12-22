@@ -6,13 +6,16 @@ import common.frame;
 import common.math;
 import common.noise_texture;
 import geometry.ray_traversal;
-import material.material_response;
+import material.brdf;
 import material.surface_material;
 __include ipbr_crafted;
 __include ipbr_entities;
 __include ipbr_ground;
 __include ipbr_metals;
 __include ipbr_plants;
+
+// Of water and ice.
+public static const float WATER_REFLECTANCE = 0.35;
 
 float positive(float x)
 {
@@ -53,26 +56,20 @@ public struct IpbrMaterial
     public float3 worldPosition;
     public float3 normal;
     public float distance;
-    // 1 where the view only just touches the surface, 0 from straight ahead.
-    public float grazing;
     public float blockLight;
     public float skyLight;
 
-    // What it is made of. Smoothness is 0 for matte surfaces and has nothing to do with linear roughness.
-    // For the highlight of the sun and the moon, and how strong it is.
-    public float highlightSmoothness = 0;
-    public float highlightStrength = 1;
-    // For reflections.
+    // What it is made of. The opposite of roughness, 0 for matte surfaces.
     public float smoothness = 0;
-    public Fresnel fresnel = Fresnel::Plain;
+    // The other two are those of Gloss in brdf.slang.
+    public float metalness = 0;
+    public float reflectance = DEFAULT_REFLECTANCE;
     // In multiples of the color.
     public float emission = 0;
     // On top of that, gamma-encoded.
     public float3 addedGlow = 0;
     // How much it keeps puddles away.
     public float drainage = 0;
-    // 0 for opaque surfaces. Plants let more light through.
-    public float subsurface = 0;
 
     // Group by group, because drivers turn a switch into one long chain of comparisons. The materials named here are
     // the first ones of theirs.
@@ -85,7 +82,7 @@ public struct IpbrMaterial
         {
             if (isBefore(SurfaceMaterial::OakPlanks))
                 evaluateGround();
-            else if (isBefore(SurfaceMaterial::Plant))
+            else if (isBefore(SurfaceMaterial::Torchflower))
                 evaluateWood();
             else if (isBefore(SurfaceMaterial::IronBars))
                 evaluatePlant();
@@ -106,7 +103,7 @@ public struct IpbrMaterial
         else
             evaluateItem();
 
-        // Bright texels can polish a surface past a mirror.
+        // Bright texels can get smoother than a mirror.
         smoothness = saturate(smoothness);
     }
 
@@ -149,17 +146,5 @@ public struct IpbrMaterial
     {
         float3 position = abs(frac(worldPosition) - 0.5);
         return max3(position.x, position.y, position.z);
-    }
-
-    [mutating] void polish(float amount)
-    {
-        highlightSmoothness = amount;
-        smoothness = amount;
-    }
-
-    // Keeps the highlight on bright texels from standing out. `minimum` is how much it would stand out from dark ones.
-    [mutating] void evenHighlights(float minimum)
-    {
-        highlightStrength /= lerp(minimum * 0.5 + 0.5, 1, pow4(color.r));
     }
 };

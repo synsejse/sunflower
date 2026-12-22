@@ -17,10 +17,10 @@ import hand.eye_light;
 import hand.hand_settings;
 import lighting.emissive.light_grid;
 import lighting.lit_surface;
+import material.brdf;
 import material.entity_effects;
 import material.hit_material;
 import material.ipbr.ipbr;
-import material.material_response;
 import post.grading;
 import translucency.translucent_rays;
 import translucency.water_glass;
@@ -88,9 +88,8 @@ float3 handColor(SceneHit hit, float3 direction, RayFootprint footprint, EyeLigh
         return srgbToLinear(material.color);
 
     LitHand lit = LitHand(shaded.surface, shaded.surface.normal, roughnessOf(material.smoothness), direction, eye);
-    MaterialResponse response = MaterialResponse(material.highlightSmoothness, material.smoothness, material.fresnel,
-        material.highlightStrength);
-    return litSurface(lit.surface, material.color, shaded.emission(), response, lit.light);
+    Gloss gloss = { material.metalness, material.reflectance };
+    return litSurface(lit.surface, material.color, shaded.emission(), gloss, lit.light);
 }
 
 // A see-through part of what the hands hold: its color, gamma-encoded as translucency_pass.slang mixes such layers,
@@ -105,7 +104,7 @@ float4 heldLayer(SceneHit hit, float3 direction, RayFootprint footprint, EyeLigh
     float3 color = material.color;
     LitHand lit = LitHand(surface, material.normal, 1, direction, eye);
     if (!hit.hasFlag(FLAG_UNLIT))
-        color *= linearToGamma(evenLightOn(lit.surface, lit.light, 1));
+        color *= linearToGamma(evenLightOn(lit.surface, lit.light));
     return float4(lerp(color, linearToGamma(lit.light.reflection), material.reflectance), material.opacity);
 }
 

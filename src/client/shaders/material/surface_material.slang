@@ -12,18 +12,17 @@ public enum SurfaceMaterial : uint
     // Rock and ground.
     Stone, StoneBricks, Cobblestone, Granite, PolishedGranite, Diorite, PolishedDiorite, Andesite, PolishedAndesite,
     Deepslate, PolishedDeepslate, ReinforcedDeepslate, Tuff, Calcite, Dripstone, Sulfur, PolishedSulfur, Cinnabar,
-    PolishedCinnabar, Bedrock, Dirt, GrassBlock, SnowyGrassBlock, WetFarmland, Gravel, Clay, Sand, RedSand, Sandstone,
-    RedSandstone, Snow, PackedIce, BlueIce, IceCrystal,
+    PolishedCinnabar, Bedrock, SnowyGrassBlock, WetFarmland, Gravel, Clay, Sand, RedSand, Sandstone, RedSandstone, Snow,
+    PackedIce, BlueIce, IceCrystal,
     // Wood.
     OakPlanks, OakLog, SprucePlanks, SpruceLog, BirchPlanks, BirchLog, JunglePlanks, JungleLog, AcaciaPlanks,
     AcaciaLog, DarkOakPlanks, DarkOakLog, MangrovePlanks, MangroveLog, CherryPlanks, CherryLog, PaleOakPlanks,
     PaleOakLog, CreakingHeart, ActiveCreakingHeart, Resin, BambooPlanks, CrimsonPlanks, CrimsonStem, WarpedPlanks,
     WarpedStem, NoteBlock, Barrel,
     // Plants, mushrooms and what else grows.
-    Plant, Leaves, Vine, LilyPad, Cactus, Bamboo, Torchflower, OpenEyeblossom, FireflyBush, GlowBerries, NetherFungus,
-    PottedPlant, PottedTorchflower, PottedOpenEyeblossom, PottedNetherFungus, BrownMushroomBlock, RedMushroomBlock,
-    MushroomStem, Shroomlight, GlowLichen, LitSeaPickle, Coral, Pumpkin, JackOLantern, Melon, Hay, DriedKelp, Sponge,
-    WetSponge, Egg,
+    Torchflower, OpenEyeblossom, FireflyBush, GlowBerries, NetherFungus, PottedTorchflower, PottedOpenEyeblossom,
+    PottedNetherFungus, BrownMushroomBlock, RedMushroomBlock, MushroomStem, Shroomlight, GlowLichen, LitSeaPickle,
+    Coral, Pumpkin, JackOLantern, Melon, Hay, DriedKelp, Sponge, WetSponge, Egg,
     // Metals, gems and their ores.
     IronBars, IronBlock, IronDoor, RawIronBlock, IronOre, DeepslateIronOre, CopperBlock, RawCopperBlock, CopperOre,
     DeepslateCopperOre, BrightCopperBulb, DimCopperBulb, GoldBlock, RawGoldBlock, GoldOre, DeepslateGoldOre,
@@ -36,10 +35,9 @@ public enum SurfaceMaterial : uint
     ChargedRespawnAnchor, EndStone, Purpur, EndPortalFrame, ActiveEndPortalFrame, LivingChorusFlower,
     DeadChorusFlower, DragonEgg,
     // Crafted blocks.
-    Prismarine, DarkPrismarine, Terracotta, GlazedTerracotta, Concrete, ConcretePowder, Wool, BoneBlock, Anvil,
-    WaterCauldron, PowderSnowCauldron, LavaCauldron, Rail, Lever, Repeater, Observer, Crafter, Target, HitTarget,
-    BrewingStand, EnchantingTable, CommandBlock, StructureBlock, Spawner, TrialSpawner, ActiveTrialSpawner,
-    OminousTrialSpawner,
+    Prismarine, DarkPrismarine, Terracotta, GlazedTerracotta, Concrete, ConcretePowder, BoneBlock, Anvil, WaterCauldron,
+    PowderSnowCauldron, LavaCauldron, Rail, Lever, Repeater, Observer, Crafter, Target, HitTarget, BrewingStand,
+    EnchantingTable, CommandBlock, StructureBlock, Spawner, TrialSpawner, ActiveTrialSpawner, OminousTrialSpawner,
     // What gives light, and sculk.
     Lava, Fire, SoulFire, Torch, SoulTorch, CopperTorch, RedstoneTorch, RedstoneWire, RedstoneLamp, LitRedstoneLamp,
     Lantern, SoulLantern, CopperLantern, Chain, LitCandle, Campfire, SoulCampfire, UnlitCampfire, LitFurnace,

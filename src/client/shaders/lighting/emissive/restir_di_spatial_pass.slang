@@ -39,7 +39,7 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
         return;
 
     VisibleSurface surface = loadVisibleSurface(pixel);
-    float scale = highlightScale(surface);
+    float highlightShare = directSpecularShare(surface.roughness);
     Reservoir own = loadReservoir(pixel);
     Emitter ownEmitter = {};
     float3 ownPoint = 0;
@@ -47,7 +47,7 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
     if (own.weight > 0 && emitterOf(own.key, ownEmitter))
     {
         ownPoint = ownEmitter.samplePoint(own.point);
-        ownValue = importance(surface, scale, ownEmitter, ownPoint);
+        ownValue = importance(surface, highlightShare, ownEmitter, ownPoint);
     }
 
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
@@ -80,17 +80,17 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
         if (planeDistance > MAX_PLANE_DISTANCE * abs(surface.viewZ))
             continue;
 
-        float neighborScale = highlightScale(neighbor);
+        float neighborHighlightShare = directSpecularShare(neighbor.roughness);
         float confidence = reservoir.confidence * neighborShare * NEIGHBORS;
         if (ownValue > 0)
         {
-            float there = importance(neighbor, neighborScale, ownEmitter, ownPoint) * confidence;
+            float there = importance(neighbor, neighborHighlightShare, ownEmitter, ownPoint) * confidence;
             ownShare -= there / (ownValue * own.confidence + there) / NEIGHBORS;
         }
 
         float3 point = emitter.samplePoint(reservoir.point);
-        float value = importance(surface, scale, emitter, point);
-        float there = importance(neighbor, neighborScale, emitter, point) * confidence;
+        float value = importance(surface, highlightShare, emitter, point);
+        float there = importance(neighbor, neighborHighlightShare, emitter, point) * confidence;
         if (value > 0 && there > 0)
         {
             float share = there / (value * own.confidence + there) / NEIGHBORS;
@@ -115,7 +115,7 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
     if (all(tint <= 0))
         return;
 
-    DirectLight light = directLight(surface, scale, emitter, point);
+    DirectLight light = directLight(surface, highlightShare, emitter, point);
     float distance = length(point - surface.position);
     diffuse = float4(light.diffuse * tint * weight, distance);
     specular = float4(light.specular * tint * weight, distance);

@@ -7,9 +7,9 @@ import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
+import material.brdf;
 import material.hit_material;
 import material.ipbr.ipbr;
-import material.material_response;
 import material.portals;
 import material.relief;
 import material.wet_puddles;
@@ -24,7 +24,7 @@ import translucency.water_glass;
 [[vk::binding(5, 1)]] [[vk::image_format("rg32ui")]] RWTexture2D<uint2> refractionOutput;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> depthOutput;
 [[vk::binding(7, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> emissionOutput;
-[[vk::binding(8, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> materialOutput;
+[[vk::binding(8, 1)]] [[vk::image_format("rg8")]] RWTexture2D<float2> materialOutput;
 // Only for foliage.
 [[vk::binding(9, 1)]] [[vk::image_format("rgb10_a2")]] RWTexture2D<float4> foliageSunOffsetOutput;
 // Target.TRANSLUCENT_ADD, which translucency_pass.slang fills in where this pass has found something for it.
@@ -113,10 +113,9 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
         if (mayBeWet)
             addPuddle(query, surface, direction, footprint, material, normal);
     }
-    materialOutput[pixel] = MaterialResponse(material.highlightSmoothness, material.smoothness, material.fresnel,
-        material.highlightStrength).packed();
+    materialOutput[pixel] = float2(material.metalness, material.reflectance);
     albedoOutput[pixel] = float4(material.color, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
-    writeNormals(pixel, surface, normal, roughnessOf(material.smoothness));
+    writeNormals(pixel, surface, normal, isPlant(surface.foliage) ? 1 : roughnessOf(material.smoothness));
 }
 
 // Portals only give off light. They still count as lit, so that the surfaces in front of them look the same as

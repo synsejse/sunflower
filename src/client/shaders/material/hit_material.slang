@@ -34,7 +34,6 @@ IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFoot
     // A pot has straight sides and the plant diagonal ones, even when both take light from above.
     material.normal = isPlant(surface.foliage) ? surface.geometricNormal : surface.normal;
     material.distance = hit.distance;
-    material.grazing = saturate(1 + dot(surface.normal, direction));
     material.blockLight = surface.blockLight;
     material.skyLight = surface.skyLight;
     if (frame.has(Feature::IntegratedPbr) && !hit.hasFlag(FLAG_UNLIT))
@@ -49,9 +48,7 @@ float3 emittedRadiance(IpbrMaterial material, float blockGlow)
     if (material.emission <= 0)
         return 0;
 
-    float daylight = smooth(material.skyLight) * (1 - frame.rainFactor) * frame.sunVisibility;
-    float emission = material.emission * (1 - 0.25 * daylight);
-    return gammaToLinear(material.color * emission + material.addedGlow) * frame.blockLightIntensity;
+    return gammaToLinear(material.color * material.emission + material.addedGlow) * frame.blockLightIntensity;
 }
 
 // What a ray finds where it ends, before any light falls on it.

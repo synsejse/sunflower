@@ -16,8 +16,8 @@ static const float WAVE_SPEED = 0.03;
 static const float WAVE_HEIGHT = 0.03;
 // How much light water takes from ground that soaks it up.
 static const float POROUS_DARKENING = 0.35;
-// What damp ground reflects, compared to water.
-static const float DAMP_REFLECTANCE = 0.15;
+static const float WATER_SMOOTHNESS = 0.95;
+static const float DAMP_SMOOTHNESS = 0.5;
 
 // Rain falls at a slant, so it gets a little way below a roof: farther the higher that is.
 static const uint RAIN_RAYS = 4;
@@ -165,14 +165,11 @@ public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, floa
     float ground = texelHeight(surface, material, direction, footprint) + (dither.y - 0.5) * DITHER_HEIGHT;
     float water = smoothstep(ground, ground + SHORE, level);
 
-    float lowSun = 1 - frame.noonFactor;
-    float porosity = 1 - saturate(material.smoothness);
-    material.color *= 1 - POROUS_DARKENING * porosity * damp;
-    material.highlightSmoothness = lerp(material.highlightSmoothness, 0.7 - frame.rainFactor * 0.3, water);
-    material.highlightStrength = lerp(material.highlightStrength, 1.5 - material.subsurface * 0.6 * lowSun, water);
-    // The inverse of MaterialResponse.reflectance, as smoothness alone would jump to nearly all of it at the edge.
-    float reflecting = lerp(damp * DAMP_REFLECTANCE, 1, water);
-    material.smoothness = lerp(material.smoothness, 1, 1 - sqrt(1 - reflecting));
+    material.color *= 1 - POROUS_DARKENING * (1 - material.smoothness) * damp;
+    float dampSmoothness = lerp(material.smoothness, max(material.smoothness, DAMP_SMOOTHNESS), damp);
+    material.smoothness = lerp(dampSmoothness, WATER_SMOOTHNESS, water);
+    material.reflectance = lerp(material.reflectance, WATER_REFLECTANCE, water);
+    material.metalness *= 1 - water;
 
     float2 slope = waves(position) + dropRings(position, material.distance);
     float3 waterNormal = normalize(float3(slope.x, 1, slope.y));

@@ -57,8 +57,8 @@ public final class FrameTargets implements AutoCloseable {
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** Light that the surface gives off by itself, linear RGB. */
         EMISSION("emission", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
-        /** How the surface answers light, {@code MaterialResponse} in {@code material_response.slang}. */
-        MATERIAL("material", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        /** Metalness and reflectance, {@code Gloss} in {@code brdf.slang}. */
+        MATERIAL("material", VK12.VK_FORMAT_R8G8_UNORM),
         /**
          * Whether nothing is between the surface and the sun, and how much of its light arrives per color channel,
          * {@code packSunVisibility} in {@code sun_visibility.slang}.
