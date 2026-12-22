@@ -11,6 +11,7 @@ import org.joml.Vector2fc;
  * @param emissiveLights   whether emissive blocks light surfaces directly
  * @param diffuseLight     whether {@code composite_pass.slang} reads {@code Target.DIFFUSE}
  * @param specularLight    whether it reads {@code Target.SPECULAR}
+ * @param indirectRays     how many rays look for the diffuse light of each pixel, 1 also if there is no such light
  * @param translucentLight whether water, glass and the like get their light from the {@code RadianceCache}
  * @param denoisesDiffuse  whether {@code FrameDenoisers} should smooth {@code Target.DIFFUSE}
  * @param denoisesSpecular the same for {@code Target.SPECULAR}
@@ -34,9 +35,10 @@ import org.joml.Vector2fc;
  * @param smoothedFps      traced frames per second for NRD and the air grid
  */
 public record FrameView(CameraView camera, PictureSettings picture, boolean emissiveLights, boolean diffuseLight,
-                        boolean specularLight, boolean translucentLight, boolean denoisesDiffuse,
-                        boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean waterWaves,
-                        boolean coloredLightFog, boolean airGrid, boolean volumetrics, boolean clouds,
-                        boolean hasHistory, boolean timeJumped, boolean rainPuddles, int cachePathSpacing,
-                        FoliageWind wind, Vector2fc jitter, boolean antiAliases, float frameMs, float smoothedFps) {
+                        boolean specularLight, int indirectRays, boolean translucentLight,
+                        boolean denoisesDiffuse, boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow,
+                        boolean waterWaves, boolean coloredLightFog, boolean airGrid,
+                        boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
+                        boolean rainPuddles, int cachePathSpacing, FoliageWind wind, Vector2fc jitter,
+                        boolean antiAliases, float frameMs, float smoothedFps) {
 }

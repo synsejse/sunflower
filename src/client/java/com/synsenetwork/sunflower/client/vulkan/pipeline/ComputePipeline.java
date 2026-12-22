@@ -25,6 +25,12 @@ public final class ComputePipeline implements AutoCloseable {
         this(ctx, shader, shared, 0, false, bindings);
     }
 
+    /** One that also takes push constants, for what differs between dispatches of the same frame. */
+    public static ComputePipeline withPushConstants(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
+                                                    int pushConstantBytes, DescriptorSets.Binding... bindings) {
+        return new ComputePipeline(ctx, shader, shared, pushConstantBytes, false, bindings);
+    }
+
     /** One that few frames need. It is compiled when the first of them dispatches it, which then waits for it. */
     public static ComputePipeline onFirstUse(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
                                              DescriptorSets.Binding... bindings) {
@@ -69,6 +75,12 @@ public final class ComputePipeline implements AutoCloseable {
         this.shared.bind(cb, frame, this.layout);
         this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
         this.dispatchGroups(cb, width, height, depth);
+    }
+
+    /** The same for one made {@link #withPushConstants}, with all of them. */
+    public void dispatch(VkCommandBuffer cb, int frame, int width, int height, int[] pushConstants) {
+        VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
+        this.dispatch(cb, frame, width, height, 1);
     }
 
     /** The same for a {@link #standalone} one, with all of its push constants. */

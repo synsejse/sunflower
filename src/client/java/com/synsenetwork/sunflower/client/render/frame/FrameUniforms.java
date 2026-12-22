@@ -49,7 +49,7 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Of {@code Frame} in {@code common/frame.slang}. */
-    private static final int SIZE_BYTES = 680;
+    private static final int SIZE_BYTES = 684;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
@@ -169,7 +169,7 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
         out.put(this.kept(now, before));
         out.put(picture.width(), picture.height()).put(view.cachePathSpacing()).put(view.smoothedFps());
-        out.put(unusedX, unusedY);
+        out.put(unusedX, unusedY).put(view.indirectRays());
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
@@ -191,6 +191,8 @@ public final class FrameUniforms implements AutoCloseable {
         boolean specularLight = emissiveLights || config.specularReflections;
         boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular;
+        int indirectRays = config.diffuseGi
+                ? Math.clamp(config.indirectRays, 1, SunflowerConfig.MAX_INDIRECT_RAYS) : 1;
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
         boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser && config.sunDiameter > 0;
         boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
@@ -208,9 +210,10 @@ public final class FrameUniforms implements AutoCloseable {
         Vector2f jitter = antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
         float frameMs = this.frameMs();
 
-        return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, config.translucentLight,
-                denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow, config.waterWaves, coloredLightFog,
-                airGrid, volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
+        return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, indirectRays,
+                config.translucentLight, denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow,
+                config.waterWaves, coloredLightFog, airGrid, volumetricLight || coloredLightFog,
+                config.clouds && skybox == Skybox.OVERWORLD,
                 this.canCompare(camera, state, picture), this.atmosphere.timeJumped(), rainPuddles, cachePathSpacing,
                 this.atmosphere.wind(state, config), jitter, antiAliases, frameMs,
                 MS_PER_SECOND / this.smoothedFrameMs);

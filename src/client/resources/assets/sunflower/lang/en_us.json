@@ -106,6 +106,8 @@
 	"sunflower.config.sun_diameter.desc": "How large the sun is for soft shadows, in degrees. The real one has half a degree. Larger values make shadows softer.",
 	"sunflower.config.diffuse_gi": "Indirect Light",
 	"sunflower.config.diffuse_gi.desc": "Trace the light that other surfaces and the sky cast on each surface. Without it, vanilla's sky light stands in.",
+	"sunflower.config.indirect_rays": "Indirect Light Rays",
+	"sunflower.config.indirect_rays.desc": "How many rays look for indirect light in each pixel. More make dark places calmer while you move, and every further ray costs about as much time as the first.",
 	"sunflower.config.specular_reflections": "Reflections",
 	"sunflower.config.specular_reflections.desc": "Trace what surfaces reflect. How clear reflections are depends on the roughness.",
 	"sunflower.config.emissive_lights": "Emissive Lights",

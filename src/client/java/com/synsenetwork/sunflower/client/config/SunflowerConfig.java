@@ -15,6 +15,8 @@ public final class SunflowerConfig {
     public static final int MAX_ANISOTROPY = 16;
     /** What {@link #anisotropicFilter} can be. */
     public static final List<Integer> ANISOTROPY_LEVELS = List.of(1, 2, 4, 8, MAX_ANISOTROPY);
+    /** Of {@link #indirectRays}. */
+    public static final int MAX_INDIRECT_RAYS = 4;
     /** Of {@link #frameWarpOverscan}. */
     public static final int MAX_FRAME_WARP_OVERSCAN = 20;
 
@@ -74,6 +76,10 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
     public boolean diffuseGi = true;
+
+    @SerialEntry(comment = "How many rays look for that light in each pixel (1 to 4). More make it less noisy and take "
+            + "longer.")
+    public int indirectRays = 2;
 
     @SerialEntry(comment = "Smooth indirect light and the light of emissive blocks with NVIDIA's denoiser.")
     public boolean denoiseDiffuse = true;

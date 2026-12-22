@@ -60,7 +60,7 @@ final class ScreenPass implements AutoCloseable {
                 Reservoirs.NONE),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
-         * adds that of emissive blocks.
+         * adds that of emissive blocks. Has to be told which of a frame's rays it traces, see {@code recordRay}.
          */
         GI_DIFFUSE("lighting/indirect/gi_diffuse_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
@@ -168,11 +168,14 @@ final class ScreenPass implements AutoCloseable {
         if (shader.reservoirs != Reservoirs.NONE) {
             bindings.addAll(Collections.nCopies(shader.reservoirs == Reservoirs.BOTH ? 2 : 1, Binding.BUFFER));
         }
-        // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
         Binding[] layout = bindings.toArray(Binding[]::new);
-        this.pipeline = shader == Shader.WIREFRAME
-                ? ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout)
-                : new ComputePipeline(ctx, shader.file, scene.descriptors, layout);
+        this.pipeline = switch (shader) {
+            // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
+            case WIREFRAME -> ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout);
+            case GI_DIFFUSE -> ComputePipeline.withPushConstants(
+                    ctx, shader.file, scene.descriptors, Integer.BYTES, layout);
+            default -> new ComputePipeline(ctx, shader.file, scene.descriptors, layout);
+        };
     }
 
     void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
@@ -181,6 +184,28 @@ final class ScreenPass implements AutoCloseable {
 
     /** @param blockSize how many texels each thread stands for in each direction in this frame */
     void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize) {
+        this.bind(frame, targets);
+
+        List<Target> outputs = this.shader.outputs;
+        // All images of the surfaces are as large as the screen.
+        SunflowerImage covered = targets.image(outputs.isEmpty() ? Target.VIEW_Z : outputs.getFirst());
+        this.pipeline.dispatch(cb, frame,
+                Math.ceilDiv(covered.width, blockSize), Math.ceilDiv(covered.height, blockSize), covered.depth);
+        this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Traces one of the rays that each pixel gets with {@link Shader#GI_DIFFUSE}.
+     *
+     * @param ray counts from 0, and each one adds to what those before it have written
+     */
+    void recordRay(VkCommandBuffer cb, int frame, FrameTargets targets, int ray) {
+        this.bind(frame, targets);
+        this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{ray});
+        this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void bind(int frame, FrameTargets targets) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         int binding = 0;
         for (Target input : this.shader.inputs) {
@@ -199,13 +224,6 @@ final class ScreenPass implements AutoCloseable {
         if (reservoirs == Reservoirs.CURRENT || reservoirs == Reservoirs.BOTH) {
             descriptors.buffer(binding, targets.reservoirs(frame));
         }
-
-        List<Target> outputs = this.shader.outputs;
-        // All images of the surfaces are as large as the screen.
-        SunflowerImage covered = targets.image(outputs.isEmpty() ? Target.VIEW_Z : outputs.getFirst());
-        this.pipeline.dispatch(cb, frame,
-                Math.ceilDiv(covered.width, blockSize), Math.ceilDiv(covered.height, blockSize), covered.depth);
-        this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 
     @Override

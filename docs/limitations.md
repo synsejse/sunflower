@@ -152,6 +152,8 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Light change detection**. At 1920×1080 (1996×1124 traced, Radeon RX 9060 XT), the [forest comparison](#lighting-and-frame-targets) records median GPU times of 0.10 ms for light changes and 0.03 ms for confidence in the morning, and 0.13 ms and 0.03 ms in rain with a torch. These are individual pass timings at `2167d11`.
 - **Denoising cost**. The same comparison records 3.92 ms for denoising in rain, light and shadows together.
 - **Flicker at edges**. The jitter makes blades of grass and other edges narrower than a pixel flicker in light that single rays find, such as that of lamps or the sky in a dark corridor. `history_tolerance_pass.slang` and a second of history hold that back where little moves. In an overgrown corridor in Mosslorn (1331×749 traced, FSR 4 Performance, HDR10 at 2560×1440, about 50 frames per second, ticks frozen) 21 to 32 displayed pixels per frame stand out from their median by more than 20 of 1023 PQ steps. With half a second of history and a tolerance for foliage only it was 189 to 211. While the camera moves, nearby grass flickers as without the pass. The pass takes 0.03 ms.
+- **Flicker while walking**. In replays of the same walk through that corridor on a Radeon RX 9060 XT, about 8,800 displayed pixels per frame stand out from their median by more than 20 PQ steps with one indirect ray and 7,600 with two. The average deviation of all pixels falls from 1.87 to 1.60 steps. What is left outdoors is mostly edges of leaves and grass, which even 32 rays per pixel don't change.
+- **Cost of calmer light**. In that corridor a second indirect ray adds 2.0 ms to the 17.0 ms that the GPU takes per frame.
 - **Edges against light**. Thin foliage can shimmer where it crosses a bright opening. The [separation checks](../src/gametest/java/com/synsenetwork/sunflower/gametest/LightDenoiserScenes.java) cover grass and stone with the current settings.
   With diffuse GI off they check that the foreground stays dark. With it on they compare foreground brightness between denoisers.
 
@@ -303,7 +305,7 @@ See [current allocations and scaling](#dynamic-geometry-and-frame-costs) for the
 - **Radiance cache sampling**. The update pass selects one pixel per block of `cachePathSpacing` on each axis. The spacing scales with traced resolution, so that about as many paths start at any of them.
 - **CPU cost of the TLAS** still scales with loaded terrain when the camera moves or the scene changes. Stable slots skip the terrain scan. Fixed geometry ranges reserve some unused 64-byte records per instance. Dynamic geometry and the GPU TLAS still rebuild each frame.
 - **Light grid in lava lands**. The grid rebuilds asynchronously after emitter changes or when the camera drifts more than eight blocks along any axis from the build center. Completed builds still need a device-local upload. The [pooled builder comparison](#lighting-and-frame-targets) measures forest lantern edits, not large lava lakes.
-- **Quality controls**. Players can save settings profiles, change resolution and toggle individual effects. There is no general ray-budget preset. Many sample counts are shader constants, and some passes vary their work with the scene.
+- **Quality controls**. Players can save settings profiles, change resolution and toggle individual effects. There is no general ray-budget preset. Apart from the indirect rays, many sample counts are shader constants, and some passes vary their work with the scene.
 
 ### Earlier rendering comparisons
 

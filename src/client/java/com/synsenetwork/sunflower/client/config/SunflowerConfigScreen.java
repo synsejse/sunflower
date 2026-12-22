@@ -187,6 +187,10 @@ public final class SunflowerConfigScreen {
                                 0.5f, 5, SUN_DIAMETER_STEP, value -> Component.literal(
                                         String.format(Locale.ROOT, "%.1f°", value))),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
+                        this.option("indirect_rays", c -> c.indirectRays, (c, value) -> c.indirectRays = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(1, SunflowerConfig.MAX_INDIRECT_RAYS).step(1))
+                                .build(),
                         this.toggle("specular_reflections", c -> c.specularReflections,
                                 (c, value) -> c.specularReflections = value),
                         this.toggle("emissive_lights", c -> c.emissiveLights, (c, value) -> c.emissiveLights = value),
@@ -417,6 +421,7 @@ public final class SunflowerConfigScreen {
                     c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
             case "distant_terrain_radius" -> c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
+            case "indirect_rays" -> c.diffuseGi ? null : "diffuse_gi";
             case "denoise_diffuse" -> c.diffuseGi || c.emissiveLights ? null : "diffuse_light";
             case "denoise_specular" -> c.specularReflections || c.emissiveLights ? null : "specular_light";
             case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";
