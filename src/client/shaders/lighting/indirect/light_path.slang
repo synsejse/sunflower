@@ -10,7 +10,6 @@ import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
-import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
 import lighting.radiance_cache.radiance_cache;

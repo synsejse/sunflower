@@ -6,7 +6,6 @@ import common.math;
 import common.noise;
 import hand.eye_light;
 import hand.hand_settings;
-import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
 import lighting.indirect.light_path;

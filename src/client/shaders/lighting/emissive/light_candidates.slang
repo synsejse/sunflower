@@ -2,8 +2,48 @@
 module light_candidates;
 import common.noise;
 import common.scene_effects;
-import lighting.emissive.di_reservoir;
 import lighting.emissive.light_grid;
+
+// Picks one of several emitters at random, in proportion to their weights.
+public struct Selection
+{
+    public uint key;
+    public float2 point;
+    // Of the one that is picked, for the surface in question.
+    public float importance;
+    float weightSum;
+
+    // Spelled out because for other modules, `{}` leaves members undefined that aren't public.
+    public __init()
+    {
+        key = 0;
+        point = 0;
+        importance = 0;
+        weightSum = 0;
+    }
+
+    [mutating]
+    public void add(inout Random random, uint newKey, float2 newPoint, float newImportance, float weight)
+    {
+        float sum = weightSum + weight;
+        if (!isfinite(sum) || !isfinite(newImportance))
+            return;
+
+        weightSum = sum;
+        if (random.next() * weightSum >= weight)
+            return;
+
+        key = newKey;
+        point = newPoint;
+        importance = newImportance;
+    }
+
+    // Takes the place of one over the probability of having drawn this emitter.
+    public float weight()
+    {
+        return importance > 0 ? weightSum / importance : 0;
+    }
+};
 
 // What light falls on, as far as it decides which emitters matter.
 public interface ILightTarget

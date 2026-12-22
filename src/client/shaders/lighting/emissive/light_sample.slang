@@ -12,7 +12,7 @@ static const uint RANDOM_STREAM = 11;
 
 public struct LightSample
 {
-    // Which emitter and which point of it, see Reservoir.
+    // Which emitter, see emitterOf in light_grid.slang, and the noise for Emitter.samplePoint.
     public uint key;
     public float2 point;
     // Everything that the emitter's light was scaled by. 0 if the pixel had picked none.

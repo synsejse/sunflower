@@ -20,12 +20,9 @@ import java.util.Locale;
  * it reads and writes.
  */
 final class ScreenPass implements AutoCloseable {
-    /**
-     * The reservoirs that a shader uses: those of emissive blocks from the previous frame, from this frame, or both in
-     * turn, or those of indirect light.
-     */
+    /** The reservoirs that a shader uses: those of emissive blocks or of indirect light. */
     private enum Reservoirs {
-        NONE, PREVIOUS, CURRENT, BOTH, INDIRECT
+        NONE, EMISSIVE, INDIRECT
     }
 
     /** The shaders, in the order they run. */
@@ -50,14 +47,16 @@ final class ScreenPass implements AutoCloseable {
                 concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)), List.of(), Reservoirs.NONE),
         /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
         RESTIR_DI_TEMPORAL("lighting/emissive/restir_di_temporal_pass", FrameTargets.SURFACE,
-                List.of(Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.BOTH, 1),
+                List.of(Target.SURFACE_POINT, Target.LIGHT_CONFIDENCE), List.of(Target.SURFACE_POINT),
+                Reservoirs.EMISSIVE, 1),
         /**
          * Picks again among the neighbours' picks, and lights the surface with the result. Keeps the pick of one pixel
          * in every square.
          */
-        RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass", FrameTargets.SURFACE,
+        RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.SURFACE_POINT)),
                 List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE, Target.DIFFUSE_DIRECTION),
-                Reservoirs.CURRENT),
+                Reservoirs.EMISSIVE),
         /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
         TRANSLUCENCY("translucency/translucency_pass", FrameTargets.SURFACE,
                 List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.PICTURE_MOTION),
@@ -118,7 +117,7 @@ final class ScreenPass implements AutoCloseable {
          */
         LIGHT_CHANGE("lighting/emissive/light_change_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.LIGHT_SAMPLE)),
-                List.of(Target.LIGHT_SAMPLE), List.of(Target.LIGHT_CHANGE), Reservoirs.PREVIOUS, 1),
+                List.of(Target.LIGHT_SAMPLE, Target.SURFACE_POINT), List.of(Target.LIGHT_CHANGE), Reservoirs.NONE, 1),
         /** Turns that into how much of the past the denoiser may keep. Traces nothing. */
         LIGHT_CONFIDENCE("lighting/emissive/light_confidence_pass",
                 List.of(Target.MOTION_VECTORS, Target.LIGHT_CHANGE), List.of(Target.LIGHT_CONFIDENCE),
@@ -187,7 +186,7 @@ final class ScreenPass implements AutoCloseable {
         }
         bindings.addAll(Collections.nCopies(shader.outputs.size(), Binding.OUTPUT));
         if (shader.reservoirs != Reservoirs.NONE) {
-            bindings.addAll(Collections.nCopies(shader.reservoirs == Reservoirs.BOTH ? 2 : 1, Binding.BUFFER));
+            bindings.add(Binding.BUFFER);
         }
         Binding[] layout = bindings.toArray(Binding[]::new);
         this.pipeline = switch (shader) {
@@ -238,15 +237,11 @@ final class ScreenPass implements AutoCloseable {
         for (Target output : this.shader.outputs) {
             descriptors.image(binding++, targets.image(output));
         }
-        Reservoirs reservoirs = this.shader.reservoirs;
-        if (reservoirs == Reservoirs.PREVIOUS || reservoirs == Reservoirs.BOTH) {
-            descriptors.buffer(binding++, targets.previousReservoirs(frame));
-        }
-        if (reservoirs == Reservoirs.CURRENT || reservoirs == Reservoirs.BOTH) {
-            descriptors.buffer(binding, targets.reservoirs(frame));
-        }
-        if (reservoirs == Reservoirs.INDIRECT) {
-            descriptors.buffer(binding, targets.giReservoirs());
+        switch (this.shader.reservoirs) {
+            case NONE -> {
+            }
+            case EMISSIVE -> descriptors.buffer(binding, targets.diReservoirs());
+            case INDIRECT -> descriptors.buffer(binding, targets.giReservoirs());
         }
     }
 

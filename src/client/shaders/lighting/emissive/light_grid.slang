@@ -31,8 +31,9 @@ static const uint ENTRY_CLUSTER_BITS = 20;
 static const uint HASH_MULTIPLIER = 0x9E3779B1;
 
 static const uint NO_EMITTER = 0xFFFFFFFF;
-// Held and entity lights have bit 31 set. LightGridBuilder.blockKey leaves it clear.
-public static const uint HELD_KEY = 0xFFFFFFFF;
+// Keys have 31 bits, as in RTXDI's reservoirs. Held and entity lights have the highest set, which
+// LightGridBuilder.blockKey leaves clear.
+public static const uint HELD_KEY = 0x7FFFFFFF;
 static const float HELD_RADIUS = 0.1;
 // So that a torch doesn't outshine its flame on its own handle.
 static const float HAND_LIGHT_SHARE = 0.4;
@@ -103,7 +104,7 @@ uint blockKey(int3 block)
 {
     uint x = ((frame.lightGridKey & 0x7FF) + block.x) & 0x7FF;
     uint z = ((frame.lightGridKey >> 11 & 0x7FF) + block.z) & 0x7FF;
-    uint y = ((frame.lightGridKey >> 22) + block.y) & 0x1FF;
+    uint y = ((frame.lightGridKey >> 22) + block.y) & 0xFF;
     return x | z << 11 | y << 22;
 }
 

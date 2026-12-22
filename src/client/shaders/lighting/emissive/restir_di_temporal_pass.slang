@@ -1,26 +1,49 @@
-// Picks an emitter for each surface: first one of a few random ones by how much light it would give, then either that
-// or what this surface had last frame. Many frames thus share the work of finding the lights that matter.
+// Picks an emitter for each surface: first one of a few random ones by how much light it would give, then, by NVIDIA's
+// RTXDI, either that or what this surface had last frame. Many frames thus share the work of finding the lights that
+// matter. "Spatiotemporal reservoir resampling for real-time ray tracing with dynamic direct lighting", Bitterli et al.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
+import common.surface_point;
 import lighting.direct_light;
-import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
 import lighting.reservoir_history;
+import lighting.rtxdi_bridge;
+#include <Rtxdi/DI/ReSTIRDIParameters.h>
 
+[[vk::binding(5, 1)]] Texture2D<uint4> prevSurfacePointImage;
 // Last frame's, see lightConfidence.
-[[vk::binding(5, 1)]] Texture2D<float> prevLightConfidence;
-[[vk::binding(6, 1)]] StructuredBuffer<PackedReservoir> prevReservoirs;
-[[vk::binding(7, 1)]] RWStructuredBuffer<PackedReservoir> reservoirs;
+[[vk::binding(6, 1)]] Texture2D<float> prevLightConfidence;
+[[vk::binding(7, 1)]] [[vk::image_format("rgba32ui")]] RWTexture2D<uint4> surfacePointOutput;
+[[vk::binding(8, 1)]] RWStructuredBuffer<RTXDI_PackedDIReservoir> reservoirs;
+
+RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previousFrame)
+{
+    if (!frame.has(Kept::DiReservoirs) || any(pixel < 0) || any(pixel >= int2(frame.size)))
+        return RAB_EmptySurface();
+    return RAB_Surface.ofLastFrame(prevSurfacePointImage[pixel]);
+}
+
+#define RTXDI_LIGHT_RESERVOIR_BUFFER reservoirs
+#define RTXDI_ALLOWED_BIAS_CORRECTION RTXDI_BIAS_CORRECTION_BASIC
+#define RTXDI_ENABLE_BOILING_FILTER
+#define RTXDI_BOILING_FILTER_GROUP_SIZE 8
+#include "lighting/rtxdi_reservoirs.slang"
+#include <Rtxdi/DI/BoilingFilter.hlsli>
+#include <Rtxdi/DI/TemporalResampling.hlsli>
 
 static const uint RANDOM_STREAM = 0;
 static const uint CANDIDATES = 8;
 static const uint ENTITY_CANDIDATES = 4;
+static const float DEPTH_THRESHOLD = 0.1;
+static const float NORMAL_THRESHOLD = 0.5;
 // Frames that the past may count for. More would be smoother, but slower to notice changes.
-static const float MAX_CONFIDENCE = 20;
+static const uint MAX_HISTORY = 20;
 // With Feature.RadianceStyleReuse.
-static const float RADIANCE_STYLE_CONFIDENCE = 1;
+static const uint RADIANCE_STYLE_HISTORY = 1;
+// How little brighter than its surroundings a sample may be before it is dropped, up to 1.
+static const float BOILING_FILTER_STRENGTH = 0.2;
 
 struct PixelTarget : ILightTarget
 {
@@ -43,77 +66,75 @@ struct PixelTarget : ILightTarget
     }
 };
 
-// What the surface had picked last frame, with a confidence of 0 if it wasn't visible then.
-Reservoir loadPrevious(uint2 pixel, VisibleSurface surface)
+// The best of this frame's candidates. All of them count as one sample.
+RTXDI_DIReservoir findEmitter(uint2 pixel, VisibleSurface surface)
 {
-    if (!frame.has(Kept::Reservoirs))
-        return Reservoir.none();
-
-    float4 motion = motionVectorImage[pixel];
-    float2 prevUv = pixelUv(pixel) + motion.xy;
-    if (!isOnScreen(prevUv))
-        return Reservoir.none();
-
-    uint2 prevPixel = pixelAt(prevUv);
-    Reservoir previous = Reservoir.unpack(prevReservoirs[prevPixel.x + prevPixel.y * frame.size.x]);
-    if (!surface.isLike(previous.normal, previous.viewZ, surface.viewZ + motion.z))
-        return Reservoir.none();
-
-    float maxConfidence = frame.has(Feature::RadianceStyleReuse) ? RADIANCE_STYLE_CONFIDENCE : MAX_CONFIDENCE;
-    previous.confidence = min(previous.confidence, maxConfidence) * lightConfidence(prevLightConfidence, prevPixel);
-    return previous;
-}
-
-Reservoir resample(uint2 pixel)
-{
-    if (!isLit(albedoImage[pixel].a))
-        return Reservoir.none();
-
-    VisibleSurface surface = loadVisibleSurface(pixel);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    // The best of this frame's candidates, which counts as one frame.
     PixelTarget target = { surface, directSpecularShare(surface.roughness) };
-    Selection current = drawEmitters(target, CANDIDATES, ENTITY_CANDIDATES, random);
+    Selection drawn = drawEmitters(target, CANDIDATES, ENTITY_CANDIDATES, random);
+
+    RTXDI_DIReservoir found = RTXDI_EmptyDIReservoir();
+    RTXDI_StreamSample(found, drawn.key, drawn.point, 0.5, drawn.importance, drawn.weight());
+    RTXDI_FinalizeResampling(found, 1, 1);
 
     // Lights that turn out to be hidden must not spread to other pixels and frames.
-    float currentWeight = current.weight();
     Emitter emitter;
-    if (currentWeight > 0 && emitterOf(current.key, emitter))
+    if (RTXDI_IsValidDIReservoir(found) && emitterOf(drawn.key, emitter))
     {
         RayQuery<RAY_FLAG_NONE> query;
-        float3 point = emitter.samplePoint(current.point);
-        if (isShaded(query, surface.rayOrigin(point - surface.position), current.key, emitter, point))
-            currentWeight = 0;
+        float3 point = emitter.samplePoint(drawn.point);
+        bool isHidden = isShaded(query, surface.rayOrigin(point - surface.position), drawn.key, emitter, point);
+        RTXDI_StoreVisibilityInDIReservoir(found, isHidden ? 0 : 1, true);
     }
+    return found;
+}
 
-    Reservoir previous = loadPrevious(pixel, surface);
-    float confidence = 1 + previous.confidence;
-    Selection selection = Selection();
-    selection.add(random, current.key, current.point, current.importance,
-        current.importance * currentWeight / confidence);
-    if (previous.weight > 0 && emitterOf(previous.key, emitter))
+RTXDI_DIReservoir resample(uint2 pixel)
+{
+    if (!isLit(albedoImage[pixel].a))
     {
-        float value = target.importanceOf(emitter, emitter.samplePoint(previous.point));
-        selection.add(random, previous.key, previous.point, value,
-            value * previous.weight * previous.confidence / confidence);
+        surfacePointOutput[pixel] = NO_SURFACE_POINT;
+        return RTXDI_EmptyDIReservoir();
     }
 
-    Reservoir result;
-    result.key = selection.key;
-    result.point = selection.point;
-    result.weight = selection.weight();
-    result.confidence = confidence;
-    result.normal = surface.normal;
-    result.viewZ = surface.viewZ;
-    return result;
+    VisibleSurface surface = loadVisibleSurface(pixel);
+    surfacePointOutput[pixel] = packSurfacePoint(surface);
+
+    float4 motion = motionVectorImage[pixel];
+    float confidence = lightConfidence(prevLightConfidence, pixelAt(pixelUv(pixel) + motion.xy));
+    uint maxHistory = frame.has(Feature::RadianceStyleReuse) ? RADIANCE_STYLE_HISTORY : MAX_HISTORY;
+
+    RTXDI_DITemporalResamplingParameters settings = {};
+    settings.maxHistoryLength = uint(round(maxHistory * confidence));
+    settings.biasCorrectionMode = RTXDI_BIAS_CORRECTION_BASIC;
+    settings.depthThreshold = DEPTH_THRESHOLD;
+    settings.normalThreshold = NORMAL_THRESHOLD;
+    // On in the sample. Four times as many picks turn out to be hidden with it, which show as dark specks.
+    settings.enablePermutationSampling = 0;
+    settings.enableFallbackSampling = 1;
+
+    RTXDI_RandomSamplerState random =
+        RTXDI_InitRandomSampler(pixel, frame.frameIndex, RTXDI_DI_TEMPORAL_RESAMPLING_RANDOM_SEED);
+    RTXDI_RuntimeParameters runtime = {};
+    runtime.frameIndex = frame.frameIndex;
+    // Its depth grows away from the camera, ours is negative there.
+    float3 pixelMotion = float3(motion.xy * frame.size, -motion.z);
+    int2 prevPixel;
+    RAB_LightSample sample = RAB_EmptyLightSample();
+    return RTXDI_DITemporalResampling(pixel, RAB_Surface(surface), findEmitter(pixel, surface), random, runtime,
+        reservoirLayout(), pixelMotion, KEPT_RESERVOIRS, settings, prevPixel, sample);
 }
 
 [shader("compute")]
-[numthreads(8, 8, 1)]
-void main(uint2 pixel : SV_DispatchThreadID)
+[numthreads(RTXDI_BOILING_FILTER_GROUP_SIZE, RTXDI_BOILING_FILTER_GROUP_SIZE, 1)]
+void main(uint2 pixel : SV_DispatchThreadID, uint2 pixelInGroup : SV_GroupThreadID)
 {
-    if (any(pixel >= frame.size))
-        return;
-
-    reservoirs[pixel.x + pixel.y * frame.size.x] = resample(pixel).pack();
+    // The filter compares all threads of a group, so those beyond the picture take part too.
+    bool isInPicture = all(pixel < frame.size);
+    RTXDI_DIReservoir reservoir = RTXDI_EmptyDIReservoir();
+    if (isInPicture)
+        reservoir = resample(pixel);
+    RTXDI_BoilingFilter(pixelInGroup, BOILING_FILTER_STRENGTH, reservoir);
+    if (isInPicture)
+        RTXDI_StoreDIReservoir(reservoir, reservoirLayout(), pixel, FOUND_RESERVOIRS);
 }

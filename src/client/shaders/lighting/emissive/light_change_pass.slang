@@ -5,16 +5,16 @@
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
-import lighting.emissive.di_reservoir;
+import common.surface_point;
 import lighting.emissive.light_grid;
 import lighting.emissive.light_sample;
 
 [[vk::binding(5, 1)]] Texture2D<float4> diffuseImage;
 [[vk::binding(6, 1)]] Texture2D<uint4> lightSamples;
 [[vk::binding(7, 1)]] Texture2D<uint4> prevLightSamples;
+[[vk::binding(8, 1)]] Texture2D<uint4> prevSurfacePointImage;
 // How much light has come or gone, and how much there is or was: whichever is more.
-[[vk::binding(8, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> lightChangeOutput;
-[[vk::binding(9, 1)]] StructuredBuffer<PackedReservoir> prevReservoirs;
+[[vk::binding(9, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> lightChangeOutput;
 
 // Finds the pixel of a square that was the one to keep its pick last frame, and where it was then. Its neighbours
 // then were other pixels' places, so at most a few of a square are, and mostly one.
@@ -43,16 +43,16 @@ bool findKept(uint2 square, out uint2 pixel, out uint2 prevPixel)
 float changeOfKept(uint2 square)
 {
     uint2 pixel, prevPixel;
-    if (!frame.has(Kept::Reservoirs) || !findKept(square, pixel, prevPixel))
+    if (!frame.has(Kept::DiReservoirs) || !findKept(square, pixel, prevPixel))
         return 0;
 
     LightSample kept = LightSample.unpack(prevLightSamples[prevPixel / SAMPLE_SPACING]);
     if (kept.weight <= 0 || !isLit(albedoImage[pixel].a))
         return 0;
 
-    // The reservoirs know what was there. Something else may have moved in front of it.
+    // Something else may have moved in front of it.
     VisibleSurface surface = loadVisibleSurface(pixel);
-    Reservoir before = Reservoir.unpack(prevReservoirs[prevPixel.x + prevPixel.y * frame.size.x]);
+    VisibleSurface before = unpackPrevSurfacePoint(prevSurfacePointImage[prevPixel]);
     if (!surface.isLike(before.normal, before.viewZ, surface.viewZ + motionVectorImage[pixel].z))
         return 0;
 

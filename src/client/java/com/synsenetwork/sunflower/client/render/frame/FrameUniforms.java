@@ -42,7 +42,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, RESERVOIRS, GI_RESERVOIRS;
+        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, GI_RESERVOIRS;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -290,7 +290,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.PICTURE.bitIf(view.antiAliases() && last.antiAliases())
                 | Kept.CLOUDS.bitIf(clouds)
                 | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
-                | Kept.RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights())
+                | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights())
                 | Kept.GI_RESERVOIRS.bitIf(view.restirGi() && last.restirGi());
     }
 

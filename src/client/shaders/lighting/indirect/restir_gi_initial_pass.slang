@@ -4,6 +4,7 @@
 import common.frame;
 import common.gbuffer_surface;
 import common.math;
+import common.surface_point;
 import lighting.indirect.indirect_ray;
 import lighting.indirect.light_path;
 import lighting.rtxdi_bridge;
@@ -13,7 +14,8 @@ import lighting.rtxdi_bridge;
 [[vk::binding(6, 1)]] RWStructuredBuffer<RTXDI_PackedGIReservoir> reservoirs;
 
 #define RTXDI_GI_RESERVOIR_BUFFER reservoirs
-#include "lighting/indirect/gi_reservoirs.slang"
+#include "lighting/rtxdi_reservoirs.slang"
+#include <Rtxdi/GI/Reservoir.hlsli>
 
 struct RayIndex
 {
@@ -55,22 +57,21 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     RTXDI_ReservoirBufferParameters layout = reservoirLayout();
+    // restir_di_temporal_pass.slang has done it otherwise.
+    bool keepsSurface = rayIndex.value == 0 && !frame.has(Feature::EmissiveLights);
     if (!isLit(albedoImage[pixel].a))
     {
-        surfacePointOutput[pixel] = 0;
+        if (keepsSurface)
+            surfacePointOutput[pixel] = NO_SURFACE_POINT;
         RTXDI_StoreGIReservoir(RTXDI_EmptyGIReservoir(), layout, pixel, FOUND_RESERVOIRS);
         return;
     }
 
     VisibleSurface surface = loadVisibleSurface(pixel);
+    if (keepsSurface)
+        surfacePointOutput[pixel] = packSurfacePoint(surface);
     RTXDI_GIReservoir found = sampleOf(IndirectRay(pixel, surface, rayIndex.value), surface);
-    uint4 surfacePoint = packSurfacePoint(surface);
     if (rayIndex.value > 0)
-    {
-        RTXDI_GIReservoir before = RTXDI_LoadGIReservoir(layout, pixel, FOUND_RESERVOIRS);
-        found = pick(pixel, RAB_Surface(surfacePoint), before, found);
-    }
-    else
-        surfacePointOutput[pixel] = surfacePoint;
+        found = pick(pixel, RAB_Surface(surface), RTXDI_LoadGIReservoir(layout, pixel, FOUND_RESERVOIRS), found);
     RTXDI_StoreGIReservoir(found, layout, pixel, FOUND_RESERVOIRS);
 }

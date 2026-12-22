@@ -43,7 +43,7 @@ static MovedReservoirs movedReservoirs;
 #define RTXDI_GI_ALLOWED_BIAS_CORRECTION RTXDI_BIAS_CORRECTION_BASIC
 #define RTXDI_ENABLE_BOILING_FILTER
 #define RTXDI_BOILING_FILTER_GROUP_SIZE 8
-#include "lighting/indirect/gi_reservoirs.slang"
+#include "lighting/rtxdi_reservoirs.slang"
 #include <Rtxdi/GI/BoilingFilter.hlsli>
 #include <Rtxdi/GI/TemporalResampling.hlsli>
 

@@ -3,7 +3,7 @@ module direct_light;
 import common.color;
 import common.frame;
 import common.math;
-import common.gbuffer_surface;
+import common.visible_surface;
 import foliage.foliage;
 import lighting.emissive.light_grid;
 import material.brdf;

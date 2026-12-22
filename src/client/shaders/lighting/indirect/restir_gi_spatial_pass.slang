@@ -27,25 +27,10 @@ RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previousFrame)
     return RAB_Surface(surfacePointImage[pixel]);
 }
 
-// Where neighbours are, in a disc of radius 1. RTXDI reads this from a buffer.
-struct NeighborOffsets
-{
-    __subscript(uint index) -> float2
-    {
-        get
-        {
-            // The R2 low-discrepancy sequence.
-            return concentricDisc(frac(0.5 + index * float2(0.7548776662, 0.5698402910)));
-        }
-    }
-};
-static const NeighborOffsets neighborOffsets = {};
-static const uint NEIGHBOR_OFFSETS = 8192;
-
 #define RTXDI_NEIGHBOR_OFFSETS_BUFFER neighborOffsets
 #define RTXDI_GI_RESERVOIR_BUFFER reservoirs
 #define RTXDI_GI_ALLOWED_BIAS_CORRECTION RTXDI_BIAS_CORRECTION_BASIC
-#include "lighting/indirect/gi_reservoirs.slang"
+#include "lighting/rtxdi_reservoirs.slang"
 #include <Rtxdi/GI/SpatialResampling.hlsli>
 
 static const float DEPTH_THRESHOLD = 0.1;

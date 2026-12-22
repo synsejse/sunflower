@@ -1,129 +1,107 @@
-// Lets each surface choose between its own emitter and those of a few neighbours, and lights it with the result.
+// Lets each surface choose between its own emitter and those of a few neighbours, by NVIDIA's RTXDI, and lights it with
+// the result.
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
 import common.math;
-import common.noise;
 import lighting.direct_light;
-import lighting.emissive.di_reservoir;
 import lighting.emissive.light_grid;
 import lighting.emissive.light_sample;
+import lighting.rtxdi_bridge;
+#include <Rtxdi/DI/ReSTIRDIParameters.h>
 
-[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveDiffuseOutput;
-[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveSpecularOutput;
+[[vk::binding(5, 1)]] Texture2D<uint4> surfacePointImage;
+[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveDiffuseOutput;
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveSpecularOutput;
 // What lit one pixel of every square, for light_change_pass.slang.
-[[vk::binding(7, 1)]] [[vk::image_format("rgba32ui")]] RWTexture2D<uint4> lightSampleOutput;
+[[vk::binding(8, 1)]] [[vk::image_format("rgba32ui")]] RWTexture2D<uint4> lightSampleOutput;
 // For gi_diffuse_pass.slang, see relief_light.slang. Only valid with Feature.SmoothRelief.
-[[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> directionOutput;
-[[vk::binding(9, 1)]] StructuredBuffer<PackedReservoir> reservoirs;
+[[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> directionOutput;
+[[vk::binding(10, 1)]] RWStructuredBuffer<RTXDI_PackedDIReservoir> reservoirs;
 
-static const uint RANDOM_STREAM = 1;
-static const uint NEIGHBORS = 4;
-static const float RADIUS_PIXELS = 24;
-static const float GOLDEN_ANGLE = 2.39996323;
-// How far a neighbour may be off this surface's plane, relative to its distance from the camera.
-static const float MAX_PLANE_DISTANCE = 0.02;
-// What neighbours count for once a pixel has gathered enough by itself. They see other lights than this one along the
-// edges of shadows, which would dim these, and make pixels too alike for the denoiser.
-static const float MIN_NEIGHBOR_SHARE = 0.1;
-static const float FULL_CONFIDENCE = 21;
-
-Reservoir loadReservoir(uint2 pixel)
+RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previousFrame)
 {
-    return Reservoir.unpack(reservoirs[pixel.x + pixel.y * frame.size.x]);
+    return RAB_Surface(surfacePointImage[pixel]);
 }
 
-void shade(uint2 pixel, out float4 diffuse, out float4 specular, out float3 direction, out LightSample picked)
+#define RTXDI_NEIGHBOR_OFFSETS_BUFFER neighborOffsets
+#define RTXDI_LIGHT_RESERVOIR_BUFFER reservoirs
+#define RTXDI_ALLOWED_BIAS_CORRECTION RTXDI_BIAS_CORRECTION_PAIRWISE
+#include "lighting/rtxdi_reservoirs.slang"
+#include <Rtxdi/DI/SpatialResampling.hlsli>
+
+static const float DEPTH_THRESHOLD = 0.1;
+static const float NORMAL_THRESHOLD = 0.5;
+static const uint NEIGHBORS = 2;
+static const float RADIUS_PIXELS = 32;
+
+RTXDI_DIReservoir resample(uint2 pixel, VisibleSurface surface)
 {
-    diffuse = 0;
-    specular = 0;
-    direction = 0;
-    picked = LightSample.none();
-    if (!isLit(albedoImage[pixel].a))
-        return;
+    RTXDI_ReservoirBufferParameters layout = reservoirLayout();
+    RTXDI_RandomSamplerState random =
+        RTXDI_InitRandomSampler(pixel, frame.frameIndex, RTXDI_DI_SPATIAL_RESAMPLING_RANDOM_SEED);
 
-    VisibleSurface surface = loadVisibleSurface(pixel);
-    float highlightShare = directSpecularShare(surface.roughness);
-    Reservoir own = loadReservoir(pixel);
-    Emitter ownEmitter = {};
-    float3 ownPoint = 0;
-    float ownValue = 0;
-    if (own.weight > 0 && emitterOf(own.key, ownEmitter))
+    RTXDI_DISpatialResamplingParameters settings = {};
+    settings.numSamples = NEIGHBORS;
+    settings.samplingRadius = RADIUS_PIXELS;
+    settings.biasCorrectionMode = RTXDI_BIAS_CORRECTION_PAIRWISE;
+    settings.depthThreshold = DEPTH_THRESHOLD;
+    settings.normalThreshold = NORMAL_THRESHOLD;
+    settings.neighborOffsetSamplingMode = RTXDI_DI_NEIGHBOR_OFFSET_SAMPLING_MODE_LOW_DISCREPANCY;
+
+    RTXDI_RuntimeParameters runtime = {};
+    runtime.neighborOffsetMask = NEIGHBOR_OFFSETS - 1;
+    runtime.frameIndex = frame.frameIndex;
+    RTXDI_DIReservoir own = RTXDI_LoadDIReservoir(layout, pixel, FOUND_RESERVOIRS);
+    RAB_LightSample sample = RAB_EmptyLightSample();
+    return RTXDI_DISpatialResampling(
+        pixel, RAB_Surface(surface), own, random, runtime, layout, FOUND_RESERVOIRS, settings, sample);
+}
+
+struct Shading
+{
+    // Light and the distance to where it comes from.
+    float4 diffuse;
+    float4 specular;
+    float3 direction;
+    LightSample picked;
+
+    __init()
     {
-        ownPoint = ownEmitter.samplePoint(own.point);
-        ownValue = importance(surface, highlightShare, ownEmitter, ownPoint);
+        diffuse = 0;
+        specular = 0;
+        direction = 0;
+        picked = LightSample.none();
     }
+};
 
-    Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    float neighborShare = lerp(1, MIN_NEIGHBOR_SHARE, saturate(own.confidence / FULL_CONFIDENCE));
-    float turn = random.next() * TWO_PI;
-
-    // Each neighbour is weighed against the pixel itself alone, by how likely either was to find an emitter, as if all
-    // neighbours were like it. The pairs count equally, and the pixel keeps the share of those that have no neighbour.
-    // That way no light gets lost or counts twice, however different the surfaces are, and only one neighbour has to be
-    // remembered at a time: "pairwise MIS" in the paper of Lin et al.
-    Selection selection = Selection();
-    float ownShare = 1;
-    for (uint i = 0; i < NEIGHBORS; i++)
-    {
-        float angle = turn + i * GOLDEN_ANGLE;
-        float distance = RADIUS_PIXELS * sqrt((i + random.next()) / NEIGHBORS);
-        int2 position = int2(pixel) + int2(round(float2(cos(angle), sin(angle)) * distance));
-        if (any(position < 0) || any(position >= int2(frame.size)) || all(position == int2(pixel)))
-            continue;
-
-        // Neighbours in full shadow have nothing to offer. Counting them would darken the edge of the shadow.
-        Reservoir reservoir = loadReservoir(position);
-        Emitter emitter;
-        if (reservoir.weight <= 0 || dot(reservoir.normal, surface.normal) < 0.9
-            || !emitterOf(reservoir.key, emitter))
-            continue;
-
-        VisibleSurface neighbor = loadVisibleSurface(position);
-        float planeDistance = abs(dot(neighbor.position - surface.position, surface.geometricNormal));
-        if (planeDistance > MAX_PLANE_DISTANCE * abs(surface.viewZ))
-            continue;
-
-        float neighborHighlightShare = directSpecularShare(neighbor.roughness);
-        float confidence = reservoir.confidence * neighborShare * NEIGHBORS;
-        if (ownValue > 0)
-        {
-            float there = importance(neighbor, neighborHighlightShare, ownEmitter, ownPoint) * confidence;
-            ownShare -= there / (ownValue * own.confidence + there) / NEIGHBORS;
-        }
-
-        float3 point = emitter.samplePoint(reservoir.point);
-        float value = importance(surface, highlightShare, emitter, point);
-        float there = importance(neighbor, neighborHighlightShare, emitter, point) * confidence;
-        if (value > 0 && there > 0)
-        {
-            float share = there / (value * own.confidence + there) / NEIGHBORS;
-            selection.add(random, reservoir.key, reservoir.point, value, value * reservoir.weight * share);
-        }
-    }
-    if (ownValue > 0)
-        selection.add(random, own.key, own.point, ownValue, ownValue * own.weight * ownShare);
-
-    float weight = selection.weight();
+// Light of the emitter that a reservoir holds. Empties the reservoir if something is in the way: lights that turn out
+// to be hidden must not spread to other pixels and frames.
+Shading shade(VisibleSurface surface, inout RTXDI_DIReservoir reservoir)
+{
+    Shading shading = Shading();
+    uint key = RTXDI_GetDIReservoirLightIndex(reservoir);
+    float2 noise = RTXDI_GetDIReservoirSampleUV(reservoir);
+    float weight = RTXDI_GetDIReservoirInvPdf(reservoir) * lightGridCoverage(surface.position);
     Emitter emitter;
-    if (weight <= 0 || !emitterOf(selection.key, emitter))
-        return;
+    if (weight <= 0 || !emitterOf(key, emitter))
+        return shading;
 
-    float3 point = emitter.samplePoint(selection.point);
-    float3 origin = surface.rayOrigin(point - surface.position);
+    float3 point = emitter.samplePoint(noise);
     RayQuery<RAY_FLAG_NONE> query;
-    float3 tint = emitterTint(query, origin, selection.key, emitter, point);
-    weight *= lightGridCoverage(surface.position);
+    float3 tint = emitterTint(query, surface.rayOrigin(point - surface.position), key, emitter, point);
+    RTXDI_StoreVisibilityInDIReservoir(reservoir, tint, true);
     // A hidden emitter counts: it may come out.
-    picked = { selection.key, selection.point, weight, arrivingLight(emitter, surface.position, point, tint, weight) };
+    shading.picked = { key, noise, weight, arrivingLight(emitter, surface.position, point, tint, weight) };
     if (all(tint <= 0))
-        return;
+        return shading;
 
-    DirectLight light = directLight(surface, highlightShare, emitter, point);
+    DirectLight light = directLight(surface, directSpecularShare(surface.roughness), emitter, point);
     float distance = length(point - surface.position);
-    direction = (point - surface.position) / max(distance, 1e-3);
-    diffuse = float4(light.diffuse * tint * weight, distance);
-    specular = float4(light.specular * tint * weight, distance);
+    shading.direction = (point - surface.position) / max(distance, 1e-3);
+    shading.diffuse = float4(light.diffuse * tint * weight, distance);
+    shading.specular = float4(light.specular * tint * weight, distance);
+    return shading;
 }
 
 [shader("compute")]
@@ -133,16 +111,22 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= frame.size))
         return;
 
-    float4 diffuse, specular;
-    float3 direction;
-    LightSample picked;
-    shade(pixel, diffuse, specular, direction, picked);
-    emissiveDiffuseOutput[pixel] = diffuse;
-    emissiveSpecularOutput[pixel] = specular;
+    RTXDI_DIReservoir reservoir = RTXDI_EmptyDIReservoir();
+    Shading shading = Shading();
+    if (isLit(albedoImage[pixel].a))
+    {
+        VisibleSurface surface = loadVisibleSurface(pixel);
+        reservoir = resample(pixel, surface);
+        shading = shade(surface, reservoir);
+    }
+    RTXDI_StoreDIReservoir(reservoir, reservoirLayout(), pixel, KEPT_RESERVOIRS);
+
+    emissiveDiffuseOutput[pixel] = shading.diffuse;
+    emissiveSpecularOutput[pixel] = shading.specular;
     if (frame.has(Feature::SmoothRelief))
-        directionOutput[pixel] = float4(direction * luminance(denoisableLight(diffuse.rgb)), 0);
+        directionOutput[pixel] = float4(shading.direction * luminance(denoisableLight(shading.diffuse.rgb)), 0);
 
     uint2 square = pixel / SAMPLE_SPACING;
     if (all(pixel == sampledPixel(square, frame.frameIndex)))
-        lightSampleOutput[square] = picked.pack();
+        lightSampleOutput[square] = shading.picked.pack();
 }

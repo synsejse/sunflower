@@ -64,9 +64,9 @@ public enum Kept : uint
     Clouds,
     // light_confidence_pass.slang's.
     LightConfidence,
-    // Previous emissive light samples for temporal reuse and light change detection.
-    Reservoirs,
-    // The samples of indirect light that restir_gi_spatial_pass.slang has kept, and the surfaces they were for.
+    // The samples of emissive blocks that restir_di_spatial_pass.slang has kept, and the surfaces they were for.
+    DiReservoirs,
+    // The same for indirect light, from restir_gi_spatial_pass.slang.
     GiReservoirs,
 };
 
