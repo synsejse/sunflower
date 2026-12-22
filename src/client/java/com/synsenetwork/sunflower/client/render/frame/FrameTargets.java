@@ -90,6 +90,11 @@ public final class FrameTargets implements AutoCloseable {
          * relief_light.slang.
          */
         DIFFUSE_DIRECTION("direction of the diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /**
+         * Where the surface is, its normal in 24 bits and its roughness, {@code packSurfacePoint} in
+         * {@code rtxdi_bridge.slang}. The reservoirs of indirect light belong to it, so the next frame reads it too.
+         */
+        SURFACE_POINT("surface point", VK12.VK_FORMAT_R32G32B32A32_UINT),
         /** Reflected radiance before specular reflectance, except direct sun, and the same distance. */
         SPECULAR("specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /**
@@ -170,6 +175,7 @@ public final class FrameTargets implements AutoCloseable {
                 case HISTORY_TOLERANCE -> view.denoisesDiffuse() || view.denoisesSpecular();
                 case DIFFUSE -> view.diffuseLight();
                 case DIFFUSE_DIRECTION -> view.smoothRelief();
+                case SURFACE_POINT -> view.restirGi();
                 case SPECULAR -> view.specularLight();
                 case LIGHT_SAMPLE -> view.emissiveLights();
                 case LIGHT_CHANGE, LIGHT_CONFIDENCE -> view.lightChanges();
@@ -188,8 +194,8 @@ public final class FrameTargets implements AutoCloseable {
         /** Whether the next frame reads it once more. There are two of each then, which take turns. */
         private boolean isKept(FrameView view) {
             return switch (this) {
-                case LIGHT_SAMPLE, LIGHT_CONFIDENCE, AIR_SUNLIGHT, AIR_GLOW, CLOUDS, CLOUD_RECORD, SCENE_LIGHT,
-                        ANTI_ALIASED -> this.isNeeded(view);
+                case SURFACE_POINT, LIGHT_SAMPLE, LIGHT_CONFIDENCE, AIR_SUNLIGHT, AIR_GLOW, CLOUDS, CLOUD_RECORD,
+                        SCENE_LIGHT, ANTI_ALIASED -> this.isNeeded(view);
                 case DEPTH -> view.picture().warps();
                 default -> false;
             };
@@ -205,6 +211,12 @@ public final class FrameTargets implements AutoCloseable {
 
     /** {@code PackedReservoir} in {@code di_reservoir.slang} */
     private static final int RESERVOIR_BYTES = 20;
+    /** {@code RTXDI_PackedGIReservoir} in RTXDI's {@code ReSTIRGIParameters.h} */
+    private static final int GI_RESERVOIR_BYTES = 32;
+    /** {@code gi_reservoirs.slang} says what for. */
+    private static final int GI_RESERVOIR_ARRAYS = 2;
+    /** RTXDI stores them in squares of pixels this wide, {@code RTXDI_RESERVOIR_BLOCK_SIZE}. */
+    private static final int GI_RESERVOIR_BLOCK_SIZE = 16;
 
     private final SunflowerVulkanContext ctx;
     private final Map<Target, ImageSlot> images = new EnumMap<>(Target.class);
@@ -213,6 +225,8 @@ public final class FrameTargets implements AutoCloseable {
     /** Which emissive block lights each pixel, also in turns. {@code null} without emissive lights. */
     private final @Nullable SunflowerBuffer[] reservoirs =
             new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    /** Samples of indirect light for each pixel, {@code null} without ReSTIR for it. */
+    private @Nullable SunflowerBuffer giReservoirs;
     private Target sceneLight = Target.EMISSIVE_DIFFUSE;
     private int width;
     private int height;
@@ -234,6 +248,7 @@ public final class FrameTargets implements AutoCloseable {
         PictureSettings picture = view.picture();
         if (this.width != picture.tracedWidth() || this.height != picture.tracedHeight()) {
             this.releaseReservoirs();
+            this.releaseGiReservoirs();
             this.width = picture.tracedWidth();
             this.height = picture.tracedHeight();
             this.generation++;
@@ -260,6 +275,15 @@ public final class FrameTargets implements AutoCloseable {
                 this.reservoirs[i] = SunflowerBuffer.deviceLocal(
                         this.ctx, "reservoirs " + i, sizeBytes, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
             }
+        }
+
+        if (!view.restirGi()) {
+            this.releaseGiReservoirs();
+        } else if (this.giReservoirs == null) {
+            long pixels = (long) Math.ceilDiv(this.width, GI_RESERVOIR_BLOCK_SIZE) * GI_RESERVOIR_BLOCK_SIZE
+                    * Math.ceilDiv(this.height, GI_RESERVOIR_BLOCK_SIZE) * GI_RESERVOIR_BLOCK_SIZE;
+            this.giReservoirs = SunflowerBuffer.deviceLocal(this.ctx, "indirect light reservoirs",
+                    pixels * GI_RESERVOIR_ARRAYS * GI_RESERVOIR_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }
     }
 
@@ -299,6 +323,10 @@ public final class FrameTargets implements AutoCloseable {
         return this.reservoirs[(frame + this.reservoirs.length - 1) % this.reservoirs.length];
     }
 
+    public SunflowerBuffer giReservoirs() {
+        return this.giReservoirs;
+    }
+
     public int width() {
         return this.width;
     }
@@ -317,7 +345,8 @@ public final class FrameTargets implements AutoCloseable {
     }
 
     public long reservoirBytes() {
-        return this.reservoirs[0] == null ? 0 : this.reservoirs[0].sizeBytes * this.reservoirs.length;
+        long lamps = this.reservoirs[0] == null ? 0 : this.reservoirs[0].sizeBytes * this.reservoirs.length;
+        return lamps + (this.giReservoirs == null ? 0 : this.giReservoirs.sizeBytes);
     }
 
     private Stream<ImageSlot> slots() {
@@ -333,9 +362,17 @@ public final class FrameTargets implements AutoCloseable {
         }
     }
 
+    private void releaseGiReservoirs() {
+        if (this.giReservoirs != null) {
+            this.giReservoirs.close();
+            this.giReservoirs = null;
+        }
+    }
+
     public void release() {
         this.slots().forEach(ImageSlot::release);
         this.releaseReservoirs();
+        this.releaseGiReservoirs();
         this.width = 0;
         this.height = 0;
     }

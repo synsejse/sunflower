@@ -66,6 +66,8 @@ public enum Kept : uint
     LightConfidence,
     // Previous emissive light samples for temporal reuse and light change detection.
     Reservoirs,
+    // The samples of indirect light that restir_gi_spatial_pass.slang has kept, and the surfaces they were for.
+    GiReservoirs,
 };
 
 // Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.

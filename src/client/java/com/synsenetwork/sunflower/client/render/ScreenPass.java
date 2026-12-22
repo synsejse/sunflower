@@ -20,9 +20,12 @@ import java.util.Locale;
  * it reads and writes.
  */
 final class ScreenPass implements AutoCloseable {
-    /** The reservoirs of emissive blocks that a shader uses: the previous frame's, this frame's, or both in turn. */
+    /**
+     * The reservoirs that a shader uses: those of emissive blocks from the previous frame, from this frame, or both in
+     * turn, or those of indirect light.
+     */
     private enum Reservoirs {
-        NONE, PREVIOUS, CURRENT, BOTH
+        NONE, PREVIOUS, CURRENT, BOTH, INDIRECT
     }
 
     /** The shaders, in the order they run. */
@@ -66,7 +69,24 @@ final class ScreenPass implements AutoCloseable {
         GI_DIFFUSE("lighting/indirect/gi_diffuse_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
                 List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION), Reservoirs.NONE),
-        /** The same for the reflections on glossy surfaces. */
+        /**
+         * Traces such a ray and keeps what it finds as a sample, for the next two to share it with the pixels around
+         * and the frames to come: ReSTIR GI. Has to be told which ray, too.
+         */
+        RESTIR_GI_INITIAL("lighting/indirect/restir_gi_initial_pass", FrameTargets.SURFACE,
+                List.of(Target.SURFACE_POINT), Reservoirs.INDIRECT),
+        /** Picks between that sample and the one that the surface had last frame. Traces nothing. */
+        RESTIR_GI_TEMPORAL("lighting/indirect/restir_gi_temporal_pass",
+                List.of(Target.MOTION_VECTORS, Target.SURFACE_POINT),
+                List.of(Target.SURFACE_POINT, Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.INDIRECT, 1),
+        /**
+         * Picks again among the neighbours' samples, and lights the surface with the result and with emissive blocks,
+         * in the place of {@link #GI_DIFFUSE}.
+         */
+        RESTIR_GI_SPATIAL("lighting/indirect/restir_gi_spatial_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SURFACE_POINT)),
+                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION), Reservoirs.INDIRECT),
+        /** The same as {@link #GI_DIFFUSE} for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 FrameTargets.SURFACE,
                 List.of(Target.SPECULAR), Reservoirs.NONE),
@@ -173,7 +193,7 @@ final class ScreenPass implements AutoCloseable {
         this.pipeline = switch (shader) {
             // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
             case WIREFRAME -> ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout);
-            case GI_DIFFUSE -> ComputePipeline.withPushConstants(
+            case GI_DIFFUSE, RESTIR_GI_INITIAL -> ComputePipeline.withPushConstants(
                     ctx, shader.file, scene.descriptors, Integer.BYTES, layout);
             default -> new ComputePipeline(ctx, shader.file, scene.descriptors, layout);
         };
@@ -196,7 +216,7 @@ final class ScreenPass implements AutoCloseable {
     }
 
     /**
-     * Traces one of the rays that each pixel gets with {@link Shader#GI_DIFFUSE}.
+     * Traces one of the rays that each pixel gets with {@link Shader#GI_DIFFUSE} or {@link Shader#RESTIR_GI_INITIAL}.
      *
      * @param ray counts from 0, and each one adds to what those before it have written
      */
@@ -224,6 +244,9 @@ final class ScreenPass implements AutoCloseable {
         }
         if (reservoirs == Reservoirs.CURRENT || reservoirs == Reservoirs.BOTH) {
             descriptors.buffer(binding, targets.reservoirs(frame));
+        }
+        if (reservoirs == Reservoirs.INDIRECT) {
+            descriptors.buffer(binding, targets.giReservoirs());
         }
     }
 

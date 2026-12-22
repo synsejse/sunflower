@@ -21,7 +21,8 @@ static const uint RANDOM_STREAM = 4;
 // Sets the ray apart from that of gi_diffuse_pass.slang and from the sun's, which use the same noise.
 static const uint2 NOISE_OFFSET = uint2(41, 11);
 
-Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
+// The light, and how far away it comes from.
+float4 traceSpecular(uint2 pixel, VisibleSurface surface)
 {
     float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex);
     float3x3 basis = basisAround(surface.normal);
@@ -48,7 +49,7 @@ Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
         // Rough surfaces rarely find the sun, so the composite pass adds its highlight there.
         color = skyInMirror(surface.position, direction, mirrorShare(surface.roughness), noise.x);
     }
-    return { clampRadiance(gammaToLinear(layers.over(color))), hit.distance };
+    return float4(clampRadiance(gammaToLinear(layers.over(color))), hit.distance);
 }
 
 [shader("compute")]
@@ -64,11 +65,11 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
     }
 
-    Bounce bounce = { 0, 0 };
+    float4 reflected = 0;
     if (frame.has(Feature::SpecularReflections))
-        bounce = traceSpecular(pixel, loadVisibleSurface(pixel));
+        reflected = traceSpecular(pixel, loadVisibleSurface(pixel));
 
     float4 emissive = frame.has(Feature::EmissiveLights) ? specularOutput[pixel] : 0;
     emissive.rgb = clampRadiance(emissive.rgb);
-    specularOutput[pixel] = withEmissiveLight(float4(bounce.radiance, bounce.distance), emissive);
+    specularOutput[pixel] = withEmissiveLight(reflected, emissive);
 }

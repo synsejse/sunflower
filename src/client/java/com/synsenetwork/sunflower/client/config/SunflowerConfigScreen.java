@@ -191,6 +191,7 @@ public final class SunflowerConfigScreen {
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                                         .range(1, SunflowerConfig.MAX_INDIRECT_RAYS).step(1))
                                 .build(),
+                        this.toggle("restir_gi", c -> c.restirGi, (c, value) -> c.restirGi = value),
                         this.toggle("specular_reflections", c -> c.specularReflections,
                                 (c, value) -> c.specularReflections = value),
                         this.toggle("emissive_lights", c -> c.emissiveLights, (c, value) -> c.emissiveLights = value),
@@ -424,7 +425,7 @@ public final class SunflowerConfigScreen {
                     c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
             case "distant_terrain_radius" -> c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
-            case "indirect_rays" -> c.diffuseGi ? null : "diffuse_gi";
+            case "indirect_rays", "restir_gi" -> c.diffuseGi ? null : "diffuse_gi";
             case "radiance_style_reuse" -> c.emissiveLights ? null : "emissive_lights";
             case "smooth_relief" -> !c.textureRelief ? "texture_relief" : !c.denoiseDiffuse ? "denoise_diffuse" : null;
             case "denoise_diffuse" -> c.diffuseGi || c.emissiveLights ? null : "diffuse_light";

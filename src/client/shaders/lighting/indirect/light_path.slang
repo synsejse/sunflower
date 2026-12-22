@@ -36,6 +36,8 @@ public struct Bounce
 {
     public float3 radiance;
     public float distance;
+    // Of what the light comes from, on the side that the ray has hit.
+    public float3 normal;
 };
 
 // A surface that a path has hit. It only reflects light evenly.
@@ -217,14 +219,16 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
     RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
     SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
     if (!hit.exists())
-        return { clampRadiance(skyLightAlong(query, origin, direction, skyLight)), MAX_DISTANCE };
+        return { clampRadiance(skyLightAlong(query, origin, direction, skyLight)), MAX_DISTANCE, -direction };
 
     // Other rays go to the lamps.
     PathVertex vertex = PathVertex(hit, direction, footprint, 0);
     float3 radiance = refreshesCache
         ? vertex.refreshedRadiance(query, random)
         : vertex.diffuseRadiance(query, hit.distance, random);
-    return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance };
+    float3 normal = vertex.surface.geometricNormal;
+    return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance,
+             dot(normal, direction) > 0 ? -normal : normal };
 }
 
 // Rays that get below the surface through its vertex normals come out again on top.

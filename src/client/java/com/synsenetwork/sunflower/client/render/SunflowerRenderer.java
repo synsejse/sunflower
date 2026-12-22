@@ -728,12 +728,13 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         // Nor do these.
         screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
+        ScreenPass indirect = screen.get(view.restirGi() ? Shader.RESTIR_GI_INITIAL : Shader.GI_DIFFUSE);
         if (view.diffuseLight()) {
-            screen.get(Shader.GI_DIFFUSE).recordRay(cb, this.frame, this.targets, 0);
+            indirect.recordRay(cb, this.frame, this.targets, 0);
         }
         for (int ray = 1; ray < view.indirectRays(); ray++) {
             this.ctx.barriers.computeToCompute(cb);
-            screen.get(Shader.GI_DIFFUSE).recordRay(cb, this.frame, this.targets, ray);
+            indirect.recordRay(cb, this.frame, this.targets, ray);
         }
         screen.get(Shader.RADIANCE_CACHE_UPDATE).record(cb, this.frame, this.targets, view.cachePathSpacing());
         if (view.specularLight()) {
@@ -747,6 +748,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.ctx.barriers.computeToCompute(cb);
 
+        if (view.restirGi()) {
+            screen.get(Shader.RESTIR_GI_TEMPORAL).record(cb, this.frame, this.targets);
+            this.ctx.barriers.computeToCompute(cb);
+            screen.get(Shader.RESTIR_GI_SPATIAL).record(cb, this.frame, this.targets);
+            this.ctx.barriers.computeToCompute(cb);
+        }
         if (view.lightChanges()) {
             screen.get(Shader.LIGHT_CHANGE).record(cb, this.frame, this.targets);
             this.ctx.barriers.computeToCompute(cb);

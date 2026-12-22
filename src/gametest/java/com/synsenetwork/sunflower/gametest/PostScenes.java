@@ -81,8 +81,8 @@ final class PostScenes extends SceneGroup {
         }
 
         this.configure(config -> config.taa = false);
-        long reduced = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
-        if (reduced >= withoutFxaa) {
+        RendererStats reduced = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        if (reduced.targetBytes() >= withoutFxaa) {
             throw new AssertionError("Disabling TAA did not free its images");
         }
 
@@ -93,7 +93,7 @@ final class PostScenes extends SceneGroup {
             config.emissiveLights = false;
         });
         RendererStats inactive = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
-        if (inactive.targetBytes() >= reduced || inactive.reservoirBytes() != 0) {
+        if (inactive.targetBytes() >= reduced.targetBytes() || inactive.reservoirBytes() >= reduced.reservoirBytes()) {
             throw new AssertionError("Inactive lighting targets still allocated");
         }
         // Leave the G-buffer and composite passes running with their optional outputs unbound or tiny.
@@ -104,9 +104,9 @@ final class PostScenes extends SceneGroup {
             config.waterWaves = false;
             config.bloom = false;
         });
-        long minimal = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
-        if (minimal >= inactive.targetBytes()) {
-            throw new AssertionError("Disabling waves, indirect light, soft shadows and bloom freed no targets");
+        RendererStats minimal = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        if (minimal.targetBytes() >= inactive.targetBytes() || minimal.reservoirBytes() != 0) {
+            throw new AssertionError("Disabling waves, indirect light, soft shadows and bloom left targets allocated");
         }
         this.configure(config -> {
             config.tracedHands = defaults.tracedHands;

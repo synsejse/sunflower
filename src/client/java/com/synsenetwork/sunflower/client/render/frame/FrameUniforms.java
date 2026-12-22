@@ -42,7 +42,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, RESERVOIRS;
+        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, RESERVOIRS, GI_RESERVOIRS;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -214,8 +214,9 @@ public final class FrameUniforms implements AutoCloseable {
         float frameMs = this.frameMs();
 
         return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
-                indirectRays, config.translucentLight, denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow,
-                config.waterWaves, coloredLightFog, airGrid, volumetricLight || coloredLightFog,
+                indirectRays, config.diffuseGi && config.restirGi, config.translucentLight, denoisesDiffuse,
+                denoisesSpecular, lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
+                volumetricLight || coloredLightFog,
                 config.clouds && skybox == Skybox.OVERWORLD,
                 this.canCompare(camera, state, picture), this.atmosphere.timeJumped(), rainPuddles, cachePathSpacing,
                 this.atmosphere.wind(state, config), jitter, antiAliases, frameMs,
@@ -289,7 +290,8 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.PICTURE.bitIf(view.antiAliases() && last.antiAliases())
                 | Kept.CLOUDS.bitIf(clouds)
                 | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
-                | Kept.RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights());
+                | Kept.RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights())
+                | Kept.GI_RESERVOIRS.bitIf(view.restirGi() && last.restirGi());
     }
 
     /** From {@code lightGridOrigin} to {@code heldLightRadiance}. */
