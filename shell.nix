@@ -11,6 +11,9 @@ let
     then (import ./nix/natives.nix { inherit pkgs; }).linux
     else null;
 
+  # NVIDIA's shader headers, which slangc needs to compile ours.
+  rtxShaders = pkgs.callPackage ./nix/rtx-shaders.nix { };
+
   # System loader, windowing and audio libs dlopen()ed by Minecraft's bundled LWJGL natives.
   runtimeLibs = with pkgs; [
     vulkan-loader
@@ -51,6 +54,8 @@ pkgs.mkShell {
   VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
   # build.gradle hands it to the game.
   SUNFLOWER_NATIVES = natives;
+  # build.gradle hands it to slangc.
+  SUNFLOWER_RTX_SHADERS = rtxShaders;
   # gamescope's WSI layer, which offers HDR10 swapchains under it; scripts/headless.sh loads it with RT_HDR=1.
   RT_GAMESCOPE_WSI = "${pkgs.gamescope-wsi}/share/vulkan/implicit_layer.d";
   # MangoHud's Vulkan implicit layer (remains inactive until -Prt.mangoHud or MANGOHUD=1).

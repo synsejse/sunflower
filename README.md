@@ -28,6 +28,8 @@ Sunflower is [CC0-1.0](LICENSE) except for the following third-party work.
 - EminGT owns the [Complementary Shaders](https://www.complementary.dev) assets `noise.png`, `cloud-water.png`,
   `materials/*.properties` and the formulas and constants credited in the shaders.
   **Do not redistribute them separately or in mod builds.**
+- The compiled shaders contain code from NVIDIA's [RTXDI Library](https://github.com/NVIDIA-RTX/RTXDI-Library), under
+  the NVIDIA RTX SDKs License. The build fetches it, and each jar carries the license.
 
 [mosslorn]: https://www.planetminecraft.com/project/mosslorn-1000x1000-custom-abandoned-city-map-with-loot-lore-and-hundreds-of-secrets-to-find/
 [stonehill]: https://www.planetminecraft.com/project/stonehill-castle-4407920/

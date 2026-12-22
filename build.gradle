@@ -50,6 +50,9 @@ def shaderDir = shaderRoot.map { it.dir("assets/sunflower/shaders") }
 // light and neither upscaling nor frame generation.
 def nativesFolder = providers.environmentVariable("SUNFLOWER_NATIVES")
 
+// NVIDIA's shader headers and their licence, which shell.nix fetches. The shaders don't compile without them.
+def rtxShadersFolder = providers.environmentVariable("SUNFLOWER_RTX_SHADERS")
+
 // Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
 // -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas).
@@ -138,6 +141,10 @@ abstract class CompileShaders extends DefaultTask {
 	@Input
 	abstract Property<String> getCompilerVersion()
 
+	/** NVIDIA's headers. The path changes with their version, as nix names the folder after its content. */
+	@Input
+	abstract Property<String> getLibraryIncludes()
+
 	/** For each module, the hashes of the sources that it was compiled from, with the compiler that did it. */
 	@LocalState
 	abstract RegularFileProperty getManifest()
@@ -152,9 +159,13 @@ abstract class CompileShaders extends DefaultTask {
 		def index = manifest.get().asFile
 		def stage = temporaryDir
 		def options = ["-target", "spirv", "-profile", "spirv_1_5",
-			// sm_5_1 covers NonUniformResourceIndex; slangc warns about capabilities it has to add itself.
-			"-capability", "spvRayQueryKHR+sm_5_1",
-			"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2"]
+			// sm_6_0 covers NonUniformResourceIndex and what threads of a group tell each other; slangc warns about
+			// capabilities it has to add itself.
+			"-capability", "spvRayQueryKHR+sm_6_0",
+			// NVIDIA's headers have settings that are integers and used as booleans.
+			"-Wno-30081",
+			"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2",
+			"-I", libraryIncludes.get()]
 		def compiler = [version: compilerVersion.get(), options: options]
 		def previous = index.isFile() ? new groovy.json.JsonSlurper().parse(index) : [:]
 
@@ -196,11 +207,12 @@ abstract class CompileShaders extends DefaultTask {
 		}
 
 		// slangc names every file that a module imports, however indirectly, by its absolute path. The index
-		// keeps them relative to the sources.
+		// keeps ours relative to the sources, and leaves out the libraries, whose path is one of the options.
 		changed.each { entry ->
 			def depfile = new File(stage, entry.output + ".d")
-			def paths = depfile.text.replace("\\ ", " ").split(java.util.regex.Pattern.quote(root.path + File.separator))
-			def dependencies = paths.drop(1).collect { it.trim() }
+			def paths = depfile.text.split(/(?<!\\)\s+/).collect { it.replace("\\ ", " ") }
+			def dependencies = paths.findAll { it.startsWith(root.path + File.separator) }
+				.collect { root.relativePath(new File(it)) }
 			if (!dependencies.contains(entry.source) || !hashes.keySet().containsAll(dependencies)) {
 				throw new GradleException("Unexpected Slang dependencies in " + depfile)
 			}
@@ -254,6 +266,7 @@ def compileShaders = tasks.register("compileShaders", CompileShaders) {
 	sources.from(fileTree("src/client/shaders") { include "**/*.slang" })
 	outputDir = shaderDir
 	compilerVersion = providers.exec { commandLine "slangc", "-version" }.standardError.asText
+	libraryIncludes = rtxShadersFolder.map { "$it/include" }
 	manifest = layout.buildDirectory.file("shader-dependencies.json")
 }
 
@@ -386,6 +399,8 @@ jar {
 	from("LICENSE") {
 		rename { "${it}_$projectName"}
 	}
+	// NVIDIA's headers are compiled into the shaders of every jar.
+	from(rtxShadersFolder.map { "$it/licenses" }) { into "licenses" }
 }
 
 // configure the maven publication
