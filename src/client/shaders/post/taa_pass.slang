@@ -6,7 +6,6 @@
 // otherwise outweigh all others.
 import common.color;
 import common.frame;
-import common.math;
 
 [[vk::binding(0, 1)]] Texture2D<float4> sceneImage;
 [[vk::binding(1, 1)]] Texture2D<float4> pictureMotion;

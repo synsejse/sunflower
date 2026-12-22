@@ -1,64 +1,47 @@
 // Turns the light that the last frame has found for each cell of the radiance cache into its entry, lets in new cells
-// and drops those that no ray has met for a while.
-import common.frame;
+// and drops those that no path has met for a while.
 import lighting.radiance_cache.radiance_cache;
 
 [[vk::binding(0, 1)]] RWByteAddressBuffer entries;
 [[vk::binding(1, 1)]] RWByteAddressBuffer samples;
 
-// A cell that rays seldom reach keeps at least this many samples.
-static const uint HISTORY_SAMPLES = 48;
+// How many frames a cell averages over, or how many samples if it gets less than one a frame.
+static const uint HISTORY_FRAMES = 32;
 // Frames without a sample.
 static const uint EVICTION_AGE = 100;
 // RadianceCache.SLOTS_PER_ROW. Consecutive threads in a group read consecutive tags and counts.
 static const uint SLOTS_PER_ROW = 1024;
 static const uint GROUP_SIDE = 8;
 
-float3 averageAt(uint address, uint count)
-{
-    return samples.Load3(address) / (SUM_SCALE * count);
-}
-
 void resolve(uint slot, uint tag, uint count)
 {
     uint entryAddress = ENTRIES + slot * ENTRY_BYTES;
     if (count == 0)
     {
-        if (CacheEntry(entries.Load4(entryAddress)).age() > EVICTION_AGE)
+        if (CacheEntry(entries.Load3(entryAddress)).age() > EVICTION_AGE)
             entries.Store(slot * 4, 0u);
         return;
     }
 
-    uint sumsAddress = SUMS + slot * SUMS_BYTES;
-    // Paths beyond MAX_FRAME_SAMPLES counted themselves in without adding to the sums.
+    uint sumAddress = SUMS + slot * SUM_BYTES;
+    // Paths beyond MAX_FRAME_SAMPLES counted themselves in without adding to the sum.
     count = min(count, MAX_FRAME_SAMPLES);
-    float3 direct = averageAt(sumsAddress, count);
-    float3 indirect = averageAt(sumsAddress + 12, count);
-    float sunlight = samples.Load(sumsAddress + 24) / (SUM_SCALE * count);
-    samples.Store3(sumsAddress, uint3(0));
-    samples.Store4(sumsAddress + 12, uint4(0));
+    float3 light = samples.Load3(sumAddress) / (SUM_SCALE * count);
+    samples.Store3(sumAddress, uint3(0));
 
     uint total = count;
     if (tag != 0)
     {
-        CacheEntry previous = CacheEntry(entries.Load4(entryAddress));
-        // Age the accumulated weight. A frame with few samples must not throw away those of a well-sampled cell.
-        uint history = previous.samples - previous.samples / (HISTORY_FRAMES + 1);
-        total += max(history, min(previous.samples, HISTORY_SAMPLES));
-        float share = float(count) / total;
-        direct = lerp(previous.direct, direct, share);
-        indirect = lerp(previous.indirect, indirect, share);
-        sunlight = lerp(asfloat(entries.Load(SUNLIGHT + slot * 4)), sunlight, share);
+        CacheEntry previous = CacheEntry(entries.Load3(entryAddress));
+        total += previous.samples - previous.samples / (HISTORY_FRAMES + 1);
+        light = lerp(previous.light, light, float(count) / total);
     }
     else
     {
         entries.Store(slot * 4, samples.Load(CLAIMS + slot * 4));
         samples.Store(CLAIMS + slot * 4, 0u);
     }
-
-    CacheEntry entry = CacheEntry(direct, indirect, total);
-    entries.Store4(entryAddress, entry.packed());
-    entries.Store(SUNLIGHT + slot * 4, asuint(sunlight));
+    entries.Store3(entryAddress, CacheEntry(light, total).packed());
 }
 
 [shader("compute")]

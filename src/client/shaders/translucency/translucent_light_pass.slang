@@ -12,7 +12,7 @@ import geometry.vertex_light_word;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
-import lighting.radiance_cache.light_path;
+import lighting.indirect.light_path;
 import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
 import sky.atmosphere;
@@ -25,8 +25,6 @@ import translucency.water_glass;
 [[vk::binding(5, 1)]] Texture2D<float4> translucentAddImage;
 
 static const uint RANDOM_STREAM = 8;
-// The back gets one ray, as it contributes half as much (transmittedShareOf).
-static const uint FRONT_RAYS = 2;
 static const uint GRID_CANDIDATES = 8;
 static const uint ENTITY_CANDIDATES = 2;
 static const uint NO_LAYER = MAX_LAYERS;
@@ -56,14 +54,13 @@ struct TranslucentTarget : ILightTarget
 
 // Any one of the translucent blocks along a camera ray, NO_LAYER if there is none. Particles and what is held have no
 // cells.
-uint pickLayer(LayerStack layers, inout Random random, out uint count)
+uint pickLayer(LayerStack layers, inout Random random)
 {
     uint picked = NO_LAYER;
-    count = 0;
+    uint count = 0;
     for (uint i = 0; i < layers.count; i++)
     {
-        SceneHit hit = layers.hits[i];
-        if (hit.translucentBlock() == TranslucentBlock::None)
+        if (layers.hits[i].translucentBlock() == TranslucentBlock::None)
             continue;
 
         count++;
@@ -75,20 +72,19 @@ uint pickLayer(LayerStack layers, inout Random random, out uint count)
 
 float3 emitterLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
 {
-    float coverage = lightGridCoverage(surface.position);
-    float3 vanilla = blockIllumination(surface.blockLight) * (1 - coverage);
     if (!frame.has(Feature::EmissiveLights))
-        return vanilla;
+        return 0;
 
     TranslucentTarget target = { surface };
     Selection selection = drawEmitters(target, GRID_CANDIDATES, ENTITY_CANDIDATES, random);
     Emitter emitter;
     if (selection.weight() <= 0 || !emitterOf(selection.key, emitter))
-        return vanilla;
+        return 0;
 
     float3 point = emitter.samplePoint(selection.point);
     float3 tint = emitterTint(query, surface.rayOrigin(point - surface.position), selection.key, emitter, point);
-    return vanilla + tint * emitterLightThrough(surface, emitter, point) * selection.weight() * coverage;
+    return tint * emitterLightThrough(surface, emitter, point) * selection.weight()
+        * lightGridCoverage(surface.position);
 }
 
 // The sun's light on a random point of the camera's way through water, which goes on for `length` in `direction`. In
@@ -98,27 +94,18 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
 {
     float depth = min(waterDepthAt(random.next(), length), max(length - WATER_END_GAP, 0));
     float3 toLight = sampleLightDirection(random.next2());
-    return directRadiance()
+    return directRadiance() * directCosine(surface.geometricNormal)
         * sunShareInWater(query, surface.position + direction * depth, toLight, surface.skyLight);
 }
 
-// Two cosine-weighted rays on the front and one behind, proportional to what passes through the surface.
-// Only one path needs to light the surfaces it hits again. The others reuse that work as diffuse GI does.
+// The light that comes by way of other surfaces, along a ray in front or behind, as some of that shines through.
 float3 bouncedLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
 {
-    float3 normal = lightNormalOf(surface);
     float transmitted = transmittedShareOf(surface);
-    uint rays = FRONT_RAYS + (transmitted > 0 ? 1 : 0);
-    uint refresh = uint(random.next() * rays);
-    float3 bounced = 0;
-    for (uint i = 0; i < rays; i++)
-    {
-        float3 direction = sampleCosine(i < FRONT_RAYS ? normal : -normal, random.next2());
-        float3 arriving = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random,
-            i == refresh ? LightPath::Refresh : LightPath::Reuse);
-        bounced += arriving * (i < FRONT_RAYS ? 1.0 / FRONT_RAYS : transmitted);
-    }
-    return bounced + minLight(surface.skyLight);
+    float3 side = lightNormalOf(surface) * (random.next() * (1 + transmitted) < 1 ? 1 : -1);
+    float3 direction = sampleCosine(side, random.next2());
+    return (1 + transmitted) * lightAlong(
+        query, surface.rayOrigin(direction), direction, surface.skyLight, true, random).radiance;
 }
 
 [shader("compute")]
@@ -138,31 +125,26 @@ void main(uint2 block : SV_DispatchThreadID)
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     ViewPath path = viewPathOf(pixel);
     LayerStack layers = layersAlong(query, path, cameraFootprint(pixel), firstLayer);
-    uint count;
-    uint layer = pickLayer(layers, random, count);
+    uint layer = pickLayer(layers, random);
     if (layer == NO_LAYER)
         return;
 
     SceneHit hit = layers.hits[layer];
     float3 direction = path.directionAt(hit.distance);
     Surface surface = layerSurface(hit, direction, firstLayer);
-    CachePlace place = CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent);
-    if (!place.cell().takesSample(surface.position, place.normal, random.next(), count))
-        return;
-
-    float3 lamps = emitterLight(query, surface, random);
-    float3 sun = 0;
+    float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight)
+        + emitterLight(query, surface, random) + bouncedLight(query, surface, random);
     if (takesSunInDepth(surface))
     {
         float end = layer + 1 < layers.count ? layers.hits[layer + 1].distance : path.distance;
-        sun = sunInWater(query, surface, path.directionAt(end), end - hit.distance, random);
+        light += sunInWater(query, surface, path.directionAt(end), end - hit.distance, random);
     }
-    place.add(lamps + sun, luminance(sun), bouncedLight(query, surface, random));
+    CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent).add(light, random);
 
     // What the surface reflects may be out of the camera's sight. This is for the cells there.
     if (frame.has(Feature::SpecularReflections))
     {
         float3 reflected = reflect(direction, surface.geometricNormal);
-        lightAlong(query, surface.rayOrigin(reflected), reflected, surface.skyLight, random);
+        lightAlong(query, surface.rayOrigin(reflected), reflected, surface.skyLight, true, random);
     }
 }

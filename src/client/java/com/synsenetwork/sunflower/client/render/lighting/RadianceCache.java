@@ -17,9 +17,8 @@ import java.util.Locale;
 /**
  * The light on the surfaces around the camera, in a hash table of small cells of the world that outlives frames, so
  * that rays of the GI passes can look up what they hit. {@code radiance_cache_update_pass.slang} finds that light, and
- * {@code translucent_light_pass.slang} that of water and glass. Both and {@code hand_light_pass.slang} also light what
- * their rays hit outside the picture. {@code radiance_cache_resolve_pass.slang} averages it before the next frame.
- * {@code radiance_cache.slang} has the layout of both buffers.
+ * {@code translucent_light_pass.slang} that of water and glass. {@code radiance_cache_resolve_pass.slang} averages it
+ * before the next frame. {@code radiance_cache.slang} has the layout of both buffers.
  */
 public final class RadianceCache implements AutoCloseable {
     public static final String RESOLVE_SHADER = "lighting/radiance_cache/radiance_cache_resolve_pass";
@@ -30,10 +29,10 @@ public final class RadianceCache implements AutoCloseable {
     private static final int SLOTS = BUCKETS * BUCKET_SLOTS;
     /** The entries start with the tag of each slot, 0 for a free one. */
     private static final long TAGS_BYTES = (long) SLOTS * Integer.BYTES;
-    /** A tag, an entry, and how much of it is the sun's. */
-    private static final int ENTRY_BYTES_PER_SLOT = 4 + 16 + 4;
-    /** The tag of a new cell, how many samples it got, and their sums. */
-    private static final int SAMPLE_BYTES_PER_SLOT = 4 + 4 + 28;
+    /** A tag and an entry. */
+    private static final int ENTRY_BYTES_PER_SLOT = 4 + 12;
+    /** The tag of a new cell, how many samples it got, and their sum. */
+    private static final int SAMPLE_BYTES_PER_SLOT = 4 + 4 + 12;
 
     /** One slot per thread, mirrored in radiance_cache_resolve_pass.slang. */
     private static final int SLOTS_PER_ROW = 1024;

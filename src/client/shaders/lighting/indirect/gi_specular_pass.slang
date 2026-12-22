@@ -9,8 +9,7 @@ import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
 import lighting.direct_light;
-import lighting.indirect.gi_bounce;
-import lighting.radiance_cache.radiance_cache;
+import lighting.indirect.light_path;
 import lighting.surface_lighting;
 import material.brdf;
 import sky.clouds;
@@ -23,35 +22,6 @@ import translucency.reflection;
 static const uint RANDOM_STREAM = 4;
 // Sets the ray apart from that of gi_diffuse_pass.slang and from the sun's, which use the same noise.
 static const uint2 NOISE_OFFSET = uint2(41, 11);
-
-// What the surface that a ray hit sends back along it.
-float3 lightFrom(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, float spread, float emission,
-                 inout Random random)
-{
-    Reflector reflector = Reflector(hit, direction, RayFootprint.cone(direction, spread), emission);
-    Surface surface = reflector.surface;
-    float3 indirect = reflector.standInIndirectLight();
-    if (reflector.isCacheable())
-    {
-        // Anywhere within half a cell, or mirrors would show the edges between them.
-        CachePlace place = CachePlace(surface.position, surface.geometricNormal, surface.foliage);
-        float cellSize = place.cell().size;
-        float3 offset = (float3(random.next2(), random.next()) - 0.5) * min(cellSize, hit.distance);
-        CachePlace nearby = place;
-        nearby.position += offset - dot(offset, surface.geometricNormal) * surface.geometricNormal;
-        CachedLight cached = nearby.cell().load();
-        if (!cached.isWarm())
-            cached = lightForHit(place);
-
-        // Only blurry reflections hide that the cache knows no edges of shadows.
-        if (cached.isWarm() && hit.distance * spread > cellSize)
-            return reflector.cachedRadiance(cached.total());
-        if (cached.isWarm())
-            indirect = cached.indirect;
-    }
-
-    return reflector.radiance(reflector.directLight(query, random) + indirect);
-}
 
 Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
 {
@@ -72,8 +42,8 @@ Bounce traceSpecular(uint2 pixel, VisibleSurface surface)
     float3 color = 0;
     if (hit.exists())
     {
-        float emission = 1 - directSpecularShare(surface.roughness);
-        color = linearToGamma(lightFrom(query, hit, direction, spread, emission, random));
+        PathVertex vertex = PathVertex(hit, direction, footprint, 1 - directSpecularShare(surface.roughness));
+        color = linearToGamma(vertex.radiance(query, hit.distance * spread, random));
     }
     else if (seesSky(surface.skyLight))
     {

@@ -1,37 +1,31 @@
 // Finds light for the radiance cache, along a path from one pixel of each block of frame.cachePathSpacing in each
-// direction: from the surface that the camera sees on to what a ray from there hits, and a last ray from there. Only
-// that one has to rely on what the cache knows already, which is how light gets another bounce farther each frame.
-//
-// Apart from gi_diffuse_pass.slang, which traces the same first ray for every pixel. Together they would need 144
-// vector registers instead of 96, which leaves room for 10 instead of 16 waves at a time.
-import common.color;
+// direction: that on what the camera sees, and that on what a ray from there hits. As a path ends in the cache too,
+// light gets one bounce farther each frame.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
 import foliage.foliage;
 import geometry.ray_traversal;
-import lighting.indirect.gi_bounce;
-import lighting.radiance_cache.light_path;
+import lighting.emissive.light_grid;
+import lighting.indirect.light_path;
 import lighting.radiance_cache.radiance_cache;
-import lighting.radiance_cache.visible_light;
-import lighting.surface_lighting;
-import material.brdf;
+import lighting.sun.sun_visibility;
+
+// Empty without Feature.EmissiveLights.
+[[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
+[[vk::binding(6, 1)]] Texture2D<float4> sunShadowImage;
 
 static const uint RANDOM_STREAM = 5;
 
-// Adds the light on what the camera sees, which other passes have found except for `indirect`.
-void addVisible(uint2 pixel, VisibleSurface surface, float3 indirect, inout Random random)
+// The light on what the camera sees that other passes have traced already.
+float3 directLightAt(uint2 pixel, VisibleSurface surface)
 {
-    if (surface.isDynamic)
-        return;
-
-    CachePlace place = CachePlace(surface.position, surface.geometricNormal, surface.foliage);
-    if (!place.cell().takesSample(surface.position, surface.geometricNormal, random.next()))
-        return;
-
-    float3 sunlight;
-    float3 direct = visibleDirectLight(pixel, surface, sunlight);
-    place.add(direct, luminance(sunlight), indirect + minLight(surface.skyLight));
+    float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight);
+    light += sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
+        * tracedSunVisibility(sunShadowImage[pixel]);
+    if (frame.has(Feature::EmissiveLights))
+        light += emissiveDiffuseImage[pixel].rgb;
+    return light;
 }
 
 [shader("compute")]
@@ -46,11 +40,9 @@ void main(uint2 block : SV_DispatchThreadID)
 
     VisibleSurface surface = loadVisibleSurface(pixel);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    float3 direction = aboveSurface(
-        sampleCosine(surface.normal, random.next2()), surface.normal, surface.geometricNormal, surface.foliage);
-    float3 origin = surface.rayOrigin(direction);
-
+    float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
     RayQuery<RAY_FLAG_NONE> query;
-    float3 indirect = lightAlong(query, origin, direction, surface.skyLight, random);
-    addVisible(pixel, surface, indirect, random);
+    Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, true, random);
+    CachePlace(surface.position, surface.geometricNormal, surface.foliage)
+        .add(directLightAt(pixel, surface) + bounce.radiance, random);
 }

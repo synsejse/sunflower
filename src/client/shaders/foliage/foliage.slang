@@ -51,7 +51,10 @@ public Surface foliageSurface(Surface surface)
 // What a leaf adds to the cosine to a light by letting it through from behind.
 float transmittedCosine(Foliage foliage, float3 geometricNormal, float3 light)
 {
-    return foliage != Foliage::None ? TRANSMITTANCE * max(-dot(geometricNormal, light), 0) : 0;
+    // The leaves of a block lie every which way, so light from anywhere meets as many of them.
+    if (foliage == Foliage::Leaves)
+        return TRANSMITTANCE * 0.5;
+    return foliage == Foliage::Plant ? TRANSMITTANCE * max(-dot(geometricNormal, light), 0) : 0;
 }
 
 public float emitterCosine(Foliage foliage, float3 normal, float3 geometricNormal, float3 light)

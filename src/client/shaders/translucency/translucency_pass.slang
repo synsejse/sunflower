@@ -42,46 +42,28 @@ static const uint MAX_REFLECTION_RAYS = 3;
 // Less than this of a pixel isn't worth a ray.
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
-
-// Light on a translucent surface from everything but the sun, and what the radiance cache knows of the sun's.
-SmoothLight lightOn(Surface surface, float3 normal)
-{
-    float3 light = illumination(normal, surface.skyLight, surface.blockLight);
-    if (!frame.has(Feature::TranslucentLight) || surface.translucentBlock == TranslucentBlock::None)
-        return { light, 0, 0 };
-
-    SmoothLight found = smoothLight(CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent));
-    return { lerp(light, found.light, found.share) + heldLightThrough(surface), found.sun, found.share };
-}
-
-// The same for an opaque surface that is seen in a reflection. A few rays would be too noisy on something so clear, so
-// the radiance cache has to know it.
-float3 lightBesideSunOn(SceneHit hit, Surface surface)
-{
-    float3 light = illumination(surface.normal, surface.skyLight, surface.blockLight);
-    if (!frame.has(Feature::TranslucentLight) || hit.hasFlag(FLAG_DYNAMIC))
-        return light;
-
-    SmoothLight found = smoothLight(CachePlace(surface.position, surface.geometricNormal, surface.foliage));
-    return lerp(light, found.light, found.share);
-}
+static const uint RANDOM_STREAM = 10;
 
 // What a reflection shows of a surface, gamma-encoded.
-float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, RayFootprint footprint)
+float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, RayFootprint footprint,
+                        inout Random random)
 {
     ShadedHit shaded = ShadedHit(hit, direction, footprint);
     Surface surface = shaded.surface;
     float3 radiance = srgbToLinear(shaded.material.color);
     if (!hit.hasFlag(FLAG_UNLIT))
     {
-        float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal, glowTowards(-direction));
-        if (any(sun > 0))
+        // A few rays would be too noisy on something so clear, so the radiance cache has to know the light.
+        CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage).load(random);
+        float3 light = cached.light;
+        if (!cached.isKnown())
         {
-            sun *= sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight)
-                * cloudShadow(surface.position);
+            light = illumination(surface.normal, surface.skyLight, surface.blockLight)
+                + sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
+                * sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
         }
         float3 emission = shaded.emission();
-        float3 light = sun + lightBesideSunOn(hit, surface) + nightVisionLift(surface.skyLight);
+        light += nightVisionLift(surface.skyLight);
         radiance = radiance * shareBesideGlow(emission, radiance) * light + emission;
     }
 
@@ -188,6 +170,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     ViewPath path = viewPathOf(pixel);
     RayFootprint footprint = cameraFootprint(pixel);
     LayerStack layers = layersAlong(query, path, footprint, firstLayer);
+    Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
 
     AirLayer result = AirLayer();
     float3 airTint = 1;
@@ -223,23 +206,30 @@ void main(uint2 pixel : SV_DispatchThreadID)
         bool isPlain = surface.translucentBlock == TranslucentBlock::None;
         float share = result.transmittance.x * material.opacity;
         float3 normal = material.isEvenlyLit ? float3(0, 1, 0) : material.normal;
-        SmoothLight known = lightOn(surface, normal);
+        bool hasCells = !isPlain && frame.has(Feature::TranslucentLight);
+        CachedLight cached = hasCells
+            ? CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent).load(random)
+            : CachedLight.none();
         // Without a ray, particles are in the sun wherever the sky reaches.
         bool tracesSun = !isPlain && share >= MIN_RAY_SHARE;
         // Where the radiance cache knows the sun's light in the water, only the glitter of the sun asks whether the
         // surface is in it, and gets its ray then.
-        float knownSun = tracesSun && takesSunInDepth(surface) ? known.share : 0;
-        bool isSunPending = knownSun >= 1;
-        float3 sun = tracesSun && !isSunPending
+        bool knowsSun = cached.isKnown() && takesSunInDepth(surface);
+        float3 sun = tracesSun && !knowsSun
             ? sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight)
             : surface.skyLight;
 
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT))
         {
-            float cosLight = material.isEvenlyLit ? 1 : directCosine(normal);
-            color *= linearToGamma(lerp(directRadiance() * sun, known.sun, knownSun) * cosLight + known.light
-                + nightVisionLift(surface.skyLight));
+            float3 light = cached.isKnown()
+                ? cached.light
+                : illumination(normal, surface.skyLight, surface.blockLight);
+            if (hasCells)
+                light += heldLightThrough(surface);
+            if (!knowsSun)
+                light += directRadiance() * sun * (material.isEvenlyLit ? 1 : directCosine(normal));
+            color *= linearToGamma(light + nightVisionLift(surface.skyLight));
         }
         float3 bodyColor = fog.over(color);
         float3 behindMirror = 0;
@@ -266,7 +256,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
                 float reflectedDistance = mirrored.distance;
                 mirrored.distance += hit.distance;
                 reflection = reflectedLayers.over(reflectedSurface(query, mirrored, reflected,
-                    reflectedFootprint));
+                    reflectedFootprint, random));
 
                 // Unfold the reflected ray through the local tangent plane. A pillar across a pool moves much
                 // less in a strafe than the patch of water in front of it. Keep foam and faint glints on the water.
@@ -279,7 +269,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             else
             {
                 float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
-                if (isSunPending)
+                if (tracesSun && knowsSun)
                     sun = sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
                 reflection = reflectedLayers.over(reflectedSkyOn(surface, material, color, sun, direction,
                     reflected, noise));

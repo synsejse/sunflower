@@ -1,0 +1,248 @@
+// Follows light back from a surface, as any path tracer does: to what a ray hits, to the sun or a lamp from there, and
+// on along another ray. The radiance cache ends a path early and stands for all of its further bounces.
+module light_path;
+import common.color;
+import common.frame;
+import common.math;
+import common.noise;
+import foliage.foliage;
+import geometry.ray_traversal;
+import geometry.terrain;
+import geometry.texture_filter;
+import geometry.vertex_light_word;
+import lighting.emissive.di_reservoir;
+import lighting.emissive.light_candidates;
+import lighting.emissive.light_grid;
+import lighting.radiance_cache.radiance_cache;
+import lighting.surface_lighting;
+import material.hit_material;
+import sky.clouds;
+import sky.sky;
+import translucency.translucent_rays;
+
+// How many more surfaces a path goes on to from the first one it hits, if the radiance cache knows none of them.
+static const uint MAX_BOUNCES = 1;
+static const uint LAMP_CANDIDATES = 4;
+static const uint ENTITY_CANDIDATES = 2;
+// Brighter samples than this are too rare for the denoiser to average out.
+static const float MAX_RADIANCE = 12;
+// Less than it may be, so that light in a closed white room fades with every bounce.
+static const float MAX_ALBEDO = 0.9;
+// Width of what a diffuse ray stands for at distance 1. Less than it really is, as blurry textures close the gaps
+// between leaves.
+static const float DIFFUSE_SPREAD = 0.1;
+
+public struct Bounce
+{
+    public float3 radiance;
+    public float distance;
+};
+
+// A surface that a path has hit. It only reflects light evenly.
+public struct PathVertex : ILightTarget
+{
+    Surface surface;
+    float3 albedo;
+    // What it gives off by itself.
+    float3 glow;
+
+    // `lampGlow` is how much of its glow counts if it is one of the lamps that direct light comes from.
+    public __init(SceneHit hit, float3 direction, RayFootprint footprint, float lampGlow)
+    {
+        ShadedHit shaded = ShadedHit(hit, direction, footprint);
+        surface = shaded.surface;
+        glow = shaded.emission();
+        albedo = srgbToLinear(shaded.material.color);
+        if (hit.hasFlag(FLAG_UNLIT))
+        {
+            glow = albedo;
+            albedo = 0;
+            return;
+        }
+
+        albedo = min(albedo * shareBesideGlow(glow, albedo), MAX_ALBEDO);
+        // Vanilla's block light stands in for the ReSTIR passes without them. Ores and mobs have neither.
+        bool isLamp = frame.has(Feature::EmissiveLights) ? shaded.glow > 0 : surface.blockLight > 0;
+        glow *= isLamp ? lampGlow : 1;
+    }
+
+    public property float3 position
+    {
+        get { return surface.position; }
+    }
+
+    public property bool takesHeldLight
+    {
+        get { return true; }
+    }
+
+    float3 lightFrom(Emitter emitter, float3 point)
+    {
+        return emitter.radianceAt(position, point) * emitterCosine(surface.foliage, surface.normal,
+            surface.geometricNormal, directionOrZero(point - position));
+    }
+
+    public float importanceOf(Emitter emitter, float3 point)
+    {
+        return luminance(lightFrom(emitter, point));
+    }
+
+    CachePlace place()
+    {
+        return CachePlace(position, surface.geometricNormal, surface.foliage);
+    }
+
+    // From the sun, or what takes its place, and from lamps. A single shadow ray has to do for one of them, so the
+    // brighter ones get it more often.
+    float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
+    {
+        float3 light = unsampledLight(position, surface.skyLight, surface.blockLight);
+        float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal) * cloudShadow(position);
+        Selection lamps = Selection();
+        if (frame.has(Feature::EmissiveLights))
+            lamps = drawEmitters(this, LAMP_CANDIDATES, ENTITY_CANDIDATES, random);
+
+        float sunImportance = luminance(sun);
+        float lampImportance = lamps.weight() * lamps.importance;
+        float total = sunImportance + lampImportance;
+        if (total <= 0)
+            return light;
+        if (random.next() * total < sunImportance)
+        {
+            sun *= sunShare(query, surface.rayOrigin(frame.lightDirection), surface.skyLight);
+            return light + sun * total / sunImportance;
+        }
+
+        Emitter emitter;
+        if (!emitterOf(lamps.key, emitter))
+            return light;
+
+        float3 point = emitter.samplePoint(lamps.point);
+        float3 tint = emitterTint(query, surface.rayOrigin(point - position), lamps.key, emitter, point);
+        return light + tint * lightFrom(emitter, point) * lamps.weight() * total / lampImportance
+            * lightGridCoverage(position);
+    }
+
+    // All light over pi that arrives here. A cell of the radiance cache averages this.
+    float3 arrivingLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
+    {
+        PathVertex vertex = this;
+        float3 light = 0;
+        float3 weight = 1;
+        for (uint bounce = 0;; bounce++)
+        {
+            light += weight * vertex.directLight(query, random);
+            if (bounce == MAX_BOUNCES)
+                return light;
+
+            Surface surface = vertex.surface;
+            float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
+            float3 origin = surface.rayOrigin(direction);
+            RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
+            SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+            if (!hit.exists())
+                return light + weight * skyLightAlong(query, origin, direction, surface.skyLight);
+
+            vertex = PathVertex(hit, direction, footprint, 0);
+            light += weight * throughHaze(vertex.glow, direction, hit.distance);
+            weight *= vertex.albedo * hazeTransmittance(hit.distance);
+            CachedLight cached = vertex.place().load(random);
+            if (cached.isKnown())
+                return light + weight * cached.light;
+        }
+    }
+
+    // What it sends back along a ray that stands for a beam as wide as `width` there. A cell of the radiance cache can
+    // reach around a corner or into a shadow, so a beam that is narrower than that often finds the light itself.
+    public float3 radiance(inout RayQuery<RAY_FLAG_NONE> query, float width, inout Random random)
+    {
+        if (all(albedo == 0))
+            return glow;
+
+        if (random.next() * cellSizeAt(position) < width)
+        {
+            CachedLight cached = place().load(random);
+            if (cached.isKnown())
+                return glow + albedo * cached.light;
+        }
+        return glow + albedo * arrivingLight(query, random);
+    }
+
+    // The same, but always finds the light and leaves it in the radiance cache.
+    float3 refreshedRadiance(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
+    {
+        if (all(albedo == 0))
+            return glow;
+
+        float3 light = arrivingLight(query, random);
+        place().add(light, random);
+        return glow + albedo * light;
+    }
+};
+
+// The light on a surface that no ray looks for, over pi: the least that anything gets, and vanilla's block light where
+// the light grid ends.
+public float3 unsampledLight(float3 position, float skyLight, float blockLight)
+{
+    return minLight(skyLight) + blockIllumination(blockLight) * (1 - lightGridCoverage(position));
+}
+
+// Light of the sky along a ray that has hit nothing, from a surface with this much sky light.
+float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
+{
+    // Windows and deep water color it.
+    return seesSky(skyLight)
+        ? skyLightFrom(direction) * frame.ambientIntensity * skyShare(query, origin, direction)
+        : 0;
+}
+
+// Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's. Leaves what it
+// finds in the radiance cache with `refreshesCache`.
+public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
+                         bool refreshesCache, inout Random random)
+{
+    RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
+    SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+    if (!hit.exists())
+        return { clampRadiance(skyLightAlong(query, origin, direction, skyLight)), MAX_DISTANCE };
+
+    // Other rays go to the lamps.
+    PathVertex vertex = PathVertex(hit, direction, footprint, 0);
+    float3 radiance = refreshesCache
+        ? vertex.refreshedRadiance(query, random)
+        : vertex.radiance(query, hit.distance, random);
+    return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance };
+}
+
+// Rays that get below the surface through its vertex normals come out again on top.
+public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNormal, Foliage foliage)
+{
+    // A plant's normal has nothing to do with its quads, and both sides of them are open.
+    if (foliage == Foliage::Plant)
+        return direction;
+
+    float3 up = geometricNormal * (dot(geometricNormal, normal) >= 0 ? 1 : -1);
+    return direction - 2 * min(dot(direction, up), 0) * up;
+}
+
+// A direction for light that a surface reflects evenly.
+public float3 scatter(float3 normal, float3 geometricNormal, Foliage foliage, float2 noise)
+{
+    return aboveSurface(sampleCosine(normal, noise), normal, geometricNormal, foliage);
+}
+
+public float3 clampRadiance(float3 radiance)
+{
+    return radiance * min(1, MAX_RADIANCE / max(luminance(radiance), 1e-4));
+}
+
+// Adds the light of emissive blocks from the ReSTIR passes to indirect light, for the denoiser. Alpha is how far away
+// each comes from, in blocks, and counts by its share of the light: a lamp alone keeps its own distance, whatever the
+// indirect ray has found.
+public float4 withEmissiveLight(float4 indirect, float4 emissive)
+{
+    float lamp = luminance(denoisableLight(emissive.rgb));
+    float total = lamp + luminance(indirect.rgb);
+    float lampShare = total > 0 ? lamp / total : 0;
+    return float4(denoisableLight(indirect.rgb + emissive.rgb), lerp(indirect.a, emissive.a, lampShare));
+}

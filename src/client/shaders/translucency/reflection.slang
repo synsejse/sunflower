@@ -3,7 +3,6 @@ module reflection;
 import air.air_layer;
 import air.fog;
 import common.color;
-import common.frame;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;

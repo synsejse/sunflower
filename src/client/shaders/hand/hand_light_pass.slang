@@ -1,5 +1,5 @@
 // Gathers the light that arrives at the camera for the player's hands (see eye_light.slang). One group of threads
-// samples the world, nearby lamps and the sun. Its bounce rays also fill the radiance cache out of view.
+// samples the world, nearby lamps and the sun.
 import common.color;
 import common.frame;
 import common.math;
@@ -9,7 +9,7 @@ import hand.hand_settings;
 import lighting.emissive.di_reservoir;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
-import lighting.radiance_cache.light_path;
+import lighting.indirect.light_path;
 import sky.atmosphere;
 import sky.clouds;
 import translucency.translucent_rays;
@@ -97,8 +97,8 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
         for (uint i = 0; i < RAYS_PER_THREAD; i++)
         {
             float3 direction = directionOf(index * RAYS_PER_THREAD + i);
-            float3 incoming = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random);
-            light.add(direction, incoming, 4 * PI / RAYS);
+            Bounce bounce = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, false, random);
+            light.add(direction, bounce.radiance, 4 * PI / RAYS);
         }
     }
     if (frame.has(Feature::EmissiveLights))

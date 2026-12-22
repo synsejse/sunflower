@@ -3,7 +3,6 @@
 module hit_material;
 import common.color;
 import common.frame;
-import common.math;
 import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;

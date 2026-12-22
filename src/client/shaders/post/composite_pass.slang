@@ -8,11 +8,9 @@ import common.frame;
 import common.gbuffer_surface;
 import common.math;
 import common.noise;
-import foliage.foliage;
 import lighting.lit_surface;
 import lighting.radiance_cache.radiance_cache;
 import lighting.sun.sun_visibility;
-import lighting.surface_lighting;
 import material.brdf;
 import sky.atmosphere;
 import sky.cloud_history;
@@ -260,8 +258,10 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
 float3 cachedLightAt(uint2 pixel)
 {
     VisibleSurface surface = loadVisibleSurface(pixel);
-    CachedLight cached = lightForHit(CachePlace(surface.position, surface.geometricNormal, surface.foliage));
-    return cached.isWarm() ? toDisplay(cached.total()) : DEBUG_UNKNOWN;
+    // The same noise in every frame.
+    Random random = Random(pixel, 0, 0);
+    CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage).load(random);
+    return cached.isKnown() ? toDisplay(cached.light) : DEBUG_UNKNOWN;
 }
 
 float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)

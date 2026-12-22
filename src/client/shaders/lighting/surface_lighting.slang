@@ -48,14 +48,18 @@ public float3 ambientIllumination(float3 normal, float skyLight)
     return openness > 0 ? skyAmbient(normal) * openness * frame.ambientIntensity : 0;
 }
 
+public float hazeTransmittance(float distance)
+{
+    return frame.dimension == Dimension::Nether ? exp(-distance / HAZE_DISTANCE) : 1;
+}
+
 // The Nether's haze glows in front of whatever a ray reaches, so nearby surfaces shade each other softly.
 public float3 throughHaze(float3 radiance, float3 direction, float distance)
 {
-    if (frame.dimension != Dimension::Nether)
-        return radiance;
-
-    float visibility = exp(-distance / HAZE_DISTANCE);
-    return lerp(skyLightFrom(direction) * frame.ambientIntensity, radiance, visibility);
+    float transmittance = hazeTransmittance(distance);
+    return transmittance < 1
+        ? lerp(skyLightFrom(direction) * frame.ambientIntensity, radiance, transmittance)
+        : radiance;
 }
 
 // How much of the light of lamps shows on a surface that gives off light itself, linear as its color. The light of a

@@ -8,7 +8,6 @@ import air.air_layer;
 import air.fog;
 import common.color;
 import common.frame;
-import common.math;
 import common.noise;
 import sky.cloud_history;
 import sky.clouds;
