@@ -5,7 +5,6 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
-import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
@@ -48,7 +47,7 @@ public record RendererStats(
         FramePresenter.Stats generation,
         @Nullable FrameStatus frame,
         GpuProfiler.@Nullable Timings timings,
-        RadianceCache.@Nullable Occupancy cacheOccupancy) {
+        @Nullable Double cacheTakenPercent) {
 
     private static final double BYTES_PER_MIB = 1024.0 * 1024.0;
     private static final double TRIS_PER_MILLION = 1_000_000.0;
@@ -166,14 +165,9 @@ public record RendererStats(
 
     /** Sunflower's share of the VRAM, and after it the buffers that the driver may also keep in system memory. */
     private void appendMemory(List<String> lines) {
-        String cacheUse = "";
-        if (this.cacheOccupancy != null) {
-            // A cell whose bucket is full has no place, and the light there stays unknown.
-            cacheUse = this.cacheOccupancy.fullBucketsPercent() > 0
-                    ? String.format(Locale.ROOT, " (%.1f%% used, %.2f%% overflow)",
-                            this.cacheOccupancy.takenPercent(), this.cacheOccupancy.fullBucketsPercent())
-                    : String.format(Locale.ROOT, " (%.1f%% used)", this.cacheOccupancy.takenPercent());
-        }
+        String cacheUse = this.cacheTakenPercent == null
+                ? ""
+                : String.format(Locale.ROOT, " (%.1f%% used)", this.cacheTakenPercent);
         String mappedPlace = this.mapped.systemBytes() == 0
                 ? "in VRAM"
                 : this.formatMib(this.mapped.videoBytes()) + " in VRAM";

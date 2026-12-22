@@ -73,8 +73,12 @@ public final class RayTracingFeatures {
                     features(VulkanFeatureSets.VK10_FEATURES_STRUCT,
                             "shaderStorageImageReadWithoutFormat", "shaderStorageImageWriteWithoutFormat",
                             // R8_UNORM, the sun shadow image.
-                            "shaderStorageImageExtendedFormats"),
-                    features(VulkanFeatureSets.VK12_FEATURES_STRUCT,
+                            "shaderStorageImageExtendedFormats",
+                            // The keys of NVIDIA's SHaRC, see radiance_cache.slang.
+                            "shaderInt64"),
+                    // Its light in half floats.
+                    features(VulkanFeatureSets.VK11_FEATURES_STRUCT, "uniformAndStorageBuffer16BitAccess"),
+                    features(VulkanFeatureSets.VK12_FEATURES_STRUCT, "shaderFloat16", "shaderBufferInt64Atomics",
                             "bufferDeviceAddress", "scalarBlockLayout", "descriptorIndexing", "runtimeDescriptorArray",
                             "shaderSampledImageArrayNonUniformIndexing", "descriptorBindingPartiallyBound",
                             "descriptorBindingVariableDescriptorCount",

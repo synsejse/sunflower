@@ -44,8 +44,7 @@ final class RenderPasses implements AutoCloseable {
             this.closers.add(this.wavingUpdate::close);
             this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors, Binding.BUFFER);
             this.closers.add(this.skyPalette::close);
-            this.radianceCacheResolve = new ComputePipeline(ctx, RadianceCache.RESOLVE_SHADER, scene.descriptors,
-                    Binding.BUFFER, Binding.BUFFER);
+            this.radianceCacheResolve = new ComputePipeline(ctx, RadianceCache.RESOLVE_SHADER, scene.descriptors);
             this.closers.add(this.radianceCacheResolve::close);
             for (Shader shader : Shader.values()) {
                 ScreenPass pass = new ScreenPass(ctx, scene, shader);

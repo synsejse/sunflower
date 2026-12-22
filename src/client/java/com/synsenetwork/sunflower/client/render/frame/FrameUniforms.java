@@ -50,7 +50,7 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Of {@code Frame} in {@code common/frame.slang}. */
-    private static final int SIZE_BYTES = 684;
+    private static final int SIZE_BYTES = 668;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
@@ -156,12 +156,6 @@ public final class FrameUniforms implements AutoCloseable {
 
         this.writeLights(out, view, vanilla.pos);
         out.put((float) config.cloudAltitude);
-        // quarterBlocksAt in radiance_cache.slang unpacks all ten bits of height.
-        BlockPos cameraBlock = BlockPos.containing(vanilla.pos);
-        int cameraBlockKey = cameraBlock.getX() & 0x7FF
-                | (cameraBlock.getZ() & 0x7FF) << 11
-                | (cameraBlock.getY() & 0x3FF) << 22;
-        out.put(Vec3.atLowerCornerOf(cameraBlock).subtract(vanilla.pos)).put(cameraBlockKey);
 
         this.atmosphere.write(out, state, camera, renderDistanceBlocks, this.hasVolumetricLight(config));
         before.view().wind().write(out);

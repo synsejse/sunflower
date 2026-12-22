@@ -162,8 +162,9 @@ abstract class CompileShaders extends DefaultTask {
 			// sm_6_0 covers NonUniformResourceIndex and what threads of a group tell each other; slangc warns about
 			// capabilities it has to add itself.
 			"-capability", "spvRayQueryKHR+sm_6_0",
-			// NVIDIA's headers have settings that are integers and used as booleans.
-			"-Wno-30081",
+			// NVIDIA's headers have settings that are integers and used as booleans, and return without the light where
+			// they know none.
+			"-Wno-30081", "-Wno-41018",
 			"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2",
 			"-I", libraryIncludes.get()]
 		def compiler = [version: compilerVersion.get(), options: options]

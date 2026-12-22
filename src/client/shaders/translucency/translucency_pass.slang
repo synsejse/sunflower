@@ -50,7 +50,7 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
         // A few rays would be too noisy on something so clear, so the radiance cache has to know the light.
         CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage).loadBlended(random);
         float3 light = cached.light;
-        if (!cached.isKnown())
+        if (!cached.isKnown)
         {
             light = illumination(surface.normal, surface.skyLight, surface.blockLight)
                 + sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
@@ -172,10 +172,10 @@ void main(uint2 pixel : SV_DispatchThreadID)
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT) && material.opacity > 0)
         {
-            float3 light = cached.isKnown()
+            float3 light = cached.isKnown
                 ? cached.light + heldLightThrough(surface)
                 : illumination(material.normal, surface.skyLight, surface.blockLight);
-            if (!cached.isKnown() || !takesSunInDepth(surface))
+            if (!cached.isKnown || !takesSunInDepth(surface))
             {
                 float3 sun = isPlain
                     ? surface.skyLight

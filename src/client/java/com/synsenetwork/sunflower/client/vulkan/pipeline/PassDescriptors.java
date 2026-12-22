@@ -63,7 +63,10 @@ public final class PassDescriptors implements AutoCloseable {
 
     /** Pushes what each binding was last set to. All of them must have been set. */
     void push(VkCommandBuffer cb, int bindPoint, long pipelineLayout, int setIndex) {
-        VK14.vkCmdPushDescriptorSet(cb, bindPoint, pipelineLayout, setIndex, this.writes);
+        // Vulkan doesn't allow an empty push.
+        if (this.writes.hasRemaining()) {
+            VK14.vkCmdPushDescriptorSet(cb, bindPoint, pipelineLayout, setIndex, this.writes);
+        }
     }
 
     @Override

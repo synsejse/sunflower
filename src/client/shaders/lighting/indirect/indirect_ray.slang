@@ -25,6 +25,6 @@ public struct IndirectRay
         direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, noise);
         Random random = Random(pixel, sampleIndex, RANDOM_STREAM);
         RayQuery<RAY_FLAG_NONE> query;
-        bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, false, random);
+        bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
     }
 };

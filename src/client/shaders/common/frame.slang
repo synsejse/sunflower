@@ -118,7 +118,7 @@ public enum DebugView : uint
     Clouds,
 };
 
-// FrameUniforms writes this member by member, 684 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 668 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -159,10 +159,6 @@ public struct Frame
     public float3 heldLightRadiance;
     // Of the middle of the cloud layer.
     public float cloudAltitude;
-    // The corner of the block that the camera is in, for radiance_cache.slang.
-    public float3 cameraBlockOrigin;
-    // Its x, z and y in 11, 11 and 10 bits, as FrameUniforms packs them.
-    public uint cameraBlockKey;
 
     // Atmosphere writes these up to `cloudLightChange`. The moon is always opposite the sun.
     public float3 sunDirection;

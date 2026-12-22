@@ -277,7 +277,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.framePresenter.stats(),
                 this.frameStatus.status(),
                 this.ctx.profiler.timings(),
-                this.radianceCache.occupancy());
+                this.radianceCache.takenPercent());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
     }
@@ -697,15 +697,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.timeJumped()) {
             this.radianceCache.reset();
         }
-        // The G-buffer doesn't need the cache, so the GPU may overlap them.
-        this.radianceCache.update(cb, this.frame, this.passes.radianceCacheResolve);
+        this.radianceCache.clearIfReset(cb);
         screen.get(view.rainPuddles() ? Shader.GBUFFER : Shader.GBUFFER_DRY).record(cb, this.frame, this.targets);
         this.ctx.barriers.computeToCompute(cb);
 
         // These don't depend on each other, so the GPU may overlap them.
-        if (this.handArea != null) {
-            this.passes.hands.recordLight(cb, this.frame, this.handArea);
-        }
         if (view.denoisesDiffuse() || view.denoisesSpecular()) {
             screen.get(Shader.HISTORY_TOLERANCE).record(cb, this.frame, this.targets);
         }
@@ -727,6 +723,21 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         // Nor do these.
+        screen.get(Shader.RADIANCE_CACHE_UPDATE).record(cb, this.frame, this.targets, view.cachePathSpacing());
+        if (view.airGrid()) {
+            screen.get(Shader.AIR_LIGHT).record(cb, this.frame, this.targets);
+        }
+        if (view.clouds()) {
+            screen.get(Shader.CAMERA_CLOUDS).record(cb, this.frame, this.targets);
+        }
+        this.ctx.barriers.computeToCompute(cb);
+        this.radianceCache.resolve(cb, this.frame, this.passes.radianceCacheResolve);
+        this.ctx.barriers.computeToCompute(cb);
+
+        // Everything from here on finds the light of this frame in the cache.
+        if (this.handArea != null) {
+            this.passes.hands.recordLight(cb, this.frame, this.handArea);
+        }
         screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
         ScreenPass indirect = screen.get(view.restirGi() ? Shader.RESTIR_GI_INITIAL : Shader.GI_DIFFUSE);
         if (view.diffuseLight()) {
@@ -736,15 +747,8 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.barriers.computeToCompute(cb);
             indirect.recordRay(cb, this.frame, this.targets, ray);
         }
-        screen.get(Shader.RADIANCE_CACHE_UPDATE).record(cb, this.frame, this.targets, view.cachePathSpacing());
         if (view.specularLight()) {
             screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);
-        }
-        if (view.airGrid()) {
-            screen.get(Shader.AIR_LIGHT).record(cb, this.frame, this.targets);
-        }
-        if (view.clouds()) {
-            screen.get(Shader.CAMERA_CLOUDS).record(cb, this.frame, this.targets);
         }
         this.ctx.barriers.computeToCompute(cb);
 

@@ -279,7 +279,7 @@ float3 cachedLightAt(uint2 pixel)
     // The same noise in every frame.
     Random random = Random(pixel, 0, 0);
     CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage).load(random);
-    return cached.isKnown() ? toDisplay(cached.light) : DEBUG_UNKNOWN;
+    return cached.isKnown ? toDisplay(cached.light) : DEBUG_UNKNOWN;
 }
 
 float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)

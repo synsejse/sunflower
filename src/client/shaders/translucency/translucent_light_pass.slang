@@ -97,14 +97,14 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
         * sunShare(query, surface.position + direction * depth, toLight);
 }
 
-// The light that comes by way of other surfaces, along a ray in front or behind, as some of that shines through.
-float3 bouncedLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, inout Random random)
+// Finds the light that comes by way of other surfaces, along a ray in front or behind, as some of that shines through.
+void followBounce(inout RayQuery<RAY_FLAG_NONE> query, inout CachePath path, Surface surface, inout Random random)
 {
     float transmitted = transmittedShareOf(surface);
     float3 side = lightNormalOf(surface) * (random.next() * (1 + transmitted) < 1 ? 1 : -1);
     float3 direction = sampleCosine(side, random.next2());
-    return (1 + transmitted) * lightAlong(
-        query, surface.rayOrigin(direction), direction, surface.skyLight, true, random).radiance;
+    path.carry(1 + transmitted);
+    followForCache(query, path, surface.rayOrigin(direction), direction, surface.skyLight, random);
 }
 
 [shader("compute")]
@@ -122,28 +122,31 @@ void main(uint2 block : SV_DispatchThreadID)
 
     RayQuery<RAY_FLAG_NONE> query;
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    ViewPath path = viewPathOf(pixel);
-    LayerStack layers = layersAlong(query, path, cameraFootprint(pixel), firstLayer);
+    ViewPath viewPath = viewPathOf(pixel);
+    LayerStack layers = layersAlong(query, viewPath, cameraFootprint(pixel), firstLayer);
     uint layer = pickLayer(layers, random);
     if (layer == NO_LAYER)
         return;
 
     SceneHit hit = layers.hits[layer];
-    float3 direction = path.directionAt(hit.distance);
+    float3 direction = viewPath.directionAt(hit.distance);
     Surface surface = layerSurface(hit, direction, firstLayer);
     float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight)
-        + emitterLight(query, surface, random) + bouncedLight(query, surface, random);
+        + emitterLight(query, surface, random);
     if (takesSunInDepth(surface))
     {
-        float end = layer + 1 < layers.count ? layers.hits[layer + 1].distance : path.distance;
-        light += sunInWater(query, surface, path.directionAt(end), end - hit.distance, random);
+        float end = layer + 1 < layers.count ? layers.hits[layer + 1].distance : viewPath.distance;
+        light += sunInWater(query, surface, viewPath.directionAt(end), end - hit.distance, random);
     }
-    CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent).add(light, random);
+    CachePath path = CachePath();
+    path.meet(CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent), light, 1, random);
+    followBounce(query, path, surface, random);
 
     // What the surface reflects may be out of the camera's sight. This is for the cells there.
     if (frame.has(Feature::SpecularReflections))
     {
         float3 reflected = reflect(direction, surface.geometricNormal);
-        lightAlong(query, surface.rayOrigin(reflected), reflected, surface.skyLight, true, random);
+        path = CachePath();
+        followForCache(query, path, surface.rayOrigin(reflected), reflected, surface.skyLight, random);
     }
 }

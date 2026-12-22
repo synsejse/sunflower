@@ -1,12 +1,10 @@
 // Finds light for the radiance cache, along a path from one pixel of each block of frame.cachePathSpacing in each
-// direction: that on what the camera sees, and that on what a ray from there hits. As a path ends in the cache too,
-// light gets one bounce farther each frame.
+// direction: that on what the camera sees, and that on what rays from there hit.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
 import foliage.foliage;
 import geometry.ray_traversal;
-import lighting.emissive.light_grid;
 import lighting.indirect.light_path;
 import lighting.radiance_cache.radiance_cache;
 import lighting.sun.sun_visibility;
@@ -40,9 +38,11 @@ void main(uint2 block : SV_DispatchThreadID)
 
     VisibleSurface surface = loadVisibleSurface(pixel);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
+    CachePath path = CachePath();
+    path.meet(CachePlace(surface.position, surface.geometricNormal, surface.foliage), directLightAt(pixel, surface), 1,
+        random);
+
     float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
     RayQuery<RAY_FLAG_NONE> query;
-    Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, true, random);
-    CachePlace(surface.position, surface.geometricNormal, surface.foliage)
-        .add(directLightAt(pixel, surface) + bounce.radiance, random);
+    followForCache(query, path, surface.rayOrigin(direction), direction, surface.skyLight, random);
 }

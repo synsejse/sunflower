@@ -1,94 +1,92 @@
 // The light that falls on the surfaces around the camera, remembered by place instead of by pixel. A path that ends on
 // a surface finds there what earlier paths have found, and so all further bounces of the light.
 //
-// A spatial hash like NVIDIA's SHaRC: a table of cells, each for one side of the blocks in a small cube of the world.
-// RadianceCache.java owns it. radiance_cache_update_pass.slang and translucent_light_pass.slang add to cacheSamples,
-// and radiance_cache_resolve_pass.slang turns those sums into cacheEntries before the next frame.
+// NVIDIA's SHaRC does the work: a hash table of cells, each for one side of the blocks in a small cube of the world.
+// RadianceCache.java owns it. radiance_cache_update_pass.slang and translucent_light_pass.slang add to cacheSums, and
+// radiance_cache_resolve_pass.slang turns those sums into cacheCells before anything looks for light in there.
 module radiance_cache;
 import common.frame;
 import common.noise;
 import geometry.vertex_light_word;
 
-// Mirrored in RadianceCache. A key can only be in one bucket, so there is nothing to probe beyond it.
-public static const uint BUCKET_SLOTS = 8;
-static const uint BUCKET_BITS = 16;
-public static const uint SLOT_COUNT = BUCKET_SLOTS << BUCKET_BITS;
+#define SHARC_UPDATE 1
+// Paths ask the cache themselves, before they look for light that it knows already.
+#define SHARC_ENABLE_CACHE_RESAMPLING 0
+// A surface also gets the light that a path finds on the next two.
+#define SHARC_PROPAGATION_DEPTH 2
+// Cells hold light before it meets the surface's color.
+#define SHARC_MATERIAL_DEMODULATION 1
+// A cell with no more samples than this counts as unknown. A few hits on the edge of a block would otherwise light its
+// surroundings.
+#define SHARC_SAMPLE_NUM_THRESHOLD 4
+#define SHARC_ENABLE_RESPONSIVE_LIGHTING 0
+#define SHARC_ENABLE_GLSL 0
+#include <Sharc/SharcCommon.h>
 
-// cacheEntries: the tag of each slot, 0 if it is free, then its CacheEntry.
-public static const uint ENTRIES = SLOT_COUNT * 4;
-public static const uint ENTRY_BYTES = 12;
-// cacheSamples: the tags that new cells ask for, how many samples each slot got, then their sums.
-public static const uint CLAIMS = 0;
-public static const uint COUNTS = SLOT_COUNT * 4;
-public static const uint SUMS = SLOT_COUNT * 8;
-public static const uint SUM_BYTES = 12;
+// RadianceCache.CELLS
+public static const uint CELL_COUNT = 1 << 20;
 
-// Of one slot and frame. With this many of the brightest the sums still fit into 32 bits.
-public static const uint MAX_FRAME_SAMPLES = 1024;
-static const float MAX_LIGHT = 64;
-public static const float SUM_SCALE = 1 << 15;
-
-// In blocks. Cells are this small up to a distance, and from there on grow with it.
-static const float SMALLEST_CELL = 0.25;
-static const float SMALLEST_CELL_DISTANCE = 10;
-static const uint LARGEST_LEVEL = 3;
+// Of the smallest cells, a quarter of a block wide. They reach up to 8 to 16 blocks, and double in size with the
+// distance from there on. Powers of two, so that they line up with the blocks.
+static const float SCENE_SCALE = 32;
+static const float LEVEL_BIAS = -2;
+// Cells grow no larger from here on, two blocks.
+static const float LARGEST_CELL_DISTANCE = 127;
 // Moves positions from the surface into the block behind it, whose cell then belongs to nothing on the other side.
 static const float INTO_BLOCK = 0.01;
 
-static const uint3 QUARTER_BLOCK_MASK = uint3(0x1FFF, 0xFFF, 0x1FFF);
-static const uint TAG_OCCUPIED = 1u << 31;
-static const uint NO_SLOT = 0xFFFFFFFF;
+// The sums have 32 bits. With this much light, 16,000 paths a frame fit into a cell.
+static const float MAX_LIGHT = 64;
+static const float SUM_SCALE = 1 << 12;
+static const float MIN_ALBEDO = 1e-3;
 
-// SceneBindings binds these. The first is read-only, so that all passes after the resolve can overlap.
-[[vk::binding(10, 0)]] ByteAddressBuffer cacheEntries;
-[[vk::binding(11, 0)]] RWByteAddressBuffer cacheSamples;
+// SceneBindings binds these.
+[[vk::binding(10, 0)]] RWStructuredBuffer<uint64_t> cacheKeys;
+[[vk::binding(11, 0)]] RWStructuredBuffer<SharcAccumulationData> cacheSums;
+[[vk::binding(12, 0)]] RWStructuredBuffer<SharcPackedData> cacheCells;
+
+SharcParameters cacheSeenFrom(float3 cameraPosition)
+{
+    SharcParameters cache;
+    cache.hashGridParameters = { cameraPosition, SHARC_GRID_LOGARITHM_BASE, SCENE_SCALE, LEVEL_BIAS };
+    cache.hashGridData.capacity = CELL_COUNT;
+    cache.hashGridData.hashEntriesBuffer = cacheKeys;
+    cache.radianceScale = SUM_SCALE;
+    cache.accumulationBuffer = cacheSums;
+    cache.resolvedBuffer = cacheCells;
+    return cache;
+}
+
+// The cache as it is to be asked about one place, relative to the camera. The camera's distance only decides how large
+// cells are, so a random one makes it one of two sizes, and no edge shows where they meet.
+SharcParameters cacheAround(float3 position, inout Random random)
+{
+    float distance = length(position);
+    float seenDistance = min(distance * exp2(random.next()), LARGEST_CELL_DISTANCE);
+    float3 toCamera = distance > 0 ? -position * (seenDistance / distance) : 0;
+    return cacheSeenFrom(frame.cameraWorldPosition + position + toCamera);
+}
+
+float cellSize(SharcParameters cache, float3 worldPosition)
+{
+    return HashGridGetVoxelSize(HashGridGetLevel(worldPosition, cache.hashGridParameters), cache.hashGridParameters);
+}
+
+// The size of the cells around a place, in blocks.
+public float cellSizeAt(float3 position, inout Random random)
+{
+    return cellSize(cacheAround(position, random), frame.cameraWorldPosition + position);
+}
 
 public struct CachedLight
 {
     // Over pi, before it meets the surface's color.
     public float3 light;
-    public uint samples;
+    public bool isKnown;
 
     public static CachedLight none()
     {
-        return { 0, 0 };
-    }
-
-    public bool isKnown()
-    {
-        return samples > 0;
-    }
-};
-
-// What the table keeps of a cell, 12 bytes: its light as half floats, a sample count and the last frame with one.
-public struct CacheEntry
-{
-    public float3 light;
-    public uint samples;
-    uint latestFrame;
-
-    public __init(uint3 words)
-    {
-        light = float3(unpackHalf2x16ToFloat(words.x), f16tof32(words.y & 0xFFFF));
-        samples = words.y >> 16;
-        latestFrame = words.z;
-    }
-
-    public __init(float3 light, uint samples)
-    {
-        this.light = light;
-        this.samples = samples;
-        latestFrame = frame.frameIndex;
-    }
-
-    public uint3 packed()
-    {
-        return uint3(packHalf2x16(light.xy), f32tof16(light.z) | samples << 16, latestFrame);
-    }
-
-    public uint age()
-    {
-        return frame.frameIndex - latestFrame;
+        return { 0, false };
     }
 };
 
@@ -101,58 +99,7 @@ public enum CellContent : uint
     Translucent,
 };
 
-// Bucket and tag hold a cell's whole key between them, so different cells never get mixed up.
-struct CacheCell
-{
-    uint firstSlot;
-    uint tag;
-
-    CachedLight load()
-    {
-        // No tag is there twice, so this adds up one index and zeros.
-        uint4 found = select(cacheEntries.Load4(firstSlot * 4) == tag, uint4(1, 2, 3, 4), 0)
-            | select(cacheEntries.Load4(firstSlot * 4 + 16) == tag, uint4(5, 6, 7, 8), 0);
-        uint index = found.x | found.y | found.z | found.w;
-        if (index == 0)
-            return CachedLight.none();
-
-        CacheEntry entry = CacheEntry(cacheEntries.Load3(ENTRIES + (firstSlot + index - 1) * ENTRY_BYTES));
-        return { entry.light, entry.samples };
-    }
-
-    // The cell's place in the table, or one for it from the next frame on. Others that ask for the same cell at this
-    // moment get the same one.
-    uint findSlot()
-    {
-        uint slot = firstSlot;
-        for (; slot < firstSlot + BUCKET_SLOTS; slot++)
-        {
-            if (cacheEntries.Load(slot * 4) == tag)
-                return slot;
-        }
-
-        for (slot = firstSlot; slot < firstSlot + BUCKET_SLOTS; slot++)
-        {
-            if (cacheEntries.Load(slot * 4) != 0)
-                continue;
-
-            uint claimed;
-            cacheSamples.InterlockedCompareExchange(CLAIMS + slot * 4, 0, tag, claimed);
-            if (claimed == 0 || claimed == tag)
-                return slot;
-        }
-        return NO_SLOT;
-    }
-};
-
-// The size of the cells around a place, in blocks.
-public float cellSizeAt(float3 position)
-{
-    return SMALLEST_CELL * clamp(length(position) / SMALLEST_CELL_DISTANCE, 1, 1 << LARGEST_LEVEL);
-}
-
-// Where a surface looks for its light, and where paths leave it. Cells double in size from level to level. Each access
-// takes one of the two levels closest to cellSizeAt, so that no edge shows where they meet.
+// Where a surface looks for its light, and where paths leave it.
 public struct CachePlace
 {
     // Relative to the camera.
@@ -176,94 +123,117 @@ public struct CachePlace
         content = foliage != Foliage::None ? CellContent::Foliage : CellContent::Solid;
     }
 
-    uint randomLevel(inout Random random)
+    SharcHitData hitAt(float3 point)
     {
-        return min(uint(log2(cellSizeAt(position) / SMALLEST_CELL) + random.next()), LARGEST_LEVEL);
+        // SHaRC only tells the eight corners apart that a normal can point to. That is one for each side of solid
+        // blocks and one for each other content, which isn't in the same place as its own other sides.
+        uint corner = content == CellContent::Solid ? facing(normal) : 5 + uint(content);
+        SharcHitData hit;
+        hit.positionWorld = frame.cameraWorldPosition + point - normal * INTO_BLOCK;
+        hit.normalWorld = select(uint3(corner, corner >> 1, corner >> 2) & 1, -1.0, 1.0);
+        hit.materialDemodulation = 1;
+        return hit;
     }
 
-    // In cells of the smallest level. The grid stays in place as the camera moves. With QUARTER_BLOCK_MASK it repeats
-    // after 2048 blocks to the sides and 1024 up, by when cells have long been evicted.
-    float3 inGrid(float3 point)
+    CachedLight lightAt(SharcParameters cache, float3 point)
     {
-        float3 fromCameraBlock = (point - normal * INTO_BLOCK - frame.cameraBlockOrigin) / SMALLEST_CELL;
-        uint key = frame.cameraBlockKey;
-        uint3 block = uint3(key & 0x7FF, key >> 22, key >> 11 & 0x7FF);
-        uint3 cell = block * uint(1 / SMALLEST_CELL) + uint3(int3(floor(fromCameraBlock))) & QUARTER_BLOCK_MASK;
-        return float3(cell) + frac(fromCameraBlock);
-    }
-
-    CacheCell cellAt(uint3 cell, uint level)
-    {
-        // The tag has 13 bits each for X and Z and 5 for Y. The bucket carries the other 7 bits of Y,
-        // two for the level, three for the face and two for the kind of surface.
-        uint low = cell.x | cell.z << 13 | (cell.y & 0x1F) << 26;
-        uint high = cell.y >> 5 | level << 7 | facing(normal) << 9 | uint(content) << 12;
-        uint bucket = scramble(low) >> (32 - BUCKET_BITS) ^ high;
-        return { bucket * BUCKET_SLOTS, low | TAG_OCCUPIED };
-    }
-
-    CacheCell cellAt(float3 point, uint level)
-    {
-        return cellAt(uint3(inGrid(point)) >> level, level);
+        CachedLight found = CachedLight.none();
+        found.isKnown = SharcGetCachedRadiance(cache, hitAt(point), found.light, false);
+        return found;
     }
 
     // The light around here, from a random point of a square as large as a cell. Over a few pixels or frames that
     // blends the cells into each other. Where there is no light, as the surface may end, the place's own has to do.
     public CachedLight load(inout Random random)
     {
-        uint level = randomLevel(random);
-        float2 offset = (random.next2() - 0.5) * SMALLEST_CELL * (1u << level);
-        CachedLight nearby = cellAt(position + mul(basisAround(normal), float3(offset, 0)), level).load();
-        return nearby.isKnown() ? nearby : cellAt(position, level).load();
+        SharcParameters cache = cacheAround(position, random);
+        float2 offset = (random.next2() - 0.5) * cellSize(cache, hitAt(position).positionWorld);
+        CachedLight nearby = lightAt(cache, position + mul(basisAround(normal), float3(offset, 0)));
+        return nearby.isKnown ? nearby : lightAt(cache, position);
     }
 
     // The same without noise, for what no denoiser smooths: blended from the four closest cells along the surface.
     public CachedLight loadBlended(inout Random random)
     {
-        static const uint2 PLANE_AXES[3] = { uint2(1, 2), uint2(0, 2), uint2(0, 1) };
+        static const float3x3 AXES = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
 
-        uint level = randomLevel(random);
-        uint2 axes = PLANE_AXES[facing(normal) / 2];
-        float3 middle = inGrid(position) / (1u << level);
-        float2 first = float2(middle[axes.x], middle[axes.y]) - 0.5;
+        SharcParameters cache = cacheAround(position, random);
+        float3 center = hitAt(position).positionWorld;
+        float size = cellSize(cache, center);
+        uint side = facing(normal) / 2;
+        float3 across = AXES[side == 0 ? 1 : 0];
+        float3 along = AXES[side == 2 ? 1 : 2];
+        float2 first = frac(float2(dot(center, across), dot(center, along)) / size - 0.5);
         float4 sum = 0;
         for (uint i = 0; i < 4; i++)
         {
-            int2 step = int2(i & 1, i >> 1);
-            int3 cell = int3(middle);
-            cell[axes.x] = int(floor(first.x)) + step.x;
-            cell[axes.y] = int(floor(first.y)) + step.y;
-            CachedLight light = cellAt(uint3(cell) & (QUARTER_BLOCK_MASK >> level), level).load();
-            float2 weight = select(step == 1, frac(first), 1 - frac(first));
-            if (light.isKnown())
-                sum += float4(light.light, 1) * (weight.x * weight.y);
+            float2 step = float2(i & 1, i >> 1);
+            float2 offset = (step - first) * size;
+            CachedLight cell = lightAt(cache, position + across * offset.x + along * offset.y);
+            float2 weight = select(step == 1, first, 1 - first);
+            if (cell.isKnown)
+                sum += float4(cell.light, 1) * (weight.x * weight.y);
         }
         if (sum.a == 0)
             return CachedLight.none();
-        return { sum.rgb / sum.a, 1 };
-    }
-
-    // Adds a sample of the light, over pi.
-    public void add(float3 light, inout Random random)
-    {
-        uint slot = cellAt(position, randomLevel(random)).findSlot();
-        if (slot == NO_SLOT)
-            return;
-
-        uint count;
-        cacheSamples.InterlockedAdd(COUNTS + slot * 4, 1, count);
-        if (count >= MAX_FRAME_SAMPLES)
-            return;
-
-        // Keeps its color where it is too bright.
-        light *= min(1, MAX_LIGHT / max(max3(light.r, light.g, light.b), 1e-6));
-        uint3 sum = uint3(max(light, 0) * SUM_SCALE + 0.5);
-        uint unused;
-        cacheSamples.InterlockedAdd(SUMS + slot * SUM_BYTES, sum.r, unused);
-        cacheSamples.InterlockedAdd(SUMS + slot * SUM_BYTES + 4, sum.g, unused);
-        cacheSamples.InterlockedAdd(SUMS + slot * SUM_BYTES + 8, sum.b, unused);
+        return { sum.rgb / sum.a, true };
     }
 };
+
+// A path that leaves the light it finds in the cells of all surfaces along it.
+public struct CachePath
+{
+    SharcState state;
+
+    public __init()
+    {
+        state = {};
+        SharcInit(state);
+    }
+
+    // Goes on from a surface that this much light falls on straight from its sources. False if there is no room for it.
+    [mutating]
+    public bool meet(CachePlace place, float3 light, float3 albedo, inout Random random)
+    {
+        SharcParameters cache = cacheAround(place.position, random);
+        SharcHitData hit = place.hitAt(place.position);
+        hit.materialDemodulation = max(albedo, MIN_ALBEDO);
+        bool hasRoom = SharcUpdateHit(cache, state, hit, limited(light) * hit.materialDemodulation, 0);
+        carry(hit.materialDemodulation);
+        return hasRoom;
+    }
+
+    // What share of all light from farther on reaches the last surface.
+    [mutating]
+    public void carry(float3 share)
+    {
+        SharcSetThroughput(state, share);
+    }
+
+    // Light that comes from no surface, that a surface gives off itself, or that the cache knows of.
+    public void add(float3 light)
+    {
+        SharcUpdateMiss(cacheSeenFrom(frame.cameraWorldPosition), state, limited(light));
+    }
+};
+
+// For radiance_cache_resolve_pass.slang.
+public void resolveCell(uint cell, uint historyFrames, uint evictionAge)
+{
+    SharcResolveParameters settings;
+    settings.cameraPositionPrev = frame.cameraWorldPosition - frame.cameraDelta;
+    settings.accumulationFrameNum = historyFrames;
+    settings.responsiveFrameNum = 0;
+    settings.staleFrameNumMax = evictionAge;
+    settings.frameIndex = frame.frameIndex;
+    SharcResolveEntry(cell, cacheSeenFrom(frame.cameraWorldPosition), settings);
+}
+
+// Keeps its color where it is too bright.
+float3 limited(float3 light)
+{
+    return max(light, 0) * min(1, MAX_LIGHT / max(max3(light.r, light.g, light.b), 1e-6));
+}
 
 // Which of the six directions a normal is closest to.
 uint facing(float3 normal)
@@ -271,11 +241,4 @@ uint facing(float3 normal)
     float3 size = abs(normal);
     uint axis = size.x > max(size.y, size.z) ? 0 : size.y > size.z ? 1 : 2;
     return axis * 2 + (normal[axis] < 0 ? 1 : 0);
-}
-
-uint scramble(uint value)
-{
-    value = (value ^ value >> 16) * 0x7FEB352D;
-    value = (value ^ value >> 15) * 0x846CA68B;
-    return value ^ value >> 16;
 }

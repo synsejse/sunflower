@@ -21,6 +21,11 @@ import translucency.translucent_rays;
 
 // How many more surfaces a path goes on to from the first one it hits, if the radiance cache knows none of them.
 static const uint MAX_BOUNCES = 1;
+// The same for paths that find light for the cache.
+static const uint MAX_CACHE_BOUNCES = 2;
+// How often such a path ends on the first surface that it hits, if the cache knows that. Otherwise it finds the light
+// there anew.
+static const float FIRST_LOOKUP_SHARE = 0.5;
 static const uint LAMP_CANDIDATES = 4;
 static const uint ENTITY_CANDIDATES = 2;
 // Brighter samples than this are too rare for the denoiser to average out.
@@ -124,7 +129,7 @@ public struct PathVertex : ILightTarget
             * lightGridCoverage(position);
     }
 
-    // All light over pi that arrives here. A cell of the radiance cache averages this.
+    // All light over pi that arrives here.
     float3 arrivingLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
     {
         PathVertex vertex = this;
@@ -148,7 +153,7 @@ public struct PathVertex : ILightTarget
             light += weight * throughHaze(vertex.glow, direction, hit.distance);
             weight *= vertex.albedo * hazeTransmittance(hit.distance);
             CachedLight cached = vertex.place().load(random);
-            if (cached.isKnown())
+            if (cached.isKnown)
                 return light + weight * cached.light;
         }
     }
@@ -157,7 +162,7 @@ public struct PathVertex : ILightTarget
     // into a shadow, so a beam that is narrower than that often has to find the light itself.
     CachedLight cachedLight(float width, inout Random random)
     {
-        return random.next() * cellSizeAt(position) < width ? place().load(random) : CachedLight.none();
+        return random.next() * cellSizeAt(position, random) < width ? place().load(random) : CachedLight.none();
     }
 
     // What it sends back along a mirrored ray.
@@ -167,7 +172,7 @@ public struct PathVertex : ILightTarget
             return glow;
 
         CachedLight cached = cachedLight(width, random);
-        return glow + albedo * (cached.isKnown() ? cached.light : arrivingLight(query, random));
+        return glow + albedo * (cached.isKnown ? cached.light : arrivingLight(query, random));
     }
 
     // The same for diffuse light. In the few places where the ray has to find it, that of further bounces is too little
@@ -178,18 +183,7 @@ public struct PathVertex : ILightTarget
             return glow;
 
         CachedLight cached = cachedLight(width, random);
-        return glow + albedo * (cached.isKnown() ? cached.light : directLight(query, random));
-    }
-
-    // The same, but always finds the light and leaves it in the radiance cache.
-    float3 refreshedRadiance(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
-    {
-        if (all(albedo == 0))
-            return glow;
-
-        float3 light = arrivingLight(query, random);
-        place().add(light, random);
-        return glow + albedo * light;
+        return glow + albedo * (cached.isKnown ? cached.light : directLight(query, random));
     }
 };
 
@@ -210,10 +204,9 @@ float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
         : 0;
 }
 
-// Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's. Leaves what it
-// finds in the radiance cache with `refreshesCache`.
+// Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's.
 public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
-                         bool refreshesCache, inout Random random)
+                         inout Random random)
 {
     RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
     SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
@@ -222,12 +215,48 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
 
     // Other rays go to the lamps.
     PathVertex vertex = PathVertex(hit, direction, footprint, 0);
-    float3 radiance = refreshesCache
-        ? vertex.refreshedRadiance(query, random)
-        : vertex.diffuseRadiance(query, hit.distance, random);
+    float3 radiance = vertex.diffuseRadiance(query, hit.distance, random);
     float3 normal = vertex.surface.geometricNormal;
     return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance,
              dot(normal, direction) > 0 ? -normal : normal };
+}
+
+// The same for the radiance cache, on from a surface that `path` has met, or from what isn't in the cache. Goes on
+// along further rays until the cache knows the rest.
+public void followForCache(inout RayQuery<RAY_FLAG_NONE> query, inout CachePath path, float3 origin, float3 direction,
+                           float skyLight, inout Random random)
+{
+    for (uint bounce = 0; bounce < MAX_CACHE_BOUNCES; bounce++)
+    {
+        RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
+        SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+        if (!hit.exists())
+        {
+            path.add(skyLightAlong(query, origin, direction, skyLight));
+            return;
+        }
+
+        PathVertex vertex = PathVertex(hit, direction, footprint, 0);
+        path.add(throughHaze(vertex.glow, direction, hit.distance));
+        if (all(vertex.albedo == 0))
+            return;
+
+        path.carry(hazeTransmittance(hit.distance));
+        bool mayEnd = bounce > 0 || random.next() < FIRST_LOOKUP_SHARE;
+        CachedLight cached = mayEnd ? vertex.place().load(random) : CachedLight.none();
+        if (cached.isKnown)
+        {
+            path.add(vertex.albedo * cached.light);
+            return;
+        }
+        if (!path.meet(vertex.place(), vertex.directLight(query, random), vertex.albedo, random))
+            return;
+
+        Surface surface = vertex.surface;
+        direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
+        origin = surface.rayOrigin(direction);
+        skyLight = surface.skyLight;
+    }
 }
 
 // Rays that get below the surface through its vertex normals come out again on top.

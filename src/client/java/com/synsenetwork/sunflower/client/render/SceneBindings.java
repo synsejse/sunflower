@@ -73,6 +73,7 @@ public final class SceneBindings implements AutoCloseable {
                 Binding.UNIFORMS,
                 Binding.UNIFORMS,
                 Binding.BUFFER,
+                Binding.BUFFER,
                 Binding.BUFFER);
     }
 
@@ -87,8 +88,9 @@ public final class SceneBindings implements AutoCloseable {
             this.waves.write(this.descriptors, frame, 6);
             this.descriptors.buffer(frame, 8, this.effects.buffer(frame));
             this.descriptors.buffer(frame, 9, this.skyPalette);
-            this.descriptors.buffer(frame, 10, this.radianceCache.entries());
-            this.descriptors.buffer(frame, 11, this.radianceCache.samples());
+            this.descriptors.buffer(frame, 10, this.radianceCache.keys());
+            this.descriptors.buffer(frame, 11, this.radianceCache.sums());
+            this.descriptors.buffer(frame, 12, this.radianceCache.cells());
         }
 
         // TlasBuilder.grow replaces the structure and records together.

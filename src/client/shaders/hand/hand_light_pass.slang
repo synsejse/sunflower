@@ -94,7 +94,7 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
         for (uint i = 0; i < RAYS_PER_THREAD; i++)
         {
             float3 direction = directionOf(index * RAYS_PER_THREAD + i);
-            Bounce bounce = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, false, random);
+            Bounce bounce = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random);
             light.add(direction, bounce.radiance, 4 * PI / RAYS);
         }
     }
