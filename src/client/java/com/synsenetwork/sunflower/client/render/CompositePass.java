@@ -33,6 +33,7 @@ final class CompositePass implements AutoCloseable {
     /** In {@code weather.slang}. */
     private static final int WEATHER_BINDING = DEBUG_BINDING + 1;
     private static final int PICTURE_MOTION_BINDING = WEATHER_BINDING + 1;
+    private static final int DIRECTION_BINDING = PICTURE_MOTION_BINDING + 1;
 
     private final SunflowerVulkanContext ctx;
     private final ComputePipeline pipeline;
@@ -46,6 +47,7 @@ final class CompositePass implements AutoCloseable {
         bindings.add(Binding.OUTPUT);
         bindings.add(Binding.OUTPUT);
         bindings.add(Binding.BUFFER);
+        bindings.add(Binding.IMAGE);
         bindings.add(Binding.IMAGE);
         this.pipeline = new ComputePipeline(ctx, "post/composite_pass", scene.descriptors,
                 bindings.toArray(Binding[]::new));
@@ -71,6 +73,8 @@ final class CompositePass implements AutoCloseable {
         descriptors.image(DEBUG_BINDING, targets.image(Target.DEBUG));
         descriptors.buffer(WEATHER_BINDING, weather.buffer(frame));
         descriptors.image(PICTURE_MOTION_BINDING, targets.image(Target.PICTURE_MOTION));
+        descriptors.image(DIRECTION_BINDING,
+                smooth.getOrDefault(Target.DIFFUSE_DIRECTION, targets.image(Target.DIFFUSE_DIRECTION)));
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
         this.ctx.profiler.mark(cb, Section.POST, "composite");

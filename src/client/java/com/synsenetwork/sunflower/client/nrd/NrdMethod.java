@@ -6,6 +6,8 @@ package com.synsenetwork.sunflower.client.nrd;
  */
 public enum NrdMethod {
     RELAX_DIFFUSE(10, "RELAX diffuse"),
+    /** With the direction it comes from. */
+    RELAX_DIFFUSE_SH(11, "RELAX diffuse"),
     RELAX_SPECULAR(12, "RELAX reflections"),
     /** Both at once, for less than the two others take together. */
     RELAX_DIFFUSE_SPECULAR(14, "RELAX"),

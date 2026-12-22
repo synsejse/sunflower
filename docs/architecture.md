@@ -88,6 +88,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `SUN_SHADOW` | `R8G8B8A8_UNORM` | whether nothing solid is in the way of the light from `Frame.lightDirection`, and how much of it arrives per color, through water, glass, and clouds, also above 1 in caustics (`sun_visibility.slang`) |
 | `SUN_PENUMBRA` | `R16_SFLOAT` | how wide the shadow's edge is in blocks, for [SIGMA](#soft-sun-shadows) |
 | `EMISSIVE_DIFFUSE` | `R16G16B16A16_SFLOAT` | diffuse light straight from emitters before the surface's color, distance to the emitter |
+| `DIFFUSE_DIRECTION` | `R16G16B16A16_SFLOAT` | where diffuse light comes from on average, times its brightness, only with `smoothRelief`, see [Denoising](#denoising) |
 | `LIGHT_SAMPLE` | `R32G32B32A32_UINT`, 1/3 size, kept for a frame | which emitter lit one pixel of every 3×3, and how much (`LightSample` in `light_sample.slang`), see [Light Changes](#light-changes) |
 | `LIGHT_CHANGE` | `R16G16_SFLOAT`, 1/3 size | how much of that light has come or gone since the previous frame, and how much light there is or was |
 | `LIGHT_CONFIDENCE` | `R8_UNORM`, 1/12 size, kept for a frame | how much of the past the denoiser and the reservoirs may keep |
@@ -203,13 +204,14 @@ RELAX takes and returns linear RGB and distances in blocks, so `composite_pass.s
 - **Plants** take light as if they faced up. With that normal, NRD would treat blades at the same height as one plane however far apart they stand. `writeNormals` gives NRD the triangle's normal instead. It and `loadVisibleSurface` use `swapPlantNormals` so lighting and the debug views still get both normals.
 - **Light**: `denoisableLight` in `color.slang` keeps NaN and extreme values out, which would spread. `withEmissiveLight` in `light_path.slang` adds the light of emitters to both diffuse light and reflections. The hit distance is that of the ray, or that of the lamp where no ray ran.
 - **Spatial filtering** — RELAX skips the diffuse prepass (`NrdRelaxSettings`). Its default radius of 30 pixels softens lamp shadows and can spread light between separate platforms at the same height when viewed at a shallow angle. The specular prepass stays on.
-- **Normals** (`lobeAngleFraction`): 0.9 instead of NRD's 0.5 lets slopes and glossy surfaces with a relief share more light with their surroundings.
+- **Raised textures** (`smoothRelief`): the slopes around a raised texel are a pixel or two wide and have normals of their own. The denoiser shares little light between them and the face around them, so they stay noisy and flicker as thin outlines on moss and stone. On matte terrain (`isLitFlat`), the G-buffer therefore keeps the flat normal in `NORMAL_ROUGHNESS` and the slope's in `SURFACE_META`. ReSTIR and the indirect rays light the flat face and write where their light comes from to `DIFFUSE_DIRECTION`. `RELAX_DIFFUSE_SH` smooths both, and `composite_pass.slang` shades the slopes from the result (`relief_light.slang`). It takes the light for an even part, which slopes don't change, and one beam, so slopes that face away from a lamp are darker than with light traced for each of them. RELAX's reflections then run as a second denoiser, as the combined directional method needs 38 descriptors at once. It returns `DIFFUSE` as brightness and two color differences (`fromYCoCg`).
+- **Normals** (`lobeAngleFraction`): 0.9 instead of NRD's 0.5 lets slopes and glossy surfaces with a relief share more light with their surroundings, also without `smoothRelief`.
 - **No firefly filter** (`enableAntiFirefly`). Indoors, most indirect light comes with the few rays that find a window or a sunlit wall, and RELAX's filter cut those: a lamp-lit hall kept 86 % of its light and a room lit by sun on its floor 73 %, against 95 and 90 % without the filter. `clampRadiance` in `light_path.slang` already limits what a single ray may bring. A few rays through gaps in foliage can still show as bright dots.
 - **History** is a second, and 0.1 s for the fast one that limits it when light changes. NRD counts frames, so both follow the frame rate up to 255 frames. It starts over wherever ReSTIR's does: on a resize, a new world, a teleport, and when the clock jumps.
 - **Light changes**: where `LIGHT_CONFIDENCE` is low, NRD keeps that much less of both of its histories, see [Light Changes](#light-changes).
 - **Edges** (`history_tolerance_pass.slang`): at an edge, the jitter shows the surface in front and the one behind it in turns, and distant grass is nothing but edges. RELAX drops the history of a pixel whose surface is more than 1 % of the view's height away from the last one's, and then a single ray decided how bright the pixel was. At edges `HISTORY_TOLERANCE` raises that to the whole height (`IN_DISOCCLUSION_THRESHOLD_MIX`). An edge is where 1 / depth bends by more than 1 % between two opposite neighbours. It doesn't on flat surfaces, even on ground that runs away from the camera, so what a broken block uncovers starts over except at its edges. The limit goes back down as the pixel or one of its neighbours moves by a quarter to half a pixel per frame, since the past would then belong to something else and trail behind it.
 - **Build options**: `nix/nrd.nix` turns both inputs on. An NRD without them refuses the settings of every frame.
-- **Binding**: one push descriptor set per dispatch, as `nix/nrd.nix` merges NRD's register spaces into one. That takes up to 28 of the 32 descriptors that Vulkan 1.4 guarantees. Dispatches read the native resource arrays directly and reuse the previous constant offset when NRD reports an exact match within the sequence.
+- **Binding**: one push descriptor set per dispatch, as `nix/nrd.nix` merges NRD's register spaces into one. It also gives RELAX's images of directions four components, which writes without a format need for `RGBA16F`. That takes up to 28 of the 32 descriptors that Vulkan 1.4 guarantees. Dispatches read the native resource arrays directly and reuse the previous constant offset when NRD reports an exact match within the sequence.
 
 ### Soft Sun Shadows
 
@@ -520,7 +522,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — groups the 81 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
+- `SunflowerConfigScreen` — groups the 82 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`. The last one, `HDR_BRIGHTNESS`, shows the finished picture instead and has no place there (`bufferView`).
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
@@ -692,7 +694,7 @@ A shader with an entry point ends in `_pass`, and Java names it by its path with
 | `material/` | `surface_material`, `hit_material`, `brdf`, `relief`, `wet_puddles`, `portals`, `entity_effects`; `ipbr/` with `ipbr` and its parts |
 | `translucency/` | `translucent_rays` (rays that go on through water and glass), `translucent_light` (what they make of light from either side), `view_path` (a camera ray's way through them), `water_glass`, `reflection` (what is in front of the end of a reflected ray) |
 | `foliage/` | `foliage`, `waving` |
-| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known) |
+| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known), `relief_light` (light of a flat face on the slopes of its texture) |
 | `lighting/emissive/` | `light_grid`, `light_candidates`, `di_reservoir` |
 | `lighting/indirect/` | `light_path` (the light along a ray, and what it leaves in the radiance cache) |
 | `lighting/radiance_cache/` | `radiance_cache` |

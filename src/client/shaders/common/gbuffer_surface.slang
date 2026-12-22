@@ -25,6 +25,12 @@ public float4 refractionAt(uint2 pixel, bool sky)
     return unpackRefraction(refractionImage[pixel], pixel, sky);
 }
 
+// The normal with the relief of a block's texture, which loadVisibleSurface leaves out of a surface that isLitFlat.
+public float3 loadReliefNormal(uint2 pixel, VisibleSurface surface)
+{
+    return surface.isLitFlat() ? unpackNormal(surfaceMetaImage[pixel].rg) : surface.normal;
+}
+
 // Meaningless for pixels of the sky.
 public VisibleSurface loadVisibleSurface(uint2 pixel)
 {
@@ -45,5 +51,7 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
     surface.foliage = decodeFoliage(kind);
     swapPlantNormals(surface.foliage, surface.normal, surface.geometricNormal);
     surface.isDynamic = kind == MOTION_DYNAMIC;
+    if (surface.isLitFlat())
+        surface.geometricNormal = surface.normal;
     return surface;
 }

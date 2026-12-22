@@ -46,6 +46,8 @@ public enum Feature : uint
     PortalEdgeEffect,
     NewGrid,
     NewHeldLight,
+    // Only with TextureRelief and a denoiser for diffuse light, see relief_light.slang.
+    SmoothRelief,
 };
 
 // What last frame has left behind for averages over time, mirrored in FrameUniforms.Kept.

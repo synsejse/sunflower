@@ -85,6 +85,11 @@ public final class FrameTargets implements AutoCloseable {
         HISTORY_TOLERANCE("history tolerance", VK12.VK_FORMAT_R8_UNORM),
         /** Diffuse light before albedo, except direct sun, and how far away it comes from in blocks. */
         DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /**
+         * Where that comes from on average, as a vector in world space as long as the light is bright. See
+         * relief_light.slang.
+         */
+        DIFFUSE_DIRECTION("direction of the diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /** Reflected radiance before specular reflectance, except direct sun, and the same distance. */
         SPECULAR("specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /**
@@ -164,6 +169,7 @@ public final class FrameTargets implements AutoCloseable {
                 case SUN_PENUMBRA -> view.softSunShadow();
                 case HISTORY_TOLERANCE -> view.denoisesDiffuse() || view.denoisesSpecular();
                 case DIFFUSE -> view.diffuseLight();
+                case DIFFUSE_DIRECTION -> view.smoothRelief();
                 case SPECULAR -> view.specularLight();
                 case LIGHT_SAMPLE -> view.emissiveLights();
                 case LIGHT_CHANGE, LIGHT_CONFIDENCE -> view.lightChanges();

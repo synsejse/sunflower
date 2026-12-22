@@ -53,7 +53,8 @@ final class ScreenPass implements AutoCloseable {
          * in every square.
          */
         RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass", FrameTargets.SURFACE,
-                List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE), Reservoirs.CURRENT),
+                List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE, Target.DIFFUSE_DIRECTION),
+                Reservoirs.CURRENT),
         /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
         TRANSLUCENCY("translucency/translucency_pass", FrameTargets.SURFACE,
                 List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.PICTURE_MOTION),
@@ -64,7 +65,7 @@ final class ScreenPass implements AutoCloseable {
          */
         GI_DIFFUSE("lighting/indirect/gi_diffuse_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
-                List.of(Target.DIFFUSE), Reservoirs.NONE),
+                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION), Reservoirs.NONE),
         /** The same for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 FrameTargets.SURFACE,

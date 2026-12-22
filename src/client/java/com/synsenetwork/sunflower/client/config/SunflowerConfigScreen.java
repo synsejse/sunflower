@@ -279,6 +279,7 @@ public final class SunflowerConfigScreen {
                         this.toggle("glowing_ores", c -> c.glowingOres, (c, value) -> c.glowingOres = value),
                         this.toggle("rain_puddles", c -> c.rainPuddles, (c, value) -> c.rainPuddles = value),
                         this.toggle("texture_relief", c -> c.textureRelief, (c, value) -> c.textureRelief = value),
+                        this.toggle("smooth_relief", c -> c.smoothRelief, (c, value) -> c.smoothRelief = value),
                         this.slider("default_roughness", c -> c.defaultRoughness,
                                 (c, value) -> c.defaultRoughness = value, 0.05f, 1, SLIDER_STEP, this::decimals)),
                 this.group("detail",
@@ -422,6 +423,7 @@ public final class SunflowerConfigScreen {
             case "distant_terrain_radius" -> c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
             case "indirect_rays" -> c.diffuseGi ? null : "diffuse_gi";
+            case "smooth_relief" -> !c.textureRelief ? "texture_relief" : !c.denoiseDiffuse ? "denoise_diffuse" : null;
             case "denoise_diffuse" -> c.diffuseGi || c.emissiveLights ? null : "diffuse_light";
             case "denoise_specular" -> c.specularReflections || c.emissiveLights ? null : "specular_light";
             case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";

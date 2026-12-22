@@ -10,6 +10,9 @@ import lighting.indirect.light_path;
 // Empty without Feature.EmissiveLights.
 [[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
+// Where that light comes from on average, times how bright it is, for relief_light.slang. Has that of emissive blocks
+// already. Only valid with Feature.SmoothRelief.
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> directionOutput;
 
 struct IndirectRay
 {
@@ -32,11 +35,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (!isLit(albedoImage[pixel].a))
     {
         diffuseOutput[pixel] = 0;
+        if (frame.has(Feature::SmoothRelief))
+            directionOutput[pixel] = 0;
         return;
     }
 
     // Each ray brings its share of the average.
     float4 indirect = 0;
+    float3 incoming = 0;
     if (frame.has(Feature::DiffuseGi))
     {
         VisibleSurface surface = loadVisibleSurface(pixel);
@@ -47,6 +53,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         RayQuery<RAY_FLAG_NONE> query;
         Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, false, random);
         indirect = float4(bounce.radiance, bounce.distance) / frame.indirectRays;
+        incoming = direction * luminance(denoisableLight(bounce.radiance)) / frame.indirectRays;
     }
 
     if (ray.index > 0)
@@ -58,5 +65,11 @@ void main(uint2 pixel : SV_DispatchThreadID)
     {
         float4 emissive = frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0;
         diffuseOutput[pixel] = withEmissiveLight(indirect, emissive);
+    }
+    if (frame.has(Feature::SmoothRelief))
+    {
+        // That of emissive blocks is there already.
+        bool addsUp = ray.index > 0 || frame.has(Feature::EmissiveLights);
+        directionOutput[pixel] = float4(incoming + (addsUp ? directionOutput[pixel].xyz : 0), 0);
     }
 }

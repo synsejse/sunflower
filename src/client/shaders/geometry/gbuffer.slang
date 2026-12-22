@@ -2,6 +2,7 @@
 module gbuffer;
 import common.frame;
 import common.refraction;
+import common.visible_surface;
 import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
@@ -78,10 +79,15 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
 }
 
 // Both normals are known once the texture and any puddle have turned the shading normal.
-void writeNormals(uint2 pixel, Surface surface, float3 normal, float roughness)
+void writeNormals(uint2 pixel, Surface surface, float3 normal, float roughness, bool isDynamic)
 {
     float3 metaNormal = surface.geometricNormal;
     swapPlantNormals(surface.foliage, normal, metaNormal);
+    if (VisibleSurface.isLitFlat(surface.foliage, isDynamic, roughness))
+    {
+        metaNormal = normal;
+        normal = surface.geometricNormal;
+    }
     normalRoughnessOutput[pixel] = float4(normal, roughness);
     surfaceMetaOutput[pixel] = float4(packNormal(metaNormal), surface.skyLight, surface.blockLight);
 }
@@ -111,7 +117,8 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
     }
     materialOutput[pixel] = float2(material.metalness, material.reflectance);
     albedoOutput[pixel] = float4(material.color, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
-    writeNormals(pixel, surface, normal, surface.foliage == Foliage::Plant ? 1 : roughnessOf(material.smoothness));
+    writeNormals(pixel, surface, normal, surface.foliage == Foliage::Plant ? 1 : roughnessOf(material.smoothness),
+        hit.hasFlag(FLAG_DYNAMIC));
 }
 
 // Portals only give off light. They still count as lit, so that the surfaces in front of them look the same as
@@ -124,7 +131,7 @@ void writeEndPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit h
     emissionOutput[pixel] = shadeEndPortal(query, pixel, hit, surface);
     materialOutput[pixel] = 0;
     albedoOutput[pixel] = float4(0, 0, 0, KIND_LIT);
-    writeNormals(pixel, surface, surface.normal, 1);
+    writeNormals(pixel, surface, surface.normal, 1, false);
 }
 
 void writeSky(uint2 pixel, float3 direction, float waterDistance)

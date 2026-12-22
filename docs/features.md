@@ -102,7 +102,7 @@ Sunflower uses material definitions, textures and shader formulas from EminGT’
 
 ## Controls & Configuration
 
-- **Settings** open with F9, Video Settings or Mod Menu. Seven tabs group 82 settings. Dependent controls explain what enables them. Most changes preview immediately. Saving a change to the main toggle rebuilds terrain. The resolution control shows the actual traced size in a world.
+- **Settings** open with F9, Video Settings or Mod Menu. Seven tabs group 83 settings. Dependent controls explain what enables them. Most changes preview immediately. Saving a change to the main toggle rebuilds terrain. The resolution control shows the actual traced size in a world.
 - **Settings profiles** in General can save the current choices under a new name in `config/sunflower/profiles/` or copy them as JSON. Load a file or paste settings to preview them, then save or undo in the menu.
 - **`F7`**: Toggles between Sunflower ray tracing and vanilla's renderer (persisted in `sunflower.json5`, remeshes sections to switch vertex shading).
 - **`F8`**: Toggles the frame warp (persisted too), to compare how the mouse feels with and without it.

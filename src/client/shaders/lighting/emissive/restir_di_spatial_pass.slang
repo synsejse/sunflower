@@ -1,4 +1,5 @@
 // Lets each surface choose between its own emitter and those of a few neighbours, and lights it with the result.
+import common.color;
 import common.frame;
 import common.gbuffer_surface;
 import common.math;
@@ -12,7 +13,9 @@ import lighting.emissive.light_sample;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveSpecularOutput;
 // What lit one pixel of every square, for light_change_pass.slang.
 [[vk::binding(7, 1)]] [[vk::image_format("rgba32ui")]] RWTexture2D<uint4> lightSampleOutput;
-[[vk::binding(8, 1)]] StructuredBuffer<PackedReservoir> reservoirs;
+// For gi_diffuse_pass.slang, see relief_light.slang. Only valid with Feature.SmoothRelief.
+[[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> directionOutput;
+[[vk::binding(9, 1)]] StructuredBuffer<PackedReservoir> reservoirs;
 
 static const uint RANDOM_STREAM = 1;
 static const uint NEIGHBORS = 4;
@@ -30,10 +33,11 @@ Reservoir loadReservoir(uint2 pixel)
     return Reservoir.unpack(reservoirs[pixel.x + pixel.y * frame.size.x]);
 }
 
-void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample picked)
+void shade(uint2 pixel, out float4 diffuse, out float4 specular, out float3 direction, out LightSample picked)
 {
     diffuse = 0;
     specular = 0;
+    direction = 0;
     picked = LightSample.none();
     if (!isLit(albedoImage[pixel].a))
         return;
@@ -117,6 +121,7 @@ void shade(uint2 pixel, out float4 diffuse, out float4 specular, out LightSample
 
     DirectLight light = directLight(surface, highlightShare, emitter, point);
     float distance = length(point - surface.position);
+    direction = (point - surface.position) / max(distance, 1e-3);
     diffuse = float4(light.diffuse * tint * weight, distance);
     specular = float4(light.specular * tint * weight, distance);
 }
@@ -129,10 +134,13 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     float4 diffuse, specular;
+    float3 direction;
     LightSample picked;
-    shade(pixel, diffuse, specular, picked);
+    shade(pixel, diffuse, specular, direction, picked);
     emissiveDiffuseOutput[pixel] = diffuse;
     emissiveSpecularOutput[pixel] = specular;
+    if (frame.has(Feature::SmoothRelief))
+        directionOutput[pixel] = float4(direction * luminance(denoisableLight(diffuse.rgb)), 0);
 
     uint2 square = pixel / SAMPLE_SPACING;
     if (all(pixel == sampledPixel(square, frame.frameIndex)))

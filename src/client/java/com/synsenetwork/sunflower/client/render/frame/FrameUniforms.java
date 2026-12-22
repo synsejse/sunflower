@@ -26,13 +26,13 @@ import org.lwjgl.vulkan.VK12;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. 30 of the 32 bits are in use. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. 31 of the 32 bits are in use. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, NEW_GRID, NEW_HELD_LIGHT;
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, NEW_GRID, NEW_HELD_LIGHT, SMOOTH_RELIEF;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -190,6 +190,8 @@ public final class FrameUniforms implements AutoCloseable {
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
         boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
+        boolean smoothRelief = config.smoothRelief && config.textureRelief && config.integratedPbr
+                && denoisesDiffuse && hasDenoiser;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular;
         int indirectRays = config.diffuseGi
                 ? Math.clamp(config.indirectRays, 1, SunflowerConfig.MAX_INDIRECT_RAYS) : 1;
@@ -210,8 +212,8 @@ public final class FrameUniforms implements AutoCloseable {
         Vector2f jitter = antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
         float frameMs = this.frameMs();
 
-        return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, indirectRays,
-                config.translucentLight, denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow,
+        return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
+                indirectRays, config.translucentLight, denoisesDiffuse, denoisesSpecular, lightChanges, softSunShadow,
                 config.waterWaves, coloredLightFog, airGrid, volumetricLight || coloredLightFog,
                 config.clouds && skybox == Skybox.OVERWORLD,
                 this.canCompare(camera, state, picture), this.atmosphere.timeJumped(), rainPuddles, cachePathSpacing,
@@ -266,7 +268,8 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.NEW_GRID.bitIf(this.lights.replaced())
-                | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight());
+                | Feature.NEW_HELD_LIGHT.bitIf(this.lights.newHeldLight())
+                | Feature.SMOOTH_RELIEF.bitIf(view.smoothRelief());
     }
 
     /** What of the previous frame the passes can add to: what both have, and have made the same way. */

@@ -64,6 +64,8 @@ stdenv.mkDerivation {
   # Without material IDs in the normal encoding, CompareMaterials is a scalar. HLSL casts that to a vector, but doesn't
   # accept it as the only argument of a vector's constructor.
   #
+  # RELAX declares its images of directions as float3. Writes without a format need all four components of RGBA16F.
+  #
   # With everything in one register space, one set of push descriptors holds all that a dispatch binds.
   postPatch = ''
     for denoiser in REBLUR RELAX; do
@@ -73,6 +75,11 @@ stdenv.mkDerivation {
     done
     sed -i -E 's/^(#define NRD_CONSTANT_BUFFER_AND_SAMPLERS_SPACE_INDEX +)1/\10/' Shaders/NRD.hlsli
     grep -qE '^#define NRD_CONSTANT_BUFFER_AND_SAMPLERS_SPACE_INDEX +0' Shaders/NRD.hlsli
+    sed -i -E 's/^(#define RELAX_SH_TYPE +)float3/\1float4/' Shaders/RELAX_Config.hlsli
+    grep -qE '^#define RELAX_SH_TYPE +float4' Shaders/RELAX_Config.hlsli
+    substituteInPlace Shaders/RELAX_TemporalAccumulation.cs.hlsl --replace-fail \
+      "BilinearWithCustomWeightsSH(gHistory_SpecShFast, historyBilinearOrigin, bilinearCustomWeights).xyz" \
+      "BilinearWithCustomWeightsSH(gHistory_SpecShFast, historyBilinearOrigin, bilinearCustomWeights)"
   '' + lib.optionalString isWindows ''
     substituteInPlace CMakeLists.txt --replace-fail \
       "# ShaderMake general arguments" \

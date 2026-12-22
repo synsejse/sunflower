@@ -1,7 +1,9 @@
 // A surface as the camera sees it, whichever pass has found it.
 module visible_surface;
+import common.frame;
 import geometry.terrain;
 import geometry.vertex_light_word;
+import material.brdf;
 
 public struct VisibleSurface
 {
@@ -19,6 +21,20 @@ public struct VisibleSurface
     // Of the dynamic scene, where `normal` may be a vertex's own or a fixed one. On terrain it starts as the
     // triangle's normal, or straight up on plants, before texture relief and puddles.
     public bool isDynamic;
+
+    // Whether light is found for the block's own face, and only then meets the relief of its texture, see
+    // relief_light.slang. The denoiser would otherwise keep the slopes between texels apart from what is around
+    // them, and they would flicker. Reflections need the relief from the start.
+    public bool isLitFlat()
+    {
+        return isLitFlat(foliage, isDynamic, roughness);
+    }
+
+    public static bool isLitFlat(Foliage foliage, bool isDynamic, float roughness)
+    {
+        return frame.has(Feature::SmoothRelief) && !isDynamic && foliage != Foliage::Plant
+            && roughness >= MAX_TRACED_ROUGHNESS;
+    }
 
     public float3 rayOrigin(float3 direction)
     {

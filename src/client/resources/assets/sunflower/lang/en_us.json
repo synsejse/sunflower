@@ -126,6 +126,8 @@
 	"sunflower.config.rain_puddles.desc": "Let puddles form on level ground under the open sky while it rains. Below a roof, be it of glass, the ground stays dry except near its edge.",
 	"sunflower.config.texture_relief": "Texture Relief",
 	"sunflower.config.texture_relief.desc": "Make block textures look less flat up close, as if their bright parts stood out. Needs Integrated PBR+.",
+	"sunflower.config.smooth_relief": "Smooth Texture Relief",
+	"sunflower.config.smooth_relief.desc": "Shade the raised edges of textures after light has been denoised, so that they don't flicker as you move. They look more pronounced that way.",
 	"sunflower.config.sun_intensity": "Sun & Moon Intensity",
 	"sunflower.config.sun_intensity.desc": "Brightness multiplier for direct sunlight, moonlight, and the End's light.",
 	"sunflower.config.ambient_intensity": "Sky Ambient",

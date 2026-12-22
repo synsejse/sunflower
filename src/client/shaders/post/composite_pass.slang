@@ -10,6 +10,7 @@ import common.math;
 import common.noise;
 import lighting.lit_surface;
 import lighting.radiance_cache.radiance_cache;
+import lighting.relief_light;
 import lighting.sun.sun_visibility;
 import material.brdf;
 import sky.atmosphere;
@@ -43,6 +44,8 @@ import sky.sky;
 [[vk::binding(20, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
 // Binding 21 is in weather.slang.
 [[vk::binding(22, 1)]] Texture2D<float4> pictureMotion;
+// Only valid with Feature.SmoothRelief, see relief_light.slang.
+[[vk::binding(23, 1)]] Texture2D<float4> directionImage;
 
 // How much two depths may differ, relative to the nearer one, to count as the same surface.
 static const float DEPTH_TOLERANCE = 0.06;
@@ -95,17 +98,34 @@ float3 toDisplay(float3 color)
     return tonemap(color * frame.exposure);
 }
 
+float3 diffuseLightAt(uint2 pixel)
+{
+    float3 light = diffuseImage[pixel].rgb;
+    // DebugView.showsNoisyLight
+    bool isNoisy = frame.debugView == DebugView::NoisySunShadow || frame.debugView == DebugView::NoisyDiffuse
+        || frame.debugView == DebugView::NoisySpecular;
+    return frame.has(Feature::SmoothRelief) && !isNoisy ? fromYCoCg(light) : light;
+}
+
 // `srgbAlbedo` is the surface's own color.
 float3 litColor(uint2 pixel, float3 srgbAlbedo)
 {
     FoundLight light;
     light.sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
-    light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? diffuseImage[pixel].rgb : 0;
+    light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? diffuseLightAt(pixel) : 0;
     light.reflection = frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
         ? specularImage[pixel].rgb : 0;
     float2 material = materialImage[pixel];
     Gloss gloss = { material.x, material.y };
-    return litSurface(loadVisibleSurface(pixel), srgbAlbedo, emissionImage[pixel].rgb, gloss, light);
+
+    VisibleSurface surface = loadVisibleSurface(pixel);
+    if (surface.isLitFlat())
+    {
+        float3 relief = loadReliefNormal(pixel, surface);
+        light.diffuse = lightOnRelief(light.diffuse, directionImage[pixel].xyz, surface.normal, relief);
+        surface.normal = relief;
+    }
+    return litSurface(surface, srgbAlbedo, emissionImage[pixel].rgb, gloss, light);
 }
 
 // `aurora` is what the sky shows of it.
@@ -271,7 +291,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::Albedo:
         return sky ? DEBUG_SKY : pixel.albedo.rgb;
     case DebugView::Normals:
-        return sky ? DEBUG_SKY : loadVisibleSurface(texel).normal * 0.5 + 0.5;
+        return sky ? DEBUG_SKY : loadReliefNormal(texel, loadVisibleSurface(texel)) * 0.5 + 0.5;
     case DebugView::GeometricNormals:
         return sky ? DEBUG_SKY : loadVisibleSurface(texel).geometricNormal * 0.5 + 0.5;
     case DebugView::Roughness:
@@ -303,7 +323,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::DiffuseGi:
     case DebugView::NoisyDiffuse:
         return frame.has(Feature::DiffuseGi | Feature::EmissiveLights)
-            ? toDisplay(diffuseImage[texel].rgb)
+            ? toDisplay(diffuseLightAt(texel))
             : 0;
     case DebugView::SpecularGi:
     case DebugView::NoisySpecular:
