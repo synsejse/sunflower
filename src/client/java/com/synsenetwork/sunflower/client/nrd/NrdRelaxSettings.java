@@ -36,7 +36,9 @@ public record NrdRelaxSettings(int historyFrames, int fastHistoryFrames) impleme
         out.putFloat(0.1f); // minHitDistanceWeight
         out.putInt(3); // spatialVarianceEstimationHistoryThreshold
         out.putFloat(2).putFloat(1); // phiLuminance
-        out.putFloat(0.5f); // lobeAngleFraction
+        // lobeAngleFraction. Wide enough for the slopes of raised textures to share light with the face around them. On
+        // their own they are too few pixels to get clean, and flicker as outlines.
+        out.putFloat(0.9f);
         out.putFloat(0.15f); // roughnessFraction
         out.putFloat(0); // specularVarianceBoost
         out.putFloat(0.15f); // specularLobeAngleSlack
