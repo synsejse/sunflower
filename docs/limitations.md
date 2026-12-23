@@ -170,7 +170,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Eye adaptation**. One exposure value follows a brightness histogram for the picture. The reference level depends on the dimension, rain, sun visibility and sky light. A dark room and a bright window in it share the same adjustment.
 - **Nebulae don't color the clouds**, only the aurora does.
 - **Bright colors**. Grading the channels separately can shift the hue of bright surfaces. `Keep Hues` applies to the whole picture and defaults to zero. A setting that helps flames may also change sunlit leaves.
-- **Wind and self-shadowing**. Waving foliage shades itself as it moves. Where the light only grazes a leaf, its shadow can come and go with the wind.
+- **Wind and self-shadowing**. Waving foliage shades itself as it moves. Where the light only grazes a plant or a vine, its shadow can come and go with the wind. The sides of leaf blocks keep theirs, but their rays start 0.1 blocks away from them, so they miss the shadow of anything closer.
 - **Translucent entities**. The shadow tint filter skips dynamic translucent hits and boat water masks. Translucent parts of mobs and particles in that path cannot cast tinted shadows.
 
 ## HDR Output (experimental)

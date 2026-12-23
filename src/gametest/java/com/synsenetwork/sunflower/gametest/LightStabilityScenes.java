@@ -7,11 +7,13 @@ import net.minecraft.util.ARGB;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
 
-/** Light through narrow skylights onto a pool, two panes of glass and the player's hands. */
+/** Light that must stay still while nothing but the wind moves. */
 final class LightStabilityScenes extends SceneGroup {
     private static final int PICTURES = 16;
     /** A little over one step of an 8-bit channel, allowing for dithering. */
     private static final double MAX_MEAN_CHANGE = 1.25;
+    /** Of 255, how far the average color of leaves may be off from one picture to the next. */
+    private static final double MAX_LEAF_CHANGE = 3;
 
     /** Parts of the finished picture in percent, clear of the HUD, the open window and its reflection. */
     private record Patch(String name, int left, int top, int right, int bottom) {
@@ -20,12 +22,16 @@ final class LightStabilityScenes extends SceneGroup {
     private static final Patch GLASS = new Patch("glass", 60, 28, 74, 40);
     private static final Patch FOAM = new Patch("water's edge", 73, 65, 80, 68);
     private static final Patch HELD = new Patch("held wool", 74, 92, 81, 97);
+    private static final Patch LEAVES = new Patch("leaves", 40, 40, 60, 60);
 
     LightStabilityScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
 
-    /** The same view over several frames. Only a few directions from the camera reach the sky. */
+    /**
+     * Narrow skylights over a pool, two panes of glass and the player's hands. Only a few directions from the camera
+     * reach the sky.
+     */
     void underSkylights() {
         this.run("gamemode creative @a");
         this.goTo(NOON, "1300.5 -60 0.5 0 18", 40);
@@ -49,6 +55,34 @@ final class LightStabilityScenes extends SceneGroup {
         } finally {
             this.run("tick unfreeze");
             this.run("item replace entity @a weapon.mainhand with air");
+        }
+    }
+
+    /** The western sides of leaf blocks, which sunlight grazes at noon. Wind may move them, but not their shadows. */
+    void leavesAtNoon() {
+        this.run("gamemode creative @a");
+        this.goTo(NOON, "1380.5 -60 0.5 -90 -10", 40);
+        this.run("fill 1385 -60 -4 1388 -56 4 cherry_leaves[persistent=true]");
+        this.run("gamerule advance_time false");
+        try {
+            this.run("time set " + NOON);
+            this.context.waitTicks(60);
+            this.checkLeaves();
+        } finally {
+            this.run("gamerule advance_time true");
+        }
+    }
+
+    private void checkLeaves() {
+        double previous = this.brightness(LEAVES, this.picture("leaves_noon_0"));
+        for (int i = 1; i < PICTURES; i++) {
+            this.context.waitTicks(4);
+            double brightness = this.brightness(LEAVES, this.picture("leaves_noon_" + i));
+            if (Math.abs(brightness - previous) > MAX_LEAF_CHANGE) {
+                throw new AssertionError(String.format(Locale.ROOT, "Leaves at noon flash from %.1f to %.1f", previous,
+                        brightness));
+            }
+            previous = brightness;
         }
     }
 
@@ -95,5 +129,18 @@ final class LightStabilityScenes extends SceneGroup {
             throw new AssertionError("No light on " + patch.name());
         }
         return (double) change / (3 * (right - left) * (bottom - top));
+    }
+
+    private double brightness(Patch patch, BufferedImage picture) {
+        long light = 0;
+        int pixels = 0;
+        for (int y = picture.getHeight() * patch.top() / 100; y < picture.getHeight() * patch.bottom() / 100; y++) {
+            for (int x = picture.getWidth() * patch.left() / 100; x < picture.getWidth() * patch.right() / 100; x++) {
+                int color = picture.getRGB(x, y);
+                light += ARGB.red(color) + ARGB.green(color) + ARGB.blue(color);
+                pixels++;
+            }
+        }
+        return light / (3.0 * pixels);
     }
 }

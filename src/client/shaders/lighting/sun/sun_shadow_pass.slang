@@ -23,6 +23,12 @@ static const float NO_PENUMBRA = 0;
 static const uint NOISE_FRAMES = 8;
 // Keeps the rays apart from others with the same noise.
 static const uint2 NOISE_OFFSET = uint2(23, 41);
+// Wind moves the sides of leaf blocks against each other by less than this, in blocks.
+static const float LEAF_SWAY = 0.1;
+// It tilts them by less than this. Anything more is no side of a block, but a leaf of its own.
+static const float LEAF_TILT = 0.1;
+// How far behind such a side light may come from, as a cosine, until all of it counts as light from behind.
+static const float LEAF_GRAZING = 0.05;
 
 struct SunLight
 {
@@ -31,6 +37,19 @@ struct SunLight
     // In blocks, how far SIGMA may blur the shadow of whatever is in the way.
     float penumbra;
 };
+
+// At noon sunlight grazes two sides of every leaf block. There the wind would decide in every frame if a side is in the
+// shadow of the leaves above, and all of it would flash. So the ray starts farther from the side than wind moves it,
+// and in front of it or behind as if there was no wind. `noise` makes that change little by little while the sun moves.
+float3 sunRayOrigin(VisibleSurface surface, float3 direction, float noise)
+{
+    float3 side = round(surface.geometricNormal);
+    if (surface.foliage != Foliage::Leaves || any(abs(surface.geometricNormal - side) > LEAF_TILT))
+        return surface.rayOrigin(direction);
+
+    bool isInFront = dot(frame.lightDirection, side) > -LEAF_GRAZING * noise;
+    return surface.position + side * (isInFront ? LEAF_SWAY : -LEAF_SWAY);
+}
 
 // Whatever the camera doesn't see of the world still casts a shadow.
 SunLight sunLightOn(uint2 pixel)
@@ -47,15 +66,15 @@ SunLight sunLightOn(uint2 pixel)
     if (surface.isTurnedFrom(frame.lightDirection))
         return { 0, NO_PENUMBRA };
 
-    float3 direction = sampleLightDirection(
-        spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex % NOISE_FRAMES));
+    float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex % NOISE_FRAMES);
+    float3 direction = sampleLightDirection(noise);
     // At the horizon of a surface, rays to the lower part of the disc would start below it, where nothing stops them.
     if (dot(direction, surface.geometricNormal) * dot(frame.lightDirection, surface.geometricNormal) <= 0)
         direction = frame.lightDirection;
     // A soft shadow covers the pixel, through which foliage lets the open share of the light. A sharp one tests alpha.
     float beamWidth = frame.sunRadius > 0 ? frame.pixelSpread * length(surface.position - frame.eye) : 0;
     RayQuery<RAY_FLAG_NONE> query;
-    SunRay ray = sunRay(query, surface.rayOrigin(direction), direction, beamWidth);
+    SunRay ray = sunRay(query, sunRayOrigin(surface, direction, noise.x), direction, beamWidth);
 
     // SIGMA_FrontEnd_PackPenumbra
     float penumbra = ray.blockerDistance < MAX_DISTANCE

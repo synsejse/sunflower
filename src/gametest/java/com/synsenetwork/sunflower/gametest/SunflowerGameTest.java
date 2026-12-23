@@ -200,7 +200,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.separatedPlatforms();
             }
             if (SCENES.contains(Scene.LIGHT_STABILITY)) {
-                new LightStabilityScenes(context, world).underSkylights();
+                LightStabilityScenes group = new LightStabilityScenes(context, world);
+                group.underSkylights();
+                group.leavesAtNoon();
             }
             if (SCENES.contains(Scene.RESTIR_PT)) {
                 new RestirPtScenes(context, world).sunlitHall();
