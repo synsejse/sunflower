@@ -67,6 +67,9 @@ stdenv.mkDerivation {
   # RELAX declares its images of directions as float3. Writes without a format need all four components of RGBA16F.
   #
   # With everything in one register space, one set of push descriptors holds all that a dispatch binds.
+  #
+  # SIGMA reads its last shadow with a sharpening CatRom filter. Under a jittered camera that overshoots a little more
+  # each frame, until a still picture has dark and bright outlines along every lit blade of grass.
   postPatch = ''
     for denoiser in REBLUR RELAX; do
       substituteInPlace "Shaders/''${denoiser}_TemporalAccumulation.cs.hlsl" \
@@ -75,6 +78,8 @@ stdenv.mkDerivation {
     done
     sed -i -E 's/^(#define NRD_CONSTANT_BUFFER_AND_SAMPLERS_SPACE_INDEX +)1/\10/' Shaders/NRD.hlsli
     grep -qE '^#define NRD_CONSTANT_BUFFER_AND_SAMPLERS_SPACE_INDEX +0' Shaders/NRD.hlsli
+    sed -i -E 's/^(#define SIGMA_USE_CATROM +)1/\10/' Shaders/SIGMA_Config.hlsli
+    grep -qE '^#define SIGMA_USE_CATROM +0' Shaders/SIGMA_Config.hlsli
     sed -i -E 's/^(#define RELAX_SH_TYPE +)float3/\1float4/' Shaders/RELAX_Config.hlsli
     grep -qE '^#define RELAX_SH_TYPE +float4' Shaders/RELAX_Config.hlsli
     substituteInPlace Shaders/RELAX_TemporalAccumulation.cs.hlsl --replace-fail \
