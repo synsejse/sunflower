@@ -286,9 +286,10 @@ public float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, 
         : 0;
 }
 
-// Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's.
+// Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's. `isDenoised` says
+// whether a denoiser averages the light of many such rays.
 public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
-                         inout Random random)
+                         bool isDenoised, inout Random random)
 {
     RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
     SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
@@ -298,7 +299,10 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
     // Other rays go to the lamps. In the few places where the cache doesn't know the light, that of further bounces is
     // too little to be missed.
     PathVertex vertex = PathVertex(hit, direction, footprint, 0);
-    float3 light = vertex.diffuseLight(query, hit.distance, random).light;
+    CachedLight blended = isDenoised ? CachedLight.none() : vertex.place().loadBlended(random);
+    float3 light = blended.isKnown
+        ? vertex.glow + vertex.albedo * blended.light
+        : vertex.diffuseLight(query, hit.distance, random).light;
     return { clampRadiance(throughHaze(light, direction, hit.distance)), hit.distance };
 }
 

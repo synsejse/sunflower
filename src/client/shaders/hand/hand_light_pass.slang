@@ -25,7 +25,7 @@ static const uint RAYS = THREADS * RAYS_PER_THREAD;
 static const float GOLDEN_STEP = 0.61803399;
 // How long the light takes to get most of the way to what the rays find. Walking into a shadow takes about as long.
 static const float FOLLOW_SECONDS = 0.15;
-static const uint LAMP_CANDIDATES = 4;
+static const uint LAMP_CANDIDATES = 16;
 static const uint ENTITY_CANDIDATES = 2;
 static const uint RANDOM_STREAM = 7;
 
@@ -85,7 +85,9 @@ float3 sunShareAtEye(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
 [numthreads(GROUP_SIDE, GROUP_SIDE, 1)]
 void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
-    Random random = Random(thread + 1, frame.frameIndex, RANDOM_STREAM);
+    // The same numbers in every frame, like the directions. No denoiser averages the light on the hands, so new ones
+    // would make it flicker.
+    Random random = Random(thread + 1, 0, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;
 
     EyeLight light = EyeLight();
@@ -94,7 +96,7 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
         for (uint i = 0; i < RAYS_PER_THREAD; i++)
         {
             float3 direction = directionOf(index * RAYS_PER_THREAD + i);
-            Bounce bounce = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random);
+            Bounce bounce = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, false, random);
             light.add(direction, bounce.radiance, 4 * PI / RAYS);
         }
     }

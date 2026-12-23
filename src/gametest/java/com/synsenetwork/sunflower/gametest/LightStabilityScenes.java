@@ -51,7 +51,30 @@ final class LightStabilityScenes extends SceneGroup {
         this.run("tick freeze");
         try {
             this.context.waitTicks(40);
-            this.checkLight();
+            this.checkLight("skylights", GLASS, FOAM, HELD);
+        } finally {
+            this.run("tick unfreeze");
+            this.run("item replace entity @a weapon.mainhand with air");
+        }
+    }
+
+    /** The player's hand in a closed room, with a dozen lamps around it. */
+    void amongLamps() {
+        this.run("gamemode creative @a");
+        this.goTo(NOON, "1340.5 -60 0.5 0 10", 40);
+        this.run("fill 1332 -61 -8 1348 -55 8 gray_concrete hollow");
+        for (int x = 1334; x <= 1346; x += 4) {
+            for (int z = -5; z <= 5; z += 5) {
+                this.run("setblock %d -56 %d lantern[hanging=true]".formatted(x, z));
+            }
+        }
+        this.run("item replace entity @a weapon.mainhand with white_wool");
+        this.context.waitTicks(60);
+
+        this.run("tick freeze");
+        try {
+            this.context.waitTicks(80);
+            this.checkLight("lamps", HELD);
         } finally {
             this.run("tick unfreeze");
             this.run("item replace entity @a weapon.mainhand with air");
@@ -87,13 +110,12 @@ final class LightStabilityScenes extends SceneGroup {
     }
 
     /** Average over the sequence so a single unusual frame cannot fail the check. */
-    private void checkLight() {
-        Patch[] patches = {GLASS, FOAM, HELD};
+    private void checkLight(String name, Patch... patches) {
         double[] changes = new double[patches.length];
-        BufferedImage previous = this.picture("skylights_0");
+        BufferedImage previous = this.picture(name + "_0");
         for (int i = 1; i < PICTURES; i++) {
             this.context.waitTicks(2);
-            BufferedImage picture = this.picture("skylights_" + i);
+            BufferedImage picture = this.picture(name + "_" + i);
             for (int j = 0; j < patches.length; j++) {
                 changes[j] += this.meanChange(patches[j], previous, picture);
             }
