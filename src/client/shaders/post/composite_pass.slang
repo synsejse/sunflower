@@ -8,6 +8,7 @@ import common.frame;
 import common.gbuffer_surface;
 import common.math;
 import common.noise;
+import lighting.face_light;
 import lighting.lit_surface;
 import lighting.radiance_cache.radiance_cache;
 import lighting.relief_light;
@@ -102,20 +103,23 @@ float3 toDisplay(float3 color)
 // `srgbAlbedo` is the surface's own color.
 float3 litColor(uint2 pixel, float3 srgbAlbedo)
 {
+    VisibleSurface surface = loadVisibleSurface(pixel);
+    FaceLight faceLight = FaceLight(pixel, surface);
     FoundLight light;
-    light.sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
+    // Sharp shadows come from this frame alone.
+    light.sunVisibility = shownSunVisibility(frame.sunRadius > 0
+        ? faceLight.read(sunShadowImage) : sunShadowImage[pixel]);
     light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights)
-        ? shownDiffuseLight(diffuseImage[pixel].rgb) : 0;
+        ? shownDiffuseLight(faceLight.read(diffuseImage).rgb) : 0;
     light.reflection = frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
-        ? specularImage[pixel].rgb : 0;
+        ? faceLight.read(specularImage).rgb : 0;
     float2 material = materialImage[pixel];
     Gloss gloss = { material.x, material.y };
 
-    VisibleSurface surface = loadVisibleSurface(pixel);
     if (surface.isLitFlat())
     {
         float3 relief = loadReliefNormal(pixel, surface);
-        light.diffuse = lightOnRelief(light.diffuse, directionImage[pixel].xyz, surface.normal, relief);
+        light.diffuse = lightOnRelief(light.diffuse, faceLight.read(directionImage).xyz, surface.normal, relief);
         surface.normal = relief;
     }
     return litSurface(surface, srgbAlbedo, emissionImage[pixel].rgb, gloss, light);
