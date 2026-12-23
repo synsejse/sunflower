@@ -7,24 +7,13 @@ import foliage.foliage;
 import geometry.ray_traversal;
 import lighting.indirect.light_path;
 import lighting.radiance_cache.radiance_cache;
-import lighting.sun.sun_visibility;
+import lighting.shown_light;
 
-// Empty without Feature.EmissiveLights.
-[[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
+// As composite_pass.slang reads both: from the denoisers, if there are any.
+[[vk::binding(5, 1)]] Texture2D<float4> diffuseImage;
 [[vk::binding(6, 1)]] Texture2D<float4> sunShadowImage;
 
 static const uint RANDOM_STREAM = 5;
-
-// The light on what the camera sees that other passes have traced already.
-float3 directLightAt(uint2 pixel, VisibleSurface surface)
-{
-    float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight);
-    light += sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
-        * tracedSunVisibility(sunShadowImage[pixel]);
-    if (frame.has(Feature::EmissiveLights))
-        light += emissiveDiffuseImage[pixel].rgb;
-    return light;
-}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -39,8 +28,11 @@ void main(uint2 block : SV_DispatchThreadID)
     VisibleSurface surface = loadVisibleSurface(pixel);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     CachePath path = CachePath();
-    path.meet(CachePlace(surface.position, surface.geometricNormal, surface.foliage), directLightAt(pixel, surface), 1,
-        random);
+    path.meet(CachePlace(surface.position, surface.geometricNormal, surface.foliage),
+        shownLight(surface, diffuseImage[pixel], sunShadowImage[pixel]), 1, random);
+    // That has all bounces in it already, so what the path finds next is only for the surfaces from there on.
+    if (frame.has(Feature::DiffuseGi))
+        path = CachePath();
 
     float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
     RayQuery<RAY_FLAG_NONE> query;

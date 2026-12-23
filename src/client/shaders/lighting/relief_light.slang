@@ -25,10 +25,3 @@ public float3 lightOnRelief(float3 light, float3 direction, float3 normal, float
     float gain = clamp(dot(beam, relief) / height, 0, MAX_GAIN);
     return light * lerp(1, gain, min(asideLength / beamAside, 1));
 }
-
-// RELAX returns light with a direction as brightness and two color differences.
-public float3 fromYCoCg(float3 light)
-{
-    float even = light.x - light.z;
-    return max(float3(even + light.y, light.x + light.z, even - light.y), 0);
-}

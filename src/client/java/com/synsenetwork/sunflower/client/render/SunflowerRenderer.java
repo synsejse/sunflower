@@ -463,7 +463,11 @@ public final class SunflowerRenderer implements AutoCloseable {
             } else {
                 this.recordLight(cb, view);
                 this.denoise(cb, view, debugView);
-                this.recordPicture(cb, view, debugView, target);
+                Map<Target, SunflowerImage> smooth =
+                        debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs();
+                this.recordTranslucency(cb, view, smooth);
+                this.updateRadianceCache(cb, view, smooth);
+                this.recordPicture(cb, view, debugView, target, smooth);
             }
             if (!latches) {
                 this.show(cb, target, traced, shown, ahead);
@@ -723,22 +727,15 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         // Nor do these.
-        screen.get(Shader.RADIANCE_CACHE_UPDATE).record(cb, this.frame, this.targets, view.cachePathSpacing());
         if (view.airGrid()) {
             screen.get(Shader.AIR_LIGHT).record(cb, this.frame, this.targets);
         }
         if (view.clouds()) {
             screen.get(Shader.CAMERA_CLOUDS).record(cb, this.frame, this.targets);
         }
-        this.ctx.barriers.computeToCompute(cb);
-        this.radianceCache.resolve(cb, this.frame, this.passes.radianceCacheResolve);
-        this.ctx.barriers.computeToCompute(cb);
-
-        // Everything from here on finds the light of this frame in the cache.
         if (this.handArea != null) {
             this.passes.hands.recordLight(cb, this.frame, this.handArea);
         }
-        screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets);
         ScreenPass indirect = screen.get(view.restirGi() ? Shader.RESTIR_GI_INITIAL : Shader.GI_DIFFUSE);
         if (view.diffuseLight()) {
             indirect.recordRay(cb, this.frame, this.targets, 0);
@@ -763,9 +760,6 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.barriers.computeToCompute(cb);
             screen.get(Shader.LIGHT_CONFIDENCE).record(cb, this.frame, this.targets);
         }
-        if (view.volumetrics()) {
-            screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
-        }
         this.ctx.barriers.computeToCompute(cb);
     }
 
@@ -780,10 +774,36 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
     }
 
-    /** Makes the picture from the surfaces and their light, or the debug view. */
-    private void recordPicture(VkCommandBuffer cb, FrameView view, DebugView debugView, RenderTarget target) {
-        this.passes.composite.record(cb, this.frame, this.targets,
-                debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(), this.weather);
+    /**
+     * Finds what is in front of the surfaces. Comes after the denoisers, as water and glass reflect the {@code smooth}
+     * light of what is in the picture.
+     */
+    private void recordTranslucency(VkCommandBuffer cb, FrameView view, Map<Target, SunflowerImage> smooth) {
+        this.passes.screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets, smooth);
+        this.ctx.barriers.computeToCompute(cb);
+
+        // The GPU may overlap this with the update of the cache.
+        if (view.volumetrics()) {
+            this.passes.screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
+        }
+    }
+
+    /**
+     * Leaves the light of this frame in the cache for the next one. Comes after the denoisers, as a cell that averages
+     * light which is smooth already stays calm in reflections that no denoiser smooths.
+     */
+    private void updateRadianceCache(VkCommandBuffer cb, FrameView view, Map<Target, SunflowerImage> smooth) {
+        this.passes.screen.get(Shader.RADIANCE_CACHE_UPDATE).record(
+                cb, this.frame, this.targets, view.cachePathSpacing(), smooth);
+        this.ctx.barriers.computeToCompute(cb);
+        this.radianceCache.resolve(cb, this.frame, this.passes.radianceCacheResolve);
+        this.ctx.barriers.computeToCompute(cb);
+    }
+
+    /** Makes the picture from the surfaces and their {@code smooth} light, or the debug view. */
+    private void recordPicture(VkCommandBuffer cb, FrameView view, DebugView debugView, RenderTarget target,
+                               Map<Target, SunflowerImage> smooth) {
+        this.passes.composite.record(cb, this.frame, this.targets, smooth, this.weather);
         if (!view.picture().isFinished()) {
             return;
         }

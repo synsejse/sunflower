@@ -18,7 +18,8 @@ import java.util.Locale;
  * The light on the surfaces around the camera, in a hash table of small cells of the world that outlives frames, so
  * that rays of the GI passes can look up what they hit. {@code radiance_cache_update_pass.slang} finds that light, and
  * {@code translucent_light_pass.slang} that of water and glass. {@code radiance_cache_resolve_pass.slang} averages it
- * for all passes after it. The shaders are NVIDIA's SHaRC, see {@code radiance_cache.slang}.
+ * at the end of a frame, for all passes of the next one. The shaders are NVIDIA's SHaRC, see
+ * {@code radiance_cache.slang}.
  */
 public final class RadianceCache implements AutoCloseable {
     public static final String RESOLVE_SHADER = "lighting/radiance_cache/radiance_cache_resolve_pass";
@@ -41,7 +42,7 @@ public final class RadianceCache implements AutoCloseable {
     private final SunflowerBuffer keys;
     /** What this frame's paths have found so far. */
     private final SunflowerBuffer sums;
-    /** Never change within a frame once {@link #resolve} is done. */
+    /** Only change in {@link #resolve}, so all passes before it find the same. */
     private final SunflowerBuffer cells;
     /**
      * The keys as they were at the last census, to count how full the table is. {@code null} unless
@@ -127,8 +128,7 @@ public final class RadianceCache implements AutoCloseable {
     }
 
     /**
-     * Makes what this frame's paths have found available to the passes after it. Needs a barrier before it and one
-     * after it.
+     * Makes what this frame's paths have found available to the next frame. Needs a barrier before it and one after it.
      */
     public void resolve(VkCommandBuffer cb, int frame, ComputePipeline pipeline) {
         pipeline.dispatch(cb, frame, CELLS_PER_ROW, CELLS / CELLS_PER_ROW);

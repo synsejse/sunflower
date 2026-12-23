@@ -11,6 +11,7 @@ import common.noise;
 import lighting.lit_surface;
 import lighting.radiance_cache.radiance_cache;
 import lighting.relief_light;
+import lighting.shown_light;
 import lighting.sun.sun_visibility;
 import material.brdf;
 import sky.atmosphere;
@@ -98,21 +99,13 @@ float3 toDisplay(float3 color)
     return tonemap(color * frame.exposure);
 }
 
-float3 diffuseLightAt(uint2 pixel)
-{
-    float3 light = diffuseImage[pixel].rgb;
-    // DebugView.showsNoisyLight
-    bool isNoisy = frame.debugView == DebugView::NoisySunShadow || frame.debugView == DebugView::NoisyDiffuse
-        || frame.debugView == DebugView::NoisySpecular;
-    return frame.has(Feature::SmoothRelief) && !isNoisy ? fromYCoCg(light) : light;
-}
-
 // `srgbAlbedo` is the surface's own color.
 float3 litColor(uint2 pixel, float3 srgbAlbedo)
 {
     FoundLight light;
     light.sunVisibility = shownSunVisibility(sunShadowImage[pixel]);
-    light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights) ? diffuseLightAt(pixel) : 0;
+    light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights)
+        ? shownDiffuseLight(diffuseImage[pixel].rgb) : 0;
     light.reflection = frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
         ? specularImage[pixel].rgb : 0;
     float2 material = materialImage[pixel];
@@ -323,7 +316,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::DiffuseGi:
     case DebugView::NoisyDiffuse:
         return frame.has(Feature::DiffuseGi | Feature::EmissiveLights)
-            ? toDisplay(diffuseLightAt(texel))
+            ? toDisplay(shownDiffuseLight(diffuseImage[texel].rgb))
             : 0;
     case DebugView::SpecularGi:
     case DebugView::NoisySpecular:

@@ -3,7 +3,7 @@
 //
 // NVIDIA's SHaRC does the work: a hash table of cells, each for one side of the blocks in a small cube of the world.
 // RadianceCache.java owns it. radiance_cache_update_pass.slang and translucent_light_pass.slang add to cacheSums, and
-// radiance_cache_resolve_pass.slang turns those sums into cacheCells before anything looks for light in there.
+// radiance_cache_resolve_pass.slang turns those sums into cacheCells at the end of a frame, for the next one.
 module radiance_cache;
 import common.frame;
 import common.noise;

@@ -16,6 +16,7 @@ import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
 import lighting.radiance_cache.radiance_cache;
+import lighting.shown_light;
 import lighting.surface_lighting;
 import material.brdf;
 import material.hit_material;
@@ -28,15 +29,45 @@ import translucency.translucent_rays;
 import translucency.view_path;
 import translucency.water_glass;
 
-[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
-[[vk::binding(6, 1)]] [[vk::image_format("r8")]] RWTexture2D<float> translucentMulOutput;
+// As composite_pass.slang reads both: from the denoisers, if there are any.
+[[vk::binding(5, 1)]] Texture2D<float4> diffuseImage;
+[[vk::binding(6, 1)]] Texture2D<float4> sunShadowImage;
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
+[[vk::binding(8, 1)]] [[vk::image_format("r8")]] RWTexture2D<float> translucentMulOutput;
 // Target.PICTURE_MOTION. Lighting and NRD still need the opaque surface's motion and depth.
-[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pictureMotionOutput;
+[[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pictureMotionOutput;
 
 // Less than this of a pixel isn't worth a ray.
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
 static const uint RANDOM_STREAM = 10;
+// How far from the edge of the picture reflections start to take their light from it, as a share of its size.
+static const float PICTURE_FADE = 0.05;
+// What counts as the same surface there: the cosine between normals, and blocks between the planes.
+static const float SAME_NORMAL = 0.95;
+static const float SAME_PLANE = 0.02;
+
+// The light on a surface that the camera sees somewhere else in the picture, free of noise and with sharp shadows.
+// Alpha is 0 if it doesn't, and in between where that is about to end.
+float4 lightInPicture(Surface surface)
+{
+    float2 uv = clipUv(mul(frame.worldToClip, float4(surface.position, 1)));
+    float2 inside = min(uv, 1 - uv);
+    float share = saturate(min(inside.x, inside.y) / PICTURE_FADE);
+    if (share == 0)
+        return 0;
+
+    uint2 pixel = uint2(uv * frame.size);
+    if (!isLit(albedoImage[pixel].a))
+        return 0;
+
+    VisibleSurface seen = loadVisibleSurface(pixel);
+    float distance = dot(seen.position - surface.position, surface.geometricNormal);
+    if (seen.foliage != surface.foliage || abs(distance) > SAME_PLANE
+        || dot(seen.geometricNormal, surface.geometricNormal) < SAME_NORMAL)
+        return 0;
+    return float4(shownLight(seen, diffuseImage[pixel], sunShadowImage[pixel]), share);
+}
 
 // What a reflection shows of a surface, gamma-encoded.
 float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, RayFootprint footprint,
@@ -47,14 +78,21 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
     float3 radiance = srgbToLinear(shaded.material.color);
     if (!hit.hasFlag(FLAG_UNLIT))
     {
-        // A few rays would be too noisy on something so clear, so the radiance cache has to know the light.
-        CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage).loadBlended(random);
-        float3 light = cached.light;
-        if (!cached.isKnown)
+        // A few rays would be too noisy on something so clear, so the picture or the radiance cache has to know the
+        // light. Cells mix what lies on both sides of an edge.
+        float4 seen = lightInPicture(surface);
+        float3 light = seen.rgb;
+        if (seen.a < 1)
         {
-            light = illumination(surface.normal, surface.skyLight, surface.blockLight)
-                + sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
-                * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
+            CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage)
+                .loadBlended(random);
+            if (!cached.isKnown)
+            {
+                cached.light = illumination(surface.normal, surface.skyLight, surface.blockLight)
+                    + sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
+                    * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
+            }
+            light = lerp(cached.light, light, seen.a);
         }
         float3 emission = shaded.emission();
         light += nightVisionLift(surface.skyLight);

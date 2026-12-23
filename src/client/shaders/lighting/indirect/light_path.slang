@@ -28,6 +28,8 @@ static const uint MAX_CACHE_BOUNCES = 2;
 // How often such a path ends on the first surface that it hits, if the cache knows that. Otherwise it finds the light
 // there anew.
 static const float FIRST_LOOKUP_SHARE = 0.5;
+// How often it looks for a lamp from each surface. There are few such paths, and many pixels share what one finds.
+static const uint CACHE_LIGHT_SAMPLES = 2;
 static const uint LAMP_CANDIDATES = 4;
 static const uint ENTITY_CANDIDATES = 2;
 // Brighter samples than this are too rare for the denoiser to average out.
@@ -251,7 +253,11 @@ public void followForCache(inout RayQuery<RAY_FLAG_NONE> query, inout CachePath 
             path.add(vertex.albedo * cached.light);
             return;
         }
-        if (!path.meet(vertex.place(), vertex.directLight(query, random), vertex.albedo, random))
+
+        float3 light = 0;
+        for (uint i = 0; i < CACHE_LIGHT_SAMPLES; i++)
+            light += vertex.directLight(query, random) / CACHE_LIGHT_SAMPLES;
+        if (!path.meet(vertex.place(), light, vertex.albedo, random))
             return;
 
         Surface surface = vertex.surface;

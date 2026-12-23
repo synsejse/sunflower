@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * A shader that looks along the camera ray of every pixel of its outputs and only differs from the others in the images
@@ -57,10 +58,6 @@ final class ScreenPass implements AutoCloseable {
                 concat(FrameTargets.SURFACE, List.of(Target.SURFACE_POINT)),
                 List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE, Target.DIFFUSE_DIRECTION),
                 Reservoirs.EMISSIVE),
-        /** Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. */
-        TRANSLUCENCY("translucency/translucency_pass", FrameTargets.SURFACE,
-                List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.PICTURE_MOTION),
-                Reservoirs.NONE),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
          * adds that of emissive blocks. Has to be told which of a frame's rays it traces, see {@code recordRay}.
@@ -90,25 +87,12 @@ final class ScreenPass implements AutoCloseable {
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 FrameTargets.SURFACE,
                 List.of(Target.SPECULAR), Reservoirs.NONE),
-        /**
-         * Follows light from one pixel of each block to the next, for the {@code RadianceCache}. The frame decides how
-         * large the blocks are, see {@code FrameView.cachePathSpacing}.
-         */
-        RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SUN_SHADOW)), List.of(),
-                Reservoirs.NONE),
         /** Finds out which cells of the next one can be seen. Traces nothing. */
         AIR_REACH("air/air_reach_pass", List.of(Target.VIEW_Z), List.of(Target.AIR_REACH), Reservoirs.NONE),
         /** Traces shadow rays from the air to the sun and to emissive blocks, for a grid of cells before the camera. */
         AIR_LIGHT("air/air_light_pass", List.of(Target.VIEW_Z, Target.AIR_REACH),
                 List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.AIR_SUNLIGHT, Target.AIR_GLOW),
                 Reservoirs.NONE, 1),
-        /**
-         * Marches through that grid for lightshafts, the glow around lights, the Nether's storm and the End's beams.
-         * Traces nothing.
-         */
-        VOLUMETRIC("air/volumetric_pass", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL,
-                Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
         /** Marches through the clouds in front of each surface, a quarter of them a frame. Traces nothing. */
         CAMERA_CLOUDS("sky/camera_clouds_pass", List.of(Target.VIEW_Z), List.of(Target.CLOUDS, Target.CLOUD_RECORD),
                 List.of(Target.CLOUDS, Target.CLOUD_RECORD), Reservoirs.NONE, 2),
@@ -122,7 +106,29 @@ final class ScreenPass implements AutoCloseable {
         /** Turns that into how much of the past the denoiser may keep. Traces nothing. */
         LIGHT_CONFIDENCE("lighting/emissive/light_confidence_pass",
                 List.of(Target.MOTION_VECTORS, Target.LIGHT_CHANGE), List.of(Target.LIGHT_CONFIDENCE),
-                List.of(Target.LIGHT_CONFIDENCE), Reservoirs.NONE, 1);
+                List.of(Target.LIGHT_CONFIDENCE), Reservoirs.NONE, 1),
+        /**
+         * Finds the water, glass and particles in front of each surface, lights them and traces what they reflect. Has
+         * to be given the light that the denoisers have smoothed.
+         */
+        TRANSLUCENCY("translucency/translucency_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.SUN_SHADOW)),
+                List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.PICTURE_MOTION),
+                Reservoirs.NONE),
+        /**
+         * Marches through the grid of the air for lightshafts, the glow around lights, the Nether's storm and the End's
+         * beams. Traces nothing.
+         */
+        VOLUMETRIC("air/volumetric_pass", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL,
+                Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
+        /**
+         * Follows light from one pixel of each block to the next, for the {@code RadianceCache} of the next frame. The
+         * frame decides how large the blocks are, see {@code FrameView.cachePathSpacing}. Has to be given the light
+         * that the denoisers have smoothed.
+         */
+        RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.SUN_SHADOW)), List.of(),
+                Reservoirs.NONE);
 
         private final String file;
         /** In the order of the shader's bindings in set 1. */
@@ -205,7 +211,18 @@ final class ScreenPass implements AutoCloseable {
 
     /** @param blockSize how many texels each thread stands for in each direction in this frame */
     void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize) {
-        this.bind(frame, targets);
+        this.record(cb, frame, targets, blockSize, Map.of());
+    }
+
+    /** @param smooth what to read in place of some inputs, see {@code FrameDenoisers.outputs} */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth) {
+        this.record(cb, frame, targets, this.shader.blockSize, smooth);
+    }
+
+    /** @see #record(VkCommandBuffer, int, FrameTargets, int) */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize,
+                Map<Target, SunflowerImage> smooth) {
+        this.bind(frame, targets, smooth);
 
         List<Target> outputs = this.shader.outputs;
         // All images of the surfaces are as large as the screen.
@@ -221,16 +238,17 @@ final class ScreenPass implements AutoCloseable {
      * @param ray counts from 0, and each one adds to what those before it have written
      */
     void recordRay(VkCommandBuffer cb, int frame, FrameTargets targets, int ray) {
-        this.bind(frame, targets);
+        this.bind(frame, targets, Map.of());
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{ray});
         this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 
-    private void bind(int frame, FrameTargets targets) {
+    private void bind(int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         int binding = 0;
         for (Target input : this.shader.inputs) {
-            descriptors.image(binding++, targets.image(input));
+            SunflowerImage image = smooth.get(input);
+            descriptors.image(binding++, image != null ? image : targets.image(input));
         }
         for (Target input : this.shader.previousInputs) {
             descriptors.image(binding++, targets.previousImage(input));
