@@ -43,9 +43,14 @@ final class ScreenPass implements AutoCloseable {
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("lighting/sun/sun_shadow_pass", FrameTargets.SURFACE,
                 List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),
-        /** Finds light on the water and glass in front of one pixel per block for the radiance cache. */
-        TRANSLUCENT_LIGHT("translucency/translucent_light_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)), List.of(), Reservoirs.NONE),
+        /** Finds the light on the water or glass that shows most in each square of pixels. */
+        LAYER_LIGHT("translucency/layer_light_pass", concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)),
+                List.of(Target.LAYER_LIGHT, Target.LAYER_NORMAL, Target.LAYER_DEPTH, Target.LAYER_MOTION),
+                Reservoirs.NONE),
+        /** The same for what that mirrors, except for the light of the sun. */
+        MIRROR_LIGHT("translucency/mirror_light_pass", List.of(Target.LAYER_NORMAL, Target.LAYER_DEPTH),
+                List.of(Target.MIRROR_LIGHT, Target.MIRROR_NORMAL, Target.MIRROR_DEPTH, Target.MIRROR_MOTION),
+                Reservoirs.NONE),
         /** Picks an emissive block for each surface, from a few random ones and from last frame's pick. */
         RESTIR_DI_TEMPORAL("lighting/emissive/restir_di_temporal_pass", FrameTargets.SURFACE,
                 List.of(Target.SURFACE_POINT, Target.LIGHT_CONFIDENCE), List.of(Target.SURFACE_POINT),
@@ -112,7 +117,9 @@ final class ScreenPass implements AutoCloseable {
          * to be given the light that the denoisers have smoothed.
          */
         TRANSLUCENCY("translucency/translucency_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.SUN_SHADOW)),
+                concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.SUN_SHADOW,
+                        Target.LAYER_LIGHT, Target.LAYER_NORMAL, Target.LAYER_DEPTH,
+                        Target.MIRROR_LIGHT, Target.MIRROR_NORMAL, Target.MIRROR_DEPTH)),
                 List.of(Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL, Target.PICTURE_MOTION),
                 Reservoirs.NONE),
         /**

@@ -49,7 +49,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, noise);
         Random random = Random(pixel, sampleIndex, RANDOM_STREAM);
         RayQuery<RAY_FLAG_NONE> query;
-        Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, true, random);
+        Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
         indirect = float4(bounce.radiance, bounce.distance) / frame.indirectRays;
         incoming = direction * luminance(denoisableLight(bounce.radiance)) / frame.indirectRays;
     }

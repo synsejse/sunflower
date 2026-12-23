@@ -29,7 +29,8 @@ import java.util.Map;
 /**
  * Turns noisy light into smooth images of its own with NVIDIA's NRD. RELAX smooths {@code DIFFUSE} and
  * {@code SPECULAR}, keeping less history where {@code LIGHT_CONFIDENCE} says that the light has changed, and more where
- * {@code HISTORY_TOLERANCE} finds an edge. SIGMA smooths {@code SUN_SHADOW} independently. Only takes memory for
+ * {@code HISTORY_TOLERANCE} finds an edge. SIGMA smooths {@code SUN_SHADOW} independently. Further instances of RELAX
+ * smooth {@code LAYER_LIGHT} and {@code MIRROR_LIGHT}, which lie on surfaces of their own. Only takes memory for
  * what is switched on.
  */
 public final class FrameDenoisers implements AutoCloseable {
@@ -37,13 +38,31 @@ public final class FrameDenoisers implements AutoCloseable {
     public record Stats(boolean isAvailable, long bytes) {
     }
 
+    /**
+     * The images that say which surface the light of each pixel lies on.
+     *
+     * @param tolerance {@code null} if nothing says where the past of another surface will do
+     */
+    private record Guides(Target motion, Target normal, Target depth, @Nullable Target tolerance) {
+        private static final Guides SURFACE = new Guides(
+                Target.MOTION_VECTORS, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.HISTORY_TOLERANCE);
+        private static final Guides LAYER = new Guides(
+                Target.LAYER_MOTION, Target.LAYER_NORMAL, Target.LAYER_DEPTH, null);
+        private static final Guides MIRROR = new Guides(
+                Target.MIRROR_MOTION, Target.MIRROR_NORMAL, Target.MIRROR_DEPTH, null);
+    }
+
     /** What each smooth image is made from, and what NRD calls both. */
     private static final Map<Target, NrdResource> INPUTS = Map.of(
+            Target.LAYER_LIGHT, NrdResource.IN_DIFF_RADIANCE_HITDIST,
+            Target.MIRROR_LIGHT, NrdResource.IN_DIFF_RADIANCE_HITDIST,
             Target.DIFFUSE, NrdResource.IN_DIFF_RADIANCE_HITDIST,
             Target.DIFFUSE_DIRECTION, NrdResource.IN_DIFF_SH1,
             Target.SPECULAR, NrdResource.IN_SPEC_RADIANCE_HITDIST,
             Target.SUN_SHADOW, NrdResource.IN_TRANSLUCENCY);
     private static final Map<Target, NrdResource> OUTPUTS = Map.of(
+            Target.LAYER_LIGHT, NrdResource.OUT_DIFF_RADIANCE_HITDIST,
+            Target.MIRROR_LIGHT, NrdResource.OUT_DIFF_RADIANCE_HITDIST,
             Target.DIFFUSE, NrdResource.OUT_DIFF_RADIANCE_HITDIST,
             Target.DIFFUSE_DIRECTION, NrdResource.OUT_DIFF_SH1,
             Target.SPECULAR, NrdResource.OUT_SPEC_RADIANCE_HITDIST,
@@ -57,13 +76,15 @@ public final class FrameDenoisers implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final @Nullable NrdLibrary library;
     private final @Nullable String failure;
-    private final Denoiser light = new Denoiser();
+    private final Denoiser light = new Denoiser(Guides.SURFACE);
     /** Smooths {@code SPECULAR} while {@link #light} is busy with where the diffuse light comes from. */
-    private final Denoiser reflections = new Denoiser();
-    private final Denoiser sunShadow = new Denoiser();
-    /** {@code null} if the next frame has nothing to go on. */
-    private @Nullable FrameView previousView;
-    private int frameIndex;
+    private final Denoiser reflections = new Denoiser(Guides.SURFACE);
+    private final Denoiser sunShadow = new Denoiser(Guides.SURFACE);
+    private final Denoiser layerLight = new Denoiser(Guides.LAYER);
+    private final Denoiser mirrorLight = new Denoiser(Guides.MIRROR);
+    /** All of these. */
+    private final List<Denoiser> denoisers = List.of(
+            this.light, this.reflections, this.sunShadow, this.layerLight, this.mirrorLight);
     private boolean closed;
 
     public FrameDenoisers(SunflowerVulkanContext ctx) {
@@ -86,14 +107,10 @@ public final class FrameDenoisers implements AutoCloseable {
             return "Unavailable (" + this.failure + ")";
         }
         List<String> active = new ArrayList<>();
-        if (this.light.method != null) {
-            active.add(this.light.method.label);
-        }
-        if (this.reflections.method != null) {
-            active.add(this.reflections.method.label);
-        }
-        if (this.sunShadow.method != null) {
-            active.add(this.sunShadow.method.label);
+        for (Denoiser denoiser : this.denoisers) {
+            if (denoiser.method != null) {
+                active.add(denoiser.method.label);
+            }
         }
         return this.library.version + (active.isEmpty() ? " (idle)" : " (" + String.join(" + ", active) + ")");
     }
@@ -105,10 +122,14 @@ public final class FrameDenoisers implements AutoCloseable {
 
     /** Forgets the previous frames, as after a change of world. */
     public void resetHistory() {
-        this.previousView = null;
+        this.denoisers.forEach(denoiser -> denoiser.previousView = null);
     }
 
-    /** Readies pipelines and images for what a frame needs. Has to come before the frame's command buffer. */
+    /**
+     * Readies pipelines and images for what a frame needs. Has to come before the frame's command buffer. Raw frames
+     * only take the light on layers and in mirrors: the picture blends that in once it is encoded for the display,
+     * which would make noise darker. All else waits for the camera to move on.
+     */
     public void beginFrame(FrameView view) {
         if (this.library == null) {
             return;
@@ -116,6 +137,14 @@ public final class FrameDenoisers implements AutoCloseable {
 
         int width = view.picture().tracedWidth();
         int height = view.picture().tracedHeight();
+        this.layerLight.prepare(view.layerLight() ? NrdMethod.RELAX_DIFFUSE : null, List.of(Target.LAYER_LIGHT),
+                Target.LAYER_LIGHT.texels(width), Target.LAYER_LIGHT.texels(height));
+        this.mirrorLight.prepare(view.mirrorLight() ? NrdMethod.RELAX_DIFFUSE : null, List.of(Target.MIRROR_LIGHT),
+                Target.MIRROR_LIGHT.texels(width), Target.MIRROR_LIGHT.texels(height));
+        if (view.isRaw()) {
+            return;
+        }
+
         if (view.smoothRelief()) {
             this.light.prepare(NrdMethod.RELAX_DIFFUSE_SH, List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION),
                     width, height);
@@ -136,72 +165,50 @@ public final class FrameDenoisers implements AutoCloseable {
     }
 
     /**
-     * Records the denoisers if there are any, and returns whether there were. The caller puts barriers before and after
-     * them.
+     * Records the denoisers that {@link #beginFrame} has readied. They don't depend on each other, so the GPU may
+     * overlap them. The caller puts barriers before and after them.
      */
-    public boolean record(VkCommandBuffer cb, int frame, FrameView view, FrameTargets targets) {
-        if (this.light.nrd == null && this.sunShadow.nrd == null) {
-            return false;
+    public void record(VkCommandBuffer cb, int frame, FrameView view, FrameTargets targets) {
+        if (this.library == null) {
+            return;
         }
 
-        boolean restarts = this.previousView == null || !view.hasHistory();
-        FrameView previous = restarts ? view : this.previousView;
-        this.previousView = view;
-        this.frameIndex++;
+        float fps = view.smoothedFps();
+        int fastFrames = Math.clamp(Math.round(FAST_HISTORY_SECONDS * fps),
+                MIN_FAST_HISTORY_FRAMES, NrdRelaxSettings.MAX_HISTORY_FRAMES - 1);
+        int frames = Math.clamp(Math.round(HISTORY_SECONDS * fps),
+                fastFrames + 1, NrdRelaxSettings.MAX_HISTORY_FRAMES);
+        NrdRelaxSettings relax = new NrdRelaxSettings(frames, fastFrames);
 
-        // They don't depend on each other, so the GPU may overlap them.
-        if (this.sunShadow.nrd != null) {
-            NrdFrame nrdFrame = this.nrdFrame(view, previous, restarts || this.sunShadow.isNew, false);
-            NrdSigmaSettings settings = new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES);
-            this.sunShadow.record(cb, frame, nrdFrame, settings, targets);
+        if (!view.isRaw()) {
+            this.sunShadow.record(
+                    cb, frame, view, new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES), targets, false);
             this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
-        }
-        if (this.light.nrd != null) {
-            float fps = view.smoothedFps();
-            int fastFrames = Math.clamp(Math.round(FAST_HISTORY_SECONDS * fps),
-                    MIN_FAST_HISTORY_FRAMES, NrdRelaxSettings.MAX_HISTORY_FRAMES - 1);
-            int frames = Math.clamp(Math.round(HISTORY_SECONDS * fps),
-                    fastFrames + 1, NrdRelaxSettings.MAX_HISTORY_FRAMES);
-            NrdRelaxSettings settings = new NrdRelaxSettings(frames, fastFrames);
-            for (Denoiser denoiser : List.of(this.light, this.reflections)) {
-                if (denoiser.nrd != null) {
-                    NrdFrame nrdFrame = this.nrdFrame(view, previous, restarts || denoiser.isNew, view.lightChanges());
-                    denoiser.record(cb, frame, nrdFrame, settings, targets);
-                }
-            }
+            this.light.record(cb, frame, view, relax, targets, view.lightChanges());
+            this.reflections.record(cb, frame, view, relax, targets, view.lightChanges());
             this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
-        return true;
-    }
-
-    private NrdFrame nrdFrame(FrameView view, FrameView previous, boolean restarts, boolean hasConfidence) {
-        CameraView camera = view.camera();
-        CameraView previousCamera = previous.camera();
-        return new NrdFrame(
-                camera.viewToNrdClip(), camera.worldToView(camera.camera()),
-                previousCamera.viewToNrdClip(), previousCamera.worldToView(camera.camera()),
-                view.jitter(), previous.jitter(), this.frameIndex, view.frameMs(), restarts, hasConfidence);
+        this.layerLight.record(cb, frame, view, relax, targets, false);
+        this.mirrorLight.record(cb, frame, view, relax, targets, false);
+        this.ctx.profiler.mark(cb, Section.DENOISING, "layer denoiser");
     }
 
     /** What the rest of the frame has to read in place of some targets. */
-    public Map<Target, SunflowerImage> outputs() {
-        Map<Target, SunflowerImage> all = new EnumMap<>(this.light.outputs);
-        all.putAll(this.reflections.outputs);
-        all.putAll(this.sunShadow.outputs);
+    public Map<Target, SunflowerImage> outputs(FrameView view) {
+        Map<Target, SunflowerImage> all = new EnumMap<>(Target.class);
+        for (Denoiser denoiser : view.isRaw() ? List.of(this.layerLight, this.mirrorLight) : this.denoisers) {
+            all.putAll(denoiser.outputs);
+        }
         return all;
     }
 
     /** Keep the compiled pipelines when switching back to vanilla. */
     public void releaseImages() {
-        this.resetHistory();
-        this.light.releaseImages();
-        this.reflections.releaseImages();
-        this.sunShadow.releaseImages();
+        this.denoisers.forEach(Denoiser::releaseImages);
     }
 
     public Stats stats() {
-        return new Stats(this.isAvailable(), this.light.sizeBytes() + this.reflections.sizeBytes()
-                + this.sunShadow.sizeBytes());
+        return new Stats(this.isAvailable(), this.denoisers.stream().mapToLong(Denoiser::sizeBytes).sum());
     }
 
     @Override
@@ -211,19 +218,23 @@ public final class FrameDenoisers implements AutoCloseable {
         }
 
         this.closed = true;
-        this.light.close();
-        this.reflections.close();
-        this.sunShadow.close();
+        this.denoisers.forEach(Denoiser::close);
     }
 
     /** One of NRD's denoisers with the images it returns, or neither while there is nothing for it to do. */
     private final class Denoiser implements AutoCloseable {
+        private final Guides guides;
         private final Map<Target, SunflowerImage> outputs = new EnumMap<>(Target.class);
         private @Nullable NrdMethod method;
         /** {@code null} together with the method. */
         private @Nullable NrdDenoiser nrd;
-        /** Whether its images hold nothing yet. */
-        private boolean isNew;
+        /** Of the last frame that it recorded, {@code null} if the next one has nothing to go on. */
+        private @Nullable FrameView previousView;
+        private int frameIndex;
+
+        Denoiser(Guides guides) {
+            this.guides = guides;
+        }
 
         void prepare(@Nullable NrdMethod needed, List<Target> targets, int width, int height) {
             if (needed != this.method) {
@@ -237,7 +248,7 @@ public final class FrameDenoisers implements AutoCloseable {
                 return;
             }
 
-            this.isNew = true;
+            this.previousView = null;
             this.closeOutputs();
             for (Target target : targets) {
                 String label = "denoised " + target.name().toLowerCase(Locale.ROOT);
@@ -250,17 +261,25 @@ public final class FrameDenoisers implements AutoCloseable {
             }
         }
 
-        void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings, FrameTargets targets) {
+        /** @param hasConfidence whether {@code Target.LIGHT_CONFIDENCE} says how much of the past to keep */
+        void record(VkCommandBuffer cb, int frame, FrameView view, NrdSettings settings, FrameTargets targets,
+                    boolean hasConfidence) {
+            if (this.nrd == null) {
+                return;
+            }
+
             // Each method takes from these what it needs.
             Map<NrdResource, SunflowerImage> images = new EnumMap<>(Map.of(
-                    NrdResource.IN_MV, targets.image(Target.MOTION_VECTORS),
-                    NrdResource.IN_NORMAL_ROUGHNESS, targets.image(Target.NORMAL_ROUGHNESS),
-                    NrdResource.IN_VIEWZ, targets.image(Target.VIEW_Z),
+                    NrdResource.IN_MV, targets.image(this.guides.motion),
+                    NrdResource.IN_NORMAL_ROUGHNESS, targets.image(this.guides.normal),
+                    NrdResource.IN_VIEWZ, targets.image(this.guides.depth),
                     NrdResource.IN_PENUMBRA, targets.image(Target.SUN_PENUMBRA),
-                    NrdResource.IN_DISOCCLUSION_THRESHOLD_MIX, targets.image(Target.HISTORY_TOLERANCE),
                     // One for both: what changes the light of emissive blocks changes their highlights too.
                     NrdResource.IN_DIFF_CONFIDENCE, targets.image(Target.LIGHT_CONFIDENCE),
                     NrdResource.IN_SPEC_CONFIDENCE, targets.image(Target.LIGHT_CONFIDENCE)));
+            if (this.guides.tolerance != null) {
+                images.put(NrdResource.IN_DISOCCLUSION_THRESHOLD_MIX, targets.image(this.guides.tolerance));
+            }
             this.outputs.forEach((target, output) -> {
                 images.put(INPUTS.get(target), targets.image(target));
                 images.put(OUTPUTS.get(target), output);
@@ -270,8 +289,20 @@ public final class FrameDenoisers implements AutoCloseable {
                 images.put(NrdResource.OUT_DIFF_SH0, images.get(NrdResource.OUT_DIFF_RADIANCE_HITDIST));
             }
 
-            this.nrd.record(cb, frame, nrdFrame, settings, images);
-            this.isNew = false;
+            this.nrd.record(cb, frame, this.nrdFrame(view, hasConfidence), settings, images);
+            this.previousView = view;
+        }
+
+        private NrdFrame nrdFrame(FrameView view, boolean hasConfidence) {
+            boolean restarts = this.previousView == null || !view.hasHistory();
+            FrameView previous = restarts ? view : this.previousView;
+            CameraView camera = view.camera();
+            CameraView previousCamera = previous.camera();
+            return new NrdFrame(
+                    camera.viewToNrdClip(), camera.worldToView(camera.camera()),
+                    previousCamera.viewToNrdClip(), previousCamera.worldToView(camera.camera()),
+                    view.jitter(), previous.jitter(), ++this.frameIndex, view.frameMs(), restarts, hasConfidence,
+                    this.guides.tolerance != null);
         }
 
         long sizeBytes() {
@@ -280,6 +311,7 @@ public final class FrameDenoisers implements AutoCloseable {
         }
 
         void releaseImages() {
+            this.previousView = null;
             this.closeOutputs();
             if (this.nrd != null) {
                 this.nrd.releaseImages();

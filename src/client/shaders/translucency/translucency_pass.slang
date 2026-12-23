@@ -15,7 +15,6 @@ import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
-import lighting.radiance_cache.radiance_cache;
 import lighting.shown_light;
 import lighting.surface_lighting;
 import material.brdf;
@@ -23,6 +22,7 @@ import material.hit_material;
 import material.portals;
 import sky.atmosphere;
 import sky.clouds;
+import translucency.layer_light;
 import translucency.reflection;
 import translucency.translucent_light;
 import translucency.translucent_rays;
@@ -32,15 +32,21 @@ import translucency.water_glass;
 // As composite_pass.slang reads both: from the denoisers, if there are any.
 [[vk::binding(5, 1)]] Texture2D<float4> diffuseImage;
 [[vk::binding(6, 1)]] Texture2D<float4> sunShadowImage;
-[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
-[[vk::binding(8, 1)]] [[vk::image_format("r8")]] RWTexture2D<float> translucentMulOutput;
+// Of layer_light_pass.slang and mirror_light_pass.slang, the light also from the denoisers.
+[[vk::binding(7, 1)]] Texture2D<float4> layerLightImage;
+[[vk::binding(8, 1)]] Texture2D<float4> layerNormalImage;
+[[vk::binding(9, 1)]] Texture2D<float> layerDepthImage;
+[[vk::binding(10, 1)]] Texture2D<float4> mirrorLightImage;
+[[vk::binding(11, 1)]] Texture2D<float4> mirrorNormalImage;
+[[vk::binding(12, 1)]] Texture2D<float> mirrorDepthImage;
+[[vk::binding(13, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> translucentAddOutput;
+[[vk::binding(14, 1)]] [[vk::image_format("r8")]] RWTexture2D<float> translucentMulOutput;
 // Target.PICTURE_MOTION. Lighting and NRD still need the opaque surface's motion and depth.
-[[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pictureMotionOutput;
+[[vk::binding(15, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pictureMotionOutput;
 
 // Less than this of a pixel isn't worth a ray.
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
-static const uint RANDOM_STREAM = 10;
 // How far from the edge of the picture reflections start to take their light from it, as a share of its size.
 static const float PICTURE_FADE = 0.05;
 // What counts as the same surface there: the cosine between normals, and blocks between the planes.
@@ -69,30 +75,43 @@ float4 lightInPicture(Surface surface)
     return float4(shownLight(seen, diffuseImage[pixel], sunShadowImage[pixel]), share);
 }
 
-// What a reflection shows of a surface, gamma-encoded.
+// What layer_light_pass.slang has found, wherever the camera sees it.
+struct TracedLayerLight : ILayerLight
+{
+    float3 on(Surface surface, float3 normal)
+    {
+        float3 vanilla = VanillaLayerLight().on(surface, normal);
+        if (surface.translucentBlock == TranslucentBlock::None || !frame.has(Feature::TranslucentLight))
+            return vanilla;
+
+        return LightImage(layerLightImage, layerNormalImage, layerDepthImage)
+            .around(surface.position, surface.geometricNormal, vanilla) + heldLightThrough(surface);
+    }
+};
+
+// What a reflection in a layer shows of a surface, gamma-encoded.
 float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float3 direction, RayFootprint footprint,
-                        inout Random random)
+                        Mirror mirror)
 {
     ShadedHit shaded = ShadedHit(hit, direction, footprint);
     Surface surface = shaded.surface;
     float3 radiance = srgbToLinear(shaded.material.color);
     if (!hit.hasFlag(FLAG_UNLIT))
     {
-        // A few rays would be too noisy on something so clear, so the picture or the radiance cache has to know the
-        // light. Cells mix what lies on both sides of an edge.
+        // A few rays would be too noisy on something so clear, so the light comes from images that are smooth already.
         float4 seen = lightInPicture(surface);
         float3 light = seen.rgb;
         if (seen.a < 1)
         {
-            CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage)
-                .loadBlended(random);
-            if (!cached.isKnown)
+            float3 unseen = illumination(surface.normal, surface.skyLight, surface.blockLight);
+            if (frame.has(Feature::TranslucentLight))
             {
-                cached.light = illumination(surface.normal, surface.skyLight, surface.blockLight)
-                    + sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
-                    * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
+                unseen = LightImage(mirrorLightImage, mirrorNormalImage, mirrorDepthImage).around(
+                    mirror.imageOf(surface.position), reflect(surface.geometricNormal, mirror.normal), unseen);
             }
-            light = lerp(cached.light, light, seen.a);
+            unseen += sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
+                * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
+            light = lerp(unseen, light, seen.a);
         }
         float3 emission = shaded.emission();
         light += nightVisionLift(surface.skyLight);
@@ -171,11 +190,11 @@ void main(uint2 pixel : SV_DispatchThreadID)
     ViewPath path = viewPathOf(pixel);
     RayFootprint footprint = cameraFootprint(pixel);
     LayerStack layers = layersAlong(query, path, footprint, firstLayer);
-    Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
 
     AirLayer result = AirLayer();
     WaterBody waterBody = {};
     PictureLayer picture = {};
+    TracedLayerLight layerLight = {};
     for (uint i = 0; i < layers.count && result.transmittance.x > MIN_TRANSMITTANCE; i++)
     {
         SceneHit hit = layers.hits[i];
@@ -194,22 +213,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
         bool hasNext = i + 1 < layers.count;
         float nextDistance = hasNext ? layers.hits[i + 1].distance : path.distance;
 
-        // Water hides what is behind it as if it reached all the way to the ground. Only something in the water splits
-        // that in two, so that it isn't hidden by the water behind it.
-        bool entersWater = surface.translucentBlock == TranslucentBlock::Water;
-        float depth = path.distance - hit.distance;
-        if (entersWater && hasNext && !isWater(layers.hits[i + 1].translucentBlock()))
-            depth = nextDistance - hit.distance;
-        LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance, depth, path.groundHeight);
+        LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance,
+            waterBehind(layers, i, path.distance), path.groundHeight);
 
-        CachedLight cached = cachedLightThrough(surface, random);
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT) && material.opacity > 0)
         {
-            float3 light = cached.isKnown
-                ? cached.light
-                : illumination(material.normal, surface.skyLight, surface.blockLight);
-            if (!cached.isKnown || !takesSunInDepth(surface))
+            float3 light = layerLight.on(surface, material.normal);
+            if (!takesSunInDepth(surface))
             {
                 // Without a ray, particles are in the sun wherever the sky reaches.
                 float3 sun = surface.translucentBlock == TranslucentBlock::None
@@ -220,7 +231,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             color *= linearToGamma(light + nightVisionLift(surface.skyLight));
         }
 
-        float share = result.transmittance.x * (1 - (1 - material.reflectance) * (1 - material.opacity));
+        float share = result.transmittance.x * material.shownShare();
         float3 behindMirror = 0;
         if (material.reflectance > 0)
         {
@@ -235,7 +246,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             if (tracesReflection)
             {
                 mirrored = traceReflection(query, surface.rayOrigin(reflected), reflected,
-                    reflectedFootprint, random, reflectedLayers);
+                    reflectedFootprint, layerLight, reflectedLayers);
             }
 
             float3 reflection;
@@ -243,8 +254,9 @@ void main(uint2 pixel : SV_DispatchThreadID)
             {
                 float reflectedDistance = mirrored.distance;
                 mirrored.distance += hit.distance;
+                Mirror mirror = { surface.position, surface.geometricNormal };
                 reflection = reflectedLayers.over(reflectedSurface(query, mirrored, reflected,
-                    reflectedFootprint, random));
+                    reflectedFootprint, mirror));
 
                 // Unfold the reflected ray through the local tangent plane. A pillar across a pool moves much
                 // less in a strafe than the patch of water in front of it. Keep foam and faint glints on the water.
@@ -283,7 +295,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         result.append(bodyColor, material.opacity);
         if (isWater(surface.translucentBlock))
         {
-            bool exists = entersWater && frame.cameraMedium != Medium::Water;
+            bool exists = surface.translucentBlock == TranslucentBlock::Water && frame.cameraMedium != Medium::Water;
             waterBody = { exists, hit.distance, bodyColor };
         }
         else if (waterBody.exists)

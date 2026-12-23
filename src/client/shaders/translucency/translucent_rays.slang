@@ -48,6 +48,16 @@ public struct LayerStack
     }
 };
 
+// How much water there is behind a layer on a ray that ends at `end`, if the layer is of water. That hides what is
+// behind it as if it reached all the way to there. Only something in the water splits it in two, so that it isn't
+// hidden by the water behind it.
+public float waterBehind(LayerStack layers, uint layer, float end)
+{
+    if (layer + 1 < layers.count && !isWater(layers.hits[layer + 1].translucentBlock()))
+        end = layers.hits[layer + 1].distance;
+    return end - layers.hits[layer].distance;
+}
+
 struct LayerFilter : IHitFilter
 {
     float3 direction;

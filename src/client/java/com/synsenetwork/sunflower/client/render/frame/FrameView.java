@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param smoothRelief     whether it shades the relief of textures itself, from {@code Target.DIFFUSE_DIRECTION}
  * @param indirectRays     how many rays look for the diffuse light of each pixel, 1 also if there is no such light
  * @param restirPt         whether surfaces share what those rays find, by ReSTIR PT, and mirror it if they are rough
- * @param translucentLight whether water, glass and the like get their light from the {@code RadianceCache}
+ * @param layerLight       whether rays look for the light on water, glass and the like
+ * @param mirrorLight      the same for what those mirror
  * @param denoisesDiffuse  whether {@code FrameDenoisers} should smooth {@code Target.DIFFUSE}
  * @param denoisesSpecular the same for {@code Target.SPECULAR}
  * @param lightChanges     whether {@code Target.LIGHT_CONFIDENCE} tells the denoiser where to forget the past
@@ -41,7 +42,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record FrameView(CameraView camera, PictureSettings picture, boolean emissiveLights, boolean diffuseLight,
                         boolean specularLight, boolean smoothRelief, int indirectRays, boolean restirPt,
-                        boolean translucentLight, boolean denoisesDiffuse, boolean denoisesSpecular,
+                        boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse, boolean denoisesSpecular,
                         boolean lightChanges, boolean softSunShadow, boolean waterWaves, boolean coloredLightFog,
                         boolean airGrid, boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
                         boolean rainPuddles, int cachePathSpacing, FoliageWind wind, Vector2fc jitter,

@@ -216,10 +216,10 @@ public final class FrameUniforms implements AutoCloseable {
         float frameMs = this.frameMs();
 
         return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
-                indirectRays, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight, denoisesDiffuse,
-                denoisesSpecular, lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
-                volumetricLight || coloredLightFog,
-                config.clouds && skybox == Skybox.OVERWORLD,
+                indirectRays, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
+                config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
+                lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
+                volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
                 this.canCompare(camera, state, picture), this.atmosphere.timeJumped(), rainPuddles, cachePathSpacing,
                 this.atmosphere.wind(state, config), jitter, antiAliases, photo, frameMs,
                 MS_PER_SECOND / this.smoothedFrameMs);

@@ -4,11 +4,10 @@
 module translucent_light;
 import common.frame;
 import common.math;
-import common.noise;
 import geometry.terrain;
 import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
-import lighting.radiance_cache.radiance_cache;
+import lighting.surface_lighting;
 
 static const float TRANSMITTED_SHARE = 0.5;
 
@@ -16,7 +15,8 @@ static const float TRANSMITTED_SHARE = 0.5;
 // A shadow then has no outline on that surface: it dims the water by as much of the way as it covers.
 public bool takesSunInDepth(Surface surface)
 {
-    return surface.translucentBlock == TranslucentBlock::Water && frame.cameraMedium != Medium::Water;
+    return frame.has(Feature::TranslucentLight) && surface.translucentBlock == TranslucentBlock::Water
+        && frame.cameraMedium != Medium::Water;
 }
 
 // Out of the block. Water's is the same from within it, as it has only one surface.
@@ -27,11 +27,35 @@ public float3 lightNormalOf(Surface surface)
         : surface.geometricNormal;
 }
 
-// How much of the light from behind a surface shows on it, compared to light from the front.
+// How much of the light from behind a surface shows on it, compared to light from the front. Particles are no blocks.
 public float transmittedShareOf(Surface surface)
 {
-    return surface.translucentBlock == TranslucentBlock::TintedGlass ? 0 : TRANSMITTED_SHARE;
+    bool isOpen = surface.translucentBlock != TranslucentBlock::None
+        && surface.translucentBlock != TranslucentBlock::TintedGlass;
+    return isOpen ? TRANSMITTED_SHARE : 0;
 }
+
+// The light on translucent surfaces. It only has the sun's where takesSunInDepth.
+public interface ILayerLight
+{
+    // `normal` may have the waves.
+    float3 on(Surface surface, float3 normal);
+};
+
+// Vanilla's, for what no ray has looked at. The sun is wherever the sky reaches.
+public struct VanillaLayerLight : ILayerLight
+{
+    public __init() {}
+
+    public float3 on(Surface surface, float3 normal)
+    {
+        float3 light = illumination(normal, surface.skyLight, surface.blockLight)
+            + transmittedShareOf(surface) * ambientIllumination(-normal, surface.skyLight);
+        if (takesSunInDepth(surface))
+            light += directRadiance() * directCosine(normal) * surface.skyLight;
+        return light;
+    }
+};
 
 // Light over pi on the surface from a point of an emitter, on whichever side that is.
 public float3 emitterLightThrough(Surface surface, Emitter emitter, float3 point)
@@ -41,22 +65,9 @@ public float3 emitterLightThrough(Surface surface, Emitter emitter, float3 point
     return emitter.radianceAt(surface.position, point) * share;
 }
 
-// What a surface gets of all that, if translucent_light_pass.slang has come by. Particles and what is held have no
-// cells.
-public CachedLight cachedLightThrough(Surface surface, inout Random random)
-{
-    if (surface.translucentBlock == TranslucentBlock::None || !frame.has(Feature::TranslucentLight))
-        return CachedLight.none();
-
-    CachedLight cached = CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent)
-        .loadBlended(random);
-    cached.light += heldLightThrough(surface);
-    return cached;
-}
-
-// The light in the player's hand moves too fast for the radiance cache, and shades next to nothing that the player
-// sees, so it goes without a ray.
-float3 heldLightThrough(Surface surface)
+// The light in the player's hand moves too fast for the denoiser, and shades next to nothing that the player sees, so
+// it goes without a ray.
+public float3 heldLightThrough(Surface surface)
 {
     if (!hasHeldLight())
         return 0;

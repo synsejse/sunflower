@@ -163,6 +163,12 @@ public struct LayerMaterial
     public float3 normal;
     // The share of a mirror image that lies over both.
     public float reflectance;
+
+    // How much of a pixel it takes from what is behind it.
+    public float shownShare()
+    {
+        return 1 - (1 - reflectance) * (1 - opacity);
+    }
 };
 
 // How much a smooth surface reflects, after Schlick. The powers are lower than for linear light.

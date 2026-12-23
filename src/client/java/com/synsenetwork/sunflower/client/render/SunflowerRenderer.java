@@ -482,7 +482,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.recordLight(cb, view);
                 this.denoise(cb, view, debugView);
                 Map<Target, SunflowerImage> smooth =
-                        debugView.showsNoisyLight() || view.isRaw() ? Map.of() : this.denoiser.outputs();
+                        debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(view);
                 this.recordTranslucency(cb, view, smooth);
                 this.updateRadianceCache(cb, view, smooth);
                 this.recordPicture(cb, view, debugView, target, smooth);
@@ -561,10 +561,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private void prepareImages(RenderTarget target, FrameView view, DebugView debugView) {
         PictureSettings settings = view.picture();
         this.targets.beginFrame(view);
-        // Without a frame for them, the denoisers keep what they have for when the camera moves on.
-        if (!view.isRaw()) {
-            this.denoiser.beginFrame(view);
-        }
+        this.denoiser.beginFrame(view);
         if (this.photoMode.isOpen()) {
             this.photoMode.exposure().resize(settings.width(), settings.height());
         }
@@ -762,8 +759,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         screen.get(Shader.SUN_SHADOW).record(cb, this.frame, this.targets);
         // Read the G-buffer's water hit before translucency replaces it with the light of the layers.
-        if (view.translucentLight()) {
-            screen.get(Shader.TRANSLUCENT_LIGHT).record(cb, this.frame, this.targets, view.cachePathSpacing());
+        if (view.layerLight()) {
+            screen.get(Shader.LAYER_LIGHT).record(cb, this.frame, this.targets);
         }
         if (view.airGrid()) {
             screen.get(Shader.AIR_REACH).record(cb, this.frame, this.targets);
@@ -780,6 +777,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         // Nor do these.
         if (view.airGrid()) {
             screen.get(Shader.AIR_LIGHT).record(cb, this.frame, this.targets);
+        }
+        if (view.mirrorLight()) {
+            screen.get(Shader.MIRROR_LIGHT).record(cb, this.frame, this.targets);
         }
         if (view.clouds()) {
             screen.get(Shader.CAMERA_CLOUDS).record(cb, this.frame, this.targets);
@@ -815,17 +815,13 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     private void denoise(VkCommandBuffer cb, FrameView view, DebugView debugView) {
-        if (view.isRaw()) {
-            return;
-        }
         // A noisy view reads the inputs directly. Do not reproject across the skipped frames.
         if (debugView.showsNoisyLight()) {
             this.denoiser.resetHistory();
             return;
         }
-        if (this.denoiser.record(cb, this.frame, view, this.targets)) {
-            this.ctx.barriers.computeToCompute(cb);
-        }
+        this.denoiser.record(cb, this.frame, view, this.targets);
+        this.ctx.barriers.computeToCompute(cb);
     }
 
     /**

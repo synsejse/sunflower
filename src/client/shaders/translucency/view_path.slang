@@ -68,9 +68,8 @@ public LayerStack layersAlong(inout RayQuery<RAY_FLAG_NONE> query, ViewPath path
     return layers;
 }
 
-// Where both translucency passes see a layer. A water hit from the camera pass gets its position back from its
-// distance, so that the phase of the waves and the cache cell that translucent_light_pass.slang lights don't depend on
-// the rounding of the cached weights, and translucency_pass.slang reads the cell that was lit.
+// Where both passes that look for layers see one. A water hit from the camera pass gets its position back from its
+// distance, so that the phase of the waves doesn't depend on the rounding of the weights that came with it.
 public Surface layerSurface(SceneHit hit, float3 direction, float4 firstLayer)
 {
     Surface surface = hit.surface(direction);

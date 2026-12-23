@@ -51,6 +51,20 @@ public final class FrameTargets implements AutoCloseable {
          * a single water hit with negative alpha, see {@code waterLayer} in {@code ray_traversal.slang}.
          */
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        /**
+         * Light on the water or glass that shows most in each square of pixels, before its color, and how far away it
+         * comes from in blocks. See layer_light.slang.
+         */
+        LAYER_LIGHT("light on water and glass", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        /** Its geometric normal, laid out as in NORMAL_ROUGHNESS. The next two are as VIEW_Z and MOTION_VECTORS. */
+        LAYER_NORMAL("normal of water and glass", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        LAYER_DEPTH("depth of water and glass", VK12.VK_FORMAT_R32_SFLOAT, 2),
+        LAYER_MOTION("motion of water and glass", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        /** The same four for what that mirrors, which lies behind the mirror here, and without the sun's light. */
+        MIRROR_LIGHT("light in mirrors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        MIRROR_NORMAL("normal in mirrors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        MIRROR_DEPTH("depth in mirrors", VK12.VK_FORMAT_R32_SFLOAT, 2),
+        MIRROR_MOTION("motion in mirrors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /** What they leave of the light in the air behind them, and of the gamma-encoded picture behind them. */
         TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8_UNORM),
         /** Light that the surface gives off by itself, linear RGB. */
@@ -167,10 +181,17 @@ public final class FrameTargets implements AutoCloseable {
             return this.depth > 1;
         }
 
+        /** How many of its texels cover this many pixels. */
+        public int texels(int pixels) {
+            return Math.ceilDiv(pixels, this.divisor);
+        }
+
         /** Whether any pass writes or reads it in this frame. */
         private boolean isNeeded(FrameView view) {
             return switch (this) {
                 case REFRACTION -> view.waterWaves();
+                case LAYER_LIGHT, LAYER_NORMAL, LAYER_DEPTH, LAYER_MOTION -> view.layerLight();
+                case MIRROR_LIGHT, MIRROR_NORMAL, MIRROR_DEPTH, MIRROR_MOTION -> view.mirrorLight();
                 case SUN_PENUMBRA -> view.softSunShadow();
                 case HISTORY_TOLERANCE -> view.denoisesDiffuse() || view.denoisesSpecular();
                 case DIFFUSE -> view.diffuseLight();
@@ -287,8 +308,7 @@ public final class FrameTargets implements AutoCloseable {
 
     private void fit(ImageSlot slot, Target target, boolean isNeeded) {
         if (isNeeded) {
-            slot.fitVolume(Math.ceilDiv(this.width, target.divisor), Math.ceilDiv(this.height, target.divisor),
-                    target.depth);
+            slot.fitVolume(target.texels(this.width), target.texels(this.height), target.depth);
         } else {
             // With a single slice, the view of a volume would be a 2D one.
             slot.fitVolume(1, 1, target.isVolume() ? 2 : 1);

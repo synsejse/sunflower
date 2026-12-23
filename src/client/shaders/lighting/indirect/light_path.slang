@@ -267,6 +267,16 @@ public struct PathVertex : ILightTarget
         float3 light = cached.isKnown ? cached.light : directLight(query, LAMP_CANDIDATES, random);
         return { glow + albedo * light, cached.isKnown };
     }
+
+    // All light over pi that falls on it, except straight from the sun. The distance is that of what `noise` finds,
+    // which is the direction to look for indirect light in.
+    public Bounce lightBesideSun(inout RayQuery<RAY_FLAG_NONE> query, float2 noise, inout Random random)
+    {
+        float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, noise);
+        Bounce found = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
+        found.radiance += directLight(query, 0, LAMP_CANDIDATES, random);
+        return found;
+    }
 };
 
 // The light on a surface that no ray looks for, over pi: the least that anything gets, and vanilla's block light where
@@ -286,10 +296,9 @@ public float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, 
         : 0;
 }
 
-// Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's. `isDenoised` says
-// whether a denoiser averages the light of many such rays.
+// Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's.
 public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
-                         bool isDenoised, inout Random random)
+                         inout Random random)
 {
     RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
     SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
@@ -299,10 +308,7 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
     // Other rays go to the lamps. In the few places where the cache doesn't know the light, that of further bounces is
     // too little to be missed.
     PathVertex vertex = PathVertex(hit, direction, footprint, 0);
-    CachedLight blended = isDenoised ? CachedLight.none() : vertex.place().loadBlended(random);
-    float3 light = blended.isKnown
-        ? vertex.glow + vertex.albedo * blended.light
-        : vertex.diffuseLight(query, hit.distance, random).light;
+    float3 light = vertex.diffuseLight(query, hit.distance, random).light;
     return { clampRadiance(throughHaze(light, direction, hit.distance)), hit.distance };
 }
 

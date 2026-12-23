@@ -4,12 +4,10 @@ import air.air_layer;
 import air.fog;
 import common.color;
 import common.frame;
-import common.noise;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
-import lighting.radiance_cache.radiance_cache;
 import lighting.surface_lighting;
 import sky.clouds;
 import sky.sky;
@@ -17,9 +15,9 @@ import translucency.translucent_light;
 import translucency.translucent_rays;
 import translucency.water_glass;
 
-// A reflected layer sends no further reflection or shadow rays, so it is in the sun wherever the sky reaches.
-public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
-                                RayFootprint footprint, inout Random random, out AirLayer result)
+// `layerLight` is that on the layers. None of them sends a ray to the sun, so they are in it wherever the sky reaches.
+public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
+                                                 RayFootprint footprint, L layerLight, out AirLayer result)
 {
     bool clearBehind;
     SceneHit end = traceBeyondTurn(query, origin, direction, footprint, clearBehind, MASK_SHADOW_ONLY);
@@ -35,18 +33,13 @@ public SceneHit traceReflection(inout RayQuery<RAY_FLAG_NONE> query, float3 orig
             SceneHit hit = layers.hits[i];
             Surface surface = hit.surface(direction);
             float4 texel = layerTexel(hit, surface, direction, footprint);
-            float depth = end.distance - hit.distance;
-            if (i + 1 < layers.count && !isWater(layers.hits[i + 1].translucentBlock()))
-                depth = layers.hits[i + 1].distance - hit.distance;
-            LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance, depth, groundHeight);
+            LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance,
+                waterBehind(layers, i, end.distance), groundHeight);
             float3 color = material.color;
             if (!hit.hasFlag(FLAG_UNLIT))
             {
-                CachedLight cached = cachedLightThrough(surface, random);
-                float3 light = cached.isKnown
-                    ? cached.light
-                    : illumination(material.normal, surface.skyLight, surface.blockLight);
-                if (!cached.isKnown || !takesSunInDepth(surface))
+                float3 light = layerLight.on(surface, material.normal);
+                if (!takesSunInDepth(surface))
                     light += directRadiance() * directCosine(material.normal) * surface.skyLight;
                 color *= linearToGamma(light + nightVisionLift(surface.skyLight));
             }

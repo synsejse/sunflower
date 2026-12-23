@@ -25,10 +25,12 @@ import java.nio.ByteOrder;
  * @param frameMs         since the previous frame
  * @param restarts        whether to forget all history, and clear the images that hold it
  * @param hasConfidence   whether {@code IN_DIFF_CONFIDENCE} and {@code IN_SPEC_CONFIDENCE} say how much of it to keep
+ * @param hasTolerance    whether {@code IN_DISOCCLUSION_THRESHOLD_MIX} says where to keep that of another surface.
+ *                        SIGMA doesn't look at it
  */
 public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc prevViewToClip, Matrix4fc prevWorldToView,
                        Vector2fc jitter, Vector2fc prevJitter, int index, float frameMs, boolean restarts,
-                       boolean hasConfidence) {
+                       boolean hasConfidence, boolean hasTolerance) {
     private static final int SIZE_BYTES = 452;
     private static final int MATRIX_BYTES = 64;
 
@@ -85,7 +87,7 @@ public record NrdFrame(Matrix4fc viewToClip, Matrix4fc worldToView, Matrix4fc pr
         out.put((byte) (this.restarts ? ACCUMULATION_CLEAR_AND_RESTART : ACCUMULATION_CONTINUE));
         out.put((byte) 0); // isMotionVectorInWorldSpace
         out.put((byte) (this.hasConfidence ? 1 : 0)); // isHistoryConfidenceAvailable
-        out.put((byte) 1); // isDisocclusionThresholdMixAvailable, which SIGMA doesn't look at
+        out.put((byte) (this.hasTolerance ? 1 : 0)); // isDisocclusionThresholdMixAvailable
         out.put((byte) 0); // enableValidation
 
         // The last bytes pad it.
