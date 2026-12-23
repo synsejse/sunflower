@@ -46,8 +46,6 @@ public enum Feature : uint
     PortalEdgeEffect,
     // Only with TextureRelief and a denoiser for diffuse light, see relief_light.slang.
     SmoothRelief,
-    // Lamps and cached light count for as long as in the mod Radiance.
-    RadianceStyleReuse,
     // Only with DiffuseGi. Pixels share indirect light, and what rough surfaces mirror of it.
     RestirGi,
 };

@@ -26,13 +26,13 @@ import org.lwjgl.vulkan.VK12;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. One of the 32 bits is free. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. Two of the 32 bits are free. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RADIANCE_STYLE_REUSE, RESTIR_GI;
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RESTIR_GI;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -263,7 +263,6 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.SMOOTH_RELIEF.bitIf(view.smoothRelief())
-                | Feature.RADIANCE_STYLE_REUSE.bitIf(config.radianceStyleReuse)
                 | Feature.RESTIR_GI.bitIf(view.restirGi());
     }
 

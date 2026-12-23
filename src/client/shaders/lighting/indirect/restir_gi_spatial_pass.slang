@@ -11,7 +11,6 @@ import common.noise;
 import geometry.ray_traversal;
 import geometry.terrain;
 import lighting.direct_light;
-import lighting.emissive.lamp_outliers;
 import lighting.indirect.light_path;
 import lighting.rtxdi_bridge;
 import material.brdf;
@@ -116,7 +115,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     light = clampRadiance(light * saturate(dot(surface.normal, direction)));
     diffuseOutput[pixel] = withEmissiveLight(float4(light, min(distance, MAX_DISTANCE)),
-        emissiveLightAt(emissiveDiffuseImage, pixel));
+        frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0);
     if (frame.has(Feature::SmoothRelief))
     {
         // That of emissive blocks is there already.

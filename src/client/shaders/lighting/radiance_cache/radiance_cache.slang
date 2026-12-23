@@ -20,6 +20,9 @@ import geometry.vertex_light_word;
 // surroundings.
 #define SHARC_SAMPLE_NUM_THRESHOLD 4
 #define SHARC_ENABLE_RESPONSIVE_LIGHTING 0
+// A cell that has only found less light than it holds for 32 frames starts over, so the light of a broken lamp doesn't
+// linger for as long as cells average.
+#define SHARC_ENABLE_FADE_ACCELERATION 1
 #define SHARC_ENABLE_GLSL 0
 #include <Sharc/SharcCommon.h>
 

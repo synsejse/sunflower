@@ -38,10 +38,8 @@ static const uint CANDIDATES = 8;
 static const uint ENTITY_CANDIDATES = 4;
 static const float DEPTH_THRESHOLD = 0.1;
 static const float NORMAL_THRESHOLD = 0.5;
-// Frames that the past may count for. More would be smoother, but slower to notice changes.
-static const uint MAX_HISTORY = 20;
-// With Feature.RadianceStyleReuse.
-static const uint RADIANCE_STYLE_HISTORY = 1;
+// Frames that the past may count for. With 20, as in the sample, surfaces beside lamps get darker than without a past.
+static const uint MAX_HISTORY = 1;
 // How little brighter than its surroundings a sample may be before it is dropped, up to 1.
 static const float BOILING_FILTER_STRENGTH = 0.2;
 
@@ -102,10 +100,9 @@ RTXDI_DIReservoir resample(uint2 pixel)
 
     float4 motion = motionVectorImage[pixel];
     float confidence = lightConfidence(prevLightConfidence, pixelAt(pixelUv(pixel) + motion.xy));
-    uint maxHistory = frame.has(Feature::RadianceStyleReuse) ? RADIANCE_STYLE_HISTORY : MAX_HISTORY;
 
     RTXDI_DITemporalResamplingParameters settings = {};
-    settings.maxHistoryLength = uint(round(maxHistory * confidence));
+    settings.maxHistoryLength = uint(round(MAX_HISTORY * confidence));
     settings.biasCorrectionMode = RTXDI_BIAS_CORRECTION_BASIC;
     settings.depthThreshold = DEPTH_THRESHOLD;
     settings.normalThreshold = NORMAL_THRESHOLD;

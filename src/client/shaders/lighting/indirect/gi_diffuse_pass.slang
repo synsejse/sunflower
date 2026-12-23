@@ -3,7 +3,6 @@
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
-import lighting.emissive.lamp_outliers;
 import lighting.indirect.indirect_ray;
 import lighting.indirect.light_path;
 
@@ -52,7 +51,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
         diffuseOutput[pixel] = float4(denoisableLight(before.rgb + indirect.rgb), before.a + indirect.a);
     }
     else
-        diffuseOutput[pixel] = withEmissiveLight(indirect, emissiveLightAt(emissiveDiffuseImage, pixel));
+        diffuseOutput[pixel] = withEmissiveLight(indirect,
+            frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0);
     if (frame.has(Feature::SmoothRelief))
     {
         // That of emissive blocks is there already.
