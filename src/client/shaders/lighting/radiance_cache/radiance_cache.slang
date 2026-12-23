@@ -42,6 +42,8 @@ static const float INTO_BLOCK = 0.01;
 static const float MAX_LIGHT = 64;
 static const float SUM_SCALE = 1 << 12;
 static const float MIN_ALBEDO = 1e-3;
+// More samples than this don't give a cell more weight among others.
+static const float FULL_WEIGHT_SAMPLES = 64;
 
 // SceneBindings binds these.
 [[vk::binding(10, 0)]] RWStructuredBuffer<uint64_t> cacheKeys;
@@ -85,11 +87,17 @@ public struct CachedLight
 {
     // Over pi, before it meets the surface's color.
     public float3 light;
-    public bool isKnown;
+    // How many samples it is the average of.
+    public float samples;
+
+    public property bool isKnown
+    {
+        get { return samples > SHARC_SAMPLE_NUM_THRESHOLD; }
+    }
 
     public static CachedLight none()
     {
-        return { 0, false };
+        return { 0, 0 };
     }
 };
 
@@ -140,9 +148,16 @@ public struct CachePlace
 
     CachedLight lightAt(SharcParameters cache, float3 point)
     {
-        CachedLight found = CachedLight.none();
-        found.isKnown = SharcGetCachedRadiance(cache, hitAt(point), found.light, false);
-        return found;
+        // As SharcGetCachedRadiance does, which keeps the number of samples to itself.
+        SharcHitData hit = hitAt(point);
+        HashGridKey key;
+        HashGridIndex cell = HashGridFindEntry(cache.hashGridData, hit.positionWorld, hit.normalWorld,
+            cache.hashGridParameters, key);
+        if (cell == HASH_GRID_INVALID_CACHE_INDEX)
+            return CachedLight.none();
+
+        SharcVoxelData held = SharcGetVoxelData(cacheCells, cell);
+        return { held.accumulatedRadiance.radiance, held.accumulatedSampleNum };
     }
 
     // The light around here, from a random point of a square as large as a cell. Over a few pixels or frames that
@@ -156,6 +171,8 @@ public struct CachePlace
     }
 
     // The same without noise, for what no denoiser smooths: blended from the four closest cells along the surface.
+    // Cells count by their samples, as one past the edge of the surface only gets a few stray ones, and its light
+    // changes with each of them.
     public CachedLight loadBlended(inout Random random)
     {
         static const float3x3 AXES = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
@@ -168,18 +185,22 @@ public struct CachePlace
         float3 along = AXES[side == 2 ? 1 : 2];
         float2 first = frac(float2(dot(center, across), dot(center, along)) / size - 0.5);
         float4 sum = 0;
+        float mostSamples = 0;
         for (uint i = 0; i < 4; i++)
         {
             float2 step = float2(i & 1, i >> 1);
             float2 offset = (step - first) * size;
             CachedLight cell = lightAt(cache, position + across * offset.x + along * offset.y);
             float2 weight = select(step == 1, first, 1 - first);
-            if (cell.isKnown)
-                sum += float4(cell.light, 1) * (weight.x * weight.y);
+            if (!cell.isKnown)
+                continue;
+
+            sum += float4(cell.light, 1) * (weight.x * weight.y * min(cell.samples, FULL_WEIGHT_SAMPLES));
+            mostSamples = max(mostSamples, cell.samples);
         }
         if (sum.a == 0)
             return CachedLight.none();
-        return { sum.rgb / sum.a, true };
+        return { sum.rgb / sum.a, mostSamples };
     }
 };
 
@@ -229,7 +250,14 @@ public void resolveCell(uint cell, uint historyFrames, uint evictionAge)
     settings.responsiveFrameNum = 0;
     settings.staleFrameNumMax = evictionAge;
     settings.frameIndex = frame.frameIndex;
+
+    // SHaRC notes a frame without a path as one with less light, so a cell that few paths reach would start over after
+    // a few dark samples in a row. This keeps what it noted before.
+    bool hasSamples = SharcGetAccumulatedSampleNum(cacheSums[cell]) > 0;
+    uint darkerFrames = cacheCells[cell].sampleDataExt;
     SharcResolveEntry(cell, cacheSeenFrom(frame.cameraWorldPosition), settings);
+    if (!hasSamples && cacheKeys[cell] != HASH_GRID_INVALID_HASH_KEY)
+        cacheCells[cell].sampleDataExt = darkerFrames;
 }
 
 // Keeps its color where it is too bright.

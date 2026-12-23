@@ -33,6 +33,9 @@ static const uint MAX_CACHE_BOUNCES = 2;
 static const float FIRST_LOOKUP_SHARE = 0.5;
 // How often it looks for a lamp from each surface. There are few such paths, and many pixels share what one finds.
 static const uint CACHE_LIGHT_SAMPLES = 2;
+// From how many nearby lamps it picks one. A surface that is centimeters from one of them, like the metal of a lantern,
+// gets almost all its light from that one, and would flicker if it was rarely among them.
+static const uint CACHE_LAMP_CANDIDATES = 16;
 static const uint LAMP_CANDIDATES = 4;
 static const uint ENTITY_CANDIDATES = 2;
 // Brighter samples than this are too rare for the denoiser to average out.
@@ -123,19 +126,20 @@ public struct PathVertex : ILightTarget
 
     // From the sun, or what takes its place, and from lamps. A single shadow ray has to do for one of them, so the
     // brighter ones get it more often. Both share the code of that ray, which is most of what some shaders consist of.
-    float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
+    float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, uint lampCandidates, inout Random random)
     {
-        return directLight(query, sunlightOn(surface.foliage, surface.normal, surface.geometricNormal), true, random);
+        float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
+        return directLight(query, sun, lampCandidates, random);
     }
 
     // The same with `sun` as the light of the sun, and without lamps if another ray looks for them.
-    float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, float3 sun, bool takesLamps, inout Random random)
+    float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, float3 sun, uint lampCandidates, inout Random random)
     {
-        float3 light = takesLamps ? unsampledLight(position, surface.skyLight, surface.blockLight) : 0;
+        float3 light = lampCandidates > 0 ? unsampledLight(position, surface.skyLight, surface.blockLight) : 0;
         sun *= cloudShadow(position);
         Selection lamps = Selection();
-        if (takesLamps && frame.has(Feature::EmissiveLights))
-            lamps = drawEmitters(this, LAMP_CANDIDATES, ENTITY_CANDIDATES, random);
+        if (lampCandidates > 0 && frame.has(Feature::EmissiveLights))
+            lamps = drawEmitters(this, lampCandidates, ENTITY_CANDIDATES, random);
 
         float sunImportance = luminance(sun);
         float lampImportance = lamps.weight() * lamps.importance;
@@ -227,7 +231,7 @@ public struct PathVertex : ILightTarget
                 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
             }
 
-            light += weight * vertex.directLight(query, sun, !mirrors, random);
+            light += weight * vertex.directLight(query, sun, mirrors ? 0 : LAMP_CANDIDATES, random);
             if (bounce == MAX_BOUNCES)
                 return light;
 
@@ -260,7 +264,8 @@ public struct PathVertex : ILightTarget
             return { glow, true };
 
         CachedLight cached = cachedLight(width, random);
-        return { glow + albedo * (cached.isKnown ? cached.light : directLight(query, random)), cached.isKnown };
+        float3 light = cached.isKnown ? cached.light : directLight(query, LAMP_CANDIDATES, random);
+        return { glow + albedo * light, cached.isKnown };
     }
 };
 
@@ -328,7 +333,7 @@ public void followForCache(inout RayQuery<RAY_FLAG_NONE> query, inout CachePath 
 
         float3 light = 0;
         for (uint i = 0; i < CACHE_LIGHT_SAMPLES; i++)
-            light += vertex.directLight(query, random) / CACHE_LIGHT_SAMPLES;
+            light += vertex.directLight(query, CACHE_LAMP_CANDIDATES, random) / CACHE_LIGHT_SAMPLES;
         if (!path.meet(vertex.place(), light, vertex.albedo, random))
             return;
 
