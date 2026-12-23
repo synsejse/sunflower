@@ -21,9 +21,9 @@ import java.util.Map;
  * it reads and writes.
  */
 final class ScreenPass implements AutoCloseable {
-    /** The reservoirs that a shader uses: those of emissive blocks or of indirect light. */
+    /** The reservoirs that a shader uses: those of emissive blocks or of paths. */
     private enum Reservoirs {
-        NONE, EMISSIVE, INDIRECT
+        NONE, EMISSIVE, PATHS
     }
 
     /** The shaders, in the order they run. */
@@ -66,23 +66,23 @@ final class ScreenPass implements AutoCloseable {
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
                 List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION), Reservoirs.NONE),
         /**
-         * Traces such a ray and keeps what it finds as a sample, for the next two to share it with the pixels around
-         * and the frames to come: ReSTIR GI. Has to be told which ray, too.
+         * Follows a path for that light and keeps it as a sample, for the next two to share it with the pixels around
+         * and the frames to come: ReSTIR PT. Has to be told which of a frame's paths it is, too.
          */
-        RESTIR_GI_INITIAL("lighting/indirect/restir_gi_initial_pass", FrameTargets.SURFACE,
-                List.of(Target.SURFACE_POINT), Reservoirs.INDIRECT),
+        RESTIR_PT_INITIAL("lighting/indirect/restir_pt_initial_pass", FrameTargets.SURFACE,
+                List.of(Target.SURFACE_POINT), Reservoirs.PATHS),
         /** Picks between that sample and the one that the surface had last frame. Traces nothing. */
-        RESTIR_GI_TEMPORAL("lighting/indirect/restir_gi_temporal_pass",
+        RESTIR_PT_TEMPORAL("lighting/indirect/restir_pt_temporal_pass",
                 List.of(Target.MOTION_VECTORS, Target.SURFACE_POINT),
-                List.of(Target.SURFACE_POINT, Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.INDIRECT, 1),
+                List.of(Target.SURFACE_POINT, Target.LIGHT_CONFIDENCE), List.of(), Reservoirs.PATHS, 1),
         /**
          * Picks again among the neighbours' samples, and lights the surface with the result and with emissive blocks,
          * in the place of {@link #GI_DIFFUSE} and, on rough surfaces, of {@link #GI_SPECULAR}. That has to come before
          * it.
          */
-        RESTIR_GI_SPATIAL("lighting/indirect/restir_gi_spatial_pass",
+        RESTIR_PT_SPATIAL("lighting/indirect/restir_pt_spatial_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SURFACE_POINT)),
-                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION, Target.SPECULAR), Reservoirs.INDIRECT),
+                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION, Target.SPECULAR), Reservoirs.PATHS),
         /** The same as {@link #GI_DIFFUSE} for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 FrameTargets.SURFACE,
@@ -199,7 +199,7 @@ final class ScreenPass implements AutoCloseable {
         this.pipeline = switch (shader) {
             // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
             case WIREFRAME -> ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout);
-            case GI_DIFFUSE, RESTIR_GI_INITIAL -> ComputePipeline.withPushConstants(
+            case GI_DIFFUSE, RESTIR_PT_INITIAL -> ComputePipeline.withPushConstants(
                     ctx, shader.file, scene.descriptors, Integer.BYTES, layout);
             default -> new ComputePipeline(ctx, shader.file, scene.descriptors, layout);
         };
@@ -233,7 +233,7 @@ final class ScreenPass implements AutoCloseable {
     }
 
     /**
-     * Traces one of the rays that each pixel gets with {@link Shader#GI_DIFFUSE} or {@link Shader#RESTIR_GI_INITIAL}.
+     * Traces one of the rays that each pixel gets with {@link Shader#GI_DIFFUSE} or {@link Shader#RESTIR_PT_INITIAL}.
      *
      * @param ray counts from 0, and each one adds to what those before it have written
      */
@@ -260,7 +260,7 @@ final class ScreenPass implements AutoCloseable {
             case NONE -> {
             }
             case EMISSIVE -> descriptors.buffer(binding, targets.diReservoirs());
-            case INDIRECT -> descriptors.buffer(binding, targets.giReservoirs());
+            case PATHS -> descriptors.buffer(binding, targets.ptReservoirs());
         }
     }
 

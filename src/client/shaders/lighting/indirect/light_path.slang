@@ -38,21 +38,30 @@ static const float MAX_RADIANCE = 12;
 static const float MAX_ALBEDO = 0.9;
 // Width of what a diffuse ray stands for at distance 1. Less than it really is, as blurry textures close the gaps
 // between leaves.
-static const float DIFFUSE_SPREAD = 0.1;
+public static const float DIFFUSE_SPREAD = 0.1;
+// Sets the first ray of indirect light apart from that of gi_specular_pass.slang and from the sun's, which use the same
+// noise.
+public static const uint2 INDIRECT_NOISE_OFFSET = uint2(19, 47);
+
+// The light that a surface sends back along a ray which has hit it.
+public struct FoundLight
+{
+    public float3 light;
+    // Whether that is all of it. Otherwise a path that goes on finds the rest.
+    public bool isAll;
+};
 
 public struct Bounce
 {
     public float3 radiance;
     public float distance;
-    // Of what the light comes from, on the side that the ray has hit.
-    public float3 normal;
 };
 
 // A surface that a path has hit. It only reflects light evenly.
 public struct PathVertex : ILightTarget
 {
-    Surface surface;
-    float3 albedo;
+    public Surface surface;
+    public float3 albedo;
     // What it gives off by itself.
     float3 glow;
 
@@ -185,15 +194,14 @@ public struct PathVertex : ILightTarget
         return glow + albedo * (cached.isKnown ? cached.light : arrivingLight(query, random));
     }
 
-    // The same for diffuse light. In the few places where the ray has to find it, that of further bounces is too little
-    // to be missed.
-    float3 diffuseRadiance(inout RayQuery<RAY_FLAG_NONE> query, float width, inout Random random)
+    // The same for diffuse light, but only from the first surface on if the cache doesn't know it.
+    public FoundLight diffuseLight(inout RayQuery<RAY_FLAG_NONE> query, float width, inout Random random)
     {
         if (all(albedo == 0))
-            return glow;
+            return { glow, true };
 
         CachedLight cached = cachedLight(width, random);
-        return glow + albedo * (cached.isKnown ? cached.light : directLight(query, random));
+        return { glow + albedo * (cached.isKnown ? cached.light : directLight(query, random)), cached.isKnown };
     }
 };
 
@@ -205,7 +213,7 @@ public float3 unsampledLight(float3 position, float skyLight, float blockLight)
 }
 
 // Light of the sky along a ray that has hit nothing, from a surface with this much sky light.
-float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
+public float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight)
 {
     // Windows and deep water color it.
     return seesSky(skyLight)
@@ -221,14 +229,13 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
     RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
     SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
     if (!hit.exists())
-        return { clampRadiance(skyLightAlong(query, origin, direction, skyLight)), MAX_DISTANCE, -direction };
+        return { clampRadiance(skyLightAlong(query, origin, direction, skyLight)), MAX_DISTANCE };
 
-    // Other rays go to the lamps.
+    // Other rays go to the lamps. In the few places where the cache doesn't know the light, that of further bounces is
+    // too little to be missed.
     PathVertex vertex = PathVertex(hit, direction, footprint, 0);
-    float3 radiance = vertex.diffuseRadiance(query, hit.distance, random);
-    float3 normal = vertex.surface.geometricNormal;
-    return { clampRadiance(throughHaze(radiance, direction, hit.distance)), hit.distance,
-             dot(normal, direction) > 0 ? -normal : normal };
+    float3 light = vertex.diffuseLight(query, hit.distance, random).light;
+    return { clampRadiance(throughHaze(light, direction, hit.distance)), hit.distance };
 }
 
 // The same for the radiance cache, on from a surface that `path` has met, or from what isn't in the cache. Goes on

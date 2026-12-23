@@ -736,7 +736,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (this.handArea != null) {
             this.passes.hands.recordLight(cb, this.frame, this.handArea);
         }
-        ScreenPass indirect = screen.get(view.restirGi() ? Shader.RESTIR_GI_INITIAL : Shader.GI_DIFFUSE);
+        ScreenPass indirect = screen.get(view.restirPt() ? Shader.RESTIR_PT_INITIAL : Shader.GI_DIFFUSE);
         if (view.diffuseLight()) {
             indirect.recordRay(cb, this.frame, this.targets, 0);
         }
@@ -749,10 +749,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.ctx.barriers.computeToCompute(cb);
 
-        if (view.restirGi()) {
-            screen.get(Shader.RESTIR_GI_TEMPORAL).record(cb, this.frame, this.targets);
+        if (view.restirPt()) {
+            screen.get(Shader.RESTIR_PT_TEMPORAL).record(cb, this.frame, this.targets);
             this.ctx.barriers.computeToCompute(cb);
-            screen.get(Shader.RESTIR_GI_SPATIAL).record(cb, this.frame, this.targets);
+            screen.get(Shader.RESTIR_PT_SPATIAL).record(cb, this.frame, this.targets);
             this.ctx.barriers.computeToCompute(cb);
         }
         if (view.lightChanges()) {

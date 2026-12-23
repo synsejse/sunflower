@@ -75,8 +75,10 @@ public final class RayTracingFeatures {
                             // R8_UNORM, the sun shadow image.
                             "shaderStorageImageExtendedFormats",
                             // The keys of NVIDIA's SHaRC, see radiance_cache.slang.
-                            "shaderInt64"),
-                    // Its light in half floats.
+                            "shaderInt64",
+                            // What NVIDIA's RTXDI notes about a path, see restir_pt_paths.hlsli.
+                            "shaderInt16"),
+                    // The light of SHaRC in half floats.
                     features(VulkanFeatureSets.VK11_FEATURES_STRUCT, "uniformAndStorageBuffer16BitAccess"),
                     features(VulkanFeatureSets.VK12_FEATURES_STRUCT, "shaderFloat16", "shaderBufferInt64Atomics",
                             "bufferDeviceAddress", "scalarBlockLayout", "descriptorIndexing", "runtimeDescriptorArray",

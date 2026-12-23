@@ -32,7 +32,7 @@ public final class FrameUniforms implements AutoCloseable {
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RESTIR_GI;
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RESTIR_PT;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -41,7 +41,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, GI_RESERVOIRS, LIGHT_GRID, HELD_LIGHT;
+        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, PT_RESERVOIRS, LIGHT_GRID, HELD_LIGHT;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -207,7 +207,7 @@ public final class FrameUniforms implements AutoCloseable {
         float frameMs = this.frameMs();
 
         return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
-                indirectRays, config.diffuseGi && config.restirGi, config.translucentLight, denoisesDiffuse,
+                indirectRays, config.diffuseGi && config.restirPt, config.translucentLight, denoisesDiffuse,
                 denoisesSpecular, lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog,
                 config.clouds && skybox == Skybox.OVERWORLD,
@@ -263,7 +263,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.SMOOTH_RELIEF.bitIf(view.smoothRelief())
-                | Feature.RESTIR_GI.bitIf(view.restirGi());
+                | Feature.RESTIR_PT.bitIf(view.restirPt());
     }
 
     /** What of the previous frame still holds: what both have, and have made the same way. */
@@ -282,7 +282,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.CLOUDS.bitIf(clouds)
                 | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
                 | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights())
-                | Kept.GI_RESERVOIRS.bitIf(view.restirGi() && last.restirGi())
+                | Kept.PT_RESERVOIRS.bitIf(view.restirPt() && last.restirPt())
                 | Kept.LIGHT_GRID.bitIf(!this.lights.replaced())
                 | Kept.HELD_LIGHT.bitIf(!this.lights.newHeldLight());
     }

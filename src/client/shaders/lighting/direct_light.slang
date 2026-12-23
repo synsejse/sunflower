@@ -28,11 +28,11 @@ public float directSpecularShare(float roughness)
     return roughness < MAX_TRACED_ROUGHNESS ? smoothstep(0.2, 0.4, roughness) : 0;
 }
 
-// How much of what a surface mirrors besides emitters it takes from the samples of ReSTIR GI. On smooth surfaces those
+// How much of what a surface mirrors besides emitters it takes from the samples of ReSTIR PT. On smooth surfaces those
 // of its neighbours are of no use.
 public float sharedSpecularShare(float roughness)
 {
-    return frame.has(Feature::RestirGi) && frame.has(Feature::SpecularReflections) ? directSpecularShare(roughness) : 0;
+    return frame.has(Feature::RestirPt) && frame.has(Feature::SpecularReflections) ? directSpecularShare(roughness) : 0;
 }
 
 // Light of an emitter's point on a surface that nothing shades.

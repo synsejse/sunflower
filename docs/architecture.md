@@ -27,9 +27,9 @@ flowchart TD
     G --> T["restir_di_temporal_pass.slang (a light from random ones or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
     T --> U["restir_di_spatial_pass.slang (a light from 2 neighbours, 1 ray)"]
-    U --> V["gi_diffuse_pass.slang, or restir_gi_initial_pass.slang (1 to 4 rays, and a shadow ray for each where the radiance cache can't tell)"]
-    V -. "with ReSTIR GI" .-> VR["restir_gi_temporal_pass.slang, restir_gi_spatial_pass.slang (a sample from last frame or 2 neighbours, 1 ray)"]
-    U --> VS["gi_specular_pass.slang (1 reflected ray and up to 3 more where the cache can't tell, glossy surfaces only, and with ReSTIR GI only smooth ones)"]
+    U --> V["gi_diffuse_pass.slang, or restir_pt_initial_pass.hlsl (1 to 4 rays, and a shadow ray for each where the radiance cache can't tell)"]
+    V -. "with ReSTIR PT" .-> VR["restir_pt_temporal_pass.hlsl, restir_pt_spatial_pass.hlsl (a path of last frame's or of a neighbour's, 2 rays)"]
+    U --> VS["gi_specular_pass.slang (1 reflected ray and up to 3 more where the cache can't tell, glossy surfaces only, and with ReSTIR PT only smooth ones)"]
     PC["Previous frame's radiance cache"] -.-> V
     PC -.-> VS
     PC -.-> TR
@@ -110,7 +110,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `SCENE_LIGHT` × 2 for two debug views | `R16G16B16A16_SFLOAT` | the scene's linear light, which `EMISSIVE_DIFFUSE` holds otherwise (`FrameTargets.sceneLight`); in turns |
 | `SURFACE_POINT` × 2 | `R32G32B32A32_UINT` | where each lit surface is, its normal, roughness and kind of foliage (`surface_point.slang`), `0` without one; in turns |
 | reservoirs of ReSTIR DI | buffer, 2 × 24 bytes per pixel | each pixel's emitter, its weight and how many frames it counts for: found in this frame, and kept for the next (`rtxdi_reservoirs.slang`) |
-| reservoirs of ReSTIR GI | buffer, 2 × 32 bytes per pixel | the same for where indirect light comes from, and how much |
+| reservoirs of ReSTIR PT | buffer, 2 × 64 bytes per pixel | the same for paths: where one goes, the random numbers that lead it there, and the light that it finds |
 
 Refraction is there for water waves, the penumbra for soft sun shadows, and each indirect light for the frames that trace it. Emissive lighting needs the light samples, and only its denoising the images of light changes. The history tolerance is for denoised light. The glow volume belongs to colored light fog.
 
@@ -140,7 +140,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 - Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`. The radiance cache starts over with them.
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
 - `FrameView.hasHistory` gates reuse for the whole picture. Anything new in the `PictureSettings` (a resize, a switch of upscaling, of the frame warp or of the debug view), a teleport of 32 blocks or more, a turn of at least 90° in one frame, a change of camera medium or a jump of the sun discards the previous picture for one frame. This applies to TAA, reservoirs, cloud and air histories, light confidence, NRD, eye adaptation, hands, upscaling, generation and warp edge filling. Motion vectors keep their previous coordinate system. Individual passes can also reject history locally.
-- Reservoirs are only reused if the previous frame wrote any (`Kept::DiReservoirs`, `Kept::GiReservoirs`), and only where the previous surface is the same one by depth (10 %) and normal (0.5). They count for less where [the light has changed](#light-changes).
+- Reservoirs are only reused if the previous frame wrote any (`Kept::DiReservoirs`, `Kept::PtReservoirs`), and only where the previous surface is the same one by depth (10 %) and normal (0.5, 0.6 for paths). They count for less where [the light has changed](#light-changes).
 - Clouds have a history of their own, see [Clouds](#clouds). It also ends when the altitude of the clouds changes, when someone sets the clock, and with a teleport over 32 blocks. Rain and changes of the sky's color shorten it (`Frame.cloudLightChange`).
 - The [radiance cache](#radiance-cache) remembers light by place, so that neither the camera nor a teleport or a resize matters to it. It starts over when someone sets the clock (`FrameView.timeJumped`), or after a frame without it.
 - The sky moves as if infinitely far away. What was behind the previous camera points outside of the image.
@@ -156,7 +156,7 @@ NVIDIA's RTXDI library then shares these lights between frames and pixels (Bitte
 1. **Temporal pass** (`restir_di_temporal_pass.slang`): draws 8 lights from the grid and 4 of entities (`drawEmitters` in `light_candidates.slang`), keeps one in proportion to the light it would give, and drops it if a shadow ray finds it hidden. RTXDI then picks between that one and last frame's, which counts for one frame. With 20, as in RTXDI's sample, surfaces beside lamps come out darker than without any reuse. Its boiling filter drops lights that count for far more than those of the other 63 pixels of a group.
 2. **Spatial pass** (`restir_di_spatial_pass.slang`): RTXDI picks between the pixel's own light and those of 2 neighbours within 32 pixels, a last shadow ray goes to the result, and the surface is lit with it. The next frame starts from that pick, or from none if the ray has found it hidden. One pixel of every 3×3 also keeps it for [Light Changes](#light-changes).
 
-- **What is ours**: `rtxdi_bridge.slang` tells RTXDI about surfaces, emitters and what the light of one is worth on the other, for both kinds of light, and `rtxdi_reservoirs.slang` where its reservoirs are. RTXDI knows emitters by their keys, and last frame's surfaces from `SURFACE_POINT`.
+- **What is ours**: `restir_di_bridge.slang` tells RTXDI about surfaces, emitters and what the light of one is worth on the other, and `rtxdi_reservoirs.slang` where its reservoirs are. RTXDI knows emitters by their keys, and last frame's surfaces from `SURFACE_POINT`.
 - **No permutation sampling**: RTXDI's sample looks a surface's past up at a neighbour's place. Four times as many lights turned out to be hidden that way, which show as dark specks, and nothing got smoother for it.
 - **Pairwise bias correction**: weighs each neighbour against the pixel alone, by how likely either surface was to find the other's light. It takes 0.04 ms more than RTXDI's basic one, and slightly fewer pixels flicker on a walk. 4 neighbours in place of 2 took 0.3 ms more and changed nothing.
 - **Hidden lights don't come back**: without that, or with the temporal pass's pick for the next frame, the picture is 2 to 4 PQ steps brighter, but flickers more.
@@ -190,18 +190,20 @@ It has no setting of its own: it runs whenever emissive lights and one of the de
 - Reflected rays share the [translucent layer search](#translucency) and distance fog with reflections in water and glass. Diffuse rays skip the layers. Shadow rays for both kinds of light pick up their tint.
 - **A dispatch per diffuse ray** (`ScreenPass.recordRay`): each adds its share to the image of those before it. A loop over them in the shader made a single ray take 2.5 ms instead of 2.0 ms, and two of them 4.8 instead of 4.0 ms (1331×749 traced, Radeon RX 9060 XT, in the overgrown corridor in Mosslorn).
 
-#### ReSTIR GI
+#### ReSTIR PT
 
-With `restirGi`, pixels share what their rays find, by the shaders of NVIDIA's RTXDI library (Ouyang et al., "ReSTIR GI: Path Resampling for Real-Time Path Tracing"). Three passes take the place of `gi_diffuse_pass.slang`:
+With `restirPt`, pixels share the paths that find their indirect light, by the shaders of NVIDIA's RTXDI library (Lin et al., "Generalized Resampled Importance Sampling: Foundations of ReSTIR"). Three passes take the place of `gi_diffuse_pass.slang`:
 
-1. `restir_gi_initial_pass.slang` traces the same rays (`indirect_ray.slang`), and keeps where one of them ended and the light that it found there. It runs once per ray. A later ray competes with those before it, by how much light each brings.
-2. `restir_gi_temporal_pass.slang` picks between that and what the pixel kept last frame, or a neighbour within 3 pixels (RTXDI's permutation sampling). What is kept counts for up to 3 frames, and less where [the light has changed](#light-changes). Its boiling filter drops samples that are far brighter than those of the other 63 pixels of a group. Traces nothing.
-3. `restir_gi_spatial_pass.slang` picks between the pixel's own and those of 2 neighbours within 32 pixels, traces one ray to the result, and lights the surface with it. The next frame starts from what it has picked.
+1. `restir_pt_initial_pass.hlsl` follows a path over up to two more surfaces (`RAB_PathTrace`), which takes the light on each as `gi_diffuse_pass.slang` does and ends where the radiance cache knows it. It keeps the path by what RTXDI needs to repeat it: a seed for its random numbers, the first surface that other pixels can join it at, and the light from there. It runs once per ray, and a later one competes with those before it, by how much light each brings.
+2. `restir_pt_temporal_pass.hlsl` picks between that and what the pixel kept last frame, or a neighbour within 3 pixels (RTXDI's permutation sampling). What is kept counts for a frame, and for less where [the light has changed](#light-changes). Its boiling filter drops paths that are far brighter than those of the other 63 pixels of a group. Traces nothing, so like RTXDI's sample it doesn't ask whether something hides the end of the older path.
+3. `restir_pt_spatial_pass.hlsl` picks between the pixel's own and that of a neighbour within 32 pixels, or two where a surface has just come into view. Two rays per neighbour find out whether either would get to the end of the other's path. Then it lights the surface with the result. The next frame starts from what it has picked.
 
-- **Reflections of rough surfaces** come from the same samples, as in Cyberpunk 2077, instead of a ray of their own. `sharedSpecularShare` fades that in between roughness 0.2 and 0.4, like the highlights of ReSTIR DI, as smoother surfaces have no use for what a neighbour mirrors. Every other ray of such a surface goes where it mirrors, and `IndirectRay.pdf` counts with both kinds. `RAB_GetGISampleTargetPdfForSurface` adds the highlight to what a sample is worth, and the last pass adds it to `SPECULAR`. Samples of the sky are as bright there as the sky looks (`mirroredSkyRatio`), not as the light that surfaces reflect evenly. `gi_specular_pass.slang` traces the smooth part. In the corridor and the street in Mosslorn that takes 0.4 to 0.6 ms less, with as much noise as before.
-- **What is ours**: the same two files as for [emissive lights](#emissive-lights), and `MovedReservoirs`, through which RTXDI reads last frame's reservoirs: it moves their positions along with the camera.
-- **History of 3 frames, not 8** as in RTXDI's sample: with 8, a sample stays for so long that the denoiser takes it for the light itself, and a walk through a street by day flickered more than without ReSTIR GI.
-- **A bit darker**: the choice between pixels doesn't ask whether a neighbour's light is hidden from this one (RTXDI's "basic" bias correction). Where the ray then finds something in between, the pixel gets no light for a frame. Asking takes a ray per neighbour, which cost 1.2 ms, halved the loss and flickered more.
+- **Why HLSL**: NVIDIA's headers for paths use templates and other things that slangc only takes in files that end in `.hlsl`. The passes are such files and still import our modules, and the headers stay as they are, as their licence asks for. `restir_pt_paths.hlsli` stands in for the one file that Slang can't read.
+- **The denoiser's noise**: a path starts in a direction of the spatiotemporal blue noise that all other rays use, and `replaySeed` packs the place and frame of that into RTXDI's seed, so that the path can still be repeated. With RTXDI's own white noise the street by day has more than twice as many blotches after RELAX.
+- **History of one frame, not 8** as in RTXDI's sample: a bright sample that stays is what the denoiser takes for the light itself. With 8 frames the street by day has three quarters more blotches after RELAX on a walk.
+- **Paths that can't be joined stay with their pixel**: RTXDI would trace a neighbour's path again from here if it leads over a surface that is too close or too smooth to join it at. `RAB_PathTrace` does nothing there, as that takes 1.3 to 2 ms and the picture isn't calmer for it.
+- **Reflections of rough surfaces** come from the same paths instead of a ray of their own. `sharedSpecularShare` fades that in between roughness 0.2 and 0.4, like the highlights of ReSTIR DI, as smoother surfaces have no use for what a neighbour mirrors. Up to half of the paths of such a surface go where it mirrors (`reflectedDirection`). `bsdfTimesCosine` adds the highlight to what a path is worth, and the last pass adds it to `SPECULAR`. Paths to the sky are as bright there as the sky looks (`mirroredSkyRatio`), not as the light that surfaces reflect evenly. `gi_specular_pass.slang` traces the smooth part.
+- **What is ours**: `restir_pt_bridge.slang` tells RTXDI about surfaces and how they reflect, `restir_pt_paths.hlsli` holds what the three passes share, and `MovedReservoirs`, through which RTXDI reads last frame's reservoirs, moves their positions along with the camera.
 
 ### Radiance Cache
 
@@ -683,7 +685,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 
 ### `shaders/` — Slang Pipeline
 
-`build.gradle` compiles every `.slang` file containing a `[shader("compute"|"vertex"|"fragment")]` attribute into `build/generated/shaders/assets/sunflower/shaders/*.spv` (SPIR-V 1.5, column-major matrices, `spvRayQueryKHR` + `sm_6_0` for non-uniform indexing and wave operations, `-O2`). NVIDIA's shader headers (`#include <Rtxdi/…>` and `<Sharc/…>`) come from `nix/rtx-shaders.nix`, whose folder `shell.nix` names in `SUNFLOWER_RTX_SHADERS`. They aren't in the repository because of their licence, which every jar carries under `licenses`. The compiler's dependency files track transitive imports in `build/shader-dependencies.json`. Gradle checks their content hashes, the compiler version and options and the version of NVIDIA's headers, then compiles up to four changed modules at a time. F10 keeps the last successful binaries on a compile failure. After all workers succeed, each rebuilt module replaces its file atomically and obsolete entry points are removed.
+`build.gradle` compiles every `.slang` and `.hlsl` file containing a `[shader("compute"|"vertex"|"fragment")]` attribute into `build/generated/shaders/assets/sunflower/shaders/*.spv` (SPIR-V 1.5, column-major matrices, `spvRayQueryKHR` + `sm_6_0` for non-uniform indexing and wave operations, `-O2`). NVIDIA's shader headers (`#include <Rtxdi/…>` and `<Sharc/…>`) come from `nix/rtx-shaders.nix`, whose folder `shell.nix` names in `SUNFLOWER_RTX_SHADERS`. They aren't in the repository because of their licence, which every jar carries under `licenses`. The compiler's dependency files track transitive imports in `build/shader-dependencies.json`. Gradle checks their content hashes, the compiler version and options and the version of NVIDIA's headers, then compiles up to four changed modules at a time. F10 keeps the last successful binaries on a compile failure. After all workers succeed, each rebuilt module replaces its file atomically and obsolete entry points are removed.
 
 Passes (compute, `8×8` workgroups unless noted):
 
@@ -697,7 +699,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `light_change_pass.slang`, `light_confidence_pass.slang` — find out where that light has changed, see [Light Changes](#light-changes).
 - `history_tolerance_pass.slang` — finds the edges at which the denoiser may keep the past of another surface, see [Denoising](#denoising).
 - `gi_diffuse_pass.slang`, `gi_specular_pass.slang` — see [Indirect Light](#indirect-light).
-- `restir_gi_initial_pass.slang`, `restir_gi_temporal_pass.slang`, `restir_gi_spatial_pass.slang` — see [ReSTIR GI](#restir-gi).
+- `restir_pt_initial_pass.hlsl`, `restir_pt_temporal_pass.hlsl`, `restir_pt_spatial_pass.hlsl` — see [ReSTIR PT](#restir-pt).
 - `radiance_cache_update_pass.slang`, `radiance_cache_resolve_pass.slang` — see [Radiance Cache](#radiance-cache).
 - `translucent_light_pass.slang` — finds light on water and glass for the same cache, see [Translucency](#translucency).
 - `air_reach_pass.slang`, `air_light_pass.slang` — find the light in the air before the camera, and `volumetric_pass.slang` marches through that at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
@@ -721,9 +723,9 @@ A shader with an entry point ends in `_pass`, and Java names it by its path with
 | `material/` | `surface_material`, `hit_material`, `brdf`, `relief`, `wet_puddles`, `portals`, `entity_effects`; `ipbr/` with `ipbr` and its parts |
 | `translucency/` | `translucent_rays` (rays that go on through water and glass), `translucent_light` (what they make of light from either side), `view_path` (a camera ray's way through them), `water_glass`, `reflection` (what is in front of the end of a reflected ray) |
 | `foliage/` | `foliage`, `waving` |
-| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known), `relief_light` (light of a flat face on the slopes of its texture), `reservoir_history` (how much of the past still counts), `rtxdi_bridge` (what RTXDI asks of a renderer), and `rtxdi_reservoirs` (where its reservoirs are), which is included and not imported, as RTXDI's headers are |
-| `lighting/emissive/` | `light_grid`, `light_candidates`, `light_sample` |
-| `lighting/indirect/` | `light_path` (the light along a ray, and what it leaves in the radiance cache) and `indirect_ray` (the rays of a pixel) |
+| `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known), `relief_light` (light of a flat face on the slopes of its texture), `reservoir_history` (how much of the past still counts), `neighbor_offsets` (where RTXDI looks for neighbours), and `rtxdi_reservoirs` (where its reservoirs are), which is included and not imported, as RTXDI's headers are |
+| `lighting/emissive/` | `light_grid`, `light_candidates`, `light_sample`, `restir_di_bridge` (what RTXDI asks of a renderer) |
+| `lighting/indirect/` | `light_path` (the light along a ray, and what it leaves in the radiance cache), `restir_pt_bridge` (what RTXDI asks of a renderer for paths), and `restir_pt_paths`, which is included as well |
 | `lighting/radiance_cache/` | `radiance_cache` |
 | `lighting/sun/` | `sun_visibility` (how the sun's shadow is stored, with and without SIGMA) |
 | `sky/` | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind) |

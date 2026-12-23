@@ -1,21 +1,12 @@
-// What NVIDIA's RTXDI asks of a renderer, by the names that its headers call: the surfaces that it finds light for, the
-// emissive blocks that give it, and what a sample of either kind of light is worth on a surface. Each pass that
-// includes the headers adds RAB_GetGBufferSurface, as only it knows its images.
-module rtxdi_bridge;
-import common.color;
+// What NVIDIA's ReSTIR DI asks of a renderer, by the names that its headers call: the surfaces that it finds light for,
+// the emissive blocks that give it, and what a sample of that light is worth on a surface. Each pass that includes the
+// headers adds RAB_GetGBufferSurface, as only it knows its images. restir_pt_bridge.slang is the same for ReSTIR PT.
+module restir_di_bridge;
 import common.frame;
-import common.math;
-import common.noise;
 import common.surface_point;
 import common.visible_surface;
 import lighting.direct_light;
 import lighting.emissive.light_grid;
-import material.brdf;
-
-// How much longer or shorter the way to a sample's light may be from one surface than from the other, as the share of
-// light that it stands for there, and what that counts for at most.
-static const float MAX_JACOBIAN = 10;
-static const float MAX_USED_JACOBIAN = 3;
 
 public typealias RAB_Material = float;
 
@@ -135,41 +126,3 @@ public float RAB_GetLightSampleTargetPdfForSurface(RAB_LightSample sample, RAB_S
         return 0;
     return importance(surface.seen, directSpecularShare(surface.seen.roughness), sample.emitter, sample.point);
 }
-
-// The same for indirect light.
-public float RAB_GetGISampleTargetPdfForSurface(float3 position, float3 radiance, RAB_Surface surface)
-{
-    VisibleSurface seen = surface.seen;
-    float3 direction = normalize(position - seen.position);
-    float share = saturate(dot(seen.normal, direction));
-    float specularShare = sharedSpecularShare(seen.roughness);
-    if (specularShare > 0)
-        share += specularShare * SPECULAR_IMPORTANCE
-            * specularResponse(seen.normal, seen.view, direction, seen.roughness);
-    return luminance(radiance) * share / PI;
-}
-
-public bool RAB_ValidateGISampleWithJacobian(inout float jacobian)
-{
-    if (jacobian > MAX_JACOBIAN || jacobian < 1 / MAX_JACOBIAN)
-        return false;
-
-    jacobian = clamp(jacobian, 1 / MAX_USED_JACOBIAN, MAX_USED_JACOBIAN);
-    return true;
-}
-
-// Where neighbours are, in a disc of radius 1. RTXDI reads this from a buffer of so many.
-public static const uint NEIGHBOR_OFFSETS = 8192;
-
-public struct NeighborOffsets
-{
-    public __subscript(uint index) -> float2
-    {
-        get
-        {
-            // The R2 low-discrepancy sequence.
-            return concentricDisc(frac(0.5 + index * float2(0.7548776662, 0.5698402910)));
-        }
-    }
-};
-public static const NeighborOffsets neighborOffsets = {};

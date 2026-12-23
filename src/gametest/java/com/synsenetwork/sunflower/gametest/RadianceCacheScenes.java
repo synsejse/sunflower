@@ -10,7 +10,7 @@ import java.awt.image.BufferedImage;
 
 /** Still water mirrors a row of lit alcoves. The corners receive light from very short diffuse rays. */
 final class RadianceCacheScenes extends SceneGroup {
-    /** How much brighter the floor should be beside the wall than a short way away. ReSTIR GI makes 1.45 of 1.55. */
+    /** How much brighter the floor should be beside the wall than a short way away. */
     private static final double MIN_BOUNCE_RATIO = 1.4;
     /** A few places without room in the table can leave holes even in a wall that has been in view for many frames. */
     private static final int MAX_UNKNOWN_PERCENT = 5;

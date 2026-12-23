@@ -26,7 +26,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CANOPY, CLOUDS, NIGHT_SKY,
         STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY,
         LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME,
-        MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, RADIANCE_CACHE, SHADER_PREPARATION
+        MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, RADIANCE_CACHE, RESTIR_PT, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -37,7 +37,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
             Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME,
-            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE);
+            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE, Scene.RESTIR_PT);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -199,6 +199,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.LIGHT_STABILITY)) {
                 new LightStabilityScenes(context, world).underSkylights();
+            }
+            if (SCENES.contains(Scene.RESTIR_PT)) {
+                new RestirPtScenes(context, world).sunlitHall();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

@@ -175,7 +175,7 @@ public final class FrameTargets implements AutoCloseable {
                 case HISTORY_TOLERANCE -> view.denoisesDiffuse() || view.denoisesSpecular();
                 case DIFFUSE -> view.diffuseLight();
                 case DIFFUSE_DIRECTION -> view.smoothRelief();
-                case SURFACE_POINT -> view.emissiveLights() || view.restirGi();
+                case SURFACE_POINT -> view.emissiveLights() || view.restirPt();
                 case SPECULAR -> view.specularLight();
                 case LIGHT_SAMPLE -> view.emissiveLights();
                 case LIGHT_CHANGE, LIGHT_CONFIDENCE -> view.lightChanges();
@@ -211,8 +211,8 @@ public final class FrameTargets implements AutoCloseable {
 
     /** {@code RTXDI_PackedDIReservoir} in RTXDI's {@code RtxdiTypes.h} */
     private static final int DI_RESERVOIR_BYTES = 24;
-    /** {@code RTXDI_PackedGIReservoir} in RTXDI's {@code ReSTIRGIParameters.h} */
-    private static final int GI_RESERVOIR_BYTES = 32;
+    /** {@code RTXDI_PackedPTReservoir} in RTXDI's {@code ReSTIRPTParameters.h} */
+    private static final int PT_RESERVOIR_BYTES = 64;
     /** {@code rtxdi_reservoirs.slang} says what for. */
     private static final int RESERVOIR_ARRAYS = 2;
     /** RTXDI stores them in squares of pixels this wide, {@code RTXDI_RESERVOIR_BLOCK_SIZE}. */
@@ -224,8 +224,8 @@ public final class FrameTargets implements AutoCloseable {
     private final Map<Target, ImageSlot> previousImages = new EnumMap<>(Target.class);
     /** Which emissive block lights each pixel, {@code null} without emissive lights. */
     private @Nullable SunflowerBuffer diReservoirs;
-    /** Samples of indirect light for each pixel, {@code null} without ReSTIR for it. */
-    private @Nullable SunflowerBuffer giReservoirs;
+    /** Paths of indirect light for each pixel, {@code null} without ReSTIR PT. */
+    private @Nullable SunflowerBuffer ptReservoirs;
     private Target sceneLight = Target.EMISSIVE_DIFFUSE;
     private int width;
     private int height;
@@ -247,7 +247,7 @@ public final class FrameTargets implements AutoCloseable {
         PictureSettings picture = view.picture();
         if (this.width != picture.tracedWidth() || this.height != picture.tracedHeight()) {
             this.releaseDiReservoirs();
-            this.releaseGiReservoirs();
+            this.releasePtReservoirs();
             this.width = picture.tracedWidth();
             this.height = picture.tracedHeight();
             this.generation++;
@@ -271,10 +271,10 @@ public final class FrameTargets implements AutoCloseable {
         } else if (this.diReservoirs == null) {
             this.diReservoirs = this.makeReservoirs("emissive light reservoirs", DI_RESERVOIR_BYTES);
         }
-        if (!view.restirGi()) {
-            this.releaseGiReservoirs();
-        } else if (this.giReservoirs == null) {
-            this.giReservoirs = this.makeReservoirs("indirect light reservoirs", GI_RESERVOIR_BYTES);
+        if (!view.restirPt()) {
+            this.releasePtReservoirs();
+        } else if (this.ptReservoirs == null) {
+            this.ptReservoirs = this.makeReservoirs("path reservoirs", PT_RESERVOIR_BYTES);
         }
     }
 
@@ -317,8 +317,8 @@ public final class FrameTargets implements AutoCloseable {
         return this.diReservoirs;
     }
 
-    public SunflowerBuffer giReservoirs() {
-        return this.giReservoirs;
+    public SunflowerBuffer ptReservoirs() {
+        return this.ptReservoirs;
     }
 
     public int width() {
@@ -340,7 +340,7 @@ public final class FrameTargets implements AutoCloseable {
 
     public long reservoirBytes() {
         return (this.diReservoirs == null ? 0 : this.diReservoirs.sizeBytes)
-                + (this.giReservoirs == null ? 0 : this.giReservoirs.sizeBytes);
+                + (this.ptReservoirs == null ? 0 : this.ptReservoirs.sizeBytes);
     }
 
     private Stream<ImageSlot> slots() {
@@ -354,17 +354,17 @@ public final class FrameTargets implements AutoCloseable {
         }
     }
 
-    private void releaseGiReservoirs() {
-        if (this.giReservoirs != null) {
-            this.giReservoirs.close();
-            this.giReservoirs = null;
+    private void releasePtReservoirs() {
+        if (this.ptReservoirs != null) {
+            this.ptReservoirs.close();
+            this.ptReservoirs = null;
         }
     }
 
     public void release() {
         this.slots().forEach(ImageSlot::release);
         this.releaseDiReservoirs();
-        this.releaseGiReservoirs();
+        this.releasePtReservoirs();
         this.width = 0;
         this.height = 0;
     }

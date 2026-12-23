@@ -47,7 +47,7 @@ public enum Feature : uint
     // Only with TextureRelief and a denoiser for diffuse light, see relief_light.slang.
     SmoothRelief,
     // Only with DiffuseGi. Pixels share indirect light, and what rough surfaces mirror of it.
-    RestirGi,
+    RestirPt,
 };
 
 // What still holds of last frame, mirrored in FrameUniforms.Kept.
@@ -64,8 +64,8 @@ public enum Kept : uint
     LightConfidence,
     // The samples of emissive blocks that restir_di_spatial_pass.slang has kept, and the surfaces they were for.
     DiReservoirs,
-    // The same for indirect light, from restir_gi_spatial_pass.slang.
-    GiReservoirs,
+    // The same for indirect light, from restir_pt_spatial_pass.hlsl.
+    PtReservoirs,
     // The emitters in light_grid.slang.
     LightGrid,
     // The light in the player's hand, or there is none.

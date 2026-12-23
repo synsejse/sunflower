@@ -1,5 +1,5 @@
 // Traces one ray for the highlight of each glossy surface, lights what it hits, and adds the highlights of emissive
-// blocks from the ReSTIR passes. With Feature.RestirGi it leaves rough surfaces to restir_gi_spatial_pass.slang.
+// blocks from the ReSTIR passes. With Feature.RestirPt it leaves rough surfaces to restir_pt_spatial_pass.hlsl.
 import air.air_layer;
 import common.color;
 import common.frame;

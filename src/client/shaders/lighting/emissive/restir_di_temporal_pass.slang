@@ -8,8 +8,8 @@ import common.surface_point;
 import lighting.direct_light;
 import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
+import lighting.emissive.restir_di_bridge;
 import lighting.reservoir_history;
-import lighting.rtxdi_bridge;
 #include <Rtxdi/DI/ReSTIRDIParameters.h>
 
 [[vk::binding(5, 1)]] Texture2D<uint4> prevSurfacePointImage;

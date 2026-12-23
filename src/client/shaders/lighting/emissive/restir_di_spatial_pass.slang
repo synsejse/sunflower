@@ -3,11 +3,11 @@
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
-import common.math;
 import lighting.direct_light;
 import lighting.emissive.light_grid;
 import lighting.emissive.light_sample;
-import lighting.rtxdi_bridge;
+import lighting.emissive.restir_di_bridge;
+import lighting.neighbor_offsets;
 #include <Rtxdi/DI/ReSTIRDIParameters.h>
 
 [[vk::binding(5, 1)]] Texture2D<uint4> surfacePointImage;

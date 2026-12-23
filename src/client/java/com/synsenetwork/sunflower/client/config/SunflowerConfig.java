@@ -81,9 +81,9 @@ public final class SunflowerConfig {
             + "longer.")
     public int indirectRays = 2;
 
-    @SerialEntry(comment = "Share indirect light and the reflections of rough surfaces between pixels and frames "
-            + "before they are smoothed (ReSTIR GI). Needs diffuseGi.")
-    public boolean restirGi = true;
+    @SerialEntry(comment = "Share the paths of indirect light, and of the reflections of rough surfaces, between "
+            + "pixels and frames before they are smoothed (NVIDIA's ReSTIR PT). Takes longer. Needs diffuseGi.")
+    public boolean restirPt = false;
 
     @SerialEntry(comment = "Smooth indirect light and the light of emissive blocks with NVIDIA's denoiser.")
     public boolean denoiseDiffuse = true;

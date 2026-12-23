@@ -1,9 +1,10 @@
 // Traces one ray for the light that a surface reflects evenly, and adds the light of emissive blocks from the ReSTIR DI
-// passes. Runs once for each of frame.indirectRays. The ReSTIR GI passes do both in its place with that setting.
+// passes. Runs once for each of frame.indirectRays: a loop over them would slow down even a single one. The ReSTIR PT
+// passes do both in its place with that setting.
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
-import lighting.indirect.indirect_ray;
+import common.noise;
 import lighting.indirect.light_path;
 
 // Empty without Feature.EmissiveLights.
@@ -19,6 +20,8 @@ struct RayIndex
     uint value;
 };
 [[vk::push_constant]] ConstantBuffer<RayIndex> rayIndex;
+
+static const uint RANDOM_STREAM = 6;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -40,9 +43,15 @@ void main(uint2 pixel : SV_DispatchThreadID)
     float3 incoming = 0;
     if (frame.has(Feature::DiffuseGi))
     {
-        IndirectRay ray = IndirectRay(pixel, loadVisibleSurface(pixel), rayIndex.value, 0);
-        indirect = float4(ray.bounce.radiance, ray.bounce.distance) / frame.indirectRays;
-        incoming = ray.direction * luminance(denoisableLight(ray.bounce.radiance)) / frame.indirectRays;
+        VisibleSurface surface = loadVisibleSurface(pixel);
+        uint sampleIndex = frame.frameIndex * frame.indirectRays + rayIndex.value;
+        float2 noise = spatiotemporalNoise(pixel + INDIRECT_NOISE_OFFSET, sampleIndex);
+        float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, noise);
+        Random random = Random(pixel, sampleIndex, RANDOM_STREAM);
+        RayQuery<RAY_FLAG_NONE> query;
+        Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
+        indirect = float4(bounce.radiance, bounce.distance) / frame.indirectRays;
+        incoming = direction * luminance(denoisableLight(bounce.radiance)) / frame.indirectRays;
     }
 
     if (rayIndex.value > 0)
