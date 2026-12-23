@@ -54,6 +54,8 @@ flowchart TD
     M --> K
     CC --> K
     K --> AA["TemporalAntiAliasingPass: taa_pass.slang"]
+    K -. "photo mode" .-> LE["LongExposure: photo_exposure_pass.slang (adds up light while nothing changes)"]
+    LE -.-> PP
     AA --> PP["PostProcessPass (eye adaptation, bloom, exposure, FXAA in FP16)"]
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
@@ -426,6 +428,21 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 - **The player's [hands](#hands)** aren't in the picture that is turned. They are traced for where vanilla would draw them and laid over the turned picture, so they stay in place and the world behind them is real.
 - **History is untouched**: motion vectors, reservoirs, and the previous picture all belong to traced views, never to turned ones.
 
+### Photo Mode
+
+`PhotoMode` owns what is open while its screen is: a `PhotoCamera`, the `PhotoSettings`, and the `LongExposure`. `MinecraftMixin` hands it the screenshot key, `CameraMixin` places vanilla's camera where the free one is, and everything that follows from vanilla's camera (culling, section compiles, entities, fog) thus works as for the player's own.
+
+- **A still world**: Its screen pauses a singleplayer game. What vanilla moves by the clock of the computer stands still as well: animated textures, the enchantment glint (`PhotoMode.timeMs`), and the frame's own time. On a server or in a world that is open to others time goes on, so nothing adds up there.
+- **When frames add up**: `LongExposure.beginFrame` compares what a frame shows with the last one (`Scene`: view, sizes, whether the player is in it, and a revision that grows with sections, lights, foliage and textures that still load). Anything new starts over with the picture as the game makes it, from the denoiser and the upscaler.
+- **Denoised frames first**: The next 120 frames are denoised but skip TAA and the upscaler, and each goes through another point of the pixels and of the lens. What the picture was before counts for less with each of them (`KEPT_WEIGHT_PER_FRAME`), so that a change of the aperture or the focus shows at once.
+- **Raw frames after that** (`Feature.RawLight`): Denoisers, ReSTIR's neighbours and past, its boiling filter, smooth relief, and the shortcut at the edges of a face are smooth but not quite right, which wouldn't average out. So these frames go without. 32 candidates in place of 8 find a lamp for each pixel, and four rays its indirect light. A raw frame counts for more the later it is, which hides the noise of the first ones and lets the denoised ones fade away: half of the picture is raw after about 350 raw frames, and 97 % after 2000.
+- **The average** (`photo_exposure_pass.slang`) is linear light in an `RGBA32F` image as large as the finished picture (56 MiB at 2560×1440), with the weight of all frames in alpha. A sample counts by its distance from the middle of the pixel, on the same bell curve as in TAA. With an upscaler set, the traced pixels take turns on the larger picture. Eye adaptation, bloom and grading follow as in the game.
+- **Lens** (`PhotoLens`, `CameraView.throughLens`): Each frame moves the camera to a point of the aperture and shears its view, so that everything at the focus distance stays in place. Jitter and lens share one R4 sequence in four dimensions, which covers them evenly however many frames there are.
+- **Grading**: `PictureLook` holds what the photo mode and the settings can both set: exposure, contrast, saturation, warmth, and vignette.
+- **Photo**: `SunflowerRenderer.savePhoto` draws the picture once more into a target of its own, tonemapped for SDR on any display, and vanilla writes the file in the background.
+- **Without hands, generated frames and the frame warp.** The first belong to the player's eyes, and the others make up for time that a still picture has.
+- **The player** is an entity like any other from outside. As long as the camera is inside of them, they only cast a shadow, as in the game.
+
 ### Frame Generation
 
 With `frameGeneration` set, every traced frame is shown twice as two pictures: one that the `FrameGeneration` named by `frameGenerator` makes halfway between the last frame and this one, and half a frame later the frame itself. A `FrameGeneration` is one vendor's way of making that picture, as an `Upscaling` is one vendor's upscaler; there are `FsrFrameGeneration`, AMD's FSR Frame Generation 4.0.2 or that of FSR 3.1, which the steps below name, and `DlssFrameGeneration` (see [DLSS](#dlss-never-run)), which takes the same inputs. Vanilla owns the swapchain and shows one image of it per frame, so `VulkanGpuSurfaceMixin` calls `FramePresenter` where vanilla makes the swapchain and where it acquires, fills, and presents an image.
@@ -501,6 +518,7 @@ src/
 │       ├── environment/                  # Sky, air, weather, and noise
 │       ├── lighting/                     # Radiance cache and denoisers
 │       ├── post/                         # Exposure, edge smoothing, depth and outlines
+│       ├── photo/                        # Photo mode: free camera, lens and long exposure
 │       ├── upscale/                      # Upscalers, one interface for all vendors
 │       ├── framegen/                     # Frame generation the same way, presenting and pacing
 │       ├── hdr/                          # Display mapping, HDR10 and scRGB presentation
@@ -541,7 +559,8 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `LevelRendererMixin` — skips vanilla sky, terrain, clouds, and weather draws while `SunflowerRenderer.isActive()`, and the block outline if a style replaces it. It skips preparing the weather mesh and scheduling terrain resorts. Panorama capture still has the initial translucent sort.
   - `ChunkSectionsToRenderMixin` — skips terrain uniform, sampler and pipeline binding inside the empty groups. Fabric still receives the section list and its callbacks around both groups.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction, submits the player's [hands](#hands) to the scene, and tells the renderer where the world ends and vanilla's `render3dHud` begins.
-  - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp.
+  - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp, and puts the camera where the [photo mode](#photo-mode) has it.
+  - `MinecraftMixin` — gives the screenshot key to the photo mode, and stops animated textures in it.
   - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
   - `VulkanGpuSurfaceMixin`, `VulkanQueueSubmissionMixin` — let `FramePresenter` show a second swapchain image per frame and keep vanilla's submissions off the queue while the pacer presents, see [Frame Generation](#frame-generation). `GameRendererMixin` also says when the world is drawn in full, before `render3dHud` and before the GUI.
@@ -553,7 +572,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — groups the 84 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
+- `SunflowerConfigScreen` — groups the 85 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`. The last one, `HDR_BRIGHTNESS`, shows the finished picture instead and has no place there (`bufferView`).
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).
@@ -681,6 +700,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `FrameGenerator`, `FrameGeneration`, `FsrFrameGeneration`, `DlssFrameGeneration`, `GenerationInputsPass`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation).
 - `HdrDisplay`, `HdrOutput` (`hdr/`) — see [HDR Output](#hdr-output-experimental).
 - `HandLayerPass` (`hand/`) — see [Hands](#hands).
+- `PhotoMode`, `PhotoModeScreen`, `PhotoCamera`, `PhotoSettings`, `PhotoLens`, `LongExposure`, `PhotoSample` (`photo/`) — see [Photo Mode](#photo-mode).
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `RenderPasses` — all passes, made once. `F10` leaves them and their descriptors and images as they are, and only replaces pipelines (`ShaderPipelines`).
 - `DeviceReport` takes an explicit render-thread snapshot from `FrameStatus`, `RendererStats` and the vendor loaders. NRD and FSR versions come from their libraries. The platform package records its DLSS SDK release in `dlss-sdk-version`. Frame generation is reported after a successful dispatch, separately from swapchain support and measured presents.
@@ -711,6 +731,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_upsample_pass.slang`, `post_expose_pass.slang`, `fxaa_pass.slang` — see [Post-Processing](#post-processing).
 - `frame_warp_pass.slang` — turns the exposed HDR picture, see [Frame Warp](#frame-warp).
+- `photo_exposure_pass.slang` — adds up the light of many frames, see [Photo Mode](#photo-mode).
 - `generation_world_pass.slang` — see [Frame Generation](#frame-generation).
 - `post_final_pass.slang`, `hdr_present_pass.slang` — see [HDR Output](#hdr-output-experimental). Their only descriptor set is their own, with push constants in place of `Frame`.
 - `hand_light_pass.slang`, `hand_pass.slang`, `hand_glow_source_pass.slang`, `hand_glow_pass.slang` — see [Hands](#hands).

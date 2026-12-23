@@ -48,6 +48,8 @@ public enum Feature : uint
     SmoothRelief,
     // Only with DiffuseGi. Pixels share indirect light, and what rough surfaces mirror of it.
     RestirPt,
+    // The light is shown as the rays have found it, for the photo mode to average, see LongExposure.
+    RawLight,
 };
 
 // What still holds of last frame, mirrored in FrameUniforms.Kept.
@@ -237,8 +239,8 @@ public struct Frame
 
     // What moved foliage last frame. This frame's wind is in the vertices already.
     public FoliageWind prevWind;
-    // How far off their middle the camera rays go through pixels, in UV. Different each frame, for temporal
-    // anti-aliasing, and 0 without it. The matrices and motion vectors know nothing of it.
+    // How far off their middle the camera rays go through pixels, in UV. Different each frame, for whatever averages
+    // the frames to smooth edges, and 0 without that. The matrices and motion vectors know nothing of it.
     public float2 jitter;
     // Of the disc that sun shadow rays go to, at distance 1. 0 for sharp shadows.
     public float sunRadius;

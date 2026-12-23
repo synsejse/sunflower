@@ -101,7 +101,8 @@ public abstract class LevelExtractorMixin {
         }
 
         renderer.dynamic().entities().extract(this.level, this.levelRenderer.entityRenderDispatcher(),
-                camera.position(), renderer.entityLights(), deltaTracker.getGameTimeDeltaPartialTick(false),
+                camera.position(), renderer.photoMode().hiddenPlayer(), renderer.entityLights(),
+                deltaTracker.getGameTimeDeltaPartialTick(false),
                 () -> original.call(camera, frustum, deltaTracker, output));
     }
 

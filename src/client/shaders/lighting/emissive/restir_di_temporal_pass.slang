@@ -35,6 +35,8 @@ RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previousFrame)
 
 static const uint RANDOM_STREAM = 0;
 static const uint CANDIDATES = 8;
+// For raw light, where no neighbour or past frame helps to find the lights that matter.
+static const uint RAW_CANDIDATES = 32;
 static const uint ENTITY_CANDIDATES = 4;
 static const float DEPTH_THRESHOLD = 0.1;
 static const float NORMAL_THRESHOLD = 0.5;
@@ -69,7 +71,8 @@ RTXDI_DIReservoir findEmitter(uint2 pixel, VisibleSurface surface)
 {
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     PixelTarget target = { surface, directSpecularShare(surface.roughness) };
-    Selection drawn = drawEmitters(target, CANDIDATES, ENTITY_CANDIDATES, random);
+    uint candidates = frame.has(Feature::RawLight) ? RAW_CANDIDATES : CANDIDATES;
+    Selection drawn = drawEmitters(target, candidates, ENTITY_CANDIDATES, random);
 
     RTXDI_DIReservoir found = RTXDI_EmptyDIReservoir();
     RTXDI_StreamSample(found, drawn.key, drawn.point, 0.5, drawn.importance, drawn.weight());
@@ -131,7 +134,9 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 pixelInGroup : SV_GroupThread
     RTXDI_DIReservoir reservoir = RTXDI_EmptyDIReservoir();
     if (isInPicture)
         reservoir = resample(pixel);
-    RTXDI_BoilingFilter(pixelInGroup, BOILING_FILTER_STRENGTH, reservoir);
+    // Dropping what is bright darkens the average, which only the denoiser is worth.
+    if (!frame.has(Feature::RawLight))
+        RTXDI_BoilingFilter(pixelInGroup, BOILING_FILTER_STRENGTH, reservoir);
     if (isInPicture)
         RTXDI_StoreDIReservoir(reservoir, reservoirLayout(), pixel, FOUND_RESERVOIRS);
 }

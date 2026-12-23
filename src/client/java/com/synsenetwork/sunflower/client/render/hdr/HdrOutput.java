@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.hdr;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.render.post.PictureLook;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
@@ -36,7 +37,7 @@ public final class HdrOutput implements AutoCloseable {
     private static final float SHARPENING = 2.5f;
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
     /** {@code OutputSettings} in {@code display_mapping.slang}. */
-    private static final int BACKDROP_CONSTANT_BYTES = 8 * Integer.BYTES;
+    private static final int BACKDROP_CONSTANT_BYTES = 10 * Integer.BYTES;
     /** OutputSettings, display and picture sizes and whether the color is ready, in picture_pass.slang. */
     private static final int PICTURE_BYTES = BACKDROP_CONSTANT_BYTES + 5 * Integer.BYTES;
     private static final int TRIANGLE_VERTICES = 3;
@@ -118,12 +119,13 @@ public final class HdrOutput implements AutoCloseable {
      * Orders itself after the passes that wrote the picture. The caller has to order what it does with the result.
      *
      * @param picture    exposed HDR or an 8-bit buffer view
+     * @param look       how to grade it, apart from the exposure
      * @param scratch    FP16 at least as large as the main target, available until presentation
      * @param mainTarget vanilla color image that will hold the picture
      * @return the image for {@link #show}, already graded if an outline or the HDR compositor needs a copy
      */
-    public SunflowerImage backdrop(VkCommandBuffer cb, SunflowerImage picture, SunflowerImage scratch,
-                                   long mainTarget) {
+    public SunflowerImage backdrop(VkCommandBuffer cb, SunflowerImage picture, PictureLook look,
+                                   SunflowerImage scratch, long mainTarget) {
         int vignetteTint = this.vignetteTint;
         this.vignetteTint = 0;
         if (picture.format != PICTURE_FORMAT) {
@@ -137,10 +139,12 @@ public final class HdrOutput implements AutoCloseable {
         this.constants[1] = this.showsBrightness ? 1 : 0;
         this.constants[2] = vignetteTint;
         this.constants[3] = this.ditherFrame++;
-        this.constants[4] = Float.floatToIntBits(config.saturation);
+        this.constants[4] = Float.floatToIntBits(look.saturation());
         this.constants[5] = Float.floatToIntBits(config.hueKeeping);
         this.constants[6] = Float.floatToIntBits(config.sharpening ? this.sharpening : 0);
-        this.constants[7] = config.vignette ? 1 : 0;
+        this.constants[7] = Float.floatToIntBits(look.vignette());
+        this.constants[8] = Float.floatToIntBits(look.contrast());
+        this.constants[9] = Float.floatToIntBits(look.warmth());
         if (!this.keepsBackdrop) {
             return picture;
         }
@@ -162,16 +166,30 @@ public final class HdrOutput implements AutoCloseable {
     /** Maps SDR directly into the main attachment. A backdrop or debug buffer is already display ready. */
     public void show(VkCommandBuffer cb, TracedPicture picture, SunflowerImage source, long color, long depth,
                      int width, int height) {
+        this.draw(cb, picture, source, this.constants, color, depth, width, height);
+        this.ctx.profiler.mark(cb, Section.POST, "display mapping");
+    }
+
+    /** Draws the picture of the last {@link #show} once more, as an SDR display gets it on any display, for a file. */
+    public void showForFile(VkCommandBuffer cb, TracedPicture picture, long color, long depth, int width, int height) {
+        int[] settings = this.constants.clone();
+        // The headroom, and whether this is the brightness view.
+        settings[0] = 0;
+        settings[1] = 0;
+        this.draw(cb, picture, picture.color(), settings, color, depth, width, height);
+    }
+
+    private void draw(VkCommandBuffer cb, TracedPicture picture, SunflowerImage source, int[] outputSettings,
+                      long color, long depth, int width, int height) {
         this.picturePass.descriptors.image(0, picture.depth());
         this.picturePass.descriptors.image(1, source);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer settings = stack.malloc(PICTURE_BYTES);
-            settings.asIntBuffer().put(this.constants).put(width).put(height)
+            settings.asIntBuffer().put(outputSettings).put(width).put(height)
                     .put(picture.color().width).put(picture.color().height)
                     .put(source.format == PICTURE_FORMAT ? 0 : 1);
             this.picturePass.draw(cb, width, height, color, depth, settings, TRIANGLE_VERTICES, 1);
         }
-        this.ctx.profiler.mark(cb, Section.POST, "display mapping");
     }
 
     /**

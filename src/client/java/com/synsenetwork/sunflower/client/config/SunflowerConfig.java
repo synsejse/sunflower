@@ -262,6 +262,10 @@ public final class SunflowerConfig {
             + "light and shadows of where the player is, and glow. Without it, vanilla draws them on top.")
     public boolean tracedHands = true;
 
+    @SerialEntry(comment = "Open the photo mode with the screenshot key (F2): time stops, the camera flies freely, and "
+            + "the picture gets better the longer it stays the same. Ctrl+F2 still saves a plain screenshot.")
+    public boolean photoMode = true;
+
     @SerialEntry(comment = "Let waves move over water, which bend what is reflected and what is seen through it.")
     public boolean waterWaves = true;
 

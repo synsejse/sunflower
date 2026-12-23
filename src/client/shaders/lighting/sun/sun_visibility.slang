@@ -21,5 +21,6 @@ public float3 tracedSunVisibility(float4 packed)
 // The same for what is shown, which SIGMA has smoothed if shadows are soft. It returns square roots.
 public float3 shownSunVisibility(float4 packed)
 {
-    return tracedSunVisibility(frame.sunRadius > 0 ? pow2(packed) : packed);
+    bool isSmoothed = frame.sunRadius > 0 && !frame.has(Feature::RawLight);
+    return tracedSunVisibility(isSmoothed ? pow2(packed) : packed);
 }

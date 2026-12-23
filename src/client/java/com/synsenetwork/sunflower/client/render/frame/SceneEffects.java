@@ -46,8 +46,12 @@ public final class SceneEffects implements AutoCloseable {
         return this.buffers.get(frame);
     }
 
-    /** Also registers the glint's textures, so it has to come before the texture table is written. */
-    public void write(int frame, Vec3 camera) {
+    /**
+     * Also registers the glint's textures, so it has to come before the texture table is written.
+     *
+     * @param timeMs of {@link Util#getMillis}, which moves the glint
+     */
+    public void write(int frame, Vec3 camera, long timeMs) {
         Std140Writer out = new Std140Writer(this.buffers.get(frame).mapped());
         EntityLights.Light[] lights = this.lights.slots();
         int lightCount = lights.length;
@@ -73,7 +77,7 @@ public final class SceneEffects implements AutoCloseable {
                 .put(portal.getU1() - portal.getU0()).put(portal.getV1() - portal.getV0());
 
         out.put(new Vec3(Mth.frac(camera.x), Mth.frac(camera.y), Mth.frac(camera.z)));
-        long millis = (long) (Util.getMillis() * options.glintSpeed * GLINT_TIME_SCALE);
+        long millis = (long) (timeMs * options.glintSpeed * GLINT_TIME_SCALE);
         out.put(-(float) (millis % GLINT_PERIOD_U_MS) / GLINT_PERIOD_U_MS,
                 (float) (millis % GLINT_PERIOD_V_MS) / GLINT_PERIOD_V_MS);
 

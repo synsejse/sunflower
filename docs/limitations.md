@@ -248,6 +248,15 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Only camera rotation is updated late**. Walking and clicking still use the earlier game state. Late input requires an active window, captured mouse and first-person player camera. Screens, overlays, sleeping and smooth camera disable it.
 - **Detail in turns**. Warping resamples the exposed picture. The additional filter can soften fine detail, particularly near the reconstructed edges.
 
+## Photo Mode
+
+- **Only a paused world gets better.** On a server and in a world that is open to others, time goes on, so the picture stays as in the game, and the lens has no effect.
+- **Saved in SDR.** The photo has the colors of an SDR display also when the game runs in HDR.
+- **No lens while the camera moves.** The blur builds up once nothing changes, over the first 120 frames.
+- **The world ends where the client knows none.** The camera flies up to half the render distance from where it started, and the sections around the player stay the ones that are loaded.
+- **Light through fog and glass** is mixed in gamma space, so what noise single frames have behind it makes the average slightly too dark. In a lantern room with glass, pictures of 3000 raw frames with one and with four indirect rays differ by up to 5 of 255 there and by 0.5 on average. Raw frames always take four.
+- **Lamps clean up last.** Behind a corner with many lamps, fine grain is left after 2000 raw frames, about 17 s at 1331×749 traced on a Radeon RX 9060 XT. A raw frame takes about 8 ms there.
+
 ## Memory & Performance
 
 The comparisons below are historical results from specific builds and workloads.

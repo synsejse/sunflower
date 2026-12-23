@@ -5,7 +5,7 @@ import post.grading;
 [[vk::binding(0)]] Texture2D<float> tracedDepth;
 [[vk::binding(1)]] Sampler2D<float4> picture;
 
-// 52 bytes, written by HdrOutput.show.
+// 60 bytes, written by HdrOutput.draw.
 struct PictureSettings
 {
     OutputSettings output;

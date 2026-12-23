@@ -83,7 +83,8 @@ public final class SunflowerConfigScreen {
                                 .action((screen, button) -> Minecraft.getInstance().gui.setScreen(
                                         new ProfileScreen(screen, new SettingsProfiles(this.options))))
                                 .build(),
-                        this.toggle("traced_hands", c -> c.tracedHands, (c, value) -> c.tracedHands = value)),
+                        this.toggle("traced_hands", c -> c.tracedHands, (c, value) -> c.tracedHands = value),
+                        this.toggle("photo_mode", c -> c.photoMode, (c, value) -> c.photoMode = value)),
                 this.group("effects",
                         this.toggle("special_portals", c -> c.specialPortals, (c, value) -> c.specialPortals = value),
                         this.toggle("portal_edge_effect", c -> c.portalEdgeEffect,

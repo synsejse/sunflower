@@ -1,6 +1,8 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
@@ -24,6 +26,9 @@ import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
+import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
+import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
+import com.synsenetwork.sunflower.client.render.post.PictureLook;
 import com.synsenetwork.sunflower.client.render.upscale.Upscaler;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
@@ -46,12 +51,14 @@ import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -122,6 +129,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
     private final RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
+    private final PhotoMode photoMode = new PhotoMode(this.ctx, this.sceneBindings);
     /** {@code null} if there is none that the next frame could be compared to. */
     private @Nullable ShownPicture previous;
     private int frame;
@@ -235,6 +243,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.framePresenter;
     }
 
+    /** Render thread only. */
+    public PhotoMode photoMode() {
+        return this.photoMode;
+    }
+
     /** How many times the images that frames are traced into have been made anew. For automated tests. */
     public int imageGeneration() {
         return this.targets.generation();
@@ -268,7 +281,8 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
                         + this.passes.hands.imageBytes()
                         + this.passes.warp.imageBytes() + this.passes.generationInputs.imageBytes()
-                        + this.frameGenerator.imageBytes() + this.hdr.imageBytes(),
+                        + this.frameGenerator.imageBytes() + this.hdr.imageBytes()
+                        + this.photoMode.exposure().imageBytes(),
                 this.targets.reservoirBytes(),
                 this.radianceCache.sizeBytes(),
                 this.denoiser.stats(),
@@ -426,7 +440,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
         // The view of the display's brightness shows the finished picture, and only does without generated frames.
-        this.generates = debugView == DebugView.NONE && this.framePresenter.isActive();
+        // Those would delay the photo mode, where most frames show the same.
+        this.generates = debugView == DebugView.NONE && !this.photoMode.isOpen() && this.framePresenter.isActive();
         CameraRenderState camera = state.cameraRenderState;
         PictureSettings settings = this.beginPicture(target, debugView.bufferView());
         this.frameWarp.beginFrame(camera, !settings.isFinished());
@@ -435,14 +450,17 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         CameraView shown = CameraView.of(this.projection, camera);
         CameraView ahead = this.frameWarp.ahead(shown, camera);
-        CameraView tracedFrom = ahead.widened(
+        CameraView widened = ahead.widened(
                 (float) settings.width() / target.width, (float) settings.height() / target.height);
         this.updateScene(target, state, ahead, settings);
+        PhotoSample photo = this.photoMode.beginFrame(widened, settings, this.sceneRevision());
+        CameraView tracedFrom = this.photoMode.throughLens(widened, photo);
+        PictureLook look = this.photoMode.look(config);
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
         float pixelSpread = 2F * settings.height()
                 / (this.projection.m11() * target.height * settings.tracedHeight());
-        FrameView view = this.uniforms.write(this.frame, tracedFrom, pixelSpread, state, settings, unusedX, unusedY,
-                this.distantTerrain.renderDistanceBlocks(), this.denoiser.isAvailable());
+        FrameView view = this.uniforms.write(this.frame, tracedFrom, pixelSpread, state, settings, look.exposure(),
+                photo, unusedX, unusedY, this.distantTerrain.renderDistanceBlocks(), this.denoiser.isAvailable());
         if (!view.hasHistory()) {
             this.resetPictureHistory();
         }
@@ -464,13 +482,13 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.recordLight(cb, view);
                 this.denoise(cb, view, debugView);
                 Map<Target, SunflowerImage> smooth =
-                        debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs();
+                        debugView.showsNoisyLight() || view.isRaw() ? Map.of() : this.denoiser.outputs();
                 this.recordTranslucency(cb, view, smooth);
                 this.updateRadianceCache(cb, view, smooth);
                 this.recordPicture(cb, view, debugView, target, smooth);
             }
             if (!latches) {
-                this.show(cb, target, traced, shown, ahead);
+                this.show(cb, target, traced, look, shown, ahead);
             }
         });
 
@@ -480,11 +498,15 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
                 this.ctx.profiler.mark(cb, Section.GAPS, "idle for late latch");
-                this.show(cb, target, traced, latched, ahead);
+                this.show(cb, target, traced, look, latched, ahead);
             });
             this.frameWarp.submitPicture();
         }
 
+        Consumer<Component> photoRequest = this.photoMode.takePhotoRequest();
+        if (photoRequest != null) {
+            this.savePhoto(target, traced, photoRequest);
+        }
         this.previous = settings.isFinished() ? new ShownPicture(traced, unusedX == 0 && unusedY == 0, latched) : null;
         this.frameStatus.record(new FrameStatus(settings.tracedWidth(), settings.tracedHeight(),
                 target.width, target.height, settings.upscaled() ? config.upscaler : null, config.upscaling,
@@ -517,10 +539,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         CameraRenderState camera = state.cameraRenderState;
         // Goes on while F3 is closed, so that it has its numbers the moment it opens.
         this.radianceCache.countOccupancy(config.debugMemory);
-        this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+        this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
+                this.photoMode.hiddenPlayer() == null);
         this.distantTerrain.beginFrame(
                 minecraft.level, camera.pos, minecraft.options.getEffectiveRenderDistance());
-        this.effects.write(this.frame, camera.pos);
+        this.effects.write(this.frame, camera.pos, this.photoMode.timeMs());
         this.weather.write(this.frame, state);
 
         // A debug view has no exposure to show them in, so vanilla draws its own on it.
@@ -528,11 +551,23 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.handArea = this.tracesHands ? this.captureHands(ahead, camera, target) : null;
     }
 
+    /** Grows with everything that is still loaded and built while the world itself stands still. */
+    private long sceneRevision() {
+        return this.sections.revision() + this.distantTerrain.revision() + this.foliage.revision()
+                + this.textures.revision() + this.lights.revision();
+    }
+
     /** Outside of the frame's command buffers, as new images need commands of their own. */
     private void prepareImages(RenderTarget target, FrameView view, DebugView debugView) {
         PictureSettings settings = view.picture();
         this.targets.beginFrame(view);
-        this.denoiser.beginFrame(view);
+        // Without a frame for them, the denoisers keep what they have for when the camera moves on.
+        if (!view.isRaw()) {
+            this.denoiser.beginFrame(view);
+        }
+        if (this.photoMode.isOpen()) {
+            this.photoMode.exposure().resize(settings.width(), settings.height());
+        }
         this.passes.post.beginFrame(settings, this.handArea != null || this.hdr.display.isHdr());
         this.hdr.beginFrame(target.width, target.height, debugView, settings.upscaled(),
                 this.passes.selectionOutline.needsBackdrop());
@@ -639,11 +674,12 @@ public final class SunflowerRenderer implements AutoCloseable {
      * Draws the finished picture into vanilla's main target. With no lead or late turn, it only has a margin more than
      * the display shows, which display mapping crops. The next turn and frame generation get all of it.
      *
+     * @param look  how the picture was exposed, and how to grade it
      * @param view  what the display gets to see
      * @param ahead what it would without a turn since the frame was traced
      */
-    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, CameraView view,
-                      CameraView ahead) {
+    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, PictureLook look,
+                      CameraView view, CameraView ahead) {
         // The hands reuse post-processing scratch and exposure, and the warp and generation read the picture.
         this.ctx.barriers.computeToCompute(cb);
         if (this.handArea != null) {
@@ -665,12 +701,27 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
-        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), this.passes.post.scratch(),
+        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), look, this.passes.post.scratch(),
                 ((VulkanGpuTexture) target.getColorTexture()).vkImage());
         this.ctx.barriers.computeToOutput(cb);
         this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
         this.passes.selectionOutline.write(cb, this.frame, backdrop, targetColor, targetDepth,
                 target.width, target.height, view.worldToClip(), view.camera());
+    }
+
+    /**
+     * Draws the picture that {@link #show} has shown once more, without a screen or HUD on it, for vanilla to save it
+     * as a screenshot in the background.
+     */
+    private void savePhoto(RenderTarget target, TracedPicture traced, Consumer<Component> whenSaved) {
+        TextureTarget photo = new TextureTarget(
+                "Sunflower photo", target.width, target.height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+        long color = ((VulkanGpuTextureView) photo.getColorTextureView()).vkImageView();
+        long depth = ((VulkanGpuTextureView) photo.getDepthTextureView()).vkImageView();
+        this.ctx.runTransient(cb -> this.hdr.showForFile(cb, traced, color, depth, photo.width, photo.height));
+
+        Screenshot.grab(Minecraft.getInstance().gameDirectory, null, photo, 1, whenSaved);
+        photo.destroyBuffers();
     }
 
     /** Uploads what has changed in the world and builds the acceleration structures over it. */
@@ -764,6 +815,9 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     private void denoise(VkCommandBuffer cb, FrameView view, DebugView debugView) {
+        if (view.isRaw()) {
+            return;
+        }
         // A noisy view reads the inputs directly. Do not reproject across the skipped frames.
         if (debugView.showsNoisyLight()) {
             this.denoiser.resetHistory();
@@ -809,7 +863,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         SunflowerImage scene = this.targets.sceneLight();
-        if (view.picture().upscaled()) {
+        if (view.picture().upscaled() && view.photo() == null) {
             // Orders itself.
             scene = this.upscaler.record(cb, this.targets, view);
         } else {
@@ -819,6 +873,11 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
             this.ctx.barriers.computeToCompute(cb);
             scene = this.targets.image(Target.ANTI_ALIASED);
+        }
+        if (this.photoMode.isOpen()) {
+            this.photoMode.exposure().record(cb, this.frame, scene, view.photo());
+            this.ctx.barriers.computeToCompute(cb);
+            scene = this.photoMode.exposure().picture();
         }
         this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
     }
@@ -836,6 +895,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.close();
         this.tlas.close();
         this.hdr.close();
+        this.photoMode.close();
         this.passes.close();
         this.sceneBindings.close();
         this.lights.close();

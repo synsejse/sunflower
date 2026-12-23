@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
+import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.light.LightGridBuilder;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.dimension.DimensionType.Skybox;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector2f;
+import org.joml.Vector2fc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
@@ -26,13 +28,14 @@ import org.lwjgl.vulkan.VK12;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. Two of the 32 bits are free. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. One of the 32 bits is free. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RESTIR_PT;
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RESTIR_PT,
+        RAW_LIGHT;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -117,20 +120,22 @@ public final class FrameUniforms implements AutoCloseable {
      * @param camera      where the frame is traced from, which may be ahead of vanilla's camera
      * @param pixelSpread how much wider a pixel gets per block of distance
      * @param picture     what the frame is made into
+     * @param exposure    what the finished picture multiplies all light by
+     * @param photo       {@link FrameView#photo}
      * @param unusedX     pixels on each side that need no camera rays, at tracing resolution
      * @param unusedY     the same at the top and bottom
      * @param renderDistanceBlocks how far the scene reaches, distant terrain included, which fog follows
      * @param hasDenoiser whether noisy light and shadows can be smoothed
      */
     public FrameView write(int frame, CameraView camera, float pixelSpread, LevelRenderState state,
-                           PictureSettings picture, int unusedX, int unusedY, int renderDistanceBlocks,
-                           boolean hasDenoiser) {
+                           PictureSettings picture, float exposure, @Nullable PhotoSample photo, int unusedX,
+                           int unusedY, int renderDistanceBlocks, boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         CameraRenderState vanilla = state.cameraRenderState;
 
         this.frameIndex++;
         this.atmosphere.beginFrame(state, camera.camera());
-        FrameView view = this.viewOf(camera, state, picture, config, hasDenoiser);
+        FrameView view = this.viewOf(camera, state, picture, photo, config, hasDenoiser);
         PastFrame now = new PastFrame(
                 view, vanilla.fogType, config.cloudAltitude, view.airGrid() && config.denoiseVolumetrics);
         // Motion goes on from the previous camera even when the pictures can't be compared.
@@ -146,7 +151,7 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(previousCamera.eye()).put(picture.debugView().ordinal());
         out.put(previousCamera.forward());
         out.put(picture.tracedWidth(), picture.tracedHeight())
-                .put(config.exposure)
+                .put(exposure)
                 .put(config.defaultRoughness)
                 .put(config.sunIntensity)
                 .put(config.ambientIntensity)
@@ -172,7 +177,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** What the settings and the world make of a frame, after {@link Atmosphere#beginFrame}. */
     private FrameView viewOf(CameraView camera, LevelRenderState state, PictureSettings picture,
-                             SunflowerConfig config, boolean hasDenoiser) {
+                             @Nullable PhotoSample photo, SunflowerConfig config, boolean hasDenoiser) {
         Skybox skybox = state.skyRenderState.skybox;
         // Vanilla's block light has to do until the grid of a new world is ready.
         boolean emissiveLights = config.emissiveLights && this.lights.origin() != null;
@@ -183,12 +188,14 @@ public final class FrameUniforms implements AutoCloseable {
 
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
-        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse;
+        boolean isRaw = photo != null && photo.isRaw();
+        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse && !isRaw;
         boolean smoothRelief = config.smoothRelief && config.textureRelief && config.integratedPbr
                 && denoisesDiffuse && hasDenoiser;
-        boolean denoisesSpecular = specularLight && config.denoiseSpecular;
-        int indirectRays = config.diffuseGi
-                ? Math.clamp(config.indirectRays, 1, SunflowerConfig.MAX_INDIRECT_RAYS) : 1;
+        boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw;
+        // Fog and glass are not mixed with light in linear terms, so what is noisy behind them gets too dark.
+        int wantedRays = isRaw ? SunflowerConfig.MAX_INDIRECT_RAYS : config.indirectRays;
+        int indirectRays = config.diffuseGi ? Math.clamp(wantedRays, 1, SunflowerConfig.MAX_INDIRECT_RAYS) : 1;
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
         boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser && config.sunDiameter > 0;
         boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
@@ -197,22 +204,24 @@ public final class FrameUniforms implements AutoCloseable {
         int cachePathSpacing = Math.clamp(
                 Math.round(Math.sqrt(tracedPixels / CACHE_PATHS)), MIN_CACHE_PATH_SPACING, MAX_CACHE_PATH_SPACING);
 
-        // Debug views show exact values, each from the middle of its pixel. An upscaler smooths the edges itself.
-        boolean antiAliases = config.taa && picture.isFinished() && !picture.upscaled();
+        // Debug views show exact values, each from the middle of its pixel. An upscaler smooths the edges itself, and
+        // so does a long exposure.
+        boolean antiAliases = config.taa && picture.isFinished() && !picture.upscaled() && photo == null;
         float enlargement = (float) picture.width() / picture.tracedWidth();
         int jitterFrames = picture.upscaled()
                 ? Math.round(UPSCALER_JITTER_FRAMES * enlargement * enlargement)
                 : JITTER_FRAMES;
-        Vector2f jitter = antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
+        Vector2fc jitter = photo != null ? photo.jitter()
+                : antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
         float frameMs = this.frameMs();
 
         return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
-                indirectRays, config.diffuseGi && config.restirPt, config.translucentLight, denoisesDiffuse,
+                indirectRays, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight, denoisesDiffuse,
                 denoisesSpecular, lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog,
                 config.clouds && skybox == Skybox.OVERWORLD,
                 this.canCompare(camera, state, picture), this.atmosphere.timeJumped(), rainPuddles, cachePathSpacing,
-                this.atmosphere.wind(state, config), jitter, antiAliases, frameMs,
+                this.atmosphere.wind(state, config), jitter, antiAliases, photo, frameMs,
                 MS_PER_SECOND / this.smoothedFrameMs);
     }
 
@@ -263,7 +272,8 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.SMOOTH_RELIEF.bitIf(view.smoothRelief())
-                | Feature.RESTIR_PT.bitIf(view.restirPt());
+                | Feature.RESTIR_PT.bitIf(view.restirPt())
+                | Feature.RAW_LIGHT.bitIf(view.isRaw());
     }
 
     /** What of the previous frame still holds: what both have, and have made the same way. */
@@ -281,7 +291,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.PICTURE.bitIf(view.antiAliases() && last.antiAliases())
                 | Kept.CLOUDS.bitIf(clouds)
                 | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
-                | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights())
+                | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights() && !view.isRaw())
                 | Kept.PT_RESERVOIRS.bitIf(view.restirPt() && last.restirPt())
                 | Kept.LIGHT_GRID.bitIf(!this.lights.replaced())
                 | Kept.HELD_LIGHT.bitIf(!this.lights.newHeldLight());

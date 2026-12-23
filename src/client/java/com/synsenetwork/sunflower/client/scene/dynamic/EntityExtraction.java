@@ -21,8 +21,14 @@ public final class EntityExtraction {
     /** Beyond this distance in blocks, entities outside the view stop casting shadows into it. */
     private static final double HIDDEN_SHADOW_DISTANCE = 48;
 
-    /** What one walk over vanilla's entities works with. {@code lights} is {@code null} while they are off. */
-    private record Walk(EntityRenderDispatcher dispatcher, Vec3 camera, @Nullable EntityLights lights) {
+    /**
+     * What one walk over vanilla's entities works with.
+     *
+     * @param omitted who is left out altogether, if anyone
+     * @param lights  {@code null} while they are off
+     */
+    private record Walk(EntityRenderDispatcher dispatcher, Vec3 camera, @Nullable Entity omitted,
+                        @Nullable EntityLights lights) {
     }
 
     /** Entities that vanilla does not draw but that still cast a shadow. */
@@ -33,9 +39,13 @@ public final class EntityExtraction {
     private @Nullable Entity pending;
     private float partialTick;
 
-    /** Runs vanilla's walk over the visible entities, which calls {@link #visit} and {@link #finishEntity}. */
-    public void extract(ClientLevel level, EntityRenderDispatcher dispatcher, Vec3 camera, EntityLights lights,
-                        float worldPartialTick, Runnable visibleEntities) {
+    /**
+     * Runs vanilla's walk over the visible entities, which calls {@link #visit} and {@link #finishEntity}.
+     *
+     * @param omitted who gets neither a shadow nor a light. Vanilla mustn't show them either.
+     */
+    public void extract(ClientLevel level, EntityRenderDispatcher dispatcher, Vec3 camera, @Nullable Entity omitted,
+                        EntityLights lights, float worldPartialTick, Runnable visibleEntities) {
         boolean collectsLights = SunflowerConfig.HANDLER.instance().entityDynamicLights;
         if (collectsLights) {
             lights.beginFrame(level);
@@ -44,7 +54,7 @@ public final class EntityExtraction {
         }
 
         this.hidden.clear();
-        this.walk = new Walk(dispatcher, camera, collectsLights ? lights : null);
+        this.walk = new Walk(dispatcher, camera, omitted, collectsLights ? lights : null);
         try {
             visibleEntities.run();
             this.finishEntity(null);
@@ -70,6 +80,10 @@ public final class EntityExtraction {
         }
 
         this.finishEntity(null);
+        if (entity == this.walk.omitted) {
+            return;
+        }
+
         this.pending = entity;
         this.partialTick = partialTick;
     }

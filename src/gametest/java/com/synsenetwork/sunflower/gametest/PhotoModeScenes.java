@@ -1,0 +1,213 @@
+package com.synsenetwork.sunflower.gametest;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
+import com.synsenetwork.sunflower.client.render.photo.PhotoSettings;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+/** The photo mode in a room with a bit of everything: sun and lamps, a mirror, glass, water, leaves and the player. */
+final class PhotoModeScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+
+    private static final int FEW_FRAMES = 40;
+    private static final int MANY_FRAMES = 1000;
+    private static final int MAX_WAITING_TICKS = 6000;
+    /** Of 255, how far the finished picture may be off the game's on average, as the denoiser isn't exact. */
+    private static final double MAX_BRIGHTNESS_ERROR = 6;
+
+    PhotoModeScenes(ClientGameTestContext context, TestSingleplayerContext world) {
+        super(context, world);
+    }
+
+    void stillLife() {
+        this.buildRoom();
+        this.goTo(MORNING, "602.5 -59.5 -4.5 -8 8", 80);
+        BufferedImage game = this.withoutHud("photo_game");
+
+        Vec3 player = this.context.computeOnClient(client -> client.player.position());
+        this.context.getInput().pressKey(InputConstants.KEY_F2);
+        this.context.waitTicks(5);
+        this.check(this.photoMode(PhotoMode::isOpen), "The screenshot key doesn't open the photo mode");
+        this.screenshot("photo_opened");
+
+        this.compareWithGame(game);
+        this.takePhoto();
+        this.lookThroughLens();
+        this.flyThroughWall();
+
+        this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        this.context.waitTicks(5);
+        this.check(!this.photoMode(PhotoMode::isOpen), "Escape doesn't close the photo mode");
+        this.check(!this.context.computeOnClient(client -> client.gui.hud.isHidden()), "The HUD stays hidden");
+        this.check(player.equals(this.context.computeOnClient(client -> client.player.position())),
+                "The photo mode has moved the player");
+        this.screenshot("photo_closed");
+    }
+
+    private void buildRoom() {
+        this.run("gamemode creative @a");
+        this.run("tp @a 602.5 -59.5 -4.5");
+        this.context.waitTicks(20);
+        this.run("fill 594 -61 -8 612 -52 14 stone_bricks hollow");
+        this.run("fill 595 -61 -7 611 -61 13 polished_andesite");
+        this.run("fill 594 -57 0 594 -54 9 air");
+        this.run("fill 597 -61 5 601 -61 9 water");
+        this.run("fill 597 -62 5 601 -62 9 sand");
+        this.run("fill 605 -60 9 609 -57 9 iron_block");
+        this.run("fill 603 -60 4 603 -58 6 red_stained_glass");
+        this.run("fill 606 -60 4 606 -58 4 glass");
+        this.run("setblock 608 -60 5 lantern");
+        this.run("setblock 599 -60 11 oak_leaves[persistent=true]");
+        this.run("setblock 599 -59 11 oak_leaves[persistent=true]");
+        this.run("setblock 605 -60 6 torch");
+        this.run("summon armor_stand 604.5 -60 2.5 {Rotation:[160f,0f],ShowArms:1b,"
+                + "equipment:{chest:{id:golden_chestplate},head:{id:iron_helmet}}}");
+        this.run("item replace entity @a weapon.mainhand with minecraft:torch");
+        this.context.waitTicks(40);
+    }
+
+    /** The more frames there are, the less there is left to change, and the game's picture is about as bright. */
+    private void compareWithGame(BufferedImage game) {
+        this.context.getInput().pressKey(InputConstants.KEY_H);
+        this.settings(settings -> settings.showsPlayer = false);
+        this.waitForFrames(FEW_FRAMES);
+        BufferedImage early = this.picture("photo_early");
+        this.waitForFrames(MANY_FRAMES);
+        BufferedImage late = this.picture("photo_late");
+        this.waitForFrames(2 * MANY_FRAMES);
+        BufferedImage later = this.picture("photo_later");
+
+        double earlyError = this.difference(early, later);
+        double lateError = this.difference(late, later);
+        double brighter = this.brightness(later) - this.brightness(game);
+        LOGGER.info("Photo mode: {} frames are {} of 255 off {} frames, {} frames {}. Brighter than the game by {}",
+                FEW_FRAMES, earlyError, 2 * MANY_FRAMES, MANY_FRAMES, lateError, brighter);
+        this.check(lateError < earlyError, "More frames don't make the picture better");
+        this.check(Math.abs(brighter) < MAX_BRIGHTNESS_ERROR, "The photo mode's picture is " + brighter
+                + " of 255 brighter than the game's");
+    }
+
+    /** Has to be the picture without the panel, as large as the window. */
+    private void takePhoto() {
+        this.context.getInput().pressKey(InputConstants.KEY_H);
+        this.context.waitTicks(2);
+        long before = this.photos();
+        this.context.getInput().pressKey(InputConstants.KEY_F2);
+        this.context.waitTicks(40);
+        this.screenshot("photo_taken");
+        this.check(this.photos() == before + 1, "No photo has been saved");
+    }
+
+    private void lookThroughLens() {
+        this.settings(settings -> {
+            settings.apertureCm = 12;
+            settings.focusDistance = 7;
+        });
+        this.context.waitTicks(10);
+        this.screenshot("photo_lens_at_first");
+        this.waitForFrames(MANY_FRAMES);
+        this.screenshot("photo_lens_near");
+        this.settings(settings -> settings.focusDistance = 14);
+        this.waitForFrames(MANY_FRAMES);
+        this.screenshot("photo_lens_far");
+        this.settings(settings -> {
+            settings.apertureCm = 0;
+            settings.exposureStops = 1;
+            settings.contrast = 1.3F;
+            settings.warmth = 0.5F;
+            settings.roll = 12;
+        });
+        this.waitForFrames(FEW_FRAMES);
+        this.screenshot("photo_look");
+    }
+
+    private void flyThroughWall() {
+        this.settings(settings -> settings.showsPlayer = true);
+        this.context.getInput().holdKey(InputConstants.KEY_S);
+        this.context.waitTicks(40);
+        this.context.getInput().releaseKey(InputConstants.KEY_S);
+        this.waitForFrames(FEW_FRAMES);
+        this.screenshot("photo_flown_back");
+        double flown = this.context.computeOnClient(client ->
+                client.gameRenderer.mainCamera().position().distanceTo(client.player.getEyePosition()));
+        this.check(flown > 4, "The camera has flown only " + flown + " blocks");
+    }
+
+    private BufferedImage withoutHud(String name) {
+        this.run("item replace entity @a weapon.mainhand with minecraft:air");
+        this.toggleHud();
+        this.context.waitTicks(40);
+        BufferedImage picture = this.picture(name);
+        this.toggleHud();
+        this.run("item replace entity @a weapon.mainhand with minecraft:torch");
+        this.context.waitTicks(20);
+        return picture;
+    }
+
+    private void waitForFrames(int frames) {
+        this.context.waitFor(client -> SunflowerRenderer.instance().photoMode().exposure().rawFrames() >= frames,
+                MAX_WAITING_TICKS);
+    }
+
+    private void settings(Consumer<PhotoSettings> change) {
+        this.context.runOnClient(client -> change.accept(SunflowerRenderer.instance().photoMode().settings()));
+    }
+
+    private <T> T photoMode(Function<PhotoMode, T> question) {
+        return this.context.computeOnClient(client -> question.apply(SunflowerRenderer.instance().photoMode()));
+    }
+
+    private long photos() {
+        Path folder = this.context.computeOnClient(client -> client.gameDirectory.toPath().resolve("screenshots"));
+        if (!Files.isDirectory(folder)) {
+            return 0;
+        }
+
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.filter(file -> file.toString().endsWith(".png")).count();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** The mean of all channels, of 255. */
+    private double brightness(BufferedImage picture) {
+        return this.difference(picture, new BufferedImage(
+                picture.getWidth(), picture.getHeight(), BufferedImage.TYPE_INT_RGB));
+    }
+
+    /** The mean of all channels, of 255. */
+    private double difference(BufferedImage a, BufferedImage b) {
+        long sum = 0;
+        for (int y = 0; y < a.getHeight(); y++) {
+            for (int x = 0; x < a.getWidth(); x++) {
+                int first = a.getRGB(x, y);
+                int second = b.getRGB(x, y);
+                for (int shift = 0; shift < 24; shift += 8) {
+                    sum += Math.abs((first >> shift & 0xFF) - (second >> shift & 0xFF));
+                }
+            }
+        }
+        return sum / 3.0 / a.getWidth() / a.getHeight();
+    }
+
+    private void check(boolean holds, String problem) {
+        if (!holds) {
+            throw new AssertionError(problem);
+        }
+    }
+}

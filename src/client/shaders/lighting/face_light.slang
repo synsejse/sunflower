@@ -40,7 +40,7 @@ public struct FaceLight
     public float4 read(Texture2D<float4> image)
     {
         float4 own = image[pixel];
-        if (sameFace == ALL_PIXELS)
+        if (sameFace == ALL_PIXELS || frame.has(Feature::RawLight))
             return own;
 
         float4 inside = 0;

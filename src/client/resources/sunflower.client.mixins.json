@@ -6,6 +6,7 @@
 		"blaze3d.vertex.BufferBuilderAccessor",
 		"blaze3d.vertex.UberGpuBufferMixin",
 		"client.CameraMixin",
+		"client.MinecraftMixin",
 		"client.MouseHandlerAccessor",
 		"client.PreferredGraphicsApiMixin",
 		"client.gui.HudMixin",

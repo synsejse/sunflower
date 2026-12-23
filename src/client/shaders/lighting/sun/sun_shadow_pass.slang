@@ -66,7 +66,8 @@ SunLight sunLightOn(uint2 pixel)
     if (surface.isTurnedFrom(frame.lightDirection))
         return { 0, NO_PENUMBRA };
 
-    float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex % NOISE_FRAMES);
+    uint noiseFrame = frame.has(Feature::RawLight) ? frame.frameIndex : frame.frameIndex % NOISE_FRAMES;
+    float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, noiseFrame);
     float3 direction = sampleLightDirection(noise);
     // At the horizon of a surface, rays to the lower part of the disc would start below it, where nothing stops them.
     if (dot(direction, surface.geometricNormal) * dot(frame.lightDirection, surface.geometricNormal) <= 0)

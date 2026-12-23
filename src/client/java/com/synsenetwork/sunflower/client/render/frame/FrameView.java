@@ -1,7 +1,9 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
+import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
 import org.joml.Vector2fc;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What the CPU side of later passes has to know about the frame that {@link FrameUniforms} describes to the shaders.
@@ -32,7 +34,8 @@ import org.joml.Vector2fc;
  * @param wind             what moves the foliage
  * @param jitter           how far off the middle of their pixels the camera rays go, in pixels
  * @param antiAliases      whether {@code TemporalAntiAliasingPass} averages the frames. The jitter is for that, or for
- *                         an upscaler in its place.
+ *                         an upscaler or a long exposure in its place.
+ * @param photo            what it adds to a long exposure of the photo mode, {@code null} if it doesn't
  * @param frameMs          elapsed time for NRD and the vendors, capped after a pause
  * @param smoothedFps      traced frames per second for NRD and the air grid
  */
@@ -42,5 +45,9 @@ public record FrameView(CameraView camera, PictureSettings picture, boolean emis
                         boolean lightChanges, boolean softSunShadow, boolean waterWaves, boolean coloredLightFog,
                         boolean airGrid, boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
                         boolean rainPuddles, int cachePathSpacing, FoliageWind wind, Vector2fc jitter,
-                        boolean antiAliases, float frameMs, float smoothedFps) {
+                        boolean antiAliases, @Nullable PhotoSample photo, float frameMs, float smoothedFps) {
+    /** See {@link PhotoSample#isRaw}. */
+    public boolean isRaw() {
+        return this.photo != null && this.photo.isRaw();
+    }
 }

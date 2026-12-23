@@ -35,6 +35,22 @@ public record CameraView(Vec3 camera, Matrix4f worldToClip, Matrix4f clipToWorld
     }
 
     /**
+     * The view from another point of a lens around the eye, that many blocks to its right and above it. What is
+     * {@code focusDistance} along {@link #forward} stays at the same place in the picture, and nothing else does.
+     */
+    public CameraView throughLens(float right, float up, float focusDistance) {
+        Matrix4f worldToView = this.worldToView(this.camera);
+        Matrix4f viewToWorld = this.viewToWorld();
+        // The eye looks along -z.
+        Matrix4f shear = new Matrix4f()
+                .m20(-right / focusDistance).m21(-up / focusDistance)
+                .m30(-right).m31(-up);
+        Matrix4f shearedToClip = this.worldToClip.mul(viewToWorld, new Matrix4f()).mul(shear).mul(worldToView);
+        return new CameraView(this.camera, shearedToClip, shearedToClip.invert(new Matrix4f()),
+                viewToWorld.transformPosition(right, up, 0, new Vector3f()), this.forward);
+    }
+
+    /**
      * The rigid part of {@link #worldToClip}, right-handed and looking along -z, from positions relative to
      * {@code origin}. Vanilla mixes bobbing and tilt into its projection; here they move and turn the view instead.
      */

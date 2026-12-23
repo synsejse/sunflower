@@ -67,6 +67,8 @@ public final class LightGrid implements AutoCloseable {
     private SunflowerBuffer buffer;
     /** Whether this frame's grid is another one than the previous frame's. */
     private boolean replaced;
+    /** Counts the grids. */
+    private long revision;
     /** Whether the hand holds a light that it did not hold in the previous frame. */
     private boolean newHeldLight;
     private Level level;
@@ -99,6 +101,11 @@ public final class LightGrid implements AutoCloseable {
         return this.replaced;
     }
 
+    /** Changes with every new grid. */
+    public long revision() {
+        return this.revision;
+    }
+
     public boolean newHeldLight() {
         return this.newHeldLight;
     }
@@ -117,15 +124,19 @@ public final class LightGrid implements AutoCloseable {
         return new Stats(this.grid != null ? this.grid.emitterCount() : 0, this.buffer.sizeBytes);
     }
 
-    /** Catches up with changed sections and the camera. The grid itself is built in the background. */
-    public void update(LocalPlayer player, float partialTicks) {
+    /**
+     * Catches up with changed sections and the camera. The grid itself is built in the background.
+     *
+     * @param showsPlayer whether what the player holds may light anything
+     */
+    public void update(LocalPlayer player, float partialTicks, boolean showsPlayer) {
         if (player.level() != this.level) {
             this.clear();
             this.level = player.level();
         }
 
         boolean heldLightBefore = this.heldLight != null;
-        this.heldLight = this.findHeldLight(player, partialTicks);
+        this.heldLight = showsPlayer ? this.findHeldLight(player, partialTicks) : null;
 
         Long changed;
         while ((changed = this.changes.poll()) != null) {
@@ -142,6 +153,7 @@ public final class LightGrid implements AutoCloseable {
         this.replaced = false;
         if (this.building != null && this.building.isDone()) {
             this.replaced = this.grid != null;
+            this.revision++;
             this.pending = this.building.join();
             this.building = null;
             this.grid = this.pending.grid();

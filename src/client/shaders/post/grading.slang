@@ -50,6 +50,25 @@ public float3 graded(float3 color, float saturation, float hueKeeping, float hea
     return shown;
 }
 
+// Colors as by a white balance for bluer light if `warmth` is above 0, or for redder light if it is below. Gray keeps
+// its brightness.
+public float3 withWarmth(float3 light, float warmth)
+{
+    static const float3 WARMEST = float3(1.35, 1, 0.55);
+
+    float3 tint = pow(WARMEST, warmth);
+    return light * tint / luma(tint);
+}
+
+// Spreads brightness around middle gray. Hue and saturation stay the same.
+public float3 withContrast(float3 light, float contrast)
+{
+    static const float MIDDLE_GRAY = 0.18;
+
+    float brightness = luma(light);
+    return brightness > 0 ? light * pow(brightness / MIDDLE_GRAY, contrast - 1) : 0;
+}
+
 // Darkens the corners of the display. `fromCenter` is 0 in its middle and 0.5 at its edges.
 public float3 vignetted(float3 color, float2 fromCenter)
 {

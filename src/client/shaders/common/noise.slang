@@ -3,7 +3,6 @@ module noise;
 import common.math;
 
 static const uint TILE_SIZE = 64;
-static const uint SEQUENCE_FRAMES = 64;
 // How far apart in the sequence successive frames of a pixel are. It keeps a pixel's samples well spread over time too.
 static const uint FRAME_STRIDE = 288;
 // The R2 sequence's steps of 1/p and 1/p^2, p being the plastic number, as fractions of 2^32. Integers wrap around
@@ -31,7 +30,7 @@ uint hilbertIndex(uint2 position)
 // Two numbers in 0..1 for a pixel of a frame: the R2 low-discrepancy sequence along the Hilbert curve.
 public float2 spatiotemporalNoise(uint2 pixel, uint frameIndex)
 {
-    uint index = hilbertIndex(pixel % TILE_SIZE) + FRAME_STRIDE * (frameIndex % SEQUENCE_FRAMES);
+    uint index = hilbertIndex(pixel % TILE_SIZE) + FRAME_STRIDE * frameIndex;
     return float2(index * R2_STEP + 0x80000000u) * exp2(-32.0);
 }
 

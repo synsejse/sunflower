@@ -1,5 +1,5 @@
 // Lets each surface choose between its own emitter and those of a few neighbours, by NVIDIA's RTXDI, and lights it with
-// the result.
+// the result. Raw light only comes from its own: lights that are hidden from neighbours would count for too little.
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
@@ -116,7 +116,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (isLit(albedoImage[pixel].a))
     {
         VisibleSurface surface = loadVisibleSurface(pixel);
-        reservoir = resample(pixel, surface);
+        reservoir = frame.has(Feature::RawLight)
+            ? RTXDI_LoadDIReservoir(reservoirLayout(), pixel, FOUND_RESERVOIRS) : resample(pixel, surface);
         shading = shade(surface, reservoir);
     }
     RTXDI_StoreDIReservoir(reservoir, reservoirLayout(), pixel, KEPT_RESERVOIRS);
