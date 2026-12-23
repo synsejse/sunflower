@@ -103,7 +103,7 @@ public struct PathVertex : ILightTarget
     }
 
     // From the sun, or what takes its place, and from lamps. A single shadow ray has to do for one of them, so the
-    // brighter ones get it more often.
+    // brighter ones get it more often. Both share the code of that ray, which is most of what some shaders consist of.
     float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
     {
         float3 light = unsampledLight(position, surface.skyLight, surface.blockLight);
@@ -117,20 +117,26 @@ public struct PathVertex : ILightTarget
         float total = sunImportance + lampImportance;
         if (total <= 0)
             return light;
-        if (random.next() * total < sunImportance)
+
+        float3 found = sun * total / sunImportance;
+        float3 direction = frame.lightDirection;
+        float3 origin = surface.rayOrigin(direction);
+        float distance = frame.has(Feature::SunShadows) ? MAX_DISTANCE : 0;
+        uint mask = SUN_MASK;
+        if (random.next() * total >= sunImportance)
         {
-            sun *= sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
-            return light + sun * total / sunImportance;
+            Emitter emitter;
+            if (!emitterOf(lamps.key, emitter))
+                return light;
+
+            float3 point = emitter.samplePoint(lamps.point);
+            found = lightFrom(emitter, point) * lamps.weight() * total / lampImportance * lightGridCoverage(position);
+            origin = surface.rayOrigin(point - position);
+            direction = directionOrZero(point - origin);
+            distance = emitter.distanceToCube(origin, direction);
+            mask = shadowCasters(lamps.key, false) | MASK_TRANSLUCENT;
         }
-
-        Emitter emitter;
-        if (!emitterOf(lamps.key, emitter))
-            return light;
-
-        float3 point = emitter.samplePoint(lamps.point);
-        float3 tint = emitterTint(query, surface.rayOrigin(point - position), lamps.key, emitter, point);
-        return light + tint * lightFrom(emitter, point) * lamps.weight() * total / lampImportance
-            * lightGridCoverage(position);
+        return light + found * lightShare(query, origin, direction, distance, mask);
     }
 
     // All light over pi that arrives here.

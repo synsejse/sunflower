@@ -329,7 +329,7 @@ public float3 emittedLight(float3 srgbAlbedo, float glow)
 }
 
 // The player's own body would hide what its hand holds, and the light of everything else from the camera inside of it.
-uint shadowCasters(uint key, bool fromCamera)
+public uint shadowCasters(uint key, bool fromCamera)
 {
     return key == HELD_KEY || fromCamera ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
 }
