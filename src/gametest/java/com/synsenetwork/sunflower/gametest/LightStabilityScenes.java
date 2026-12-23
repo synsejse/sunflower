@@ -10,6 +10,8 @@ import java.util.Locale;
 /** Light that must stay still while nothing but the wind moves. */
 final class LightStabilityScenes extends SceneGroup {
     private static final int PICTURES = 16;
+    /** Light has its longest history after a second. */
+    private static final int HISTORY_TICKS = 20;
     /** A little over one step of an 8-bit channel, allowing for dithering. */
     private static final double MAX_MEAN_CHANGE = 1.25;
     /** Of 255, how far the average color of leaves may be off from one picture to the next. */
@@ -34,7 +36,8 @@ final class LightStabilityScenes extends SceneGroup {
      */
     void underSkylights() {
         this.run("gamemode creative @a");
-        this.goTo(NOON, "1300.5 -60 0.5 0 18", 40);
+        this.visit("1300.5 -60 0.5 0 18");
+        this.run("time set " + NOON);
         this.run("fill 1292 -63 -7 1308 -53 13 gray_concrete hollow");
         this.run("fill 1293 -62 -6 1307 -61 12 gray_concrete");
         this.run("fill 1298 -61 3 1302 -61 6 water");
@@ -45,12 +48,13 @@ final class LightStabilityScenes extends SceneGroup {
         this.run("fill 1302 -60 7 1304 -56 7 oak_leaves[persistent=true]");
         this.run("fill 1296 -58 13 1304 -57 13 air");
         this.run("item replace entity @a weapon.mainhand with white_wool");
-        this.context.waitTicks(60);
+        this.settle();
 
         // Hold the waves, wind and time of day still. The renderer keeps sampling the same light.
         this.run("tick freeze");
         try {
-            this.context.waitTicks(40);
+            this.settle();
+            this.context.waitTicks(HISTORY_TICKS);
             this.checkLight("skylights", GLASS, FOAM, HELD);
         } finally {
             this.run("tick unfreeze");
@@ -61,7 +65,8 @@ final class LightStabilityScenes extends SceneGroup {
     /** The player's hand in a closed room, with a dozen lamps around it. */
     void amongLamps() {
         this.run("gamemode creative @a");
-        this.goTo(NOON, "1340.5 -60 0.5 0 10", 40);
+        this.visit("1340.5 -60 0.5 0 10");
+        this.run("time set " + NOON);
         this.run("fill 1332 -61 -8 1348 -55 8 gray_concrete hollow");
         for (int x = 1334; x <= 1346; x += 4) {
             for (int z = -5; z <= 5; z += 5) {
@@ -69,11 +74,12 @@ final class LightStabilityScenes extends SceneGroup {
             }
         }
         this.run("item replace entity @a weapon.mainhand with white_wool");
-        this.context.waitTicks(60);
+        this.settle();
 
         this.run("tick freeze");
         try {
-            this.context.waitTicks(80);
+            this.settle();
+            this.context.waitTicks(HISTORY_TICKS);
             this.checkLight("lamps", HELD);
         } finally {
             this.run("tick unfreeze");
@@ -84,12 +90,13 @@ final class LightStabilityScenes extends SceneGroup {
     /** The western sides of leaf blocks, which sunlight grazes at noon. Wind may move them, but not their shadows. */
     void leavesAtNoon() {
         this.run("gamemode creative @a");
-        this.goTo(NOON, "1380.5 -60 0.5 -90 -10", 40);
+        this.visit("1380.5 -60 0.5 -90 -10");
         this.run("fill 1385 -60 -4 1388 -56 4 cherry_leaves[persistent=true]");
         this.run("gamerule advance_time false");
         try {
             this.run("time set " + NOON);
-            this.context.waitTicks(60);
+            this.settle();
+            this.context.waitTicks(HISTORY_TICKS);
             this.checkLeaves();
         } finally {
             this.run("gamerule advance_time true");

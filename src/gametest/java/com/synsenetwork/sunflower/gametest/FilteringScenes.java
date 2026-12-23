@@ -18,8 +18,7 @@ final class FilteringScenes extends SceneGroup {
     /** Long floors and walls at a grazing angle with each level of filtering, then each style of the block outline. */
     void filtering() {
         this.run("gamemode creative @a");
-        this.run("tp @a 300.5 -60 0.5");
-        this.context.waitTicks(40);
+        this.visit("300.5 -60 0.5");
         this.run("fill 286 -61 2 290 -61 64 bricks");
         this.run("fill 291 -61 2 295 -61 64 oak_planks");
         this.run("fill 296 -61 2 300 -61 64 chiseled_stone_bricks");
@@ -34,7 +33,7 @@ final class FilteringScenes extends SceneGroup {
         this.toggleHud();
 
         String alongFloor = "300.5 -60 0.5 0 5";
-        this.goTo(NOON, alongFloor, 80);
+        this.goTo(NOON, alongFloor);
         for (int level : new int[]{1, 2, 4, 8, 16}) {
             this.configure(config -> config.anisotropicFilter = level);
             this.screenshot("filtering_" + level + "x");
@@ -43,15 +42,15 @@ final class FilteringScenes extends SceneGroup {
             this.configure(config -> config.debugView = DebugView.NONE);
         }
         this.configure(config -> config.anisotropicFilter = new SunflowerConfig().anisotropicFilter);
-        this.goTo(NOON, "288.5 -60 0.5 8 0", 20);
+        this.goTo(NOON, "288.5 -60 0.5 8 0");
         this.screenshot("filtering_wall");
-        this.goTo(NOON, "300.5 -60 4.5 0 60", 20);
+        this.goTo(NOON, "300.5 -60 4.5 0 60");
         this.screenshot("filtering_closeup");
 
         // An atlas with a single level.
         int mipLevels = this.context.computeOnClient(client -> client.options.mipmapLevels().get());
         this.setMipLevels(0);
-        this.goTo(NOON, alongFloor, 100);
+        this.goTo(NOON, alongFloor);
         this.screenshot("filtering_no_mip_levels");
         this.setMipLevels(mipLevels);
         this.toggleHud();
@@ -65,12 +64,11 @@ final class FilteringScenes extends SceneGroup {
             client.updateMaxMipLevel(levels);
             return client.delayTextureReload();
         });
-        this.context.waitFor(client -> reload.isDone(), 1200);
+        this.context.waitFor(client -> reload.isDone());
     }
 
     private void outlineStyles() {
-        this.run("tp @a 330.5 -60 0.5");
-        this.context.waitTicks(20);
+        this.visit("330.5 -60 0.5");
         this.run("setblock 330 -60 3 quartz_block");
         this.run("setblock 334 -60 3 black_concrete");
         this.run("setblock 338 -60 3 oak_stairs[facing=south]");
@@ -79,16 +77,14 @@ final class FilteringScenes extends SceneGroup {
         for (SelectionOutlineStyle style : SelectionOutlineStyle.values()) {
             this.configure(config -> config.selectionOutline = style);
             for (int i = 0; i < blocks.length; i++) {
-                this.goTo(NOON, (330.9 + i * 4) + " -60 0.9 5 28", 10);
+                this.goTo(NOON, (330.9 + i * 4) + " -60 0.9 5 28");
                 this.screenshot("outline_" + style.name().toLowerCase(Locale.ROOT) + "_" + blocks[i]);
             }
         }
 
         // From on top of the block, where some of the edges are behind the camera.
-        this.goTo(NOON, "330.5 -59 3.5 0 70", 10);
+        this.goTo(NOON, "330.5 -59 3.5 0 70");
         this.screenshot("outline_versatile_below");
-        this.reloadShaders();
-        this.screenshot("outline_versatile_reloaded");
         this.configure(config -> config.selectionOutline = new SunflowerConfig().selectionOutline);
     }
 }

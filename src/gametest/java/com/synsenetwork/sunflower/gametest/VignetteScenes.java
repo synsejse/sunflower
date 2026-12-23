@@ -23,10 +23,11 @@ final class VignetteScenes extends SceneGroup {
             config.eyeAdaptation = false;
             config.vignette = false;
         });
-        this.goTo(NIGHT, "14.823 220 58.499 180 -55", 40);
+        this.goTo(NIGHT, "14.823 220 58.499 180 -55");
         this.checkCorner("sdr");
 
         this.configure(config -> config.hdr = true);
+        this.settle();
         boolean hdr = this.context.computeOnClient(client -> SunflowerRenderer.instance().hdr().display.isHdr());
         if (HAS_HDR_DISPLAY && !hdr) {
             throw new AssertionError("Expected an HDR backdrop for the border warning");
@@ -46,10 +47,8 @@ final class VignetteScenes extends SceneGroup {
     private void checkCorner(String output) {
         // Only Sunflower's switch should darken the corner.
         this.context.runOnClient(client -> client.options.vignette().set(false));
-        this.context.waitTicks(10);
         VignetteScenes.Corner clear = this.corner(output + "_clear");
         this.context.runOnClient(client -> client.options.vignette().set(true));
-        this.context.waitTicks(10);
         VignetteScenes.Corner vanilla = this.corner(output + "_vanilla");
         this.configure(config -> config.vignette = true);
         VignetteScenes.Corner shaded = this.corner(output + "_shaded");
@@ -58,7 +57,6 @@ final class VignetteScenes extends SceneGroup {
         // Bring the warning to the player without moving the border. The red overlay takes away green and blue.
         int distance = this.context.computeOnClient(client -> client.level.getWorldBorder().getWarningBlocks());
         this.context.runOnClient(client -> client.level.getWorldBorder().setWarningBlocks(Integer.MAX_VALUE));
-        this.context.waitTicks(10);
         VignetteScenes.Corner warning = this.corner(output + "_border");
         this.context.runOnClient(client -> client.level.getWorldBorder().setWarningBlocks(distance));
 

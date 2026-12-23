@@ -12,8 +12,6 @@ import java.util.Locale;
 
 /** How RELAX handles each signal on its own, and the edges of backlit grass and platforms. */
 final class LightDenoiserScenes extends SceneGroup {
-    /** NRD starts with empty images after every switch. */
-    private static final int SETTLE_TICKS = 60;
     /** In the view depth picture, 25 blocks away is half white. The two rows start 12 and 36 blocks away. */
     private static final int NEAR_SURFACE = 128;
 
@@ -25,7 +23,8 @@ final class LightDenoiserScenes extends SceneGroup {
     void signalsOnTheirOwn() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NIGHT, "1250.5 -57 -4.5 0 12", 40);
+        this.visit("1250.5 -57 -4.5 0 12");
+        this.run("time set " + NIGHT);
         this.run("fill 1241 -61 -7 1259 -53 12 stone_bricks hollow");
         this.run("fill 1242 -61 -6 1258 -61 11 polished_andesite");
         this.run("fill 1247 -60 4 1247 -54 4 quartz_pillar");
@@ -33,12 +32,10 @@ final class LightDenoiserScenes extends SceneGroup {
         this.run("setblock 1246 -60 3 soul_lantern");
         this.run("setblock 1254 -60 3 lantern");
         this.run("setblock 1250 -60 8 redstone_torch");
-        this.context.waitTicks(SETTLE_TICKS);
         this.checkMethod(NrdMethod.RELAX_DIFFUSE_SPECULAR);
         this.screenshot("denoiser_both");
 
         this.configure(config -> config.denoiseSpecular = false);
-        this.context.waitTicks(SETTLE_TICKS);
         this.checkMethod(NrdMethod.RELAX_DIFFUSE);
         this.screenshot("denoiser_diffuse_only");
 
@@ -46,7 +43,6 @@ final class LightDenoiserScenes extends SceneGroup {
             config.denoiseSpecular = true;
             config.denoiseDiffuse = false;
         });
-        this.context.waitTicks(SETTLE_TICKS);
         this.checkMethod(NrdMethod.RELAX_SPECULAR);
         this.screenshot("denoiser_specular_only");
 
@@ -60,13 +56,13 @@ final class LightDenoiserScenes extends SceneGroup {
     void grassAgainstLight() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NIGHT, "1360.5 -60 0.5 0 0", 40);
+        this.visit("1360.5 -60 0.5 0 0");
+        this.run("time set " + NIGHT);
         this.run("setblock 1360 -60 12 moss_block");
         this.run("setblock 1360 -59 12 short_grass");
         this.run("fill 1358 -60 36 1362 -60 38 moss_block");
         this.run("fill 1358 -59 36 1362 -59 38 short_grass");
         this.run("fill 1358 -57 36 1362 -57 38 glowstone");
-        this.context.waitTicks(SETTLE_TICKS);
 
         this.checkSeparation("grass", 49, 51);
     }
@@ -75,11 +71,11 @@ final class LightDenoiserScenes extends SceneGroup {
     void separatedPlatforms() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NIGHT, "1450.5 -60 0.5 0 0", 40);
+        this.visit("1450.5 -60 0.5 0 0");
+        this.run("time set " + NIGHT);
         this.run("fill 1444 -60 12 1456 -60 17 stone");
         this.run("fill 1432 -60 36 1468 -60 51 stone");
         this.run("fill 1432 -57 36 1468 -57 51 glowstone");
-        this.context.waitTicks(SETTLE_TICKS);
 
         this.checkSeparation("platform", 50, 54);
     }
@@ -99,7 +95,6 @@ final class LightDenoiserScenes extends SceneGroup {
                 config.diffuseGi = false;
                 config.debugView = DebugView.DIFFUSE_GI;
             });
-            this.context.waitTicks(SETTLE_TICKS);
             double direct = this.foregroundRed(depth, this.picture(name + "_lamps"), topPercent, bottomPercent);
             // Allow one step of red per pixel for rounding.
             if (direct > 1) {
@@ -109,7 +104,6 @@ final class LightDenoiserScenes extends SceneGroup {
 
             // Sky misses have a long hit distance. They must not carry the lamps across the gap.
             this.configure(config -> config.diffuseGi = true);
-            this.context.waitTicks(SETTLE_TICKS);
             this.screenshot(name + "_gi");
             this.configure(config -> config.debugView = DebugView.NONE);
             this.screenshot(name + "_picture");
@@ -151,6 +145,7 @@ final class LightDenoiserScenes extends SceneGroup {
     }
 
     private void checkMethod(NrdMethod method) {
+        this.settle();
         String report = this.context.computeOnClient(client -> SunflowerRenderer.instance().deviceReport().shareable());
         if (!report.contains("(" + method.label + " + SIGMA")) {
             throw new AssertionError("Expected NRD to run " + method + " alongside SIGMA.\n" + report);

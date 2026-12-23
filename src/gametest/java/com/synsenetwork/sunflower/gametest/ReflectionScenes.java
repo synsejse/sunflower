@@ -31,7 +31,8 @@ final class ReflectionScenes extends SceneGroup {
     void acrossPool() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(MORNING, "0.5 142.5 56.5 0 11", 230);
+        this.visit("0.5 142.5 56.5 0 11");
+        this.run("time set " + MORNING);
         this.run("fill -50 138 55 50 140 92 black_concrete");
         this.run("fill 1 139 56 49 140 91 water");
         this.run("fill -88 141 213 88 250 213 black_concrete");
@@ -43,19 +44,15 @@ final class ReflectionScenes extends SceneGroup {
             config.clouds = false;
             config.fog = false;
         });
-        this.context.waitTicks(60);
         // Haze should lighten the reflection of the dark wall even though the mirror is close to the camera.
         BufferedImage wall = this.picture("reflection_wall");
         this.configure(config -> config.fog = true);
-        this.context.waitTicks(40);
         BufferedImage haze = this.picture("reflection_haze");
 
         // Only the glass between the mirror and the wall changes color.
         this.run("fill -42 142 88 42 158 88 red_stained_glass");
-        this.context.waitTicks(60);
         BufferedImage red = this.picture("reflection_red");
         this.run("fill -42 142 88 42 158 88 blue_stained_glass");
-        this.context.waitTicks(60);
         BufferedImage blue = this.picture("reflection_blue");
         this.toggleHud();
         SunflowerConfig defaults = new SunflowerConfig();
@@ -104,7 +101,7 @@ final class ReflectionScenes extends SceneGroup {
         this.run("fill -10 202 40 -8 205 40 sea_lantern");
         this.run("fill 7 202 40 9 205 40 sea_lantern");
         this.configure(config -> config.eyeAdaptation = false);
-        this.goTo(NIGHT, "0.0 202.5 46.0 180 0", 100);
+        this.goTo(NIGHT, "0.0 202.5 46.0 180 0");
         BufferedImage picture = this.picture("reflection_facing_mirrors");
         this.configure(config -> config.eyeAdaptation = new SunflowerConfig().eyeAdaptation);
 

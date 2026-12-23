@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 /** Let Voxy save the forest, then shrink vanilla's view so its unloaded hills can only come from the database. */
 final class DistantTerrainScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+    private static final int DISTANT_TICKS = 60;
 
     DistantTerrainScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -36,11 +37,11 @@ final class DistantTerrainScenes extends SceneGroup {
     void terrain() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NOON, "14.823 110 58.499 -72.3 14", 100);
+        this.arrive("14.823 110 58.499 -72.3 14");
         this.screenshot("distant_reference");
 
         // A pool on a four-tile junction, outside the forest view. Its water and floor have no internal walls.
-        this.goTo(NOON, "56 126 -56 180 38", 40);
+        this.visit("56 126 -56 180 38");
         this.run("fill 47 47 -81 80 62 -48 stone");
         for (int y = 63; y < 159; y += 24) {
             this.run("fill 48 " + y + " -80 79 " + (y + 23) + " -49 air");
@@ -66,12 +67,12 @@ final class DistantTerrainScenes extends SceneGroup {
         // A two-material wall, later seen beyond vanilla's render distance from the south.
         this.run("fill 0 160 -112 15 167 -112 red_concrete");
         this.run("fill 0 168 -112 15 175 -112 blue_concrete");
-        this.goTo(NOON, "14.823 110 58.499 -72.3 14", 50);
+        this.arrive("14.823 110 58.499 -72.3 14");
 
         // Start after the initial loads so the cache has to include the ring that vanilla never compiles.
         this.configure(config -> config.distantTerrain = true);
-        this.context.waitTicks(120);
-        this.goTo(NOON, "14.823 145 58.499 -72.3 14", 10);
+        this.context.waitTicks(2 * DISTANT_TICKS);
+        this.arrive("14.823 145 58.499 -72.3 14");
         this.setRenderDistance(4);
         // Reopen the database so only saved voxels can supply the distant forest.
         this.configure(config -> config.distantTerrain = false);
@@ -108,7 +109,7 @@ final class DistantTerrainScenes extends SceneGroup {
 
         this.configure(config -> config.debugView = DebugView.NONE);
         this.screenshot("distant_forest");
-        this.goTo(NOON, "14.823 110 58.499 -72.3 14", 35);
+        this.arrive("14.823 110 58.499 -72.3 14");
         this.screenshot("distant_near");
         this.context.runOnClient(client -> {
             DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
@@ -135,8 +136,8 @@ final class DistantTerrainScenes extends SceneGroup {
         Set<DistantMesh> beforeReload = this.context.computeOnClient(
                 client -> Set.copyOf(SunflowerRenderer.instance().distantTerrain().meshes()));
         CompletableFuture<Void> reload = this.context.computeOnClient(client -> client.reloadResourcePacks());
-        this.context.waitFor(client -> reload.isDone(), 1200);
-        this.context.waitTicks(60);
+        this.context.waitFor(client -> reload.isDone());
+        this.context.waitTicks(DISTANT_TICKS);
         this.context.runOnClient(client -> {
             List<DistantMesh> meshes = SunflowerRenderer.instance().distantTerrain().meshes();
             if (meshes.size() < 8 || meshes.stream().anyMatch(beforeReload::contains)) {
@@ -146,23 +147,23 @@ final class DistantTerrainScenes extends SceneGroup {
         this.screenshot("distant_reloaded");
         this.joinedWall();
 
-        this.goTo(NOON, "64 255 52 180 59", 30);
+        this.arrive("64 255 52 180 59");
         this.screenshot("distant_pool");
 
         // With four chunks of full detail, a whole tile can be covered and then exposed during one flight.
         this.flyOverPool(-56);
 
         // Cross a tile boundary with reads in flight. Full chunks follow the camera.
-        this.goTo(NOON, "81 115 58 -72.3 14", 60);
+        this.arrive("81 115 58 -72.3 14");
         this.screenshot("distant_moved");
         // Read the same saved forest in the two coarser mip levels from negative world coordinates.
         for (int distance : new int[]{240, 520}) {
             // Fill the intervening chunks too. A direct teleport leaves an unvisited gap in the cache.
             if (distance == 520) {
-                this.goTo(NOON, "-335 172 58 -90 10", 40);
-                this.goTo(NOON, "-430 172 58 -90 10", 40);
+                this.arrive("-335 172 58 -90 10");
+                this.arrive("-430 172 58 -90 10");
             }
-            this.goTo(NOON, "-" + distance + " 172 58 -90 10", 80);
+            this.arrive("-" + distance + " 172 58 -90 10");
             this.screenshot("distant_far_" + distance);
             this.context.runOnClient(client -> {
                 DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
@@ -178,6 +179,7 @@ final class DistantTerrainScenes extends SceneGroup {
 
         // The live slider drops the forest at short range and loads it beyond the original 64 chunks.
         this.configure(config -> config.distantTerrainRadius = 8);
+        this.settle();
         this.context.runOnClient(client -> {
             DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
             if (terrain.meshes().stream().anyMatch(mesh -> mesh.tile().x() >= 0)) {
@@ -186,7 +188,7 @@ final class DistantTerrainScenes extends SceneGroup {
         });
         this.configure(config -> config.distantTerrainRadius = 256);
         for (int distance : new int[]{1120, 2200}) {
-            this.goTo(NOON, "-" + distance + " 200 58 -90 6", 100);
+            this.arrive("-" + distance + " 200 58 -90 6");
             this.context.runOnClient(client -> {
                 DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
                 if (terrain.meshes().stream().noneMatch(mesh -> mesh.tile().x() == 64 && mesh.tile().z() == 64)) {
@@ -204,6 +206,7 @@ final class DistantTerrainScenes extends SceneGroup {
             config.distantTerrain = false;
             config.distantTerrainRadius = 64;
         });
+        this.settle();
         this.context.runOnClient(client -> {
             if (!SunflowerRenderer.instance().distantTerrain().meshes().isEmpty()) {
                 throw new AssertionError("Distant meshes survived switching the effect off");
@@ -219,8 +222,9 @@ final class DistantTerrainScenes extends SceneGroup {
      * its leaves keep their faces.
      */
     private void joinedWall() {
-        this.goTo(NOON, "8 166.38 20 180 0", 40);
+        this.arrive("8 166.38 20 180 0");
         this.configure(config -> config.debugView = DebugView.WIREFRAME);
+        this.settle();
         this.context.runOnClient(client -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             SectionPos wall = SectionPos.of(0, 10, -7);
@@ -277,6 +281,7 @@ final class DistantTerrainScenes extends SceneGroup {
     private void otherDimensions() {
         for (String[] place : new String[][]{{"the_nether", "-96 94 -96 315 4"}, {"the_end", "70 80 0 90 5"}}) {
             this.goToDimension(place[0], place[1]);
+            this.settle();
             // Let Voxy copy the loaded chunks, then shrink vanilla's view so the ring beyond it can only be distant.
             this.context.waitTicks(200);
             this.setRenderDistance(4);
@@ -300,17 +305,24 @@ final class DistantTerrainScenes extends SceneGroup {
         this.goToDimension("overworld", "14.823 110 58.499 -72.3 14");
     }
 
+    /** Voxy saves chunks and Sunflower builds distant tiles in the background, and neither tells when it is done. */
+    private void arrive(String pose) {
+        this.goTo(NOON, pose);
+        this.settle();
+        this.context.waitTicks(DISTANT_TICKS);
+    }
+
     private void setRenderDistance(int chunks) {
         this.context.runOnClient(client -> {
             client.options.renderDistance().set(chunks);
             client.options.broadcastOptions();
         });
-        this.context.waitTicks(60);
+        this.context.waitTicks(DISTANT_TICKS);
     }
 
     /** Fly backwards across the unload boundary and return. A settled picture misses a one-frame gap. */
     private void flyOverPool(int startZ) {
-        this.goTo(NOON, "56 126 " + startZ + " 180 38", 100);
+        this.arrive("56 126 " + startZ + " 180 38");
         DistantTerrainScenes.Flight flight = new Flight();
         this.context.runOnClient(client -> LevelRenderEvents.BEFORE_RENDER_PASS.register(context -> flight.observe()));
         for (int z = startZ + 4; z <= startZ + 132; z += 4) {

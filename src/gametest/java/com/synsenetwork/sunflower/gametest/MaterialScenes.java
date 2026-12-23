@@ -30,9 +30,7 @@ final class MaterialScenes extends SceneGroup {
         int front = 4;
 
         this.run("gamemode creative @a");
-        this.run("weather clear 1000000");
-        this.run("tp @a 820.5 -58 -3.5");
-        this.context.waitTicks(20);
+        this.visit("820.5 -58 -3.5");
         for (int shelf = 0; shelf < shelves.size(); shelf++) {
             String[] blocks = shelves.get(shelf).split(" ");
             int y = -60 + shelf;
@@ -59,7 +57,7 @@ final class MaterialScenes extends SceneGroup {
                 + "PickupDelay:32767s}");
         this.run("item replace entity @a weapon.mainhand with minecraft:diamond_sword");
 
-        this.goTo(MORNING, "820.5 -58 -3.5 0 5", 60);
+        this.goTo(MORNING, "820.5 -58 -3.5 0 5");
         this.screenshot("materials_morning");
         this.configure(config -> config.debugView = DebugView.SPECULAR_GI);
         this.screenshot("materials_morning_reflections");
@@ -75,22 +73,21 @@ final class MaterialScenes extends SceneGroup {
         this.screenshot("materials_morning_no_pbr");
         this.configure(config -> config.integratedPbr = true);
 
-        this.goTo(NIGHT, "820.5 -58 -3.5 0 5", 60);
+        this.goTo(NIGHT, "820.5 -58 -3.5 0 5");
         this.screenshot("materials_night");
         this.configure(config -> config.glowingOres = false);
         this.screenshot("materials_night_no_glowing_ores");
         this.configure(config -> config.glowingOres = true);
 
-        this.goTo(NIGHT, "812.5 -60 -0.5 0 10", 20);
+        this.goTo(NIGHT, "812.5 -60 -0.5 0 10");
         this.screenshot("materials_night_lichen");
-        this.goTo(MORNING, "831.5 -60 -0.5 0 5", 20);
+        this.goTo(MORNING, "831.5 -60 -0.5 0 5");
         this.screenshot("materials_entities");
     }
 
     /** A paved yard in the rain: open in the middle, with a stone roof on one side and a glass one on the other. */
     void puddles() {
-        this.run("tp @a 860.5 -58 -4.5");
-        this.context.waitTicks(20);
+        this.visit("860.5 -58 -4.5");
         this.run("fill 848 -61 0 872 -61 16 stone");
         this.run("fill 858 -61 0 862 -61 16 stone_bricks");
         this.run("fill 848 -56 2 853 -56 14 stone");
@@ -99,25 +96,24 @@ final class MaterialScenes extends SceneGroup {
         this.run("fill 857 -60 12 857 -59 12 gold_block");
         this.run("setblock 863 -60 11 sea_lantern");
 
-        this.goTo(MORNING, "860.5 -57 -4.5 0 18", 40);
+        this.goTo(MORNING, "860.5 -57 -4.5 0 18");
         this.screenshot("puddles_dry");
 
-        // The rain takes a hundred ticks to set in.
-        this.run("weather rain 1000000");
-        this.goTo(MORNING, "860.5 -57 -4.5 0 18", 160);
+        this.setWeather(Weather.RAIN);
+        this.goTo(MORNING, "860.5 -57 -4.5 0 18");
         this.screenshot("puddles_rain");
-        this.goTo(MORNING, "860.5 -60 2.5 0 45", 10);
+        this.goTo(MORNING, "860.5 -60 2.5 0 45");
         this.screenshot("puddles_rain_closeup");
-        this.goTo(MORNING, "855.5 -59 4.5 60 30", 10);
+        this.goTo(MORNING, "855.5 -59 4.5 60 30");
         this.screenshot("puddles_stone_roof");
-        this.goTo(MORNING, "865.5 -59 4.5 -60 30", 10);
+        this.goTo(MORNING, "865.5 -59 4.5 -60 30");
         this.screenshot("puddles_glass_roof");
-        this.goTo(NIGHT, "860.5 -57 -4.5 0 18", 40);
+        this.goTo(NIGHT, "860.5 -57 -4.5 0 18");
         this.screenshot("puddles_rain_night");
 
         this.configure(config -> config.rainPuddles = false);
         this.screenshot("puddles_rain_night_off");
         this.configure(config -> config.rainPuddles = true);
-        this.run("weather clear 1000000");
+        this.setWeather(Weather.CLEAR);
     }
 }

@@ -13,8 +13,7 @@ final class PortalEntityScenes extends SceneGroup {
     /** A Nether portal, an End portal in its frame and an End gateway, with and without their effects. */
     void portals() {
         this.run("gamemode creative @a");
-        this.run("tp @a 600.5 -60 0.5");
-        this.context.waitTicks(20);
+        this.visit("600.5 -60 0.5");
         this.run("fill 596 -60 9 599 -56 9 obsidian");
         this.run("fill 597 -59 9 598 -57 9 nether_portal[axis=x]");
         this.run("fill 602 -60 6 604 -60 6 end_portal_frame[facing=south,eye=true]");
@@ -25,9 +24,9 @@ final class PortalEntityScenes extends SceneGroup {
         this.run("setblock 608 -59 8 end_gateway");
         this.toggleHud();
 
-        this.goTo(MORNING, "602.5 -58 1.5 0 15", 60);
+        this.goTo(MORNING, "602.5 -58 1.5 0 15");
         this.screenshot("portals_morning");
-        this.goTo(NIGHT, "602.5 -58 1.5 0 15", 40);
+        this.goTo(NIGHT, "602.5 -58 1.5 0 15");
         this.screenshot("portals_night");
         this.configure(config -> config.portalEdgeEffect = false);
         this.screenshot("portals_no_edges");
@@ -38,18 +37,17 @@ final class PortalEntityScenes extends SceneGroup {
             config.portalEdgeEffect = true;
         });
 
-        this.goTo(NIGHT, "597.6 -59.6 6.5 15 5", 20);
+        this.goTo(NIGHT, "597.6 -59.6 6.5 15 5");
         this.screenshot("nether_portal_closeup");
-        this.goTo(NIGHT, "603.5 -58.5 4.5 0 45", 20);
+        this.goTo(NIGHT, "603.5 -58.5 4.5 0 45");
         this.screenshot("end_portal_closeup");
-        this.goTo(NIGHT, "608.5 -59.8 4.5 0 0", 20);
+        this.goTo(NIGHT, "608.5 -59.8 4.5 0 0");
         this.screenshot("end_gateway_closeup");
     }
 
     /** Glints, a hurt cow, a lit TNT and a creeper about to explode, and a boat that has to stay dry. */
     void entityEffects() {
-        this.run("tp @a 640.5 -60 0.5");
-        this.context.waitTicks(20);
+        this.visit("640.5 -60 0.5");
         String glint = "components:{\"minecraft:enchantment_glint_override\":true";
         this.run("summon armor_stand 637.5 -60 5.5 {Rotation:[180f,0f],ShowArms:1b,equipment:{"
                 + "head:{id:\"minecraft:diamond_helmet\"," + glint + "}},"
@@ -63,24 +61,27 @@ final class PortalEntityScenes extends SceneGroup {
         this.run("summon cow 641.5 -60 5.5 {NoAI:1b,Tags:[\"hurt\"],Rotation:[140f,0f]}");
         this.run("fill 644 -61 3 648 -61 8 water");
         this.run("summon oak_boat 646.5 -60.5 5.5 {Rotation:[60f,0f]}");
-        this.goTo(MORNING, "640.5 -60 0.5 0 12", 60);
+        this.goTo(MORNING, "640.5 -60 0.5 0 12");
+        this.settle();
         this.run("damage @e[tag=hurt,limit=1] 1");
         this.context.waitTicks(3);
-        this.screenshot("entity_glint_hurt");
+        this.screenshotNow("entity_glint_hurt");
 
-        this.goTo(MORNING, "637.5 -60 3 0 10", 20);
+        this.goTo(MORNING, "637.5 -60 3 0 10");
         this.screenshot("glint_closeup");
         this.context.waitTicks(20);
         this.screenshot("glint_moved");
-        this.goTo(MORNING, "646.5 -58 2.5 0 45", 20);
+        this.goTo(MORNING, "646.5 -58 2.5 0 45");
         this.screenshot("boat_closeup");
 
-        this.run("summon creeper 640 -60 5 {NoAI:1b,Fuse:200s,ignited:1b,Tags:[\"fused\"],Rotation:[180f,0f]}");
-        this.run("summon tnt 642.5 -60 4 {fuse:200s,Motion:[0d,0d,0d],Tags:[\"fused\"]}");
-        this.goTo(MORNING, "641 -60 1.5 0 12", 160);
+        this.goTo(MORNING, "641 -60 1.5 0 12");
+        this.settle();
+        this.run("summon creeper 640 -60 5 {NoAI:1b,Fuse:60s,ignited:1b,Tags:[\"fused\"],Rotation:[180f,0f]}");
+        this.run("summon tnt 642.5 -60 4 {fuse:60s,Motion:[0d,0d,0d],Tags:[\"fused\"]}");
+        this.context.waitTicks(20);
         // The flash is off half of the time.
         for (int shot = 0; shot < 4; shot++) {
-            this.screenshot("fuse_flash_" + shot);
+            this.screenshotNow("fuse_flash_" + shot);
             this.context.waitTicks(3);
         }
         this.run("kill @e[tag=fused]");
@@ -88,8 +89,7 @@ final class PortalEntityScenes extends SceneGroup {
 
     /** A row of mobs and items that give light in the dark, then an explosion. */
     void entityLights() {
-        this.run("tp @a 680.5 -60 0.5");
-        this.context.waitTicks(20);
+        this.visit("680.5 -60 0.5");
         this.run("fill 668 -60 10 693 -57 10 white_concrete");
         this.run("summon husk 670.5 -60 6.5 {NoAI:1b,HasVisualFire:1b,Rotation:[180f,0f]}");
         this.run("summon blaze 674.5 -60 6.5 {NoAI:1b,Rotation:[180f,0f]}");
@@ -103,7 +103,7 @@ final class PortalEntityScenes extends SceneGroup {
         this.run("summon item 685 -60 3.5 {Item:{id:\"minecraft:blaze_rod\"},Motion:[0d,0d,0d],"
                 + "PickupDelay:32767s}");
         this.run("setblock 672 -60 4 oak_fence");
-        this.goTo(NIGHT, "680.5 -58 -6.5 0 10", 60);
+        this.goTo(NIGHT, "680.5 -58 -6.5 0 10");
         this.screenshot("entity_lights");
         this.configure(config -> config.entityDynamicLights = false);
         this.screenshot("entity_lights_off");
@@ -115,12 +115,13 @@ final class PortalEntityScenes extends SceneGroup {
         this.configure(config -> config.debugView = DebugView.NONE);
 
         // Far enough from the crystal, which would explode with it.
-        this.goTo(NIGHT, "710.5 -58 -6.5 0 10", 40);
+        this.visit("710.5 -58 -6.5 0 10");
         this.run("fill 706 -60 4 706 -58 4 stone");
+        this.settle();
         this.run("summon tnt 710.5 -60 6.5 {fuse:5s,Motion:[0d,0d,0d]}");
         for (int shot = 0; shot < 6; shot++) {
             this.context.waitTicks(2);
-            this.screenshot("explosion_" + shot);
+            this.screenshotNow("explosion_" + shot);
         }
         this.toggleHud();
     }

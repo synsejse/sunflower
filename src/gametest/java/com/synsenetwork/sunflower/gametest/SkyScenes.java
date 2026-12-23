@@ -23,43 +23,42 @@ final class SkyScenes extends SceneGroup {
     void overworldSkies() {
         String overForest = "14.823 87 58.499 -72.3 10";
         this.toggleHud();
-        this.goTo(SUNRISE, "14.823 110 58.499 -90 0", 100);
+        this.goTo(SUNRISE, "14.823 110 58.499 -90 0");
         this.screenshot("sky_sunrise");
-        this.goTo(NOON, "14.823 100 58.499 0 -35", 40);
+        this.goTo(NOON, "14.823 100 58.499 0 -35");
         this.screenshot("sky_noon_sun");
-        this.goTo(NOON, overForest, 40);
+        this.goTo(NOON, overForest);
         this.screenshot("sky_noon_forest");
-        this.goTo(GOLDEN_HOUR, overForest, 20);
+        this.goTo(GOLDEN_HOUR, overForest);
         this.screenshot("sky_golden_hour_forest");
-        this.goTo(GOLDEN_HOUR, "14.823 135 58.499 90 0", 40);
+        this.goTo(GOLDEN_HOUR, "14.823 135 58.499 90 0");
         this.screenshot("sky_golden_hour_sun");
-        this.goTo(SUNSET, "14.823 135 58.499 90 0", 10);
+        this.goTo(SUNSET, "14.823 135 58.499 90 0");
         this.screenshot("sky_sunset");
-        this.goTo(DUSK, "14.823 135 58.499 90 0", 10);
+        this.goTo(DUSK, "14.823 135 58.499 90 0");
         this.screenshot("sky_dusk");
-        this.goTo(NIGHT, overForest, 20);
+        this.goTo(NIGHT, overForest);
         this.screenshot("sky_midnight_forest");
-        this.goTo(NIGHT, "14.823 100 58.499 0 -32", 20);
+        this.goTo(NIGHT, "14.823 100 58.499 0 -32");
         this.screenshot("sky_midnight_moon");
 
         int fov = this.context.computeOnClient(client -> client.options.fov().get());
         this.context.runOnClient(client -> client.options.fov().set(30));
         for (int phase = 0; phase < 8; phase++) {
-            this.goTo(NIGHT + phase * DAY_TICKS, "14.823 100 58.499 0 -50", 10);
+            this.goTo(NIGHT + phase * DAY_TICKS, "14.823 100 58.499 0 -50");
             this.screenshot("sky_moon_phase_" + phase);
         }
         this.context.runOnClient(client -> client.options.fov().set(fov));
 
-        // Weather takes 100 ticks to come and go.
-        this.run("weather rain 1000000");
-        this.goTo(NOON, overForest, 120);
+        this.setWeather(Weather.RAIN);
+        this.goTo(NOON, overForest);
         this.screenshot("sky_rain_forest");
-        this.goTo(GOLDEN_HOUR, "14.823 135 58.499 90 0", 40);
+        this.goTo(GOLDEN_HOUR, "14.823 135 58.499 90 0");
         this.screenshot("sky_rain_sun");
-        this.run("weather thunder 1000000");
-        this.goTo(NOON, overForest, 120);
+        this.setWeather(Weather.THUNDER);
+        this.goTo(NOON, overForest);
         this.screenshot("sky_thunder_forest");
-        this.run("weather clear 1000000");
+        this.setWeather(Weather.CLEAR);
         this.toggleHud();
     }
 
@@ -75,9 +74,9 @@ final class SkyScenes extends SceneGroup {
             config.taa = false;
             config.fxaa = false;
         });
-        this.goTo(NIGHT + DAY_TICKS, "202 220 190 151 -35", 60);
+        this.goTo(NIGHT + DAY_TICKS, "202 220 190 151 -35");
         BufferedImage before = this.picture("stars_before_turn");
-        this.goTo(NIGHT + DAY_TICKS, "202 220 190 151.01 -35", 8);
+        this.goTo(NIGHT + DAY_TICKS, "202 220 190 151.01 -35");
         BufferedImage after = this.picture("stars_after_turn");
         this.configure(config -> {
             config.clouds = true;
@@ -123,7 +122,7 @@ final class SkyScenes extends SceneGroup {
         String toZenith = "202 152 190 180 -50";
         String inTheOpen = "202 152 192 0 0";
         String underRoof = "194 152 206 -90 0";
-        this.goTo(NIGHT, overPool, 200);
+        this.visit(overPool);
         this.run("fill 184 149 184 220 150 220 grass_block");
         this.run("fill 198 150 196 208 150 204 water");
         this.run("fill 188 155 200 196 155 212 oak_planks");
@@ -134,7 +133,7 @@ final class SkyScenes extends SceneGroup {
         // Each night has its own nebulae. None of these has a full moon, which would bring an aurora to snowy biomes.
         this.run("fillbiome 184 148 184 220 164 220 plains");
         for (int day = 1; day <= 3; day++) {
-            this.goTo(NIGHT + day * DAY_TICKS, toZenith, 60);
+            this.goTo(NIGHT + day * DAY_TICKS, toZenith);
             this.screenshot("night_sky_nebulae_" + day);
         }
         this.configure(config -> config.nightNebulae = false);
@@ -145,7 +144,7 @@ final class SkyScenes extends SceneGroup {
             config.stars = true;
             config.nightNebulae = true;
         });
-        this.goTo(NIGHT + DAY_TICKS, overPool, 40);
+        this.goTo(NIGHT + DAY_TICKS, overPool);
         this.screenshot("night_sky_pool");
         float roughness = SunflowerConfig.HANDLER.instance().defaultRoughness;
         this.configure(config -> config.defaultRoughness = 0.15F);
@@ -153,28 +152,28 @@ final class SkyScenes extends SceneGroup {
         this.configure(config -> config.defaultRoughness = roughness);
 
         this.run("fillbiome 184 148 184 220 164 220 snowy_plains");
-        this.goTo(NIGHT, "202 152 190 180 -35", 100);
+        this.goTo(NIGHT, "202 152 190 180 -35");
         this.screenshot("night_sky_aurora");
-        this.goTo(NIGHT, overPool, 20);
+        this.goTo(NIGHT, overPool);
         this.screenshot("night_sky_aurora_pool");
         this.configure(config -> config.aurora = false);
         this.screenshot("night_sky_no_aurora");
         this.configure(config -> config.aurora = true);
 
-        // Weather takes 100 ticks to come and go.
-        this.run("weather rain 1000000");
-        this.goTo(NOON, inTheOpen, 140);
+        this.setWeather(Weather.RAIN);
+        this.goTo(NOON, inTheOpen);
         this.screenshot("weather_snow");
-        this.goTo(NIGHT, inTheOpen, 20);
+        this.goTo(NIGHT, inTheOpen);
         this.screenshot("weather_snow_night");
         this.run("fillbiome 184 148 184 220 164 220 desert");
-        this.goTo(NOON, inTheOpen, 100);
+        this.goTo(NOON, inTheOpen);
         this.screenshot("weather_sandstorm");
 
         this.run("fillbiome 184 148 184 220 164 220 plains");
-        this.goTo(NOON, inTheOpen, 100);
+        this.goTo(NOON, inTheOpen);
         this.screenshot("weather_rain");
         this.configure(config -> config.weatherEffects = false);
+        this.settle();
         this.context.runOnClient(client -> {
             WeatherRenderState weather = client.gameRenderer.gameRenderState().levelRenderState.weatherRenderState;
             if (weather.radius != 0 || !weather.rainColumns.isEmpty() || !weather.snowColumns.isEmpty()) {
@@ -183,29 +182,30 @@ final class SkyScenes extends SceneGroup {
         });
         this.screenshot("weather_rain_off");
         this.configure(config -> config.weatherEffects = true);
-        this.goTo(NOON, "202 152 192 0 -60", 10);
+        this.goTo(NOON, "202 152 192 0 -60");
+        this.settle();
         this.context.runOnClient(client -> {
             if (client.gameRenderer.gameRenderState().levelRenderState.weatherRenderState.rainColumns.isEmpty()) {
                 throw new AssertionError("Missing rain columns after enabling weather effects");
             }
         });
         this.screenshot("weather_rain_upwards");
-        this.goTo(NOON, underRoof, 20);
+        this.goTo(NOON, underRoof);
         this.screenshot("weather_rain_from_under_roof");
-        this.goTo(NOON, "214 152 206 90 0", 20);
+        this.goTo(NOON, "214 152 206 90 0");
         this.screenshot("weather_rain_from_under_leaves");
-        this.goTo(NOON, "192 152 210 -90 0", 20);
+        this.goTo(NOON, "192 152 210 -90 0");
         this.screenshot("weather_rain_through_glass");
-        this.goTo(NIGHT, inTheOpen, 20);
+        this.goTo(NIGHT, inTheOpen);
         this.screenshot("weather_rain_night");
 
-        // The ground dries with a half-life of 600 ticks, so the rainbow outlasts the rain.
-        this.context.waitTicks(900);
-        this.run("weather clear 1000000");
-        this.goTo(GOLDEN_HOUR - 1250, "202 152 206 -90 -10", 160);
-        this.screenshot("night_sky_rainbow");
+        // The ground is still wet after the rain, unless the history of the world starts over.
+        this.setWeather(Weather.CLEAR);
+        this.goTo(GOLDEN_HOUR - 1250, "202 152 206 -90 -10");
+        this.context.waitTicks(40);
+        this.screenshotNow("night_sky_rainbow");
         this.configure(config -> config.rainbows = false);
-        this.screenshot("night_sky_no_rainbow");
+        this.screenshotNow("night_sky_no_rainbow");
         this.configure(config -> config.rainbows = true);
         this.toggleHud();
     }

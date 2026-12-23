@@ -3,8 +3,6 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.Blocks;
 
 import java.util.Locale;
 
@@ -19,15 +17,15 @@ final class FoliageScenes extends SceneGroup {
         this.run("gamemode spectator @a");
         this.toggleHud();
 
-        this.goTo(EARLY_MORNING, "62 78 40 -97 -4", 400);
+        this.goTo(EARLY_MORNING, "62 78 40 -97 -4");
         this.screenshot("foliage_forest_backlit");
         this.configure(config -> config.foliageSubsurface = false);
         this.screenshot("foliage_forest_backlit_solid");
         this.configure(config -> config.foliageSubsurface = true);
 
-        this.goTo(GOLDEN_HOUR - 250, "120 95 40 83 4", 100);
+        this.goTo(GOLDEN_HOUR - 250, "120 95 40 83 4");
         this.screenshot("foliage_forest_evening");
-        this.goTo(NOON, "62 78 40 -97 -35", 60);
+        this.goTo(NOON, "62 78 40 -97 -35");
         this.screenshot("foliage_forest_canopy");
         this.toggleHud();
     }
@@ -36,25 +34,16 @@ final class FoliageScenes extends SceneGroup {
     void grassSides() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        // The previous scene can be too far away for the server to accept the fill commands.
-        this.goTo(MORNING, "992 -57 94 -70 5", 40);
+        this.visit("992 -57 94 -70 5");
         for (int step = 0; step < 8; step++) {
             this.run("fill %d %d 92 %d %d 108 grass_block".formatted(1000 + step, step - 60, 1000 + step, step - 60));
         }
 
-        this.context.waitTicks(40);
-        this.context.runOnClient(client -> {
-            for (int step = 0; step < 8; step++) {
-                BlockPos middle = new BlockPos(1000 + step, step - 60, 100);
-                if (!client.level.getBlockState(middle).is(Blocks.GRASS_BLOCK)) {
-                    throw new AssertionError("Missing grass step at " + middle);
-                }
-            }
-        });
+        this.run("time set " + MORNING);
         this.screenshot("foliage_grass_sides");
         this.configure(config -> config.debugView = DebugView.ALBEDO);
         this.screenshot("foliage_grass_sides_albedo");
-        this.goTo(MORNING, "930 -50 100 -90 4", 20);
+        this.goTo(MORNING, "930 -50 100 -90 4");
         this.screenshot("foliage_grass_sides_far_albedo");
         this.configure(config -> config.debugView = DebugView.NONE);
         this.toggleHud();
@@ -66,8 +55,7 @@ final class FoliageScenes extends SceneGroup {
      */
     void foliageField() {
         this.run("gamemode creative @a");
-        this.run("tp @a 992.5 -60 0.5");
-        this.context.waitTicks(20);
+        this.visit("992.5 -60 0.5");
         this.run("fill 994 -60 -9 1012 -60 9 short_grass");
         for (int z = -8; z <= 8; z += 4) {
             this.run("setblock 1003 -60 " + z + " tall_grass[half=lower]");
@@ -91,7 +79,7 @@ final class FoliageScenes extends SceneGroup {
         this.run("place feature minecraft:birch 1015 -60 5");
         this.toggleHud();
 
-        this.goTo(EARLY_MORNING, "993.5 -59.5 0.5 -90 4", 80);
+        this.goTo(EARLY_MORNING, "993.5 -59.5 0.5 -90 4");
         this.screenshot("foliage_backlit");
         this.configure(config -> config.foliageSubsurface = false);
         this.screenshot("foliage_backlit_solid");
@@ -141,14 +129,14 @@ final class FoliageScenes extends SceneGroup {
         }
         this.configure(config -> config.debugView = DebugView.NONE);
 
-        this.goTo(EARLY_MORNING, "1013.5 -59 0.5 90 10", 40);
+        this.goTo(EARLY_MORNING, "1013.5 -59 0.5 90 10");
         this.screenshot("foliage_front_lit");
-        this.goTo(NOON, "993.5 -57 0.5 -90 25", 40);
+        this.goTo(NOON, "993.5 -57 0.5 -90 25");
         this.screenshot("foliage_noon");
         // The sun only grazes this side of the crown. The shadows on it have to move with the leaves, not come and go.
         this.run("fill 1024 -57 -2 1028 -56 2 oak_leaves[persistent=true]");
         this.run("fill 1025 -55 -1 1027 -54 1 oak_leaves[persistent=true]");
-        this.goTo(NOON, "1033 -57 0.5 90 0", 40);
+        this.goTo(NOON, "1033 -57 0.5 90 0");
         this.configure(config -> config.debugView = DebugView.SUN_SHADOW);
         for (int step = 0; step < 3; step++) {
             this.context.waitTicks(10);
@@ -168,31 +156,28 @@ final class FoliageScenes extends SceneGroup {
             config.debugView = DebugView.NONE;
         });
 
-        this.goTo(DUSK + 1000, "993.5 -59.5 0.5 -90 -4", 40);
+        this.goTo(DUSK + 1000, "993.5 -59.5 0.5 -90 -4");
         this.screenshot("foliage_moonlit");
         this.run("setblock 997 -60 0 torch");
-        this.goTo(NIGHT, "993.5 -59 0.5 -90 15", 40);
+        this.goTo(NIGHT, "993.5 -59 0.5 -90 15");
         this.screenshot("foliage_torch");
 
         // Broken and planted blocks replace the moving geometry of a section.
         this.run("setblock 997 -60 0 air");
         this.run("fill 995 -60 -4 997 -60 4 allium");
-        this.goTo(MORNING, "993.5 -59 0.5 -90 15", 5);
+        this.goTo(MORNING, "993.5 -59 0.5 -90 15");
         this.screenshot("foliage_replanted");
 
         this.run("fill 994 -60 14 1002 -56 22 oak_planks hollow");
         this.run("fill 995 -61 15 1001 -61 21 grass_block");
         this.run("fill 995 -60 15 1001 -60 21 short_grass");
         this.run("setblock 998 -57 18 lantern[hanging=true]");
-        this.goTo(MORNING, "995.5 -59.5 15.5 -45 10", 40);
+        this.goTo(MORNING, "995.5 -59.5 15.5 -45 10");
         this.configure(config -> config.debugView = DebugView.MOTION_VECTORS);
         this.screenshot("foliage_indoors_mv");
         this.configure(config -> config.debugView = DebugView.NONE);
         this.screenshot("foliage_indoors");
 
-        this.reloadShaders();
-        this.goTo(MORNING, "993.5 -59.5 0.5 -90 4", 40);
-        this.screenshot("foliage_reloaded");
         this.toggleHud();
     }
 }

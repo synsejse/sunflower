@@ -3,7 +3,7 @@ package com.synsenetwork.sunflower.gametest;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.client.InactivityFpsLimit;
 
 import java.util.Collections;
 import java.util.EnumSet;
@@ -27,7 +27,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
         STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY,
         LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME,
         MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE,
-        SHADER_PREPARATION
+        REFERENCE, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -38,8 +38,11 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
             Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME,
-            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE, Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE);
+            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE, Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE,
+            Scene.REFERENCE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
+    /** Vanilla's slider calls this unlimited. */
+    private static final int MAX_FPS = 260;
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
 
@@ -62,6 +65,13 @@ public class SunflowerGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
+        // Vanilla would soon draw ten frames per second, as nobody touches the keyboard.
+        context.runOnClient(client -> {
+            client.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
+            client.options.framerateLimit().set(MAX_FPS);
+            client.options.enableVsync().set(false);
+        });
+
         if (!BENCHMARK && SCENES.contains(Scene.SHADER_PREPARATION)) {
             new ShaderPreparationScenes(context).titleScreen();
         }
@@ -83,6 +93,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             });
             world.getServer().runCommand("gamerule advance_time false");
             world.getServer().runCommand("gamerule spawn_mobs false");
+            world.getServer().runCommand("gamerule send_command_feedback false");
             world.getServer().runCommand("weather clear 1000000");
             world.getServer().runCommand("gamemode creative @a");
             world.getServer().runCommand("item replace entity @a weapon.mainhand with minecraft:oak_sapling");
@@ -165,9 +176,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
     /** Comes right after the other world, whose scene must be gone. */
     private void flatWorld(ClientGameTestContext context) {
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
-            context.waitTicks(100);
-            context.takeScreenshot(
-                    TestScreenshotOptions.of("second_world").withDestinationDir(SceneGroup.SCREENSHOTS));
+            world.getServer().runCommand("gamerule send_command_feedback false");
+            new YardScenes(context, world).screenshot("second_world");
             if (SCENES.contains(Scene.YARD)) {
                 YardScenes group = new YardScenes(context, world);
                 group.yard();
@@ -212,6 +222,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.PHOTO_MODE)) {
                 new PhotoModeScenes(context, world).stillLife();
+            }
+            if (SCENES.contains(Scene.REFERENCE)) {
+                new ReferenceScenes(context, world).pictures();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

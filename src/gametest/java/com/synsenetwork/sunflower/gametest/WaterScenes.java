@@ -19,8 +19,7 @@ final class WaterScenes extends SceneGroup {
     /** A pool with walls of glass around, in front of and within it, seen from above, through glass and from below. */
     void waterAndGlass() {
         this.run("gamemode spectator @a");
-        this.run("tp @a 400.5 -50 -4.5");
-        this.context.waitTicks(20);
+        this.visit("400.5 -50 -4.5");
         this.run("fill 390 -60 2 411 -54 22 sandstone");
         this.run("fill 391 -59 3 410 -54 21 water");
         this.run("fill 391 -59 16 410 -56 21 sand");
@@ -49,31 +48,31 @@ final class WaterScenes extends SceneGroup {
         this.run("fill 414 -60 14 418 -52 18 stone");
         this.run("setblock 416 -51 14 water");
 
-        this.goTo(NOON + 1500, "400.5 -50 -3.5 0 28", 100);
+        this.goTo(NOON + 1500, "400.5 -50 -3.5 0 28");
         this.screenshot("water_through_glass");
-        this.goTo(MORNING, "409.5 -51.5 8.5 60 25", 40);
+        this.goTo(MORNING, "409.5 -51.5 8.5 60 25");
         this.screenshot("water_morning");
-        this.goTo(NOON, "400.5 -51 14.5 0 50", 40);
+        this.goTo(NOON, "400.5 -51 14.5 0 50");
         this.screenshot("water_shore_foam");
-        this.goTo(GOLDEN_HOUR, "409.5 -52 12.5 90 8", 40);
+        this.goTo(GOLDEN_HOUR, "409.5 -52 12.5 90 8");
         this.screenshot("water_golden_hour");
-        this.goTo(NOON, "405.5 -59 -2.5 0 -5", 40);
+        this.goTo(NOON, "405.5 -59 -2.5 0 -5");
         this.screenshot("water_window");
-        this.goTo(NOON, "400.5 -58.5 4.5 0 15", 40);
+        this.goTo(NOON, "400.5 -58.5 4.5 0 15");
         this.screenshot("underwater_caustics");
-        this.goTo(NOON, "400.5 -58.5 13.5 180 -40", 40);
+        this.goTo(NOON, "400.5 -58.5 13.5 180 -40");
         this.screenshot("underwater_surface");
-        this.goTo(NOON, "416.5 -56 6.5 0 10", 40);
+        this.goTo(NOON, "416.5 -56 6.5 0 10");
         this.screenshot("waterfall");
 
-        this.goTo(NOON + 1500, "423.5 -57 -2.5 0 15", 40);
+        this.goTo(NOON + 1500, "423.5 -57 -2.5 0 15");
         this.screenshot("glass_layers");
-        this.goTo(NOON + 1500, "429.5 -57 -2.5 0 15", 10);
+        this.goTo(NOON + 1500, "429.5 -57 -2.5 0 15");
         this.screenshot("glass_kinds");
-        this.goTo(NIGHT, "428.5 -57 5.5 0 15", 40);
+        this.goTo(NIGHT, "428.5 -57 5.5 0 15");
         this.screenshot("glass_lantern_night");
 
-        this.goTo(NOON + 1500, "400.5 -50 -3.5 0 28", 40);
+        this.goTo(NOON + 1500, "400.5 -50 -3.5 0 28");
         this.configure(config -> config.debugView = DebugView.SUN_SHADOW);
         this.screenshot("water_debug_sun_shadow");
         this.configure(config -> {
@@ -90,11 +89,12 @@ final class WaterScenes extends SceneGroup {
             config.waterFoam = true;
             config.fancyGlass = true;
         });
+        this.settle();
         this.layerMotion();
 
         // Both the water surface and the connected panes come from the same blocks and the same vertex layer.
         this.run("fill 404 -54 11 407 -54 11 magenta_stained_glass_pane[waterlogged=true]");
-        this.goTo(NOON, "405.5 -53 8.5 0 25", 30);
+        this.goTo(NOON, "405.5 -53 8.5 0 25");
         this.screenshot("waterlogged_panes");
         this.run("gamemode creative @a");
     }
@@ -110,7 +110,8 @@ final class WaterScenes extends SceneGroup {
 
         // A still camera leaves only the particles moving. One goes through the G-buffer, the other through
         // translucency. At zero delta ticks they are part of a tick behind their last extracted positions.
-        this.goTo(NOON, "400.5 -50 -3.5 0 0", 40);
+        this.goTo(NOON, "400.5 -50 -3.5 0 0");
+        this.settle();
         this.context.runOnClient(client -> {
             Particle flame = client.particleEngine.createParticle(ParticleTypes.FLAME, 401.5, -47.5, 0.5, 0, 0, 0);
             Particle smoke = client.particleEngine.createParticle(
@@ -149,8 +150,7 @@ final class WaterScenes extends SceneGroup {
     /** Lamps over, in and beside a lake, behind coloured windows that it reflects, and next to ice and slime. */
     void lampsOnWaterAndGlass() {
         this.run("gamemode spectator @a");
-        this.run("tp @a 500.5 -50 0");
-        this.context.waitTicks(20);
+        this.visit("500.5 -50 0");
         this.run("fill 480 -61 0 520 -61 30 grass_block");
         this.run("fill 484 -64 4 516 -61 26 water");
         this.run("setblock 508 -64 10 glowstone");
@@ -176,11 +176,11 @@ final class WaterScenes extends SceneGroup {
         this.run("setblock 530 -60 6 lantern");
         this.run("setblock 534 -60 6 lantern");
 
-        this.goTo(NIGHT, "500.5 -58 -2.5 0 12", 100);
+        this.goTo(NIGHT, "500.5 -58 -2.5 0 12");
         this.screenshot("lake_lanterns_night");
-        this.goTo(NIGHT, "508.5 -57 4.5 0 45", 80);
+        this.goTo(NIGHT, "508.5 -57 4.5 0 45");
         this.screenshot("lake_glowstone_night");
-        this.goTo(NIGHT, "532.5 -58.5 1.5 0 8", 80);
+        this.goTo(NIGHT, "532.5 -58.5 1.5 0 8");
         this.screenshot("clear_blocks_lanterns");
         this.configure(config -> config.translucentLight = false);
         this.screenshot("clear_blocks_vanilla_light");

@@ -12,7 +12,6 @@ import java.awt.image.BufferedImage;
 final class CanopyScenes extends SceneGroup {
     /** Successive pictures of the shafts, to see how much they flicker as the leaves move. */
     private static final int PICTURES = 8;
-    private static final int CANOPY_SETTLE_TICKS = 400;
     private static final double MAX_BRIGHTNESS_RATIO = 1.25;
 
     CanopyScenes(ClientGameTestContext context, TestSingleplayerContext world) {
@@ -22,13 +21,12 @@ final class CanopyScenes extends SceneGroup {
     void underLeaves() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NOON, "530.5 119 400.5 0 -7", 60);
+        this.visit("530.5 119 400.5 0 -7");
         this.run("fill 504 131 385 556 131 450 oak_leaves[persistent=true]");
         this.run("fill 525 131 385 527 131 450 air");
         this.run("fill 534 131 385 539 131 450 stone");
         this.run("fill 504 107 428 556 130 428 gray_concrete");
-        // LightshaftSense needs time to respond to the roof before the pictures.
-        this.context.waitTicks(CANOPY_SETTLE_TICKS);
+        this.run("time set " + NOON);
 
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
@@ -36,7 +34,6 @@ final class CanopyScenes extends SceneGroup {
             config.coloredLightFog = true;
             config.debugView = DebugView.VOLUMETRICS;
         });
-        this.context.waitTicks(20);
         for (int i = 0; i < PICTURES; i++) {
             this.screenshot("shafts_canopy_" + i);
             this.context.waitTicks(2);
@@ -45,7 +42,6 @@ final class CanopyScenes extends SceneGroup {
         // An empty glow grid and no glow grid should give the same daylight.
         double withGlow = this.shaftBrightness("shafts_with_glow_grid");
         this.configure(config -> config.coloredLightFog = false);
-        this.context.waitTicks(20);
         double withoutGlow = this.shaftBrightness("shafts_without_glow_grid");
         if (Math.min(withGlow, withoutGlow) <= 0
                 || Math.max(withGlow, withoutGlow) > MAX_BRIGHTNESS_RATIO * Math.min(withGlow, withoutGlow)) {

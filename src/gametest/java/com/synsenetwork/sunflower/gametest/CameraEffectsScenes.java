@@ -15,6 +15,8 @@ import java.util.UUID;
 final class CameraEffectsScenes extends SceneGroup {
     /** Minimum increase on the riverbank, in steps of the screenshot's green channel. */
     private static final int MIN_NIGHT_GAIN = 15;
+    /** The fog of a boss comes and goes over two seconds. */
+    private static final int FOG_TICKS = 45;
 
     CameraEffectsScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -30,10 +32,9 @@ final class CameraEffectsScenes extends SceneGroup {
 
     private void nightVision() {
         // The bottom third is the river and its banks, clear of the bright stars and nebulae.
-        this.goTo(NIGHT, "14.823 70 58.499 -72.3 7", 250);
+        this.goTo(NIGHT, "14.823 70 58.499 -72.3 7");
         double dark = this.riverBrightness(this.picture("camera_effects_night"));
         this.run("effect give @a night_vision infinite 0 true");
-        this.context.waitTicks(45);
         double bright = this.riverBrightness(this.picture("camera_effects_night_vision"));
         this.run("effect clear @a night_vision");
         if (bright < dark + MIN_NIGHT_GAIN) {
@@ -54,13 +55,13 @@ final class CameraEffectsScenes extends SceneGroup {
 
     private void bossFog() {
         // Request fog independently of the boss music and screen darkening flags.
-        this.goTo(MORNING, "14.823 87 58.499 -72.3 16", 80);
+        this.goTo(MORNING, "14.823 87 58.499 -72.3 16");
         double clear = this.ridgeContrast(this.picture("camera_effects_clear"));
         BossEvent boss = new ServerBossEvent(UUID.randomUUID(), Component.literal("Fog"),
                 BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS).setCreateWorldFog(true);
         this.context.runOnClient(client -> client.gui.hud.getBossOverlay()
                 .update(ClientboundBossEventPacket.createAddPacket(boss)));
-        this.context.waitTicks(45);
+        this.context.waitTicks(FOG_TICKS);
         double fogged = this.ridgeContrast(this.picture("camera_effects_boss_fog"));
 
         // The ordinary haze and shafts can be switched off without revealing the ridge.
@@ -75,7 +76,7 @@ final class CameraEffectsScenes extends SceneGroup {
             config.fog = true;
             config.volumetricLight = true;
         });
-        this.context.waitTicks(35);
+        this.context.waitTicks(FOG_TICKS);
         double restored = this.ridgeContrast(this.picture("camera_effects_restored"));
         if (Math.max(fogged, alone) >= Math.min(clear, restored) / 2) {
             throw new AssertionError("Only the boss event should hide the distant ridge");

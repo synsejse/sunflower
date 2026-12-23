@@ -11,7 +11,6 @@ import java.util.Locale;
 
 /** Places that daylight only gets into by way of other surfaces, or that none may get into. */
 final class LightBounceScenes extends SceneGroup {
-    private static final int SETTLE_TICKS = 40;
     /** How much brighter the end of the passage should be if light may go on over all surfaces. */
     private static final double MIN_BOUNCE_GAIN = 1.2;
     /**
@@ -33,7 +32,8 @@ final class LightBounceScenes extends SceneGroup {
     void passage() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NOON, "276.5 -58.5 10.5 180 10", SETTLE_TICKS);
+        this.visit("276.5 -58.5 10.5 180 10");
+        this.run("time set " + NOON);
         this.run("fill 270 -61 0 282 -55 12 white_concrete");
         this.run("fill 271 -60 1 273 -56 11 air");
         this.run("fill 274 -60 9 277 -56 11 air");
@@ -59,19 +59,17 @@ final class LightBounceScenes extends SceneGroup {
                     "Light from all bounces is %.1f/255 around the corner, that of one %.1f", often, once));
         }
 
-        this.goTo(NOON, "272.5 -58 -6.5 0 5", SETTLE_TICKS);
+        this.goTo(NOON, "272.5 -58 -6.5 0 5");
         this.screenshot("bounces_entrance");
-        this.goTo(NOON, "280.5 -58.5 10.5 180 10", 0);
+        this.goTo(NOON, "280.5 -58.5 10.5 180 10");
         this.checkSealed("bounces_sealed_room");
 
         this.run("fill 279 -55 2 281 -55 4 red_stained_glass");
         this.run("fill 279 -55 6 281 -55 8 blue_stained_glass");
-        this.context.waitTicks(SETTLE_TICKS);
         this.screenshot("bounces_stained_glass");
         this.run("fill 279 -55 1 281 -55 11 white_concrete");
         this.checkSealed("bounces_roof_closed");
         this.run("setblock 280 -59 4 glowstone");
-        this.context.waitTicks(SETTLE_TICKS);
         this.screenshot("bounces_lamp");
         this.run("setblock 280 -59 4 air");
         this.checkSealed("bounces_lamp_taken_away");
@@ -116,7 +114,6 @@ final class LightBounceScenes extends SceneGroup {
 
     /** Takes a picture and one of its indirect light, and gives that. */
     private BufferedImage diffuseLight(String name) {
-        this.context.waitTicks(SETTLE_TICKS);
         this.screenshot(name);
         this.configure(config -> config.debugView = DebugView.DIFFUSE_GI);
         BufferedImage picture = this.picture(name + "_diffuse");
@@ -131,7 +128,8 @@ final class LightBounceScenes extends SceneGroup {
     void sunlitCorner() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NOON, "300.5 -59 23.5 180 32", SETTLE_TICKS);
+        this.visit("300.5 -59 23.5 180 32");
+        this.run("time set " + NOON);
         this.run("fill 290 -60 18 310 -60 35 gray_concrete");
         this.run("fill 290 -59 20 310 -55 20 smooth_quartz");
         this.run("fill 290 -57 21 310 -57 22 smooth_quartz_slab[type=top]");

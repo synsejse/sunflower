@@ -14,11 +14,11 @@ final class WireframeScenes extends SceneGroup {
 
     void triangles() {
         this.run("gamemode spectator @a");
-        this.goTo(NOON, "8 6.38 -7 0 0", 20);
+        this.visit("8 6.38 -7 0 0");
+        this.run("time set " + NOON);
         this.run("fill 0 0 8 7 15 8 red_concrete");
         this.run("fill 8 0 8 15 15 8 oak_planks");
         this.configure(config -> config.debugView = DebugView.WIREFRAME);
-        this.context.waitTicks(20);
 
         // A row across the wall crosses only the two outside edges and the diagonal, even across two materials.
         BufferedImage wall = this.picture("wireframe_wall");
@@ -30,7 +30,6 @@ final class WireframeScenes extends SceneGroup {
         // Splitting the rectangle introduces new edges. The slab keeps its own white triangles in the same BLAS.
         this.run("fill 6 6 8 9 9 8 air");
         this.run("setblock 12 6 5 stone_slab");
-        this.context.waitTicks(20);
         this.screenshot("wireframe_opening");
         this.configure(config -> config.debugView = DebugView.ALBEDO);
         this.screenshot("wireframe_albedo");

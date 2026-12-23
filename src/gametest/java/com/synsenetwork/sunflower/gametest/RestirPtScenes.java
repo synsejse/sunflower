@@ -11,9 +11,6 @@ import java.util.Locale;
 
 /** A hall that gets all of its light from the sun on one patch of its floor, with and without ReSTIR PT. */
 final class RestirPtScenes extends SceneGroup {
-    /** Daylight from before there were walls takes that long to fade from one bounce to the next. */
-    private static final int FADE_TICKS = 200;
-    private static final int SETTLE_TICKS = 60;
     /** Sharing paths must not change how bright their light is. */
     private static final double MAX_DIFFERENCE = 0.05;
 
@@ -24,7 +21,8 @@ final class RestirPtScenes extends SceneGroup {
     void sunlitHall() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NOON, "1550.5 -57 -4.5 0 12", 40);
+        this.visit("1550.5 -57 -4.5 0 12");
+        this.run("time set " + NOON);
         this.run("fill 1541 -61 -7 1559 -52 14 smooth_quartz hollow");
         this.run("fill 1541 -60 -6 1541 -53 13 red_concrete");
         this.run("fill 1559 -60 -6 1559 -53 13 blue_concrete");
@@ -33,7 +31,6 @@ final class RestirPtScenes extends SceneGroup {
         this.run("fill 1549 -52 8 1552 -52 11 air");
         // The light on the floor drifts with the clouds.
         this.configure(config -> config.clouds = false);
-        this.context.waitTicks(FADE_TICKS);
 
         double alone = this.light("paths_alone");
         this.configure(config -> config.restirPt = true);
@@ -54,7 +51,6 @@ final class RestirPtScenes extends SceneGroup {
 
     /** The mean of the indirect light in the picture. */
     private double light(String name) {
-        this.context.waitTicks(SETTLE_TICKS);
         this.screenshot(name);
         this.configure(config -> config.debugView = DebugView.DIFFUSE_GI);
         BufferedImage picture = this.picture(name + "_diffuse");

@@ -25,7 +25,8 @@ final class GreedyMeshingScenes extends SceneGroup {
 
     void wall() {
         this.run("gamemode spectator @a");
-        this.goTo(NOON, "7.5 6.88 -3 0 0", 20);
+        this.visit("7.5 6.88 -3 0 0");
+        this.run("time set " + NOON);
         this.run("fill -16 0 8 15 7 8 red_concrete");
         this.run("fill -16 8 8 15 15 8 blue_concrete");
         this.configure(config -> config.debugView = DebugView.ALBEDO);
@@ -68,7 +69,8 @@ final class GreedyMeshingScenes extends SceneGroup {
 
     void slabFloor() {
         this.run("gamemode spectator @a");
-        this.goTo(NOON, "8 9 4 0 90", 20);
+        this.visit("8 9 4 0 90");
+        this.run("time set " + NOON);
         this.run("fill 4 5 2 7 5 5 stone_slab");
         this.run("fill 8 5 2 11 5 5 oak_slab");
         this.configure(config -> config.debugView = DebugView.ALBEDO);
@@ -98,7 +100,8 @@ final class GreedyMeshingScenes extends SceneGroup {
      */
     void glassOverWater() {
         this.run("gamemode spectator @a");
-        this.goTo(NOON, "8 10 4 0 90", 20);
+        this.visit("8 10 4 0 90");
+        this.run("time set " + NOON);
         this.run("fill 3 4 1 12 5 6 stone");
         this.run("fill 4 5 2 11 5 5 water");
         this.run("fill 4 7 2 7 7 5 red_stained_glass");

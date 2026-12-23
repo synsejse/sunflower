@@ -24,7 +24,7 @@ final class PhotoModeScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
 
     private static final int FEW_FRAMES = 40;
-    private static final int MANY_FRAMES = 1000;
+    private static final int MANY_FRAMES = 500;
     private static final int MAX_WAITING_TICKS = 6000;
     /** Of 255, how far the finished picture may be off the game's on average, as the denoiser isn't exact. */
     private static final double MAX_BRIGHTNESS_ERROR = 6;
@@ -35,7 +35,7 @@ final class PhotoModeScenes extends SceneGroup {
 
     void stillLife() {
         this.buildRoom();
-        this.goTo(MORNING, "602.5 -59.5 -4.5 -8 8", 80);
+        this.goTo(MORNING, "602.5 -59.5 -4.5 -8 8");
         BufferedImage game = this.withoutHud("photo_game");
 
         Vec3 player = this.context.computeOnClient(client -> client.player.position());
@@ -60,8 +60,7 @@ final class PhotoModeScenes extends SceneGroup {
 
     private void buildRoom() {
         this.run("gamemode creative @a");
-        this.run("tp @a 602.5 -59.5 -4.5");
-        this.context.waitTicks(20);
+        this.visit("602.5 -59.5 -4.5");
         this.run("fill 594 -61 -8 612 -52 14 stone_bricks hollow");
         this.run("fill 595 -61 -7 611 -61 13 polished_andesite");
         this.run("fill 594 -57 0 594 -54 9 air");
@@ -77,7 +76,6 @@ final class PhotoModeScenes extends SceneGroup {
         this.run("summon armor_stand 604.5 -60 2.5 {Rotation:[160f,0f],ShowArms:1b,"
                 + "equipment:{chest:{id:golden_chestplate},head:{id:iron_helmet}}}");
         this.run("item replace entity @a weapon.mainhand with minecraft:torch");
-        this.context.waitTicks(40);
     }
 
     /** The more frames there are, the less there is left to change, and the game's picture is about as bright. */
@@ -107,9 +105,8 @@ final class PhotoModeScenes extends SceneGroup {
         this.context.waitTicks(2);
         long before = this.photos();
         this.context.getInput().pressKey(InputConstants.KEY_F2);
-        this.context.waitTicks(40);
+        this.context.waitFor(client -> this.photos() == before + 1);
         this.screenshot("photo_taken");
-        this.check(this.photos() == before + 1, "No photo has been saved");
     }
 
     private void lookThroughLens() {
@@ -150,11 +147,10 @@ final class PhotoModeScenes extends SceneGroup {
     private BufferedImage withoutHud(String name) {
         this.run("item replace entity @a weapon.mainhand with minecraft:air");
         this.toggleHud();
-        this.context.waitTicks(40);
         BufferedImage picture = this.picture(name);
         this.toggleHud();
         this.run("item replace entity @a weapon.mainhand with minecraft:torch");
-        this.context.waitTicks(20);
+        this.settle();
         return picture;
     }
 

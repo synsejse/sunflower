@@ -29,7 +29,8 @@ final class TerrainScenes extends SceneGroup {
 
     void forest() {
         this.run("gamemode spectator @a");
-        this.goTo(MORNING, "14.823 87 58.499 -72.3 23", 365);
+        this.goTo(MORNING, "14.823 87 58.499 -72.3 23");
+        this.settle();
         this.context.runOnClient(client -> this.checkHeaps(client.levelRenderer));
         this.screenshot("terrain_forest");
         this.run("gamemode creative @a");

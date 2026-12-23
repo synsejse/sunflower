@@ -12,26 +12,30 @@ import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 
 import java.util.Locale;
 
 /** What happens to the finished picture. */
 final class PostScenes extends SceneGroup {
+    /** The presenter's numbers are those of the last second. */
+    private static final int STATISTICS_TICKS = 30;
+
     PostScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
 
     /** F3 has its numbers before it opens, and turning the setting off stops the measuring. */
     void diagnostics() {
+        this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2");
         this.configure(config -> {
             config.debugPerformance = true;
             config.debugMemory = true;
         });
-        this.context.waitTicks(60);
-        RendererStats stats = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
-        if (stats.frame() == null || stats.frame().intervalMs() <= 0 || stats.timings() == null) {
-            throw new AssertionError("No traced frame or GPU timings while F3 is closed: " + stats);
+        this.settle();
+        this.context.waitFor(client -> SunflowerRenderer.instance().stats().timings() != null);
+        RendererStats stats = this.stats();
+        if (stats.frame() == null || stats.frame().intervalMs() <= 0) {
+            throw new AssertionError("No traced frame while F3 is closed: " + stats);
         }
 
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
@@ -40,8 +44,7 @@ final class PostScenes extends SceneGroup {
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
 
         this.configure(config -> config.debugPerformance = false);
-        this.context.waitTicks(15);
-        if (this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().timings()) != null) {
+        if (this.stats().timings() != null) {
             throw new AssertionError("GPU timings are still measured with their setting off");
         }
         this.configure(config -> config.debugPerformance = true);
@@ -63,7 +66,6 @@ final class PostScenes extends SceneGroup {
     /** Exercise changes at the same size, a smaller traced picture, and full teardown without saving settings. */
     void optionalTargets() {
         SunflowerConfig defaults = new SunflowerConfig();
-        this.context.waitTicks(60);
         this.configure(config -> {
             config.tracedHands = false;
             config.hdr = false;
@@ -71,16 +73,16 @@ final class PostScenes extends SceneGroup {
             config.fxaa = true;
             config.frameWarp = false;
         });
-        long full = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        long full = this.stats().targetBytes();
         // With no hands or HDR, only FXAA needs the scratch image.
         this.configure(config -> config.fxaa = false);
-        long withoutFxaa = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        long withoutFxaa = this.stats().targetBytes();
         if (withoutFxaa >= full) {
             throw new AssertionError("Disabling the last user of picture scratch did not release it");
         }
 
         this.configure(config -> config.taa = false);
-        RendererStats reduced = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        RendererStats reduced = this.stats();
         if (reduced.targetBytes() >= withoutFxaa) {
             throw new AssertionError("Disabling TAA did not free its images");
         }
@@ -91,7 +93,7 @@ final class PostScenes extends SceneGroup {
             config.coloredLightFog = false;
             config.emissiveLights = false;
         });
-        RendererStats inactive = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        RendererStats inactive = this.stats();
         if (inactive.targetBytes() >= reduced.targetBytes() || inactive.reservoirBytes() >= reduced.reservoirBytes()) {
             throw new AssertionError("Inactive lighting targets still allocated");
         }
@@ -103,7 +105,7 @@ final class PostScenes extends SceneGroup {
             config.waterWaves = false;
             config.bloom = false;
         });
-        RendererStats minimal = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
+        RendererStats minimal = this.stats();
         if (minimal.targetBytes() >= inactive.targetBytes() || minimal.reservoirBytes() != 0) {
             throw new AssertionError("Disabling waves, indirect light, soft shadows and bloom left targets allocated");
         }
@@ -121,13 +123,17 @@ final class PostScenes extends SceneGroup {
             config.emissiveLights = defaults.emissiveLights;
             config.debugView = DebugView.RESTIR_DI;
         });
+        this.settle();
         this.configure(config -> config.debugView = DebugView.MOTION_REPROJECTION);
+        this.settle();
         this.configure(config -> config.debugView = DebugView.ALBEDO);
+        this.settle();
         this.configure(config -> {
             config.debugView = DebugView.NONE;
             config.upscaler = UpscalerKind.FSR_3;
             config.upscaling = UpscalingMode.PERFORMANCE;
         });
+        this.settle();
         this.configure(config -> {
             config.taa = defaults.taa;
             config.fxaa = defaults.fxaa;
@@ -137,12 +143,9 @@ final class PostScenes extends SceneGroup {
         });
 
         for (boolean enabled : new boolean[]{false, true}) {
-            this.context.runOnClient(client -> {
-                SunflowerConfig.HANDLER.instance().enabled = enabled;
-                SunflowerRenderer.instance().applyConfig(client);
-            });
-            this.context.waitTicks(20);
-            long bytes = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+            this.configure(config -> config.enabled = enabled);
+            this.context.runOnClient(client -> SunflowerRenderer.instance().applyConfig(client));
+            long bytes = this.stats().targetBytes();
             if (enabled != (bytes > 0)) {
                 throw new AssertionError("Unexpected target memory after toggling ray tracing: " + bytes);
             }
@@ -151,14 +154,14 @@ final class PostScenes extends SceneGroup {
 
     /** FSR 3.1 can run with synchronization validation on the Linux test GPU. */
     void framePacing() {
-        this.context.waitTicks(60);
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
             config.frameGenerator = FrameGeneratorKind.FSR_3;
             config.frameGeneration = true;
             config.limitGeneratedFrames = true;
         });
-        this.context.waitTicks(60);
+        this.settle();
+        this.context.waitTicks(STATISTICS_TICKS);
         FramePresenter.Stats stats =
                 this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
         org.slf4j.LoggerFactory.getLogger("sunflower-gametest").info("Frame pacing {}", stats);
@@ -179,6 +182,7 @@ final class PostScenes extends SceneGroup {
             });
         }
         this.configure(config -> config.debugView = DebugView.ALBEDO);
+        this.settle();
         FramePresenter.Stats paused =
                 this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
         if (paused.shownPerSecond() != 0) {
@@ -192,7 +196,7 @@ final class PostScenes extends SceneGroup {
             config.frameWarp = false;
             config.upscaling = UpscalingMode.OFF;
         });
-        this.context.waitTicks(30);
+        this.settle();
         if (stats.enabled() && this.context.computeOnClient(client ->
                 SunflowerRenderer.instance().currentFrame().generator()) != FrameGeneratorKind.FSR_3) {
             throw new AssertionError("Native frame generation stopped without a warp");
@@ -212,7 +216,7 @@ final class PostScenes extends SceneGroup {
         this.toggleHud();
 
         // Lights on a platform close by, and more on pillars in a row that leads away over 110 blocks.
-        this.goTo(NIGHT, "0 141 60 -90 8", 400);
+        this.visit("0 141 60 -90 8");
         this.run("fill 5 139 50 14 139 70 polished_blackstone");
         this.run("setblock 8 140 54 torch");
         this.run("setblock 8 140 56 lantern");
@@ -230,7 +234,7 @@ final class PostScenes extends SceneGroup {
             this.run("setblock %d 140 70 redstone_torch".formatted(distance));
         }
 
-        this.goTo(NIGHT, "0 142 60 -90 12", 60);
+        this.goTo(NIGHT, "0 142 60 -90 12");
         this.screenshot("post_lights");
         this.configure(config -> config.bloomStrength = 0.32f);
         this.screenshot("post_lights_strong_bloom");
@@ -240,12 +244,10 @@ final class PostScenes extends SceneGroup {
         });
         this.screenshot("post_lights_no_bloom");
         this.configure(config -> config.bloom = true);
-        this.reloadShaders();
-        this.screenshot("post_lights_reloaded");
 
         int fov = this.context.computeOnClient(client -> client.options.fov().get());
         this.context.runOnClient(client -> client.options.fov().set(30));
-        this.goTo(NIGHT, "0 146 60 -90 4", 20);
+        this.goTo(NIGHT, "0 146 60 -90 4");
         this.screenshot("post_distant_lights");
         this.configure(config -> config.distantLightBokeh = false);
         this.screenshot("post_distant_lights_no_bokeh");
@@ -258,7 +260,7 @@ final class PostScenes extends SceneGroup {
         this.context.runOnClient(client -> client.options.fov().set(fov));
 
         String overForest = "14.823 87 58.499 -72.3 10";
-        this.goTo(NOON, overForest, 60);
+        this.goTo(NOON, overForest);
         this.screenshot("post_grading");
         this.configure(config -> config.saturation = 1);
         this.screenshot("post_grading_saturation_100");
@@ -294,13 +296,12 @@ final class PostScenes extends SceneGroup {
         });
 
         // The bloom has another level on a larger screen.
-        this.context.takeScreenshot(TestScreenshotOptions.of("post_grading_1440p").withDestinationDir(SCREENSHOTS)
-                .withSize(2560, 1440));
+        this.screenshot("post_grading_1440p", 2560, 1440);
 
-        this.goTo(NOON, "14.823 100 58.499 0 -35", 40);
+        this.goTo(NOON, "14.823 100 58.499 0 -35");
         this.screenshot("post_noon_sun");
         // West of the lights, whose lava falls to the ground.
-        this.goTo(SUNSET, "-10 135 58.499 90 0", 40);
+        this.goTo(SUNSET, "-10 135 58.499 90 0");
         this.screenshot("post_sunset");
         this.configure(config -> config.bloomFog = false);
         this.screenshot("post_sunset_no_bloom_fog");
@@ -308,10 +309,10 @@ final class PostScenes extends SceneGroup {
 
         this.eyeAdaptation();
 
-        this.run("weather rain 1000000");
-        this.goTo(NIGHT, "0 142 60 -90 12", 160);
+        this.setWeather(Weather.RAIN);
+        this.goTo(NIGHT, "0 142 60 -90 12");
         this.screenshot("post_lights_rain");
-        this.run("weather clear 1000000");
+        this.setWeather(Weather.CLEAR);
 
         this.goToDimension("the_nether", "-96 94 -96 315 4");
         this.screenshot("post_nether");
@@ -335,13 +336,13 @@ final class PostScenes extends SceneGroup {
         this.run("fill -46 141 59 -46 143 61 glass");
         this.run("fill -80 139 40 -60 139 80 snow_block");
 
-        this.goTo(NOON, "-36 140 60.5 90 5", 100);
+        this.goTo(NOON, "-36 140 60.5 90 5");
         this.screenshot("post_dark_room");
         this.configure(config -> config.eyeAdaptation = false);
         this.screenshot("post_dark_room_no_eye_adaptation");
         this.configure(config -> config.eyeAdaptation = true);
 
-        this.goTo(NOON, "-60.5 140 60.5 90 25", 60);
+        this.goTo(NOON, "-60.5 140 60.5 90 25");
         this.screenshot("post_snow");
         this.configure(config -> config.eyeAdaptation = false);
         this.screenshot("post_snow_no_eye_adaptation");

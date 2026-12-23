@@ -40,6 +40,7 @@ final class HdrScenes extends SceneGroup {
     /** The picture, the frame warp, a debug view and generated frames in HDR, and back in SDR without a restart. */
     void output() {
         this.configure(config -> config.hdr = true);
+        this.settle();
         String output = this.context.computeOnClient(client -> {
             HdrDisplay display = SunflowerRenderer.instance().hdr().display;
             if (HAS_HDR_DISPLAY && !display.isHdr()) {
@@ -60,7 +61,7 @@ final class HdrScenes extends SceneGroup {
         // Glow covers the screen but leaves the world's HDR highlights visible through it and the HUD.
         this.run("gamemode creative @a");
         this.run("item replace entity @a weapon.mainhand with minecraft:torch");
-        this.goTo(GOLDEN_HOUR - 600, "14.823 135 58.499 90 -8", 30);
+        this.goTo(GOLDEN_HOUR - 600, "14.823 135 58.499 90 -8");
         this.screenshot("hdr_torch_backdrop");
         this.run("item replace entity @a weapon.mainhand with minecraft:oak_sapling");
         this.run("gamemode spectator @a");
@@ -69,12 +70,13 @@ final class HdrScenes extends SceneGroup {
         this.toggleHud();
         this.configure(config -> config.debugView = DebugView.HDR_BRIGHTNESS);
         this.nightSky();
-        this.goTo(GOLDEN_HOUR - 600, "14.823 135 58.499 90 -8", 30);
+        this.goTo(GOLDEN_HOUR - 600, "14.823 135 58.499 90 -8");
         this.screenshot("hdr_brightness");
         this.toggleHud();
 
         // A view of a buffer goes to the display like a HUD.
         this.configure(config -> config.debugView = DebugView.ROUGHNESS);
+        this.settle();
         this.configure(config -> {
             config.debugView = DebugView.NONE;
             if (GENERATOR == FrameGeneratorKind.FSR_4) {
@@ -84,7 +86,9 @@ final class HdrScenes extends SceneGroup {
             config.frameGenerator = GENERATOR;
             config.frameGeneration = true;
         });
-        this.context.waitTicks(35);
+        this.settle();
+        // The presenter's numbers are those of the last second.
+        this.context.waitTicks(30);
         this.context.runOnClient(client -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             String status = renderer.hdr().display.status();
@@ -103,6 +107,7 @@ final class HdrScenes extends SceneGroup {
         });
 
         this.configure(config -> config.hdr = false);
+        this.settle();
         this.context.runOnClient(client -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             if (renderer.hdr().display.isHdr() || renderer.currentFrame().generator() != GENERATOR) {
@@ -129,12 +134,12 @@ final class HdrScenes extends SceneGroup {
             config.clouds = false;
             config.stars = false;
         });
-        this.goTo(NIGHT + 2 * DAY_TICKS, "14.823 220 58.499 180 -55", 30);
+        this.goTo(NIGHT + 2 * DAY_TICKS, "14.823 220 58.499 180 -55");
         this.checkNebula(this.picture("hdr_nebula"), null);
 
         // A thinner band lower in the sky, with the least headroom at the default peak brightness.
         this.configure(config -> config.paperWhite = HdrDisplay.MAX_PAPER_WHITE_NITS);
-        this.goTo(20 * DAY_TICKS + 20372, "14.823 220 58.499 -45.54 -44.21", 30);
+        this.goTo(20 * DAY_TICKS + 20372, "14.823 220 58.499 -45.54 -44.21");
         this.checkNebula(this.picture("hdr_nebula_late"), null);
 
         // The same band must still reach HDR in the preview when the swapchain is SDR.

@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
-import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.renderer.EndFlashState;
@@ -34,11 +33,10 @@ final class DimensionScenes extends SceneGroup {
         this.screenshot("nether_wastes");
 
         // The storm keeps its output while the grid and its history go away with the colored fog.
-        long full = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        long full = this.stats().targetBytes();
         this.configure(config -> config.coloredLightFog = false);
-        this.context.waitTicks(12);
         this.screenshot("nether_wastes_storm");
-        long storm = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats().targetBytes());
+        long storm = this.stats().targetBytes();
         if (storm >= full) {
             throw new AssertionError("Storm alone kept the air grid");
         }
@@ -75,7 +73,7 @@ final class DimensionScenes extends SceneGroup {
 
     private void end() {
         // Flashes come every 600 ticks, and none is near this time.
-        this.run("time set " + NOON);
+        this.run("time of the_end set " + NOON);
         this.goToDimension("the_end", "70 80 0 90 5");
         this.screenshot("end_shadows");
         this.goToDimension("the_end", "58 88 -58 45 12");
@@ -95,10 +93,13 @@ final class DimensionScenes extends SceneGroup {
         this.configure(config -> config.volumetricLight = true);
 
         // At its brightest about now.
-        this.run("time set " + (NOON + 250));
-        this.context.waitTicks(10);
+        this.run("time of the_end set " + (NOON + 200));
+        this.settle();
         String towardsFlash = this.context.computeOnClient(client -> {
             EndFlashState flash = client.level.endFlashState();
+            if (flash.getIntensity(1) < 0.9F) {
+                throw new AssertionError("The End's flash is only " + flash.getIntensity(1) + " bright");
+            }
             return flash.getYAngle() + " " + flash.getXAngle();
         });
         this.goToDimension("the_end", "90 75 0 " + towardsFlash);

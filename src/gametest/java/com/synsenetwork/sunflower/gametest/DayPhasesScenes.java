@@ -25,15 +25,15 @@ final class DayPhasesScenes extends SceneGroup {
         this.toggleHud();
 
         // Hold the view still to compare cloud color, distant haze and light on the trees through sunset.
-        this.goTo(NOON, WEST, 160);
+        this.goTo(NOON, WEST);
         this.screenshot("day_phases_daylight");
-        this.goTo(LOW_SUN, WEST, SETTLE_TICKS);
+        this.goTo(LOW_SUN, WEST);
         this.screenshot("day_phases_golden_hour");
-        this.goTo(SUNSET, WEST, SETTLE_TICKS);
+        this.goTo(SUNSET, WEST);
         this.screenshot("day_phases_sunset");
-        this.goTo(DUSK, WEST, SETTLE_TICKS);
+        this.goTo(DUSK, WEST);
         this.screenshot("day_phases_blue_hour");
-        this.goTo(NIGHT, WEST, SETTLE_TICKS);
+        this.goTo(NIGHT, WEST);
         this.screenshot("day_phases_night");
 
         // Clouds and automatic exposure can change the sample even when the palette is the same.
@@ -49,7 +49,7 @@ final class DayPhasesScenes extends SceneGroup {
             throw new AssertionError("Sky blue minus red at dusk " + dusk + ", midnight " + night + ", dawn " + dawn);
         }
 
-        this.goTo(SUNRISE, EAST, 30);
+        this.goTo(SUNRISE, EAST);
         this.screenshot("day_phases_sunrise");
         this.configure(config -> {
             config.clouds = true;
@@ -60,7 +60,7 @@ final class DayPhasesScenes extends SceneGroup {
 
     /** Mean excess of blue over red in the band of open sky above the horizon. */
     private int skyBlue(int time, String pose, String name) {
-        this.goTo(time, pose, 30);
+        this.goTo(time, pose);
         BufferedImage picture = this.picture("day_phases_" + name);
         int top = picture.getHeight() / 8;
         int bottom = picture.getHeight() / 4;

@@ -21,20 +21,21 @@ final class MotionStabilityScenes extends SceneGroup {
     void reflections() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(11000, POOL, 40);
+        this.visit(POOL);
+        this.run("time set 11000");
         this.run("fill 1079 -60 10 1122 -53 45 stone_bricks");
         this.run("fill 1080 -59 11 1121 -53 44 water");
         for (int x = 1081; x <= 1120; x += 3) {
             this.run("fill " + x + " -52 16 " + x + " -44 16 quartz_pillar");
             this.run("setblock " + x + " -48 17 sea_lantern");
         }
-        this.context.waitTicks(60);
         this.screenshot("pool_waves");
 
         // A flat mirror removes the motion of the waves. The reflected pillars are farther away than the water.
         this.configure(config -> config.waterWaves = false);
         this.screenshot("pool_mirror");
         this.configure(config -> config.debugView = DebugView.MOTION_VECTORS);
+        this.settle();
         BufferedImage motion = this.strafe("pool_motion");
         this.configure(config -> {
             config.waterWaves = true;
@@ -65,19 +66,20 @@ final class MotionStabilityScenes extends SceneGroup {
             this.run("setblock " + x + " -37 -27 torch");
             this.run("setblock " + x + " -33 -27 lantern");
         }
-        this.goTo(NIGHT, "1100.5 -36.5 39.5 180 0", 60);
+        this.goTo(NIGHT, "1100.5 -36.5 39.5 180 0");
+        this.settle();
         this.strafe("small_lamps");
 
         // A single lamp against a plain wall makes its afterimage easy to see. Keep the camera still.
         this.run("fill 1093 -41 23 1107 -34 42 stone_bricks hollow");
         this.run("fill 1094 -40 24 1106 -35 24 white_concrete");
         this.run("setblock 1100 -38 27 glowstone");
-        this.goTo(NIGHT, "1100.5 -39 34.5 180 0", 60);
+        this.goTo(NIGHT, "1100.5 -39 34.5 180 0");
         this.screenshot("single_lamp");
         this.run("setblock 1100 -38 27 air");
         for (int tick = 1; tick <= 4; tick++) {
             this.context.waitTick();
-            this.screenshot("single_lamp_off_" + tick);
+            this.screenshotNow("single_lamp_off_" + tick);
         }
         this.toggleHud();
         this.run("gamemode creative @a");

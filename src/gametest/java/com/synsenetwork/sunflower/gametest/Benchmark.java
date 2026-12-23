@@ -1,6 +1,5 @@
 package com.synsenetwork.sunflower.gametest;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.warp.CameraTurn;
@@ -23,12 +22,8 @@ final class Benchmark extends SceneGroup {
     /** Looks over the forest with everything on, then without each part. The log has the times, see GpuProfiler. */
     void benchmark() {
         this.run("gamemode spectator @a");
-        this.context.runOnClient(client -> {
-            client.options.framerateLimit().set(260);
-            client.options.enableVsync().set(false);
-            client.gui.hud.toggle();
-        });
-        this.goTo(MORNING, "14.823 87 58.499 -72.3 23", 400);
+        this.toggleHud();
+        this.goTo(MORNING, "14.823 87 58.499 -72.3 23");
 
         this.measure("everything", config -> {
         });
@@ -78,23 +73,22 @@ final class Benchmark extends SceneGroup {
             config.diffuseGi = defaults.diffuseGi;
             config.emissiveLights = defaults.emissiveLights;
         });
-        this.goTo(NIGHT, "14.823 87 58.499 -72.3 23", 40);
+        this.goTo(NIGHT, "14.823 87 58.499 -72.3 23");
         this.measure("everything at night", config -> {
         });
-        this.goTo(MORNING, "14.823 87 58.499 -72.3 -12", 40);
+        this.goTo(MORNING, "14.823 87 58.499 -72.3 -12");
         this.measure("looking up at the clouds", config -> {
         });
         this.measure("looking up without clouds", config -> config.clouds = false);
         this.configure(config -> config.clouds = true);
-        this.goTo(MORNING, "14.823 192 58.499 -62 0", 40);
+        this.goTo(MORNING, "14.823 192 58.499 -62 0");
         this.measure("among the clouds", config -> {
         });
     }
 
     private void measure(String name, Consumer<SunflowerConfig> change) {
-        // The game clears keyboard activity on its own after a while, and then draws fewer frames.
-        this.context.getInput().pressKey(InputConstants.KEY_LSHIFT);
         this.configure(change);
+        this.settle();
         LOGGER.info("Benchmark: {}. The first report still has frames from before in it.", name);
         this.context.waitTicks(160);
         LOGGER.info("Benchmark: {} at {} fps", name, this.context.computeOnClient(Minecraft::getFps));

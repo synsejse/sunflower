@@ -8,7 +8,6 @@ import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.warp.CameraTurn;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -61,12 +60,12 @@ final class WarpScenes extends SceneGroup {
     void frameWarp() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.goTo(NOON, PLACE + YAW + " " + PITCH, 400);
+        this.goTo(NOON, PLACE + YAW + " " + PITCH);
         this.compareWithTracedViews();
 
         this.run("gamemode creative @a");
         this.toggleHud();
-        this.goTo(MORNING, "14.823 64 58.499 -72.3 35", 100);
+        this.goTo(MORNING, "14.823 64 58.499 -72.3 35");
         this.showEdges();
         this.followMouse();
         this.predictTurns();
@@ -109,7 +108,7 @@ final class WarpScenes extends SceneGroup {
         this.stopTurning();
 
         this.configure(config -> config.frameWarp = false);
-        this.goTo(NOON, PLACE + (YAW + SMALL_TURN.yawDegrees()) + " " + (PITCH + SMALL_TURN.pitchDegrees()), 20);
+        this.goTo(NOON, PLACE + (YAW + SMALL_TURN.yawDegrees()) + " " + (PITCH + SMALL_TURN.pitchDegrees()));
         BufferedImage truth = this.picture("warp_truth");
 
         double changed = this.changedShare(traced, unturned);
@@ -180,7 +179,6 @@ final class WarpScenes extends SceneGroup {
     private void showHiddenEntity() {
         this.run("summon pig 2.15 83.2 73.18 {NoAI:1b,NoGravity:1b,Tags:[\"hidden\"]}");
         this.turnBy(CameraTurn.NONE, CameraTurn.NONE);
-        this.context.waitTicks(20);
         this.screenshot("warp_entity_out_of_view");
         this.turnBy(LONG_TURN, LONG_TURN);
         this.screenshot("warp_entity_traced_ahead");
@@ -239,13 +237,14 @@ final class WarpScenes extends SceneGroup {
 
         // As if the player first looks to the right and then back left, past where the last frame was seen from.
         this.turnBy(CameraTurn.NONE, new CameraTurn(-16, 0));
+        this.settle();
         this.lookRight(10);
-        this.screenshot("warp_back_tinted");
+        this.screenshotNow("warp_back_tinted");
         this.configure(config -> config.frameWarpDebug = false);
         this.lookRight(-10);
-        this.context.waitTicks(5);
+        this.settle();
         this.lookRight(10);
-        this.screenshot("warp_back");
+        this.screenshotNow("warp_back");
         this.lookRight(-10);
         this.stopTurning();
     }
@@ -344,7 +343,8 @@ final class WarpScenes extends SceneGroup {
 
     /** Menus turn off late latching without resizing the images. */
     private void openScreens() {
-        this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2", 20);
+        this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2");
+        this.settle();
         int generation = this.imageGeneration();
         this.context.setScreen(() -> new PauseScreen(true));
         this.context.waitTicks(10);
@@ -363,26 +363,23 @@ final class WarpScenes extends SceneGroup {
     }
 
     private void toggleByKey() {
-        this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2", 20);
+        this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2");
         this.turnBy(RIGHT_LEAD, RIGHT_TURN);
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
-        this.context.waitTicks(20);
+        this.context.waitTicks(5);
         this.screenshot("warp_f3");
         this.stopTurning();
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
 
-        this.context.getInput().pressKey(InputConstants.KEY_F8);
-        this.context.waitTicks(5);
+        this.pressKey(InputConstants.KEY_F8);
+        this.settle();
         this.check(!this.isOn(), "F8 doesn't switch the frame warp off");
         this.screenshot("warp_toggled_off");
-        this.context.getInput().pressKey(InputConstants.KEY_F8);
-        this.context.waitTicks(5);
+        this.pressKey(InputConstants.KEY_F8);
+        this.settle();
         this.check(this.isOn(), "F8 doesn't switch the frame warp on again");
-        this.reloadShaders();
         this.turnBy(CameraTurn.NONE, SMALL_TURN);
-        this.screenshot("warp_after_reload");
-        this.context.takeScreenshot(TestScreenshotOptions.of("warp_resized").withDestinationDir(SCREENSHOTS)
-                .withSize(1600, 900));
+        this.screenshot("warp_resized", 1600, 900);
         this.stopTurning();
     }
 

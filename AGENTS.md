@@ -69,6 +69,7 @@ nix-shell --run "./gradlew runLinuxJar"           # that jar in build/run/jar, a
 
 - **A feature gets a scene group of its own** (`HdrScenes extends SceneGroup`, an entry in `Scene` of `SunflowerGameTest`) rather than more steps in another feature's group, so that `-Psunflower.scenes=` can run it alone.
 - **Check state, not only pictures**: Throw an `AssertionError` where the game can tell that something is wrong (the output that is in use, the generator that ran, presents per second), and take screenshots for what only eyes can judge. A comment says what each step is there to prove, and a method is named for that (`joinedWall`), not for the debug view it looks through (`wireframe`).
+- **Never wait for a number of ticks**: `screenshot`, `picture`, and `stats` wait by themselves until the terrain is complete and the light has settled. Call `visit` before commands that change a place that isn't loaded yet, and `screenshotNow` for what changes while it is looked at. Wait for a condition otherwise, and for a named time only where time itself is what is tested.
 - **One source for each test switch**: A Gradle property that `build.gradle` hands on as `-Dsunflower.*`, or the variable that the harness sets anyway (`RT_HDR`). Not a second variable for the same fact.
 
 ## Clean Java Code Rules
