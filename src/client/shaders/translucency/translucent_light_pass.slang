@@ -107,6 +107,55 @@ void followBounce(inout RayQuery<RAY_FLAG_NONE> query, inout CachePath path, Sur
     followForCache(query, path, surface.rayOrigin(direction), direction, surface.skyLight, random);
 }
 
+// Leaves the light on one surface in the cache. `depth` is how far the way from the camera goes on behind it, in this
+// direction.
+void lightLayer(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 direction, float depth,
+                inout Random random)
+{
+    float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight)
+        + emitterLight(query, surface, random);
+    if (takesSunInDepth(surface))
+        light += sunInWater(query, surface, direction, depth, random);
+
+    CachePath path = CachePath();
+    path.meet(CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent), light, 1, random);
+    followBounce(query, path, surface, random);
+}
+
+// How far the way goes on behind a layer, to the next one or to its end.
+float depthBehind(LayerStack layers, uint layer, float end)
+{
+    return (layer + 1 < layers.count ? layers.hits[layer + 1].distance : end) - layers.hits[layer].distance;
+}
+
+// The same for what a surface reflects, which may be out of the camera's sight: half the time a block of glass or the
+// like on the way, otherwise the surface behind. Water would take 1 ms where it fills the picture, and look the same.
+void lightReflection(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 direction, inout LayerStack layers,
+                     inout Random random)
+{
+    float3 reflected = reflect(direction, surface.geometricNormal);
+    float3 origin = surface.rayOrigin(reflected);
+    if (random.next() < 0.5)
+    {
+        bool clearBehind;
+        RayFootprint footprint = RayFootprint.cone(reflected, frame.pixelSpread);
+        SceneHit end = traceBeyondTurn(query, origin, reflected, footprint, clearBehind, MASK_SHADOW_ONLY);
+        layers.count = 0;
+        if (!clearBehind)
+            traceLayers(query, origin, reflected, footprint, TURN_BIAS, end.distance, 0, layers);
+        uint layer = pickLayer(layers, random);
+        if (layer != NO_LAYER && !isWater(layers.hits[layer].translucentBlock()))
+        {
+            lightLayer(query, layers.hits[layer].surface(reflected), reflected,
+                depthBehind(layers, layer, end.distance), random);
+            return;
+        }
+    }
+
+    CachePath path = CachePath();
+    followForCache(query, path, origin, reflected, surface.skyLight, random);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint2 block : SV_DispatchThreadID)
@@ -131,22 +180,8 @@ void main(uint2 block : SV_DispatchThreadID)
     SceneHit hit = layers.hits[layer];
     float3 direction = viewPath.directionAt(hit.distance);
     Surface surface = layerSurface(hit, direction, firstLayer);
-    float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight)
-        + emitterLight(query, surface, random);
-    if (takesSunInDepth(surface))
-    {
-        float end = layer + 1 < layers.count ? layers.hits[layer + 1].distance : viewPath.distance;
-        light += sunInWater(query, surface, viewPath.directionAt(end), end - hit.distance, random);
-    }
-    CachePath path = CachePath();
-    path.meet(CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent), light, 1, random);
-    followBounce(query, path, surface, random);
-
-    // What the surface reflects may be out of the camera's sight. This is for the cells there.
+    float depth = depthBehind(layers, layer, viewPath.distance);
+    lightLayer(query, surface, viewPath.directionAt(hit.distance + depth), depth, random);
     if (frame.has(Feature::SpecularReflections))
-    {
-        float3 reflected = reflect(direction, surface.geometricNormal);
-        path = CachePath();
-        followForCache(query, path, surface.rayOrigin(reflected), reflected, surface.skyLight, random);
-    }
+        lightReflection(query, surface, direction, layers, random);
 }

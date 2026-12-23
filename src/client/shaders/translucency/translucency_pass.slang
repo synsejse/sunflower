@@ -202,20 +202,17 @@ void main(uint2 pixel : SV_DispatchThreadID)
             depth = nextDistance - hit.distance;
         LayerMaterial material = layerMaterial(surface, texel, direction, hit.distance, depth, path.groundHeight);
 
-        // Particles have no cells. Without a ray, they are in the sun wherever the sky reaches.
-        bool isPlain = surface.translucentBlock == TranslucentBlock::None;
-        CachedLight cached = !isPlain && frame.has(Feature::TranslucentLight)
-            ? CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent).loadBlended(random)
-            : CachedLight.none();
+        CachedLight cached = cachedLightThrough(surface, random);
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT) && material.opacity > 0)
         {
             float3 light = cached.isKnown
-                ? cached.light + heldLightThrough(surface)
+                ? cached.light
                 : illumination(material.normal, surface.skyLight, surface.blockLight);
             if (!cached.isKnown || !takesSunInDepth(surface))
             {
-                float3 sun = isPlain
+                // Without a ray, particles are in the sun wherever the sky reaches.
+                float3 sun = surface.translucentBlock == TranslucentBlock::None
                     ? surface.skyLight
                     : sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
                 light += directRadiance() * sun * directCosine(material.normal);
@@ -238,7 +235,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             if (tracesReflection)
             {
                 mirrored = traceReflection(query, surface.rayOrigin(reflected), reflected,
-                    reflectedFootprint, reflectedLayers);
+                    reflectedFootprint, random, reflectedLayers);
             }
 
             float3 reflection;

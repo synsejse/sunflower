@@ -4,9 +4,11 @@
 module translucent_light;
 import common.frame;
 import common.math;
+import common.noise;
 import geometry.terrain;
 import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
+import lighting.radiance_cache.radiance_cache;
 
 static const float TRANSMITTED_SHARE = 0.5;
 
@@ -39,9 +41,22 @@ public float3 emitterLightThrough(Surface surface, Emitter emitter, float3 point
     return emitter.radianceAt(surface.position, point) * share;
 }
 
+// What a surface gets of all that, if translucent_light_pass.slang has come by. Particles and what is held have no
+// cells.
+public CachedLight cachedLightThrough(Surface surface, inout Random random)
+{
+    if (surface.translucentBlock == TranslucentBlock::None || !frame.has(Feature::TranslucentLight))
+        return CachedLight.none();
+
+    CachedLight cached = CachePlace(surface.position, lightNormalOf(surface), CellContent::Translucent)
+        .loadBlended(random);
+    cached.light += heldLightThrough(surface);
+    return cached;
+}
+
 // The light in the player's hand moves too fast for the radiance cache, and shades next to nothing that the player
 // sees, so it goes without a ray.
-public float3 heldLightThrough(Surface surface)
+float3 heldLightThrough(Surface surface)
 {
     if (!hasHeldLight())
         return 0;

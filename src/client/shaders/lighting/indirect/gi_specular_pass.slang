@@ -37,7 +37,7 @@ float4 traceSpecular(uint2 pixel, VisibleSurface surface)
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;
     AirLayer layers;
-    SceneHit hit = traceReflection(query, surface.rayOrigin(direction), direction, footprint, layers);
+    SceneHit hit = traceReflection(query, surface.rayOrigin(direction), direction, footprint, random, layers);
     float3 color = 0;
     if (hit.exists())
     {
