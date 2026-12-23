@@ -3,11 +3,15 @@
 module surface_lighting;
 import common.frame;
 import common.math;
+import common.visible_surface;
+import material.brdf;
 import sky.atmosphere;
 import sky.sky;
 
 // Blocks until the Nether's haze has swallowed most of what is behind it.
 static const float HAZE_DISTANCE = 40;
+// The disc of the sun makes highlights at least this wide.
+static const float SUN_ALPHA = 0.004;
 
 // Light of the sun, the moon or the End on a surface that faces frame.lightDirection.
 public float3 directRadiance()
@@ -23,6 +27,17 @@ public float directCosine(float3 normal)
     if (frame.dimension == Dimension::End)
         return easeOut(saturate((cosLight + 0.4) * 0.714), 8);
     return max(cosLight, 0);
+}
+
+// Light of the sun, the moon or the End as a mirror that is as rough as the surface shows it, besides what reflection
+// rays show of the disc.
+public float3 sunHighlight(VisibleSurface surface)
+{
+    // The End's light has no disc.
+    float share = frame.dimension == Dimension::Overworld ? 1 - mirrorShare(surface.roughness) : 1;
+    float roughness = sqrt(surface.roughness * surface.roughness + SUN_ALPHA);
+    return directRadiance() * share
+        * specularResponse(surface.normal, surface.view, frame.lightDirection, roughness);
 }
 
 // What even the darkest places get, so that they aren't pitch black.

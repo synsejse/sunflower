@@ -21,7 +21,10 @@ import sky.clouds;
 import sky.sky;
 import translucency.translucent_rays;
 
-// How many more surfaces a path goes on to from the first one it hits, if the radiance cache knows none of them.
+// Surfaces in a reflection count as matte if what they mirror is less than this share of what they reflect.
+static const float MIN_MIRROR_CHANCE = 0.1;
+// How many more surfaces a reflection goes on to from the first one it shows, along what that mirrors, or to find its
+// light where the radiance cache doesn't know it.
 static const uint MAX_BOUNCES = 1;
 // The same for paths that find light for the cache.
 static const uint MAX_CACHE_BOUNCES = 2;
@@ -57,13 +60,17 @@ public struct Bounce
     public float distance;
 };
 
-// A surface that a path has hit. It only reflects light evenly.
+// A surface that a path has hit. Only reflections of it show what it mirrors. All other paths take it as matte.
 public struct PathVertex : ILightTarget
 {
     public Surface surface;
     public float3 albedo;
     // What it gives off by itself.
     float3 glow;
+    // For what it mirrors.
+    float3 color;
+    float roughness;
+    Gloss gloss;
 
     // `lampGlow` is how much of its glow counts if it is one of the lamps that direct light comes from.
     public __init(SceneHit hit, float3 direction, RayFootprint footprint, float lampGlow)
@@ -72,6 +79,9 @@ public struct PathVertex : ILightTarget
         surface = shaded.surface;
         glow = shaded.emission();
         albedo = srgbToLinear(shaded.material.color);
+        color = albedo;
+        roughness = surface.foliage == Foliage::Plant ? 1 : roughnessOf(shaded.material.smoothness);
+        gloss = { shaded.material.metalness, shaded.material.reflectance };
         if (hit.hasFlag(FLAG_UNLIT))
         {
             glow = albedo;
@@ -115,10 +125,16 @@ public struct PathVertex : ILightTarget
     // brighter ones get it more often. Both share the code of that ray, which is most of what some shaders consist of.
     float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
     {
-        float3 light = unsampledLight(position, surface.skyLight, surface.blockLight);
-        float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal) * cloudShadow(position);
+        return directLight(query, sunlightOn(surface.foliage, surface.normal, surface.geometricNormal), true, random);
+    }
+
+    // The same with `sun` as the light of the sun, and without lamps if another ray looks for them.
+    float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, float3 sun, bool takesLamps, inout Random random)
+    {
+        float3 light = takesLamps ? unsampledLight(position, surface.skyLight, surface.blockLight) : 0;
+        sun *= cloudShadow(position);
         Selection lamps = Selection();
-        if (frame.has(Feature::EmissiveLights))
+        if (takesLamps && frame.has(Feature::EmissiveLights))
             lamps = drawEmitters(this, LAMP_CANDIDATES, ENTITY_CANDIDATES, random);
 
         float sunImportance = luminance(sun);
@@ -148,50 +164,93 @@ public struct PathVertex : ILightTarget
         return light + found * lightShare(query, origin, direction, distance, mask);
     }
 
-    // All light over pi that arrives here.
-    float3 arrivingLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
-    {
-        PathVertex vertex = this;
-        float3 light = 0;
-        float3 weight = 1;
-        for (uint bounce = 0;; bounce++)
-        {
-            light += weight * vertex.directLight(query, random);
-            if (bounce == MAX_BOUNCES)
-                return light;
-
-            Surface surface = vertex.surface;
-            float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
-            float3 origin = surface.rayOrigin(direction);
-            RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
-            SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
-            if (!hit.exists())
-                return light + weight * skyLightAlong(query, origin, direction, surface.skyLight);
-
-            vertex = PathVertex(hit, direction, footprint, 0);
-            light += weight * throughHaze(vertex.glow, direction, hit.distance);
-            weight *= vertex.albedo * hazeTransmittance(hit.distance);
-            CachedLight cached = vertex.place().load(random);
-            if (cached.isKnown)
-                return light + weight * cached.light;
-        }
-    }
-
-    // What the radiance cache knows of that, for a beam as wide as `width` here. A cell can reach around a corner or
-    // into a shadow, so a beam that is narrower than that often has to find the light itself.
+    // All light over pi that arrives here, if the radiance cache knows it, for a beam that is `width` wide. A cell can
+    // reach around a corner or into a shadow, so a beam that is narrower than that often has to find the light itself.
     CachedLight cachedLight(float width, inout Random random)
     {
         return random.next() * cellSizeAt(position, random) < width ? place().load(random) : CachedLight.none();
     }
 
-    // What it sends back along a mirrored ray.
-    public float3 radiance(inout RayQuery<RAY_FLAG_NONE> query, float width, inout Random random)
+    // As the ray in this direction that has hit it sees it.
+    VisibleSurface seenAlong(float3 direction)
     {
-        if (all(albedo == 0))
-            return glow;
+        VisibleSurface seen = {};
+        seen.position = position;
+        seen.normal = surface.normal;
+        seen.geometricNormal = surface.geometricNormal;
+        seen.view = -direction;
+        seen.roughness = roughness;
+        seen.foliage = surface.foliage;
+        return seen;
+    }
 
-        CachedLight cached = cachedLight(width, random);
-        return glow + albedo * (cached.isKnown ? cached.light : arrivingLight(query, random));
+    // What it sends back along the ray of a reflection, whose beam is `width` wide here. Follows the light on along
+    // either what a surface mirrors or what it reflects evenly, and more often along the one that is more of it.
+    public float3 radiance(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, float width, inout Random random)
+    {
+        PathVertex vertex = this;
+        float3 light = vertex.glow;
+        float3 weight = 1;
+        for (uint bounce = 0;; bounce++)
+        {
+            if (all(vertex.albedo == 0))
+                return light;
+
+            // The shares that lit_surface.slang gives a visible surface.
+            VisibleSurface seen = vertex.seenAlong(direction);
+            float traced = 1 - smoothstep(MAX_TRACED_ROUGHNESS - 0.1, MAX_TRACED_ROUGHNESS, vertex.roughness);
+            float3 mirrored = traced * specularReflectance(vertex.gloss.straightOn(vertex.color),
+                saturate(dot(seen.normal, seen.view)), vertex.roughness);
+            float3 scattered = vertex.albedo * (1 - vertex.gloss.metalness * traced) * (1 - mirrored);
+            float mirrorChance = luminance(mirrored) / max(luminance(mirrored + scattered), 1e-6);
+            if (mirrorChance < MIN_MIRROR_CHANCE || bounce == MAX_BOUNCES)
+            {
+                mirrorChance = 0;
+                scattered = vertex.albedo;
+            }
+
+            Surface surface = vertex.surface;
+            bool mirrors = random.next() < mirrorChance;
+            float3 sun;
+            if (mirrors)
+            {
+                weight *= mirrored / mirrorChance;
+                sun = sunHighlight(seen);
+            }
+            else
+            {
+                weight *= scattered / (1 - mirrorChance);
+                CachedLight cached = vertex.cachedLight(width, random);
+                if (cached.isKnown)
+                    return light + weight * cached.light;
+
+                sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
+            }
+
+            light += weight * vertex.directLight(query, sun, !mirrors, random);
+            if (bounce == MAX_BOUNCES)
+                return light;
+
+            direction = mirrors ? mirror(seen, random.next2())
+                : scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
+            float spread = mirrors ? vertex.roughness * vertex.roughness * 0.5 : 1;
+            float3 origin = surface.rayOrigin(direction);
+            RayFootprint footprint = RayFootprint.cone(direction, mirrors ? spread : DIFFUSE_SPREAD);
+            SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+            if (!hit.exists())
+            {
+                if (!mirrors)
+                    return light + weight * skyLightAlong(query, origin, direction, surface.skyLight);
+
+                return seesSky(surface.skyLight)
+                    ? light + weight * reflectedSky(direction, mirrorShare(vertex.roughness), 0.5) : light;
+            }
+
+            vertex = PathVertex(hit, direction, footprint, mirrors ? 1 : 0);
+            light += weight * throughHaze(vertex.glow, direction, hit.distance);
+            weight *= hazeTransmittance(hit.distance);
+            width += hit.distance * spread;
+        }
     }
 
     // The same for diffuse light, but only from the first surface on if the cache doesn't know it.

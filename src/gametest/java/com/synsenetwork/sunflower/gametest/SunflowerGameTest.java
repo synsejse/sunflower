@@ -154,7 +154,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 new FoliageScenes(context, world).foliageForest();
             }
             if (SCENES.contains(Scene.REFLECTIONS)) {
-                new ReflectionScenes(context, world).acrossPool();
+                ReflectionScenes group = new ReflectionScenes(context, world);
+                group.acrossPool();
+                group.facingMirrors();
             }
             if (SCENES.contains(Scene.RADIANCE_CACHE)) {
                 new RadianceCacheScenes(context, world).courtyard();

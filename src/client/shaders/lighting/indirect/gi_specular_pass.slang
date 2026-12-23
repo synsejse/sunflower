@@ -42,7 +42,7 @@ float4 traceSpecular(uint2 pixel, VisibleSurface surface)
     if (hit.exists())
     {
         PathVertex vertex = PathVertex(hit, direction, footprint, emitterShare);
-        color = linearToGamma(vertex.radiance(query, hit.distance * spread, random));
+        color = linearToGamma(vertex.radiance(query, direction, hit.distance * spread, random));
     }
     else if (seesSky(surface.skyLight))
     {

@@ -9,9 +9,6 @@ import lighting.emissive.light_grid;
 import lighting.surface_lighting;
 import material.brdf;
 
-// The disc of the sun makes highlights at least this wide.
-static const float SUN_ALPHA = 0.004;
-
 // The light that rays have found for a surface.
 public struct FoundLight
 {
@@ -44,16 +41,6 @@ public float3 evenLightOn(VisibleSurface surface, FoundLight light)
     return sunlightReaching(surface, light) + lightAround(surface, light, 1);
 }
 
-// The sun, the moon or the End's light as a surface mirrors it.
-float3 sunHighlight(VisibleSurface surface, FoundLight light)
-{
-    // The End's light has no disc that reflection rays could show.
-    float share = frame.dimension == Dimension::Overworld ? 1 - mirrorShare(surface.roughness) : 1;
-    float roughness = sqrt(surface.roughness * surface.roughness + SUN_ALPHA);
-    return directRadiance() * light.sunVisibility * share
-        * specularResponse(surface.normal, surface.view, frame.lightDirection, roughness);
-}
-
 // What a perfect mirror that is as rough as the surface would show.
 float3 mirroredLight(VisibleSurface surface, FoundLight light, float3 sun, float3 around)
 {
@@ -62,7 +49,7 @@ float3 mirroredLight(VisibleSurface surface, FoundLight light, float3 sun, float
         return sun + around + light.reflection;
 
     float diffuseShare = smoothstep(MAX_TRACED_ROUGHNESS - 0.1, MAX_TRACED_ROUGHNESS, surface.roughness);
-    return lerp(light.reflection, around, diffuseShare) + sunHighlight(surface, light);
+    return lerp(light.reflection, around, diffuseShare) + sunHighlight(surface) * light.sunVisibility;
 }
 
 // Linear. `srgbAlbedo` is the surface's own color, `emission` the light that it gives off.
