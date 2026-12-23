@@ -152,7 +152,7 @@ final class LightDenoiserScenes extends SceneGroup {
 
     private void checkMethod(NrdMethod method) {
         String report = this.context.computeOnClient(client -> SunflowerRenderer.instance().deviceReport().shareable());
-        if (!report.contains("(" + method.label + " + SIGMA)")) {
+        if (!report.contains("(" + method.label + " + SIGMA")) {
             throw new AssertionError("Expected NRD to run " + method + " alongside SIGMA.\n" + report);
         }
     }

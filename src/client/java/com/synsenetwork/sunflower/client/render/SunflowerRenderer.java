@@ -25,7 +25,6 @@ import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
-import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import com.synsenetwork.sunflower.client.render.post.PictureLook;
@@ -115,12 +114,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
-    private final RadianceCache radianceCache = new RadianceCache(this.ctx);
     private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
     private final Ngx ngx = new Ngx(this.ctx);
     private final Upscaler upscaler = new Upscaler(this.ctx, this.ngx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
-            this.lights, this.noise, this.waves, this.effects, this.radianceCache);
+            this.lights, this.noise, this.waves, this.effects);
     private final HdrOutput hdr = new HdrOutput(this.ctx);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx, this.hdr);
@@ -284,14 +282,12 @@ public final class SunflowerRenderer implements AutoCloseable {
                         + this.frameGenerator.imageBytes() + this.hdr.imageBytes()
                         + this.photoMode.exposure().imageBytes(),
                 this.targets.reservoirBytes(),
-                this.radianceCache.sizeBytes(),
                 this.denoiser.stats(),
                 this.ctx.mappedBuffers.stats(),
                 this.frameWarp.stats(),
                 this.framePresenter.stats(),
                 this.frameStatus.status(),
-                this.ctx.profiler.timings(),
-                this.radianceCache.takenPercent());
+                this.ctx.profiler.timings());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
     }
@@ -356,7 +352,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.frameStatus.reset();
         this.dynamic.clear();
         this.uniforms.resetHistory();
-        this.radianceCache.reset();
         this.resetPictureHistory();
     }
 
@@ -390,8 +385,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.releaseScene();
         this.enabled = desired;
         if (!desired) {
-            // Everything that is as large as the screen, and what only statistics need. The pipelines stay.
-            this.radianceCache.countOccupancy(false);
+            // Everything that is as large as the screen. The pipelines stay.
             this.frameGenerator.release();
             this.passes.generationInputs.release();
             this.upscaler.release();
@@ -476,7 +470,6 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
             this.recordScene(cb, view, camera.pos);
             if (debugView == DebugView.WIREFRAME) {
-                this.radianceCache.reset();
                 this.passes.screen.get(Shader.WIREFRAME).record(cb, this.frame, this.targets);
             } else {
                 this.recordLight(cb, view);
@@ -484,7 +477,6 @@ public final class SunflowerRenderer implements AutoCloseable {
                 Map<Target, SunflowerImage> smooth =
                         debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(view);
                 this.recordTranslucency(cb, view, smooth);
-                this.updateRadianceCache(cb, view, smooth);
                 this.recordPicture(cb, view, debugView, target, smooth);
             }
             if (!latches) {
@@ -537,8 +529,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         Minecraft minecraft = Minecraft.getInstance();
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         CameraRenderState camera = state.cameraRenderState;
-        // Goes on while F3 is closed, so that it has its numbers the moment it opens.
-        this.radianceCache.countOccupancy(config.debugMemory);
         this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
                 this.photoMode.hiddenPlayer() == null);
         this.distantTerrain.beginFrame(
@@ -746,10 +736,6 @@ public final class SunflowerRenderer implements AutoCloseable {
     /** Finds the surfaces on screen and all light on them and in the air before them. */
     private void recordLight(VkCommandBuffer cb, FrameView view) {
         Map<ScreenPass.Shader, ScreenPass> screen = this.passes.screen;
-        if (view.timeJumped()) {
-            this.radianceCache.reset();
-        }
-        this.radianceCache.clearIfReset(cb);
         screen.get(view.rainPuddles() ? Shader.GBUFFER : Shader.GBUFFER_DRY).record(cb, this.frame, this.targets);
         this.ctx.barriers.computeToCompute(cb);
 
@@ -787,13 +773,15 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (this.handArea != null) {
             this.passes.hands.recordLight(cb, this.frame, this.handArea);
         }
-        ScreenPass indirect = screen.get(view.restirPt() ? Shader.RESTIR_PT_INITIAL : Shader.GI_DIFFUSE);
-        if (view.diffuseLight()) {
-            indirect.recordRay(cb, this.frame, this.targets, 0);
-        }
-        for (int ray = 1; ray < view.indirectRays(); ray++) {
-            this.ctx.barriers.computeToCompute(cb);
-            indirect.recordRay(cb, this.frame, this.targets, ray);
+        if (view.restirPt()) {
+            screen.get(Shader.RESTIR_PT_INITIAL).record(cb, this.frame, this.targets);
+        } else if (view.diffuseLight()) {
+            for (int ray = 0; ray < view.indirectRays(); ray++) {
+                if (ray > 0) {
+                    this.ctx.barriers.computeToCompute(cb);
+                }
+                screen.get(Shader.GI_DIFFUSE).recordRay(cb, this.frame, this.targets, ray);
+            }
         }
         if (view.specularLight()) {
             screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);
@@ -832,22 +820,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.passes.screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets, smooth);
         this.ctx.barriers.computeToCompute(cb);
 
-        // The GPU may overlap this with the update of the cache.
         if (view.volumetrics()) {
             this.passes.screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
+            this.ctx.barriers.computeToCompute(cb);
         }
-    }
-
-    /**
-     * Leaves the light of this frame in the cache for the next one. Comes after the denoisers, as a cell that averages
-     * light which is smooth already stays calm in reflections that no denoiser smooths.
-     */
-    private void updateRadianceCache(VkCommandBuffer cb, FrameView view, Map<Target, SunflowerImage> smooth) {
-        this.passes.screen.get(Shader.RADIANCE_CACHE_UPDATE).record(
-                cb, this.frame, this.targets, view.cachePathSpacing(), smooth);
-        this.ctx.barriers.computeToCompute(cb);
-        this.radianceCache.resolve(cb, this.frame, this.passes.radianceCacheResolve);
-        this.ctx.barriers.computeToCompute(cb);
     }
 
     /** Makes the picture from the surfaces and their {@code smooth} light, or the debug view. */
@@ -897,7 +873,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.lights.close();
         this.upload.close();
         this.effects.close();
-        this.radianceCache.close();
         this.denoiser.close();
         this.upscaler.close();
         this.framePresenter.close();

@@ -15,8 +15,8 @@ public final class SunflowerConfig {
     public static final int MAX_ANISOTROPY = 16;
     /** What {@link #anisotropicFilter} can be. */
     public static final List<Integer> ANISOTROPY_LEVELS = List.of(1, 2, 4, 8, MAX_ANISOTROPY);
-    /** Of {@link #indirectRays}. */
-    public static final int MAX_INDIRECT_RAYS = 4;
+    /** Of {@link #lightBounces}. */
+    public static final int MAX_LIGHT_BOUNCES = 8;
     /** Of {@link #frameWarpOverscan}. */
     public static final int MAX_FRAME_WARP_OVERSCAN = 20;
 
@@ -77,9 +77,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
     public boolean diffuseGi = true;
 
-    @SerialEntry(comment = "How many rays look for that light in each pixel (1 to 4). More make it less noisy and take "
-            + "longer.")
-    public int indirectRays = 2;
+    @SerialEntry(comment = "Over how many surfaces to follow that light, back from the one that it falls on (1 to 8). "
+            + "More light up places that the sun and lamps only reach around corners, and take longer.")
+    public int lightBounces = 2;
 
     @SerialEntry(comment = "Share the paths of indirect light, and of the reflections of rough surfaces, between "
             + "pixels and frames before they are smoothed (NVIDIA's ReSTIR PT). Takes longer. Needs diffuseGi.")
@@ -305,13 +305,13 @@ public final class SunflowerConfig {
             + "has them the moment it opens.")
     public boolean debugPerformance = true;
 
-    @SerialEntry(comment = "Show detailed scene memory in F3, and count all the time how full the radiance cache is.")
+    @SerialEntry(comment = "Show detailed scene memory in F3.")
     public boolean debugMemory = true;
 
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
             + "NORMALS, GEOMETRIC_NORMALS, WIREFRAME, ROUGHNESS, MATERIAL, EMISSION, LIGHT_LEVELS, VIEW_Z, "
             + "MOTION_VECTORS, MOTION_REPROJECTION, SUN_SHADOW, NOISY_SUN_SHADOW, RESTIR_DI, DIFFUSE_GI, "
-            + "NOISY_DIFFUSE, SPECULAR_GI, NOISY_SPECULAR, RADIANCE_CACHE, LIGHT_CHANGE, TRANSLUCENT, TRANSMISSION, "
+            + "NOISY_DIFFUSE, SPECULAR_GI, NOISY_SPECULAR, LIGHT_CHANGE, TRANSLUCENT, TRANSMISSION, "
             + "REFRACTION, VOLUMETRICS, CLOUDS, HDR_BRIGHTNESS).")
     public DebugView debugView = DebugView.NONE;
 }

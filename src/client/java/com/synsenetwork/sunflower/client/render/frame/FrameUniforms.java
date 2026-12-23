@@ -65,12 +65,12 @@ public final class FrameUniforms implements AutoCloseable {
      */
     private static final float DRY_RAIN_FACTOR = 1 / 256F;
     /**
-     * About how many paths find light for the radiance cache in a frame, at whatever size it is traced: the cells lie
-     * in the world and don't get smaller with the picture. One for every 5×5 pixels at 2560×1440.
+     * How many paths look for the diffuse light of each pixel in raw frames, in place of one. Fog and glass are not
+     * mixed with light in linear terms, so what is noisy behind them gets too dark.
      */
-    private static final int CACHE_PATHS = 2560 * 1440 / 25;
-    private static final int MIN_CACHE_PATH_SPACING = 2;
-    private static final int MAX_CACHE_PATH_SPACING = 8;
+    private static final int RAW_INDIRECT_RAYS = 4;
+    /** Over how many surfaces they follow it at least. Hardly any light goes on over more. */
+    private static final int MIN_RAW_LIGHT_BOUNCES = 4;
 
     private static final float NS_PER_MS = 1_000_000;
     private static final float MS_PER_SECOND = 1000;
@@ -167,7 +167,7 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(view.jitter().x() / picture.tracedWidth(), view.jitter().y() / picture.tracedHeight());
         out.put(view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
         out.put(this.kept(now, before));
-        out.put(picture.width(), picture.height()).put(view.cachePathSpacing()).put(view.smoothedFps());
+        out.put(picture.width(), picture.height()).put(view.lightBounces()).put(view.smoothedFps());
         out.put(unusedX, unusedY).put(view.indirectRays());
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
@@ -193,16 +193,13 @@ public final class FrameUniforms implements AutoCloseable {
         boolean smoothRelief = config.smoothRelief && config.textureRelief && config.integratedPbr
                 && denoisesDiffuse && hasDenoiser;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw;
-        // Fog and glass are not mixed with light in linear terms, so what is noisy behind them gets too dark.
-        int wantedRays = isRaw ? SunflowerConfig.MAX_INDIRECT_RAYS : config.indirectRays;
-        int indirectRays = config.diffuseGi ? Math.clamp(wantedRays, 1, SunflowerConfig.MAX_INDIRECT_RAYS) : 1;
+        int indirectRays = isRaw && config.diffuseGi ? RAW_INDIRECT_RAYS : 1;
+        int lightBounces = Math.clamp(
+                config.lightBounces, isRaw ? MIN_RAW_LIGHT_BOUNCES : 1, SunflowerConfig.MAX_LIGHT_BOUNCES);
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
         boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser && config.sunDiameter > 0;
         boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
                 && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
-        double tracedPixels = (double) picture.tracedWidth() * picture.tracedHeight();
-        int cachePathSpacing = Math.clamp(
-                Math.round(Math.sqrt(tracedPixels / CACHE_PATHS)), MIN_CACHE_PATH_SPACING, MAX_CACHE_PATH_SPACING);
 
         // Debug views show exact values, each from the middle of its pixel. An upscaler smooths the edges itself, and
         // so does a long exposure.
@@ -216,13 +213,12 @@ public final class FrameUniforms implements AutoCloseable {
         float frameMs = this.frameMs();
 
         return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
-                indirectRays, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
+                indirectRays, lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
                 config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
                 lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
-                this.canCompare(camera, state, picture), this.atmosphere.timeJumped(), rainPuddles, cachePathSpacing,
-                this.atmosphere.wind(state, config), jitter, antiAliases, photo, frameMs,
-                MS_PER_SECOND / this.smoothedFrameMs);
+                this.canCompare(camera, state, picture), rainPuddles, this.atmosphere.wind(state, config), jitter,
+                antiAliases, photo, frameMs, MS_PER_SECOND / this.smoothedFrameMs);
     }
 
     private boolean hasVolumetricLight(SunflowerConfig config) {

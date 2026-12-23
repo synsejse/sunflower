@@ -10,7 +10,6 @@ import common.math;
 import common.noise;
 import lighting.face_light;
 import lighting.lit_surface;
-import lighting.radiance_cache.radiance_cache;
 import lighting.relief_light;
 import lighting.shown_light;
 import lighting.sun.sun_visibility;
@@ -269,16 +268,6 @@ float3 reprojectionError(uint2 pixel, float3 finalColor)
     return abs(toDisplay(prevColor.SampleLevel(prevUv, 0).rgb) - finalColor) * 4;
 }
 
-// The light that the radiance cache knows of at a pixel. Magenta where rays would still have to find it.
-float3 cachedLightAt(uint2 pixel)
-{
-    VisibleSurface surface = loadVisibleSurface(pixel);
-    // The same noise in every frame.
-    Random random = Random(pixel, 0, 0);
-    CachedLight cached = CachePlace(surface.position, surface.geometricNormal, surface.foliage).load(random);
-    return cached.isKnown ? toDisplay(cached.light) : DEBUG_UNKNOWN;
-}
-
 float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
 {
     uint2 texel = pixel.texel;
@@ -343,8 +332,6 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     }
     case DebugView::Clouds:
         return frame.has(Feature::Clouds) ? cloudsImage[texel].rgb : 0;
-    case DebugView::RadianceCache:
-        return sky ? DEBUG_SKY : cachedLightAt(texel);
     case DebugView::LightChange:
     {
         uint2 cells;

@@ -26,7 +26,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CANOPY, CLOUDS, NIGHT_SKY,
         STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY,
         LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME,
-        MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, RADIANCE_CACHE, RESTIR_PT, PHOTO_MODE,
+        MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE,
         SHADER_PREPARATION
     }
 
@@ -34,11 +34,11 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.TERRAIN, Scene.DISTANT_TERRAIN, Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.DAY_PHASES,
             Scene.VOLUMES, Scene.CANOPY, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.STAR_MOTION,
             Scene.POST, Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER,
-            Scene.END, Scene.FOLIAGE, Scene.CAMERA_EFFECTS, Scene.REFLECTIONS, Scene.RADIANCE_CACHE);
+            Scene.END, Scene.FOLIAGE, Scene.CAMERA_EFFECTS, Scene.REFLECTIONS);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
             Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME,
-            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE, Scene.RESTIR_PT, Scene.PHOTO_MODE);
+            Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE, Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
@@ -159,9 +159,6 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.acrossPool();
                 group.facingMirrors();
             }
-            if (SCENES.contains(Scene.RADIANCE_CACHE)) {
-                new RadianceCacheScenes(context, world).courtyard();
-            }
         }
     }
 
@@ -190,7 +187,6 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.coloredLights();
                 group.lightMotion();
                 group.hands();
-                group.bouncingLight();
             } else if (SCENES.contains(Scene.HANDS)) {
                 new LightScenes(context, world).hands();
             }
@@ -205,6 +201,11 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.underSkylights();
                 group.amongLamps();
                 group.leavesAtNoon();
+            }
+            if (SCENES.contains(Scene.LIGHT_BOUNCES)) {
+                LightBounceScenes group = new LightBounceScenes(context, world);
+                group.passage();
+                group.sunlitCorner();
             }
             if (SCENES.contains(Scene.RESTIR_PT)) {
                 new RestirPtScenes(context, world).sunlitHall();

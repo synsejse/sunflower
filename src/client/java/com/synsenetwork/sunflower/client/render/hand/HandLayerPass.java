@@ -167,7 +167,7 @@ public final class HandLayerPass implements AutoCloseable {
         this.glow.release();
     }
 
-    /** Gathers light after the radiance cache resolve, alongside the world's sun shadows. */
+    /** Gathers light, alongside the rays for that of the world. */
     public void recordLight(VkCommandBuffer cb, int frame, HandArea area) {
         long now = System.nanoTime();
         float secondsPassed = this.lastLightNs == 0

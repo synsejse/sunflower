@@ -14,8 +14,9 @@ import org.jspecify.annotations.Nullable;
  * @param diffuseLight     whether {@code composite_pass.slang} reads {@code Target.DIFFUSE}
  * @param specularLight    whether it reads {@code Target.SPECULAR}
  * @param smoothRelief     whether it shades the relief of textures itself, from {@code Target.DIFFUSE_DIRECTION}
- * @param indirectRays     how many rays look for the diffuse light of each pixel, 1 also if there is no such light
- * @param restirPt         whether surfaces share what those rays find, by ReSTIR PT, and mirror it if they are rough
+ * @param indirectRays     how many paths look for the diffuse light of each pixel, 1 also if there is no such light
+ * @param lightBounces     how many surfaces each of them follows the light over, {@code frame.lightBounces}
+ * @param restirPt         whether surfaces share what those paths find, by ReSTIR PT, and mirror it if they are rough
  * @param layerLight       whether rays look for the light on water, glass and the like
  * @param mirrorLight      the same for what those mirror
  * @param denoisesDiffuse  whether {@code FrameDenoisers} should smooth {@code Target.DIFFUSE}
@@ -28,10 +29,7 @@ import org.jspecify.annotations.Nullable;
  * @param volumetrics      whether anything in the air gives or scatters light
  * @param clouds           whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
  * @param hasHistory       whether screen-space passes can reuse the previous view
- * @param timeJumped       whether light from previous frames belongs to another time of day
  * @param rainPuddles      whether rain may leave puddles on the ground, which only then are looked for
- * @param cachePathSpacing how many pixels in each direction share one path that finds light for the
- *                         {@code RadianceCache}, {@code frame.cachePathSpacing}
  * @param wind             what moves the foliage
  * @param jitter           how far off the middle of their pixels the camera rays go, in pixels
  * @param antiAliases      whether {@code TemporalAntiAliasingPass} averages the frames. The jitter is for that, or for
@@ -41,11 +39,11 @@ import org.jspecify.annotations.Nullable;
  * @param smoothedFps      traced frames per second for NRD and the air grid
  */
 public record FrameView(CameraView camera, PictureSettings picture, boolean emissiveLights, boolean diffuseLight,
-                        boolean specularLight, boolean smoothRelief, int indirectRays, boolean restirPt,
-                        boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse, boolean denoisesSpecular,
-                        boolean lightChanges, boolean softSunShadow, boolean waterWaves, boolean coloredLightFog,
-                        boolean airGrid, boolean volumetrics, boolean clouds, boolean hasHistory, boolean timeJumped,
-                        boolean rainPuddles, int cachePathSpacing, FoliageWind wind, Vector2fc jitter,
+                        boolean specularLight, boolean smoothRelief, int indirectRays, int lightBounces,
+                        boolean restirPt, boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse,
+                        boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean waterWaves,
+                        boolean coloredLightFog, boolean airGrid, boolean volumetrics, boolean clouds,
+                        boolean hasHistory, boolean rainPuddles, FoliageWind wind, Vector2fc jitter,
                         boolean antiAliases, @Nullable PhotoSample photo, float frameMs, float smoothedFps) {
     /** See {@link PhotoSample#isRaw}. */
     public boolean isRaw() {

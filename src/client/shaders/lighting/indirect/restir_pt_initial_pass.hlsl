@@ -1,5 +1,5 @@
 // Follows one path for the light that a surface reflects, and keeps where it found that as a sample for ReSTIR PT, see
-// restir_pt_paths.hlsli. Runs once for each of frame.indirectRays.
+// restir_pt_paths.hlsli.
 import common.frame;
 import common.gbuffer_surface;
 import common.noise;
@@ -22,16 +22,6 @@ import lighting.surface_lighting;
 
 // Of the light of a path at one surface.
 static const uint RANDOM_STREAM = 6;
-
-// Two seeds of RTXDI's passes lie this far apart, so that no ray repeats the random numbers of another pass.
-static const uint RAY_SEED_STEP = 32;
-
-struct RayIndex
-{
-    // The first one starts the reservoir, all others compete with what it holds.
-    uint value;
-};
-[[vk::push_constant]] ConstantBuffer<RayIndex> rayIndex;
 
 // Follows a path from its last surface to where it ends.
 void RAB_PathTrace(inout RTXDI_InitialSamplingPathTracerContext path, inout RTXDI_PathTracerRandomContext random,
@@ -72,13 +62,13 @@ void RAB_PathTrace(inout RTXDI_InitialSamplingPathTracerContext path, inout RTXD
 
         RTXDI_RandomSamplerState replay = random.replayRandomSamplerState;
         Random lightRandom = Random(uint2(replay.seed, replay.index), 0, RANDOM_STREAM);
-        FoundLight found = vertex.diffuseLight(query, hit.distance, lightRandom);
+        float3 sent = vertex.glow + vertex.albedo * vertex.directLight(query, lightRandom);
         if (path.ShouldSampleEmissiveSurfaces())
         {
-            float3 light = clampRadiance(throughHaze(found.light, direction, hit.distance));
+            float3 light = clampRadiance(throughHaze(sent, direction, hit.distance));
             path.RecordEmissiveLightSample(light, surface, random.initialRandomSamplerState);
         }
-        if (found.isAll)
+        if (all(vertex.albedo == 0))
             return;
         path.IncreaseBounceDepth();
     }
@@ -88,35 +78,18 @@ void RAB_PathTrace(inout RTXDI_InitialSamplingPathTracerContext path, inout RTXD
 
 RTXDI_PTReservoir findLight(uint2 pixel, RAB_Surface surface)
 {
-    uint seedOffset = rayIndex.value * RAY_SEED_STEP;
     RTXDI_PathTracerRandomContext random = RTXDI_InitializePathTracerRandomContext(pixel, frame.frameIndex,
-        RTXDI_PT_GENERATE_INITIAL_SAMPLES_RANDOM_SEED + seedOffset,
-        RTXDI_PT_GENERATE_INITIAL_SAMPLES_REPLAY_RANDOM_SEED + seedOffset);
-    random.replayRandomSamplerState.seed =
-        replaySeed(pixel, rayIndex.value, random.replayRandomSamplerState.seed);
+        RTXDI_PT_GENERATE_INITIAL_SAMPLES_RANDOM_SEED, RTXDI_PT_GENERATE_INITIAL_SAMPLES_REPLAY_RANDOM_SEED);
+    random.replayRandomSamplerState.seed = replaySeed(pixel, random.replayRandomSamplerState.seed);
 
     RTXDI_PTInitialSamplingParameters settings = (RTXDI_PTInitialSamplingParameters)0;
     settings.numInitialSamples = 1;
-    settings.maxBounceDepth = MAX_SURFACES;
-    settings.maxRcVertexLength = MAX_SURFACES + 1;
+    settings.maxBounceDepth = maxSurfaces();
+    settings.maxRcVertexLength = maxSurfaces() + 1;
     RTXDI_PTInitialSamplingRuntimeParameters runtime = RTXDI_EmptyPTInitialSamplingRuntimeParameters();
     runtime.cameraPos = frame.eye;
     RAB_PathTracerUserData user = (RAB_PathTracerUserData)0;
-    RTXDI_PTReservoir found = GenerateInitialSamples(settings, runtime, reconnectionSettings(), random, surface, user);
-    if (rayIndex.value == 0)
-        return found;
-
-    // One of two samples, more likely the one that brings more light.
-    RTXDI_PTReservoir before = RTXDI_LoadPTReservoir(reservoirLayout(), pixel, FOUND_RESERVOIRS);
-    before.M = rayIndex.value;
-    RTXDI_PTReservoir picked = RTXDI_EmptyPTReservoir();
-    RTXDI_CombinePTReservoirs(picked, before, 0.5, before.targetFunction);
-    RTXDI_CombinePTReservoirs(picked, found, RTXDI_GetNextRandom(random.initialRandomSamplerState),
-        found.targetFunction);
-    RTXDI_FinalizePTResampling(picked, 1, picked.M * RTXDI_Luminance(picked.targetFunction));
-    // All paths of a frame together count as one sample, so that the past fades at the same pace.
-    picked.M = 1;
-    return picked;
+    return GenerateInitialSamples(settings, runtime, reconnectionSettings(), random, surface, user);
 }
 
 [shader("compute")]
@@ -127,7 +100,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     // restir_di_temporal_pass.slang has done it otherwise.
-    bool keepsSurface = rayIndex.value == 0 && !frame.has(Feature::EmissiveLights);
+    bool keepsSurface = !frame.has(Feature::EmissiveLights);
     if (!isLit(albedoImage[pixel].a))
     {
         if (keepsSurface)

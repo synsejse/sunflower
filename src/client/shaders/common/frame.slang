@@ -113,7 +113,6 @@ public enum DebugView : uint
     NoisyDiffuse,
     SpecularGi,
     NoisySpecular,
-    RadianceCache,
     LightChange,
     Translucent,
     Transmission,
@@ -247,14 +246,13 @@ public struct Frame
     Kept kept;
     // Of the finished picture. An upscaler makes it larger than `size`, and everything after it works at this size.
     public uint2 pictureSize;
-    // How many pixels in each direction share one path that finds light for the radiance cache, see
-    // FrameUniforms.CACHE_PATHS.
-    public uint cachePathSpacing;
+    // Over how many surfaces indirect light is followed back from the ones that the camera sees.
+    public uint lightBounces;
     // Traced frames per second, smoothed by FrameUniforms for the denoisers and air_light_pass.slang.
     public float smoothedFps;
     // FrameWarp leaves these pixels on each side untraced while late turns are impossible.
     public uint2 unusedMargin;
-    // How many rays look for the diffuse light of each pixel.
+    // How many paths look for the diffuse light of each pixel.
     public uint indirectRays;
 
     public uint2 tracedPixel(uint2 pixel)

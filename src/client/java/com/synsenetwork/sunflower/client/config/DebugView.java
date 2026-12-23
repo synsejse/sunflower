@@ -31,7 +31,6 @@ public enum DebugView implements NameableEnum {
     NOISY_DIFFUSE,
     SPECULAR_GI,
     NOISY_SPECULAR,
-    RADIANCE_CACHE,
     LIGHT_CHANGE,
     TRANSLUCENT,
     TRANSMISSION,

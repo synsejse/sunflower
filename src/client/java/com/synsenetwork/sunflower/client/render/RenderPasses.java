@@ -3,7 +3,6 @@ package com.synsenetwork.sunflower.client.render;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hand.HandLayerPass;
-import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.render.post.PostProcessPass;
 import com.synsenetwork.sunflower.client.render.post.SelectionOutlinePass;
 import com.synsenetwork.sunflower.client.render.post.TemporalAntiAliasingPass;
@@ -26,7 +25,6 @@ final class RenderPasses implements AutoCloseable {
 
     final AddressComputePipeline wavingUpdate;
     final ComputePipeline skyPalette;
-    final ComputePipeline radianceCacheResolve;
     final Map<Shader, ScreenPass> screen = new EnumMap<>(Shader.class);
     final CompositePass composite;
     final TemporalAntiAliasingPass temporalAntiAliasing;
@@ -44,8 +42,6 @@ final class RenderPasses implements AutoCloseable {
             this.closers.add(this.wavingUpdate::close);
             this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors, Binding.BUFFER);
             this.closers.add(this.skyPalette::close);
-            this.radianceCacheResolve = new ComputePipeline(ctx, RadianceCache.RESOLVE_SHADER, scene.descriptors);
-            this.closers.add(this.radianceCacheResolve::close);
             for (Shader shader : Shader.values()) {
                 ScreenPass pass = new ScreenPass(ctx, scene, shader);
                 this.closers.add(pass::close);

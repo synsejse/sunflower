@@ -30,9 +30,8 @@ final class PostScenes extends SceneGroup {
         });
         this.context.waitTicks(60);
         RendererStats stats = this.context.computeOnClient(client -> SunflowerRenderer.instance().stats());
-        if (stats.frame() == null || stats.frame().intervalMs() <= 0 || stats.timings() == null
-                || stats.cacheTakenPercent() == null) {
-            throw new AssertionError("No traced frame, GPU timings or cache census while F3 is closed: " + stats);
+        if (stats.frame() == null || stats.frame().intervalMs() <= 0 || stats.timings() == null) {
+            throw new AssertionError("No traced frame or GPU timings while F3 is closed: " + stats);
         }
 
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));

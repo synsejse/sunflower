@@ -72,7 +72,7 @@ final class ScreenPass implements AutoCloseable {
                 List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION), Reservoirs.NONE),
         /**
          * Follows a path for that light and keeps it as a sample, for the next two to share it with the pixels around
-         * and the frames to come: ReSTIR PT. Has to be told which of a frame's paths it is, too.
+         * and the frames to come: ReSTIR PT.
          */
         RESTIR_PT_INITIAL("lighting/indirect/restir_pt_initial_pass", FrameTargets.SURFACE,
                 List.of(Target.SURFACE_POINT), Reservoirs.PATHS),
@@ -127,15 +127,7 @@ final class ScreenPass implements AutoCloseable {
          * beams. Traces nothing.
          */
         VOLUMETRIC("air/volumetric_pass", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL,
-                Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
-        /**
-         * Follows light from one pixel of each block to the next, for the {@code RadianceCache} of the next frame. The
-         * frame decides how large the blocks are, see {@code FrameView.cachePathSpacing}. Has to be given the light
-         * that the denoisers have smoothed.
-         */
-        RADIANCE_CACHE_UPDATE("lighting/radiance_cache/radiance_cache_update_pass",
-                concat(FrameTargets.SURFACE, List.of(Target.DIFFUSE, Target.SUN_SHADOW)), List.of(),
-                Reservoirs.NONE);
+                Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE);
 
         private final String file;
         /** In the order of the shader's bindings in set 1. */
@@ -146,10 +138,7 @@ final class ScreenPass implements AutoCloseable {
         private final List<Target> outputs;
         /** Follow the outputs. */
         private final Reservoirs reservoirs;
-        /**
-         * How many texels, of its outputs if there are any, each thread stands for in each direction, unless
-         * {@code record} is told this frame's number.
-         */
+        /** How many texels, of its outputs if there are any, each thread stands for in each direction. */
         private final int blockSize;
 
         Shader(String file, List<Target> inputs, List<Target> outputs, Reservoirs reservoirs) {
@@ -206,41 +195,30 @@ final class ScreenPass implements AutoCloseable {
         this.pipeline = switch (shader) {
             // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
             case WIREFRAME -> ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout);
-            case GI_DIFFUSE, RESTIR_PT_INITIAL -> ComputePipeline.withPushConstants(
+            case GI_DIFFUSE -> ComputePipeline.withPushConstants(
                     ctx, shader.file, scene.descriptors, Integer.BYTES, layout);
             default -> new ComputePipeline(ctx, shader.file, scene.descriptors, layout);
         };
     }
 
     void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
-        this.record(cb, frame, targets, this.shader.blockSize);
-    }
-
-    /** @param blockSize how many texels each thread stands for in each direction in this frame */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize) {
-        this.record(cb, frame, targets, blockSize, Map.of());
+        this.record(cb, frame, targets, Map.of());
     }
 
     /** @param smooth what to read in place of some inputs, see {@code FrameDenoisers.outputs} */
     void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth) {
-        this.record(cb, frame, targets, this.shader.blockSize, smooth);
-    }
-
-    /** @see #record(VkCommandBuffer, int, FrameTargets, int) */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, int blockSize,
-                Map<Target, SunflowerImage> smooth) {
         this.bind(frame, targets, smooth);
 
         List<Target> outputs = this.shader.outputs;
         // All images of the surfaces are as large as the screen.
         SunflowerImage covered = targets.image(outputs.isEmpty() ? Target.VIEW_Z : outputs.getFirst());
-        this.pipeline.dispatch(cb, frame,
-                Math.ceilDiv(covered.width, blockSize), Math.ceilDiv(covered.height, blockSize), covered.depth);
+        this.pipeline.dispatch(cb, frame, Math.ceilDiv(covered.width, this.shader.blockSize),
+                Math.ceilDiv(covered.height, this.shader.blockSize), covered.depth);
         this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 
     /**
-     * Traces one of the rays that each pixel gets with {@link Shader#GI_DIFFUSE} or {@link Shader#RESTIR_PT_INITIAL}.
+     * Traces one of the paths that each pixel gets with {@link Shader#GI_DIFFUSE}.
      *
      * @param ray counts from 0, and each one adds to what those before it have written
      */

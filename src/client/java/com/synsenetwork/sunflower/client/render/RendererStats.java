@@ -25,9 +25,8 @@ import java.util.Locale;
  * Snapshot for the F3 debug overlay: what the last traced frame was made of, GPU times, the scene, and the memory of
  * Sunflower. A line is a full name and its numbers with their units, as short as vanilla's own lines.
  *
- * @param targetBytes        of all images that the passes write, the upscaler's and the frame generator's included
- * @param radianceCacheBytes of the table alone
- * @param mapped             the buffers that the CPU writes or reads, which the bytes of the others leave out
+ * @param targetBytes of all images that the passes write, the upscaler's and the frame generator's included
+ * @param mapped      the buffers that the CPU writes or reads, which the bytes of the others leave out
  */
 public record RendererStats(
         VramStats vram,
@@ -40,14 +39,12 @@ public record RendererStats(
         LightGrid.Stats lights,
         long targetBytes,
         long reservoirBytes,
-        long radianceCacheBytes,
         FrameDenoisers.Stats denoiser,
         MappedBuffers.Stats mapped,
         FrameWarp.Stats warp,
         FramePresenter.Stats generation,
         @Nullable FrameStatus frame,
-        GpuProfiler.@Nullable Timings timings,
-        @Nullable Double cacheTakenPercent) {
+        GpuProfiler.@Nullable Timings timings) {
 
     private static final double BYTES_PER_MIB = 1024.0 * 1024.0;
     private static final double TRIS_PER_MILLION = 1_000_000.0;
@@ -59,7 +56,6 @@ public record RendererStats(
                 + this.targetBytes
                 + this.reservoirBytes
                 + this.lights.bufferBytes()
-                + this.radianceCacheBytes
                 + this.denoiser.bytes();
     }
 
@@ -165,9 +161,6 @@ public record RendererStats(
 
     /** Sunflower's share of the VRAM, and after it the buffers that the driver may also keep in system memory. */
     private void appendMemory(List<String> lines) {
-        String cacheUse = this.cacheTakenPercent == null
-                ? ""
-                : String.format(Locale.ROOT, " (%.1f%% used)", this.cacheTakenPercent);
         String mappedPlace = this.mapped.systemBytes() == 0
                 ? "in VRAM"
                 : this.formatMib(this.mapped.videoBytes()) + " in VRAM";
@@ -180,7 +173,6 @@ public record RendererStats(
             lines.add("Denoiser: " + this.formatMib(this.denoiser.bytes()));
         }
         lines.add("Light reservoirs: " + this.formatMib(this.reservoirBytes));
-        lines.add("Light cache: " + this.formatMib(this.radianceCacheBytes) + cacheUse);
         lines.add("CPU-written buffers: " + this.formatMib(this.mapped.totalBytes()) + " (" + mappedPlace + ")");
     }
 

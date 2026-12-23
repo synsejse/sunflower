@@ -4,8 +4,12 @@
 #include <Rtxdi/PT/ReSTIRPTParameters.h>
 #include <Rtxdi/Utils/RandomSamplerState.hlsli>
 
-// The surface that the camera sees is the first. All further light comes from the radiance cache.
-static const uint MAX_SURFACES = 3;
+// Of a path. The surface that the camera sees is the first.
+uint maxSurfaces()
+{
+    return 1 + frame.lightBounces;
+}
+
 // Frames that the past may count for, 8 in the library. More of them repeat the same few bright samples, which the
 // denoiser spreads to blotches.
 static const uint MAX_HISTORY = 1;
@@ -144,11 +148,10 @@ static const uint FIRST_RAY_INDEX = 5;
 
 // A seed from which the denoiser's kind of noise can be made again for the first ray, or else pixels would get the white
 // noise of RTXDI. `seed` is RTXDI's own.
-uint replaySeed(uint2 pixel, uint ray, uint seed)
+uint replaySeed(uint2 pixel, uint seed)
 {
     uint2 place = (pixel + INDIRECT_NOISE_OFFSET) % 64;
-    uint sampleIndex = frame.frameIndex * frame.indirectRays + ray;
-    return place.x | place.y << 6 | sampleIndex % 64 << 12 | RTXDI_JenkinsHash(seed) >> 18 << 18;
+    return place.x | place.y << 6 | frame.frameIndex % 64 << 12 | RTXDI_JenkinsHash(seed) >> 18 << 18;
 }
 
 float2 replayNoise(uint seed)
@@ -198,8 +201,8 @@ RTXDI_PTReconnectionParameters reconnectionSettings()
 RTXDI_PTHybridShiftPerFrameParameters shiftSettings()
 {
     RTXDI_PTHybridShiftPerFrameParameters settings = (RTXDI_PTHybridShiftPerFrameParameters)0;
-    settings.maxBounceDepth = MAX_SURFACES;
-    settings.maxRcVertexLength = MAX_SURFACES + 1;
+    settings.maxBounceDepth = maxSurfaces();
+    settings.maxRcVertexLength = maxSurfaces() + 1;
     return settings;
 }
 

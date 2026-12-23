@@ -5,7 +5,6 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
 import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
-import com.synsenetwork.sunflower.client.render.lighting.RadianceCache;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
@@ -20,8 +19,8 @@ import org.lwjgl.vulkan.VK12;
 /**
  * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code ray_traversal.slang},
  * {@code light_grid.slang}, {@code noise_texture.slang}, {@code water_glass.slang}, {@code gbuffer_surface.slang},
- * {@code scene_effects.slang}, {@code atmosphere.slang} and {@code radiance_cache.slang}. It outlives the pipelines,
- * which reloading the shaders replaces.
+ * {@code scene_effects.slang} and {@code atmosphere.slang}. It outlives the pipelines, which reloading the shaders
+ * replaces.
  */
 public final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
@@ -43,14 +42,12 @@ public final class SceneBindings implements AutoCloseable {
     private final NoiseTexture noise;
     private final NoiseTexture waves;
     private final SceneEffects effects;
-    private final RadianceCache radianceCache;
     /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
     final SunflowerBuffer skyPalette;
     public final DescriptorSets descriptors;
 
     SceneBindings(SunflowerVulkanContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
-                  LightGrid lights, NoiseTexture noise, NoiseTexture waves, SceneEffects effects,
-                  RadianceCache radianceCache) {
+                  LightGrid lights, NoiseTexture noise, NoiseTexture waves, SceneEffects effects) {
         this.uniforms = uniforms;
         this.tlas = tlas;
         this.textures = textures;
@@ -58,7 +55,6 @@ public final class SceneBindings implements AutoCloseable {
         this.noise = noise;
         this.waves = waves;
         this.effects = effects;
-        this.radianceCache = radianceCache;
         this.skyPalette = SunflowerBuffer.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
@@ -71,10 +67,7 @@ public final class SceneBindings implements AutoCloseable {
                 Binding.SAMPLED,
                 Binding.IMAGE,
                 Binding.UNIFORMS,
-                Binding.UNIFORMS,
-                Binding.BUFFER,
-                Binding.BUFFER,
-                Binding.BUFFER);
+                Binding.UNIFORMS);
     }
 
     /** Only the idle slot may be updated. Object identity also catches recycled Vulkan handles. */
@@ -88,9 +81,6 @@ public final class SceneBindings implements AutoCloseable {
             this.waves.write(this.descriptors, frame, 6);
             this.descriptors.buffer(frame, 8, this.effects.buffer(frame));
             this.descriptors.buffer(frame, 9, this.skyPalette);
-            this.descriptors.buffer(frame, 10, this.radianceCache.keys());
-            this.descriptors.buffer(frame, 11, this.radianceCache.sums());
-            this.descriptors.buffer(frame, 12, this.radianceCache.cells());
         }
 
         // TlasBuilder.grow replaces the structure and records together.
