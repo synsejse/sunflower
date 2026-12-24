@@ -80,6 +80,7 @@ Sunflower uses material definitions, textures and shader formulas from EminGT’
 - **Distance, border and cave fog**: Haze that is thickest up to Y = 63 and takes on the colors of the sky, with snowstorms and sandstorms in it. Terrain fades into the sky before the last loaded chunks, and within 256 blocks in the Nether. Underground, distant walls fade to dark gray, or to yellow-green in Sulfur Caves.
 - **Fog inside water, lava and powder snow**: Water takes the biome's color. Blindness and the Warden's darkness close in regardless of the settings.
 - **Night vision** raises the ambient light on surfaces and held items. It follows Minecraft's local tint and pulses as the effect wears off. The sides of blocks differ in brightness as in vanilla, so that shapes stay visible.
+- **Caves of the End** get a dim share of the light under its sky, as whoever comes through a portal starts in one. It shades the sides of blocks like night vision does.
 - **Boss fog** fades terrain, clouds and sky into Minecraft's fog color when a boss requests it. It stays active with ordinary fog turned off.
 - **Withers** darken sky and land like a thunderstorm for as long as Minecraft shows their health, in every dimension.
 - **Portals**: Nether portals swirl in eight layers. End portals and gateways show a starfield with parallax. Both glow where they meet their frame (`PORTAL_EDGE_EFFECT`).

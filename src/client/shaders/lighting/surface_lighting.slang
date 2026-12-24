@@ -40,11 +40,14 @@ public float3 sunHighlight(VisibleSurface surface)
         * specularResponse(surface.normal, surface.view, frame.lightDirection, roughness);
 }
 
+// Of the light under the End's sky, what its caves get. Whoever comes through a portal starts in one.
+static const float END_CAVE_LIGHT = 0.25;
+
 // What even the darkest places get, so that they aren't pitch black.
 public float3 minLight(float skyLight)
 {
     if (frame.dimension == Dimension::End)
-        return 0;
+        return END_CAVE_LIGHT * skyLightFrom(float3(0, 1, 0)) * (1 - skyLight);
 
     float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6) * (1 - skyLight);
     return pow(light, 1.1);

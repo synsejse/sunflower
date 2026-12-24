@@ -7,6 +7,9 @@ import net.minecraft.client.renderer.EndFlashState;
 
 /** The Nether and the End. */
 final class DimensionScenes extends SceneGroup {
+    /** Of 255, for bare stone without any lamp. */
+    private static final double MIN_CAVE_BRIGHTNESS = 20;
+
     DimensionScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -80,6 +83,13 @@ final class DimensionScenes extends SceneGroup {
         this.screenshot("end_island");
         this.goToDimension("the_end", "0 75 60 180 -30");
         this.screenshot("end_stars");
+
+        // Portals lead into a closed room in the stone.
+        this.run("execute in the_end run fill 20 40 -2 24 42 2 air");
+        this.goToDimension("the_end", "22.5 40 0.5 90 10");
+        if (this.brightnessBelow(this.picture("end_cave")) < MIN_CAVE_BRIGHTNESS) {
+            throw new AssertionError("The caves of the End are too dark to see anything");
+        }
 
         this.goToDimension("the_end", "90 75 0 -60 -2");
         this.screenshot("end_void");

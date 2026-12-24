@@ -17,6 +17,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -340,6 +341,18 @@ abstract class SceneGroup {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Mean green of the lower third. */
+    final double brightnessBelow(BufferedImage picture) {
+        int top = picture.getHeight() * 2 / 3;
+        long green = 0;
+        for (int y = top; y < picture.getHeight(); y++) {
+            for (int x = 0; x < picture.getWidth(); x++) {
+                green += ARGB.green(picture.getRGB(x, y));
+            }
+        }
+        return (double) green / ((picture.getHeight() - top) * picture.getWidth());
     }
 
     /**

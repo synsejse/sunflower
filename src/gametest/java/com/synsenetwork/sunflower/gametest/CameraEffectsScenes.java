@@ -49,18 +49,6 @@ final class CameraEffectsScenes extends SceneGroup {
         }
     }
 
-    /** Mean green of the lower third. */
-    private double brightnessBelow(BufferedImage picture) {
-        int top = picture.getHeight() * 2 / 3;
-        long green = 0;
-        for (int y = top; y < picture.getHeight(); y++) {
-            for (int x = 0; x < picture.getWidth(); x++) {
-                green += ARGB.green(picture.getRGB(x, y));
-            }
-        }
-        return (double) green / ((picture.getHeight() - top) * picture.getWidth());
-    }
-
     private void bossFog() {
         // Request fog independently of the boss music and screen darkening flags.
         this.goTo(MORNING, "14.823 87 58.499 -72.3 16");
