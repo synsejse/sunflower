@@ -18,7 +18,7 @@ Sodium and Distant Horizons don't work with Sunflower, [most other mods](docs/li
 nix-shell --run "./gradlew runClient"
 ```
 
-**F7** Toggle ray tracing · **F8** Toggle frame warp · **F9** Settings and profiles · **F10** Reload shaders
+**F2** Photo mode · **F7** Toggle ray tracing · **F8** Toggle frame warp · **F9** Settings and profiles · **F10** Reload shaders
 
 [Features](docs/features.md) · [Limitations](docs/limitations.md) · [Development](docs/development.md) · [Architecture](docs/architecture.md)
 

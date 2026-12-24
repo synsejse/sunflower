@@ -278,6 +278,13 @@ public struct Frame
         return clamp(pixel, unusedMargin, size - unusedMargin - 1);
     }
 
+    // Width of a pixel of the finished picture at distance 1, which textures are filtered for. An upscaler makes that
+    // from several frames, and can only show the detail that is in them.
+    public float textureSpread()
+    {
+        return pixelSpread * size.y / pictureSize.y;
+    }
+
     // How often something has gone by that repeats, so that it is back where it was when `seconds` starts over.
     public float repetitions(int perHour)
     {

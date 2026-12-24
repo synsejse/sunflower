@@ -240,7 +240,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             reflected = normalize(reflected - 2 * min(dot(reflected, surface.geometricNormal), 0)
                 * surface.geometricNormal);
             SceneHit mirrored = SceneHit.none();
-            RayFootprint reflectedFootprint = RayFootprint.cone(reflected, frame.pixelSpread);
+            RayFootprint reflectedFootprint = RayFootprint.cone(reflected, frame.textureSpread());
             AirLayer reflectedLayers = AirLayer();
             bool tracesReflection = frame.has(Feature::SpecularReflections)
                 && result.transmittance.x * material.reflectance > MIN_RAY_SHARE;

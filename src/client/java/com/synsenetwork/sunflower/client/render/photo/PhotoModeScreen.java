@@ -220,8 +220,8 @@ final class PhotoModeScreen extends Screen {
 
     private Slider addSlider(int x, int y, String name, Range range, DoubleSupplier getter, DoubleConsumer setter,
                              DoubleFunction<Component> format) {
-        return this.addRenderableWidget(new Slider(x, y, Component.translatable("sunflower.photo." + name), range, getter,
-                setter, format));
+        return this.addRenderableWidget(new Slider(x, y, Component.translatable("sunflower.photo." + name), range,
+                getter, setter, format));
     }
 
     private Component percent(double value) {
