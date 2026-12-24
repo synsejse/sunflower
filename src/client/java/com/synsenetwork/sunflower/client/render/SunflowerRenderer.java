@@ -407,6 +407,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.passes.post.release();
             this.hdr.release();
             this.denoiser.releaseImages();
+            this.modSky.release();
             this.targets.release();
         }
         if (minecraft.levelExtractor != null) {

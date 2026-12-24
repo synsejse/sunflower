@@ -90,7 +90,7 @@ public final class ModSky implements AutoCloseable {
         return this.isShown ? ((VulkanGpuTextureView) this.target.getColorTextureView()).vkImageView() : 0;
     }
 
-    private void release() {
+    public void release() {
         if (this.target != null) {
             this.target.destroyBuffers();
             this.target = null;
