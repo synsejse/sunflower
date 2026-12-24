@@ -8,6 +8,7 @@ import common.math;
 import common.noise_texture;
 import geometry.terrain;
 import geometry.vertex_light_word;
+import material.drop_rings;
 
 // SceneBindings binds it: the slopes of waves in red and green and their height in alpha. It repeats after 1.
 [[vk::binding(6, 0)]] Sampler2D<float4> waveImage;
@@ -28,6 +29,8 @@ public static const float RIPPLE_ROUGHNESS = 0.2;
 static const float WATER_IOR = 1.333;
 // How far waves may turn a ray, at most. Close to total reflection there would be no limit.
 static const float MAX_REFRACTION = 0.1;
+// How much higher the rings of rain are than on puddles, which have no waves to hide them.
+static const float RAIN_RINGS = 3;
 // Water swallows what is behind it as exp(-WATER_DENSITY * distance).
 static const float WATER_DENSITY = 0.075;
 // What smooth surfaces reflect straight on, gamma-encoded. It is 0.02 of the light for water and 0.04 for glass.
@@ -119,7 +122,20 @@ float footprintOn(Surface surface, float3 direction, float distance)
     return distance * frame.pixelSpread / sqrt(max(abs(dot(surface.geometricNormal, direction)), 0.05));
 }
 
-float3 waveNormal(Surface surface, float3 direction, float distance)
+// The rings of rain on water under the open sky, as in dropRings.
+public float2 rainRings(Surface surface, float distance)
+{
+    if (!frame.has(Feature::RainPuddles) || frame.dimension != Dimension::Overworld || frame.rainFactor <= 0
+        || abs(surface.geometricNormal.y) < 0.5)
+        return 0;
+
+    // Leaves and all other roofs take at least one light level away.
+    float exposure = saturate(surface.skyLight * 15 - 14) * saturate(1 - frame.inDry - frame.inSnowy);
+    return dropRings(frame.cameraWorldPosition.xz + surface.position.xz, distance) * exposure * RAIN_RINGS;
+}
+
+// `rings` are those of rainRings.
+float3 waveNormal(Surface surface, float3 direction, float distance, float2 rings)
 {
     float3 flat = surface.geometricNormal;
     if (!frame.has(Feature::WaterWaves))
@@ -135,17 +151,18 @@ float3 waveNormal(Surface surface, float3 direction, float distance)
     // Waves hide each other's far sides from a low angle, which makes the water look calmer.
     float grazing = saturate(1 + dot(flat, direction));
     slope *= WAVE_SLOPE * (1 - 0.7 * grazing);
-    return mul(normalize(float3(slope, 1)), waterBasis(flat));
+    float3 normal = mul(normalize(float3(slope, 1)), waterBasis(flat));
+    return normalize(normal + float3(rings.x, 0, rings.y) * flat.y);
 }
 
 // Where a ray goes on behind a water surface. Only the waves turn it, by as much as Snell's law says: what still water
-// does to it would move blocks away from where the crosshair finds them.
-public float3 refractedDirection(Surface surface, float3 direction, float distance)
+// does to it would move blocks away from where the crosshair finds them. `rings` are those of rainRings.
+public float3 refractedDirection(Surface surface, float3 direction, float distance, float2 rings)
 {
     float3 flat = surface.geometricNormal;
     float ratio = surface.translucentBlock == TranslucentBlock::WaterInside ? WATER_IOR : 1 / WATER_IOR;
     float3 expected = refract(direction, flat, ratio);
-    float3 bent = refract(direction, waveNormal(surface, direction, distance), ratio);
+    float3 bent = refract(direction, waveNormal(surface, direction, distance, rings), ratio);
     if (all(expected == 0) || all(bent == 0))
         return direction;
 
@@ -229,7 +246,7 @@ public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 directi
     material.color = lerp(0.375 * tint * (2 - tint) * float3(1, 0.85, 0.8), FOAM_COLOR, foam);
     // From within, all of the water is in front of the surface.
     material.opacity = isInside ? 0 : lerp(waterOpacity(depth), 1, foam);
-    material.normal = waveNormal(surface, direction, distance);
+    material.normal = waveNormal(surface, direction, distance, rainRings(surface, distance));
     material.reflectance = reflectanceOf(material.normal, direction, isInside) * (1 - foam);
     return material;
 }

@@ -160,7 +160,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 ### Weather and color
 
 - **Wind**. Foliage displacement fades out at 48 blocks. Waving geometry is capped at 262,144 quads. This path does not animate lava.
-- **Puddles**. Roof rays ignore dynamic geometry, so passing entities do not shelter the ground. Drop rings stop at 24 blocks. Wet ground adds roof rays and noise sampling. A separate dry G-buffer pass skips this work.
+- **Puddles**. Roof rays ignore dynamic geometry, so passing entities do not shelter the ground. Drop rings stop at 24 blocks. On water they show where vanilla's sky light is at its full 15, so under a glass roof too. Wet ground adds roof rays and noise sampling. A separate dry G-buffer pass skips this work.
 - **Eye adaptation**. One exposure value follows a brightness histogram for the picture. The reference level depends on the dimension, rain, thunder, sun visibility and sky light. A dark room and a bright window in it share the same adjustment.
 - **Nebulae don't color the clouds**, only the aurora does.
 - **Lightning**. Its light comes from a single direction for all of the land, that from the camera to the bolt, so shadows right beside a strike all point the same way. Only the closest bolt casts light. Indirect light is averaged over more frames than a flash lasts, and barely shows it.

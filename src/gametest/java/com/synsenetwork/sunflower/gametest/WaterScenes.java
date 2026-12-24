@@ -56,6 +56,13 @@ final class WaterScenes extends SceneGroup {
         this.screenshot("water_shore_foam");
         this.goTo(GOLDEN_HOUR, "409.5 -52 12.5 90 8");
         this.screenshot("water_golden_hour");
+        // Rings around the drops, except below the roof.
+        this.setWeather(Weather.RAIN);
+        this.run("fill 400 -50 6 409 -50 11 stone");
+        this.goTo(NOON, "398.5 -52 12 -90 45");
+        this.screenshot("water_rain");
+        this.run("fill 400 -50 6 409 -50 11 air");
+        this.setWeather(Weather.CLEAR);
         this.goTo(NOON, "405.5 -59 -2.5 0 -5");
         this.screenshot("water_window");
         this.goTo(NOON, "400.5 -58.5 4.5 0 15");

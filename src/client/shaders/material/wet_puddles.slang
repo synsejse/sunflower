@@ -1,5 +1,5 @@
-// Rain on the ground: Complementary Shaders' puddles and rings around the drops that fall into them. Between them and
-// dry ground lies damp ground, and their edges follow its texels, of which the dark ones lie lowest.
+// Rain on the ground: Complementary Shaders' puddles. Between them and dry ground lies damp ground, and their edges
+// follow its texels, of which the dark ones lie lowest.
 module wet_puddles;
 import common.frame;
 import common.math;
@@ -8,6 +8,7 @@ import common.noise_texture;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
+import material.drop_rings;
 import material.ipbr.ipbr;
 import material.relief;
 
@@ -40,17 +41,6 @@ static const float DITHER_HEIGHT = 0.35;
 static const float TEXELS_PER_BLOCK = 16;
 // The mip level at which a texture of that size is down to its average.
 static const uint AVERAGE_MIP = 4;
-
-// Each drop has a square of its own to fall into, in two layers.
-static const float DROPS_PER_BLOCK = 2;
-static const uint DROP_LAYERS = 2;
-static const float DROPS_PER_SECOND = 1.4;
-static const float RING_RADIUS = 0.3;
-static const float RING_WIDTH = 0.05;
-static const float RING_HEIGHT = 0.12;
-// Farther away rings would only flicker.
-static const float RING_DISTANCE = 24;
-static const float NOISE_TEXELS = 128;
 
 // Glass keeps the rain away too, its holes included. Entities don't: their puddles would come and go as they pass.
 struct RoofFilter : IHitFilter
@@ -111,30 +101,6 @@ float2 waves(float2 position)
     float2 first = sampleNoise(coordinate + wind).rg;
     float2 second = sampleNoise(coordinate + wind * float2(-1.5, -1)).rg;
     return (first + second - 1) * WAVE_HEIGHT;
-}
-
-float2 dropRings(float2 position, float distance)
-{
-    float nearness = saturate(1 - distance / RING_DISTANCE);
-    if (nearness <= 0)
-        return 0;
-
-    float2 slope = 0;
-    for (uint layer = 0; layer < DROP_LAYERS; layer++)
-    {
-        float2 scaled = position * DROPS_PER_BLOCK + layer * 0.5;
-        float2 square = floor(scaled);
-        float2 noiseTexel = square + 0.5 + layer * float2(53, 91);
-        float age = frame.seconds * DROPS_PER_SECOND + sampleNoise(noiseTexel / NOISE_TEXELS).r;
-        // Every drop falls somewhere else, but never so close to the edge that its ring would be cut off.
-        float2 offset = sampleNoise((noiseTexel + floor(age) * float2(37, 17)) / NOISE_TEXELS).rb;
-        float2 fromDrop = scaled - square - lerp(RING_RADIUS, 1 - RING_RADIUS, offset);
-
-        float radius = length(fromDrop);
-        float ring = (radius - frac(age) * RING_RADIUS) / RING_WIDTH;
-        slope += fromDrop / max(radius, 1e-3) * ring * exp(-ring * ring) * (1 - frac(age));
-    }
-    return slope * RING_HEIGHT * nearness * frame.rainFactor;
 }
 
 // Makes a surface wet if rain falls on it. `normal` is the one to shade it with.

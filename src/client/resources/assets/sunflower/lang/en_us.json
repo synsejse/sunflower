@@ -126,7 +126,7 @@
 	"sunflower.config.glowing_ores": "Glowing Ores",
 	"sunflower.config.glowing_ores.desc": "Let ores, amethyst and glow lichen glow in the dark. Needs Integrated PBR+.",
 	"sunflower.config.rain_puddles": "Rain Puddles",
-	"sunflower.config.rain_puddles.desc": "Let puddles form on level ground under the open sky while it rains. Below a roof, be it of glass, the ground stays dry except near its edge.",
+	"sunflower.config.rain_puddles.desc": "Let puddles form on level ground under the open sky while it rains, and drops leave rings on them and on water. Below a roof, be it of glass, the ground stays dry except near its edge.",
 	"sunflower.config.texture_relief": "Texture Relief",
 	"sunflower.config.texture_relief.desc": "Make block textures look less flat up close, as if their bright parts stood out. Needs Integrated PBR+.",
 	"sunflower.config.smooth_relief": "Smooth Texture Relief",
