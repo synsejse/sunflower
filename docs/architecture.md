@@ -304,7 +304,7 @@ Shadow rays go on through translucent surfaces and collect their tint (`TintFilt
 
 ### Clouds
 
-`clouds.slang` has the layer itself, Complementary's noise in 4 octaves, and marches through it in steps of 32 blocks. Where the steps fall is random, so a single march is noisy. `camera_clouds_pass.slang` averages up to 16 marches of a pixel over time, without touching the rest of the picture:
+`clouds.slang` has the layer itself, Complementary's noise in 4 octaves, and marches through it in steps of 32 blocks. Within 128 blocks of the camera they shrink to a quarter of their distance, 4 blocks at least, and the last one ends at the surface or the edge of the layer. Shorter steps count for less. A long one would find either all or nothing in the clouds before a surface close by. Where within its step each sample falls is random, so a single march is noisy. `camera_clouds_pass.slang` averages up to 16 marches of a pixel over time, without touching the rest of the picture:
 
 - **A quarter of the pixels** takes a new march each frame, in turns within blocks of 2×2. A thread has a whole block: with one thread per pixel, three of four lanes would wait for the marching one, and nothing would be saved. The frame's noise moves on by 0.619 from one turn of a pixel to the next, so that its marches are spread evenly.
 - **All of them** take over last frame's average from where the clouds were then. `PreviousPlace` follows the camera and the wind (`Frame.cloudSecondsPassed`).

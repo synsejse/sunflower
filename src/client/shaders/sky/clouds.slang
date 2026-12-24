@@ -48,8 +48,12 @@ static const uint SHADOW_OCTAVES = 2;
 
 // Half the height of the layer.
 static const float HALF_HEIGHT = 16;
-// Of a march. Opacity grows with each step through the clouds, so this can't change on its own.
+// Of a march, far from the camera. This much of the thickest cloud is opaque.
 public static const float CLOUD_STEP_BLOCKS = 32;
+// Nearby clouds take steps of this share of their distance and at least so many blocks. A single step from within the
+// clouds to a surface close by would find either all or nothing.
+static const float NEAR_STEP_SHARE = 0.25;
+static const float MIN_STEP_BLOCKS = 4;
 static const float AMOUNT = 1.14;
 
 // How much of the aurora behind clouds they glow with themselves.
@@ -201,29 +205,27 @@ public CloudLayer marchClouds(CloudRay ray, uint marches, float noise)
     float glare = pow(clearTowardsLight, 100) * frame.sunVisibility;
     float thinning = 0.5 + 10 * pow(clearTowardsLight, 90);
 
-    float3 stride = direction * CLOUD_STEP_BLOCKS;
+    float end = ray.isHidden() ? min(span.end, ray.surfaceDistance) : span.end;
+    float horizontalShare = length(direction.xz);
     float3 lightSum = 0;
     float opacitySum = 0;
     float firstHit = CloudLayer.none().distance;
     for (uint march = 0; march < marches; march++)
     {
         float jitter = frac(noise + float(march) / marches);
-        uint stepCount = uint(span.steps() + jitter + 1);
-        float3 offset = direction * (span.start + jitter * CLOUD_STEP_BLOCKS);
         float3 color = 0;
         float opacity = 0;
-        for (uint i = 0; i < stepCount; i++, offset += stride)
+        float start = span.start;
+        while (start < end)
         {
+            // The last one ends early, and counts for less.
+            float blocks = min(clamp(start * NEAR_STEP_SHARE, MIN_STEP_BLOCKS, CLOUD_STEP_BLOCKS), end - start);
+            float distance = start + jitter * blocks;
+            start += blocks;
+
+            float3 offset = direction * distance;
             float height = originHeight + offset.y;
-            float horizontal = length(offset.xz);
-            if (abs(height - frame.cloudAltitude) > HALF_HEIGHT || horizontal >= MAX_RANGE)
-                break;
-
-            float distance = length(offset);
-            bool isBeyond = distance > ray.surfaceDistance;
-            if (isBeyond && ray.isHidden())
-                break;
-
+            float horizontal = horizontalShare * distance;
             float density = cloudDensity(ray.origin + offset, height, -offset.y);
             if (density <= MIN_DENSITY)
                 continue;
@@ -237,12 +239,14 @@ public CloudLayer marchClouds(CloudRay ray, uint marches, float noise)
             sampleColor += lightningInClouds(ray.origin + offset) * (1 - 0.6 * thickness);
 
             // Into the sky with distance.
-            float nearness = 1 - horizontal / MAX_RANGE;
+            float nearness = saturate(1 - horizontal / MAX_RANGE);
             float clearness = pow2(nearness * easeOut(nearness, 2)) * 0.69;
             sampleColor = lerp(sky, sampleColor, lerp(1, clearness, skyFade) * 0.69);
 
-            color = lerp(color, sampleColor, 1 - opacity);
-            opacity += thickness * pow(min(nearness, 0.8) * 1.25, thinning) * (isBeyond ? beyondSurface : 1);
+            float share = blocks / CLOUD_STEP_BLOCKS;
+            color = lerp(color, sampleColor, 1 - pow(opacity, share));
+            opacity += share * thickness * pow(min(nearness, 0.8) * 1.25, thinning)
+                * (distance > ray.surfaceDistance ? beyondSurface : 1);
             if (opacity > 0.9)
             {
                 opacity = 1;
