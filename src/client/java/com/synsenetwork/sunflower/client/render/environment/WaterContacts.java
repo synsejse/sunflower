@@ -72,7 +72,8 @@ final class WaterContacts {
         float width = entity.getBbWidth();
         double top = position.y + entity.getBbHeight();
         float surface = this.surfaceOver(level, position, top + width);
-        if (Float.isNaN(surface)) {
+        // Displays and markers have no size.
+        if (Float.isNaN(surface) || width == 0) {
             return new Contact(position, surface, 0);
         }
 

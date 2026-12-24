@@ -12,6 +12,7 @@ import java.util.Locale;
 final class WakeScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     private static final String BOAT = "@e[type=oak_boat]";
+    private static final String DISPLAY = "@e[type=block_display]";
     private static final double BOAT_BLOCKS_PER_TICK = 0.3;
     private static final int BOAT_TICKS = 50;
     /** The pig falls for a third of them. */
@@ -19,6 +20,8 @@ final class WakeScenes extends SceneGroup {
     private static final int BLOCK_PIXELS = 8;
     /** How much brighter of 255 the foam behind the boat is than calm water, at least. */
     private static final double MIN_FOAM = 20;
+    /** By how much of 255 the water next to its wake may differ from calm water. */
+    private static final double MAX_CHANGE = 25;
 
     WakeScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -31,6 +34,8 @@ final class WakeScenes extends SceneGroup {
         this.run("fill 2096 -64 -24 2143 -61 23 water");
         this.run("fill 2116 -64 -5 2121 -60 -3 stone_bricks");
         this.run("summon oak_boat 2104 -60.4 2 {Rotation:[-90f,0f]}");
+        // Displays have no size, so one that glides by over the water must not stir it.
+        this.run("summon block_display 2104 -60.05 7 {block_state:{id:\"minecraft:lantern\"}}");
 
         this.goTo(MORNING, "2110.5 -57.7 3 -90 22");
         BufferedImage calm = this.picture("wakes_calm");
@@ -55,6 +60,7 @@ final class WakeScenes extends SceneGroup {
         this.screenshotNow("wakes_splash");
 
         this.run("kill " + BOAT);
+        this.run("kill " + DISPLAY);
         this.run("kill @e[type=pig]");
         this.toggleHud();
         this.run("gamemode creative @a");
@@ -65,21 +71,32 @@ final class WakeScenes extends SceneGroup {
         this.run("tp " + BOAT + " 2104 -60.4 2");
         this.settle();
         for (int tick = 1; tick <= BOAT_TICKS; tick++) {
-            this.run(String.format(Locale.ROOT, "tp %s %.2f -60.4 2", BOAT, 2104 + tick * BOAT_BLOCKS_PER_TICK));
+            double x = 2104 + tick * BOAT_BLOCKS_PER_TICK;
+            this.run(String.format(Locale.ROOT, "tp %s %.2f -60.4 2", BOAT, x));
+            this.run(String.format(Locale.ROOT, "tp %s %.2f -60.05 7", DISPLAY, x));
             this.context.waitTick();
         }
     }
 
     private void checkFoam(BufferedImage calm, BufferedImage waves) {
-        int left = waves.getWidth() * 37 / 100;
-        int top = waves.getHeight() * 70 / 100;
-        int width = waves.getWidth() * 12 / 100;
-        int height = waves.getHeight() * 25 / 100;
-        Difference foam = this.difference(waves.getSubimage(left, top, width, height),
-                calm.getSubimage(left, top, width, height), BLOCK_PIXELS);
-        LOGGER.info("The water behind a boat is {} of 255 brighter than calm water", foam.brighter());
-        if (foam.brighter() < MIN_FOAM) {
-            throw new AssertionError("There is no foam behind a boat: " + foam);
+        double foam = this.brighter(waves, calm, 37, 70);
+        double beside = this.brighter(waves, calm, 82, 65);
+        LOGGER.info("The water behind a boat is {} of 255 brighter than calm water, and {} beside it", foam, beside);
+        if (foam < MIN_FOAM) {
+            throw new AssertionError("There is no foam behind a boat, only a difference of " + foam);
         }
+        if (Math.abs(beside) > MAX_CHANGE) {
+            throw new AssertionError("Calm water changed by " + beside);
+        }
+    }
+
+    /** By how much of 255 one picture is brighter in a part of it, from its left and top edge in percent. */
+    private double brighter(BufferedImage picture, BufferedImage other, int leftPercent, int topPercent) {
+        int left = picture.getWidth() * leftPercent / 100;
+        int top = picture.getHeight() * topPercent / 100;
+        int width = picture.getWidth() * 12 / 100;
+        int height = picture.getHeight() * 25 / 100;
+        return this.difference(picture.getSubimage(left, top, width, height),
+                other.getSubimage(left, top, width, height), BLOCK_PIXELS).brighter();
     }
 }
