@@ -138,7 +138,8 @@ public final class NrdDenoiser implements AutoCloseable {
         int storageBinding = this.bindings.storageTextures();
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkWriteDescriptorSet.Buffer writes = VkWriteDescriptorSet.calloc(dispatch.resourceCount() + 1, stack);
+            VkWriteDescriptorSet.Buffer writes =
+                    VkWriteDescriptorSet.calloc(dispatch.resourceCount() + 1 + this.samplers.length, stack);
             for (int i = 0; i < dispatch.resourceCount(); i++) {
                 NrdResource type = dispatch.type(i);
                 SunflowerImage image = switch (type) {
@@ -168,6 +169,13 @@ public final class NrdDenoiser implements AutoCloseable {
                             .buffer(this.constants.handle)
                             .offset(constantsOffset)
                             .range(this.instance.maxConstantBytes));
+            for (int i = 0; i < this.samplers.length; i++) {
+                writes.get(dispatch.resourceCount() + 1 + i).sType$Default()
+                        .dstBinding(this.bindings.samplers() + i)
+                        .descriptorType(VK14.VK_DESCRIPTOR_TYPE_SAMPLER)
+                        .descriptorCount(1)
+                        .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).sampler(this.samplers[i]));
+            }
             VK14.vkCmdPushDescriptorSet(
                     cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelineLayout, 0, writes);
         }
@@ -212,8 +220,7 @@ public final class NrdDenoiser implements AutoCloseable {
             for (int i = 0; i < this.samplers.length; i++) {
                 layoutBindings.get()
                         .binding(this.bindings.samplers() + i)
-                        .descriptorType(VK14.VK_DESCRIPTOR_TYPE_SAMPLER)
-                        .pImmutableSamplers(stack.longs(this.samplers[i]));
+                        .descriptorType(VK14.VK_DESCRIPTOR_TYPE_SAMPLER);
             }
             layoutBindings.get()
                     .binding(this.bindings.constants())
