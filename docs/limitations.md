@@ -249,6 +249,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 ## Photo Mode
 
 - **Only a paused world gets better.** On a server and in a world that is open to others, time goes on, so the picture stays as in the game, and the lens has no effect.
+- **Time and weather only change in a paused world with the Overworld's sky.** What needs ticks doesn't follow: no lightning strikes, no drops splash, and mobs and plants stay as they were.
 - **Saved in SDR.** The photo has the colors of an SDR display also when the game runs in HDR.
 - **No lens while the camera moves.** The blur builds up once nothing changes, over the first 120 frames.
 - **The world ends where the client knows none.** The camera flies up to half the render distance from where it started, and the sections around the player stay the ones that are loaded.

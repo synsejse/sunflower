@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.photo;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
+import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import com.synsenetwork.sunflower.client.render.photo.LongExposure.Scene;
@@ -38,8 +39,10 @@ public final class PhotoMode implements AutoCloseable {
     private static final double ARM_THICKNESS = 0.25;
 
     private final LongExposure exposure;
-    /** Both {@code null} while the photo mode is closed. */
+    private final Atmosphere atmosphere;
+    /** All {@code null} while the photo mode is closed. */
     private @Nullable PhotoCamera camera;
+    private @Nullable PhotoWorld world;
     private @Nullable PhotoSettings settings;
     /** Whether the HUD has to come back afterwards. */
     private boolean hidHud;
@@ -48,8 +51,9 @@ public final class PhotoMode implements AutoCloseable {
     private @Nullable Consumer<Component> photoRequest;
 
     /** @throws RuntimeException if the shader fails to load */
-    public PhotoMode(SunflowerVulkanContext ctx, SceneBindings scene) {
+    public PhotoMode(SunflowerVulkanContext ctx, SceneBindings scene, Atmosphere atmosphere) {
         this.exposure = new LongExposure(ctx, scene);
+        this.atmosphere = atmosphere;
     }
 
     public boolean isOpen() {
@@ -76,7 +80,8 @@ public final class PhotoMode implements AutoCloseable {
     public void open(Minecraft minecraft) {
         Camera start = minecraft.gameRenderer.mainCamera();
         double reach = minecraft.options.getEffectiveRenderDistance() * BLOCKS_PER_CHUNK * REACH;
-        this.settings = new PhotoSettings(SunflowerConfig.HANDLER.instance(), start.getFov());
+        this.world = new PhotoWorld(minecraft.level, this.atmosphere);
+        this.settings = new PhotoSettings(SunflowerConfig.HANDLER.instance(), start.getFov(), this.world.own());
         this.camera = new PhotoCamera(start, this.settings, reach);
         this.openedMs = Util.getMillis();
 
@@ -93,7 +98,9 @@ public final class PhotoMode implements AutoCloseable {
             return;
         }
 
+        this.world.restore(minecraft.gameRenderer.mainCamera());
         this.camera = null;
+        this.world = null;
         this.settings = null;
         this.photoRequest = null;
         this.exposure.release();
@@ -104,7 +111,7 @@ public final class PhotoMode implements AutoCloseable {
 
     /** Starts over with everything but the place. */
     void resetSettings(Minecraft minecraft) {
-        this.settings.reset(SunflowerConfig.HANDLER.instance(), minecraft.options.fov().get());
+        this.settings.reset(SunflowerConfig.HANDLER.instance(), minecraft.options.fov().get(), this.world.own());
     }
 
     /** Only while the photo mode is open. */
@@ -121,10 +128,19 @@ public final class PhotoMode implements AutoCloseable {
         return this.exposure;
     }
 
+    /** Whether the time and the weather can be others than the world's. */
+    boolean canChangeSky(Minecraft minecraft) {
+        return this.isWorldFrozen(minecraft) && this.world.hasSky();
+    }
+
     /** Where the camera is in this frame, once for each. Only while the photo mode is open. */
     public PhotoCamera moveCamera() {
+        Minecraft minecraft = Minecraft.getInstance();
         // The game takes a player who only looks for one who has left, and slows down.
-        Minecraft.getInstance().getFramerateLimitTracker().onInputReceived();
+        minecraft.getFramerateLimitTracker().onInputReceived();
+        if (this.canChangeSky(minecraft)) {
+            this.world.show(this.settings.sky, minecraft.gameRenderer.mainCamera());
+        }
         this.camera.beginFrame();
         return this.camera;
     }
@@ -179,7 +195,9 @@ public final class PhotoMode implements AutoCloseable {
         }
 
         boolean canStay = this.isWorldFrozen(Minecraft.getInstance()) && picture.isFinished();
-        Scene scene = canStay ? new Scene(view, picture, sceneRevision, this.settings.showsPlayer) : null;
+        Scene scene = canStay
+                ? new Scene(view, picture, sceneRevision, this.settings.showsPlayer, this.settings.sky)
+                : null;
         return this.exposure.beginFrame(scene, this.settings.lens());
     }
 

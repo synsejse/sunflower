@@ -133,7 +133,8 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
     private final RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
-    private final PhotoMode photoMode = new PhotoMode(this.ctx, this.sceneBindings);
+    private final PhotoMode photoMode = new PhotoMode(
+            this.ctx, this.sceneBindings, this.uniforms.atmosphere());
     /** {@code null} if there is none that the next frame could be compared to. */
     private @Nullable ShownPicture previous;
     private int frame;

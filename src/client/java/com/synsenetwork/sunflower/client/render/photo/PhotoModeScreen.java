@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
+import net.minecraft.world.level.MoonPhase;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -27,7 +28,7 @@ import java.util.function.DoubleSupplier;
 /** The controls of the {@link PhotoMode}: a panel over the picture, the camera's keys and the mouse. */
 final class PhotoModeScreen extends Screen {
     private enum Tab {
-        CAMERA, FOCUS, PICTURE;
+        CAMERA, FOCUS, WORLD, PICTURE;
 
         private Component title() {
             return Component.translatable("sunflower.photo.tab." + this.name().toLowerCase(Locale.ROOT));
@@ -52,7 +53,7 @@ final class PhotoModeScreen extends Screen {
     }
 
     private static final Identifier PANEL_SPRITE = Identifier.withDefaultNamespace("popup/background");
-    private static final int PANEL_WIDTH = 170;
+    private static final int PANEL_WIDTH = 200;
     private static final int PANEL_MARGIN = 6;
     private static final int PADDING = 9;
     private static final int CONTENT_WIDTH = PANEL_WIDTH - 2 * PADDING;
@@ -81,6 +82,10 @@ final class PhotoModeScreen extends Screen {
     private static final Range APERTURE = new Range(0, 100, 0.5, 2);
     private static final Range FOCUS_DISTANCE =
             new Range(PhotoMode.MIN_FOCUS_DISTANCE, PhotoMode.MAX_FOCUS_DISTANCE, 0.05, 3);
+    private static final Range MINUTES = new Range(0, PhotoSky.DAY_MINUTES - 5, 5, 1);
+    private static final Range MOON = new Range(0, MoonPhase.COUNT - 1, 1, 1);
+    private static final Range WEATHER = new Range(0, PhotoSky.MAX_WEATHER, 0.01, 1);
+    private static final Range WETNESS = new Range(0, 1, 0.01, 1);
     private static final Range EXPOSURE = new Range(-4, 4, 0.1, 1);
     private static final Range CONTRAST = new Range(0.5, 2, 0.01, 1);
     private static final Range SATURATION = new Range(0, 2, 0.01, 1);
@@ -131,6 +136,7 @@ final class PhotoModeScreen extends Screen {
         switch (this.tab) {
             case CAMERA -> this.addCameraRows(left, top + ROWS_Y);
             case FOCUS -> this.addFocusRows(left, top + ROWS_Y);
+            case WORLD -> this.addWorldRows(left, top + ROWS_Y);
             case PICTURE -> this.addPictureRows(left, top + ROWS_Y);
         }
 
@@ -167,6 +173,37 @@ final class PhotoModeScreen extends Screen {
                 value -> settings.focusDistance = (float) value, value -> this.format("%.1f m", value));
     }
 
+    private void addWorldRows(int x, int y) {
+        PhotoSettings settings = this.photoMode.settings();
+        List<Slider> sliders = List.of(
+                this.addSlider(x, y, "time", MINUTES, () -> settings.sky.minutes(),
+                        value -> settings.sky = settings.sky.atMinutes((int) value), this::clock),
+                this.addSlider(x, y + ROW_STEP, "moon", MOON, () -> settings.sky.moonPhase().index(),
+                        value -> settings.sky = settings.sky.withMoon(MoonPhase.values()[(int) value]),
+                        value -> Component.translatable("sunflower.photo.moon."
+                                + MoonPhase.values()[(int) value].getSerializedName())),
+                this.addSlider(x, y + 2 * ROW_STEP, "weather", WEATHER, () -> settings.sky.weather(),
+                        value -> settings.sky = settings.sky.withWeather((float) value), this::weather),
+                this.addSlider(x, y + 3 * ROW_STEP, "wetness", WETNESS, () -> settings.sky.wetness(),
+                        value -> settings.sky = settings.sky.withWetness((float) value), this::percent));
+
+        boolean canChange = this.photoMode.canChangeSky(this.minecraft);
+        sliders.forEach(slider -> slider.active = canChange);
+    }
+
+    private Component clock(double minutes) {
+        return Component.literal(String.format(Locale.ROOT, "%02d:%02d", (int) minutes / 60, (int) minutes % 60));
+    }
+
+    private Component weather(double weather) {
+        if (weather == 0) {
+            return Component.translatable("sunflower.photo.weather.clear");
+        }
+        return weather <= 1
+                ? Component.translatable("sunflower.photo.weather.rain", this.percent(weather))
+                : Component.translatable("sunflower.photo.weather.thunder", this.percent(weather - 1));
+    }
+
     private void addPictureRows(int x, int y) {
         PhotoSettings settings = this.photoMode.settings();
         this.addSlider(x, y, "exposure", EXPOSURE, () -> settings.exposureStops,
@@ -181,9 +218,9 @@ final class PhotoModeScreen extends Screen {
                 value -> settings.vignette = (float) value, this::percent);
     }
 
-    private void addSlider(int x, int y, String name, Range range, DoubleSupplier getter, DoubleConsumer setter,
-                           DoubleFunction<Component> format) {
-        this.addRenderableWidget(new Slider(x, y, Component.translatable("sunflower.photo." + name), range, getter,
+    private Slider addSlider(int x, int y, String name, Range range, DoubleSupplier getter, DoubleConsumer setter,
+                             DoubleFunction<Component> format) {
+        return this.addRenderableWidget(new Slider(x, y, Component.translatable("sunflower.photo." + name), range, getter,
                 setter, format));
     }
 

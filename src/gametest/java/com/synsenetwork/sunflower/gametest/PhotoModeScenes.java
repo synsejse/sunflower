@@ -4,8 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSettings;
+import com.synsenetwork.sunflower.client.render.photo.PhotoSky;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.world.level.MoonPhase;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /** The photo mode in a room with a bit of everything: sun and lamps, a mirror, glass, water, leaves and the player. */
@@ -26,6 +29,8 @@ final class PhotoModeScenes extends SceneGroup {
     private static final int FEW_FRAMES = 40;
     private static final int MANY_FRAMES = 500;
     private static final int MAX_WAITING_TICKS = 6000;
+    /** From when the test sets the clock to its end, as far as the world doesn't stand still. */
+    private static final int MAX_PASSED_TICKS = 600;
     /** Of 255, how far the finished picture may be off the game's on average, as the denoiser isn't exact. */
     private static final double MAX_BRIGHTNESS_ERROR = 6;
 
@@ -56,6 +61,7 @@ final class PhotoModeScenes extends SceneGroup {
         this.check(player.equals(this.context.computeOnClient(client -> client.player.position())),
                 "The photo mode has moved the player");
         this.screenshot("photo_closed");
+        this.changeSky();
     }
 
     private void buildRoom() {
@@ -142,6 +148,38 @@ final class PhotoModeScenes extends SceneGroup {
         double flown = this.context.computeOnClient(client ->
                 client.gameRenderer.mainCamera().position().distanceTo(client.player.getEyePosition()));
         this.check(flown > 4, "The camera has flown only " + flown + " blocks");
+    }
+
+    /** Of the photo alone, while the world goes on with its own time and weather. In front of the room's window. */
+    private void changeSky() {
+        this.goTo(MORNING, "1732.5 -58 12.5 -110 5");
+        this.settle();
+        this.context.getInput().pressKey(InputConstants.KEY_F2);
+        this.context.waitTicks(5);
+        this.context.clickScreenButton("sunflower.photo.tab.world");
+        this.sky("photo_sky_moonlight", sky -> sky.atMinutes(21 * 60).withMoon(MoonPhase.FULL_MOON));
+
+        this.context.getInput().pressKey(InputConstants.KEY_H);
+        this.sky("photo_sky_moonlight_only", sky -> sky);
+        this.sky("photo_sky_evening", sky -> sky.atMinutes(18 * 60 + 20));
+        this.sky("photo_sky_rain", sky -> sky.withWeather(1));
+        this.sky("photo_sky_after_rain", sky -> sky.withWeather(0));
+        this.sky("photo_sky_thunderstorm", sky -> sky.withWeather(PhotoSky.MAX_WEATHER));
+
+        this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        this.context.waitTicks(5);
+        this.check(this.context.computeOnClient(client -> client.level.getRainLevel(1) == 0
+                        && Math.abs(client.level.getOverworldClockTime() - MORNING) < MAX_PASSED_TICKS),
+                "The sky of the photo stays");
+        this.screenshotNow("photo_sky_closed");
+    }
+
+    private void sky(String name, UnaryOperator<PhotoSky> change) {
+        this.settings(settings -> settings.sky = change.apply(settings.sky));
+        // The next frame starts over.
+        this.context.waitTick();
+        this.waitForFrames(MANY_FRAMES);
+        this.screenshotNow(name);
     }
 
     private BufferedImage withoutHud(String name) {

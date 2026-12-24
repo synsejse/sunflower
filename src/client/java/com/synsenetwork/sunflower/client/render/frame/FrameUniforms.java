@@ -113,6 +113,10 @@ public final class FrameUniforms implements AutoCloseable {
         return this.buffers.get(frame);
     }
 
+    public Atmosphere atmosphere() {
+        return this.atmosphere;
+    }
+
     /** Makes the next frame its own predecessor, as after a change of world. */
     public void resetHistory() {
         this.previous = null;

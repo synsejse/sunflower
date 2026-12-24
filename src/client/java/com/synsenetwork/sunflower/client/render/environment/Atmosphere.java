@@ -144,15 +144,16 @@ public final class Atmosphere {
         float partialTicks = state.worldPartialTicks;
         float rain = level.getRainLevel(partialTicks);
         float lastRainFactor = this.rainFactor;
-        this.rainFactor = this.rain.follow(rain, this.seconds);
-        // Elsewhere in the world, the ground is as wet as here. It doesn't dry while the game is paused.
+        // While the game is paused only the photo mode changes the weather, at once, and the ground doesn't dry.
+        float weatherSeconds = minecraft.isPaused() ? Float.POSITIVE_INFINITY : this.seconds;
+        this.rainFactor = this.rain.follow(rain, weatherSeconds);
         this.wetness.follow(rain, !isSameWorld ? Float.POSITIVE_INFINITY : minecraft.isPaused() ? 0 : passed);
         float lastThunder = this.thunder.value();
         // A wither darkens the world without any weather, and in every dimension.
         float darkness = minecraft.gameRenderer.bossOverlayWorldDarkening(partialTicks);
         boolean darkensStorms = SunflowerConfig.HANDLER.instance().thunderstorms;
         this.thunder.follow(darkensStorms ? Math.max(level.getThunderLevel(partialTicks), darkness) : darkness,
-                this.seconds);
+                weatherSeconds);
         this.lightning.beginFrame(level, camera, this.seconds);
         this.weatherChange = Math.max(this.lightning.change(), Math.max(
                 Math.abs(this.rainFactor - lastRainFactor), Math.abs(this.thunder.value() - lastThunder)));
@@ -167,6 +168,10 @@ public final class Atmosphere {
     /** {@code frame.wetness} */
     public float wetness() {
         return this.wetness.value();
+    }
+
+    public void setWetness(float wetness) {
+        this.wetness.follow(wetness, Float.POSITIVE_INFINITY);
     }
 
     /** What falls at the camera when it rains. */

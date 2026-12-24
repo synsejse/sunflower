@@ -17,6 +17,8 @@ public final class PhotoSettings {
     public float apertureCm;
     public float focusDistance;
 
+    public PhotoSky sky;
+
     /** Each stop doubles the light. */
     public float exposureStops;
     public float contrast;
@@ -26,16 +28,18 @@ public final class PhotoSettings {
 
     private float gameExposure;
 
-    PhotoSettings(SunflowerConfig config, float fieldOfView) {
-        this.reset(config, fieldOfView);
+    PhotoSettings(SunflowerConfig config, float fieldOfView, PhotoSky sky) {
+        this.reset(config, fieldOfView, sky);
     }
 
-    void reset(SunflowerConfig config, float fieldOfView) {
+    /** @param sky the world's own */
+    void reset(SunflowerConfig config, float fieldOfView, PhotoSky sky) {
         this.fieldOfView = fieldOfView;
         this.roll = 0;
         this.showsPlayer = true;
         this.apertureCm = 0;
         this.focusDistance = DEFAULT_FOCUS_DISTANCE;
+        this.sky = sky;
 
         PictureLook look = PictureLook.of(config);
         this.gameExposure = look.exposure();

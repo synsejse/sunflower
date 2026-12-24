@@ -28,7 +28,8 @@ public final class LongExposure implements AutoCloseable {
      * @param view          where the frame is traced from, without a lens
      * @param sceneRevision changes with everything that a frozen world still loads
      */
-    public record Scene(CameraView view, PictureSettings picture, long sceneRevision, boolean showsPlayer) {
+    public record Scene(CameraView view, PictureSettings picture, long sceneRevision, boolean showsPlayer,
+                        PhotoSky sky) {
     }
 
     private static final int FORMAT = VK12.VK_FORMAT_R32G32B32A32_SFLOAT;
