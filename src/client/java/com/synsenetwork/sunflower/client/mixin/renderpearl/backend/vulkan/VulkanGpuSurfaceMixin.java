@@ -133,10 +133,11 @@ public abstract class VulkanGpuSurfaceMixin {
         }
 
         int result = presenter.takePresentResult();
-        if (result == KHRSwapchain.VK_ERROR_OUT_OF_DATE_KHR) {
+        // Whatever else went wrong, pictures that were never presented only come back with another swapchain.
+        if (result < VK12.VK_SUCCESS) {
             this.swapchainSuboptimal = true;
             this.swapchainOutOfDate = true;
-            this.eatenException = new SurfaceException("Failed to present image, swapchain out of date");
+            this.eatenException = new SurfaceException("Failed to present image: " + result);
         } else if (result == KHRSwapchain.VK_SUBOPTIMAL_KHR) {
             this.swapchainSuboptimal = true;
         }
