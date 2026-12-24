@@ -235,8 +235,8 @@ abstract class SceneGroup {
     }
 
     /**
-     * Waits until the terrain is complete and its light has settled. A changed world starts without any history, so
-     * that no picture depends on the one before it, and eyes and weather don't have to get used to a new place.
+     * Waits until the terrain is complete and its light has settled. Every change starts without any history, so that
+     * no picture depends on the one before it, and eyes and weather don't have to get used to what is new.
      */
     final void settle() {
         if (this.pending == Change.NONE) {
@@ -245,8 +245,8 @@ abstract class SceneGroup {
 
         if (this.pending == Change.WORLD) {
             this.waitForTerrain();
-            this.context.runOnClient(client -> SunflowerRenderer.instance().resetHistory());
         }
+        this.context.runOnClient(client -> SunflowerRenderer.instance().resetHistory());
         this.context.waitTicks(SETTLE_TICKS);
         this.context.runOnClient(client -> client.gui.toastManager().clear());
         this.pending = Change.NONE;

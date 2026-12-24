@@ -43,6 +43,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** Vanilla's slider calls this unlimited. */
     private static final int MAX_FPS = 260;
+    /** In chunks. */
+    private static final int RENDER_DISTANCE = 12;
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
 
@@ -87,10 +89,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
         // Consistent settings would cap the render distance.
         try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(false)
                 .adjustSettings(settings -> settings.setSeed(SEED)).create()) {
-            context.runOnClient(client -> {
-                client.options.renderDistance().set(12);
-                client.options.broadcastOptions();
-            });
+            this.setRenderDistance(context);
             world.getServer().runCommand("gamerule advance_time false");
             world.getServer().runCommand("gamerule spawn_mobs false");
             world.getServer().runCommand("gamerule send_command_feedback false");
@@ -174,9 +173,18 @@ public class SunflowerGameTest implements FabricClientGameTest {
         }
     }
 
+    /** The same in both worlds, so that a picture shows as much of them whichever scenes come before it. */
+    private void setRenderDistance(ClientGameTestContext context) {
+        context.runOnClient(client -> {
+            client.options.renderDistance().set(RENDER_DISTANCE);
+            client.options.broadcastOptions();
+        });
+    }
+
     /** Comes right after the other world, whose scene must be gone. */
     private void flatWorld(ClientGameTestContext context) {
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
+            this.setRenderDistance(context);
             world.getServer().runCommand("gamerule send_command_feedback false");
             new YardScenes(context, world).screenshot("second_world");
             if (SCENES.contains(Scene.YARD)) {
