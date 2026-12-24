@@ -51,6 +51,9 @@ flowchart TD
     M --> K
     CC --> K
     K --> AA["TemporalAntiAliasingPass: taa_pass.slang"]
+    K -. "DLSS Ray Reconstruction" .-> GU["reconstruction_guides_pass.slang (what lies behind the noise)"]
+    GU -. "with the noisy light" .-> UP["Upscaler (in place of TAA and the denoisers)"]
+    UP -.-> PP
     K -. "photo mode" .-> LE["LongExposure: photo_exposure_pass.slang (adds up light while nothing changes)"]
     LE -.-> PP
     AA --> PP["PostProcessPass (eye adaptation, bloom, exposure, FXAA in FP16)"]
@@ -106,6 +109,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
 | `ANTI_ALIASED` × 2 with TAA | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
 | `DEPTH` × 2 with warp, otherwise × 1 | `R32_SFLOAT` | reverse-Z depth for `HdrOutput.show` and the previous frame for warp edge filling |
+| `GUIDE_DIFFUSE_ALBEDO`, `GUIDE_SPECULAR_ALBEDO`, `GUIDE_NORMAL_ROUGHNESS`, `GUIDE_SPECULAR_MOTION` with Ray Reconstruction | `B10G11R11_UFLOAT_PACK32` × 2, `R16G16B16A16_SFLOAT`, `R16G16_SFLOAT` | what [DLSS Ray Reconstruction](#dlss-never-run) is told of each pixel |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
 | `SCENE_LIGHT` × 2 for two debug views | `R16G16B16A16_SFLOAT` | the scene's linear light, which `EMISSIVE_DIFFUSE` holds otherwise (`FrameTargets.sceneLight`); in turns |
 | `SURFACE_POINT` × 2 | `R32G32B32A32_UINT` | where each lit surface is, its normal, roughness and kind of foliage (`surface_point.slang`), `0` without one; in turns |
@@ -418,7 +422,7 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 - **A still world**: Its screen pauses a singleplayer game. What vanilla moves by the clock of the computer stands still as well: animated textures, the enchantment glint (`PhotoMode.timeMs`), and the frame's own time. On a server or in a world that is open to others time goes on, so nothing adds up there.
 - **When frames add up**: `LongExposure.beginFrame` compares what a frame shows with the last one (`Scene`: view, sizes, whether the player is in it, and a revision that grows with sections, lights, foliage and textures that still load). Anything new starts over with the picture as the game makes it, from the denoiser and the upscaler.
 - **Denoised frames first**: The next 120 frames are denoised but skip TAA and the upscaler, and each goes through another point of the pixels and of the lens. What the picture was before counts for less with each of them (`KEPT_WEIGHT_PER_FRAME`), so that a change of the aperture or the focus shows at once.
-- **Raw frames after that** (`Feature.RawLight`): Denoisers, ReSTIR's neighbours and past, its boiling filter, smooth relief, and the shortcut at the edges of a face are smooth but not quite right, which wouldn't average out. So these frames go without. 32 candidates in place of 8 find a lamp for each pixel, and four rays its indirect light. A raw frame counts for more the later it is, which hides the noise of the first ones and lets the denoised ones fade away: half of the picture is raw after about 350 raw frames, and 97 % after 2000.
+- **Raw frames after that** (`Feature.LongExposure`, `Feature.RawLight`): Denoisers, ReSTIR's neighbours and past, its boiling filter, smooth relief, and the shortcut at the edges of a face are smooth but not quite right, which wouldn't average out. So these frames go without. 32 candidates in place of 8 find a lamp for each pixel, and four rays its indirect light. A raw frame counts for more the later it is, which hides the noise of the first ones and lets the denoised ones fade away: half of the picture is raw after about 350 raw frames, and 97 % after 2000.
 - **The average** (`photo_exposure_pass.slang`) is linear light in an `RGBA32F` image as large as the finished picture (56 MiB at 2560×1440), with the weight of all frames in alpha. A sample counts by its distance from the middle of the pixel, on the same bell curve as in TAA. With an upscaler set, the traced pixels take turns on the larger picture. Eye adaptation, bloom and grading follow as in the game.
 - **Lens** (`PhotoLens`, `CameraView.throughLens`): Each frame moves the camera to a point of the aperture and shears its view, so that everything at the focus distance stays in place. Jitter and lens share one R4 sequence in four dimensions, which covers them evenly however many frames there are.
 - **Grading**: `PictureLook` holds what the photo mode and the settings can both set: exposure, contrast, saturation, warmth, and vignette.
@@ -461,13 +465,15 @@ With `frameGeneration` set, every traced frame is shown twice as two pictures: o
 
 ### DLSS (never run)
 
-`DlssUpscaling` and `DlssFrameGeneration` are NVIDIA's DLSS Super Resolution and DLSS Frame Generation of the DLSS SDK 310.9.16, called through NGX's own C API without Streamline, which NVIDIA recommends but doesn't require. Written on an AMD GPU, so nothing below has been run; `docs/limitations.md` lists what is assumed.
+`DlssUpscaling` and `DlssFrameGeneration` are NVIDIA's DLSS Super Resolution, DLSS Ray Reconstruction and DLSS Frame Generation of the DLSS SDK 310.9.16, called through NGX's own C API without Streamline, which NVIDIA recommends but doesn't require. Written on an AMD GPU, so nothing below has been run; `docs/limitations.md` lists what is assumed.
 
-- **The library**: NVIDIA ships NGX's entry points only as a static library. `nix/linux/ngx.nix` links it, unchanged and with the linker alone, into `libnvsdk_ngx.so`, with NVIDIA's `libnvidia-ngx-dlss.so.310.9.16` and `libnvidia-ngx-dlssg.so.310.9.16` beside it. `nix/windows/ngx.nix` does the same for Windows with lld-link and Microsoft's libraries from nixpkgs' `windows.sdk` (`nvsdk_ngx.dll`, with the static C runtime), next to `nvngx_dlss.dll` and `nvngx_dlssg.dll`. Its exports are every `NVSDK_NGX_*` function that NVIDIA's library defines, but for those of Direct3D and CUDA. NGX loads the feature libraries from the folder that the NGX library is in, and the NGX core from NVIDIA's driver.
+- **The library**: NVIDIA ships NGX's entry points only as a static library. `nix/linux/ngx.nix` links it, unchanged and with the linker alone, into `libnvsdk_ngx.so`, with NVIDIA's `libnvidia-ngx-dlss.so.310.9.16`, `libnvidia-ngx-dlssd.so.310.9.16` (Ray Reconstruction) and `libnvidia-ngx-dlssg.so.310.9.16` beside it. `nix/windows/ngx.nix` does the same for Windows with lld-link and Microsoft's libraries from nixpkgs' `windows.sdk` (`nvsdk_ngx.dll`, with the static C runtime), next to `nvngx_dlss.dll`, `nvngx_dlssd.dll` and `nvngx_dlssg.dll`. Its exports are every `NVSDK_NGX_*` function that NVIDIA's library defines, but for those of Direct3D and CUDA. NGX loads the feature libraries from the folder that the NGX library is in, and the NGX core from NVIDIA's driver.
 - **One NGX per device**: `Ngx`, owned by `SunflowerRenderer`, initialises NGX when DLSS is first chosen and only on an NVIDIA GPU, asks the driver whether a feature can run and why not, and shuts NGX down through `queueForDestroy` after the features have been released. Its log goes to the game's log (`NGX: …`) and to `sunflower/ngx`.
 - **The device** gets `RayTracingFeatures.DLSS` where it has it: `VK_NVX_binary_import`, `VK_NVX_image_view_handle`, `VK_KHR_push_descriptor`, and `VK_KHR_buffer_device_address`, the list that NGX's own library asks for. It is fixed rather than asked from NGX, as NGX can only be asked once vanilla has made the device; `Ngx` then logs what it would have wanted besides.
 - **Barriers**: NGX records its commands into the frame's command buffer without saying in which stages they run, so `Barriers.aroundVendorCommands` orders them against everything of ours, before and after, as for every vendor (`Upscaler`, `FramePresenter`). Images stay in `GENERAL`, as everywhere.
 - **Upscaling** gets the same images as FSR, the motion vectors scaled to pixels, the jitter with the sign FSR takes (`-Dsunflower.dlssFlipJitter=true` turns it round), reverse-Z depth, HDR input, and NGX's own exposure. NATIVE is DLAA.
+- **Ray Reconstruction** (`UpscalerKind.DLSS_RAY_RECONSTRUCTION`) is an upscaler that also takes the noise out of the light, so `Upscaling.denoises` turns off what does so elsewhere: RELAX for the light behind the picture, SIGMA for soft sun shadows, and the smoothing of light at the [edges of faces](#denoising). ReSTIR goes on as before. `FrameView.reconstructed` says so for a frame. The light of layers, mirrors and hands keeps RELAX, as a pixel has room for one surface. A photo is denoised and averaged as with any other upscaler. The jitter goes through at least 32 points, which NVIDIA asks for.
+- **What it is told of a pixel** (`reconstruction_guides_pass.slang`, after the composite pass): the shares of light that the surface reflects evenly and that it mirrors, both linear, its normal with the roughness in alpha, and how far what it mirrors moved. For the last, what a flat mirror shows is a point as far behind the mirror as the reflected ray went, closer to the surface the rougher it is. The sky and everything unlit has the values of NVIDIA's guide. The debug view **Ray Reconstruction Guides** shows all four on any GPU.
 - **Frame generation** gets the finished frame (through an image view made each frame, of vanilla's main target or of what an HDR display gets), the world picture as the HUD-less color, the depth, the motion vectors with the scale that turns their UV into pixels, the picture to write, and the camera: matrices from view to clip space and from this frame's clip space to the last one's, with the y axis flipped as NGX takes row 0 for the top, and the camera's position and axes as FSR gets them.
 
 ## Package Layout
@@ -599,7 +605,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 - `NgxParameters` — one of NGX's maps of named values, which is how every feature is set up and fed.
 - `Ngx` — NGX on the game's device, shared by both features: initialisation, the driver's answer whether a feature can run, logging, and shutdown.
 - `NgxFeature` — the two features and the names the driver files them under.
-- `DlssLibrary` — DLSS Super Resolution: its sizes per mode, and creating, evaluating, and releasing it.
+- `DlssLibrary` — DLSS Super Resolution and DLSS Ray Reconstruction, which differ in their entry points and in what the second is told of the surfaces (`Guides`): the sizes per mode, and creating, evaluating, and releasing them.
 - `DlssFrameGenerationLibrary` — DLSS Frame Generation the same way.
 
 ### `natives/` — vendor libraries
@@ -709,6 +715,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `air_reach_pass.slang`, `air_light_pass.slang` — find the light in the air before the camera, and `volumetric_pass.slang` marches through that at half resolution, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `camera_clouds_pass.slang` — marches through the clouds before each pixel and averages that over time, see [Clouds](#clouds). Traces nothing.
 - `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the buffer views in `debugColor` using images that the pass already binds. Wireframe has its own pass. Traces nothing.
+- `reconstruction_guides_pass.slang` — see [DLSS](#dlss-never-run). Traces nothing.
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_upsample_pass.slang`, `post_expose_pass.slang`, `fxaa_pass.slang` — see [Post-Processing](#post-processing).
 - `frame_warp_pass.slang` — turns the exposed HDR picture, see [Frame Warp](#frame-warp).

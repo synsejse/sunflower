@@ -160,7 +160,8 @@ public final class FrameDenoisers implements AutoCloseable {
         }
         this.reflections.prepare(view.smoothRelief() && view.denoisesSpecular() ? NrdMethod.RELAX_SPECULAR : null,
                 List.of(Target.SPECULAR), width, height);
-        this.sunShadow.prepare(view.softSunShadow() ? NrdMethod.SIGMA_SHADOW_TRANSLUCENCY : null,
+        this.sunShadow.prepare(
+                view.softSunShadow() && !view.reconstructed() ? NrdMethod.SIGMA_SHADOW_TRANSLUCENCY : null,
                 List.of(Target.SUN_SHADOW), width, height);
     }
 

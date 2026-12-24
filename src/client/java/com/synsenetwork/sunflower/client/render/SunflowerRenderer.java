@@ -525,7 +525,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         boolean upscales = this.upscaler.isActive();
         return new PictureSettings(
                 upscales ? this.upscaler.tracedWidth() : width, upscales ? this.upscaler.tracedHeight() : height,
-                width, height, upscales, config.frameWarp && !showsBuffer, bufferView);
+                width, height, upscales, this.upscaler.denoises(), config.frameWarp && !showsBuffer, bufferView);
     }
 
     /** Follows what the CPU alone knows of the world. Has to come before {@link #uniforms} are written. */
@@ -834,6 +834,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     private void recordPicture(VkCommandBuffer cb, FrameView view, DebugView debugView, RenderTarget target,
                                Map<Target, SunflowerImage> smooth) {
         this.passes.composite.record(cb, this.frame, this.targets, smooth, this.weather);
+        if (view.needsGuides()) {
+            // Its debug view goes over that of the composite.
+            this.ctx.barriers.computeToCompute(cb);
+            this.passes.screen.get(Shader.RECONSTRUCTION_GUIDES).record(cb, this.frame, this.targets);
+        }
         if (!view.picture().isFinished()) {
             return;
         }

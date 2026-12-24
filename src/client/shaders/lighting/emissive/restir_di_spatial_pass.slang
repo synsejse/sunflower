@@ -1,5 +1,5 @@
 // Lets each surface choose between its own emitter and those of a few neighbours, by NVIDIA's RTXDI, and lights it with
-// the result. Raw light only comes from its own: lights that are hidden from neighbours would count for too little.
+// the result. A long exposure only takes its own: lights that are hidden from neighbours would count for too little.
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
@@ -116,7 +116,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (isLit(albedoImage[pixel].a))
     {
         VisibleSurface surface = loadVisibleSurface(pixel);
-        reservoir = frame.has(Feature::RawLight)
+        reservoir = frame.has(Feature::LongExposure)
             ? RTXDI_LoadDIReservoir(reservoirLayout(), pixel, FOUND_RESERVOIRS) : resample(pixel, surface);
         shading = shade(surface, reservoir);
     }

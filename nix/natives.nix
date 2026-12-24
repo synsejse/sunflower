@@ -97,6 +97,7 @@ in
       "libnvsdk_ngx.so" = { source = "${ngx}/lib/libnvsdk_ngx.so"; bindings = bindings.dlss; };
       # NGX looks its features up by these exact versioned names.
       "libnvidia-ngx-dlss.so.${ngx.version}".source = "${ngx}/lib/libnvidia-ngx-dlss.so.${ngx.version}";
+      "libnvidia-ngx-dlssd.so.${ngx.version}".source = "${ngx}/lib/libnvidia-ngx-dlssd.so.${ngx.version}";
       "libnvidia-ngx-dlssg.so.${ngx.version}".source = "${ngx}/lib/libnvidia-ngx-dlssg.so.${ngx.version}";
     }
     {
@@ -115,6 +116,7 @@ in
       "amd_fidelityfx_framegeneration_vk.dll" = { source = fsrWindows.frameGeneration; bindings = bindings.fsr; };
       "nvsdk_ngx.dll" = { source = "${ngxWindows}/lib/nvsdk_ngx.dll"; bindings = bindings.dlss; };
       "nvngx_dlss.dll".source = "${ngxWindows}/lib/nvngx_dlss.dll";
+      "nvngx_dlssd.dll".source = "${ngxWindows}/lib/nvngx_dlssd.dll";
       "nvngx_dlssg.dll".source = "${ngxWindows}/lib/nvngx_dlssg.dll";
     }
     {

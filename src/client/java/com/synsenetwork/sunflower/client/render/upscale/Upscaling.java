@@ -1,9 +1,11 @@
 package com.synsenetwork.sunflower.client.render.upscale;
 
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.joml.Vector2fc;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
@@ -20,6 +22,14 @@ public interface Upscaling {
     /** The picture's width over the traced one in a mode, and the same upwards. AMD's unless the vendor has its own. */
     default float ratio(UpscalingMode mode) {
         return mode.ratio;
+    }
+
+    /**
+     * Whether it smooths the light too. It then gets {@link Frame#color} as the rays have found it, and
+     * {@link Frame#guides} to tell noise from detail.
+     */
+    default boolean denoises() {
+        return false;
     }
 
     /**
@@ -49,13 +59,15 @@ public interface Upscaling {
      * @param depth        {@code R32_SFLOAT}: reverse-Z, of the same size
      * @param motion       {@code R16G16B16A16_SFLOAT}: where each pixel was in the last frame minus where it is, in UV
      *                     and without the jitter
+     * @param guides       {@code null} unless it {@link #denoises}
      * @param picture      {@code R16G16B16A16_SFLOAT}: where the result goes
      * @param view         where the frame was traced from
      * @param jitter       how far off the middle of their pixels the frame's camera rays went, in traced pixels
      * @param frameMs      milliseconds since the frame before
      * @param resets       whether the frames before show something else
      */
-    record Frame(SunflowerImage color, SunflowerImage depth, SunflowerImage motion, SunflowerImage picture,
-                 CameraView view, Vector2fc jitter, float frameMs, boolean resets) {
+    record Frame(SunflowerImage color, SunflowerImage depth, SunflowerImage motion,
+                 DlssLibrary.@Nullable Guides guides, SunflowerImage picture, CameraView view, Vector2fc jitter,
+                 float frameMs, boolean resets) {
     }
 }

@@ -48,8 +48,10 @@ public enum Feature : uint
     SmoothRelief,
     // Only with DiffuseGi. Pixels share indirect light, and what rough surfaces mirror of it.
     RestirPt,
-    // The light is shown as the rays have found it, for the photo mode to average, see LongExposure.
+    // The light is shown as the rays have found it: for the photo mode to average, or for Ray Reconstruction to smooth.
     RawLight,
+    // Only the first of these, see LongExposure. Frames share nothing, as errors that they have in common would stay.
+    LongExposure,
 };
 
 // What still holds of last frame, mirrored in FrameUniforms.Kept.
@@ -119,6 +121,7 @@ public enum DebugView : uint
     Refraction,
     Volumetrics,
     Clouds,
+    ReconstructionGuides,
 };
 
 // FrameUniforms writes this member by member, 668 bytes. Positions and matrices are relative to the camera position, as

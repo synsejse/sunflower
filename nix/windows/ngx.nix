@@ -24,6 +24,8 @@ let
   # The release builds; the SDK's dev builds draw an on-screen indicator and take debug hotkeys.
   superResolution = sdk.file "lib/Windows_x86_64/rel/nvngx_dlss.dll"
     "sha256-0AtbCrKcPKEBtww6Xss6AbfvM3ZqM4OiihhiMIPmEj4=";
+  rayReconstruction = sdk.file "lib/Windows_x86_64/rel/nvngx_dlssd.dll"
+    "sha256-tJQ1rjRvIn/q/nu+k32IJ36g7nMjl17AZIjzd/20bO4=";
   frameGeneration = sdk.file "lib/Windows_x86_64/rel/nvngx_dlssg.dll"
     "sha256-jVnUmzZBDda2L+8lA6WHHTR0Fb2F2UP6CEhWOpXdUMc=";
 
@@ -65,6 +67,7 @@ stdenvNoCC.mkDerivation {
 
     install -Dm644 nvsdk_ngx.dll "$out/lib/nvsdk_ngx.dll"
     install -Dm644 ${superResolution} "$out/lib/nvngx_dlss.dll"
+    install -Dm644 ${rayReconstruction} "$out/lib/nvngx_dlssd.dll"
     install -Dm644 ${frameGeneration} "$out/lib/nvngx_dlssg.dll"
     install -Dm644 ${sdk.licence} "$out/share/licenses/nvidia-ngx/LICENSE.txt"
 

@@ -426,8 +426,9 @@ public final class SunflowerConfigScreen {
             case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
             case "light_bounces", "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
             case "smooth_relief" -> !c.textureRelief ? "texture_relief" : !c.denoiseDiffuse ? "denoise_diffuse" : null;
-            case "denoise_diffuse" -> c.diffuseGi || c.emissiveLights ? null : "diffuse_light";
-            case "denoise_specular" -> c.specularReflections || c.emissiveLights ? null : "specular_light";
+            case "denoise_diffuse" -> !c.diffuseGi && !c.emissiveLights ? "diffuse_light" : this.otherDenoiser();
+            case "denoise_specular" ->
+                    !c.specularReflections && !c.emissiveLights ? "specular_light" : this.otherDenoiser();
             case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";
@@ -447,6 +448,13 @@ public final class SunflowerConfigScreen {
             case "taa", "fxaa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;
         };
+    }
+
+    /** What the switches of our denoisers require while the upscaler takes their place, or {@code null}. */
+    private @Nullable String otherDenoiser() {
+        boolean isReconstructed = this.config.upscaler == UpscalerKind.DLSS_RAY_RECONSTRUCTION
+                && this.config.upscaling != UpscalingMode.OFF && !this.upscalerUnavailable();
+        return isReconstructed ? "other_upscaler" : null;
     }
 
     private boolean upscalerUnavailable() {

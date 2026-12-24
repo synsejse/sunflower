@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.upscale;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.natives.Choices;
@@ -45,7 +46,8 @@ public final class Upscaler implements AutoCloseable {
         this.upscalings = new Choices<>(UpscalerKind.class, "upscaling", kind -> switch (kind) {
             case FSR_4 -> FsrUpscaling.load(ctx, FsrVersion.FSR_4);
             case FSR_3 -> FsrUpscaling.load(ctx, FsrVersion.FSR_3);
-            case DLSS -> DlssUpscaling.load(ctx, ngx);
+            case DLSS -> DlssUpscaling.superResolution(ctx, ngx);
+            case DLSS_RAY_RECONSTRUCTION -> DlssUpscaling.rayReconstruction(ctx, ngx);
         });
     }
 
@@ -108,6 +110,11 @@ public final class Upscaler implements AutoCloseable {
         return this.context != null;
     }
 
+    /** Whether it smooths the light of that frame too, see {@link Upscaling#denoises}. */
+    public boolean denoises() {
+        return this.kind != null && this.upscalings.get(this.kind).denoises();
+    }
+
     public int tracedWidth() {
         return this.tracedWidth;
     }
@@ -128,9 +135,12 @@ public final class Upscaler implements AutoCloseable {
      */
     public SunflowerImage record(VkCommandBuffer cb, FrameTargets targets, FrameView view) {
         this.ctx.barriers.aroundVendorCommands(cb);
+        DlssLibrary.Guides guides = !view.reconstructed() ? null : new DlssLibrary.Guides(
+                targets.image(Target.GUIDE_DIFFUSE_ALBEDO), targets.image(Target.GUIDE_SPECULAR_ALBEDO),
+                targets.image(Target.GUIDE_NORMAL_ROUGHNESS), targets.image(Target.GUIDE_SPECULAR_MOTION));
         try {
             this.context.record(cb, new Upscaling.Frame(targets.sceneLight(), targets.image(Target.DEPTH),
-                    targets.image(Target.PICTURE_MOTION), this.picture, view.camera(), view.jitter(),
+                    targets.image(Target.PICTURE_MOTION), guides, this.picture, view.camera(), view.jitter(),
                     view.frameMs(), this.restarts));
         } catch (IllegalStateException e) {
             // This frame's picture is lost. The next one is traced in full again.

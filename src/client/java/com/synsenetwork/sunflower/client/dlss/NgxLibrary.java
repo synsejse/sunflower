@@ -27,7 +27,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * The Vulkan functions of NVIDIA's NGX SDK, called through {@code java.lang.foreign}. NVIDIA ships the SDK as a static
  * library; {@code nix/linux/ngx.nix} and {@code nix/windows/ngx.nix} link it into a shared one without code of ours.
  * The SDK finds the NGX core of the driver and loads the feature libraries ({@code libnvidia-ngx-dlss.so.*},
- * {@code nvngx_dlss.dll} and the same for DLSS-G) from the folder that this library is in. It stays loaded until the
+ * {@code nvngx_dlss.dll} and the same for DLSS-D and DLSS-G) from the folder that this library is in. It stays loaded until the
  * game exits.
  *
  * <p>All byte offsets and constants are those of the DLSS SDK v310.9.16 headers ({@code nvsdk_ngx_defs.h},

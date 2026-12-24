@@ -151,6 +151,14 @@ public final class FrameTargets implements AutoCloseable {
          * Reverse-Z depth for {@code HdrOutput.show}, 0 in the sky. Only warp keeps the previous frame.
          */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
+        /**
+         * What {@code DlssLibrary.Guides} hands to Ray Reconstruction, see reconstruction_guides_pass.slang. The first
+         * two are linear RGB, the last one is laid out as PICTURE_MOTION.
+         */
+        GUIDE_DIFFUSE_ALBEDO("diffuse albedo guide", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
+        GUIDE_SPECULAR_ALBEDO("specular albedo guide", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
+        GUIDE_NORMAL_ROUGHNESS("normal roughness guide", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        GUIDE_SPECULAR_MOTION("specular motion guide", VK12.VK_FORMAT_R16G16_SFLOAT),
         /** What is shown instead of the colour while a debug view is on. */
         DEBUG("debug view", VK12.VK_FORMAT_R8G8B8A8_UNORM);
 
@@ -207,6 +215,8 @@ public final class FrameTargets implements AutoCloseable {
                 case SCENE_LIGHT -> view.picture().debugView() == DebugView.RESTIR_DI
                         || view.picture().debugView() == DebugView.MOTION_REPROJECTION;
                 case ANTI_ALIASED -> view.antiAliases();
+                case GUIDE_DIFFUSE_ALBEDO, GUIDE_SPECULAR_ALBEDO, GUIDE_NORMAL_ROUGHNESS, GUIDE_SPECULAR_MOTION ->
+                        view.needsGuides();
                 case DEBUG -> !view.picture().isFinished();
                 default -> true;
             };

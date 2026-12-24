@@ -127,7 +127,14 @@ final class ScreenPass implements AutoCloseable {
          * beams. Traces nothing.
          */
         VOLUMETRIC("air/volumetric_pass", List.of(Target.VIEW_Z, Target.TRANSLUCENT_ADD, Target.TRANSLUCENT_MUL,
-                Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE);
+                Target.AIR_SUNLIGHT, Target.AIR_GLOW), List.of(Target.VOLUMETRICS, Target.LIGHT_FOG), Reservoirs.NONE),
+        /** Tells Ray Reconstruction what lies behind the noise of each pixel. Traces nothing. */
+        RECONSTRUCTION_GUIDES("post/reconstruction_guides_pass",
+                concat(FrameTargets.SURFACE, List.of(Target.MATERIAL, Target.SPECULAR, Target.TRANSLUCENT_MUL,
+                        Target.PICTURE_MOTION)),
+                List.of(Target.GUIDE_DIFFUSE_ALBEDO, Target.GUIDE_SPECULAR_ALBEDO, Target.GUIDE_NORMAL_ROUGHNESS,
+                        Target.GUIDE_SPECULAR_MOTION, Target.DEBUG),
+                Reservoirs.NONE);
 
         private final String file;
         /** In the order of the shader's bindings in set 1. */
@@ -164,6 +171,7 @@ final class ScreenPass implements AutoCloseable {
         private Section section() {
             return switch (this) {
                 case WIREFRAME, GBUFFER, GBUFFER_DRY -> Section.GEOMETRY;
+                case RECONSTRUCTION_GUIDES -> Section.UPSCALING;
                 default -> Section.LIGHTING;
             };
         }
@@ -194,7 +202,9 @@ final class ScreenPass implements AutoCloseable {
         Binding[] layout = bindings.toArray(Binding[]::new);
         this.pipeline = switch (shader) {
             // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
-            case WIREFRAME -> ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout);
+            // The same goes for Ray Reconstruction, which only runs on NVIDIA's GPUs.
+            case WIREFRAME, RECONSTRUCTION_GUIDES ->
+                    ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout);
             case GI_DIFFUSE -> ComputePipeline.withPushConstants(
                     ctx, shader.file, scene.descriptors, Integer.BYTES, layout);
             default -> new ComputePipeline(ctx, shader.file, scene.descriptors, layout);

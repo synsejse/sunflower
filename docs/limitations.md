@@ -229,10 +229,11 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **No recorded DLSS dispatch**. The wrapper and feature libraries are packaged for both systems. The available AMD runs exercise the unsupported-device path. NGX initialization, rendering quality, resource lifetimes and frame generation need a supported NVIDIA device.
 - **NGX inputs to verify**. Check upscaling jitter (`-Dsunflower.dlssFlipJitter=true` reverses the sign), matrix orientation, layouts and synchronization. Motion is RGBA16F for upscaling and native unwarped generation, RG16F after remapping for warp or upscaling.
 - **Motion scale of frame generation**. NVIDIA's programming guide wants motion in pixels and its header in the range -1 to 1. Ours is scaled to pixels, as the guide has it. If generated pictures move too far or not at all, look here first.
+- **Ray Reconstruction**. Its picture, its cost and its guides on NVIDIA hardware are unknown. Fog, clouds and see-through layers are blended over the light before it is denoised, in the display's gamma, so noisy light behind them comes out a little darker than denoised light would. Layers and mirrors share one motion vector and one surface with what is behind them.
 - **Frame generation eligibility**. Upscaling and frame generation query NGX separately. Check the reported adapter and driver requirements for each feature. Successful upscaling does not establish that frame generation is available.
 - **Linux driver discovery**. The packaged NGX wrapper looks for `libnvidia-ngx.so.1`. The development shell has `/run/opengl-driver/lib` on `LD_LIBRARY_PATH` for it, which is where NixOS keeps the driver. If initialization fails elsewhere, check whether the loader can find that file.
 - **Diagnostics**. `Ngx` requests a log directory under `sunflower/ngx` and registers a callback for the game log. The available AMD runs cannot confirm the driver’s diagnostic output.
-- **Windows packaging**. The Windows jar includes `nvsdk_ngx.dll`, `nvngx_dlss.dll` and `nvngx_dlssg.dll`. Loading these together on Windows remains unverified.
+- **Windows packaging**. The Windows jar includes `nvsdk_ngx.dll`, `nvngx_dlss.dll`, `nvngx_dlssd.dll` and `nvngx_dlssg.dll`. Loading these together on Windows remains unverified.
 - **Device extensions**. The optional DLSS extension set is requested when creating the device, independently of the current selection.
 
 ## Frame Warp

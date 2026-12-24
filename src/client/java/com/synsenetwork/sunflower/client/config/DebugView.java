@@ -7,8 +7,9 @@ import java.util.Locale;
 
 /**
  * What to show in place of the finished frame: first the surfaces, then the light on them, then what is in front of
- * them. Up to {@code CLOUDS} the order is that of {@code DebugView} in {@code frame.slang}, and
- * {@code composite_pass.slang} draws all but {@code WIREFRAME}, which traces the triangles directly.
+ * them. Up to {@code RECONSTRUCTION_GUIDES} the order is that of {@code DebugView} in {@code frame.slang}, and
+ * {@code composite_pass.slang} draws all but {@code WIREFRAME}, which traces the triangles directly, and
+ * {@code RECONSTRUCTION_GUIDES}, which comes from {@code reconstruction_guides_pass.slang}.
  * {@code HDR_BRIGHTNESS} comes after post-processing, from {@code HdrOutput}.
  */
 public enum DebugView implements NameableEnum {
@@ -37,6 +38,7 @@ public enum DebugView implements NameableEnum {
     REFRACTION,
     VOLUMETRICS,
     CLOUDS,
+    RECONSTRUCTION_GUIDES,
     HDR_BRIGHTNESS;
 
     private final String translationKey = "sunflower.config.debug_view." + this.name().toLowerCase(Locale.ROOT);

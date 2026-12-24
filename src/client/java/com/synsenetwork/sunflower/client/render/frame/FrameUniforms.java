@@ -28,14 +28,14 @@ import org.lwjgl.vulkan.VK12;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. One of the 32 bits is free. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. None of the 32 bits is free. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
         SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RESTIR_PT,
-        RAW_LIGHT;
+        RAW_LIGHT, LONG_EXPOSURE;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -57,6 +57,8 @@ public final class FrameUniforms implements AutoCloseable {
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
     private static final int UPSCALER_JITTER_FRAMES = 8;
+    /** Ray Reconstruction wants at least as many, whatever the sizes. */
+    private static final int MIN_RECONSTRUCTION_JITTER_FRAMES = 32;
 
     private static final Vector3fc NO_RADIANCE = new Vector3f();
     /**
@@ -189,15 +191,17 @@ public final class FrameUniforms implements AutoCloseable {
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
         boolean isRaw = photo != null && photo.isRaw();
-        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse && !isRaw;
+        boolean reconstructed = picture.reconstructed() && photo == null;
+        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse && !isRaw && !reconstructed;
         boolean smoothRelief = config.smoothRelief && config.textureRelief && config.integratedPbr
                 && denoisesDiffuse && hasDenoiser;
-        boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw;
+        boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw && !reconstructed;
         int indirectRays = isRaw && config.diffuseGi ? RAW_INDIRECT_RAYS : 1;
         int lightBounces = Math.clamp(
                 config.lightBounces, isRaw ? MIN_RAW_LIGHT_BOUNCES : 1, SunflowerConfig.MAX_LIGHT_BOUNCES);
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
-        boolean softSunShadow = config.softSunShadows && config.sunShadows && hasDenoiser && config.sunDiameter > 0;
+        boolean softSunShadow = config.softSunShadows && config.sunShadows && config.sunDiameter > 0
+                && (hasDenoiser || reconstructed);
         boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
                 && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
 
@@ -208,6 +212,9 @@ public final class FrameUniforms implements AutoCloseable {
         int jitterFrames = picture.upscaled()
                 ? Math.round(UPSCALER_JITTER_FRAMES * enlargement * enlargement)
                 : JITTER_FRAMES;
+        if (reconstructed) {
+            jitterFrames = Math.max(jitterFrames, MIN_RECONSTRUCTION_JITTER_FRAMES);
+        }
         Vector2fc jitter = photo != null ? photo.jitter()
                 : antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
         float frameMs = this.frameMs();
@@ -218,7 +225,7 @@ public final class FrameUniforms implements AutoCloseable {
                 lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
                 this.canCompare(camera, state, picture), rainPuddles, this.atmosphere.wind(state, config), jitter,
-                antiAliases, photo, frameMs, MS_PER_SECOND / this.smoothedFrameMs);
+                antiAliases, reconstructed, photo, frameMs, MS_PER_SECOND / this.smoothedFrameMs);
     }
 
     private boolean hasVolumetricLight(SunflowerConfig config) {
@@ -269,7 +276,8 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.SMOOTH_RELIEF.bitIf(view.smoothRelief())
                 | Feature.RESTIR_PT.bitIf(view.restirPt())
-                | Feature.RAW_LIGHT.bitIf(view.isRaw());
+                | Feature.RAW_LIGHT.bitIf(view.isRaw() || view.reconstructed())
+                | Feature.LONG_EXPOSURE.bitIf(view.isRaw());
     }
 
     /** What of the previous frame still holds: what both have, and have made the same way. */

@@ -58,7 +58,8 @@ final class SettingsScenes extends SceneGroup {
         this.screenshot("settings_performance");
 
         this.deviceReport(menu);
-        this.unsupportedUpscaler(menu);
+        this.unsupportedUpscaler(menu, UpscalerKind.DLSS);
+        this.unsupportedUpscaler(menu, UpscalerKind.DLSS_RAY_RECONSTRUCTION);
         this.context.runOnClient(client -> menu.tabNavigationBar.selectTab(LIGHTING_TAB, false));
         this.context.waitTicks(4);
         this.screenshot("settings_lighting");
@@ -83,24 +84,25 @@ final class SettingsScenes extends SceneGroup {
         this.context.runOnClient(client -> client.gui.screen().onClose());
     }
 
-    /** Only where there is no DLSS, which then has to leave the picture at its native size and say so. */
-    private void unsupportedUpscaler(YACLScreen menu) {
+    /** Only where one of them can't run, which then has to leave the picture at its native size and say so. */
+    private void unsupportedUpscaler(YACLScreen menu, UpscalerKind kind) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.context.runOnClient(client -> {
-            if (SunflowerRenderer.instance().upscaler().whyNot(UpscalerKind.DLSS) != null) {
-                this.option(menu, "upscaler", UpscalerKind.class).requestSet(UpscalerKind.DLSS);
+            if (SunflowerRenderer.instance().upscaler().whyNot(kind) != null) {
+                this.option(menu, "upscaler", UpscalerKind.class).requestSet(kind);
                 this.option(menu, "upscaling", UpscalingMode.class).requestSet(UpscalingMode.PERFORMANCE);
             }
         });
         this.context.waitTicks(10);
 
         this.context.runOnClient(client -> {
-            if (config.upscaling == UpscalingMode.PERFORMANCE && config.upscaler == UpscalerKind.DLSS) {
+            if (config.upscaling == UpscalingMode.PERFORMANCE && config.upscaler == kind) {
                 SunflowerRenderer renderer = SunflowerRenderer.instance();
                 String report = renderer.deviceReport().shareable();
                 if (renderer.currentFrame().upscaler() != null || !report.contains("not running")
-                        || !this.option(menu, "taa", Boolean.class).available()) {
-                    throw new AssertionError("Unsupported DLSS was not reported as not running");
+                        || !this.option(menu, "taa", Boolean.class).available()
+                        || !this.option(menu, "denoise_diffuse", Boolean.class).available()) {
+                    throw new AssertionError("Unsupported " + kind + " was not reported as not running");
                 }
             }
             menu.undo();

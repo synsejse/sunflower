@@ -8,8 +8,8 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
- * NVIDIA's DLSS Super Resolution, on devices that were created with {@code RayTracingFeatures.DLSS}. NATIVE is DLAA.
- * This implementation has never run. See {@code DlssLibrary} and {@code docs/limitations.md}.
+ * NVIDIA's DLSS Super Resolution or Ray Reconstruction, on devices that were created with
+ * {@code RayTracingFeatures.DLSS}. NATIVE is DLAA. This implementation has never run. See {@code DlssLibrary} and {@code docs/limitations.md}.
  */
 final class DlssUpscaling implements Upscaling {
     /** DLSS's Balanced mode traces 58 % of the width, where AMD's traces 59 %. Its other ratios are AMD's. */
@@ -30,8 +30,18 @@ final class DlssUpscaling implements Upscaling {
     }
 
     /** @throws IllegalStateException if the GPU, the driver or the files can't run DLSS */
-    static DlssUpscaling load(SunflowerVulkanContext ctx, Ngx ngx) {
-        return new DlssUpscaling(ctx, DlssLibrary.load(ngx));
+    static DlssUpscaling superResolution(SunflowerVulkanContext ctx, Ngx ngx) {
+        return new DlssUpscaling(ctx, DlssLibrary.superResolution(ngx));
+    }
+
+    /** @throws IllegalStateException if the GPU, the driver or the files can't run Ray Reconstruction */
+    static DlssUpscaling rayReconstruction(SunflowerVulkanContext ctx, Ngx ngx) {
+        return new DlssUpscaling(ctx, DlssLibrary.rayReconstruction(ngx));
+    }
+
+    @Override
+    public boolean denoises() {
+        return this.library.denoises();
     }
 
     @Override
@@ -81,8 +91,8 @@ final class DlssUpscaling implements Upscaling {
             @Override
             public void record(VkCommandBuffer cb, Frame frame) {
                 DlssUpscaling.this.library.evaluate(feature, cb, frame.color(), frame.depth(), frame.motion(),
-                        frame.picture(), JITTER_SIGN * frame.jitter().x(), JITTER_SIGN * frame.jitter().y(),
-                        frame.resets());
+                        frame.guides(), frame.picture(), JITTER_SIGN * frame.jitter().x(),
+                        JITTER_SIGN * frame.jitter().y(), frame.frameMs(), frame.resets());
             }
 
             @Override
