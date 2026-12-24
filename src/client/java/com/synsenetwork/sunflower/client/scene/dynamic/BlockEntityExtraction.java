@@ -4,12 +4,14 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -22,6 +24,7 @@ public final class BlockEntityExtraction {
 
     /** Positions of what vanilla has found. */
     private final LongOpenHashSet inView = new LongOpenHashSet();
+    private final List<BlockEntity> outOfView = new ArrayList<>();
 
     /** @param states what vanilla has found, to which this adds the rest */
     public void addOutOfView(ClientLevel level, BlockEntityRenderDispatcher dispatcher, Vec3 camera, float partialTick,
@@ -40,25 +43,23 @@ public final class BlockEntityExtraction {
                 }
 
                 for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
-                    this.extract(blockEntity, dispatcher, camera, partialTick, states);
+                    BlockPos position = blockEntity.getBlockPos();
+                    if (position.closerToCenterThan(camera, EntityExtraction.OUT_OF_VIEW_DISTANCE)
+                            && !this.inView.contains(position.asLong())) {
+                        this.outOfView.add(blockEntity);
+                    }
                 }
             }
         }
-    }
 
-    private void extract(BlockEntity blockEntity, BlockEntityRenderDispatcher dispatcher, Vec3 camera,
-                         float partialTick, List<BlockEntityRenderState> states) {
-        if (!blockEntity.getBlockPos().closerToCenterThan(camera, EntityExtraction.OUT_OF_VIEW_DISTANCE)
-                || this.inView.contains(blockEntity.getBlockPos().asLong())) {
-            return;
+        // A renderer that looks up neighbors, like that of chests, can add block entities to the chunks.
+        for (BlockEntity blockEntity : this.outOfView) {
+            BlockEntityRenderState state = dispatcher.tryExtractRenderState(blockEntity, partialTick, null, false);
+            if (state != null) {
+                ((OutOfViewTag) state).sunflower$setOutOfView(true);
+                states.add(state);
+            }
         }
-
-        BlockEntityRenderState state = dispatcher.tryExtractRenderState(blockEntity, partialTick, null, false);
-        if (state == null) {
-            return;
-        }
-
-        ((OutOfViewTag) state).sunflower$setOutOfView(true);
-        states.add(state);
+        this.outOfView.clear();
     }
 }
