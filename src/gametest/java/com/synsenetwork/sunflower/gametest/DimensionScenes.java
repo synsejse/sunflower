@@ -4,11 +4,19 @@ import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.renderer.EndFlashState;
+import net.minecraft.util.ARGB;
+
+import java.awt.image.BufferedImage;
+import java.util.Locale;
 
 /** The Nether and the End. */
 final class DimensionScenes extends SceneGroup {
     /** Of 255, for bare stone without any lamp. */
     private static final double MIN_CAVE_BRIGHTNESS = 20;
+    private static final int EDGE_PICTURES = 8;
+    /** Of 255, for a pixel's green from one picture to the next. */
+    private static final int MAX_EDGE_CHANGE = 8;
+    private static final double MAX_FLICKERING_SHARE = 0.0002;
 
     DimensionScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -34,6 +42,7 @@ final class DimensionScenes extends SceneGroup {
     private void nether() {
         this.goToDimension("the_nether", "-96 94 -96 315 4");
         this.screenshot("nether_wastes");
+        this.checkEdges();
 
         // The storm keeps its output while the grid and its history go away with the colored fog.
         long full = this.stats().targetBytes();
@@ -72,6 +81,35 @@ final class DimensionScenes extends SceneGroup {
         this.screenshot("nether_warped_forest");
         this.goToDimension("the_nether", "240 38 -184 135 4");
         this.screenshot("nether_crimson_forest");
+    }
+
+    /** Distance brightens the bloom here, and is known for one point per pixel, which moves with the jitter. */
+    private void checkEdges() {
+        this.run("tick freeze");
+        try {
+            this.settle();
+            long flickering = 0;
+            BufferedImage previous = this.picture("nether_edges_0");
+            for (int i = 1; i < EDGE_PICTURES; i++) {
+                BufferedImage picture = this.picture("nether_edges_" + i);
+                for (int y = 0; y < picture.getHeight(); y++) {
+                    for (int x = 0; x < picture.getWidth(); x++) {
+                        int change = ARGB.green(picture.getRGB(x, y)) - ARGB.green(previous.getRGB(x, y));
+                        if (Math.abs(change) > MAX_EDGE_CHANGE) {
+                            flickering++;
+                        }
+                    }
+                }
+                previous = picture;
+            }
+
+            double share = (double) flickering / ((EDGE_PICTURES - 1L) * previous.getWidth() * previous.getHeight());
+            if (share > MAX_FLICKERING_SHARE) {
+                throw new AssertionError(String.format(Locale.ROOT, "%.3f %% of the Nether flickers", share * 100));
+            }
+        } finally {
+            this.run("tick unfreeze");
+        }
     }
 
     private void end() {

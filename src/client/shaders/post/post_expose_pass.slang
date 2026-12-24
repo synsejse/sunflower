@@ -6,21 +6,28 @@ import post.post_scene;
 import post.post_settings;
 
 // Not valid without bloom.
-[[vk::binding(5, 1)]] Sampler2D<float4> bloom;
+[[vk::binding(6, 1)]] Sampler2D<float4> bloom;
 // With its brightness in the last component, for fxaa_pass.slang.
-[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> exposedOutput;
+[[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> exposedOutput;
 // What eye_adaptation_pass.slang leaves, a power of 2. Not valid without PostSettings.eyeAdaptation.
-[[vk::binding(7, 1)]] StructuredBuffer<float> adaptation;
+[[vk::binding(8, 1)]] StructuredBuffer<float> adaptation;
+
+float fogShare(SceneDistances distances)
+{
+    return lerp(bloomFogShare(distances.layer), bloomFogShare(distances.surface), distances.surfaceShare);
+}
 
 float3 withBloom(uint2 pixel, float3 color)
 {
+    float2 uv = pictureUv(pixel);
     float share = bloomShare(post.bloomStrength);
-    if (post.bloomFog != 0)
+    // It is the same at all distances elsewhere.
+    if (post.bloomFog != 0 && frame.dimension == Dimension::Nether)
     {
-        SceneDistances distances = sceneDistances(pixel);
-        share *= lerp(bloomFogShare(distances.layer), bloomFogShare(distances.surface), distances.surfaceShare);
+        EdgeDistances distances = EdgeDistances(uv, color);
+        share *= lerp(fogShare(distances.near), fogShare(distances.far), distances.farShare);
     }
-    return lerp(color, bloom.SampleLevel(pictureUv(pixel), 0).rgb, share);
+    return lerp(color, bloom.SampleLevel(uv, 0).rgb, share);
 }
 
 [shader("compute")]
