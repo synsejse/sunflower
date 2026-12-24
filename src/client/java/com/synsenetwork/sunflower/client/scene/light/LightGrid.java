@@ -78,7 +78,9 @@ public final class LightGrid implements AutoCloseable {
     private LightGridBuilder.@Nullable Upload pending;
     private LightGridBuilder.@Nullable Grid grid;
     private @Nullable HeldLight heldLight;
+    /** Where the camera was when the last build started, and the corner of the grid that it builds. */
     private BlockPos center = BlockPos.ZERO;
+    private BlockPos nextOrigin = BlockPos.ZERO;
     private boolean outdated;
 
     public LightGrid(SunflowerVulkanContext ctx, BlockEmitters blockEmitters, EntityLights entityLights) {
@@ -203,7 +205,8 @@ public final class LightGrid implements AutoCloseable {
         LightGridBuilder.Section previous = section != null
                 ? this.sections.put(node, section)
                 : this.sections.remove(node);
-        this.outdated |= !Objects.equals(section, previous);
+        // Farther away it can wait until the grid moves there.
+        this.outdated |= this.reaches(SectionPos.of(node).origin()) && !Objects.equals(section, previous);
     }
 
     private LightGridBuilder.@Nullable Section findEmitters(long node) {
@@ -268,7 +271,7 @@ public final class LightGrid implements AutoCloseable {
         this.center = BlockPos.containing(camera);
         this.outdated = false;
         int cellBlocks = LightGridBuilder.CELL_BLOCKS;
-        BlockPos origin = new BlockPos(
+        this.nextOrigin = new BlockPos(
                 Math.floorDiv(this.center.getX() - SIZE_X / 2 + cellBlocks / 2, cellBlocks) * cellBlocks,
                 Math.floorDiv(this.center.getY() - SIZE_Y / 2 + cellBlocks / 2, cellBlocks) * cellBlocks,
                 Math.floorDiv(this.center.getZ() - SIZE_Z / 2 + cellBlocks / 2, cellBlocks) * cellBlocks);
@@ -278,10 +281,7 @@ public final class LightGrid implements AutoCloseable {
                 SectionPos.blockToSectionCoord(section.origin().getX()),
                 SectionPos.blockToSectionCoord(section.origin().getZ())));
         for (LightGridBuilder.Section section : this.sections.values()) {
-            BlockPos offset = section.origin().subtract(origin);
-            if (offset.getX() > -SectionPos.SECTION_SIZE && offset.getX() < SIZE_X
-                    && offset.getY() > -SectionPos.SECTION_SIZE && offset.getY() < SIZE_Y
-                    && offset.getZ() > -SectionPos.SECTION_SIZE && offset.getZ() < SIZE_Z) {
+            if (this.reaches(section.origin())) {
                 nearby.add(section);
             }
         }
@@ -289,9 +289,18 @@ public final class LightGrid implements AutoCloseable {
             this.builder = new LightGridBuilder();
         }
         LightGridBuilder worker = this.builder;
+        BlockPos origin = this.nextOrigin;
         LightGridBuilder.Grid previous = this.grid;
         this.building = CompletableFuture.supplyAsync(
                 () -> worker.build(origin, nearby, previous), Util.backgroundExecutor());
+    }
+
+    /** Whether the grid that is there or being built has blocks of a section. */
+    private boolean reaches(BlockPos sectionOrigin) {
+        BlockPos offset = sectionOrigin.subtract(this.nextOrigin);
+        return offset.getX() > -SectionPos.SECTION_SIZE && offset.getX() < SIZE_X
+                && offset.getY() > -SectionPos.SECTION_SIZE && offset.getY() < SIZE_Y
+                && offset.getZ() > -SectionPos.SECTION_SIZE && offset.getZ() < SIZE_Z;
     }
 
     private SunflowerBuffer allocate(long sizeBytes) {
