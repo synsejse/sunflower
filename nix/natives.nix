@@ -25,14 +25,17 @@ let
     };
   };
 
+  # Compiles for older Linux systems too.
+  portable = pkgs.callPackage ./linux/portable.nix { };
+
   # nrd.nix serves both systems; what only one has is in its folder.
-  nrd = pkgs.callPackage ./nrd.nix { };
+  nrd = pkgs.callPackage ./nrd.nix { stdenv = portable; };
   nrdWindows = pkgs.pkgsCross.mingwW64.callPackage ./nrd.nix { };
-  fsr4up = pkgs.callPackage ./linux/fsr4up.nix { };
-  fsr4fg = pkgs.callPackage ./linux/fsr4fg.nix { };
-  fsr3 = pkgs.callPackage ./linux/fsr3.nix { };
+  fsr4up = pkgs.callPackage ./linux/fsr4up.nix { stdenv = portable; };
+  fsr4fg = pkgs.callPackage ./linux/fsr4fg.nix { stdenv = portable; };
+  fsr3 = pkgs.callPackage ./linux/fsr3.nix { stdenv = portable; };
   fsrWindows = pkgs.callPackage ./windows/fsr.nix { };
-  ngx = licensed.callPackage ./linux/ngx.nix { };
+  ngx = licensed.callPackage ./linux/ngx.nix { stdenv = licensed.callPackage ./linux/portable.nix { }; };
   ngxWindows = licensed.callPackage ./windows/ngx.nix { };
 
   # The Java packages that bind a vendor's library each. They name every function they look up.
@@ -65,9 +68,22 @@ let
       echo "$(basename "$1") exports all $(wc -w <<<"$bound") functions that the game looks up"
     }
 
+    # A library must not ask for a newer glibc than intended, nor look for others in the Nix store of this machine.
+    requirePortable() {
+      local name newest
+      name=$(basename "$1")
+      newest=$(llvm-objdump -T "$1" | grep -oP '\(GLIBC_\K[0-9.]+' | sort -Vu | tail -n 1)
+      [ "$(printf '%s\n' "$newest" ${portable.cc.glibc} | sort -V | tail -n 1)" = ${portable.cc.glibc} ] \
+        || { echo "$name needs glibc $newest, which is newer than ${portable.cc.glibc}"; exit 1; }
+      ! llvm-readelf -d "$1" | grep -q "$NIX_STORE" \
+        || { echo "$name looks for other libraries in $NIX_STORE"; exit 1; }
+      echo "$name needs glibc $newest"
+    }
+
     mkdir -p "$out/licenses"
     ${lib.concatStrings (lib.mapAttrsToList (file: library: ''
       ln -s ${library.source} "$out/${file}"
+      ${lib.optionalString (system == "linux") ''requirePortable "$out/${file}"''}
       ${lib.optionalString (library ? bindings) ''requireExports "$out/${file}" ${library.bindings}''}
     '') libraries)}
     ${lib.concatStrings (lib.mapAttrsToList (name: source: ''

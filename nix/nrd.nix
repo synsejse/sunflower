@@ -35,7 +35,7 @@ let
 
   isWindows = stdenv.hostPlatform.isWindows;
 
-  # NRD builds ShaderMake with its own compiler and then runs it, which a cross-compiler's output can't be.
+  # NRD would build ShaderMake with the compiler of the library, whose programs may not run on the machine that builds.
   shaderMakeTool = buildPackages.stdenv.mkDerivation {
     pname = "shadermake";
     version = "0-unstable-${lib.substring 0 7 shaderMake.rev}";
@@ -85,10 +85,10 @@ stdenv.mkDerivation {
     substituteInPlace Shaders/RELAX_TemporalAccumulation.cs.hlsl --replace-fail \
       "BilinearWithCustomWeightsSH(gHistory_SpecShFast, historyBilinearOrigin, bilinearCustomWeights).xyz" \
       "BilinearWithCustomWeightsSH(gHistory_SpecShFast, historyBilinearOrigin, bilinearCustomWeights)"
-  '' + lib.optionalString isWindows ''
     substituteInPlace CMakeLists.txt --replace-fail \
       "# ShaderMake general arguments" \
       'set(SHADERMAKE_PATH "${shaderMakeTool}/bin/ShaderMake")'
+  '' + lib.optionalString isWindows ''
     # Written on a file system that doesn't tell upper case from lower.
     substituteInPlace Resources/NRD.rc --replace-fail '"version.h"' '"Version.h"'
   '';

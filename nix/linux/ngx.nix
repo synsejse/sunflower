@@ -10,6 +10,7 @@
 { lib
 , stdenv
 , callPackage
+, gcc-unwrapped
 }:
 
 let
@@ -34,12 +35,13 @@ stdenv.mkDerivation {
   dontStrip = true;
 
   # Every object of the archive, so the shared library exports all NVSDK_NGX_* functions, not only the ones some
-  # program of ours would have referenced.
+  # program of ours would have referenced. NVIDIA compiled them with GCC, so they need its C++ library.
   buildPhase = ''
     runHook preBuild
 
-    $CXX -shared -o libnvsdk_ngx.so -Wl,-soname,libnvsdk_ngx.so \
-      -Wl,--whole-archive ${entryPoints} -Wl,--no-whole-archive -ldl -lpthread
+    $CC -shared -o libnvsdk_ngx.so -Wl,-soname,libnvsdk_ngx.so \
+      -Wl,--whole-archive ${entryPoints} -Wl,--no-whole-archive \
+      -Wl,--allow-shlib-undefined ${lib.getLib gcc-unwrapped}/lib/libstdc++.so.6 -ldl -lpthread
 
     runHook postBuild
   '';

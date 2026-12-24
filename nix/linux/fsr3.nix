@@ -17,6 +17,7 @@
 , fetchFromGitHub
 , cmake
 , ninja
+, glibc
 , glslang
 , vulkan-headers
 , vulkan-loader
@@ -49,6 +50,8 @@ stdenv.mkDerivation {
 
   cmakeFlags = [
     (lib.cmakeFeature "CMAKE_BUILD_TYPE" "Release")
+    # AMD's shader compiler runs during the build, where /lib64 has no dynamic linker.
+    (lib.cmakeFeature "CMAKE_EXE_LINKER_FLAGS" "-Wl,--dynamic-linker=${glibc}/lib/ld-linux-x86-64.so.2")
   ];
 
   postInstall = ''

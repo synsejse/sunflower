@@ -12,7 +12,6 @@ changes across the renderer or work with an external library.
 
 | Difficulty | What blocks a feature or disrupts play | First step |
 | --- | --- | --- |
-| Moderate | [Older Linux systems](#jars-with-libraries) can fail to load NRD or FSR. | Check the failing library’s symbol versions before changing the build baseline. |
 | Hard | [FSR frame generation](#fsr-frame-generation) rebuilds its context when the picture size changes. | Time context creation separately from swapchain recreation. |
 
 ### Medium
@@ -221,7 +220,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 ## Jars with libraries
 
 - **Redistribution**. The [README restrictions](../README.md#license) on Complementary assets apply to builds that include them. The jars also contain vendor libraries and notices under `natives/<system>/licenses`. The [native packaging rules](../nix/natives.nix) list the inputs for each platform.
-- **Linux library dependencies**. In the x86-64 build from `5f57a77`, `libNRD.so` references GLIBC_2.43. The FSR 4 generator references GLIBC_2.38, the upscaler GLIBC_2.34 and FSR 3.1 GLIBC_2.29. NRD and both FSR 4 libraries also reference GLIBCXX_3.4.31. Their search paths include the Nix store. An older system may load some libraries and reject others.
+- **Linux library dependencies**. The libraries need glibc 2.28 or newer, and the DLSS wrapper also the system’s libstdc++. All of them load on Debian 11 and Debian 13; that is a load test in a container without a GPU, not a run of the game there. Systems without glibc, such as Alpine, aren’t supported.
 - **Disk use**. The Linux and Windows jars built from `5f57a77` take about 74 and 84 MiB respectively. The game also extracts native files on first use and replaces matching files after a version change. Removing the mod does not clean up that folder.
 - **x86-64 only**, and nothing for macOS.
 
