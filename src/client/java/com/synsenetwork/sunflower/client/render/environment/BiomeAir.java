@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -9,7 +8,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-import org.joml.Vector4f;
 
 import java.util.Map;
 
@@ -60,13 +58,13 @@ final class BiomeAir {
         return this.followColor(own.div(OVERWORLD_FOG, new Vector3f()), seconds);
     }
 
-    Vector3f followNether(Holder<Biome> biome, LevelRenderState state, float seconds) {
+    /** {@code fog} is vanilla's color at the camera, before water or effects change it. */
+    Vector3f followNether(Holder<Biome> biome, Vector3fc fog, float seconds) {
         Vector3fc known = biome.unwrapKey().map(NETHER_COLORS::get)
                 .orElse(null);
         Vector3f color = this.followColor(known != null ? known : NO_COLOR, seconds);
 
-        Vector4f fog = state.cameraRenderState.fogData.color;
-        Vector3f usual = new Vector3f(fog.x, fog.y, fog.z);
+        Vector3f usual = new Vector3f(fog);
         float brightest = usual.get(usual.maxComponent());
         if (brightest > 0) {
             // Vanilla's fogs are too dark to light the Nether, but a black one is meant to be dark.
@@ -76,12 +74,11 @@ final class BiomeAir {
         return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
     }
 
-    /** Vanilla's biomes have no fog of their own there. */
-    Vector3f followEnd(Holder<Biome> biome, LevelRenderState state, float seconds) {
+    /** The same for the End, where vanilla's biomes have no fog of their own. */
+    Vector3f followEnd(Holder<Biome> biome, Vector3fc fog, float seconds) {
         boolean hasOwn = biome.value().getAttributes().contains(EnvironmentAttributes.FOG_COLOR);
         float share = this.endColorShare.follow(hasOwn ? 1 : 0, seconds);
-        Vector4f fog = state.cameraRenderState.fogData.color;
-        Vector3f hue = new Vector3f(fog.x, fog.y, fog.z);
+        Vector3f hue = new Vector3f(fog);
         float brightest = hue.get(hue.maxComponent());
 
         Vector3f own = new Vector3f(END_COLOR);

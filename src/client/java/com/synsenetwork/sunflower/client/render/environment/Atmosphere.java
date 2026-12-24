@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
@@ -14,6 +15,7 @@ import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -179,7 +181,8 @@ public final class Atmosphere {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
-        Entity viewer = minecraft.gameRenderer.mainCamera().entity();
+        Camera camera = minecraft.gameRenderer.mainCamera();
+        Entity viewer = camera.entity();
         float partialTicks = state.worldPartialTicks;
         float seconds = this.seconds;
 
@@ -210,10 +213,11 @@ public final class Atmosphere {
         float rain = level.getRainLevel(partialTicks);
         Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
         Precipitation precipitation = this.precipitation(state);
+        Vector3fc fogColor = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_COLOR, partialTicks);
         out.put(switch (skybox) {
             case OVERWORLD -> this.biomeAir.followOverworld(level, biome, seconds);
-            case NONE -> this.biomeAir.followNether(biome, state, seconds);
-            case END -> this.biomeAir.followEnd(biome, state, seconds);
+            case NONE -> this.biomeAir.followNether(biome, fogColor, seconds);
+            case END -> this.biomeAir.followEnd(biome, fogColor, seconds);
         }).put(this.rainFactor);
 
         // Only the Overworld's sky has a color.

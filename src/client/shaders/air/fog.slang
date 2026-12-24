@@ -101,7 +101,7 @@ void addWorldFog(inout AirLayer fog, float3 direction, float distance, float3 of
 // Haze that hides the sky too, in front of all other: the fog that some biomes have, and snow and sand in the air.
 public void addSkyHaze(inout AirLayer fog, float3 direction, float distance, bool isSky, float3 start = 0)
 {
-    if (frame.dimension != Dimension::Overworld || frame.cameraMedium == Medium::Water)
+    if (frame.dimension != Dimension::Overworld || frame.cameraMedium != Medium::Air)
         return;
 
     float height = frame.cameraWorldPosition.y + start.y;
