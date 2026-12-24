@@ -334,6 +334,12 @@ for the Java render thread and a successful ring reset. The client crashes while
 The log contains no preceding VUID or synchronization hazard. The cause and frequency are unknown.
 An earlier log entry concerns an unknown Axiom game rule in the save. No evidence connects it to the reset.
 
+Development builds of Mesa from 14 December 2026 on can hang the graphics ring while RADV builds the acceleration
+structures of moving geometry, with the same messages. Mesa's commit `b2778ccb` took out a barrier between two steps of
+its builder. A small program that only repeats such builds hangs after some hundred to some thousand calls with that
+commit and not within 474 thousand calls without it, nor within 400 thousand on the release 26.3.2. The capture above
+may have met the same fault. Sunflower has no workaround, so use a release of Mesa until this is fixed there.
+
 ### Debug views and shader reload
 
 - **Wireframe** shows the nearest visible triangle, including the clear parts of glass and water. Hidden geometry and the internal bounding boxes of acceleration structures are outside this view. Lines fade on triangles too small to separate their edges.

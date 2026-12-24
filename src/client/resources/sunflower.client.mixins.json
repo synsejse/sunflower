@@ -40,6 +40,7 @@
 		"client.renderer.rendertype.TextureBindingAccessor",
 		"client.renderer.state.level.QuadParticleRenderStateMixin",
 		"renderpearl.backend.vulkan.VulkanBackendMixin",
+		"renderpearl.backend.vulkan.VulkanCommandEncoderAccessor",
 		"renderpearl.backend.vulkan.VulkanCommandEncoderMixin",
 		"renderpearl.backend.vulkan.VulkanConstMixin",
 		"renderpearl.backend.vulkan.VulkanFeatureSetsMixin",

@@ -154,8 +154,13 @@ public final class GpuProfiler implements AutoCloseable {
         VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[frame], 0);
     }
 
-    /** Ends what was recorded since the previous mark. Parts of the same name are added up. */
+    /**
+     * Ends what was recorded since the previous mark. Parts of the same name are added up. Also without measurements,
+     * the crash report after a hang names the last part that the GPU has finished.
+     */
     public void mark(VkCommandBuffer cb, Section section, String name) {
+        this.ctx.checkpoint(cb, name);
+
         List<Mark> frameMarks = this.marks.get(this.frame);
         if (!this.isMeasuring() || frameMarks.size() >= MAX_MARKS - 1) {
             return;

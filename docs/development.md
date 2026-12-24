@@ -31,6 +31,12 @@ camera moves, and generated pictures the traced frame halfway. Run these two fir
 | `-Psunflower.references` | Have game tests take a long exposure of every picture too, and log how far the two are apart. Takes several seconds per picture. |
 | `-Psunflower.benchmark` | Measure GPU times at 1920×1080 in game tests. Omit `-Psunflower.validation` for timings. |
 
+## Lost devices
+
+When the GPU hangs, vanilla's crash report lists the parts of the frame that it had begun and finished. Sunflower names
+its passes there (`SunflowerVulkanContext.checkpoint`), so the one that hung comes right after the last that finished.
+On Linux, `RADV_DEBUG=hang` has the driver write down more, and `journalctl -k` shows whether the kernel reset the ring.
+
 ## Distant terrain
 
 Run `./gradlew runClient -Psunflower.voxy` and enable **F9 → Performance → Scene → Distant Terrain**.

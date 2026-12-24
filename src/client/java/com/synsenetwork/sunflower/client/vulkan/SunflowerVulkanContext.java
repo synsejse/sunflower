@@ -5,7 +5,9 @@ import com.mojang.renderpearl.backend.vulkan.Destroyable;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
+import com.mojang.renderpearl.backend.vulkan.checkpoints.CheckpointExtension;
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.mixin.renderpearl.backend.vulkan.VulkanCommandEncoderAccessor;
 import com.synsenetwork.sunflower.client.mixin.renderpearl.frontend.FrontendGpuDeviceAccessor;
 import com.synsenetwork.sunflower.client.vulkan.memory.MappedBuffers;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
@@ -250,6 +252,12 @@ public final class SunflowerVulkanContext implements AutoCloseable {
     /** See {@link EarlySubmit}. */
     void submitEarly(long timelineSemaphore, long value) {
         ((EarlySubmit.Encoder) this.device.createCommandEncoder()).sunflower$submitEarly(timelineSemaphore, value);
+    }
+
+    /** Notes what the GPU has done up to here. After a hang, vanilla's crash report names the last such note. */
+    void checkpoint(VkCommandBuffer cb, String finished) {
+        ((VulkanCommandEncoderAccessor) this.device.createCommandEncoder()).sunflower$checkpoints()
+                .recordCheckpoint(cb, CheckpointExtension.CheckpointType.END_RENDER_PASS, () -> finished);
     }
 
     /** Destroys a Vulkan resource once no submitted frame can still reference it. */
