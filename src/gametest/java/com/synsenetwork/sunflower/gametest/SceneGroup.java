@@ -20,6 +20,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -43,6 +45,9 @@ import java.util.regex.Pattern;
 abstract class SceneGroup {
     static final Path SCREENSHOTS = Path.of(System.getProperty("sunflower.screenshotDir"));
     static final boolean HAS_HDR_DISPLAY = "1".equals(System.getenv("RT_HDR"));
+    /** Whether every picture is held against a long exposure, see {@link #compareWithLongExposure}. */
+    private static final boolean COMPARES = Boolean.getBoolean("sunflower.references");
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
 
     static final int DAY_TICKS = 24000;
     static final int SUNRISE = 23600;
@@ -65,6 +70,8 @@ abstract class SceneGroup {
     private static final int MAX_LOADING_TICKS = 1200;
     private static final int LONG_EXPOSURE_FRAMES = 500;
     private static final int MAX_EXPOSURE_TICKS = 6000;
+    /** Large enough to even out noise, waves and edges, small enough for a shadow. */
+    static final int REFERENCE_BLOCK_PIXELS = 20;
     private static final long MAX_LOADING_NANOS = TimeUnit.MINUTES.toNanos(1);
     private static final long POLL_NANOS = TimeUnit.MICROSECONDS.toNanos(100);
     /** What commands say when there is nothing left to do for them. */
@@ -352,7 +359,7 @@ abstract class SceneGroup {
         this.context.getInput().pressKey(InputConstants.KEY_H);
         this.context.waitFor(client -> SunflowerRenderer.instance().photoMode().exposure().rawFrames()
                 >= LONG_EXPOSURE_FRAMES, MAX_EXPOSURE_TICKS);
-        BufferedImage picture = this.picture(name);
+        BufferedImage picture = this.picture(this.screenshotNow(name));
         this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
         return picture;
     }
@@ -406,7 +413,39 @@ abstract class SceneGroup {
 
     final Path screenshot(String name) {
         this.settle();
-        return this.screenshotNow(name);
+        Path file = this.screenshotNow(name);
+        if (COMPARES) {
+            this.compareWithLongExposure(name);
+        }
+        return file;
+    }
+
+    /**
+     * Logs how far the game's picture is from a long exposure of the same view, and saves both. Neither shows the HUD
+     * and the player's hands. The photo follows light over at least four surfaces, the game over as many as it is set
+     * to, so that indoors the game's is a little darker.
+     */
+    private void compareWithLongExposure(String name) {
+        boolean isWorld = this.context.computeOnClient(client -> client.gui.screen() == null
+                && SunflowerRenderer.instance().isActive() && !SunflowerRenderer.instance().photoMode().isOpen()
+                && SunflowerConfig.HANDLER.instance().debugView == DebugView.NONE);
+        if (!isWorld) {
+            return;
+        }
+
+        boolean hidesHud = this.context.computeOnClient(client -> !client.gui.hud.isHidden());
+        if (hidesHud) {
+            this.toggleHud();
+        }
+        BufferedImage game = this.picture(this.screenshotNow("comparison_" + name + "_game"));
+        BufferedImage reference = this.longExposure("comparison_" + name + "_reference");
+        if (hidesHud) {
+            this.toggleHud();
+        }
+
+        Difference difference = this.difference(game, reference, REFERENCE_BLOCK_PIXELS);
+        LOGGER.info(String.format(Locale.ROOT, "Comparison %s: %.2f of 255 brighter than a long exposure, %.2f off",
+                name, difference.brighter(), difference.absolute()));
     }
 
     /** The first frame at another size, which needs new images. */

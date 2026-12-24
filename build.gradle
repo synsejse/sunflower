@@ -55,7 +55,8 @@ def rtxShadersFolder = providers.environmentVariable("SUNFLOWER_RTX_SHADERS")
 
 // Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
-// -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas).
+// -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas),
+// -Psunflower.references (the game test holds each of its pictures against a long exposure).
 def scenes = providers.gradleProperty("sunflower.scenes").getOrElse("")
 def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").present }
 
@@ -101,6 +102,7 @@ loom.runs.named("clientGameTest") {
 	jvmArguments.add("-Dsunflower.pipelineCacheDir=${layout.buildDirectory.dir("pipeline-cache").get().asFile.absolutePath}")
 	jvmArguments.add("-Dsunflower.hdrGenerator=${providers.gradleProperty("sunflower.hdrGenerator").getOrElse("FSR_3")}")
 	jvmArguments.add("-Dsunflower.scenes=$scenes")
+	jvmArguments.add("-Dsunflower.references=${hasSwitch("references")}")
 	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")
 }
 

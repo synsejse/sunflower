@@ -28,6 +28,7 @@ camera moves, and generated pictures the traced frame halfway. Run these two fir
 | `-Psunflower.voxy` | Load the Voxy storage companion |
 | `-Psunflower.profile` | Log GPU time per pass |
 | `-Psunflower.scenes=<a,b>` | Limit game tests to the named scene groups |
+| `-Psunflower.references` | Have game tests take a long exposure of every picture too, and log how far the two are apart. Takes several seconds per picture. |
 | `-Psunflower.benchmark` | Measure GPU times at 1920×1080 in game tests. Omit `-Psunflower.validation` for timings. |
 
 ## Distant terrain

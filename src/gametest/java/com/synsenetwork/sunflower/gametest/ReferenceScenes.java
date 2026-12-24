@@ -15,8 +15,6 @@ import java.util.Locale;
  */
 final class ReferenceScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
-    /** Large enough to even out noise, reflections of leaves and edges, small enough for a shadow. */
-    private static final int BLOCK_PIXELS = 20;
     /** Of 255, how far the blocks may be off on average, and the whole picture. */
     private static final double MAX_BLOCK_ERROR = 2;
     private static final double MAX_BRIGHTNESS_ERROR = 1;
@@ -82,7 +80,7 @@ final class ReferenceScenes extends SceneGroup {
     }
 
     private void check(String name, BufferedImage game, BufferedImage reference) {
-        Difference difference = this.difference(game, reference, BLOCK_PIXELS);
+        Difference difference = this.difference(game, reference, REFERENCE_BLOCK_PIXELS);
         String result = String.format(Locale.ROOT,
                 "%s: the game's picture is %.2f of 255 brighter than the reference, and blocks are %.2f off",
                 name, difference.brighter(), difference.absolute());
