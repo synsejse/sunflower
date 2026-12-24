@@ -13,9 +13,7 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
-import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -31,8 +29,6 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
-
-import java.util.Map;
 
 /**
  * What {@code atmosphere.slang}, {@code fog.slang} and {@code volumetric_pass.slang} need to know about the world: the
@@ -61,27 +57,7 @@ public final class Atmosphere {
     private static final float MOON_COVER_OFFSET = 0.0055F;
     private static final int NEW_MOON = 4;
     private static final Vector3fc END_LIGHT_DIRECTION = new Vector3f(0, 1, 0);
-
-    /** Gamma-encoded. */
-    private static final Map<ResourceKey<Biome>, Vector3fc> NETHER_COLORS = Map.of(
-            Biomes.NETHER_WASTES, new Vector3f(0.4F, 0.14F, 0.06F),
-            Biomes.CRIMSON_FOREST, new Vector3f(0.36F, 0.07F, 0.05F),
-            Biomes.WARPED_FOREST, new Vector3f(0.18F, 0.1F, 0.25F),
-            Biomes.BASALT_DELTAS, new Vector3f(0.25F, 0.235F, 0.23F),
-            Biomes.SOUL_SAND_VALLEY, new Vector3f(0.1F, 0.24F, 0.24F));
     private static final Vector3fc NO_COLOR = new Vector3f();
-    /**
-     * How far the fog of a biome that isn't in the list is washed out to grey. Mods have fogs without any green, which
-     * would leave the whole picture in one glaring color, while none of the colors above goes without a channel.
-     */
-    private static final float NETHER_COLOR_GREY = 0.15F;
-    /** The brightest channel of the darkest fog that isn't meant to be black, gamma-encoded. */
-    private static final float DARKEST_FOG = 0.05F;
-    /** Of the End's light, gamma-encoded. */
-    private static final Vector3fc END_COLOR = new Vector3f(0.68F, 0.51F, 1.07F);
-    /** How far the fog of a biome with its own is washed out to grey, as nothing but that light falls on the ground. */
-    private static final float END_COLOR_GREY = 0.35F;
-    private static final Vector3fc LUMINANCE = new Vector3f(0.2126F, 0.7152F, 0.0722F);
 
     private static final int ANIMATION_PERIOD_TICKS = 72_000;
     private static final float TICKS_PER_SECOND = 20;
@@ -122,12 +98,7 @@ public final class Atmosphere {
     private final SmoothedValue snowy = new SmoothedValue(2, 1);
     private final SmoothedValue paleGarden = new SmoothedValue(1.5F, 1.5F);
     private final SmoothedValue sulfurCaves = new SmoothedValue(1.5F, 1.5F);
-    private final SmoothedValue[] netherColor = {
-            new SmoothedValue(1.5F, 1.5F), new SmoothedValue(1.5F, 1.5F), new SmoothedValue(1.5F, 1.5F)};
-    /** How much of the Nether's color is that of a biome with its own. */
-    private final SmoothedValue netherColorShare = new SmoothedValue(1.5F, 1.5F);
-    /** The same for the End's color. */
-    private final SmoothedValue endColorShare = new SmoothedValue(1.5F, 1.5F);
+    private final BiomeAir biomeAir = new BiomeAir();
     private final SmoothedValue endFlash = new SmoothedValue(0.1F, 1);
     private final SmoothedValue rainy = new SmoothedValue(2, 1);
     /** Takes as long to dry as Iris' {@code wetness}. */
@@ -240,9 +211,9 @@ public final class Atmosphere {
         Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
         Precipitation precipitation = this.precipitation(state);
         out.put(switch (skybox) {
-            case OVERWORLD -> NO_COLOR;
-            case NONE -> this.followNether(biome, state, seconds);
-            case END -> this.followEnd(biome, state, seconds);
+            case OVERWORLD -> this.biomeAir.followOverworld(level, biome, seconds);
+            case NONE -> this.biomeAir.followNether(biome, state, seconds);
+            case END -> this.biomeAir.followEnd(biome, state, seconds);
         }).put(this.rainFactor);
 
         // Only the Overworld's sky has a color.
@@ -275,6 +246,7 @@ public final class Atmosphere {
                 .put(sunVisibility);
 
         this.writeBiome(out, biome, precipitation, seconds);
+        out.put(skybox == Skybox.OVERWORLD ? this.biomeAir.followDensity(level, biome, seconds) : 0F);
         this.writeEffects(out, state, viewer, bossFog);
 
         float wetness = this.wetness.follow(rain, this.worldSeconds);
@@ -342,43 +314,6 @@ public final class Atmosphere {
     private float skyAngle(float day) {
         float share = Mth.frac(day - 0.25F);
         return share + (0.5F - Mth.cos(share * Mth.PI) * 0.5F - share) / 3;
-    }
-
-    private Vector3f followNether(Holder<Biome> biome, LevelRenderState state, float seconds) {
-        Vector3fc known = biome.unwrapKey().map(NETHER_COLORS::get)
-                .orElse(null);
-        Vector3fc target = known != null ? known : NO_COLOR;
-        Vector3f color = new Vector3f(
-                this.netherColor[0].follow(target.x(), seconds), this.netherColor[1].follow(target.y(), seconds),
-                this.netherColor[2].follow(target.z(), seconds));
-
-        Vector4f fog = state.cameraRenderState.fogData.color;
-        Vector3f usual = new Vector3f(fog.x, fog.y, fog.z);
-        float brightest = usual.get(usual.maxComponent());
-        if (brightest > 0) {
-            // Vanilla's fogs are too dark to light the Nether, but a black one is meant to be dark.
-            usual.mul(0.6F + 0.2F * Math.min(brightest / DARKEST_FOG, 1) / usual.length());
-            usual.lerp(new Vector3f(usual.get(usual.maxComponent())), NETHER_COLOR_GREY);
-        }
-        return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
-    }
-
-    /** Vanilla's biomes have none of their own, but those of mods set the mood with the color of their fog. */
-    private Vector3f followEnd(Holder<Biome> biome, LevelRenderState state, float seconds) {
-        Vector4f fog = state.cameraRenderState.fogData.color;
-        Vector3f own = new Vector3f(fog.x, fog.y, fog.z);
-        float brightest = own.get(own.maxComponent());
-        boolean hasOwn = biome.value().getAttributes().contains(EnvironmentAttributes.FOG_COLOR);
-        float share = this.endColorShare.follow(hasOwn ? 1 : 0, seconds) * Math.min(brightest / DARKEST_FOG, 1);
-        if (share <= 0) {
-            return new Vector3f(END_COLOR);
-        }
-
-        own.div(brightest).lerp(new Vector3f(1), END_COLOR_GREY);
-        // As bright as in other biomes, with a square to decode the colors.
-        own.mul((float) Math.sqrt(END_COLOR.mul(END_COLOR, new Vector3f()).dot(LUMINANCE)
-                / own.mul(own, new Vector3f()).dot(LUMINANCE)));
-        return own.lerp(END_COLOR, 1 - share);
     }
 
     private void writeCamera(Std140Writer out, ClientLevel level, LevelRenderState state, Vector3fc skyColor,

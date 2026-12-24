@@ -173,7 +173,8 @@ public struct Frame
     public float3 lightDirection;
     // Less than 1 while sun and moon take turns at the horizon, 0 where there is no such light.
     public float lightStrength;
-    // Of the haze in the Nether and the light in the End, as the biome has them. Gamma-encoded.
+    // Of the haze in the Nether and the light in the End, as the biome has them. In the Overworld, what the biome makes
+    // of the color of the haze, as a factor. Gamma-encoded.
     public float3 biomeColor;
     // How much it rains, with a short delay.
     public float rainFactor;
@@ -222,6 +223,8 @@ public struct Frame
     public float inSnowy;
     public float inPaleGarden;
     public float inSulfurCaves;
+    // The inverse of how many blocks away the fog hides everything that the biome has on top of the Overworld's haze.
+    public float biomeFogDensity;
     // Atmosphere writes vanilla's lightmap tint times the current effect strength. Only for visible surfaces.
     public float3 nightVision;
     public uint bossFog;

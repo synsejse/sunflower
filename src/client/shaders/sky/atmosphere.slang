@@ -11,6 +11,8 @@ public static const float3 END_ORANGE = float3(1.0, 0.3, 0.0);
 public static const float3 END_FLASH = float3(1.68, 0.81, 1.07);
 // How bright the End's sky is, against its light.
 static const float END_SKY_SHARE = 0.23;
+// Of the light in vanilla's biomes, BiomeAir.END_COLOR.
+static const float END_LUMINANCE = 0.367;
 
 public static const float3 LIGHTNING_COLOR = float3(0.78, 0.87, 1.0);
 // Around a bolt, where clouds still get half of its light.
@@ -69,6 +71,12 @@ public float3 skyInStorm()
 public float3 endSky()
 {
     return frame.biomeColor * END_SKY_SHARE;
+}
+
+// How bright the light of a biome in the End is, against that of vanilla's biomes.
+public float endBrightness()
+{
+    return luminance(pow2(frame.biomeColor)) / END_LUMINANCE;
 }
 
 public float blindnessOrDarkness()

@@ -3,6 +3,7 @@ import common.color;
 import common.frame;
 import common.noise;
 import post.post_settings;
+import sky.atmosphere;
 
 [[vk::binding(1, 1)]] Texture2D<float4> sceneImage;
 // The exposure as a power of 2, see adaptedExposure. Keeps the last frame's until this one's is there.
@@ -84,7 +85,7 @@ float usualBrightness()
     case Dimension::Nether:
         return USUAL_IN_NETHER;
     case Dimension::End:
-        return USUAL_IN_END;
+        return USUAL_IN_END + log2(endBrightness());
     default:
         float byDay = USUAL_BY_DAY - RAIN_DARKENING * frame.rainFactor - THUNDER_DARKENING * frame.thunderFactor;
         return lerp(USUAL_WITHOUT_SKY, lerp(USUAL_AT_NIGHT, byDay, frame.sunVisibility), frame.cameraSkyLight);

@@ -194,12 +194,12 @@ CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
     clouds.applyBlindness();
     clouds.addAurora(aurora);
 
-    // Storms blow below them.
-    AirLayer storm = AirLayer();
+    // Fog lies and storms blow below them.
+    AirLayer haze = AirLayer();
     if (frame.has(Feature::Fog))
-        addStormHaze(storm, pixel.direction, pixel.distance, pixel.isSky());
-    storm.cover(frame.vanillaFogColor, bossFogOpacity(clouds.distance));
-    clouds.air.light = clouds.air.light * storm.transmittance + storm.light * (1 - clouds.air.transmittance);
+        addSkyHaze(haze, pixel.direction, pixel.distance, pixel.isSky());
+    haze.cover(frame.vanillaFogColor, bossFogOpacity(clouds.distance));
+    clouds.air.light = clouds.air.light * haze.transmittance + haze.light * (1 - clouds.air.transmittance);
     return clouds;
 }
 

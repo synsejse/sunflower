@@ -113,5 +113,5 @@ public float3 endBeams(float3 direction, float distance)
     float3 orange = END_ORANGE * (300 + 700 * moreOrange);
     float3 color = purple
         + orange * (0.0015 + 0.2 * smoothstep(0, 256, farness) * pow4(fire - 0.5));
-    return glow * color * (1 + smoothstep(0, 128, farness));
+    return glow * color * endBrightness() * (1 + smoothstep(0, 128, farness));
 }

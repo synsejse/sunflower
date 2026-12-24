@@ -26,7 +26,7 @@ float caveShare()
 
 float3 caveFog()
 {
-    float3 usual = float3(0.13, 0.13, 0.15) * (0.7 + 0.3 * frame.screenBrightness);
+    float3 usual = float3(0.13, 0.13, 0.15) * frame.biomeColor * (0.7 + 0.3 * frame.screenBrightness);
     return lerp(usual, float3(0.22, 0.25, 0.1), frame.inSulfurCaves);
 }
 
@@ -217,6 +217,16 @@ void applyDayPhases(inout SkyPalette palette)
     palette.cloudLight *= 1 + night * float3(0.02, 0.14, 0.23);
 }
 
+// The fog of a biome colors the haze at the horizon, and half as much what lies above.
+void applyBiome(inout SkyPalette palette)
+{
+    float3 above = lerp(1, frame.biomeColor, 0.5);
+    palette.day.middle *= above;
+    palette.night.middle *= above;
+    palette.day.down *= frame.biomeColor;
+    palette.night.down *= frame.biomeColor;
+}
+
 // Thick clouds leave less of the light, and what is left of it is colder. Withers do the same to every dimension.
 void applyThunderstorm(inout SkyPalette palette)
 {
@@ -279,7 +289,10 @@ void main()
 
     palette.horizonFocus = 0;
     if (frame.dimension == Dimension::Overworld)
+    {
         applyDayPhases(palette);
+        applyBiome(palette);
+    }
     applyThunderstorm(palette);
     if (frame.dimension == Dimension::Overworld)
     {
