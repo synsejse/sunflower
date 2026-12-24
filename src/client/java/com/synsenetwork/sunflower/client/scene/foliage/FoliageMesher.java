@@ -89,6 +89,9 @@ public final class FoliageMesher {
         if (type == null) {
             return;
         }
+        if (type == FoliageType.WILD && !this.standsOnGround(pos)) {
+            type = FoliageType.WILD_HANGING;
+        }
 
         BlockPos block = pos.immutable();
         if (firstSolid < endSolid) {
@@ -143,10 +146,13 @@ public final class FoliageMesher {
                 int offset = quadOffset + vertex * SectionGeometry.VERTEX_BYTES;
                 Vector3f position = this.position(vertices, offset);
                 boolean isTop = vertices.getFloat(offset + OFFSET_V) < middleV;
-                boolean isRooted = type != FoliageType.UPPER_HALF && !isTop
-                        && Mth.frac(position.y + ROOT_DEPTH) <= ROOT_RANGE;
+                boolean isRooted = switch (type) {
+                    case UPPER_HALF -> false;
+                    case WILD, WILD_HANGING -> this.isHeld(position);
+                    default -> !isTop && Mth.frac(position.y + ROOT_DEPTH) <= ROOT_RANGE;
+                };
                 int weight = switch (type) {
-                    case GROUNDED, FIREFLY_BUSH, UPPER_HALF -> isRooted ? 0 : blockWeight;
+                    case GROUNDED, FIREFLY_BUSH, UPPER_HALF, WILD, WILD_HANGING -> isRooted ? 0 : blockWeight;
                     case NETHER_VINE -> this.isAnchored(position) ? 0 : blockWeight;
                     case LEAVES -> this.cornerWeight(position);
                     case VINE -> Math.round(this.cornerWeight(position) * VINE_SHARE);
@@ -224,6 +230,38 @@ public final class FoliageMesher {
                 this.origin.getZ() + Mth.floor(position.z));
         BlockState state = this.region.getBlockState(this.cursor);
         return !state.isAir() && this.classifier.classify(state) != FoliageType.NETHER_VINE;
+    }
+
+    /** Whether a plant of a mod, or the ones below it, rest on a block. */
+    private boolean standsOnGround(BlockPos pos) {
+        for (int depth = 1; depth <= SectionPos.SECTION_SIZE; depth++) {
+            this.cursor.setWithOffset(pos, 0, -depth, 0);
+            if (this.classifier.classify(this.region.getBlockState(this.cursor)) != FoliageType.WILD) {
+                return this.holdsPlants(this.cursor);
+            }
+        }
+        return false;
+    }
+
+    /** Whether a vertex of a mod's plant is in or next to a block that holds it. */
+    private boolean isHeld(Vector3f position) {
+        for (int x = Mth.floor(position.x - ANCHOR_REACH); x <= Mth.floor(position.x + ANCHOR_REACH); x++) {
+            for (int y = Mth.floor(position.y - ANCHOR_REACH); y <= Mth.floor(position.y + ANCHOR_REACH); y++) {
+                for (int z = Mth.floor(position.z - ANCHOR_REACH); z <= Mth.floor(position.z + ANCHOR_REACH); z++) {
+                    if (this.holdsPlants(this.cursor.setWithOffset(this.origin, x, y, z))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whatever one can't walk through, and the part of a plant that is under water. */
+    private boolean holdsPlants(BlockPos pos) {
+        BlockState state = this.region.getBlockState(pos);
+        return !state.getCollisionShape(this.region, pos).isEmpty()
+                || this.classifier.classify(state) == FoliageType.STILL;
     }
 
     /** From the open cells around the nearest block corner, so that all faces that meet there agree. */

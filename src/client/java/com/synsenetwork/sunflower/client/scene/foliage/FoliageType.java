@@ -21,7 +21,11 @@ enum FoliageType {
     /** Moves less than leaves do, to stay out of the blocks behind it. */
     VINE(Shading.LEAVES, Wave.LEAVES, false),
     /** The Nether's vines, which hold on to the blocks at their ends. */
-    NETHER_VINE(Shading.NONE, Wave.PLANT, false);
+    NETHER_VINE(Shading.NONE, Wave.PLANT, false),
+    /** Plants of mods that stand on the ground. As nobody knows their shapes, whatever is next to a block holds on. */
+    WILD(Shading.PLANT, Wave.PLANT, true),
+    /** Those that hang down or grow on walls. */
+    WILD_HANGING(Shading.LEAVES, Wave.PLANT, false);
 
     /** In vertices as the ordinal, mirrored by {@code Foliage} in {@code vertex_light_word.slang}. */
     enum Shading {

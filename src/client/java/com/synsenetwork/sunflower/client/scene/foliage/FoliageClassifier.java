@@ -1,17 +1,29 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.BaseCoralPlantTypeBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.FlowerBedBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.MushroomBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.material.PushReaction;
 import org.jspecify.annotations.Nullable;
 
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Knows which blocks are foliage, as the {@code block.properties} of Complementary Unbound does. Immutable, so mesh
@@ -50,13 +62,25 @@ public final class FoliageClassifier {
             Blocks.POTTED_WITHER_ROSE, Blocks.POTTED_OPEN_EYEBLOSSOM, Blocks.POTTED_CLOSED_EYEBLOSSOM,
             Blocks.POTTED_CRIMSON_ROOTS, Blocks.POTTED_WARPED_ROOTS, Blocks.PITCHER_CROP);
 
+    /**
+     * The sounds of plants that stand up or hang down. Mods make many plants without the classes and tags of vanilla's,
+     * so only the sound tells them from crystals, torches and hooks.
+     */
+    private static final Set<SoundType> PLANT_SOUNDS = Set.of(
+            SoundType.GRASS, SoundType.WET_GRASS, SoundType.CROP, SoundType.HARD_CROP, SoundType.SWEET_BERRY_BUSH,
+            SoundType.RED_SHRUB, SoundType.CHERRY_SAPLING, SoundType.BAMBOO_SAPLING, SoundType.ROOTS,
+            SoundType.HANGING_ROOTS, SoundType.NETHER_SPROUTS, SoundType.CACTUS_FLOWER, SoundType.SPORE_BLOSSOM,
+            SoundType.VINE, SoundType.CAVE_VINES, SoundType.WEEPING_VINES, SoundType.TWISTING_VINES,
+            SoundType.MOSS_CARPET);
+
     private final Map<Block, FoliageType> types = new IdentityHashMap<>();
 
     /** Looks at the whole block registry, so mods must have filled it. */
     public FoliageClassifier() {
         for (Block block : BuiltInRegistries.BLOCK) {
-            if (block instanceof LeavesBlock) {
-                this.types.put(block, FoliageType.LEAVES);
+            FoliageType type = this.typeByClass(block);
+            if (type != null) {
+                this.types.put(block, type);
             }
         }
 
@@ -76,6 +100,33 @@ public final class FoliageClassifier {
         this.types.put(Blocks.TWISTING_VINES_PLANT, FoliageType.NETHER_VINE);
     }
 
+    /** For what isn't in the lists above: leaves, and all plants of mods. */
+    private @Nullable FoliageType typeByClass(Block block) {
+        if (block instanceof LeavesBlock) {
+            return FoliageType.LEAVES;
+        }
+        if (BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals(Identifier.DEFAULT_NAMESPACE)) {
+            return null;
+        }
+
+        return switch (block) {
+            case VineBlock _ -> FoliageType.VINE;
+            case FlowerPotBlock _ -> FoliageType.POTTED;
+            case FlowerBedBlock _ -> FoliageType.STILL;
+            case BaseCoralPlantTypeBlock _, MushroomBlock _, MultifaceBlock _ -> null;
+            default -> this.isPlant(block) ? FoliageType.WILD : null;
+        };
+    }
+
+    /** Whether it sounds like a plant, gives way to a piston and lets everyone walk through it. */
+    private boolean isPlant(Block block) {
+        BlockState state = block.defaultBlockState();
+        return PLANT_SOUNDS.contains(state.getSoundType()) && state.getPistonPushReaction() == PushReaction.POPPED
+                // Vanilla asks blocks with a fixed shape for it in the same way. Others may need a real world.
+                && (block.hasDynamicShape()
+                || state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
+    }
+
     /** {@code null} for everything that isn't foliage. */
     @Nullable FoliageType classify(BlockState state) {
         FoliageType type = this.types.get(state.getBlock());
@@ -85,6 +136,9 @@ public final class FoliageClassifier {
         }
         if (type == FoliageType.LEAVES && state.getValue(LeavesBlock.WATERLOGGED)) {
             return FoliageType.STILL_LEAVES;
+        }
+        if (type == FoliageType.WILD && !state.getFluidState().isEmpty()) {
+            return FoliageType.STILL;
         }
         return type;
     }
