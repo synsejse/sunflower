@@ -72,7 +72,8 @@ abstract class SceneGroup {
     private static final int MAX_EXPOSURE_TICKS = 6000;
     /** Large enough to even out noise, waves and edges, small enough for a shadow. */
     static final int REFERENCE_BLOCK_PIXELS = 20;
-    private static final long MAX_LOADING_NANOS = TimeUnit.MINUTES.toNanos(1);
+    private static final long LOADING_NANOS = TimeUnit.SECONDS.toNanos(10);
+    private static final int MAX_LOADING_RETRIES = 12;
     private static final long POLL_NANOS = TimeUnit.MICROSECONDS.toNanos(100);
     /** What commands say when there is nothing left to do for them. */
     private static final Pattern HARMLESS_FAILURE =
@@ -243,7 +244,14 @@ abstract class SceneGroup {
         // The server sends the changes of a tick at its end.
         this.context.waitTick();
         this.world.getConnection().waitForClientboundPackets();
-        this.world.getServer().runOnServer(this::loadChunks);
+        int missing = this.world.getServer().computeOnServer(this::loadChunks);
+        for (int retry = 0; missing > 0; retry++) {
+            if (retry == MAX_LOADING_RETRIES) {
+                throw new AssertionError(missing + " chunks never load");
+            }
+            this.context.waitTick();
+            missing = this.world.getServer().computeOnServer(this::loadChunks);
+        }
         this.context.waitFor(this::hasAllChunks, MAX_LOADING_TICKS);
 
         // Water and falling blocks go on changing sections, but only new terrain adds to them.
@@ -264,24 +272,23 @@ abstract class SceneGroup {
 
     /**
      * Has the server get all chunks in view ready to send. It can't keep up with its schedule here, as it waits for the
-     * test between its ticks, and would then only take the chunks one step further in each of them.
+     * test between its ticks, and would then only take the chunks one step further in each of them. Returns how many are
+     * still missing after a while: now and then one waits for a tick.
      */
-    private void loadChunks(MinecraftServer server) {
+    private int loadChunks(MinecraftServer server) {
         ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
         ServerChunkCache chunks = player.level().getChunkSource();
         List<ChunkPos> missing = new ArrayList<>();
         player.getChunkTrackingView().forEach(missing::add);
 
-        long deadline = Util.getNanos() + MAX_LOADING_NANOS;
-        while (!missing.isEmpty()) {
-            if (Util.getNanos() > deadline) {
-                throw new AssertionError(missing.size() + " chunks never load");
-            }
+        long deadline = Util.getNanos() + LOADING_NANOS;
+        while (!missing.isEmpty() && Util.getNanos() < deadline) {
             if (!chunks.pollTask()) {
                 LockSupport.parkNanos(POLL_NANOS);
                 missing.removeIf(chunk -> chunks.chunkMap.getChunkToSend(chunk.pack()) != null);
             }
         }
+        return missing.size();
     }
 
     private boolean hasAllChunks(Minecraft client) {
