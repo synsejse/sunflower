@@ -14,7 +14,10 @@ import org.joml.Vector3f;
  * the moon. Render thread only.
  */
 final class Lightning {
-    /** How far up a bolt its light comes from. Vanilla's bolts are twice as tall. */
+    /**
+     * How far up a bolt its light comes from, or above the camera if that is higher up than the strike, for which
+     * the light would come from below otherwise. Vanilla's bolts are twice as tall.
+     */
     private static final double LIGHT_HEIGHT = 64;
     /** Vanilla's flash ends within a tick. This one goes out like a lamp, so that the last of it doesn't flicker. */
     private static final float RISE_SECONDS = 0.01F;
@@ -51,7 +54,7 @@ final class Lightning {
             }
 
             closest = entity.distanceToSqr(camera);
-            this.source = entity.position().add(0, LIGHT_HEIGHT, 0);
+            this.source = new Vec3(entity.getX(), Math.max(entity.getY(), camera.y) + LIGHT_HEIGHT, entity.getZ());
         }
     }
 
