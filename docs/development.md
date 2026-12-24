@@ -14,6 +14,10 @@ Game tests save screenshots in `build/sunflower-m1/`. The headless script also w
 With `RT_SOFTWARE=1` before it, the headless script has the game render on the CPU with Mesa's software driver.
 That is slow, but it shows what only works on the driver of the GPU at hand.
 
+The scene groups `upscaling` and `frame_generation` go through every vendor's upscaler and frame generator that the GPU
+can run, and say in the log why they leave one out. Upscaled pictures have to match a long exposure, also while the
+camera moves, and generated pictures the traced frame halfway. Run these two first on another vendor's GPU.
+
 ## Gradle options
 
 | Option | Effect |

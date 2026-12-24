@@ -27,7 +27,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
         STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY,
         LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME,
         MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE,
-        REFERENCE, SHADER_PREPARATION
+        REFERENCE, UPSCALING, FRAME_GENERATION, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -39,7 +39,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
             Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.GREEDY_MESHING, Scene.WIREFRAME,
             Scene.MATERIALS, Scene.WATER, Scene.FOLIAGE, Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE,
-            Scene.REFERENCE);
+            Scene.REFERENCE, Scene.UPSCALING, Scene.FRAME_GENERATION);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** Vanilla's slider calls this unlimited. */
     private static final int MAX_FPS = 260;
@@ -225,6 +225,12 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.REFERENCE)) {
                 new ReferenceScenes(context, world).pictures();
+            }
+            if (SCENES.contains(Scene.UPSCALING)) {
+                new UpscalingScenes(context, world).details();
+            }
+            if (SCENES.contains(Scene.FRAME_GENERATION)) {
+                new FrameGenerationScenes(context, world).movingCamera();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

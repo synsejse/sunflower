@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.RendererStats;
@@ -53,11 +54,17 @@ abstract class SceneGroup {
     static final int DUSK = 13300;
     static final int NIGHT = 18000;
 
+    /** Where the camera stands before the wall of {@link #buildDetailedWall}, with a place for its {@code z}. */
+    static final String WALL_VIEW = "1700.5 -58 %s 90 0";
+    static final double WALL_Z = -2;
+
     /** More than half of the second that the denoiser averages light over, and all of what anti-aliasing takes. */
     private static final int SETTLE_TICKS = 12;
     /** Sunflower walks through all sections around the camera to mesh them, which takes it several frames. */
     private static final int QUIET_TICKS = 4;
     private static final int MAX_LOADING_TICKS = 1200;
+    private static final int LONG_EXPOSURE_FRAMES = 500;
+    private static final int MAX_EXPOSURE_TICKS = 6000;
     private static final long MAX_LOADING_NANOS = TimeUnit.MINUTES.toNanos(1);
     private static final long POLL_NANOS = TimeUnit.MICROSECONDS.toNanos(100);
     /** What commands say when there is nothing left to do for them. */
@@ -80,6 +87,15 @@ abstract class SceneGroup {
             this.rain = rain;
             this.thunder = thunder;
         }
+    }
+
+    /**
+     * How far one picture is from another, of 255.
+     *
+     * @param absolute of the average colors of small blocks, whichever is brighter
+     * @param brighter how much more light the first one has as a whole
+     */
+    record Difference(double absolute, double brighter) {
     }
 
     final ClientGameTestContext context;
@@ -293,6 +309,81 @@ abstract class SceneGroup {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * A wall of blocks with fine lines and strong colors for a camera that looks west from {@link #WALL_VIEW}, where
+     * the morning sun shines on it.
+     */
+    final void buildDetailedWall() {
+        this.visit(WALL_VIEW.formatted(WALL_Z));
+        this.run("fill 1687 -60 -20 1688 -44 20 bricks");
+        this.run("fill 1688 -60 -13 1688 -57 -7 bookshelf");
+        this.run("fill 1688 -54 -13 1688 -51 -7 magenta_glazed_terracotta");
+        this.run("fill 1689 -60 -4 1689 -52 0 iron_bars");
+        this.run("fill 1689 -60 3 1689 -53 4 ladder[facing=east]");
+        this.run("fill 1688 -60 6 1688 -54 10 chiseled_stone_bricks");
+        this.run("fill 1690 -61 -20 1702 -61 20 oak_planks");
+        this.run("setblock 1690 -58 -6 lantern");
+        this.run("setblock 1690 -57 2 redstone_block");
+    }
+
+    /** Moves the camera before the wall of {@link #buildDetailedWall} to its left, for the frame that comes next. */
+    final void moveAlongWall(double blocks) {
+        this.context.runOnClient(client -> {
+            client.player.setPos(client.player.getX(), client.player.getY(), client.player.getZ() + blocks);
+            // Vanilla would draw the camera on its way there, by the clock.
+            client.player.setOldPosAndRot();
+        });
+    }
+
+    /** Draws and shows frames right after each other, each of them the same distance along that wall. */
+    final void framesAlongWall(int frames, double blocksPerFrame) {
+        for (int i = 0; i < frames; i++) {
+            this.moveAlongWall(blocksPerFrame);
+            this.context.runOnClient(client -> client.renderFrame(true));
+        }
+    }
+
+    /** What the camera sees, as the photo mode averages it over many frames without a denoiser. */
+    final BufferedImage longExposure(String name) {
+        this.settle();
+        this.context.getInput().pressKey(InputConstants.KEY_F2);
+        this.context.getInput().pressKey(InputConstants.KEY_H);
+        this.context.waitFor(client -> SunflowerRenderer.instance().photoMode().exposure().rawFrames()
+                >= LONG_EXPOSURE_FRAMES, MAX_EXPOSURE_TICKS);
+        BufferedImage picture = this.picture(name);
+        this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        return picture;
+    }
+
+    /** @param blockPixels width and height of the blocks whose average is compared, which evens out noise and edges */
+    final Difference difference(BufferedImage first, BufferedImage second, int blockPixels) {
+        double absolute = 0;
+        double brighter = 0;
+        int samples = 0;
+        for (int y = 0; y + blockPixels <= first.getHeight(); y += blockPixels) {
+            for (int x = 0; x + blockPixels <= first.getWidth(); x += blockPixels) {
+                for (int shift = 0; shift < 24; shift += 8) {
+                    double difference = this.blockMean(first, x, y, shift, blockPixels)
+                            - this.blockMean(second, x, y, shift, blockPixels);
+                    absolute += Math.abs(difference);
+                    brighter += difference;
+                    samples++;
+                }
+            }
+        }
+        return new Difference(absolute / samples, brighter / samples);
+    }
+
+    private double blockMean(BufferedImage picture, int left, int top, int shift, int blockPixels) {
+        int sum = 0;
+        for (int y = top; y < top + blockPixels; y++) {
+            for (int x = left; x < left + blockPixels; x++) {
+                sum += picture.getRGB(x, y) >> shift & 0xFF;
+            }
+        }
+        return (double) sum / (blockPixels * blockPixels);
     }
 
     /**

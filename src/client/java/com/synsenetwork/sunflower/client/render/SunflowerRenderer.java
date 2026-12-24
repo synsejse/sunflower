@@ -189,6 +189,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.tracesHands && this.isActive();
     }
 
+    public SunflowerVulkanContext context() {
+        return this.ctx;
+    }
+
     public SectionBlasManager sections() {
         return this.sections;
     }

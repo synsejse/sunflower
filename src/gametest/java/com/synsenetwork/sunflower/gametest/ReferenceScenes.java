@@ -1,8 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
-import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import org.slf4j.Logger;
@@ -17,8 +15,6 @@ import java.util.Locale;
  */
 final class ReferenceScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
-    private static final int REFERENCE_FRAMES = 500;
-    private static final int MAX_WAITING_TICKS = 6000;
     /** Large enough to even out noise, reflections of leaves and edges, small enough for a shadow. */
     private static final int BLOCK_PIXELS = 20;
     /** Of 255, how far the blocks may be off on average, and the whole picture. */
@@ -82,49 +78,17 @@ final class ReferenceScenes extends SceneGroup {
         this.goTo(time, pose);
         BufferedImage game = this.picture("reference_" + name + "_game");
 
-        this.context.getInput().pressKey(InputConstants.KEY_F2);
-        this.context.getInput().pressKey(InputConstants.KEY_H);
-        this.context.waitFor(client -> SunflowerRenderer.instance().photoMode().exposure().rawFrames()
-                >= REFERENCE_FRAMES, MAX_WAITING_TICKS);
-        BufferedImage reference = this.picture("reference_" + name);
-        this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
-
-        this.check(name, game, reference);
+        this.check(name, game, this.longExposure("reference_" + name));
     }
 
     private void check(String name, BufferedImage game, BufferedImage reference) {
-        double error = 0;
-        double brighter = 0;
-        int samples = 0;
-        for (int y = 0; y + BLOCK_PIXELS <= game.getHeight(); y += BLOCK_PIXELS) {
-            for (int x = 0; x + BLOCK_PIXELS <= game.getWidth(); x += BLOCK_PIXELS) {
-                for (int shift = 0; shift < 24; shift += 8) {
-                    double difference = this.blockMean(game, x, y, shift) - this.blockMean(reference, x, y, shift);
-                    error += Math.abs(difference);
-                    brighter += difference;
-                    samples++;
-                }
-            }
-        }
-        error /= samples;
-        brighter /= samples;
-
+        Difference difference = this.difference(game, reference, BLOCK_PIXELS);
         String result = String.format(Locale.ROOT,
                 "%s: the game's picture is %.2f of 255 brighter than the reference, and blocks are %.2f off",
-                name, brighter, error);
+                name, difference.brighter(), difference.absolute());
         LOGGER.info(result);
-        if (Math.abs(brighter) > MAX_BRIGHTNESS_ERROR || error > MAX_BLOCK_ERROR) {
+        if (Math.abs(difference.brighter()) > MAX_BRIGHTNESS_ERROR || difference.absolute() > MAX_BLOCK_ERROR) {
             throw new AssertionError(result);
         }
-    }
-
-    private double blockMean(BufferedImage picture, int left, int top, int shift) {
-        int sum = 0;
-        for (int y = top; y < top + BLOCK_PIXELS; y++) {
-            for (int x = left; x < left + BLOCK_PIXELS; x++) {
-                sum += picture.getRGB(x, y) >> shift & 0xFF;
-            }
-        }
-        return (double) sum / (BLOCK_PIXELS * BLOCK_PIXELS);
     }
 }

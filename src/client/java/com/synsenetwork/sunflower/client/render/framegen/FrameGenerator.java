@@ -162,6 +162,14 @@ public final class FrameGenerator implements AutoCloseable {
         return this.lastGenerated;
     }
 
+    /**
+     * The last generated picture, with row 0 at the bottom of the screen, or {@code null} if there is none. The next
+     * frame writes over it.
+     */
+    public @Nullable SunflowerImage generatedPicture() {
+        return this.lastGenerated == null ? null : this.between;
+    }
+
     /** Whether {@link #keepWorldPicture} has a picture to keep for the frame that is being drawn. */
     public boolean isGenerating() {
         return this.scene != null;
