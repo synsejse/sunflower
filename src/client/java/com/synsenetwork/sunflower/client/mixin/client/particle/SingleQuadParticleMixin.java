@@ -4,21 +4,34 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.dynamic.ParticleMotion;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
+import net.minecraft.util.LightCoordsUtil;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Keeps a particle's identity when vanilla turns it into anonymous quads. */
+/** Keeps a particle's identity and its own light when vanilla turns it into anonymous quads. */
 @Mixin(SingleQuadParticle.class)
-public abstract class SingleQuadParticleMixin {
+public abstract class SingleQuadParticleMixin extends Particle {
+    @Unique
+    private static final String EXTRACT = "extractRotatedQuad(Lnet/minecraft/client/renderer/state/level/"
+            + "QuadParticleRenderState;Lorg/joml/Quaternionf;FFFF)V";
+    /** One less than what tells entity_effects.slang that vanilla lights something fully. */
+    @Unique
+    private static final int MAX_LIGHT_AROUND = 239;
+
     @Unique
     private @Nullable ParticleMotion sunflower$motion;
 
-    @ModifyExpressionValue(method = "extractRotatedQuad(Lnet/minecraft/client/renderer/state/level/"
-            + "QuadParticleRenderState;Lorg/joml/Quaternionf;FFFF)V", at = @At(value = "INVOKE",
+    private SingleQuadParticleMixin(ClientLevel level, double x, double y, double z) {
+        super(level, x, y, z);
+    }
+
+    @ModifyExpressionValue(method = EXTRACT, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/particle/SingleQuadParticle;getLayer()"
                     + "Lnet/minecraft/client/particle/SingleQuadParticle$Layer;"))
     private SingleQuadParticle.Layer sunflower$trackQuad(SingleQuadParticle.Layer layer,
@@ -31,5 +44,21 @@ public abstract class SingleQuadParticleMixin {
             ((ParticleMotion.Holder) state).sunflower$particleBatch().add(layer, this.sunflower$motion);
         }
         return layer;
+    }
+
+    /** Vanilla adds what glowing particles give off to the light around them. The shaders need to know both. */
+    @ModifyExpressionValue(method = EXTRACT, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/particle/SingleQuadParticle;getLightCoords(F)I"))
+    private int sunflower$splitLight(int light, @Local(argsOnly = true, ordinal = 3) float partialTick) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        int block = LightCoordsUtil.smoothBlock(light);
+        if (block == 0 || renderer == null || !renderer.isActive()) {
+            return light;
+        }
+
+        int around = Math.min(LightCoordsUtil.smoothBlock(super.getLightCoords(partialTick)), block);
+        // The last byte is LightWord.ownLight in vertex_light_word.slang.
+        return LightCoordsUtil.smoothPack(Math.min(around, MAX_LIGHT_AROUND), LightCoordsUtil.smoothSky(light))
+                | block - around << 24;
     }
 }

@@ -206,8 +206,8 @@ extension IpbrMaterial
         }
     }
 
-    // From 0 where lava has cooled to a crust, to 1. How many blocks the noise spans has to divide the 64,000 after which
-    // positions repeat.
+    // From 0 where lava has cooled to a crust, to 1. How many blocks the noise spans has to divide the 64,000 after
+    // which positions repeat.
     float lavaHeat()
     {
         static const float LARGE_BLOCKS = 200;

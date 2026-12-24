@@ -18,8 +18,8 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     private static final int MAX_PRIMITIVE_VERTICES = 4;
     private static final float SNORM8_MAX = 127;
-    // Surface.effects in the spare bits of the light word, mirrored in terrain.slang and entity_effects.slang.
-    private static final int LIGHT_LEVELS = 0x00FF00FF;
+    // The light word of vertex_light_word.slang. Particles bring its last byte along, see SingleQuadParticleMixin.
+    private static final int LIGHT_LEVELS = 0xFFFF00FF;
     private static final int EFFECTS_SHIFT = 8;
     private static final int EFFECT_HURT = 1 << 4;
     private static final int EFFECT_GLINT_SHIFT = 5;

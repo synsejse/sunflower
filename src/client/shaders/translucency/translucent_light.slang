@@ -8,6 +8,7 @@ import geometry.terrain;
 import geometry.vertex_light_word;
 import lighting.emissive.light_grid;
 import lighting.surface_lighting;
+import material.entity_effects;
 
 static const float TRANSMITTED_SHARE = 0.5;
 
@@ -49,7 +50,8 @@ public struct VanillaLayerLight : ILayerLight
 
     public float3 on(Surface surface, float3 normal)
     {
-        float3 light = illumination(normal, surface.skyLight, surface.blockLight)
+        float ownLight = surface.translucentBlock == TranslucentBlock::None ? ownLightOf(surface) : 0;
+        float3 light = illumination(normal, surface.skyLight, surface.blockLight * (1 - ownLight)) + pow2(ownLight)
             + transmittedShareOf(surface) * ambientIllumination(-normal, surface.skyLight);
         if (takesSunInDepth(surface))
             light += directRadiance() * directCosine(normal) * surface.skyLight;

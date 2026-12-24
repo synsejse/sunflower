@@ -262,7 +262,7 @@ Water and glass have no place in the G-buffer, and a few rays per pixel for lamp
 - **Reading them** (`LightImage.around`): `translucency_pass.slang` looks for a place by where the camera sees it, or its image. It blends the four closest texels that lie in the same plane and face the same way. So waves can shift what they mirror, and each of several layers finds its own light. Where no texel shows the surface, as on a thin edge or a layer that another one outshines, vanilla's light levels stand in, with the sun wherever the sky reaches (`VanillaLayerLight`).
 - **Always smooth**. The two denoisers also run in the raw frames of the [photo mode](#photo-mode), because water and glass are blended gamma-encoded, where noise makes the average darker.
 - **The light in the player's hand** moves too fast for the denoiser and is worked out per pixel, without a shadow (`heldLightThrough`).
-- **Vanilla's light levels** still light particles, whatever is held, and mobs in reflections.
+- **Vanilla's light levels** still light particles, whatever is held, and mobs in reflections. Vanilla makes flames, sparks and the like bright by raising the block light on them, which would tint them like a lamp's. `SingleQuadParticleMixin` passes on how much of it is their own, and they glow in their own color by that share (`ownLightOf`).
 
 **White water** follows from the air that water takes in as it falls. `FallingWater` counts the blocks that it has fallen by each corner of its sides, up to ten, and where it lands gives the water around it as much for the first two blocks, fading out. `whiteWaterOn` turns that into the share of foam over the water: the more air, the lower the threshold for two layers of noise. On the sides both are drawn out tenfold along the way down and move with it, the narrow streaks faster than the wide ones. Where water lands, they drift across each other. `waveNormal` draws the waves on falling water out in the same way.
 
@@ -550,7 +550,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
   - `QuadParticleFeatureRendererMixin` — skips the model-view copy and transform request during traced frames when vanilla has no particle group to draw.
   - `WaterDropParticleMixin` / `DripParticleMixin` — put splashes and dripping water into `DynamicMaterials.WATER_DROPS`, a layer of their own. Its geometry has `FLAG_WATER_DROP`, and `layerTexel` gives it the color and light of rain (`weather.slang`) instead of its texture's.
-  - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state.
+  - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state. The first also splits the light on a particle into what is around it and its own.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
   - `RenderTypeAccessor`, `RenderSetupAccessor`, `FlameFeatureRendererInvoker`, `LeashFeatureRendererInvoker` — open up what `DynamicMaterials` and the collector need to know about vanilla's feature rendering.

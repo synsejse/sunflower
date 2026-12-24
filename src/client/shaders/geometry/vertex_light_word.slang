@@ -68,6 +68,12 @@ public struct LightWord
         get { return field(8, 8); }
     }
 
+    // Of particles: how much of vanilla's block light is their own, from SingleQuadParticleMixin.
+    public property float ownLight
+    {
+        get { return field(24, 8) / 240.0; }
+    }
+
     // Of solid and cutout terrain, from FoliageMesher.
     public property float waveStrength
     {

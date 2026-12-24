@@ -1,11 +1,17 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
+import java.awt.image.BufferedImage;
+import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.util.ARGB;
 
 /** Portals and what vanilla does to entities. */
 final class PortalEntityScenes extends SceneGroup {
+    /** Of 255. */
+    private static final int MIN_GLOW = 150;
+
     PortalEntityScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -116,6 +122,7 @@ final class PortalEntityScenes extends SceneGroup {
 
         // Far enough from the crystal, which would explode with it.
         this.visit("710.5 -58 -6.5 0 10");
+        this.glowingParticles();
         this.run("fill 706 -60 4 706 -58 4 stone");
         this.settle();
         this.run("summon tnt 710.5 -60 6.5 {fuse:5s,Motion:[0d,0d,0d]}");
@@ -124,5 +131,28 @@ final class PortalEntityScenes extends SceneGroup {
             this.screenshotNow("explosion_" + shot);
         }
         this.toggleHud();
+    }
+
+    /** Soul flames, wax and sparks are as bright without any light around them. Smoke isn't. */
+    private void glowingParticles() {
+        this.settle();
+        List<String> particles =
+                List.of("soul_fire_flame 707.5", "wax_on 709.5", "electric_spark 711.5", "smoke 713.5");
+        for (String particle : particles) {
+            this.run("particle " + particle + " -57.5 3.5 0.2 0.2 0.2 0 8 force @a");
+        }
+        this.context.waitTicks(2);
+        BufferedImage picture = this.picture(this.screenshotNow("glowing_particles"));
+
+        // The sky ends above this.
+        int bluest = 0;
+        for (int y = 2 * picture.getHeight() / 5; y < 3 * picture.getHeight() / 4; y++) {
+            for (int x = picture.getWidth() / 4; x < 3 * picture.getWidth() / 4; x++) {
+                bluest = Math.max(bluest, ARGB.blue(picture.getRGB(x, y)));
+            }
+        }
+        if (bluest < MIN_GLOW) {
+            throw new AssertionError("Soul flames are dark: " + bluest);
+        }
     }
 }

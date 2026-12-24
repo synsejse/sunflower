@@ -30,9 +30,10 @@ static const float2 GLINT_ROTATION = float2(0.17364818, 0.98480775);
 // Enough to see it in daylight's shade.
 static const float GLINT_LIGHT = 3;
 
-// How much an entity glows that vanilla lights fully whatever is around it. Like glow in emittedLight.
+// How much an entity glows that is all lit by itself. Like glow in emittedLight.
 static const float SELF_LIT_GLOW = 0.7;
-static const float FULL_BLOCK_LIGHT = 0.99;
+// More than SingleQuadParticleMixin gives to particles.
+static const float FULL_BLOCK_LIGHT = 0.999;
 
 float3 glint(float2 uv, uint kind)
 {
@@ -67,11 +68,16 @@ public float3 glintLight(Surface surface)
     return glintKind == 0 ? 0 : gammaToLinear(glint(surface.uv, glintKind)) * GLINT_LIGHT;
 }
 
-// The light grid takes the place of vanilla's block light, and with it what makes blazes and burning mobs bright
-// themselves.
+// How much of vanilla's light on an entity or a particle is its own, from 0 to 1. The light grid takes the place of
+// vanilla's block light, and with it what makes blazes and burning mobs bright themselves.
+public float ownLightOf(Surface surface)
+{
+    bool isFullyLit = frame.has(Feature::EmissiveLights) && frame.has(Feature::EntityLights)
+        && surface.blockLight >= FULL_BLOCK_LIGHT;
+    return isFullyLit ? 1 : surface.ownLight;
+}
+
 public float selfLitGlow(Surface surface)
 {
-    bool glows = frame.has(Feature::EmissiveLights) && frame.has(Feature::EntityLights)
-        && surface.blockLight >= FULL_BLOCK_LIGHT;
-    return glows ? SELF_LIT_GLOW : 0;
+    return SELF_LIT_GLOW * ownLightOf(surface);
 }
