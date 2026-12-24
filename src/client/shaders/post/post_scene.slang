@@ -6,18 +6,28 @@ import common.frame;
 import post.bloom.distant_light_bokeh;
 
 [[vk::binding(1, 1)]] Texture2D<float4> sceneImage;
-// These two have the size that the frame was traced at.
+// These three have the size that the frame was traced at.
 [[vk::binding(2, 1)]] Texture2D<float> viewZImage;
 [[vk::binding(3, 1)]] Texture2D<float4> translucentAddImage;
+[[vk::binding(4, 1)]] Texture2D<float> translucentMulImage;
 
 static const int2 CROSS[4] = { int2(0, 1), int2(0, -1), int2(1, 0), int2(-1, 0) };
 
-// To the nearest surface, water and glass included.
-public float sceneDistance(uint2 pixel)
+// How far away the things are that a pixel shows.
+public struct SceneDistances
+{
+    // To the nearest water, glass or the like, if there is any.
+    public float layer;
+    public float surface;
+    // How much of the surface shows through all such layers.
+    public float surfaceShare;
+};
+
+public SceneDistances sceneDistances(uint2 pixel)
 {
     uint2 traced = tracedPixel(pixel);
-    float translucentDistance = translucentAddImage[traced].a;
-    return translucentDistance > 0 ? translucentDistance : rayDistance(cameraRay(traced), viewZImage[traced]);
+    return { translucentAddImage[traced].a, rayDistance(cameraRay(traced), viewZImage[traced]),
+        translucentMulImage[traced] };
 }
 
 // Linear. Complementary Shaders widens distant lights before it adds the fog. Neighbours have about the same fog, which

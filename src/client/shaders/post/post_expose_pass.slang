@@ -6,17 +6,20 @@ import post.post_scene;
 import post.post_settings;
 
 // Not valid without bloom.
-[[vk::binding(4, 1)]] Sampler2D<float4> bloom;
+[[vk::binding(5, 1)]] Sampler2D<float4> bloom;
 // With its brightness in the last component, for fxaa_pass.slang.
-[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> exposedOutput;
+[[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> exposedOutput;
 // What eye_adaptation_pass.slang leaves, a power of 2. Not valid without PostSettings.eyeAdaptation.
-[[vk::binding(6, 1)]] StructuredBuffer<float> adaptation;
+[[vk::binding(7, 1)]] StructuredBuffer<float> adaptation;
 
 float3 withBloom(uint2 pixel, float3 color)
 {
     float share = bloomShare(post.bloomStrength);
     if (post.bloomFog != 0)
-        share *= bloomFogShare(sceneDistance(pixel));
+    {
+        SceneDistances distances = sceneDistances(pixel);
+        share *= lerp(bloomFogShare(distances.layer), bloomFogShare(distances.surface), distances.surfaceShare);
+    }
     return lerp(color, bloom.SampleLevel(pictureUv(pixel), 0).rgb, share);
 }
 

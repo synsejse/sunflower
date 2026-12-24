@@ -35,9 +35,9 @@ public final class PostProcessPass implements AutoCloseable {
     /** The shaders, in the order they run. */
     private enum Stage {
         /** Halves the scene for the bloom, with the bloom fog in it. */
-        EXTRACT("post/bloom/bloom_extract_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, OUTPUT),
+        EXTRACT("post/bloom/bloom_extract_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, IMAGE, OUTPUT),
         /** Mixes the bloom into the scene and applies exposure. */
-        EXPOSE("post/post_expose_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER),
+        EXPOSE("post/post_expose_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER),
         /** Smooths the edges in that. */
         FXAA("post/fxaa_pass", SAMPLED, OUTPUT);
 
@@ -162,9 +162,9 @@ public final class PostProcessPass implements AutoCloseable {
         ComputePipeline expose = this.pipelines.get(Stage.EXPOSE);
         this.bindScene(expose.descriptors, frame, targets, scene);
         // The shader doesn't read this without bloom, but it needs a binding.
-        expose.descriptors.image(4, config.bloom ? this.bloom.image() : scene);
-        expose.descriptors.image(5, this.fxaa ? this.scratch.get() : picture);
-        expose.descriptors.buffer(6, this.eyeAdaptation.exposure());
+        expose.descriptors.image(5, config.bloom ? this.bloom.image() : scene);
+        expose.descriptors.image(6, this.fxaa ? this.scratch.get() : picture);
+        expose.descriptors.buffer(7, this.eyeAdaptation.exposure());
         expose.dispatch(cb, frame, picture.width, picture.height);
 
         if (this.fxaa) {
@@ -181,7 +181,7 @@ public final class PostProcessPass implements AutoCloseable {
         SunflowerImage bloom = this.bloom.image();
         ComputePipeline extract = this.pipelines.get(Stage.EXTRACT);
         this.bindScene(extract.descriptors, frame, targets, scene);
-        extract.descriptors.image(4, bloom.levelView(0));
+        extract.descriptors.image(5, bloom.levelView(0));
         extract.dispatch(cb, frame, bloom.width, bloom.height);
 
         this.bloom.record(cb, frame);
@@ -206,6 +206,7 @@ public final class PostProcessPass implements AutoCloseable {
         descriptors.image(1, scene);
         descriptors.image(2, targets.image(Target.VIEW_Z));
         descriptors.image(3, targets.image(Target.TRANSLUCENT_ADD));
+        descriptors.image(4, targets.image(Target.TRANSLUCENT_MUL));
     }
 
     /** After FXAA, the hands may use this until display mapping takes it for the rest of the frame. */
