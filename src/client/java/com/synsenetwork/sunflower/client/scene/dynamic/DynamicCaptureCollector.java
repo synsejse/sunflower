@@ -353,7 +353,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
     public void submitFlame(PoseStack poseStack, EntityRenderState renderState, Quaternionf rotation) {
         RenderType renderType = RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS);
         DynamicMaterial material = this.scene.materials().of(renderType);
-        VertexConsumer consumer = this.scene.consumer(material.unlit(), this.order);
+        VertexConsumer consumer = this.scene.consumer(material.withSurface(SurfaceMaterial.FIRE), this.order);
         if (consumer == null) {
             return;
         }

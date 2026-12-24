@@ -152,9 +152,6 @@ extension IpbrMaterial
             if (isEntityTexture())
                 emission = color.r > 0.9 && color.b > 0.9 ? 5 + color.g : color.g;
             break;
-        case SurfaceMaterial::EntityFlame:
-            emission = 1.3;
-            break;
         case SurfaceMaterial::Minecart:
             if (isEntityTexture() && color.r * color.g * color.b + color.b > 0.3)
             {

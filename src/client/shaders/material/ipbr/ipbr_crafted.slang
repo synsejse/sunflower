@@ -326,7 +326,7 @@ extension IpbrMaterial
             color *= easeOut2(luma(color));
             break;
         case SurfaceMaterial::SoulFire:
-            emission = 1.5;
+            emission = 2.1;
             color = fastPow1_5(color);
             break;
         case SurfaceMaterial::Torch:

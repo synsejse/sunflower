@@ -31,7 +31,8 @@ record DynamicMaterial(
 
     /** Glowing surfaces let the sun through: fire or a beacon beam has nothing to block it with. */
     boolean castsShadow() {
-        return this.layer != ChunkSectionLayer.TRANSLUCENT && (this.flags & GeometryFlags.UNLIT) == 0;
+        return this.layer != ChunkSectionLayer.TRANSLUCENT && this.surface != SurfaceMaterial.FIRE
+                && (this.flags & GeometryFlags.UNLIT) == 0;
     }
 
     DynamicMaterial withLayer(ChunkSectionLayer newLayer) {
@@ -39,9 +40,8 @@ record DynamicMaterial(
                 this.defaultNormal, this.uOffset, this.vOffset, this.surface, this.glint, this.ignoresOverlay);
     }
 
-    DynamicMaterial unlit() {
-        return new DynamicMaterial(this.textureIndex, this.layer, this.flags | GeometryFlags.UNLIT, this.topology,
-                this.defaultColor, this.defaultNormal, this.uOffset, this.vOffset, this.surface,
-                this.glint, this.ignoresOverlay);
+    DynamicMaterial withSurface(SurfaceMaterial newSurface) {
+        return new DynamicMaterial(this.textureIndex, this.layer, this.flags, this.topology, this.defaultColor,
+                this.defaultNormal, this.uOffset, this.vOffset, newSurface, this.glint, this.ignoresOverlay);
     }
 }
