@@ -132,9 +132,9 @@ public final class DlssFrameGenerationLibrary {
             parameters.setPointer("DLSSG.PrevClipToClip", this.matrix(arena, previousClipToClip));
             parameters.setFloat("DLSSG.JitterOffsetX", 0);
             parameters.setFloat("DLSSG.JitterOffsetY", 0);
-            // Our motion is in UV already, which is the range NGX's header asks for.
-            parameters.setFloat("DLSSG.MvecScaleX", 1);
-            parameters.setFloat("DLSSG.MvecScaleY", 1);
+            // NGX wants pixels of this image, as its programming guide says. Its header speaks of -1 to 1 instead.
+            parameters.setFloat("DLSSG.MvecScaleX", motion.width);
+            parameters.setFloat("DLSSG.MvecScaleY", motion.height);
             parameters.setFloat("DLSSG.CameraPinholeOffsetX", 0);
             parameters.setFloat("DLSSG.CameraPinholeOffsetY", 0);
             this.set(parameters, "DLSSG.CameraPos", camera.position());

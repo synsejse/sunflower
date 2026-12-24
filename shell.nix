@@ -50,7 +50,8 @@ pkgs.mkShell {
   ] ++ runtimeLibs;
 
   JAVA_HOME = jdk.home;
-  LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
+  # NVIDIA's NGX looks for the driver's libnvidia-ngx.so.1 there on NixOS. The folder doesn't exist elsewhere.
+  LD_LIBRARY_PATH = "${pkgs.lib.makeLibraryPath runtimeLibs}:/run/opengl-driver/lib";
   VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
   # build.gradle hands it to the game.
   SUNFLOWER_NATIVES = natives;
