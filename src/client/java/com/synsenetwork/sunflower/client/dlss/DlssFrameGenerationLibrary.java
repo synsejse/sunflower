@@ -16,14 +16,12 @@ import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 /**
  * NVIDIA's DLSS Frame Generation through NGX, without Streamline: what the helpers of
  * {@code nvsdk_ngx_helpers_dlssg_vk.h} in the DLSS SDK v310.9.16 put into the parameter map, by the names of
- * {@code nvsdk_ngx_defs_dlssg.h}. It only makes the picture between two frames: showing it is up to the caller, as the
- * DLSS-FG programming guide asks of applications that use NGX directly.
+ * {@code nvsdk_ngx_defs_dlssg.h}. It only makes the pictures between two frames: showing them is up to the caller, as
+ * the DLSS-FG programming guide asks of applications that use NGX directly.
  */
 public final class DlssFrameGenerationLibrary {
     /** The one GPU of the device. */
     private static final int NODE_MASK = 1;
-    /** One picture between every two frames. */
-    private static final int FRAMES_BETWEEN = 1;
     /** {@code NVSDK_NGX_DLSSG_Opt_Eval_Params}'s default. */
     private static final float MIN_RELATIVE_DEPTH_SEPARATION = 40;
     private static final int MATRIX_FLOATS = 16;
@@ -50,14 +48,24 @@ public final class DlssFrameGenerationLibrary {
     }
 
     private final NgxLibrary library;
+    private final int maxFramesBetween;
 
-    private DlssFrameGenerationLibrary(NgxLibrary library) {
+    private DlssFrameGenerationLibrary(NgxLibrary library, int maxFramesBetween) {
         this.library = library;
+        this.maxFramesBetween = maxFramesBetween;
     }
 
     /** @throws IllegalStateException with the reason if DLSS frame generation can't run here */
     public static DlssFrameGenerationLibrary load(Ngx ngx) {
-        return new DlssFrameGenerationLibrary(ngx.require(NgxFeature.FRAME_GENERATION));
+        NgxLibrary library = ngx.require(NgxFeature.FRAME_GENERATION);
+        // GPUs that can only make one don't set it.
+        int maxFramesBetween = ngx.capabilities().getUnsigned("DLSSG.MultiFrameCountMax").orElse(1);
+        return new DlssFrameGenerationLibrary(library, Math.max(maxFramesBetween, 1));
+    }
+
+    /** How many pictures between two frames the GPU can make: more than one is Multi Frame Generation. */
+    public int maxFramesBetween() {
+        return this.maxFramesBetween;
     }
 
     /**
@@ -89,9 +97,9 @@ public final class DlssFrameGenerationLibrary {
     }
 
     /**
-     * Records the picture halfway between the last frame and this one, as {@code NGX_VK_EVALUATE_DLSSG} does. The
-     * caller orders it after what wrote the images and what reads {@code between} after it, as NGX says nothing of the
-     * stages it uses.
+     * Records one picture between the last frame and this one, as {@code NGX_VK_EVALUATE_DLSSG} does. All that lie
+     * between the two take the same images and come in order. The caller orders each after what wrote the images and
+     * what reads {@code between} after it, as NGX says nothing of the stages it uses.
      *
      * @param finishedPicture the frame as it is shown, with the view of it that NGX reads
      * @param withoutHud      the same before what stays in place on screen was drawn
@@ -100,11 +108,14 @@ public final class DlssFrameGenerationLibrary {
      *                        the same size
      * @param between         where the result goes: a storage image of the same size and format as the picture
      * @param frameNumber     grows by one per frame
+     * @param index           which picture it is, from 1 for the one next to the last frame
+     * @param count           how many there are, up to {@link #maxFramesBetween}
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
     public void evaluate(Feature feature, VkCommandBuffer cb, long finishedPicture, long finishedPictureView,
                          SunflowerImage withoutHud, SunflowerImage depth, SunflowerImage motion,
-                         SunflowerImage between, Camera camera, long frameNumber, boolean resets) {
+                         SunflowerImage between, Camera camera, long frameNumber, int index, int count,
+                         boolean resets) {
         NgxParameters parameters = feature.parameters();
         try (Arena arena = Arena.ofConfined()) {
             parameters.setPointer("DLSSG.Backbuffer", this.library.imageResource(arena, finishedPictureView,
@@ -119,8 +130,8 @@ public final class DlssFrameGenerationLibrary {
             parameters.setPointer("DLSSG.OutputReal", MemorySegment.NULL);
             parameters.setPointer("DLSSG.OutputDisableInterpolation", MemorySegment.NULL);
 
-            parameters.setUnsigned("DLSSG.MultiFrameCount", FRAMES_BETWEEN);
-            parameters.setUnsigned("DLSSG.MultiFrameIndex", 1);
+            parameters.setUnsigned("DLSSG.MultiFrameCount", count);
+            parameters.setUnsigned("DLSSG.MultiFrameIndex", index);
             parameters.setUnsignedLong("DLSSG.BackbufferFrameID", frameNumber);
 
             Matrix4f clipToView = camera.viewToClip().invert(new Matrix4f());

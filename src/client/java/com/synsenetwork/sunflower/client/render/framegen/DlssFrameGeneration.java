@@ -19,7 +19,8 @@ import java.nio.LongBuffer;
 /**
  * NVIDIA's DLSS Frame Generation, on devices that were created with {@code RayTracingFeatures.DLSS}, driven through NGX
  * as the DLSS-FG guide describes for applications that present the pictures themselves. It needs an RTX 40 or newer.
- * This implementation has never run. See {@code DlssFrameGenerationLibrary} and {@code docs/limitations.md}.
+ * Pictures at more than one point between two frames take an RTX 50. This implementation has never run. See
+ * {@code DlssFrameGenerationLibrary} and {@code docs/limitations.md}.
  */
 final class DlssFrameGeneration implements FrameGeneration {
     /** Flips the y axis of clip space, as NGX takes row 0 of an image for the top one and ours is the bottom one. */
@@ -36,6 +37,11 @@ final class DlssFrameGeneration implements FrameGeneration {
     /** @throws IllegalStateException if the GPU, the driver or the files can't run DLSS frame generation */
     static DlssFrameGeneration load(SunflowerVulkanContext ctx, Ngx ngx) {
         return new DlssFrameGeneration(ctx, DlssFrameGenerationLibrary.load(ngx));
+    }
+
+    @Override
+    public int maxPictures() {
+        return this.library.maxFramesBetween();
     }
 
     @Override
@@ -69,10 +75,13 @@ final class DlssFrameGeneration implements FrameGeneration {
                 long finishedView = outer.viewOf(frame.finishedPicture(), worldPicture.format);
 
                 outer.library.evaluate(feature, cb, frame.finishedPicture(), finishedView, worldPicture,
-                        frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.resets());
+                        frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.index(),
+                        frame.count(), frame.resets());
 
                 outer.ctx.queueForDestroy(() -> VK14.vkDestroyImageView(outer.ctx.vkDevice(), finishedView, null));
-                this.previousView = frame.view();
+                if (frame.index() == frame.count()) {
+                    this.previousView = frame.view();
+                }
             }
 
             @Override

@@ -100,8 +100,9 @@ public record RendererStats(
         }
 
         if (this.frame != null && this.frame.generator() != null) {
-            lines.add(String.format(Locale.ROOT, "Frame Generation: %s, %.0f fps",
-                    this.frame.generator().getDisplayName().getString(), this.generation.shownPerSecond()));
+            lines.add(String.format(Locale.ROOT, "Frame Generation: %s %dx, %.0f fps",
+                    this.frame.generator().getDisplayName().getString(), this.generation.multiplier(),
+                    this.generation.shownPerSecond()));
             lines.add(String.format(Locale.ROOT, "Frame Pacing: %.2fms off, %.2fms worst, %d late",
                     this.generation.offPaceMs(), this.generation.peakMs(), this.generation.lateFrames()));
         } else if (this.frame != null && config.frameGeneration) {

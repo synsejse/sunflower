@@ -23,8 +23,8 @@ import java.nio.ByteBuffer;
 import java.util.Locale;
 
 /**
- * Every frame generator that this machine runs. While the camera moves, the picture that it puts between two frames has
- * to be the one that is traced halfway between them.
+ * Every frame generator that this machine runs. While the camera moves, the pictures that it puts between two frames
+ * have to be the ones that are traced there.
  */
 final class FrameGenerationScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
@@ -64,10 +64,17 @@ final class FrameGenerationScenes extends SceneGroup {
                 continue;
             }
 
-            double error = this.difference(this.generate(kind), halfway, BLOCK_PIXELS).absolute();
+            BufferedImage picture = this.generate(kind, SunflowerConfig.MIN_FRAME_MULTIPLIER);
+            double error = this.difference(picture, halfway, BLOCK_PIXELS).absolute();
             LOGGER.info("{}: the generated picture is {} of 255 off the traced one", kind, error);
             if (error * MIN_IMPROVEMENT > frameError) {
                 throw new AssertionError(kind + " doesn't put its picture halfway between two frames");
+            }
+
+            int most = this.context.computeOnClient(client ->
+                    SunflowerRenderer.instance().frameGenerator().maxPictures(kind)) + 1;
+            for (int multiplier = SunflowerConfig.MIN_FRAME_MULTIPLIER + 1; multiplier <= most; multiplier++) {
+                this.checkLastPicture(kind, multiplier, halfway, frame);
             }
         }
 
@@ -77,6 +84,7 @@ final class FrameGenerationScenes extends SceneGroup {
             config.frameWarp = defaults.frameWarp;
             config.limitGeneratedFrames = defaults.limitGeneratedFrames;
             config.frameGenerator = defaults.frameGenerator;
+            config.frameMultiplier = defaults.frameMultiplier;
             config.frameGeneration = defaults.frameGeneration;
         });
         this.toggleHud();
@@ -88,9 +96,27 @@ final class FrameGenerationScenes extends SceneGroup {
         return this.picture(name);
     }
 
-    private BufferedImage generate(FrameGeneratorKind kind) {
+    /** Of several pictures between two frames, the last lies closer to the second frame than halfway. */
+    private void checkLastPicture(FrameGeneratorKind kind, int multiplier, BufferedImage halfway,
+                                  BufferedImage frame) {
+        BufferedImage traced = this.pictureAt("generated_truth_" + multiplier + "x", FRAMES - 1.0 / multiplier);
+        BufferedImage picture = this.generate(kind, multiplier);
+        double error = this.difference(picture, traced, BLOCK_PIXELS).absolute();
+        double halfwayError = this.difference(picture, halfway, BLOCK_PIXELS).absolute();
+        double frameError = this.difference(picture, frame, BLOCK_PIXELS).absolute();
+
+        LOGGER.info("{} at {}x: the last picture is {} of 255 off the traced one, {} off halfway, {} off the frame",
+                kind, multiplier, error, halfwayError, frameError);
+        if (error >= Math.min(halfwayError, frameError)) {
+            throw new AssertionError(kind + " puts the last picture of " + multiplier + "x in the wrong place");
+        }
+    }
+
+    /** The last picture before the last of {@link #FRAMES}. */
+    private BufferedImage generate(FrameGeneratorKind kind, int multiplier) {
         this.configure(config -> {
             config.frameGenerator = kind;
+            config.frameMultiplier = multiplier;
             config.frameGeneration = true;
         });
         this.goTo(MORNING, WALL_VIEW.formatted(WALL_Z));
@@ -112,7 +138,7 @@ final class FrameGenerationScenes extends SceneGroup {
         BufferedImage picture = this.context.computeOnClient(client ->
                 this.read(buffer.mapped(), image.width, image.height));
         this.context.runOnClient(client -> buffer.close());
-        this.save(picture, "generated_" + kind.name().toLowerCase(Locale.ROOT));
+        this.save(picture, "generated_" + kind.name().toLowerCase(Locale.ROOT) + "_" + multiplier + "x");
         return picture;
     }
 

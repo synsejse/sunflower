@@ -137,6 +137,17 @@ public final class SunflowerConfigScreen {
                                 .build(),
                         this.toggle("frame_generation", c -> c.frameGeneration,
                                 (c, value) -> c.frameGeneration = value),
+                        this.option("frame_multiplier", c -> c.frameMultiplier,
+                                        (c, value) -> c.frameMultiplier = value)
+                                .description(value -> this.description("frame_multiplier",
+                                        this.unavailable(renderer -> renderer.frameGenerator()
+                                                .whyNot(this.config.frameGenerator, value))))
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(SunflowerConfig.MIN_FRAME_MULTIPLIER,
+                                                SunflowerConfig.MAX_FRAME_MULTIPLIER)
+                                        .step(1)
+                                        .formatValue(value -> Component.literal(value + "x")))
+                                .build(),
                         this.toggle("limit_generated_frames", c -> c.limitGeneratedFrames,
                                 (c, value) -> c.limitGeneratedFrames = value)),
                 this.group("warp",
@@ -441,7 +452,7 @@ public final class SunflowerConfigScreen {
             case "portal_edge_effect" -> c.specialPortals ? null : "special_portals";
             case "frame_warp_overscan", "frame_warp_render_ahead", "frame_warp_debug" ->
                     c.frameWarp ? null : "frame_warp";
-            case "limit_generated_frames" -> c.frameGeneration ? null : "frame_generation";
+            case "frame_multiplier", "limit_generated_frames" -> c.frameGeneration ? null : "frame_generation";
             case "selection_outline_color" -> c.selectionOutline == SelectionOutlineStyle.CUSTOM_COLOR
                     ? null : "selection_outline.custom_color";
             case "selection_outline_brightness" -> c.selectionOutline == SelectionOutlineStyle.DEFAULT

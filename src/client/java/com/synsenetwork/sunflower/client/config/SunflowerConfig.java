@@ -17,6 +17,8 @@ public final class SunflowerConfig {
     public static final List<Integer> ANISOTROPY_LEVELS = List.of(1, 2, 4, 8, MAX_ANISOTROPY);
     /** Of {@link #lightBounces}. */
     public static final int MAX_LIGHT_BOUNCES = 8;
+    public static final int MIN_FRAME_MULTIPLIER = 2;
+    public static final int MAX_FRAME_MULTIPLIER = 4;
     /** Of {@link #frameWarpOverscan}. */
     public static final int MAX_FRAME_WARP_OVERSCAN = 20;
 
@@ -215,12 +217,16 @@ public final class SunflowerConfig {
             + "light too, in place of denoiseDiffuse, denoiseSpecular and what softens shadows.")
     public UpscalerKind upscaler = UpscalerKind.FSR_4;
 
-    @SerialEntry(comment = "Show a generated picture between every two traced frames, which doubles the "
-            + "frames on screen and delays them by half a frame.")
+    @SerialEntry(comment = "Show generated pictures between every two traced frames, which multiplies the "
+            + "frames on screen and delays each traced one by half a frame or more.")
     public boolean frameGeneration = false;
 
-    @SerialEntry(comment = "Cap traced FPS at half the display refresh rate while generating frames. "
-            + "A lower Minecraft limit still applies.")
+    @SerialEntry(comment = "How many frames the display gets for each traced one (2 to 4). More than 2 is DLSS Multi "
+            + "Frame Generation, which needs an NVIDIA RTX 50. Everything else stays at 2.")
+    public int frameMultiplier = MIN_FRAME_MULTIPLIER;
+
+    @SerialEntry(comment = "Cap traced FPS while generating frames so that all of them together match the display "
+            + "refresh rate. A lower Minecraft limit still applies.")
     public boolean limitGeneratedFrames = false;
 
     @SerialEntry(comment = "Whose frame generation that is (FSR_4, FSR_3, DLSS), under the same conditions as "

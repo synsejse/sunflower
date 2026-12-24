@@ -47,27 +47,36 @@ public final class EarlySubmit implements AutoCloseable {
         ctx.label(VK12.VK_OBJECT_TYPE_SEMAPHORE, this.semaphore, "Sunflower early submit");
     }
 
-    /** Outside of any render pass. Later submissions on the same queue follow without a CPU wait. */
-    public void submit() {
+    /**
+     * Outside of any render pass. Later submissions on the same queue follow without a CPU wait.
+     *
+     * @return its number, for {@link #await}
+     */
+    public long submit() {
         this.ctx.submitEarly(this.semaphore, ++this.submissions);
+        return this.submissions;
     }
 
     /** Outside of any render pass. Returns how long the CPU waited, in nanoseconds. */
     public long submitAndWait() {
-        this.submit();
-
+        long submission = this.submit();
         long start = System.nanoTime();
+        this.await(submission);
+        return System.nanoTime() - start;
+    }
+
+    /** Waits until the GPU has finished it. Safe to call from any thread. */
+    public void await(long submission) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             int result = VK12.vkWaitSemaphores(this.ctx.vkDevice(), VkSemaphoreWaitInfo.calloc(stack).sType$Default()
                     .semaphoreCount(1)
                     .pSemaphores(stack.longs(this.semaphore))
-                    .pValues(stack.longs(this.submissions)), TIMEOUT_NS);
-            this.ctx.check(result, "Failed to wait for the traced frame");
+                    .pValues(stack.longs(submission)), TIMEOUT_NS);
+            this.ctx.check(result, "Failed to wait for an early submission");
             if (result == VK12.VK_TIMEOUT) {
-                throw new IllegalStateException("The GPU has not finished the traced frame within 5 s");
+                throw new IllegalStateException("The GPU has not finished an early submission within 5 s");
             }
         }
-        return System.nanoTime() - start;
     }
 
     @Override

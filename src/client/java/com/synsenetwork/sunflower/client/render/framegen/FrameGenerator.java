@@ -19,13 +19,14 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
 
 /**
- * Makes the picture halfway between the last frame and this one with the {@link FrameGeneration} that the settings
- * name, from the two finished pictures and from where the traced surfaces moved. {@link FramePresenter} shows it before
- * the frame itself.
+ * Makes the pictures between the last frame and this one with the {@link FrameGeneration} that the settings name, from
+ * the two finished pictures and from where the traced surfaces moved. {@link FramePresenter} shows them before the
+ * frame itself.
  *
  * <p>A frame comes in three steps: {@link #beginFrame} once it is known what the display gets to see,
  * {@link #keepWorldPicture} before vanilla draws what stays in place on screen, which the network must not move with
- * the world behind, and {@link #record} when the picture is finished. {@link #endWorld} tells the frames apart.
+ * the world behind, and {@link #record} for each picture when the frame is finished. {@link #endWorld} tells the frames
+ * apart.
  *
  * <p>Takes no memory while it is off. Render thread only.
  */
@@ -49,7 +50,7 @@ public final class FrameGenerator implements AutoCloseable {
     private @Nullable SunflowerImage between;
     /** The frame as the network is to move it: the world alone, see {@link #keepWorldPicture}. */
     private @Nullable SunflowerImage worldPicture;
-    /** {@code null} from {@link #record} to the next {@link #beginFrame}. */
+    /** {@code null} from the last {@link #record} of a frame to the next {@link #beginFrame}. */
     private @Nullable Scene scene;
     /** Whether {@link #worldPicture} got the picture of {@link #scene} since the last {@link #endWorld}. */
     private boolean keptWorldPicture;
@@ -92,6 +93,20 @@ public final class FrameGenerator implements AutoCloseable {
      */
     public @Nullable String whyNot(FrameGeneratorKind kind) {
         return this.generations.whyNot(kind);
+    }
+
+    /** As {@link #whyNot(FrameGeneratorKind)}, for so many frames on screen per traced one. */
+    public @Nullable String whyNot(FrameGeneratorKind kind, int multiplier) {
+        String reason = this.whyNot(kind);
+        if (reason != null || multiplier - 1 <= this.maxPictures(kind)) {
+            return reason;
+        }
+        return kind.getDisplayName().getString() + " makes " + (this.maxPictures(kind) + 1) + "x at most here";
+    }
+
+    /** How many pictures it can make between two frames here. Only if {@link #isAvailable}. */
+    public int maxPictures(FrameGeneratorKind kind) {
+        return this.generations.get(kind).maxPictures();
     }
 
     /**
@@ -220,13 +235,13 @@ public final class FrameGenerator implements AutoCloseable {
         }
     }
 
-    /** Whether {@link #record} has a picture to make for this frame, whose finished picture has this size. */
+    /** Whether {@link #record} has pictures to make for this frame, whose finished picture has this size. */
     public boolean isReady(int pictureWidth, int pictureHeight) {
         return this.scene != null && this.colorSpace == this.hdr.display.colorSpace() && this.hasWorldPicture
                 && this.between.width == pictureWidth && this.between.height == pictureHeight;
     }
 
-    /** For a frame that can't be shown twice after all. The next picture then has nothing to lie between. */
+    /** For a frame that can't get its pictures after all. The next ones then have nothing to lie between. */
     public void skipFrame() {
         this.lastGenerated = null;
         this.scene = null;
@@ -234,34 +249,44 @@ public final class FrameGenerator implements AutoCloseable {
     }
 
     /**
-     * Only if {@link #isReady}. The frame generation orders itself after dispatches and transfers, but the caller has
-     * to order it after vanilla's draws, and what it does with the picture after this.
+     * Makes one of the pictures of a frame that {@link #isReady}, which all come in order. The frame generation orders
+     * itself after dispatches and transfers, but the caller has to order it after vanilla's draws, and what it does
+     * with the picture after this. The next one overwrites it.
      *
      * @param finishedPicture the frame with everything on it: vanilla's main target, or what {@code HdrOutput} made
      *                        of it for an HDR display
-     * @return the picture that belongs before this frame's, or {@code null} if the frame generation has failed
+     * @param index           which one, from 1 for the earliest
+     * @param count           how many this frame gets
+     * @return {@code null} if the frame generation has failed on this frame
      */
-    public @Nullable SunflowerImage record(VkCommandBuffer cb, long finishedPicture) {
+    public @Nullable SunflowerImage record(VkCommandBuffer cb, long finishedPicture, int index, int count) {
         Scene traced = this.scene;
-        this.scene = null;
-        if (traced.view().camera().distanceTo(this.anchor) > MAX_ANCHOR_DISTANCE) {
-            this.anchor = traced.view().camera();
-            this.restarts = true;
+        if (traced == null) {
+            return null;
+        }
+        if (index == 1) {
+            this.frameNumber++;
+            if (traced.view().camera().distanceTo(this.anchor) > MAX_ANCHOR_DISTANCE) {
+                this.anchor = traced.view().camera();
+                this.restarts = true;
+            }
         }
 
         try {
-            this.frameNumber++;
-            this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, traced.depth(), traced.motion(),
-                    traced.view(), this.anchor, traced.frameMs(), finishedPicture, this.between,
+            this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, index, count, traced.depth(),
+                    traced.motion(), traced.view(), this.anchor, traced.frameMs(), finishedPicture, this.between,
                     this.colorSpace, this.hdr.display.peakNits(), this.restarts));
         } catch (IllegalStateException e) {
-            this.lastGenerated = null;
+            this.skipFrame();
             this.generations.giveUp(this.kind, e);
             return null;
         }
 
         this.lastGenerated = this.kind;
-        this.restarts = false;
+        if (index == count) {
+            this.scene = null;
+            this.restarts = false;
+        }
         this.ctx.profiler.mark(cb, Section.GENERATION, "frame generation");
         return this.between;
     }

@@ -8,6 +8,7 @@ import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.render.framegen.FrameGenerator;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.vulkan.VramStats;
 import net.fabricmc.loader.api.FabricLoader;
@@ -118,8 +119,8 @@ public final class DeviceReport {
                 this.config.frameGeneration ? this.orIssue(generation, generationIssue) : "Off");
         if (traced != null && this.config.frameGeneration && generationIssue == null) {
             FramePresenter.Stats pacing = this.stats.generation();
-            this.line("Pacing", String.format(Locale.ROOT, "%.0f presents/s, %.2f ms midpoint error, %d late/s",
-                    pacing.shownPerSecond(), pacing.offPaceMs(), pacing.lateFrames()));
+            this.line("Pacing", String.format(Locale.ROOT, "%dx, %.0f presents/s, %.2f ms off pace, %d late/s",
+                    pacing.multiplier(), pacing.shownPerSecond(), pacing.offPaceMs(), pacing.lateFrames()));
         }
 
         if (traced != null && this.config.frameWarp) {
@@ -173,7 +174,9 @@ public final class DeviceReport {
 
         this.heading("Frame generation support");
         for (FrameGeneratorKind kind : FrameGeneratorKind.values()) {
-            this.line(kind.getDisplayName().getString(), this.renderer.frameGenerator().status(kind));
+            FrameGenerator generator = this.renderer.frameGenerator();
+            String multiplier = generator.isAvailable(kind) ? ", up to " + (generator.maxPictures(kind) + 1) + "x" : "";
+            this.line(kind.getDisplayName().getString(), generator.status(kind) + multiplier);
         }
         this.line("Packaged DLSS SDK", dlssSdk);
     }
