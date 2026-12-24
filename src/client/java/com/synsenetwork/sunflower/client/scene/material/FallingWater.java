@@ -3,7 +3,6 @@ package com.synsenetwork.sunflower.client.scene.material;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 
@@ -111,6 +110,7 @@ public final class FallingWater {
     }
 
     public static boolean isFalling(FluidState fluid) {
-        return fluid.is(FluidTags.WATER) && fluid.getValueOrElse(FlowingFluid.FALLING, false);
+        return fluid.getValueOrElse(FlowingFluid.FALLING, false)
+                && TranslucentBlock.of(fluid) == TranslucentBlock.WATER;
     }
 }

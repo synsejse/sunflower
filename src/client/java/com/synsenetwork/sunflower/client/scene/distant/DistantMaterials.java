@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3fc;
@@ -74,8 +73,7 @@ final class DistantMaterials {
             SurfaceMaterial surface = this.classifier.block(state.getFluidState().createLegacyBlock());
             FluidModel fluid =
                     Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state.getFluidState());
-            TranslucentBlock block =
-                    state.getFluidState().is(FluidTags.WATER) ? TranslucentBlock.WATER : TranslucentBlock.NONE;
+            TranslucentBlock block = TranslucentBlock.of(state.getFluidState());
             int tags = fluid.layer().translucent() ? block.ordinal() << TRANSLUCENT_BLOCK_SHIFT : 0;
             Arrays.fill(faces, new Material(fluid.stillMaterial().sprite(), fluid.tintSource() != null, fluid.layer(),
                     tags, false, surface));

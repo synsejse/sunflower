@@ -6,7 +6,6 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.RenderShape;
@@ -44,7 +43,7 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
     /** Any thread: vanilla's section workers read the same models. */
     static DistantShape of(BlockState state, BlockStateModel model) {
         if (isFluid(state)) {
-            return state.getFluidState().is(FluidTags.WATER) ? WATER : FLUID;
+            return TranslucentBlock.of(state.getFluidState()) == TranslucentBlock.WATER ? WATER : FLUID;
         }
         if (state.getRenderShape() != RenderShape.MODEL) {
             return NONE;

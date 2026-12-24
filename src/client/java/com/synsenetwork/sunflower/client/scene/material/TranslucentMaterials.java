@@ -5,7 +5,6 @@ import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -59,7 +58,7 @@ public final class TranslucentMaterials {
     public void addBlock(BlockPos pos, BlockState state, @Nullable FluidState fluid, int firstQuad, int endQuad) {
         TranslucentBlock kind;
         if (fluid != null) {
-            kind = fluid.is(FluidTags.WATER) ? TranslucentBlock.WATER : TranslucentBlock.NONE;
+            kind = TranslucentBlock.of(fluid);
         } else {
             kind = state.is(Blocks.WATER_CAULDRON) ? TranslucentBlock.WATER : TranslucentBlock.of(state);
         }
