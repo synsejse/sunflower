@@ -51,7 +51,8 @@
 		"renderpearl.backend.vulkan.VulkanInstanceMixin",
 		"renderpearl.backend.vulkan.VulkanQueueSubmissionMixin",
 		"renderpearl.backend.vulkan.VulkanTransientMemoryMixin",
-		"renderpearl.frontend.FrontendGpuDeviceAccessor"
+		"renderpearl.frontend.FrontendGpuDeviceAccessor",
+		"renderpearl.frontend.FrontendRenderPassAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

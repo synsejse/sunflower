@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.synsenetwork.sunflower.client.mixin.renderpearl.frontend.FrontendRenderPassAccessor;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.post.SelectionOutlinePass;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicCaptureCollector;
@@ -63,6 +64,18 @@ public abstract class LevelRendererMixin {
     private void sunflower$noSky(CallbackInfo ci) {
         if (this.sunflower$isTracing()) {
             ci.cancel();
+        }
+    }
+
+    /**
+     * Hides what mods draw before the terrain, like the sky of BetterEnd. It belongs behind the world, but the traced
+     * picture is there already. ChunkSectionsToRenderMixin ends this.
+     */
+    @Inject(method = "executeSolid", at = @At("HEAD"))
+    private void sunflower$hideBackdrops(CallbackInfo ci, @Local(argsOnly = true) RenderPass renderPass) {
+        if (this.sunflower$isTracing()) {
+            // The frontend refuses an empty scissor.
+            ((FrontendRenderPassAccessor) renderPass).sunflower$backend().enableScissor(0, 0, 0, 0);
         }
     }
 
