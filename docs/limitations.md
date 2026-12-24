@@ -23,7 +23,6 @@ changes across the renderer or work with an external library.
 | Moderate | [Material and glow guesses](#materials-and-emitters) can fail on some resource packs. |
 | Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines that leave alpha unchanged. |
 | Moderate | [FSR upscaling](#fsr-4-upscaling) can magnify noise and leave coarse edges around vanilla draws. |
-| Moderate | [Dynamic textures](#dynamic-geometry-and-frame-costs) turn white after the descriptor limit. |
 | Hard | [Off-screen block entities and modded models](#world-geometry-and-atmosphere) can disappear from shadows or the traced scene. |
 | Hard | [Underwater shadows](#materials-and-emitters) can stretch at low sun. |
 | Hard | [Thin layers and moving reflections](#motion-and-reprojection) can smear or break up with TAA, upscaling or frame generation. |
@@ -310,7 +309,7 @@ See [current allocations and scaling](#dynamic-geometry-and-frame-costs) for the
 
 ### Dynamic geometry and frame costs
 
-- **Dynamic geometry**. The renderer captures and uploads dynamic triangles and rebuilds their BLASes each frame. A triangulated quad contributes six vertices. `TextureTable` caps the table at the smaller of 512 and the device limit. The block atlas and white texture reserve two slots, leaving at most 510 others. Excess textures use white.
+- **Dynamic geometry**. The renderer captures and uploads dynamic triangles and rebuilds their BLASes each frame. A triangulated quad contributes six vertices. `TextureTable` holds 4096 textures, or fewer on a device with a lower limit. What exceeds that is white.
 - **Screen-sized memory**. The picture motion target takes eight bytes per traced pixel. TAA adds two RGBA16F images. The exposed picture is RGBA16F, but the shared scratch image drops to 1×1 without FXAA, a hand area or HDR. Frame warp keeps a previous exposed picture and display-sized color and depth. Native unwarped frame generation skips the extra depth and motion pair. `FrameTargets` releases full-sized optional images when their effects are inactive. F7 defers destruction of frame images and denoiser pools. Pipelines and constant buffers can remain resident.
 - **CPU cost of the TLAS** still scales with loaded terrain when the camera moves or the scene changes. Stable slots skip the terrain scan. Fixed geometry ranges reserve some unused 64-byte records per instance. Dynamic geometry and the GPU TLAS still rebuild each frame.
 - **Light grid in lava lands**. The grid rebuilds asynchronously after emitter changes or when the camera drifts more than eight blocks along any axis from the build center. Completed builds still need a device-local upload. The [pooled builder comparison](#lighting-and-frame-targets) measures forest lantern edits, not large lava lakes.

@@ -336,7 +336,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
 
         DynamicMaterial material = this.scene.materials().of(renderType);
         // Maps are drawn like text, but nothing on them is see-through.
-        if (material != null && this.scene.isHand() && renderType.pipeline() == RenderPipelines.TEXT) {
+        if (material != null && renderType.pipeline() == RenderPipelines.TEXT) {
             material = material.withLayer(ChunkSectionLayer.CUTOUT);
         }
 

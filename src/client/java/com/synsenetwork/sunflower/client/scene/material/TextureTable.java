@@ -11,6 +11,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
@@ -37,7 +38,12 @@ public final class TextureTable implements AutoCloseable {
     /** One white texel, for geometry that only has vertex colours. */
     public static final int WHITE = 1;
 
-    private static final int MAX_TEXTURES = 512;
+    /** Enough for a hall of maps, each of which has its own. */
+    private static final int MAX_TEXTURES = 4096;
+
+    /** What vanilla draws a texture with. Neither class has an {@code equals}, so this compares their identity. */
+    private record Source(GpuTextureView view, GpuSampler sampler) {
+    }
 
     private final SunflowerVulkanContext ctx;
     private final SunflowerImage white;
@@ -45,6 +51,8 @@ public final class TextureTable implements AutoCloseable {
     /** What each slot holds, compared by identity. {@code null} for {@link #WHITE} and for unused slots. */
     private final VulkanGpuTextureView[] views;
     private final VulkanGpuSampler[] samplers;
+    /** The slots of this frame's textures after {@link #WHITE}. */
+    private final Object2IntOpenHashMap<Source> slots = new Object2IntOpenHashMap<>();
     /** Vanilla's own for terrain, with our setting. {@code null} before the first frame. */
     private @Nullable GpuSampler blockAtlasSampler;
     private int maxAnisotropy;
@@ -60,6 +68,7 @@ public final class TextureTable implements AutoCloseable {
     public TextureTable(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         int capacity = Math.min(MAX_TEXTURES, ctx.maxSampledTextures());
+        this.slots.defaultReturnValue(-1);
         this.views = new VulkanGpuTextureView[capacity];
         this.samplers = new VulkanGpuSampler[capacity];
 
@@ -102,6 +111,7 @@ public final class TextureTable implements AutoCloseable {
             this.replaceBlockAtlasSampler(maxAnisotropy);
         }
         this.set(BLOCK_ATLAS, blockAtlasView, (VulkanGpuSampler) this.blockAtlasSampler);
+        this.slots.clear();
         this.count = WHITE + 1;
     }
 
@@ -140,10 +150,10 @@ public final class TextureTable implements AutoCloseable {
             return BLOCK_ATLAS;
         }
 
-        for (int i = WHITE + 1; i < this.count; i++) {
-            if (this.views[i] == view && this.samplers[i] == sampler) {
-                return i;
-            }
+        Source source = new Source(view, sampler);
+        int known = this.slots.getInt(source);
+        if (known != this.slots.defaultReturnValue()) {
+            return known;
         }
 
         if (this.count == this.views.length) {
@@ -151,6 +161,7 @@ public final class TextureTable implements AutoCloseable {
         }
 
         this.set(this.count, vulkanView, vulkanSampler);
+        this.slots.put(source, this.count);
         return this.count++;
     }
 

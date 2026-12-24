@@ -107,7 +107,7 @@ abstract class SceneGroup {
     }
 
     final ClientGameTestContext context;
-    private final TestSingleplayerContext world;
+    final TestSingleplayerContext world;
     private Change pending = Change.WORLD;
 
     SceneGroup(ClientGameTestContext context, TestSingleplayerContext world) {
