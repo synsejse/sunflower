@@ -43,7 +43,7 @@ flowchart TD
     G --> CC["camera_clouds_pass.slang (a march for every 4th pixel)"]
     CH["Previous frame's clouds"] -.-> CC
     S --> SD["FrameDenoisers (NRD's SIGMA)"]
-    SD --> K["CompositePass: composite_pass.slang (lighting, fog, clouds, translucency, weather)"]
+    SD --> K["CompositePass: composite_pass.slang (lighting, fog, clouds, translucency)"]
     TR --> K
     RG --> D["FrameDenoisers (NRD's RELAX, averages over time and neighbours)"]
     VS --> D
@@ -53,10 +53,11 @@ flowchart TD
     K --> AA["TemporalAntiAliasingPass: taa_pass.slang"]
     K -. "DLSS Ray Reconstruction" .-> GU["reconstruction_guides_pass.slang (what lies behind the noise)"]
     GU -. "with the noisy light" .-> UP["Upscaler (in place of TAA and the denoisers)"]
-    UP -.-> PP
-    K -. "photo mode" .-> LE["LongExposure: photo_exposure_pass.slang (adds up light while nothing changes)"]
+    UP -.-> WE
+    AA --> WE["WeatherPass: weather_pass.slang (rain and snow, only while they fall)"]
+    WE -. "photo mode" .-> LE["LongExposure: photo_exposure_pass.slang (adds up light while nothing changes)"]
     LE -.-> PP
-    AA --> PP["PostProcessPass (eye adaptation, bloom, exposure, FXAA in FP16)"]
+    WE --> PP["PostProcessPass (eye adaptation, bloom, exposure, FXAA in FP16)"]
     K -. "debug view" .-> H
     PP --> FW["FrameWarp (waits for the GPU, reads the mouse) + frame_warp_pass.slang (turns the picture, cuts off the margin)"]
     FW --> OUT["HdrOutput (crop, sharpen, tone map, grade, vignette)"]
@@ -389,7 +390,8 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 - **An emitter's glow** follows the steady state of Complementary's flooded light, `exp(−0.648 r) × 0.396 / r`. It is integrated over a piece of the camera ray at 3 points that are evenly spaced in `asinh`, and the point for the shadow ray is drawn in proportion to it.
 - **Entering or leaving water, lava, or powder snow** makes the averages of the clouds and TAA start over (`sameMedium` in `FrameUniforms`). Under water, the sky that clouds fade into is too bright until the composite pass dims it, so their average would show as a pale ghost above the surface.
 - **Upsampling**: `composite_pass.slang` blends 6×6 texels with a tent filter, leaving out those more than about 6 % off in depth. Where none is left, it takes the one closest in depth.
-- **Order, back to front** (`throughAir` in `composite_pass.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, the light fog, and rain or snow, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
+- **Order, back to front** (`throughAir` in `composite_pass.slang`): the lit surface is gamma-encoded, then come the fog, the clouds and the translucent surfaces with the fog in front of them (whichever is farther away first), the rainbow, the Nether's storm, and the light fog, all mixed in that encoding. Lightshafts and beams are added to the decoded, linear result.
+- **Rain and snow** (`WeatherPass`, `weather_pass.slang`) come after TAA or the upscaler, at the size of the picture and into an image of their own. A streak of rain is somewhere else in every frame, so whatever averages frames takes it for noise and leaves a sixth of it or less. In exchange, the pass filters the streaks itself: a pixel takes what it covers of their texture. A ray goes from column to column and blends what it crosses from front to back. In the photo mode the pass comes before the exposure, which averages the streaks of a world that stands still. Without rain or snow, neither the pass nor the image exists.
 - **World-anchored noise** comes from Complementary's own noise image (`NoiseTexture`, `noise_texture.slang`), and the waves of water from its `cloud-water.png`, as their shapes depend on them. **Both belong to Complementary and must not be redistributed**, see the README. The noise uses `Frame.cameraWorldPosition`, which repeats every 64,000 blocks to stay exact in floats.
 - **Scene-aware shafts**: With volumetric light enabled, `LightshaftSense` samples the heightmap around the camera 15 times a second and adjusts `Frame.lightshaftSense` gradually.
 
@@ -547,7 +549,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `UberGpuBufferMixin` — sizes each terrain heap when it grows. A layer too large for the usual step gets vanilla's full heap.
   - `BufferBuilderAccessor`, `TextureBindingAccessor`, `BlockEntityRenderStateAccessor` — open up the vertices of a section and what `DynamicMaterials` needs to know about textures and block entities.
   - `QuadParticleFeatureRendererMixin` — skips the model-view copy and transform request during traced frames when vanilla has no particle group to draw.
-  - `WaterDropParticleMixin` / `DripParticleMixin` — put splashes and dripping water into `DynamicMaterials.WATER_DROPS`, a layer of their own. Its geometry has `FLAG_WATER_DROP`, and `layerTexel` gives it the color and light of the rain in `weather.slang` instead of its texture's.
+  - `WaterDropParticleMixin` / `DripParticleMixin` — put splashes and dripping water into `DynamicMaterials.WATER_DROPS`, a layer of their own. Its geometry has `FLAG_WATER_DROP`, and `layerTexel` gives it the color and light of rain (`weather.slang`) instead of its texture's.
   - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
@@ -686,7 +688,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `FrameView`, `PictureSettings` — what the CPU decides about a frame, as values that don't change afterwards. `PictureSettings` holds the sizes, upscaling, the warp and the debug view, which `SunflowerRenderer.beginPicture` works out first. The images, the denoisers and the screen-space history all follow from the two.
 - `CameraView` — one frame's camera: matrices, eye, and forward axis for the shaders, and the view and projection apart for NRD.
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
-- `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
+- `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `WeatherPass`.
 - `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
 - `Caustics` — draws the light below waves into an `R16_SFLOAT` image of 2570×514, see [Translucency](#translucency).
 - `Wakes` — the waves of what moves through water, in three `RGBA16F` images of 512×512, with `WaterContacts` and `WaterMap` for what the GPU has to know of the world, see [Translucency](#translucency).
@@ -695,7 +697,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `Upscaler`, `Upscaling`, `FsrUpscaling`, `DlssUpscaling` (`upscale/`) — see [Upscaling](#upscaling).
-- `CompositePass` — lights the scene, and also needs the denoised light, the previous frame's light, and the weather. For a debug view of noisy light (`DebugView.showsNoisyLight`) it binds the traced targets in place of the denoisers' outputs.
+- `CompositePass` — lights the scene, and also needs the denoised light and the previous frame's light. For a debug view of noisy light (`DebugView.showsNoisyLight`) it binds the traced targets in place of the denoisers' outputs.
 - `PostProcessPass`, `EyeAdaptation`, `Bloom` — see [Post-Processing](#post-processing).
 - `FrameWarp`, `LateLatch`, `TurnPredictor`, `CameraTurn`, `FrameWarpPass` — see [Frame Warp](#frame-warp). `TracedPicture` is the exposed HDR picture with its depth and the view it was seen from.
 - `FrameGenerator`, `FrameGeneration`, `FsrFrameGeneration`, `DlssFrameGeneration`, `GenerationInputsPass`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation).
@@ -730,6 +732,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `composite_pass.slang` — lights the G-buffer, puts everything in the air and all translucent surfaces over it, and draws the buffer views in `debugColor` using images that the pass already binds. Wireframe has its own pass. Traces nothing.
 - `reconstruction_guides_pass.slang` — see [DLSS](#dlss-never-run). Traces nothing.
 - `taa_pass.slang` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
+- `weather_pass.slang` — lays rain and snow over the scene, see [Fog and Volumetrics](#fog-and-volumetrics).
 - `eye_adaptation_pass.slang`, `bloom_extract_pass.slang`, `bloom_downsample_pass.slang`, `bloom_upsample_pass.slang`, `post_expose_pass.slang`, `fxaa_pass.slang` — see [Post-Processing](#post-processing).
 - `frame_warp_pass.slang` — turns the exposed HDR picture, see [Frame Warp](#frame-warp).
 - `photo_exposure_pass.slang` — adds up the light of many frames, see [Photo Mode](#photo-mode).

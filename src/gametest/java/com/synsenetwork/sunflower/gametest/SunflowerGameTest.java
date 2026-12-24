@@ -26,7 +26,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CANOPY, CLOUDS, NIGHT_SKY,
         THUNDERSTORM, STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION,
         MOTION_STABILITY, LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, MAPS,
-        GREEDY_MESHING, WIREFRAME, MATERIALS, WATER, WATERFALL, WAKES, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS,
+        GREEDY_MESHING, WIREFRAME, MATERIALS, WATER, WATERFALL, WAKES, WEATHER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS,
         LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE, REFERENCE, UPSCALING, FRAME_GENERATION, SHADER_PREPARATION
     }
 
@@ -38,9 +38,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
             Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MAPS, Scene.GREEDY_MESHING,
-            Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.WATERFALL, Scene.WAKES, Scene.FOLIAGE,
-            Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE, Scene.REFERENCE, Scene.UPSCALING,
-            Scene.FRAME_GENERATION);
+            Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.WATERFALL, Scene.WAKES, Scene.WEATHER,
+            Scene.FOLIAGE, Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE, Scene.REFERENCE,
+            Scene.UPSCALING, Scene.FRAME_GENERATION);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** Vanilla's slider calls this unlimited. */
     private static final int MAX_FPS = 260;
@@ -279,6 +279,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.WAKES)) {
                 new WakeScenes(context, world).pool();
+            }
+            if (SCENES.contains(Scene.WEATHER)) {
+                new WeatherScenes(context, world).courtyard();
             }
             if (SCENES.contains(Scene.FOLIAGE)) {
                 FoliageScenes group = new FoliageScenes(context, world);

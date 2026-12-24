@@ -19,6 +19,7 @@ static const float END_HAZE_FADE_BLOCKS = 30;
 static const float HAZE_STRENGTH = 0.85;
 static const float NETHER_MAX_BORDER = 256;
 static const float WATER_BLOCKS = 48;
+static const float LIGHT_FOG_STRENGTH = 0.65;
 
 // How thick the air is at a height, 1 at most.
 float hazeAt(float height)
@@ -185,6 +186,21 @@ public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurfa
     fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
     fog.cover(0, blindnessOrDarkness());
     return fog;
+}
+
+// Daylight outshines the glow around lights.
+public float lightFogStrength()
+{
+    float strength = LIGHT_FOG_STRENGTH * frame.volumetricIntensity;
+    if (frame.dimension == Dimension::Overworld)
+        strength *= 0.2 + 0.6 * (1 - frame.cameraSkyLight * frame.sunFactor * (1 - frame.rainFactor));
+    return strength;
+}
+
+// What the glow of the air around emissive blocks adds to what is behind it.
+public float3 shownLightFog(float3 lightFog)
+{
+    return lightFog * lightFogStrength() * 0.5;
 }
 
 // What a camera in water sees of a color, however near it is.

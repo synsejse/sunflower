@@ -2,7 +2,6 @@
 // PostProcessPass. Debug views are already mapped to the display, as they skip that. Traces nothing.
 import air.air_layer;
 import air.fog;
-import air.weather;
 import common.color;
 import common.frame;
 import common.gbuffer_surface;
@@ -43,16 +42,14 @@ import sky.sky;
 [[vk::binding(19, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> colorOutput;
 // Kept apart from colorOutput, which next frame compares itself to.
 [[vk::binding(20, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
-// Binding 21 is in weather.slang.
-[[vk::binding(22, 1)]] Texture2D<float4> pictureMotion;
+[[vk::binding(21, 1)]] Texture2D<float4> pictureMotion;
 // Only valid with Feature.SmoothRelief, see relief_light.slang.
-[[vk::binding(23, 1)]] Texture2D<float4> directionImage;
+[[vk::binding(22, 1)]] Texture2D<float4> directionImage;
 
 // How much two depths may differ, relative to the nearer one, to count as the same surface.
 static const float DEPTH_TOLERANCE = 0.06;
 // In texels of the volumetrics.
 static const int UPSAMPLE_RADIUS = 3;
-static const float LIGHT_FOG_STRENGTH = 0.65;
 static const float3 DEBUG_SKY = 0.05;
 static const float3 DEBUG_UNKNOWN = float3(1, 0, 1);
 // Water moves what is behind it by a fraction of a block, which would be too dark to see.
@@ -183,15 +180,6 @@ Volumetrics upsampledVolumetrics(uint2 pixel)
     return result;
 }
 
-// Daylight outshines the glow around lights.
-float lightFogStrength()
-{
-    float strength = LIGHT_FOG_STRENGTH * frame.volumetricIntensity;
-    if (frame.dimension == Dimension::Overworld)
-        strength *= 0.2 + 0.6 * (1 - frame.cameraSkyLight * frame.sunFactor * (1 - frame.rainFactor));
-    return strength;
-}
-
 // The clouds in front of a pixel's surface or sky. None show through what fogs up the whole view.
 CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
 {
@@ -212,7 +200,8 @@ CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
     return clouds;
 }
 
-// Everything between the camera and the surface, from back to front. `background` and the result are linear.
+// Everything between the camera and the surface, from back to front, except for the rain and snow of weather_pass.slang.
+// `background` and the result are linear.
 float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float3 aurora)
 {
     float3 direction = pixel.direction;
@@ -249,9 +238,7 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
 
     float strength = lightFogStrength();
     color /= 1 + pow2(luma(lightFog)) * strength * 2;
-    lightFog *= strength * 0.5;
-    color += lightFog;
-    color = throughWeather(color, direction, distance, translucentDistance, transmission, lightFog);
+    color += shownLightFog(lightFog);
     return gammaToLinear(color) + shafts;
 }
 
@@ -325,7 +312,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
         return saturate(abs(refractionAt(texel, sky).xyz) * DEBUG_REFRACTION_SCALE);
     case DebugView::Volumetrics:
     {
-        float3 lightFog = volumetrics.lightFog * lightFogStrength() * 0.5;
+        float3 lightFog = shownLightFog(volumetrics.lightFog);
         return frame.dimension == Dimension::Nether
             ? volumetrics.storm.light + lightFog
             : toDisplay(volumetrics.shafts + gammaToLinear(lightFog));

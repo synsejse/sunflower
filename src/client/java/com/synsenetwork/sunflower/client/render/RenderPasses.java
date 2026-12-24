@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render;
 
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.render.environment.Wakes;
+import com.synsenetwork.sunflower.client.render.environment.WeatherPass;
 import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hand.HandLayerPass;
 import com.synsenetwork.sunflower.client.render.post.PostProcessPass;
@@ -32,6 +33,7 @@ final class RenderPasses implements AutoCloseable {
     final Map<Shader, ScreenPass> screen = new EnumMap<>(Shader.class);
     final CompositePass composite;
     final TemporalAntiAliasingPass temporalAntiAliasing;
+    final WeatherPass weather;
     final PostProcessPass post;
     final HandLayerPass hands;
     final FrameWarpPass warp;
@@ -61,6 +63,8 @@ final class RenderPasses implements AutoCloseable {
             this.closers.add(this.composite::close);
             this.temporalAntiAliasing = new TemporalAntiAliasingPass(ctx, scene);
             this.closers.add(this.temporalAntiAliasing::close);
+            this.weather = new WeatherPass(ctx, scene);
+            this.closers.add(this.weather::close);
             this.post = new PostProcessPass(ctx, scene);
             this.closers.add(this.post::close);
             this.hands = new HandLayerPass(ctx, scene);

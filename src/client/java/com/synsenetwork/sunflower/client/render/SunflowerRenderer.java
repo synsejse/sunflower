@@ -285,7 +285,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.tlas.stats(),
                 this.lights.stats(),
                 this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
-                        + this.passes.hands.imageBytes()
+                        + this.passes.weather.imageBytes() + this.passes.hands.imageBytes()
                         + this.passes.warp.imageBytes() + this.passes.generationInputs.imageBytes()
                         + this.frameGenerator.imageBytes() + this.hdr.imageBytes()
                         + this.photoMode.exposure().imageBytes(),
@@ -566,6 +566,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (this.photoMode.isOpen()) {
             this.photoMode.exposure().resize(settings.width(), settings.height());
         }
+        this.passes.weather.beginFrame(view, this.weather);
         this.passes.post.beginFrame(settings, this.handArea != null || this.hdr.display.isHdr());
         this.hdr.beginFrame(target.width, target.height, debugView, settings.upscaled(),
                 this.passes.selectionOutline.needsBackdrop());
@@ -844,7 +845,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     /** Makes the picture from the surfaces and their {@code smooth} light, or the debug view. */
     private void recordPicture(VkCommandBuffer cb, FrameView view, DebugView debugView, RenderTarget target,
                                Map<Target, SunflowerImage> smooth) {
-        this.passes.composite.record(cb, this.frame, this.targets, smooth, this.weather);
+        this.passes.composite.record(cb, this.frame, this.targets, smooth);
         if (view.needsGuides()) {
             // Its debug view goes over that of the composite.
             this.ctx.barriers.computeToCompute(cb);
@@ -865,6 +866,11 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
             this.ctx.barriers.computeToCompute(cb);
             scene = this.targets.image(Target.ANTI_ALIASED);
+        }
+        if (this.passes.weather.isNeeded()) {
+            this.passes.weather.record(cb, this.frame, view, this.targets, scene, this.weather);
+            this.ctx.barriers.computeToCompute(cb);
+            scene = this.passes.weather.picture();
         }
         if (this.photoMode.isOpen()) {
             this.photoMode.exposure().record(cb, this.frame, scene, view.photo());

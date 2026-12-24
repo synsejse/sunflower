@@ -23,14 +23,14 @@ import java.nio.ByteBuffer;
 import java.util.List;
 
 /**
- * The columns of rain and snow around the camera for {@code weather.slang}. Vanilla works out every frame where they
- * are, what falls in them and where they meet the ground, a roof or leaves, and only its drawing of them is skipped.
+ * The columns of rain and snow around the camera for {@link WeatherPass}. Vanilla works out every frame where they are,
+ * what falls in them and where they meet the ground, a roof or leaves, and only its drawing of them is skipped.
  */
 public final class WeatherColumns implements AutoCloseable {
     private static final Identifier RAIN = Identifier.withDefaultNamespace("textures/environment/rain.png");
     private static final Identifier SNOW = Identifier.withDefaultNamespace("textures/environment/snow.png");
 
-    // Mirrored in weather.slang, like the layout of the buffer.
+    // Mirrored in weather_pass.slang, like the layout of the buffer.
     private static final int MAX_RADIUS = 10;
     private static final int KIND_RAIN = 1;
     private static final int KIND_SNOW = 2;
@@ -55,6 +55,7 @@ public final class WeatherColumns implements AutoCloseable {
     private final SmoothedValue wind = new SmoothedValue(0.2F, 0.2F);
     private final SmoothedValue groundHeight = new SmoothedValue(GROUND_HALF_LIFE_SECONDS, GROUND_HALF_LIFE_SECONDS);
     private long lastUpdateNs;
+    private boolean isFalling;
 
     public WeatherColumns(SunflowerVulkanContext ctx, TextureTable textures) {
         this.textures = textures;
@@ -65,22 +66,27 @@ public final class WeatherColumns implements AutoCloseable {
         return this.buffers.get(frame);
     }
 
+    /** Whether there are any in the frame that was written last. */
+    public boolean isFalling() {
+        return this.isFalling;
+    }
+
     /** Takes slots in the {@link TextureTable}, so it has to come before the table is bound. */
     public void write(int frame, LevelRenderState state) {
-        ByteBuffer out = this.buffers.get(frame).mapped();
         WeatherRenderState weather = state.weatherRenderState;
-        boolean hasColumns = !weather.rainColumns.isEmpty() || !weather.snowColumns.isEmpty();
-        out.putInt(OFFSET_RADIUS, 0);
-        if (!hasColumns) {
+        this.isFalling = !weather.rainColumns.isEmpty() || !weather.snowColumns.isEmpty();
+        if (!this.isFalling) {
             return;
         }
 
         int rainTexture = this.textures.register(RAIN);
         int snowTexture = this.textures.register(SNOW);
         if (rainTexture == TextureTable.WHITE || snowTexture == TextureTable.WHITE) {
+            this.isFalling = false;
             return;
         }
 
+        ByteBuffer out = this.buffers.get(frame).mapped();
         Vec3 camera = state.cameraRenderState.pos;
         int radius = Math.min(weather.radius, MAX_RADIUS);
         float top = (float) (Mth.floor(camera.y) + weather.radius - camera.y);
