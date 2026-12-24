@@ -86,7 +86,9 @@
 	"sunflower.config.group.foliage": "Foliage",
 	"sunflower.config.group.scene": "Scene",
 	"sunflower.config.distant_terrain": "Distant Terrain (Experimental)",
-	"sunflower.config.distant_terrain.desc": "Trace textured terrain from Voxy's storage beyond vanilla's chunks in the Overworld. Requires the Voxy storage companion. Explore with this on to store terrain.",
+	"sunflower.config.distant_terrain.desc": "Trace textured terrain from Voxy's storage beyond vanilla's chunks. Requires the Voxy storage companion. Explore with this on to store terrain.",
+	"sunflower.config.distant_terrain_detail": "Distant Terrain Detail",
+	"sunflower.config.distant_terrain_detail.desc": "Up to where distant terrain shows single blocks. Beyond, they double in size whenever the distance does. Farther looks sharper, but doubling it takes up to four times the graphics memory.",
 	"sunflower.config.distant_terrain_radius": "Distant Terrain Radius",
 	"sunflower.config.distant_terrain_radius.desc": "How far to trace stored terrain from the camera. Farther takes more memory and longer to load. Vanilla's chunks keep their full detail and render distance.",
 	"sunflower.config.enabled": "Ray Tracing",
@@ -356,5 +358,6 @@
 	"sunflower.config.debug_view.reconstruction_guides.desc": "What DLSS Ray Reconstruction would be told of each pixel besides its light, on any GPU. Above: the shares of light that surfaces reflect evenly and that they mirror. Below: their normals, and how far what they mirror moved since the last frame, with roughness in blue.",
 	"sunflower.config.debug_view.hdr_brightness": "HDR Brightness",
 	"sunflower.config.debug_view.hdr_brightness.desc": "Grayscale up to paper white. Brighter pixels go from blue through cyan, green and yellow to red at peak brightness. On SDR displays, previews the configured HDR range.",
+	"sunflower.config.blocks": "%s blocks",
 	"sunflower.config.chunks": "%s chunks"
 }

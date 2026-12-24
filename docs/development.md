@@ -41,7 +41,7 @@ On Linux, `RADV_DEBUG=hang` has the driver write down more, and `journalctl -k` 
 
 Run `./gradlew runClient -Psunflower.voxy` and enable **F9 → Performance → Scene → Distant Terrain**.
 Explore to fill Voxy's local cache. Vanilla's render distance sets the full-detail range.
-**Distant Terrain Radius** sets the outer range from 8 to 256 chunks (64 by default).
+**Distant Terrain Radius** sets the outer range from 8 to 256 chunks (64 by default), and **Distant Terrain Detail** how far single blocks show.
 The `distant_terrain` game test uses a temporary world and cache.
 
 For a separate Minecraft installation, run `./gradlew voxyStorage` to build

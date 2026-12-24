@@ -70,7 +70,10 @@ final class DistantTerrainScenes extends SceneGroup {
         this.arrive("14.823 110 58.499 -72.3 14");
 
         // Start after the initial loads so the cache has to include the ring that vanilla never compiles.
-        this.configure(config -> config.distantTerrain = true);
+        this.configure(config -> {
+            config.distantTerrain = true;
+            config.distantTerrainDetail = DistantTerrain.MIN_DETAIL_BLOCKS;
+        });
         this.context.waitTicks(2 * DISTANT_TICKS);
         this.arrive("14.823 145 58.499 -72.3 14");
         this.setRenderDistance(4);
@@ -177,6 +180,18 @@ final class DistantTerrainScenes extends SceneGroup {
             });
         }
 
+        // From 520 blocks away the forest consists of 4 blocks wide voxels, and of single blocks at the finest detail.
+        long coarse = this.triangles();
+        this.configure(config -> config.distantTerrainDetail = DistantTerrain.MAX_DETAIL_BLOCKS);
+        this.context.waitTicks(2 * DISTANT_TICKS);
+        this.screenshot("distant_far_520_fine");
+        long fine = this.triangles();
+        if (fine < 2 * coarse) {
+            throw new AssertionError("Finer distant terrain has " + fine + " triangles against " + coarse);
+        }
+        this.configure(config -> config.distantTerrainDetail = DistantTerrain.MIN_DETAIL_BLOCKS);
+        this.context.waitTicks(DISTANT_TICKS);
+
         // The live slider drops the forest at short range and loads it beyond the original 64 chunks.
         this.configure(config -> config.distantTerrainRadius = 8);
         this.settle();
@@ -205,6 +220,7 @@ final class DistantTerrainScenes extends SceneGroup {
         this.configure(config -> {
             config.distantTerrain = false;
             config.distantTerrainRadius = 64;
+            config.distantTerrainDetail = 512;
         });
         this.settle();
         this.context.runOnClient(client -> {
@@ -303,6 +319,11 @@ final class DistantTerrainScenes extends SceneGroup {
             this.setRenderDistance(12);
         }
         this.goToDimension("overworld", "14.823 110 58.499 -72.3 14");
+    }
+
+    private long triangles() {
+        return this.context.computeOnClient(
+                client -> SunflowerRenderer.instance().distantTerrain().stats().triangleCount());
     }
 
     /** Voxy saves chunks and Sunflower builds distant tiles in the background, and neither tells when it is done. */

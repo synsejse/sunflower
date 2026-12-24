@@ -174,6 +174,13 @@ public final class SunflowerConfigScreen {
                                         .range(DistantTerrain.MIN_CHUNKS, DistantTerrain.MAX_CHUNKS).step(4)
                                         .formatValue(value -> Component.translatable("sunflower.config.chunks", value)))
                                 .build(),
+                        this.option("distant_terrain_detail", c -> c.distantTerrainDetail,
+                                        (c, value) -> c.distantTerrainDetail = value)
+                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                                        .range(DistantTerrain.MIN_DETAIL_BLOCKS, DistantTerrain.MAX_DETAIL_BLOCKS)
+                                        .step(DistantTerrain.MIN_DETAIL_BLOCKS)
+                                        .formatValue(value -> Component.translatable("sunflower.config.blocks", value)))
+                                .build(),
                         this.option("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
                                         (c, value) -> c.offscreenChunkRadius = value)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)

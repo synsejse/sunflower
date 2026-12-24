@@ -232,14 +232,17 @@ final class DistantTiles implements AutoCloseable {
         return this.problem;
     }
 
-    /** @param radius in blocks */
-    void beginFrame(ClientLevel level, Vec3 camera, int radius, int vanillaChunks) {
+    /** @param radius and {@code detail} as in {@link DistantRange} */
+    void beginFrame(ClientLevel level, Vec3 camera, int radius, int detail, int vanillaChunks) {
         this.world.capture(level);
 
         // Following the camera tile by tile keeps the voxel widths from changing at every step.
         DistantTile center = DistantTile.containing(Mth.floor(camera.x), Mth.floor(camera.z));
-        if (this.range == null || radius != this.range.radius || !center.equals(this.center)) {
-            this.orderTiles(center, radius);
+        if (this.range == null || !this.range.is(radius, detail)) {
+            this.range = new DistantRange(radius, detail);
+            this.orderTiles(center);
+        } else if (!center.equals(this.center)) {
+            this.orderTiles(center);
         }
 
         ChunkPos chunk = new ChunkPos(Mth.floor(camera.x) >> 4, Mth.floor(camera.z) >> 4);
@@ -259,10 +262,7 @@ final class DistantTiles implements AutoCloseable {
         this.nextUpdate = 0;
     }
 
-    private void orderTiles(DistantTile center, int radius) {
-        if (this.range == null || radius != this.range.radius) {
-            this.range = new DistantRange(radius);
-        }
+    private void orderTiles(DistantTile center) {
         this.center = center;
         this.resetCoverage = true;
         this.populationChanged = true;

@@ -36,7 +36,7 @@ public final class VoxyBorders {
 
     /** At 14 chunks, the outer tiles on both sides are exactly half a tile beyond the radius. */
     private void checkRange() {
-        DistantRange range = new DistantRange(14 * 16);
+        DistantRange range = new DistantRange(14 * 16, DistantTerrain.MIN_DETAIL_BLOCKS);
         for (int sign : new int[]{-1, 1}) {
             int edge = sign * 4 * DistantTile.SIZE;
             if (range.offsets.stream().noneMatch(offset -> offset.x() == edge && offset.z() == 0)

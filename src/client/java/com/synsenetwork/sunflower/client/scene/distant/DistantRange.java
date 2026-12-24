@@ -6,11 +6,9 @@ import java.util.List;
 
 /**
  * Tile offsets around the camera's tile, nearest first. The distances and the widths on either side of every
- * border depend only on the radius, so a move can reuse them all.
+ * border depend only on the radius and the detail, so a move can reuse them all.
  */
 final class DistantRange {
-    /** Double the voxel width each time the distance doubles, starting with 2 blocks at 256 blocks. */
-    private static final int FINE_RANGE = 256;
     private static final int MAX_STEP = 16;
 
     /** Offsets and distance in blocks. */
@@ -18,10 +16,16 @@ final class DistantRange {
     }
 
     final int radius;
+    private final int detail;
     final List<Offset> offsets;
 
-    DistantRange(int radius) {
+    /**
+     * @param radius of all tiles in blocks
+     * @param detail where voxels become 2 blocks wide, in blocks. Their width doubles again each time the distance does.
+     */
+    DistantRange(int radius, int detail) {
         this.radius = radius;
+        this.detail = detail;
         int size = DistantTile.SIZE;
         int extent = radius + size / 2;
         int last = extent / size * size;
@@ -44,12 +48,16 @@ final class DistantRange {
         this.offsets = List.copyOf(offsets);
     }
 
+    boolean is(int radius, int detail) {
+        return this.radius == radius && this.detail == detail;
+    }
+
     private int neighbor(int x, int z, int step) {
         int distance = (int) Math.hypot(x, z);
         return distance > this.radius + DistantTile.SIZE / 2 ? step : this.step(distance);
     }
 
     private int step(int distance) {
-        return Math.clamp(Integer.highestOneBit(distance / (FINE_RANGE / 2)), 1, MAX_STEP);
+        return Math.clamp(Integer.highestOneBit(2 * distance / this.detail), 1, MAX_STEP);
     }
 }

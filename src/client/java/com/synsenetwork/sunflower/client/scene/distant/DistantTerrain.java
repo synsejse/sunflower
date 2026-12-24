@@ -31,6 +31,9 @@ public final class DistantTerrain implements AutoCloseable {
     public static final int MIN_CHUNKS = 8;
     /** MAX_DISTANCE in ray_traversal.slang is 4096 blocks. */
     public static final int MAX_CHUNKS = 256;
+    /** Up to where voxels are as wide as a block. */
+    public static final int MIN_DETAIL_BLOCKS = 256;
+    public static final int MAX_DETAIL_BLOCKS = 1024;
 
     /** Meshes and triangles in the TLAS and GPU bytes of all resident meshes, excluding shared scratch. */
     public record Stats(int meshCount, long triangleCount, long bytes) {
@@ -164,7 +167,8 @@ public final class DistantTerrain implements AutoCloseable {
         }
 
         int chunks = Math.clamp(config.distantTerrainRadius, MIN_CHUNKS, MAX_CHUNKS);
-        this.tiles.beginFrame(level, camera, chunks * 16, vanillaChunks);
+        int detail = Math.clamp(config.distantTerrainDetail, MIN_DETAIL_BLOCKS, MAX_DETAIL_BLOCKS);
+        this.tiles.beginFrame(level, camera, chunks * 16, detail, vanillaChunks);
     }
 
     /** After vanilla's section builds and before the barrier for the TLAS. */
