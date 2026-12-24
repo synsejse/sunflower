@@ -172,6 +172,11 @@ public final class DynamicMaterials implements AutoCloseable {
                     SurfaceMaterial.UNKNOWN, NO_GLINT, true);
         }
 
+        if (layer == ChunkSectionLayer.SOLID && !setupFields.sunflower$useLightmap()) {
+            // Solid geometry stops all rays by itself, but light passes through a beacon's beam.
+            layer = ChunkSectionLayer.CUTOUT;
+        }
+
         float uOffset = 0;
         float vOffset = 0;
         // The other transforms move the enchantment glint, not the texture itself.

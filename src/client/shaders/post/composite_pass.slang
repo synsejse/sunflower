@@ -127,7 +127,9 @@ float3 opaqueColor(Pixel pixel, float3 aurora)
     if (pixel.isSky())
         return gammaToLinear(skyWithDisc(normalize(pixel.direction + refractionAt(pixel.texel, true).xyz), aurora));
 
-    return isLit(pixel.albedo.a) ? litColor(pixel.texel, pixel.albedo.rgb) : srgbToLinear(pixel.albedo.rgb);
+    if (isLit(pixel.albedo.a))
+        return litColor(pixel.texel, pixel.albedo.rgb);
+    return srgbToLinear(pixel.albedo.rgb) + emissionImage[pixel.texel].rgb;
 }
 
 // The volumetrics at a pixel, from the texels around it. Only those at about the same depth count, so that they end

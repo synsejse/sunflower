@@ -65,7 +65,7 @@ public struct PathVertex : ILightTarget
         gloss = { shaded.material.metalness, shaded.material.reflectance };
         if (hit.hasFlag(FLAG_UNLIT))
         {
-            glow = albedo;
+            glow += albedo;
             albedo = 0;
             return;
         }

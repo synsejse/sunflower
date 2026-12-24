@@ -34,6 +34,8 @@ public static const uint FLAG_WATER_MASK = 1 << 17;
 public static const uint FLAG_WATER_DROP = 1 << 18;
 // Bolts of lightning, which are far brighter than vanilla's colors can be.
 public static const uint FLAG_LIGHTNING = 1 << 19;
+// Flames, beams, particles and see-through parts of entities, which don't block any light.
+public static const uint FLAG_SHADOWLESS = 1 << 20;
 
 // Off the surface, for rays that start on it.
 static const float ORIGIN_BIAS = 1e-3;

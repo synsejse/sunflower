@@ -11,6 +11,12 @@ import net.minecraft.util.ARGB;
 final class PortalEntityScenes extends SceneGroup {
     /** Of 255. */
     private static final int MIN_GLOW = 150;
+    /** The beam must be this bright by day, and may not leave a stripe on the wall behind it that is this dark. */
+    private static final double MIN_BEAM = 200;
+    private static final double MAX_BEAM_SHADOW = 15;
+    /** A beacon looks for its pyramid every four seconds. */
+    private static final int BEACON_TICKS = 80;
+    private static final int GREEN_SHIFT = 8;
 
     PortalEntityScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -147,6 +153,40 @@ final class PortalEntityScenes extends SceneGroup {
         }
         this.context.waitTicks(60);
         this.toggleHud();
+    }
+
+    /** The beam is light: it shines by day as well and lets the sun through. */
+    void beacon() {
+        this.visit("800.5 -60 8.5 180 0");
+        this.run("fill 790 -60 -6 811 -45 -6 white_concrete");
+        this.run("fill 799 -61 -1 801 -61 1 iron_block");
+        this.run("setblock 800 -60 0 beacon");
+        this.toggleHud();
+        this.goTo(NOON, "800.5 -60 8.5 180 -20");
+        this.context.waitTicks(BEACON_TICKS);
+        BufferedImage picture = this.picture("beacon");
+        this.goTo(NIGHT, "800.5 -60 8.5 180 -20");
+        this.screenshot("beacon_night");
+        this.toggleHud();
+
+        int row = picture.getHeight() / 2;
+        int blockPixels = picture.getWidth() / 200;
+        double beam = this.blockMean(picture, (picture.getWidth() - blockPixels) / 2, row, GREEN_SHIFT, blockPixels);
+        if (beam < MIN_BEAM) {
+            throw new AssertionError("The beam of a beacon is dull: " + beam);
+        }
+
+        // The shadow would fall to the right.
+        double brightest = 0;
+        double darkest = 255;
+        for (int x = 11 * picture.getWidth() / 20; x < 7 * picture.getWidth() / 10; x += blockPixels) {
+            double mean = this.blockMean(picture, x, row, GREEN_SHIFT, blockPixels);
+            brightest = Math.max(brightest, mean);
+            darkest = Math.min(darkest, mean);
+        }
+        if (brightest - darkest > MAX_BEAM_SHADOW) {
+            throw new AssertionError("The beam of a beacon casts a shadow: " + darkest + " next to " + brightest);
+        }
     }
 
     /** Soul flames, wax and sparks are as bright without any light around them. Smoke isn't. */

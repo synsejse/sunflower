@@ -96,6 +96,7 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
     ShadedHit shaded = ShadedHit(hit, direction, footprint);
     Surface surface = shaded.surface;
     float3 radiance = srgbToLinear(shaded.material.color);
+    float3 emission = shaded.emission();
     if (!hit.hasFlag(FLAG_UNLIT))
     {
         // A few rays would be too noisy on something so clear, so the light comes from images that are smooth already.
@@ -113,12 +114,11 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
                 * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
             light = lerp(unseen, light, seen.a);
         }
-        float3 emission = shaded.emission();
         light += nightVisionLift(surface.skyLight);
-        radiance = radiance * shareBesideGlow(emission, radiance) * light + emission;
+        radiance *= shareBesideGlow(emission, radiance) * light;
     }
 
-    return linearToGamma(radiance);
+    return linearToGamma(radiance + emission);
 }
 
 // The water that a camera ray is in behind the first surface of it, as long as that isn't the camera's own. It goes on

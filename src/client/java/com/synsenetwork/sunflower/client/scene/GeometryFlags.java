@@ -15,6 +15,8 @@ public final class GeometryFlags {
     public static final int WATER_DROP = 1 << 18;
     /** Bolts of lightning, which are far brighter than vanilla's colors can be. */
     public static final int LIGHTNING = 1 << 19;
+    /** Flames, beams, particles and see-through parts of entities, which don't block any light. */
+    public static final int SHADOWLESS = 1 << 20;
 
     private GeometryFlags() {
     }

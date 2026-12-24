@@ -137,9 +137,7 @@ struct TintFilter : IHitFilter
     [mutating]
     bool stopsAt(SceneHit hit)
     {
-        bool isTranslucent = hit.isTranslucent();
-        // Particles, boat water masks and translucent parts of entities cast no shadow.
-        if (isTranslucent && (hit.hasFlag(FLAG_DYNAMIC) || hit.hasFlag(FLAG_WATER_MASK)))
+        if (hit.hasFlag(FLAG_SHADOWLESS))
             return false;
 
         // Not worth a shortcut for opaque surfaces: the driver drops what they don't need, and a branch takes longer.
@@ -171,7 +169,7 @@ struct TintFilter : IHitFilter
         if (surface.connections != 0 && frame.has(Feature::FancyGlass))
             surface.uv = surface.mapping.uvMiddle;
         float4 texel = sampleSurface(hit, surface);
-        if (!isTranslucent)
+        if (!hit.isTranslucent())
             return hit.isSolid(texel.a);
         if (surface.isCovered && frame.has(Feature::FancyGlass))
             return false;

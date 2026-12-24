@@ -407,7 +407,7 @@ abstract class SceneGroup {
         return new Difference(absolute / samples, brighter / samples);
     }
 
-    private double blockMean(BufferedImage picture, int left, int top, int shift, int blockPixels) {
+    final double blockMean(BufferedImage picture, int left, int top, int shift, int blockPixels) {
         int sum = 0;
         for (int y = top; y < top + blockPixels; y++) {
             for (int x = left; x < left + blockPixels; x++) {

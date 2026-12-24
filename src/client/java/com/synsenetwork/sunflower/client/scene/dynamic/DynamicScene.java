@@ -272,7 +272,7 @@ public final class DynamicScene implements AutoCloseable {
         this.consumer.begin(this.mesh, material, Math.max(layer, 0) * spacing, this.handPlacement);
 
         int mask = material.castsShadow() ? TlasBuilder.MASK_OPAQUE : TlasBuilder.MASK_TRANSLUCENT;
-        int flags = material.flags();
+        int flags = material.castsShadow() ? material.flags() : material.flags() | GeometryFlags.SHADOWLESS;
         if (this.outOfView) {
             mask = TlasBuilder.MASK_OUT_OF_VIEW;
         } else if (this.isHand()) {
