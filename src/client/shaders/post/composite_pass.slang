@@ -118,6 +118,7 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
         light.diffuse = lightOnRelief(light.diffuse, faceLight.read(directionImage).xyz, surface.normal, relief);
         surface.normal = relief;
     }
+    light.sunVisibility *= surface.shareFrom(frame.lightDirection);
     return litSurface(surface, srgbAlbedo, emissionImage[pixel].rgb, gloss, light);
 }
 

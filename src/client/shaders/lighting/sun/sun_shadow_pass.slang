@@ -63,7 +63,7 @@ SunLight sunLightOn(uint2 pixel)
         return { 0, NO_PENUMBRA };
 
     VisibleSurface surface = loadVisibleSurface(pixel);
-    if (surface.isTurnedFrom(frame.lightDirection))
+    if (surface.shareFrom(frame.lightDirection) <= 0)
         return { 0, NO_PENUMBRA };
 
     uint noiseFrame = frame.has(Feature::RawLight) ? frame.frameIndex : frame.frameIndex % NOISE_FRAMES;

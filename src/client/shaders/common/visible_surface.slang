@@ -5,6 +5,10 @@ import geometry.terrain;
 import geometry.vertex_light_word;
 import material.brdf;
 
+// Of a slope that faces a light which only grazes its block, against the block's flat face.
+public static const float MAX_RELIEF_GAIN = 4;
+static const float GRAZING_COSINE = 1e-3;
+
 public struct VisibleSurface
 {
     public float3 position;
@@ -41,12 +45,17 @@ public struct VisibleSurface
         return rayOriginOn(position, geometricNormal, direction);
     }
 
-    // Whether no light from a direction falls on it, whatever `normal` says. The relief of a block's texture turns that
-    // towards lights which the block's own face is turned away from, and a ray to one of them would start inside of
-    // the block, where nothing stops it. Foliage takes light from behind too.
-    public bool isTurnedFrom(float3 direction)
+    // How much of the light that `normal` promises from a direction gets past the block's own face. The relief of its
+    // texture turns `normal` towards lights that only graze the face, or shine on its back, where a ray to them would
+    // start inside of the block and nothing would stop it. Foliage takes light from behind too.
+    public float shareFrom(float3 direction)
     {
-        return !isDynamic && foliage == Foliage::None && dot(geometricNormal, direction) <= 0;
+        if (isDynamic || foliage != Foliage::None)
+            return 1;
+
+        // Rounding decides on which side of a face the light of the End is, or that of the sun at noon.
+        float onRelief = max(dot(normal, direction), GRAZING_COSINE);
+        return saturate(MAX_RELIEF_GAIN * max(dot(geometricNormal, direction), 0) / onRelief);
     }
 
     // Whether lighting found for the other surface is worth anything on this one.

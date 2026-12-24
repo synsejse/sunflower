@@ -2,9 +2,7 @@
 module relief_light;
 import common.color;
 import common.frame;
-
-// Of a slope that faces a lamp which only grazes the block.
-static const float MAX_GAIN = 4;
+import common.visible_surface;
 
 // What a slope with the normal `relief` gets of diffuse light that `normal` got. `direction` is where that comes from
 // on average, times how bright it is. Takes all of it to come from the same height above the face: a beam from the
@@ -22,6 +20,6 @@ public float3 lightOnRelief(float3 light, float3 direction, float3 normal, float
     float beamAside = sqrt(max(1 - height * height, 1e-6));
     float3 beam = aside / asideLength * beamAside + height * normal;
 
-    float gain = clamp(dot(beam, relief) / height, 0, MAX_GAIN);
+    float gain = clamp(dot(beam, relief) / height, 0, MAX_RELIEF_GAIN);
     return light * lerp(1, gain, min(asideLength / beamAside, 1));
 }

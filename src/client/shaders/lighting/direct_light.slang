@@ -40,10 +40,11 @@ public DirectLight directLight(VisibleSurface surface, float highlightShare, Emi
 {
     float3 direction = directionOrZero(point - surface.position);
     float cosLight = emitterCosine(surface.foliage, surface.normal, surface.geometricNormal, direction);
-    if (cosLight <= 0 || all(direction == 0) || surface.isTurnedFrom(direction))
+    float share = surface.shareFrom(direction);
+    if (cosLight <= 0 || all(direction == 0) || share <= 0)
         return { 0, 0 };
 
-    float3 radiance = emitter.radianceAt(surface.position, point);
+    float3 radiance = emitter.radianceAt(surface.position, point) * share;
     float highlight = 0;
     if (highlightShare > 0)
         highlight = highlightShare * specularResponse(surface.normal, surface.view, direction, surface.roughness);

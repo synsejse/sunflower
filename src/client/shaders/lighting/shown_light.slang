@@ -27,7 +27,8 @@ float3 fromYCoCg(float3 light)
 public float3 shownLight(VisibleSurface surface, float4 diffuse, float4 sunShadow)
 {
     float3 light = unsampledLight(surface.position, surface.normal, surface.skyLight, surface.blockLight);
-    light += sunlightOn(surface.foliage, surface.normal, surface.geometricNormal) * shownSunVisibility(sunShadow);
+    light += sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
+        * surface.shareFrom(frame.lightDirection) * shownSunVisibility(sunShadow);
     if (frame.has(Feature::DiffuseGi | Feature::EmissiveLights))
         light += shownDiffuseLight(diffuse.rgb);
     return light;
