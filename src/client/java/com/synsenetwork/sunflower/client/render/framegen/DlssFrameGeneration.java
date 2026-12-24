@@ -73,12 +73,13 @@ final class DlssFrameGeneration implements FrameGeneration {
                 DlssFrameGenerationLibrary.Camera camera =
                         outer.camera(frame.view(), before, frame.anchor(), frame.between());
                 long finishedView = outer.viewOf(frame.finishedPicture(), worldPicture.format);
+                // Before NGX can fail. The GPU still finishes the frame with it.
+                outer.ctx.queueForDestroy(() -> VK14.vkDestroyImageView(outer.ctx.vkDevice(), finishedView, null));
 
                 outer.library.evaluate(feature, cb, frame.finishedPicture(), finishedView, worldPicture,
                         frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.index(),
                         frame.count(), frame.resets());
 
-                outer.ctx.queueForDestroy(() -> VK14.vkDestroyImageView(outer.ctx.vkDevice(), finishedView, null));
                 if (frame.index() == frame.count()) {
                     this.previousView = frame.view();
                 }
