@@ -143,8 +143,12 @@ abstract class SceneGroup {
                 return false;
             }
         };
-        this.world.getServer().runOnServer(server -> server.getCommands()
-                .performPrefixedCommand(server.createCommandSourceStack().withSource(output), command));
+        this.world.getServer().runOnServer(server -> {
+            // Otherwise a tree that a command places grows differently in every run.
+            server.overworld().getRandom().setSeed(command.hashCode());
+            server.getCommands()
+                    .performPrefixedCommand(server.createCommandSourceStack().withSource(output), command);
+        });
 
         failures.removeIf(failure -> HARMLESS_FAILURE.matcher(failure).matches());
         if (!failures.isEmpty()) {

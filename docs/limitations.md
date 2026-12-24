@@ -50,7 +50,6 @@ These are estimates for **checking** a risk. A missing test does not establish a
 
 | Impact if broken | Difficulty | What still needs checking |
 | --- | --- | --- |
-| Critical | Hard | [Vertex buffer lifetime](#validation-and-test-coverage) when vanilla releases a mesh. Synchronization validation misses raw device-address reads. |
 | Critical | Hard | [FSR 3.1 image-view lifetime on Windows](#fsr-31). The Linux fix concerns a different SDK. |
 | High | Moderate | [Live resize](#window-and-pipeline-lifetime). Compare the first oversized frame with and without Sunflower. |
 | High | Moderate | [Windows startup](#windows-never-run), native library loading and the first rendered frame on a Windows machine. |
@@ -368,5 +367,5 @@ may have met the same fault. Sunflower has no workaround, so use a release of Me
 
 - **Coverage gaps**. No recorded test establishes survival portal travel, compatibility across modded dimensions and biomes, or fast movement with view bobbing. The portal rendering checks alone do not verify travel.
 - **Reading validation output**: The layer reports "WRITE_AFTER_READ hazard detected" and the like, without `SYNC-HAZARD` and often without `VUID`. Look for `/ERROR]` lines in the log instead.
-- **Synchronization validation coverage**. A clean log alone cannot establish that the buffer addresses read in `terrain.slang` remain valid. Review the lifetime of the mesh slices and their backing buffers through the last GPU submission that uses them.
+- **Synchronization validation coverage**. The layer doesn't see what `terrain.slang` reads through buffer addresses, so a clean log says nothing about vertex memory that vanilla has freed. That was checked in another way: a changed copy of the mod filled every slice with NaN as soon as vanilla could reuse it, 778 MB over the scenes `terrain`, `landscape`, `foliage`, `greedy_meshing` and `motion`. No picture had a hole or a broken triangle. Repeat this after changes to how `SectionBlasManager` learns of released meshes.
 - **CI workflow**: [The GitHub Actions build](../.github/workflows/build.yml) runs `./gradlew build` in the Nix development shell on Linux. It does not launch Minecraft or exercise Vulkan validation.
