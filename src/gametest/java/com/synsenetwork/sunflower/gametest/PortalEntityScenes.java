@@ -17,6 +17,8 @@ final class PortalEntityScenes extends SceneGroup {
     /** A beacon looks for its pyramid every four seconds. */
     private static final int BEACON_TICKS = 80;
     private static final int GREEN_SHIFT = 8;
+    private static final int PATTERN_PIXELS = 20;
+    private static final double MIN_GRADIENT = 40;
 
     PortalEntityScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -186,6 +188,31 @@ final class PortalEntityScenes extends SceneGroup {
         }
         if (brightest - darkest > MAX_BEAM_SHADOW) {
             throw new AssertionError("The beam of a beacon casts a shadow: " + darkest + " next to " + brightest);
+        }
+    }
+
+    /** Patterns that are partly see-through, on a banner and on a shield. */
+    void banners() {
+        this.visit("840.5 -60 1.7 180 0");
+        String patterns = "[{pattern:\"minecraft:creeper\",color:\"green\"},"
+                + "{pattern:\"minecraft:gradient\",color:\"red\"}]";
+        this.run("setblock 840 -60 0 white_banner[rotation=0]{patterns:" + patterns + "}");
+        this.run("summon armor_stand 838.5 -60 0.5 {Rotation:[0f,0f],ShowArms:1b,equipment:{offhand:{"
+                + "id:\"minecraft:shield\",components:{\"minecraft:base_color\":\"white\","
+                + "\"minecraft:banner_patterns\":" + patterns + "}}}}");
+        this.toggleHud();
+        this.goTo(NOON, "840.8 -60 3 180 5");
+        this.screenshot("patterns");
+        this.goTo(NOON, "840.5 -60.4 1.7 180 0");
+        BufferedImage picture = this.picture("banner_closeup");
+        this.toggleHud();
+
+        // The red covers less and less of the white cloth from top to bottom, here between the creeper's eyes.
+        int middle = (picture.getWidth() - PATTERN_PIXELS) / 2;
+        double top = this.blockMean(picture, middle, picture.getHeight() / 5, GREEN_SHIFT, PATTERN_PIXELS);
+        double below = this.blockMean(picture, middle, 9 * picture.getHeight() / 20, GREEN_SHIFT, PATTERN_PIXELS);
+        if (below - top < MIN_GRADIENT) {
+            throw new AssertionError("The gradient on the banner covers all of it: " + top + " above " + below);
         }
     }
 

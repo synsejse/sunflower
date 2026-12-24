@@ -14,9 +14,11 @@ import net.minecraft.client.model.Model;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -58,8 +60,11 @@ public final class DynamicScene implements AutoCloseable {
     private record TrackedObject(int firstVertex, int vertexCount, Vec3 origin) {
     }
 
-    /** What one model of the current object added to the mesh. */
-    private record ModelPass(Model<?> model, int firstVertex, int endVertex) {
+    /** What one model of the current object added to the mesh, and where its origin was. */
+    private record ModelPass(Model<?> model, float x, float y, float z, int firstVertex, int endVertex) {
+        boolean isOf(Model<?> model, Matrix4f pose) {
+            return this.model == model && this.x == pose.m30() && this.y == pose.m31() && this.z == pose.m32();
+        }
     }
 
     private final List<ModelPass> modelPasses = new ArrayList<>();
@@ -220,14 +225,18 @@ public final class DynamicScene implements AutoCloseable {
     }
 
     /** Remembers which vertices a model added, from {@code firstVertex} up to the last one. */
-    void endModel(Model<?> model, int firstVertex) {
-        this.modelPasses.add(new ModelPass(model, firstVertex, this.completeVertices()));
+    void endModel(Model<?> model, Matrix4f pose, int firstVertex) {
+        this.modelPasses.add(new ModelPass(model, pose.m30(), pose.m31(), pose.m32(), firstVertex,
+                this.completeVertices()));
     }
 
-    /** Vanilla draws some glints in a pass of their own over a model that this object already has. */
-    void addGlint(Model<?> model, int glint) {
+    /**
+     * Vanilla draws some glints in a pass of their own over a model that this object already has. It may have more of
+     * them, such as a shield in the other hand.
+     */
+    void addGlint(Model<?> model, Matrix4f pose, int glint) {
         for (ModelPass pass : this.modelPasses) {
-            if (pass.model == model) {
+            if (pass.isOf(model, pose)) {
                 this.consumer.addGlint(this.mesh, pass.firstVertex, pass.endVertex, glint);
             }
         }
@@ -269,7 +278,9 @@ public final class DynamicScene implements AutoCloseable {
         }
 
         float spacing = this.isHand() ? HAND_LAYER_SPACING : LAYER_SPACING;
-        this.consumer.begin(this.mesh, material, Math.max(layer, 0) * spacing, this.handPlacement);
+        // Of what comes at the same time, vanilla draws first what doesn't blend.
+        float height = Math.max(layer, 0) + (material.layer() == ChunkSectionLayer.TRANSLUCENT ? 0.5f : 0);
+        this.consumer.begin(this.mesh, material, height * spacing, this.handPlacement);
 
         int mask = material.castsShadow() ? TlasBuilder.MASK_OPAQUE : TlasBuilder.MASK_TRANSLUCENT;
         int flags = material.castsShadow() ? material.flags() : material.flags() | GeometryFlags.SHADOWLESS;

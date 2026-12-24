@@ -15,14 +15,20 @@ import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.resources.model.sprite.SpriteGetter;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
@@ -71,6 +77,7 @@ public final class DynamicMaterials implements AutoCloseable {
     /** Of the only thing that vanilla dissolves, as long as it does. */
     private @Nullable DissolvedTexture dyingDragon;
     private boolean isDragonDying;
+    private final BannerTextures banners = new BannerTextures();
 
     DynamicMaterials(TextureTable textures, MaterialClassifier classifier) {
         this.textures = textures;
@@ -79,8 +86,9 @@ public final class DynamicMaterials implements AutoCloseable {
 
     void beginFrame() {
         this.byRenderType.clear();
+        this.banners.beginFrame();
         if (!this.isDragonDying) {
-            this.close();
+            this.closeDragon();
         }
         this.isDragonDying = false;
     }
@@ -92,7 +100,18 @@ public final class DynamicMaterials implements AutoCloseable {
                     this.textureOf(renderType, MAIN_TEXTURE), this.textureOf(renderType, DISSOLVE_MASK));
         }
         this.isDragonDying = true;
-        AbstractTexture texture = this.dyingDragon.at(remaining);
+        return this.painted(renderType, this.dyingDragon.at(remaining));
+    }
+
+    /** The dyed cloth of a banner or the front of a shield, with all of its patterns. */
+    DynamicMaterial patterned(SpriteGetter sprites, boolean isBanner, DyeColor baseColor,
+                              BannerPatternLayers patterns) {
+        return this.painted(RenderTypes.bannerPattern(Sheets.BANNER_SHEET),
+                this.banners.of(sprites, isBanner, baseColor, patterns)).withLayer(ChunkSectionLayer.CUTOUT);
+    }
+
+    /** The material of a render type, with a texture of our own in place of vanilla's. */
+    private DynamicMaterial painted(RenderType renderType, DynamicTexture texture) {
         return this.of(renderType)
                 .withTexture(this.textures.register(texture.getTextureView(), texture.getSampler()));
     }
@@ -155,9 +174,9 @@ public final class DynamicMaterials implements AutoCloseable {
         }
 
         ChunkSectionLayer layer = ChunkSectionLayer.SOLID;
-        if (renderType.hasBlending() && !renderType.forceSolidModelPhase()) {
+        if (renderType.hasBlending()) {
             layer = ChunkSectionLayer.TRANSLUCENT;
-        } else if (renderType.hasBlending() || pipeline.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) {
+        } else if (pipeline.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) {
             layer = ChunkSectionLayer.CUTOUT;
         }
 
@@ -236,11 +255,16 @@ public final class DynamicMaterials implements AutoCloseable {
         return TextureTable.WHITE;
     }
 
-    @Override
-    public void close() {
+    private void closeDragon() {
         if (this.dyingDragon != null) {
             this.dyingDragon.close();
             this.dyingDragon = null;
         }
+    }
+
+    @Override
+    public void close() {
+        this.closeDragon();
+        this.banners.close();
     }
 }

@@ -45,12 +45,15 @@ import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.model.sprite.SpriteGetter;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
@@ -123,7 +126,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         }
 
         if (renderType.pipeline() == RenderPipelines.GLINT) {
-            this.scene.addGlint(model, this.scene.materials().glintOf(renderType));
+            this.scene.addGlint(model, poseStack.last().pose(), this.scene.materials().glintOf(renderType));
             return;
         }
 
@@ -140,7 +143,22 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             tintedColor = ARGB.opaque(tintedColor);
         }
 
-        VertexConsumer consumer = this.scene.consumer(material, this.order);
+        this.putModel(model, state, poseStack, material, this.order, lightCoords, overlayCoords, tintedColor,
+                uvMapping);
+    }
+
+    /** In place of {@code BannerRenderer}'s layers, one for each pattern. */
+    public <S> void submitPatterns(SpriteGetter sprites, PoseStack poseStack, int lightCoords, int overlayCoords,
+                                   Model<S> model, S state, boolean isBanner, DyeColor baseColor,
+                                   BannerPatternLayers patterns) {
+        DynamicMaterial material = this.scene.materials().patterned(sprites, isBanner, baseColor, patterns);
+        this.putModel(model, state, poseStack, material, this.order + 1, lightCoords, overlayCoords, UNTINTED, null);
+    }
+
+    private <S> void putModel(Model<? super S> model, S state, PoseStack poseStack, DynamicMaterial material,
+                              int layer, int lightCoords, int overlayCoords, int tintedColor,
+                              @Nullable UvMapping uvMapping) {
+        VertexConsumer consumer = this.scene.consumer(material, layer);
         if (consumer == null) {
             return;
         }
@@ -149,7 +167,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
         model.setupAnim(state);
         model.renderToBuffer(poseStack, uvMapping != null ? uvMapping.wrap(consumer) : consumer,
                 lightCoords, overlayCoords, tintedColor);
-        this.scene.endModel(model, firstVertex);
+        this.scene.endModel(model, poseStack.last().pose(), firstVertex);
     }
 
     @Override
