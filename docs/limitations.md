@@ -256,6 +256,15 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Light through fog and glass** is mixed in gamma space, so what noise single frames have behind it makes the average slightly too dark. In a lantern room with glass, pictures of 3000 raw frames with one and with four indirect rays differ by up to 5 of 255 there and by 0.5 on average. Raw frames always take four.
 - **Lamps clean up last.** Behind a corner with many lamps, fine grain is left after 2000 raw frames, about 17 s at 1331×749 traced on a Radeon RX 9060 XT. A raw frame takes about 8 ms there.
 
+## Other Mods
+
+- **Sodium and Distant Horizons are refused**. Fabric Loader names them when the game starts, instead of a crash or a wrong picture later. Sodium replaces the chunk meshes that Sunflower traces, so the game crashed on entering a world. Distant Horizons draws its terrain over the traced picture, without its light, shadows and fog. Mods that need Sodium, such as Iris, are out with it. The [Voxy adapter](development.md) brings distant terrain into the traced picture.
+- **What has run alongside**. About fifty mods for 26.3 from Modrinth, in groups, on a Radeon RX 9060 XT: among them Lithium, FerriteCore, Entity Culling, ImmediatelyFast, More Culling, C2ME, Continuity, Entity Texture Features, Entity Model Features, 3D Skin Layers, Not Enough Animations, Physics Mod, JEI, Jade, Xaero's maps, Litematica, Flashback and Replay Mod. The terrain, hand and entity scenes of the game tests gave the same pictures as without them, apart from what the mods add. Their own settings and effects were not gone through one by one. Essential only starts in a normal installation, so the game tests could not include it.
+- **Blocks, items and creatures of mods**. The blocks, items and creatures of thirteen content mods, among them Biomes O' Plenty, BetterNether, BetterEnd, Farmer's Delight, Macaw's Furniture and Tech Reborn, look like in vanilla. Their blocks shine as their light level says, but have no hand-made material of [Integrated PBR+](features.md).
+- **Better Clouds** says in the chat that it draws nothing, because Sunflower turns vanilla's clouds off and draws its own.
+- **Mods for dynamic lights** such as LambDynamicLights change nothing near the player, where light is traced. They still rebuild chunk meshes when a light moves, so the game is better off without them.
+- **Fluids that swim like water**. A fluid that a mod tags as water and gives a texture of its own keeps that texture and color. With the camera in it, the picture is still fogged like water.
+
 ## Memory & Performance
 
 The comparisons below are historical results from specific builds and workloads.

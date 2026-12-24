@@ -12,6 +12,7 @@ Noon in [Mosslorn][mosslorn] by Milkshake\_\_\_ · Morning and dusk at [Stonehil
 ## Run from source
 
 Your GPU and driver must support Vulkan 1.4, `VK_KHR_ray_query` and `VK_KHR_acceleration_structure`.
+Sodium and Distant Horizons don't work with Sunflower, [most other mods](docs/limitations.md#other-mods) do.
 
 ```sh
 nix-shell --run "./gradlew runClient"
