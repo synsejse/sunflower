@@ -17,6 +17,11 @@ final class DimensionScenes extends SceneGroup {
     /** Of 255, for a pixel's green from one picture to the next. */
     private static final int MAX_EDGE_CHANGE = 8;
     private static final double MAX_FLICKERING_SHARE = 0.0002;
+    /** Well beside the edge of the glass in {@link #checkGlass}. */
+    private static final int COLUMNS_BESIDE_EDGE = 20;
+    /** Of 255. */
+    private static final int MIN_GLASS_CONTRAST = 15;
+    private static final int MAX_EDGE_COLUMNS = 3;
 
     DimensionScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -140,6 +145,8 @@ final class DimensionScenes extends SceneGroup {
         this.screenshot("end_void_no_beams");
         this.configure(config -> config.volumetricLight = true);
 
+        this.checkGlass();
+
         // At its brightest about now.
         this.run("time of the_end set " + (NOON + 200));
         this.settle();
@@ -152,5 +159,35 @@ final class DimensionScenes extends SceneGroup {
         });
         this.goToDimension("the_end", "90 75 0 " + towardsFlash);
         this.screenshot("end_flash");
+    }
+
+    /** The beams are found at half resolution, and have to end where dark glass begins all the same. */
+    private void checkGlass() {
+        // Four panes end in the plane that the camera looks along, so all their edges meet in the middle column.
+        for (int x = 100; x <= 106; x += 2) {
+            this.run("execute in the_end run fill " + x + " 66 0 " + x + " 86 20 black_stained_glass");
+        }
+        this.goToDimension("the_end", "90 75 0.0 -90 0");
+        BufferedImage picture = this.picture("end_glass");
+        this.run("execute in the_end run fill 100 66 0 106 86 20 air");
+
+        int row = picture.getHeight() / 2;
+        int middle = picture.getWidth() / 2;
+        int beams = ARGB.green(picture.getRGB(middle - COLUMNS_BESIDE_EDGE, row));
+        int glass = ARGB.green(picture.getRGB(middle + COLUMNS_BESIDE_EDGE, row));
+        if (beams - glass < MIN_GLASS_CONTRAST) {
+            throw new AssertionError("The glass is as bright as the beams beside it: " + glass + " and " + beams);
+        }
+
+        int between = 0;
+        for (int x = middle - COLUMNS_BESIDE_EDGE; x < middle + COLUMNS_BESIDE_EDGE; x++) {
+            double share = (double) (ARGB.green(picture.getRGB(x, row)) - glass) / (beams - glass);
+            if (share > 0.1 && share < 0.9) {
+                between++;
+            }
+        }
+        if (between > MAX_EDGE_COLUMNS) {
+            throw new AssertionError("The edge of the glass is blurred over " + between + " columns");
+        }
     }
 }

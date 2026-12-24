@@ -48,6 +48,8 @@ import sky.sky;
 
 // How much two depths may differ, relative to the nearer one, to count as the same surface.
 static const float DEPTH_TOLERANCE = 0.06;
+// The same for the shares of light that water, glass and the like in front of them let through.
+static const float TRANSMISSION_TOLERANCE = 0.15;
 // In texels of the volumetrics.
 static const int UPSAMPLE_RADIUS = 3;
 static const float3 DEBUG_SKY = 0.05;
@@ -133,8 +135,9 @@ float3 opaqueColor(Pixel pixel, float3 aurora)
     return srgbToLinear(pixel.albedo.rgb) + emissionImage[pixel.texel].rgb;
 }
 
-// The volumetrics at a pixel, from the texels around it. Only those at about the same depth count, so that they end
-// where a surface does. The four nearest ones would do, but each is the result of random samples.
+// The volumetrics at a pixel, from the texels around it. Only those at about the same depth and behind about as much
+// glass count, so that they end where a surface does. The four nearest ones would do, but each is the result of random
+// samples.
 Volumetrics upsampledVolumetrics(uint2 pixel)
 {
     Volumetrics result = {};
@@ -142,6 +145,7 @@ Volumetrics upsampledVolumetrics(uint2 pixel)
         return result;
 
     float viewZ = viewZImage[pixel];
+    float transmission = translucentMulImage[pixel];
     int2 size = int2((frame.size + VOLUMETRIC_DIVISOR - 1) / VOLUMETRIC_DIVISOR);
     int2 corner = int2(pixel / VOLUMETRIC_DIVISOR) - (UPSAMPLE_RADIUS - 1);
     float4 volumetricsSum = 0;
@@ -156,7 +160,9 @@ Volumetrics upsampledVolumetrics(uint2 pixel)
             int2 texel = clamp(corner + int2(x, y), 0, size - 1);
             int2 source = texel * int(VOLUMETRIC_DIVISOR);
             float sourceZ = viewZImage[source];
-            float difference = abs(sourceZ - viewZ) / min(-sourceZ, -viewZ);
+            float2 apart = float2(abs(sourceZ - viewZ) / min(-sourceZ, -viewZ) / DEPTH_TOLERANCE,
+                (translucentMulImage[source] - transmission) / TRANSMISSION_TOLERANCE);
+            float difference = dot(apart, apart);
             if (difference < nearestDifference)
             {
                 nearest = texel;
@@ -164,8 +170,7 @@ Volumetrics upsampledVolumetrics(uint2 pixel)
             }
 
             float2 tent = max(1 - abs(float2(source) - float2(pixel)) / (UPSAMPLE_RADIUS * VOLUMETRIC_DIVISOR), 0);
-            float closeness = difference / DEPTH_TOLERANCE;
-            float weight = tent.x * tent.y * exp(-closeness * closeness);
+            float weight = tent.x * tent.y * exp(-difference);
             volumetricsSum += volumetricsImage[texel] * weight;
             lightFogSum += lightFogImage[texel].rgb * weight;
             weightSum += weight;
