@@ -59,6 +59,13 @@ public struct VanillaLayerLight : ILayerLight
     }
 };
 
+// See nightVisionLift. Vanilla doesn't shade particles by the way that they face.
+public float3 nightVisionOn(Surface surface, float3 normal)
+{
+    float share = surface.translucentBlock == TranslucentBlock::None ? 1 : sourcelessShare(normal);
+    return nightVisionLift(surface.skyLight) * share;
+}
+
 // Light over pi on the surface from a point of an emitter, on whichever side that is.
 public float3 emitterLightThrough(Surface surface, Emitter emitter, float3 point)
 {

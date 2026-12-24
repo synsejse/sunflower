@@ -229,7 +229,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
                         frame.pixelSpread * hit.distance, false).share;
                 light += directRadiance() * sun * directCosine(material.normal);
             }
-            color *= linearToGamma(light + nightVisionLift(surface.skyLight));
+            color *= linearToGamma(light + nightVisionOn(surface, material.normal));
         }
 
         float share = result.transmittance.x * material.shownShare();

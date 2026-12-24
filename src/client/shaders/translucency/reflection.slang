@@ -41,7 +41,7 @@ public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> q
                 float3 light = layerLight.on(surface, material.normal);
                 if (!takesSunInDepth(surface))
                     light += directRadiance() * directCosine(material.normal) * surface.skyLight;
-                color *= linearToGamma(light + nightVisionLift(surface.skyLight));
+                color *= linearToGamma(light + nightVisionOn(surface, material.normal));
             }
 
             AirLayer fog = reflectedFog(origin, direction, hit.distance, false);

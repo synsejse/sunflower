@@ -19,14 +19,10 @@ public float3 directRadiance()
     return celestialLight() * frame.sunIntensity;
 }
 
-// The share of it that a surface gets. The End's light comes from a whole sky full of beams, so it reaches around
-// edges.
+// The share of it that a surface gets.
 public float directCosine(float3 normal)
 {
-    float cosLight = dot(normal, frame.lightDirection);
-    if (frame.dimension == Dimension::End)
-        return easeOut(saturate((cosLight + 0.4) * 0.714), 8);
-    return max(cosLight, 0);
+    return max(dot(normal, frame.lightDirection), 0);
 }
 
 // Light of the sun, the moon or the End as a mirror that is as rough as the surface shows it, besides what reflection
@@ -47,7 +43,7 @@ static const float END_CAVE_LIGHT = 0.25;
 public float3 minLight(float skyLight)
 {
     if (frame.dimension == Dimension::End)
-        return END_CAVE_LIGHT * skyLightFrom(float3(0, 1, 0)) * (1 - skyLight);
+        return END_CAVE_LIGHT * skyPalette.linearAmbient * (1 - skyLight);
 
     float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6) * (1 - skyLight);
     return pow(light, 1.1);
@@ -57,7 +53,8 @@ public float3 minLight(float skyLight)
 // as bright, one couldn't see the corners of a dark room.
 public float sourcelessShare(float3 normal)
 {
-    return dot(normal * normal, float3(0.6, normal.y > 0 ? 1 : 0.5, 0.8));
+    float vertical = frame.dimension == Dimension::Nether ? 0.9 : normal.y > 0 ? 1 : 0.5;
+    return dot(normal * normal, float3(0.6, vertical, 0.8));
 }
 
 // Whether a ray that hits nothing has found the sky. Underground it has only found a chunk that isn't loaded.
