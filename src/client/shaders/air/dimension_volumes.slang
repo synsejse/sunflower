@@ -30,7 +30,7 @@ float stormDensity(float3 position, float distanceShare)
     if (band <= 0)
         return 0;
 
-    float wind = fmod(frame.seconds * 0.002, 1);
+    float wind = frac(frame.repetitions(7));
     float3 coordinate = position * 0.001;
     coordinate.y += coordinate.x;
     coordinate = (coordinate + noise3D(coordinate - wind) * 0.01) * float3(2.0, 0.5, 2.0);
@@ -96,7 +96,7 @@ public float3 endBeams(float3 direction, float distance)
     float lessPurple = lerp(frame.lightshaftSense, 1.5, flash);
     float moreOrange = lerp(frame.lightshaftSense * 1.5, 1.5, flash);
 
-    float wind = frame.seconds * 0.001;
+    float wind = frame.repetitions(4);
     float2 coordinate = position.xz * 0.0007;
     float noise = beamNoise(coordinate, wind);
     float fire = sampleNoise(abs(coordinate * 0.1) - wind).b;

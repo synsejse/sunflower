@@ -76,7 +76,7 @@ struct Scattering
 float smoke(float3 position, float stretch)
 {
     float3 coordinate = position * SMOKE_SCALE;
-    float3 wind = frame.seconds * float3(0, 0.001, -0.002);
+    float3 wind = frame.repetitions(4) * float3(0, 1, -2);
     float smoke = 0;
     for (uint octave = 0; octave < SMOKE_OCTAVES; octave++)
     {

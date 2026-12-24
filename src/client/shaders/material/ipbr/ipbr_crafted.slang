@@ -206,8 +206,8 @@ extension IpbrMaterial
         }
     }
 
-    // From 0 where lava has cooled to a crust, to 1. Drifts by whole repetitions of the noise until frame.seconds starts
-    // over. How many blocks those are has to divide the 64,000 after which positions repeat.
+    // From 0 where lava has cooled to a crust, to 1. How many blocks the noise spans has to divide the 64,000 after which
+    // positions repeat.
     float lavaHeat()
     {
         static const float LARGE_BLOCKS = 200;
@@ -215,10 +215,10 @@ extension IpbrMaterial
         static const float2 COOL_TO_HOT = float2(0.36, 0.62);
 
         float2 place = (floor((worldPosition.xz + worldPosition.y) * 16) + 0.5) / 16;
-        float hour = frame.seconds / 3600;
+        float drift = frame.repetitions(1);
         float bend = 0.12 * sampleNoise(place / 160).g;
-        float large = sampleNoise(place / LARGE_BLOCKS + bend + float2(1, 0) * hour).g;
-        float small = sampleNoise(place / SMALL_BLOCKS - bend + float2(-2, 3) * hour).g;
+        float large = sampleNoise(place / LARGE_BLOCKS + bend + float2(1, 0) * drift).g;
+        float small = sampleNoise(place / SMALL_BLOCKS - bend + float2(-2, 3) * drift).g;
         return smoothstep(COOL_TO_HOT.x, COOL_TO_HOT.y, lerp(large, small, 0.35));
     }
 
@@ -472,7 +472,7 @@ extension IpbrMaterial
             {
                 // Slow waves of light, the same all over a block.
                 float2 block = floor(worldPosition.xz + 0.501) + floor(worldPosition.y + 0.501);
-                float2 wave = block * 0.01 + 0.003 * frame.seconds;
+                float2 wave = block * 0.01 + frame.repetitions(10);
                 emission = sculkGlow() * pow2(sampleNoise(wave).r * fastPow1_5(sampleNoise(wave * 0.5).r)) * 10.2;
             }
             break;

@@ -6,7 +6,6 @@ import common.frame;
 // Blocks after which all patterns on water repeat, so that positions can start over without a seam.
 static const float WAVE_PERIOD = 1000;
 static const float WAVE_SCALE = 0.032;
-static const float WATER_SPEED = 1.1;
 public static const float WAVE_SLOPE = 0.24;
 // The waves that a person can step over, and those a quarter as wide on top of them. They pass each other.
 public static const float WAVES_PER_POSITION = 2.5;
@@ -40,9 +39,10 @@ public float2 wavePosition(float3 position)
     return WAVE_SCALE * (groundPosition(position) + (frame.cameraWorldPosition.y + position.y) * 2);
 }
 
+// Each scale of the waves adds another multiple of it. All of them are whole numbers after an hour.
 public float2 waveWind()
 {
-    return float2(0, -frame.seconds * WATER_SPEED * 0.018);
+    return float2(0, -frame.repetitions(72));
 }
 
 // From a place in a tile, from 0 to 1, to the texel in the image.

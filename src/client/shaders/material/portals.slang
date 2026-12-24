@@ -150,8 +150,8 @@ float3 starfield(uint slot, float3 position, float3 normal, float dither)
             sincos(angle, sine, cosine);
 
             float2 plane = slope * (distance + layer * 0.5 + shift) - planeCamera * 0.05;
-            float speed = pow(16.0 - layer, 2) * 0.004 / 150;
-            float wind = frac((frame.seconds + 984) * (layer + 8) * 0.125 * speed);
+            float perHour = pow(16.0 - layer, 2) * (layer + 8) * 0.012;
+            float wind = frac(frame.repetitions(int(round(perHour))) + 0.27 * perHour);
             float2 coord = float2(cosine * plane.x - sine * plane.y, sine * plane.x + cosine * plane.y + wind);
             if (layer % 4 < 2)
                 coord = coord.yx + float2(-wind, wind);

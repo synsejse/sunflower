@@ -35,7 +35,7 @@ changes across the renderer or work with an external library.
 | Difficulty | Local artifacts and smaller gaps |
 | --- | --- |
 | Easy | [Bright colors can shift hue](#weather-and-color). The existing control affects the whole picture. |
-| Moderate | [Smoke and beams can jump](#fog--volumetrics) when time wraps. |
+| Moderate | [Smoke and beams can jump](#fog--volumetrics) every 64,000 blocks. |
 | Moderate | [Fine details shimmer or soften](#anti-aliasing), especially stars, flames and [backlit foliage](#hands-and-denoising). |
 | Moderate | [Fog, shafts and clouds](#fog--volumetrics) lose detail or lag behind motion. |
 | Moderate | [Wind, puddles and foliage shadows](#weather-and-color) disagree about what moves or stays dry. |
@@ -109,7 +109,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Canopy detection**. `LightshaftSense` samples the motion-blocking heightmap. It does not evaluate how much light the material overhead transmits, so glass and opaque roofs can look alike to it.
 - **Smoke loses fine detail**. The shader fades each noise octave towards its mean as the sampled segment gets longer than the feature it represents. This limits flicker in flight at the expense of distant wisps.
 - **Colored light fog**. The air pass samples block emitters and traces shadows instead of propagating light around corners. It skips held and entity lights. Dense lava and moving shadows need comparison with a reference view.
-- **Animation and coordinate wraps**. Smoke, storms and End beams use a clock that wraps after 72,000 game ticks, an hour at 20 ticks per second. Horizontal world coordinates wrap every 64,000 blocks starting at ±32,000. Whether a seam is visible depends on the noise function and the scene.
+- **Coordinate wraps**. Horizontal world coordinates wrap every 64,000 blocks starting at ±32,000. Whether a seam is visible depends on the noise function and the scene.
 
 ## Lighting & Shading
 

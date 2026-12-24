@@ -1,6 +1,7 @@
 // What all passes of a frame share: its uniforms, camera rays, and how the G-buffer encodes a surface.
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
+import common.math;
 
 // Settings and circumstances that are either on or off, mirrored in FrameUniforms.Feature.
 [Flags]
@@ -123,7 +124,7 @@ public enum DebugView : uint
     ReconstructionGuides,
 };
 
-// FrameUniforms writes this member by member, 684 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 688 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -272,6 +273,12 @@ public struct Frame
         return clamp(pixel, unusedMargin, size - unusedMargin - 1);
     }
 
+    // How often something has gone by that repeats, so that it is back where it was when `seconds` starts over.
+    public float repetitions(int perHour)
+    {
+        return seconds / 3600 * perHour;
+    }
+
     // Whether this, or any of these, is on.
     public bool has(Feature anyOf)
     {
@@ -376,7 +383,7 @@ public float3 cameraRay(uint2 pixel)
     float2 uv = pixelUv(pixel) + frame.jitter;
     // Under water, everything sways a little.
     if (frame.cameraMedium == Medium::Water && frame.has(Feature::WaterWaves))
-        uv += 0.0007 * sin((uv.x + uv.y) * 25 + frame.seconds * 3);
+        uv += 0.0007 * sin((uv.x + uv.y) * 25 + TWO_PI * frame.repetitions(1719));
     return rayThrough(uv);
 }
 

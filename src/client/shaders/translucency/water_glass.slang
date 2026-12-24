@@ -35,14 +35,14 @@ static const float WATER_DENSITY = 0.075;
 // What smooth surfaces reflect straight on, gamma-encoded. It is 0.02 of the light for water and 0.04 for glass.
 static const float STRAIGHT_REFLECTANCE = 0.15;
 static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
-// In blocks per second.
+// In blocks per second. The distance of an hour is a multiple of what the patterns below repeat after.
 static const float FALL_SPEED = 6;
 // The patterns on falling water are drawn out along its way, which is how the eye sees them at that speed. Blocks across
 // it and along it after which each repeats, the former a divisor of the 1000 of groundPosition.
 static const float2 RIBS = float2(5, 50);
 static const float2 WIDE_STREAKS = float2(4, 40);
-static const float2 NARROW_STREAKS = float2(2, 16);
-static const float2 THREADS = float2(8, 64);
+static const float2 NARROW_STREAKS = float2(2, 15);
+static const float2 THREADS = float2(8, 60);
 // How much faster the narrow streaks fall than the wide ones, so that both change each other's shape.
 static const float NARROW_SPEED = 1.25;
 // Of the patches of foam where water lands, both across and along, and how many blocks per second they drift apart.
