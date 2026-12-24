@@ -43,8 +43,10 @@ static const uint FIRST_ENTITY_KEY = HELD_KEY - ENTITY_LIGHT_SLOTS;
 static const float SAMPLED_RADIUS = 0.85;
 // Keeps rays from ending on the surface of the emitter's block.
 static const float EMITTER_BIAS = 5e-3;
-// From here on inwards light gets no brighter, or lamps would outshine everything on their own frames and posts.
+// Nearer than this, lamps would outshine everything on their own frames and posts.
 static const float FULL_LIGHT_DISTANCE = 0.5;
+// The same for the walls of a tunnel and the block that someone mines, which the light in a hand is right next to.
+static const float HELD_FULL_LIGHT_DISTANCE = 1;
 // Blocks over which the grid gives way to vanilla's block light at its edge.
 static const float EDGE_FADE_BLOCKS = 16;
 
@@ -60,6 +62,8 @@ public struct Emitter
     public float radius;
     public float3 radiance;
     public float range;
+    // From here on inwards its light gets no brighter.
+    public float fullLightDistance;
     // Where its other words are, only for those in the grid.
     public uint address;
 
@@ -81,7 +85,7 @@ public struct Emitter
         float relative = dot(toCenter, toCenter) / (range * range);
         float window = saturate(1 - relative * relative);
         float3 toPoint = point - surfacePosition;
-        float falloff = max(dot(toPoint, toPoint) + radius * radius, FULL_LIGHT_DISTANCE * FULL_LIGHT_DISTANCE);
+        float falloff = max(dot(toPoint, toPoint) + radius * radius, fullLightDistance * fullLightDistance);
         return radiance * frame.blockLightIntensity * window * window / falloff;
     }
 
@@ -128,7 +132,7 @@ Emitter loadEmitter(uint index)
     uint address = (word(2) + index * EMITTER_WORDS) * 4;
     float4 shape = asfloat(lightGrid.Load4(address));
     float4 light = asfloat(lightGrid.Load4(address + 16));
-    return { frame.lightGridOrigin + shape.xyz, shape.w, light.xyz, light.w, address };
+    return { frame.lightGridOrigin + shape.xyz, shape.w, light.xyz, light.w, FULL_LIGHT_DISTANCE, address };
 }
 
 public bool hasHeldLight()
@@ -138,7 +142,8 @@ public bool hasHeldLight()
 
 public Emitter heldEmitter()
 {
-    return { frame.heldLightPosition, HELD_RADIUS, frame.heldLightRadiance, frame.heldLightRange, 0 };
+    return { frame.heldLightPosition, HELD_RADIUS, frame.heldLightRadiance, frame.heldLightRange,
+        HELD_FULL_LIGHT_DISTANCE, 0 };
 }
 
 // The same light on the hands themselves, over pi. They aren't where they seem to be, and neither is it, so this takes
@@ -161,7 +166,7 @@ public Emitter drawEntityLight(uint draw, uint drawCount, inout Random random, o
     key = FIRST_ENTITY_KEY + slot;
     probability = 1.0 / count;
     EntityLight light = sceneEffects.entityLights[slot];
-    return { light.position, light.radius, light.radiance, light.range, 0 };
+    return { light.position, light.radius, light.radiance, light.range, FULL_LIGHT_DISTANCE, 0 };
 }
 
 // Finds what a key of this or an earlier frame stands for. False if it is gone.
@@ -177,7 +182,7 @@ public bool emitterOf(uint key, out Emitter emitter)
     if (key >= FIRST_ENTITY_KEY)
     {
         EntityLight light = sceneEffects.entityLights[key - FIRST_ENTITY_KEY];
-        emitter = { light.position, light.radius, light.radiance, light.range, 0 };
+        emitter = { light.position, light.radius, light.radiance, light.range, FULL_LIGHT_DISTANCE, 0 };
         return light.range > 0;
     }
 
