@@ -28,6 +28,7 @@ public final class SectionMaterialRecorder {
     private static final int VERTICES_PER_QUAD = 4;
 
     private final RenderSectionRegion region;
+    private final SectionPos section;
     private final MaterialClassifier classifier;
     private final OverlayMesher overlays = new OverlayMesher();
     private final FoliageMesher foliage;
@@ -38,6 +39,7 @@ public final class SectionMaterialRecorder {
     public SectionMaterialRecorder(RenderSectionRegion region, SectionPos section, MaterialClassifier classifier,
                                    FoliageClassifier foliageClassifier, GreedyMesher greedy) {
         this.region = region;
+        this.section = section;
         this.classifier = classifier;
         this.greedy = greedy;
         this.foliage = new FoliageMesher(foliageClassifier, region, section);
@@ -66,7 +68,7 @@ public final class SectionMaterialRecorder {
         if (endTranslucent > firstTranslucent) {
             this.materials.assign(ChunkSectionLayer.TRANSLUCENT, endTranslucent, material);
             if (this.translucent == null) {
-                this.translucent = new TranslucentMaterials(this.region);
+                this.translucent = new TranslucentMaterials(this.region, this.section);
             }
             this.translucent.addBlock(pos, state, fluid, firstTranslucent, endTranslucent);
         }

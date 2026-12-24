@@ -283,7 +283,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let waves bundle the light of sun and moon on what is under water.")
     public boolean waterCaustics = true;
 
-    @SerialEntry(comment = "Show foam where water meets the shore.")
+    @SerialEntry(comment = "Show foam where water meets the shore and lands after a fall, and let waterfalls turn "
+            + "white on their way down.")
     public boolean waterFoam = true;
 
     @SerialEntry(comment = "Let clear glass shine, and leave out the frames between blocks of the same glass.")

@@ -36,6 +36,11 @@ public enum TranslucentBlock : uint
     Honey,
 };
 
+public bool isWater(TranslucentBlock block)
+{
+    return block == TranslucentBlock::Water || block == TranslucentBlock::WaterInside;
+}
+
 public struct LightWord
 {
     uint bits;
@@ -94,6 +99,12 @@ public struct LightWord
     // Which neighbours of a glass block are the same glass, see connectedUv in water_glass.slang.
     public property uint connections
     {
-        get { return field(24, 8); }
+        get { return isWater(translucentBlock) ? 0 : field(24, 8); }
+    }
+
+    // How much of the air that water can take in it has got from falling, see FallingWater.
+    public property float air
+    {
+        get { return isWater(translucentBlock) ? field(24, 8) / 255.0 : 0; }
     }
 };

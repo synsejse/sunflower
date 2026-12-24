@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -17,10 +18,10 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Writes what each translucent quad of a section is made of into its vertices, and which blocks around glass are the
- * same glass, so that shaders can tell water from glass and leave out the frames in between. Block and sky light fill
- * only the lower byte of their 16 bits each; {@code loadSurface} in {@code terrain.slang} reads the upper ones.
- * Used by one mesh worker at a time.
+ * Writes what each translucent quad of a section is made of into its vertices, which blocks around glass are the same
+ * glass, and how much air there is in water, so that shaders can tell water from glass, leave out the frames in between
+ * and show white water. Block and sky light fill only the lower byte of their 16 bits each; {@code loadSurface} in
+ * {@code terrain.slang} reads the upper ones. Used by one mesh worker at a time.
  */
 public final class TranslucentMaterials {
     // DefaultVertexFormat.BLOCK, as in terrain.slang.
@@ -28,15 +29,17 @@ public final class TranslucentMaterials {
     private static final int QUAD_VERTICES = 4;
     private static final int QUAD_BYTES = QUAD_VERTICES * VERTEX_BYTES;
     private static final int MATERIAL_OFFSET = 25;
-    private static final int CONNECTIONS_OFFSET = 27;
+    /** The connections of glass, the air in water. */
+    private static final int DETAIL_OFFSET = 27;
     private static final int AXES = 3;
     private static final int UNKNOWN_CONNECTIONS = -1;
 
-    /** A fluid or model's own quads, before vanilla sorts the indices. Only glass needs its neighbours. */
+    /** A fluid or model's own quads, before vanilla sorts the indices. */
     private record Run(int firstQuad, int endQuad, TranslucentBlock kind, Block block, long position) {
     }
 
     private final RenderSectionRegion region;
+    private final SectionPos section;
     private final List<Run> runs = new ArrayList<>();
     private final BlockPos.MutableBlockPos block = new BlockPos.MutableBlockPos();
     private final BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
@@ -44,9 +47,12 @@ public final class TranslucentMaterials {
     private final float[] second = new float[AXES];
     private final float[] normal = new float[AXES];
     private final int[] connections = new int[AXES];
+    /** Once there is water. */
+    private @Nullable FallingWater fallingWater;
 
-    public TranslucentMaterials(RenderSectionRegion region) {
+    public TranslucentMaterials(RenderSectionRegion region, SectionPos section) {
         this.region = region;
+        this.section = section;
     }
 
     /** A waterlogged model and its fluid can have the same tint. The emitting call tells them apart. */
@@ -66,32 +72,59 @@ public final class TranslucentMaterials {
     public void mark(MeshData mesh) {
         ByteBuffer vertices = mesh.vertexBuffer();
         for (Run run : this.runs) {
-            if (run.kind.isGlass()) {
-                this.block.set(run.position);
-                Arrays.fill(this.connections, UNKNOWN_CONNECTIONS);
+            this.block.set(run.position);
+            if (run.kind == TranslucentBlock.WATER) {
+                this.markWater(vertices, run);
+            } else {
+                this.markBlock(vertices, run);
             }
-            for (int i = run.firstQuad; i < run.endQuad; i++) {
-                int quad = i * QUAD_BYTES;
-                int material = run.kind.ordinal();
-                int connected = 0;
-                if (run.kind == TranslucentBlock.WATER && i > run.firstQuad
-                        && this.isBackOf(vertices, quad, quad - QUAD_BYTES)) {
-                    material = TranslucentBlock.WATER_INSIDE.ordinal();
-                } else if (run.kind.isGlass()) {
-                    int axis = this.mainAxis(vertices, quad);
-                    if (this.connections[axis] == UNKNOWN_CONNECTIONS) {
-                        this.connections[axis] = this.connections(run.block, axis);
-                    }
-                    connected = this.connections[axis];
-                    if (axis == 1 && this.isSame(run.block, 0, this.normal[1] > 0 ? 1 : -1, 0)) {
-                        material |= TranslucentBlock.COVERED_BIT;
-                    }
-                }
+        }
+    }
 
-                for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
-                    vertices.put(vertex + MATERIAL_OFFSET, (byte) material);
-                    vertices.put(vertex + CONNECTIONS_OFFSET, (byte) connected);
+    private void markWater(ByteBuffer vertices, Run run) {
+        int blockX = SectionPos.sectionRelative(this.block.getX());
+        int blockY = SectionPos.sectionRelative(this.block.getY());
+        int blockZ = SectionPos.sectionRelative(this.block.getZ());
+        if (this.fallingWater == null) {
+            this.fallingWater = new FallingWater(this.region, this.section);
+        }
+        this.fallingWater.moveTo(blockX, blockY, blockZ);
+
+        for (int i = run.firstQuad; i < run.endQuad; i++) {
+            int quad = i * QUAD_BYTES;
+            boolean isBack = i > run.firstQuad && this.isBackOf(vertices, quad, quad - QUAD_BYTES);
+            TranslucentBlock kind = isBack ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER;
+            for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
+                byte air = this.fallingWater.air(
+                        vertices.getFloat(vertex) - blockX,
+                        vertices.getFloat(vertex + Float.BYTES) - blockY,
+                        vertices.getFloat(vertex + 2 * Float.BYTES) - blockZ);
+                vertices.put(vertex + MATERIAL_OFFSET, (byte) kind.ordinal());
+                vertices.put(vertex + DETAIL_OFFSET, air);
+            }
+        }
+    }
+
+    private void markBlock(ByteBuffer vertices, Run run) {
+        Arrays.fill(this.connections, UNKNOWN_CONNECTIONS);
+        for (int i = run.firstQuad; i < run.endQuad; i++) {
+            int quad = i * QUAD_BYTES;
+            int material = run.kind.ordinal();
+            int connected = 0;
+            if (run.kind.isGlass()) {
+                int axis = this.mainAxis(vertices, quad);
+                if (this.connections[axis] == UNKNOWN_CONNECTIONS) {
+                    this.connections[axis] = this.connections(run.block, axis);
                 }
+                connected = this.connections[axis];
+                if (axis == 1 && this.isSame(run.block, 0, this.normal[1] > 0 ? 1 : -1, 0)) {
+                    material |= TranslucentBlock.COVERED_BIT;
+                }
+            }
+
+            for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
+                vertices.put(vertex + MATERIAL_OFFSET, (byte) material);
+                vertices.put(vertex + DETAIL_OFFSET, (byte) connected);
             }
         }
     }

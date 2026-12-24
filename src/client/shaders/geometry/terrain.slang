@@ -137,6 +137,7 @@ public struct Surface
     public TranslucentBlock translucentBlock;
     public uint connections;
     public bool isCovered;
+    public float air;
     // Relative to the section's corner.
     public float3 sectionPosition;
     // None for anything but solid and cutout terrain.
@@ -275,6 +276,9 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.translucentBlock = isTranslucentTerrain ? a.word.translucentBlock : TranslucentBlock::None;
     surface.connections = isTranslucentTerrain ? a.word.connections : 0;
     surface.isCovered = isTranslucentTerrain && a.word.isCovered;
+    surface.air = isTranslucentTerrain
+        ? a.word.air * weights.x + b.word.air * weights.y + c.word.air * weights.z
+        : 0;
     surface.foliage = isDynamic || isTranslucentTerrain ? Foliage::None : a.word.foliage;
     if (!isDynamic)
         return surface;

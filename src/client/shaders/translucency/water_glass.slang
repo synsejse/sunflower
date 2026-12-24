@@ -34,6 +34,23 @@ static const float WATER_DENSITY = 0.075;
 // What smooth surfaces reflect straight on, gamma-encoded. It is 0.02 of the light for water and 0.04 for glass.
 static const float STRAIGHT_REFLECTANCE = 0.15;
 static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
+// In blocks per second.
+static const float FALL_SPEED = 6;
+// The patterns on falling water are drawn out along its way, which is how the eye sees them at that speed. Blocks across
+// it and along it after which each repeats, the former a divisor of the 1000 of groundPosition.
+static const float2 RIBS = float2(5, 50);
+static const float2 WIDE_STREAKS = float2(4, 40);
+static const float2 NARROW_STREAKS = float2(2, 16);
+static const float2 THREADS = float2(8, 64);
+// How much faster the narrow streaks fall than the wide ones, so that both change each other's shape.
+static const float NARROW_SPEED = 1.25;
+// Of the patches of foam where water lands, both across and along, and how many blocks per second they drift apart.
+static const float WIDE_PATCHES = 8;
+static const float NARROW_PATCHES = 5;
+static const float CHURN_SPEED = 0.4;
+// Of the green in the noise image, and how many texels wide what it shows is.
+static const float MEAN_CLOUDS = 0.57;
+static const float CLOUD_TEXELS = 4;
 // After this many blocks of water, white light has the biome's water color. From there on it only gets darker, or
 // nothing but blue would be left of it.
 static const float WATER_TINT_BLOCKS = 8;
@@ -47,11 +64,6 @@ static const float MAX_SWELL_DEPTH = 8;
 static const float MAX_SWELL_LIGHT = 3;
 // Farther into water than this, nothing of its color reaches the surface.
 static const float MAX_WATER_DEPTH = 64;
-
-public bool isWater(TranslucentBlock block)
-{
-    return block == TranslucentBlock::Water || block == TranslucentBlock::WaterInside;
-}
 
 // Whether the block this far away in the plane of the face is the same glass, see TranslucentMaterials.connections.
 bool isConnected(uint connections, int column, int row)
@@ -128,12 +140,33 @@ public float2 rainRings(Surface surface, float distance)
     return dropRings(frame.cameraWorldPosition.xz + surface.position.xz, distance) * exposure * RAIN_RINGS;
 }
 
+bool isFalling(Surface surface)
+{
+    return surface.air > 0 && abs(surface.geometricNormal.y) < 0.5;
+}
+
+// Blocks across falling water and along its way, which patterns on it move with.
+float2 fallPosition(Surface surface)
+{
+    float2 ground = groundPosition(surface.position);
+    float across = abs(surface.geometricNormal.x) > abs(surface.geometricNormal.z) ? ground.y : ground.x;
+    return float2(across, frame.cameraWorldPosition.y + surface.position.y + FALL_SPEED * frame.seconds);
+}
+
 // `rings` are those of rainRings.
 float3 waveNormal(Surface surface, float3 direction, float distance, float2 rings)
 {
     float3 flat = surface.geometricNormal;
     if (!frame.has(Feature::WaterWaves))
         return flat;
+
+    if (isFalling(surface))
+    {
+        float2 rib = waveSlope(fallPosition(surface) / RIBS, footprintOn(surface, direction, distance) / RIBS.x);
+        // Drawn out like that, they are as much flatter along the way.
+        rib.y *= RIBS.x / RIBS.y;
+        return mul(normalize(float3(rib * WAVE_SLOPE * SWELL_SHARE, 1)), waterBasis(flat));
+    }
 
     float2 position = wavePosition(surface.position) * WAVES_PER_POSITION;
     float2 wind = waveWind() * WAVES_PER_POSITION;
@@ -221,6 +254,38 @@ float foamOn(Surface surface, float groundHeight)
     return foam * saturate((frac(frame.cameraWorldPosition.y + surface.position.y) - 0.7) * 10);
 }
 
+// The green of the noise image, evened out where its shapes are narrower than a pixel. `width` is that of the image.
+float cloudsAt(float2 position, float width, float footprint)
+{
+    float shape = width * NOISE_FEATURE_WIDTH * CLOUD_TEXELS;
+    return MEAN_CLOUDS + (sampleNoise(position).g - MEAN_CLOUDS) / (1 + pow2(footprint / shape));
+}
+
+// White water, from the air that it takes in as it falls: streaks that run down with it, and patches where it lands.
+float whiteWaterOn(Surface surface, float footprint)
+{
+    if (surface.air <= 0 || !frame.has(Feature::WaterFoam))
+        return 0;
+
+    float clouds;
+    float threads = 1;
+    if (isFalling(surface))
+    {
+        float2 position = fallPosition(surface);
+        clouds = 0.6 * cloudsAt(position / WIDE_STREAKS, WIDE_STREAKS.x, footprint)
+            + 0.4 * cloudsAt(position / NARROW_STREAKS * float2(1, NARROW_SPEED), NARROW_STREAKS.x, footprint);
+        threads = 0.6 + 0.5 * sampleNoise(position / THREADS).r;
+    }
+    else
+    {
+        float2 position = groundPosition(surface.position);
+        float drift = CHURN_SPEED * frame.seconds;
+        clouds = 0.5 * cloudsAt((position + drift) / WIDE_PATCHES, WIDE_PATCHES, footprint)
+            + 0.5 * cloudsAt((position - drift) / NARROW_PATCHES, NARROW_PATCHES, footprint);
+    }
+    return saturate(smoothstep(lerp(0.8, 0.35, surface.air), lerp(1, 0.7, surface.air), clouds) * threads);
+}
+
 // What a translucent surface is made of. `texel` is its texture times its tint, `depth` how much water there is behind
 // the surface along the ray, and `groundHeight` as for foamOn.
 public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 direction, float distance, float depth,
@@ -235,11 +300,11 @@ public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 directi
     }
 
     bool isInside = surface.translucentBlock == TranslucentBlock::WaterInside;
-    float foam = foamOn(surface, groundHeight);
+    float foam = max(foamOn(surface, groundHeight), whiteWaterOn(surface, footprintOn(surface, direction, distance)));
     float3 tint = saturate(surface.tint.rgb);
     material.color = lerp(0.375 * tint * (2 - tint) * float3(1, 0.85, 0.8), FOAM_COLOR, foam);
     // From within, all of the water is in front of the surface.
-    material.opacity = isInside ? 0 : lerp(waterOpacity(depth), 1, foam);
+    material.opacity = lerp(isInside ? 0 : waterOpacity(depth), 1, foam);
     material.normal = waveNormal(surface, direction, distance, rainRings(surface, distance));
     material.reflectance = reflectanceOf(material.normal, direction, isInside) * (1 - foam);
     return material;

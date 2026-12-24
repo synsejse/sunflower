@@ -28,11 +28,16 @@ public static const uint TILE_BORDER = 1;
 public static const uint TILE_STRIDE = TILE_TEXELS + 2 * TILE_BORDER;
 public static const float2 CAUSTICS_SIZE = float2(TILES * TILE_STRIDE, TILE_STRIDE);
 
-// Where the waves are looked up, in the plane of the surface, and the same for the sides of waterfalls.
+// Blocks along the ground, which start over after WAVE_PERIOD.
+public float2 groundPosition(float3 position)
+{
+    return fmod(frame.cameraWorldPosition.xz, WAVE_PERIOD) + position.xz;
+}
+
+// Where the waves are looked up, in the plane of the surface, and the same for the sides of still water.
 public float2 wavePosition(float3 position)
 {
-    float3 camera = frame.cameraWorldPosition;
-    return WAVE_SCALE * (fmod(camera.xz, WAVE_PERIOD) + position.xz + (camera.y + position.y) * 2);
+    return WAVE_SCALE * (groundPosition(position) + (frame.cameraWorldPosition.y + position.y) * 2);
 }
 
 public float2 waveWind()
