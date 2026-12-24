@@ -74,6 +74,8 @@ public final class Atmosphere {
      * would leave the whole picture in one glaring color, while none of the colors above goes without a channel.
      */
     private static final float NETHER_COLOR_GREY = 0.15F;
+    /** The brightest channel of the darkest fog that lights a dimension like the Nether, gamma-encoded. */
+    private static final float DARKEST_NETHER_FOG = 0.05F;
 
     private static final int ANIMATION_PERIOD_TICKS = 72_000;
     private static final float TICKS_PER_SECOND = 20;
@@ -340,8 +342,12 @@ public final class Atmosphere {
 
         Vector4f fog = state.cameraRenderState.fogData.color;
         Vector3f usual = new Vector3f(fog.x, fog.y, fog.z);
-        usual.mul(0.6F).add(new Vector3f(fog.x, fog.y, fog.z).add(1e-4F, 1e-4F, 1e-4F).normalize(0.2F));
-        usual.lerp(new Vector3f(usual.get(usual.maxComponent())), NETHER_COLOR_GREY);
+        float brightest = usual.get(usual.maxComponent());
+        if (brightest > 0) {
+            // Vanilla's fogs are too dark to light the Nether, but a black one is meant to be dark.
+            usual.mul(0.6F + 0.2F * Math.min(brightest / DARKEST_NETHER_FOG, 1) / usual.length());
+            usual.lerp(new Vector3f(usual.get(usual.maxComponent())), NETHER_COLOR_GREY);
+        }
         return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
     }
 
