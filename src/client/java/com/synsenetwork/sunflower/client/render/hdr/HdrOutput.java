@@ -129,6 +129,8 @@ public final class HdrOutput implements AutoCloseable {
                                    int scale, SunflowerImage scratch, long mainTarget) {
         int vignetteTint = this.vignetteTint;
         this.vignetteTint = 0;
+        // The depth of an 8-bit view is found with it too.
+        this.constants[10] = scale;
         if (picture.format != PICTURE_FORMAT) {
             return picture;
         }
@@ -146,7 +148,6 @@ public final class HdrOutput implements AutoCloseable {
         this.constants[7] = Float.floatToIntBits(look.vignette());
         this.constants[8] = Float.floatToIntBits(look.contrast());
         this.constants[9] = Float.floatToIntBits(look.warmth());
-        this.constants[10] = scale;
         if (!this.keepsBackdrop) {
             return picture;
         }
