@@ -63,7 +63,7 @@ final class HdrScenes extends SceneGroup {
         this.run("item replace entity @a weapon.mainhand with minecraft:torch");
         this.goTo(GOLDEN_HOUR - 600, "14.823 135 58.499 90 -8");
         this.screenshot("hdr_torch_backdrop");
-        this.run("item replace entity @a weapon.mainhand with minecraft:oak_sapling");
+        this.run("item replace entity @a weapon.mainhand with minecraft:air");
         this.run("gamemode spectator @a");
 
         // Keep the HUD out of the brightness measurements.

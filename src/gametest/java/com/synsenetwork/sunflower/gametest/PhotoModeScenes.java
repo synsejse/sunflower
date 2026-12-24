@@ -35,7 +35,7 @@ final class PhotoModeScenes extends SceneGroup {
 
     void stillLife() {
         this.buildRoom();
-        this.goTo(MORNING, "602.5 -59.5 -4.5 -8 8");
+        this.goTo(MORNING, "1752.5 -59.5 -4.5 -8 8");
         BufferedImage game = this.withoutHud("photo_game");
 
         Vec3 player = this.context.computeOnClient(client -> client.player.position());
@@ -60,20 +60,20 @@ final class PhotoModeScenes extends SceneGroup {
 
     private void buildRoom() {
         this.run("gamemode creative @a");
-        this.visit("602.5 -59.5 -4.5");
-        this.run("fill 594 -61 -8 612 -52 14 stone_bricks hollow");
-        this.run("fill 595 -61 -7 611 -61 13 polished_andesite");
-        this.run("fill 594 -57 0 594 -54 9 air");
-        this.run("fill 597 -61 5 601 -61 9 water");
-        this.run("fill 597 -62 5 601 -62 9 sand");
-        this.run("fill 605 -60 9 609 -57 9 iron_block");
-        this.run("fill 603 -60 4 603 -58 6 red_stained_glass");
-        this.run("fill 606 -60 4 606 -58 4 glass");
-        this.run("setblock 608 -60 5 lantern");
-        this.run("setblock 599 -60 11 oak_leaves[persistent=true]");
-        this.run("setblock 599 -59 11 oak_leaves[persistent=true]");
-        this.run("setblock 605 -60 6 torch");
-        this.run("summon armor_stand 604.5 -60 2.5 {Rotation:[160f,0f],ShowArms:1b,"
+        this.visit("1752.5 -59.5 -4.5");
+        this.run("fill 1744 -61 -8 1762 -52 14 stone_bricks hollow");
+        this.run("fill 1745 -61 -7 1761 -61 13 polished_andesite");
+        this.run("fill 1744 -57 0 1744 -54 9 air");
+        this.run("fill 1747 -61 5 1751 -61 9 water");
+        this.run("fill 1747 -62 5 1751 -62 9 sand");
+        this.run("fill 1755 -60 9 1759 -57 9 iron_block");
+        this.run("fill 1753 -60 4 1753 -58 6 red_stained_glass");
+        this.run("fill 1756 -60 4 1756 -58 4 glass");
+        this.run("setblock 1758 -60 5 lantern");
+        this.run("setblock 1749 -60 11 oak_leaves[persistent=true]");
+        this.run("setblock 1749 -59 11 oak_leaves[persistent=true]");
+        this.run("setblock 1755 -60 6 torch");
+        this.run("summon armor_stand 1754.5 -60 2.5 {Rotation:[160f,0f],ShowArms:1b,"
                 + "equipment:{chest:{id:golden_chestplate},head:{id:iron_helmet}}}");
         this.run("item replace entity @a weapon.mainhand with minecraft:torch");
     }

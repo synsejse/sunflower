@@ -95,8 +95,6 @@ public class SunflowerGameTest implements FabricClientGameTest {
             world.getServer().runCommand("gamerule spawn_mobs false");
             world.getServer().runCommand("gamerule send_command_feedback false");
             world.getServer().runCommand("weather clear 1000000");
-            world.getServer().runCommand("gamemode creative @a");
-            world.getServer().runCommand("item replace entity @a weapon.mainhand with minecraft:oak_sapling");
             if (BENCHMARK) {
                 new Benchmark(context, world).benchmark();
                 return;

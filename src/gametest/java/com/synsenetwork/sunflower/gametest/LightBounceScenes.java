@@ -128,11 +128,11 @@ final class LightBounceScenes extends SceneGroup {
     void sunlitCorner() {
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.visit("300.5 -59 23.5 180 32");
+        this.visit("1200.5 -59 23.5 180 32");
         this.run("time set " + NOON);
-        this.run("fill 290 -60 18 310 -60 35 gray_concrete");
-        this.run("fill 290 -59 20 310 -55 20 smooth_quartz");
-        this.run("fill 290 -57 21 310 -57 22 smooth_quartz_slab[type=top]");
+        this.run("fill 1190 -60 18 1210 -60 35 gray_concrete");
+        this.run("fill 1190 -59 20 1210 -55 20 smooth_quartz");
+        this.run("fill 1190 -57 21 1210 -57 22 smooth_quartz_slab[type=top]");
         this.configure(config -> {
             config.ambientIntensity = 0.25F;
             config.clouds = false;

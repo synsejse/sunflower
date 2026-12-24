@@ -110,9 +110,13 @@ abstract class SceneGroup {
     final TestSingleplayerContext world;
     private Change pending = Change.WORLD;
 
+    /** Starts with a player whom no group before has left in another state. */
     SceneGroup(ClientGameTestContext context, TestSingleplayerContext world) {
         this.context = context;
         this.world = world;
+
+        this.run("gamemode creative @a");
+        this.run("item replace entity @a weapon.mainhand with air");
     }
 
     /** Runs a command as the server, which has to succeed. */
@@ -208,13 +212,22 @@ abstract class SceneGroup {
 
     final void goTo(int time, String pose) {
         this.run("time set " + time);
-        this.run("tp @a " + pose);
+        this.teleport(pose);
     }
 
     /** Moves the player and waits for the terrain there, which commands can't change before. */
     final void visit(String pose) {
-        this.run("tp @a " + pose);
+        this.teleport(pose);
         this.waitForTerrain();
+    }
+
+    private void teleport(String pose) {
+        this.run("tp @a " + pose);
+        // Whoever has touched the ground no longer flies, and would fall from the next place in the air.
+        this.world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().forEach(player -> {
+            player.getAbilities().flying = player.getAbilities().mayfly;
+            player.onUpdateAbilities();
+        }));
     }
 
     final void goToDimension(String dimension, String pose) {
