@@ -11,6 +11,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
+import com.synsenetwork.sunflower.client.render.environment.Caustics;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
 import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
@@ -111,6 +112,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final NoiseTexture noise = new NoiseTexture(this.ctx, NoiseTexture.NOISE);
     private final NoiseTexture waves = new NoiseTexture(this.ctx, NoiseTexture.WAVES);
     private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
+    private final Caustics caustics = new Caustics(this.ctx, this.uniforms, this.waves);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
@@ -118,7 +120,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final Ngx ngx = new Ngx(this.ctx);
     private final Upscaler upscaler = new Upscaler(this.ctx, this.ngx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
-            this.lights, this.noise, this.waves, this.effects);
+            this.lights, this.noise, this.waves, this.caustics, this.effects);
     private final HdrOutput hdr = new HdrOutput(this.ctx);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx, this.hdr);
@@ -733,6 +735,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.sceneBindings.write(this.frame, this.targets);
         this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
         this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
+        if (view.waterCaustics()) {
+            this.caustics.record(cb, this.frame);
+        }
         this.ctx.barriers.sceneToTracing(cb);
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
     }
@@ -891,6 +896,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.targets.close();
         this.weather.close();
         this.frameWarp.close();
+        this.caustics.close();
         this.uniforms.close();
         this.textures.close();
         this.noise.close();

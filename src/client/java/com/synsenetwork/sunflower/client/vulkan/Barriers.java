@@ -105,13 +105,15 @@ public final class Barriers {
                         | KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR);
     }
 
-    /** From builds, and dispatches that prepare the frame, to those that trace rays. */
+    /** From builds, and dispatches and draws that prepare the frame, to the dispatches that trace rays. */
     public void sceneToTracing(VkCommandBuffer cb) {
         this.record(cb,
                 KHRSynchronization2.VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR
-                        | VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK14.VK_PIPELINE_STAGE_2_COPY_BIT,
+                        | VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK14.VK_PIPELINE_STAGE_2_COPY_BIT
+                        | VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
-                        | VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                        | VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT
+                        | VK14.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                 KHRSynchronization2.VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
                         | VK14.VK_ACCESS_2_UNIFORM_READ_BIT

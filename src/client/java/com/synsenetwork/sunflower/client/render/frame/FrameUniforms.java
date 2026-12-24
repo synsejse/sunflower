@@ -202,6 +202,7 @@ public final class FrameUniforms implements AutoCloseable {
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
         boolean softSunShadow = config.softSunShadows && config.sunShadows && config.sunDiameter > 0
                 && (hasDenoiser || reconstructed);
+        boolean waterCaustics = config.waterCaustics && config.sunShadows && skybox != Skybox.NONE;
         boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
                 && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
 
@@ -222,7 +223,7 @@ public final class FrameUniforms implements AutoCloseable {
         return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
                 indirectRays, lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
                 config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
-                lightChanges, softSunShadow, config.waterWaves, coloredLightFog, airGrid,
+                lightChanges, softSunShadow, config.waterWaves, waterCaustics, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
                 this.canCompare(camera, state, picture), rainPuddles, this.atmosphere.wind(state, config), jitter,
                 antiAliases, reconstructed, photo, frameMs, MS_PER_SECOND / this.smoothedFrameMs);
@@ -263,7 +264,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.NIGHT_NEBULAE.bitIf(config.nightNebulae)
                 | Feature.AURORA.bitIf(config.aurora)
                 | Feature.WATER_WAVES.bitIf(config.waterWaves)
-                | Feature.WATER_CAUSTICS.bitIf(config.waterCaustics)
+                | Feature.WATER_CAUSTICS.bitIf(view.waterCaustics())
                 | Feature.WATER_FOAM.bitIf(config.waterFoam)
                 | Feature.FANCY_GLASS.bitIf(config.fancyGlass)
                 | Feature.TRANSLUCENT_LIGHT.bitIf(config.translucentLight)

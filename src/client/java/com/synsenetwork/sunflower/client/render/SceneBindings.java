@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.render.environment.Caustics;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
@@ -41,19 +42,21 @@ public final class SceneBindings implements AutoCloseable {
     private final LightGrid lights;
     private final NoiseTexture noise;
     private final NoiseTexture waves;
+    private final Caustics caustics;
     private final SceneEffects effects;
     /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
     final SunflowerBuffer skyPalette;
     public final DescriptorSets descriptors;
 
     SceneBindings(SunflowerVulkanContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
-                  LightGrid lights, NoiseTexture noise, NoiseTexture waves, SceneEffects effects) {
+                  LightGrid lights, NoiseTexture noise, NoiseTexture waves, Caustics caustics, SceneEffects effects) {
         this.uniforms = uniforms;
         this.tlas = tlas;
         this.textures = textures;
         this.lights = lights;
         this.noise = noise;
         this.waves = waves;
+        this.caustics = caustics;
         this.effects = effects;
         this.skyPalette = SunflowerBuffer.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
@@ -67,7 +70,8 @@ public final class SceneBindings implements AutoCloseable {
                 Binding.SAMPLED,
                 Binding.IMAGE,
                 Binding.UNIFORMS,
-                Binding.UNIFORMS);
+                Binding.UNIFORMS,
+                Binding.SAMPLED);
     }
 
     /** Only the idle slot may be updated. Object identity also catches recycled Vulkan handles. */
@@ -81,6 +85,7 @@ public final class SceneBindings implements AutoCloseable {
             this.waves.write(this.descriptors, frame, 6);
             this.descriptors.buffer(frame, 8, this.effects.buffer(frame));
             this.descriptors.buffer(frame, 9, this.skyPalette);
+            this.caustics.write(this.descriptors, frame, 10);
         }
 
         // TlasBuilder.grow replaces the structure and records together.

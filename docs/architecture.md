@@ -268,6 +268,7 @@ Shadow rays go on through translucent surfaces and collect their tint (`TintFilt
 
 - **Glass** multiplies the light by `transmittanceOf` at each face. Tinted glass lets nothing through.
 - **Water** swallows it with the length of the way (`waterTransmittance`), red more than blue: white light has the biome's water color after 8 blocks, as with the attenuation color and distance of glTF's volumes. From there on all colors fade alike. With glTF's formula nothing but pure blue would be left deep down. The filter subtracts the distances of faces that lead in from those that lead out, in any order. The surface bundles the light into `causticsAt`, which is 1 on average.
+- **Caustics** come from the waves that water shows. `caustics_pass.slang` lays a grid over the 12.5 blocks after which its two narrower waves repeat, sends each corner to where the slope there bends the light of the sun, and draws the triangles between them into a tile. Each is as bright as it got smaller, and what overlaps adds up (`GraphicsPipeline.Output.LIGHT`). `Caustics` does so once per frame for the light 1, 2, 4, 8 and 16 blocks below the surface, and `causticsAt` blends the two closest. The swell repeats too late for a tile. The light that it bundles doesn't cross on its way down, so `swellLight` works out how much smaller the area gets that a piece of the surface lights up. All light goes straight down for this, whatever the sun's height. Only the rays of what the camera sees and of the air look caustics up. For all other light the average has to do, which has no noise. Beams in the air have twice the contrast (`BEAM_CONTRAST`), as most of it evens out along the view.
 - Only the rays of the first ReSTIR pass and of the glow in the air meet nothing but opaque surfaces.
 
 ### Sky
@@ -680,7 +681,8 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `SceneEffects` — the uniform buffer for portals, the enchantment glint, and the lights of entities (64 bytes and 32 for each of 31 lights).
 - `WeatherColumns` — where rain and snow fall around the camera, as vanilla has worked it out, for `weather.slang`.
 - `NoiseTexture` — Complementary's noise and wave images with a repeating, linear sampler. The CPU writes them straight into the image.
-- `SceneBindings` — descriptor set 0, shared by all passes. Each idle slot refreshes replaced resources and writes the texture array only when its revision changes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, and `SkyPalette`.
+- `Caustics` — draws the light below waves into an `R16_SFLOAT` image of 2570×514, see [Translucency](#translucency).
+- `SceneBindings` — descriptor set 0, shared by all passes. Each idle slot refreshes replaced resources and writes the texture array only when its revision changes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, and the caustics.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists them with the images they read, also from last frame, and write, in the order of their bindings.
 - `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
@@ -727,7 +729,7 @@ Passes (compute, `8×8` workgroups unless noted):
 - `post_final_pass.slang`, `hdr_present_pass.slang` — see [HDR Output](#hdr-output-experimental). Their only descriptor set is their own, with push constants in place of `Frame`.
 - `hand_light_pass.slang`, `hand_pass.slang`, `hand_glow_source_pass.slang`, `hand_glow_pass.slang` — see [Hands](#hands).
 
-Graphics: `picture_pass.slang` writes display color and reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline, `hand_overlay_pass.slang` lays the hands and their glow over the picture.
+Graphics: `caustics_pass.slang` draws the light that waves bundle before anything is traced (see [Translucency](#translucency)), `picture_pass.slang` writes display color and reverse-Z `SV_Depth`, `selection_outline_pass.slang` draws the block outline, `hand_overlay_pass.slang` lays the hands and their glow over the picture.
 
 A shader with an entry point ends in `_pass`, and Java names it by its path without the extension (`"lighting/sun/sun_shadow_pass"`). Everything else is a module, which others import by its path (`import lighting.emissive.light_grid;`). Always use the whole path, even from the same folder, so that each module has only one name:
 
@@ -736,7 +738,7 @@ A shader with an entry point ends in `_pass`, and Java names it by its path with
 | `common/` | `frame` (uniforms, camera rays, places in the picture, encodings of the G-buffer), `visible_surface`, `gbuffer_surface` (reads the G-buffer back into a `VisibleSurface`), `surface_point` (one in 16 bytes, for neighbours and the next frame), `scene_effects`, `math`, `color`, `noise` (low-discrepancy and random numbers), `noise_texture` |
 | `geometry/` | `ray_traversal` (scene bindings, texture sampling, and `traverse`, the only loop over ray hits), `terrain` (decodes vertices into a `Surface`), `vertex_light_word`, `greedy_mesh`, `texture_filter` (how wide rays are on what they hit) |
 | `material/` | `surface_material`, `hit_material`, `brdf`, `relief`, `wet_puddles`, `drop_rings`, `portals`, `entity_effects`; `ipbr/` with `ipbr` and its parts |
-| `translucency/` | `translucent_rays` (rays that go on through water and glass), `translucent_light` (what they make of light from either side), `layer_light` (the images of the light on them and in them), `view_path` (a camera ray's way through them), `water_glass`, `reflection` (what is in front of the end of a reflected ray) |
+| `translucency/` | `translucent_rays` (rays that go on through water and glass), `translucent_light` (what they make of light from either side), `layer_light` (the images of the light on them and in them), `view_path` (a camera ray's way through them), `waves` (their shape, and the image of the caustics), `water_glass`, `reflection` (what is in front of the end of a reflected ray) |
 | `foliage/` | `foliage`, `waving` |
 | `lighting/` | `surface_lighting` (vanilla's light levels, direct light, the Nether's haze), `direct_light`, `lit_surface` (what a surface shows once its light is known), `relief_light` (light of a flat face on the slopes of its texture), `face_light` (denoised light at the edges of a face), `reservoir_history` (how much of the past still counts), `neighbor_offsets` (where RTXDI looks for neighbours), and `rtxdi_reservoirs` (where its reservoirs are), which is included and not imported, as RTXDI's headers are |
 | `lighting/emissive/` | `light_grid`, `light_candidates`, `light_sample`, `restir_di_bridge` (what RTXDI asks of a renderer) |

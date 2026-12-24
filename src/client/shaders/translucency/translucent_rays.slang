@@ -110,12 +110,21 @@ public void traceLayers(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, floa
     }
 }
 
+// Leaves caustics out, which is right on average and has no noise.
+static const float NO_CAUSTICS = -1;
+// How much clearer sunbeams in water are than the light that waves bundle makes them. Most of it evens out along the
+// view.
+static const float BEAM_CONTRAST = 2;
+
 // Multiplies what all blocks on the way leave of a light, linear.
 struct TintFilter : IHitFilter
 {
     float3 direction;
     // See foliageTransmission. 0 tests the alpha of foliage instead, as for sharp shadows and rays of no width.
     float beamWidth;
+    // That of causticsAt, or NO_CAUSTICS.
+    float causticsFootprint;
+    float causticsContrast;
     float3 tint = 1;
     // The nearest of what tints it, MAX_DISTANCE without anything.
     float tintDistance = MAX_DISTANCE;
@@ -147,8 +156,8 @@ struct TintFilter : IHitFilter
             bool leaves = surface.translucentBlock == TranslucentBlock::WaterInside;
             waterDepth += leaves ? hit.distance : -hit.distance;
             waterTint += float4(surface.tint.rgb, 1);
-            if (leaves)
-                tint *= causticsAt(surface.position);
+            if (leaves && causticsFootprint >= 0)
+                tint *= max(lerp(1, causticsAt(surface.position, hit.distance, causticsFootprint), causticsContrast), 0);
             tintDistance = min(tintDistance, hit.distance);
             return false;
         }
@@ -174,7 +183,8 @@ struct TintFilter : IHitFilter
 };
 
 // The share of light that gets through all blocks on a way back to its source, linear. 0 if any is opaque.
-// `beamWidth` is that of TintFilter.
+// `beamWidth` is that of TintFilter. Only rays with one see caustics, all of their detail: whoever takes rays that wide
+// starts them all over the beam.
 public float3 lightShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance,
                          uint mask, float beamWidth = 0)
 {
@@ -182,7 +192,7 @@ public float3 lightShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
         return 1;
 
     RayDesc ray = { origin, 0, direction, distance };
-    TintFilter filter = { direction, beamWidth };
+    TintFilter filter = { direction, beamWidth, beamWidth > 0 ? 0 : NO_CAUSTICS, BEAM_CONTRAST };
     SceneHit blocker = traverse(query, ray,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
     return blocker.exists() ? 0 : filter.share();
@@ -222,8 +232,9 @@ public struct SunRay
     public float blockerDistance;
 };
 
-// The same with the distance that a soft shadow depends on.
-public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float beamWidth)
+// The same with the distance that a soft shadow depends on, for a pixel that is `footprint` blocks wide at the origin.
+// A soft shadow covers all of it, through which foliage lets the open share of the light. A sharp one tests alpha.
+public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float footprint)
 {
     if (frame.lightStrength <= 0)
         return { 0, MAX_DISTANCE };
@@ -231,7 +242,7 @@ public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
         return { 1, MAX_DISTANCE };
 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
-    TintFilter filter = { direction, beamWidth };
+    TintFilter filter = { direction, frame.sunRadius > 0 ? footprint : 0, footprint, 1 };
     uint flags = RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
     if (frame.sunRadius == 0)
         flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;

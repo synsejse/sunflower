@@ -225,7 +225,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
                 // Without a ray, particles are in the sun wherever the sky reaches.
                 float3 sun = surface.translucentBlock == TranslucentBlock::None
                     ? surface.skyLight
-                    : sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
+                    : sunRay(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection,
+                        frame.pixelSpread * hit.distance).share;
                 light += directRadiance() * sun * directCosine(material.normal);
             }
             color *= linearToGamma(light + nightVisionLift(surface.skyLight));

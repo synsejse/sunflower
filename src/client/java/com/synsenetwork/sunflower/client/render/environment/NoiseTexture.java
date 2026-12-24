@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCopyMemoryToImageInfo;
@@ -82,6 +83,10 @@ public final class NoiseTexture implements AutoCloseable {
 
     public void write(DescriptorSets descriptors, int frame, int binding) {
         descriptors.image(frame, binding, this.image.view, this.sampler);
+    }
+
+    public void write(PassDescriptors descriptors, int binding) {
+        descriptors.image(binding, this.image.view, this.sampler);
     }
 
     @Override

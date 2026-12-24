@@ -27,8 +27,8 @@ import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
 
 /**
- * Draws triangles into vanilla's main target, in a render pass of their own. The shader makes up its vertices, with the
- * entry points {@code vertexMain} and {@code fragmentMain}.
+ * Draws triangles into vanilla's main target or an image of ours, in a render pass of their own. The shader makes up
+ * its vertices, with the entry points {@code vertexMain} and {@code fragmentMain}.
  */
 public final class GraphicsPipeline implements AutoCloseable {
     public enum Output {
@@ -37,7 +37,13 @@ public final class GraphicsPipeline implements AutoCloseable {
         /** Replaces the colour wherever the depth target holds nothing closer. */
         COLOR,
         /** Premultiplied RGB and coverage over the target, independent of depth. */
-        OVERLAY
+        OVERLAY,
+        /** Adds up strips of triangles in a cleared image of one FP16 channel. */
+        LIGHT;
+
+        private boolean usesDepth() {
+            return this == PICTURE || this == COLOR;
+        }
     }
 
     private static final int STAGES = VK12.VK_SHADER_STAGE_VERTEX_BIT | VK12.VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -67,7 +73,8 @@ public final class GraphicsPipeline implements AutoCloseable {
     }
 
     private long create(String shader, ShaderCode code) {
-        boolean usesDepth = this.output != Output.OVERLAY;
+        boolean usesDepth = this.output.usesDepth();
+        boolean isLight = this.output == Output.LIGHT;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
             stages.get(0).sType$Default()
@@ -93,7 +100,14 @@ public final class GraphicsPipeline implements AutoCloseable {
                         .dstAlphaBlendFactor(VK12.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
                         .alphaBlendOp(VK12.VK_BLEND_OP_ADD);
             }
-            formats.colorAttachmentCount(1).pColorAttachmentFormats(stack.ints(VK12.VK_FORMAT_R8G8B8A8_UNORM));
+            if (isLight) {
+                attachment.blendEnable(true)
+                        .srcColorBlendFactor(VK12.VK_BLEND_FACTOR_ONE)
+                        .dstColorBlendFactor(VK12.VK_BLEND_FACTOR_ONE)
+                        .colorBlendOp(VK12.VK_BLEND_OP_ADD);
+            }
+            formats.colorAttachmentCount(1).pColorAttachmentFormats(
+                    stack.ints(isLight ? VK12.VK_FORMAT_R16_SFLOAT : VK12.VK_FORMAT_R8G8B8A8_UNORM));
             blending.attachmentCount(1).pAttachments(attachment);
 
             VkGraphicsPipelineCreateInfo.Buffer info = VkGraphicsPipelineCreateInfo.calloc(1, stack).sType$Default()
@@ -101,7 +115,8 @@ public final class GraphicsPipeline implements AutoCloseable {
                     .pStages(stages)
                     .pVertexInputState(VkPipelineVertexInputStateCreateInfo.calloc(stack).sType$Default())
                     .pInputAssemblyState(VkPipelineInputAssemblyStateCreateInfo.calloc(stack).sType$Default()
-                            .topology(VK12.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST))
+                            .topology(isLight ? VK12.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP
+                                    : VK12.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST))
                     .pViewportState(VkPipelineViewportStateCreateInfo.calloc(stack).sType$Default()
                             .viewportCount(1).scissorCount(1))
                     .pRasterizationState(VkPipelineRasterizationStateCreateInfo.calloc(stack).sType$Default()
@@ -132,8 +147,8 @@ public final class GraphicsPipeline implements AutoCloseable {
     /**
      * Draws into targets of the given size, which are in {@code VK_IMAGE_LAYOUT_GENERAL}.
      *
-     * @param colorView     view of an {@code RGBA8} target
-     * @param depthView     view of a {@code D32} target, unused if the output is {@link Output#OVERLAY}
+     * @param colorView     view of an {@code RGBA8} target, or an {@code R16_SFLOAT} one for {@link Output#LIGHT}
+     * @param depthView     view of a {@code D32} target for {@link Output#PICTURE} and {@link Output#COLOR}
      * @param pushConstants {@code null} if the pipeline has none
      */
     public void draw(VkCommandBuffer cb, int width, int height, long colorView, long depthView,
@@ -145,7 +160,7 @@ public final class GraphicsPipeline implements AutoCloseable {
             VkRenderingInfo rendering = VkRenderingInfo.calloc(stack).sType$Default()
                     .renderArea(area.get(0))
                     .layerCount(1);
-            if (this.output != Output.OVERLAY) {
+            if (this.output.usesDepth()) {
                 rendering.pDepthAttachment(VkRenderingAttachmentInfo.calloc(stack).sType$Default()
                         .imageView(depthView)
                         .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
@@ -156,8 +171,11 @@ public final class GraphicsPipeline implements AutoCloseable {
             rendering.pColorAttachments(VkRenderingAttachmentInfo.calloc(1, stack).sType$Default()
                     .imageView(colorView)
                     .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
-                    .loadOp(this.output == Output.PICTURE
-                            ? VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK12.VK_ATTACHMENT_LOAD_OP_LOAD)
+                    .loadOp(switch (this.output) {
+                        case PICTURE -> VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+                        case COLOR, OVERLAY -> VK12.VK_ATTACHMENT_LOAD_OP_LOAD;
+                        case LIGHT -> VK12.VK_ATTACHMENT_LOAD_OP_CLEAR;
+                    })
                     .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE));
 
             VK13.vkCmdBeginRendering(cb, rendering);

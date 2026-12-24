@@ -1,17 +1,28 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.ARGB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
 
 /** Water and glass. */
 final class WaterScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+    /** Narrower than the lines of light on the floor of the pool. */
+    private static final int BLOCK_PIXELS = 4;
+    /** How much of 255 the lines and the dark between them are at least off an even light. */
+    private static final double MIN_CAUSTICS = 3;
+    /** How much of 255 they may change the average, which the display's gamma also does. */
+    private static final double MAX_CAUSTICS_LIGHT = 6;
+
     WaterScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -151,6 +162,45 @@ final class WaterScenes extends SceneGroup {
         }
         if (flamePixels == 0 || smokePixels == 0) {
             throw new AssertionError("Moving pixels in flame " + flamePixels + ", smoke " + smokePixels);
+        }
+    }
+
+    /** Waves only move light around: lines of it on the floor of a pool, and less between them. */
+    void caustics() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.visit("450.5 -45 -10");
+        // 3, 6 and 10 blocks deep.
+        this.run("fill 440 -60 0 461 -50 14 sandstone");
+        this.run("fill 441 -59 1 460 -50 13 water");
+        this.run("fill 441 -59 1 446 -53 13 sandstone");
+        this.run("fill 447 -59 1 453 -56 13 sandstone");
+        this.goTo(NOON, "450.5 -46 -1.5 0 45");
+        this.screenshot("caustics_pool");
+        this.goTo(NOON, "448.5 -51.5 3.5 -20 45");
+        this.screenshot("caustics_under_water");
+
+        this.configure(config -> config.eyeAdaptation = false);
+        this.checkCaustics("shallow", "443.5 -50.6 7.5 0 90");
+        this.checkCaustics("deep", "457.5 -55.5 4 0 90");
+        this.configure(config -> config.eyeAdaptation = new SunflowerConfig().eyeAdaptation);
+        this.toggleHud();
+        this.run("gamemode creative @a");
+    }
+
+    /** They must show on the ground below a camera and leave it as bright as it is without them. */
+    private void checkCaustics(String depth, String place) {
+        this.goTo(NOON, place);
+        BufferedImage lines = this.picture("caustics_" + depth);
+        this.configure(config -> config.waterCaustics = false);
+        BufferedImage even = this.picture("caustics_" + depth + "_off");
+        this.configure(config -> config.waterCaustics = true);
+
+        Difference difference = this.difference(lines, even, BLOCK_PIXELS);
+        LOGGER.info("Caustics in {} water: {} of 255 of contrast, {} brighter", depth, difference.absolute(),
+                difference.brighter());
+        if (difference.absolute() < MIN_CAUSTICS || Math.abs(difference.brighter()) > MAX_CAUSTICS_LIGHT) {
+            throw new AssertionError("Caustics in " + depth + " water change the light by " + difference);
         }
     }
 

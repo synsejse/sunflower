@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
  * @param lightChanges     whether {@code Target.LIGHT_CONFIDENCE} tells the denoiser where to forget the past
  * @param softSunShadow    whether {@code Target.SUN_SHADOW} needs it to, as each ray goes to another part of the sun
  * @param waterWaves       whether a ray can turn at water and needs a refraction image
+ * @param waterCaustics    whether shadow rays look up the light that waves bundle, which {@code Caustics} draws
  * @param coloredLightFog  whether emissive light needs its own air grid
  * @param airGrid          whether the air samples light from the grid
  * @param volumetrics      whether anything in the air gives or scatters light
@@ -44,8 +45,8 @@ public record FrameView(CameraView camera, PictureSettings picture, boolean emis
                         boolean specularLight, boolean smoothRelief, int indirectRays, int lightBounces,
                         boolean restirPt, boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse,
                         boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean waterWaves,
-                        boolean coloredLightFog, boolean airGrid, boolean volumetrics, boolean clouds,
-                        boolean hasHistory, boolean rainPuddles, FoliageWind wind, Vector2fc jitter,
+                        boolean waterCaustics, boolean coloredLightFog, boolean airGrid, boolean volumetrics,
+                        boolean clouds, boolean hasHistory, boolean rainPuddles, FoliageWind wind, Vector2fc jitter,
                         boolean antiAliases, boolean reconstructed, @Nullable PhotoSample photo, float frameMs,
                         float smoothedFps) {
     /** See {@link PhotoSample#isRaw}. */

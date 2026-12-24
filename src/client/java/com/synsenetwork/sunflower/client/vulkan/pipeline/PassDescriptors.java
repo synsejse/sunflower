@@ -61,6 +61,11 @@ public final class PassDescriptors implements AutoCloseable {
         this.images.position(binding).imageView(view);
     }
 
+    /** For {@link Binding#SAMPLED} ones that need another sampler. */
+    public void image(int binding, long view, long sampler) {
+        this.images.position(binding).imageView(view).sampler(sampler);
+    }
+
     /** Pushes what each binding was last set to. All of them must have been set. */
     void push(VkCommandBuffer cb, int bindPoint, long pipelineLayout, int setIndex) {
         VK14.vkCmdPushDescriptorSet(cb, bindPoint, pipelineLayout, setIndex, this.writes);

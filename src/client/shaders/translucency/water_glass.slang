@@ -9,9 +9,12 @@ import common.noise_texture;
 import geometry.terrain;
 import geometry.vertex_light_word;
 import material.drop_rings;
+import translucency.waves;
 
 // SceneBindings binds it: the slopes of waves in red and green and their height in alpha. It repeats after 1.
 [[vk::binding(6, 0)]] Sampler2D<float4> waveImage;
+// The same for what caustics_pass.slang has drawn.
+[[vk::binding(10, 0)]] Sampler2D<float> causticsImage;
 
 // Width of the frame around a block of glass.
 static const float GLASS_FRAME = 1.0 / 16;
@@ -19,11 +22,6 @@ static const float GLASS_FRAME = 1.0 / 16;
 static const float WAVE_TEXELS = 256;
 // Waves narrower than this many texels per pixel would flicker, as nothing smooths them out over time yet.
 static const float WAVE_FADE_TEXELS = 8;
-// Blocks after which all patterns on water repeat, so that positions can start over without a seam.
-static const float WAVE_PERIOD = 1000;
-static const float WAVE_SCALE = 0.032;
-static const float WATER_SPEED = 1.1;
-static const float WAVE_SLOPE = 0.24;
 // Of waves too small to see. They spread the mirrored sun over more of the water.
 public static const float RIPPLE_ROUGHNESS = 0.2;
 static const float WATER_IOR = 1.333;
@@ -39,6 +37,14 @@ static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
 // After this many blocks of water, white light has the biome's water color. From there on it only gets darker, or
 // nothing but blue would be left of it.
 static const float WATER_TINT_BLOCKS = 8;
+// That of the last of the TILES.
+static const float MAX_CAUSTICS_DEPTH = 16;
+// Of the lines, in blocks.
+static const float CAUSTICS_WIDTH = 0.1;
+static const float SWELL_LINE_WIDTH = 0.5;
+// Deeper down, the light that the swell bundles crosses.
+static const float MAX_SWELL_DEPTH = 8;
+static const float MAX_SWELL_LIGHT = 3;
 // Farther into water than this, nothing of its color reaches the surface.
 static const float MAX_WATER_DEPTH = 64;
 
@@ -85,18 +91,6 @@ public bool isLayerVisible(Surface surface, float alpha, float minAlpha)
         || surface.translucentBlock == TranslucentBlock::Glass && frame.has(Feature::FancyGlass);
 }
 
-// In the plane of the surface, the same for the sides of waterfalls.
-float2 wavePosition(float3 position)
-{
-    float3 camera = frame.cameraWorldPosition;
-    return WAVE_SCALE * (fmod(camera.xz, WAVE_PERIOD) + position.xz + (camera.y + position.y) * 2);
-}
-
-float2 waveWind()
-{
-    return float2(0, -frame.seconds * WATER_SPEED * 0.018);
-}
-
 // `footprint` is the width of a pixel in the same units as `position`.
 float2 waveSlope(float2 position, float footprint)
 {
@@ -141,12 +135,12 @@ float3 waveNormal(Surface surface, float3 direction, float distance, float2 ring
     if (!frame.has(Feature::WaterWaves))
         return flat;
 
-    float2 position = wavePosition(surface.position) * 2.5;
-    float2 wind = waveWind() * 2.5;
-    float footprint = footprintOn(surface, direction, distance) * WAVE_SCALE * 2.5;
-    float2 slope = waveSlope(position + wind, footprint) * 1.70
-        + waveSlope(position * 4 - 2 * wind, footprint * 4) * 0.75
-        + waveSlope(position * 0.25 - 0.5 * wind, footprint * 0.25) * 2
+    float2 position = wavePosition(surface.position) * WAVES_PER_POSITION;
+    float2 wind = waveWind() * WAVES_PER_POSITION;
+    float footprint = footprintOn(surface, direction, distance) / TILE_BLOCKS;
+    float2 slope = waveSlope(position + wind, footprint) * WAVES_SHARE
+        + waveSlope(position * 4 - 2 * wind, footprint * 4) * RIPPLES_SHARE
+        + waveSlope(position * 0.25 - 0.5 * wind, footprint * 0.25) * SWELL_SHARE
         + waveSlope(position * 0.05 - 0.05 * wind, footprint * 0.05) * 2;
     // Waves hide each other's far sides from a low angle, which makes the water look calmer.
     float grazing = saturate(1 + dot(flat, direction));
@@ -251,23 +245,46 @@ public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 directi
     return material;
 }
 
-// The light that waves bundle where it goes through the surface of water, 1 on average.
-public float causticsAt(float3 position)
+float causticsIn(float2 place, uint tile)
+{
+    return causticsImage.SampleLevel(causticsTexel(place, tile) / CAUSTICS_SIZE, 0);
+}
+
+// The same of the swell, which repeats too late for the tiles of caustics_pass.slang. The light that it bundles doesn't
+// cross on its way down, so the area that a piece of the surface lights up tells how bright it is there.
+float swellLight(float2 position, float depth)
+{
+    static const float TEXEL = 1 / WAVE_TEXELS;
+    float2 place = position * 0.25 - 0.5 * waveWind() * WAVES_PER_POSITION;
+    float2 alongX = waveImage.SampleLevel(place + float2(TEXEL, 0), 0).rg
+        - waveImage.SampleLevel(place - float2(TEXEL, 0), 0).rg;
+    float2 alongZ = waveImage.SampleLevel(place + float2(0, TEXEL), 0).rg
+        - waveImage.SampleLevel(place - float2(0, TEXEL), 0).rg;
+    float shift = BEND * min(depth, MAX_SWELL_DEPTH) * WAVE_SLOPE * SWELL_SHARE;
+    float scale = shift * 0.25 / TILE_BLOCKS / (2 * TEXEL);
+    alongX *= scale;
+    alongZ *= scale;
+    float area = (1 - alongX.x) * (1 - alongZ.y) - alongX.y * alongZ.x;
+    return 1 / max(area, 1 / MAX_SWELL_LIGHT);
+}
+
+// The light that waves bundle, 1 on average, `depth` blocks below where it goes through the surface of water, for a
+// pattern that is seen in dots as wide as `footprint`.
+public float causticsAt(float3 surfacePosition, float depth, float footprint)
 {
     if (!frame.has(Feature::WaterCaustics))
         return 1;
 
-    static const float OFFSET = 0.001;
-    static const float CONTRAST = 11;
-    float2 world = fmod(frame.cameraWorldPosition.xz, WAVE_PERIOD) + position.xz;
-    float2 wind = float2(0, frame.seconds * WATER_SPEED * 0.035);
-    float2 first = world * 0.08 + wind;
-    float2 second = world * 0.06 - wind;
-    float2 difference = waveImage.SampleLevel(first + float2(OFFSET, 0), 0).rg
-        - waveImage.SampleLevel(first - float2(OFFSET, 0), 0).rg
-        + waveImage.SampleLevel(second + float2(0, OFFSET), 0).rg
-        - waveImage.SampleLevel(second - float2(0, OFFSET), 0).rg;
-    return lerp(0.6, 1.7, saturate(0.35 + CONTRAST * (difference.x + difference.y)));
+    float2 position = wavePosition(surfacePosition) * WAVES_PER_POSITION;
+    float2 place = frac(position);
+    float tile = clamp(log2(max(depth, 1)), 0, TILES - 1);
+    uint above = min(uint(tile), TILES - 2);
+    float light = lerp(causticsIn(place, above), causticsIn(place, above + 1), tile - above);
+
+    // It takes some depth to bring light together, and much more scatters it again.
+    float contrast = min(depth, 1) * min(MAX_CAUSTICS_DEPTH / depth, 1);
+    return lerp(1, light, contrast / (1 + pow2(footprint / CAUSTICS_WIDTH)))
+        * lerp(1, swellLight(position, depth), contrast / (1 + pow2(footprint / SWELL_LINE_WIDTH)));
 }
 
 // Light that a face of anything but water lets through, linear.

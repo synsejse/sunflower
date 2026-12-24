@@ -72,10 +72,9 @@ SunLight sunLightOn(uint2 pixel)
     // At the horizon of a surface, rays to the lower part of the disc would start below it, where nothing stops them.
     if (dot(direction, surface.geometricNormal) * dot(frame.lightDirection, surface.geometricNormal) <= 0)
         direction = frame.lightDirection;
-    // A soft shadow covers the pixel, through which foliage lets the open share of the light. A sharp one tests alpha.
-    float beamWidth = frame.sunRadius > 0 ? frame.pixelSpread * length(surface.position - frame.eye) : 0;
+    float footprint = frame.pixelSpread * length(surface.position - frame.eye);
     RayQuery<RAY_FLAG_NONE> query;
-    SunRay ray = sunRay(query, sunRayOrigin(surface, direction, noise.x), direction, beamWidth);
+    SunRay ray = sunRay(query, sunRayOrigin(surface, direction, noise.x), direction, footprint);
 
     // SIGMA_FrontEnd_PackPenumbra
     float penumbra = ray.blockerDistance < MAX_DISTANCE
