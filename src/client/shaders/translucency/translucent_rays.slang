@@ -80,6 +80,9 @@ struct LayerFilter : IHitFilter
             waterMaskDistance = min(waterMaskDistance, hit.distance);
             return false;
         }
+        // Flames and beams end camera rays. As a layer, such a surface could lie in front of itself by rounding.
+        if (!hit.isTranslucent())
+            return false;
 
         Surface surface = hit.surface(direction);
         float alpha = sampleSurface(hit, surface, direction, footprint).a;

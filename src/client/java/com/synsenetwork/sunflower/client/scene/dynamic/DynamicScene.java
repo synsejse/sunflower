@@ -287,7 +287,8 @@ public final class DynamicScene implements AutoCloseable {
         if (this.outOfView) {
             mask = TlasBuilder.MASK_OUT_OF_VIEW;
         } else if (this.isHand()) {
-            mask = material.castsShadow() ? TlasBuilder.MASK_HAND : TlasBuilder.MASK_HAND_TRANSLUCENT;
+            mask = material.layer() == ChunkSectionLayer.TRANSLUCENT
+                    ? TlasBuilder.MASK_HAND_TRANSLUCENT : TlasBuilder.MASK_HAND;
             flags |= GeometryFlags.HAND;
         }
         this.mesh.selectBucket(new DynamicMesh.Bucket(mask, material.textureIndex(), material.layer(), flags,
