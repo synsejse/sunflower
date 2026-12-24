@@ -61,6 +61,8 @@ static const float DEPTH_TOLERANCE = 0.06;
 static const float TRANSMISSION_TOLERANCE = 0.15;
 // In texels of the volumetrics.
 static const int UPSAMPLE_RADIUS = 3;
+// Of what mods draw as stars, as a share of the picture's height.
+static const float STAR_SHARE = 0.012;
 static const float3 DEBUG_SKY = 0.05;
 static const float3 DEBUG_UNKNOWN = float3(1, 0, 1);
 // Water moves what is behind it by a fraction of a block, which would be too dark to see.
@@ -133,6 +135,24 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
     return litSurface(surface, srgbAlbedo, emissionImage[pixel].rgb, gloss, light);
 }
 
+// Where the mod's sky is in this direction. It was drawn with the jitter of the camera rays.
+float2 modSkyUv(float3 direction)
+{
+    return clipUv(mul(frame.worldToClip, float4(frame.eye + direction, 1))) - frame.jitter;
+}
+
+// Without its stars, which are smaller than the gaps between these samples.
+float3 modSkyBetweenStars(float3 direction)
+{
+    static const float2 CORNERS[4] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
+    float2 uv = modSkyUv(direction);
+    float2 spacing = STAR_SHARE * float2(float(frame.size.y) / frame.size.x, 1);
+    float3 color = 1;
+    for (uint i = 0; i < 4; i++)
+        color = min(color, modSky.SampleLevel(uv + CORNERS[i] * spacing, 0).rgb);
+    return color;
+}
+
 // `aurora` is what the sky shows of it.
 float3 skyBehind(Pixel pixel, float3 aurora)
 {
@@ -140,9 +160,7 @@ float3 skyBehind(Pixel pixel, float3 aurora)
     if (!constants.showsModSky)
         return gammaToLinear(skyWithDisc(direction, aurora));
 
-    // It was drawn with the jitter of the camera rays.
-    float2 uv = clipUv(mul(frame.worldToClip, float4(frame.eye + direction, 1))) - frame.jitter;
-    return gammaToLinear(modSky.SampleLevel(uv, 0).rgb + endFlash(direction));
+    return gammaToLinear(modSky.SampleLevel(modSkyUv(direction), 0).rgb + endFlash(direction));
 }
 
 float3 opaqueColor(Pixel pixel, float3 aurora)
@@ -239,9 +257,12 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
     float translucentDistance = translucentAdd.a;
     bool hasTranslucent = translucentDistance > 0;
 
+    Optional<float3> sky = none;
+    if (constants.showsModSky && !pixel.isSky())
+        sky = modSkyBetweenStars(direction);
     AirLayer fog = pixel.isSky()
         ? fogBeforeSky(direction, distance, hasTranslucent)
-        : fogAlong(direction, distance);
+        : fogAlong(direction, distance, sky);
     // Comes with the fog in front of it, which covers the surface behind it already.
     AirLayer translucent = AirLayer(translucentAdd.rgb, transmission);
     CloudLayer clouds = cloudsIn(pixel, hasTranslucent, aurora);

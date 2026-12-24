@@ -83,7 +83,8 @@ public float borderOpacity(float3 offset)
     }
 }
 
-void addWorldFog(inout AirLayer fog, float3 direction, float distance, float3 offset)
+// `sky` is what the world's edge vanishes in, if that isn't Sunflower's own.
+void addWorldFog(inout AirLayer fog, float3 direction, float distance, float3 offset, Optional<float3> sky = none)
 {
     if (frame.dimension == Dimension::Overworld)
         fog.cover(skyPalette.caveFog, skyPalette.caveShare * (0.9 - 0.9 * exp(-distance * 0.015)));
@@ -95,7 +96,7 @@ void addWorldFog(inout AirLayer fog, float3 direction, float distance, float3 of
 
     float border = borderOpacity(offset);
     if (border > 1e-3)
-        fog.cover(skyGamma(direction, false), border);
+        fog.cover(sky.hasValue ? sky.value : skyGamma(direction, false), border);
 }
 
 // Haze that hides the sky too, in front of all other: the fog that some biomes have, and snow and sand in the air.
@@ -173,13 +174,13 @@ public float sightAt(float distance)
     return exp(-pow2(distance * 0.3 * frame.blindness) - pow4(distance * 0.075 * frame.darkness));
 }
 
-// All fog on the way along a camera ray to a surface.
-public AirLayer fogAlong(float3 direction, float distance)
+// All fog on the way along a camera ray to a surface. See addWorldFog for `sky`.
+public AirLayer fogAlong(float3 direction, float distance, Optional<float3> sky = none)
 {
     AirLayer fog = AirLayer();
     if (frame.has(Feature::Fog))
     {
-        addWorldFog(fog, direction, distance, direction * distance);
+        addWorldFog(fog, direction, distance, direction * distance, sky);
         addMediumFog(fog, distance);
         addSkyHaze(fog, direction, distance, false);
     }
