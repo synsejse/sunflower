@@ -14,13 +14,13 @@ import java.util.Arrays;
  * water around the place where it lands. Shaders show it as white water, see {@code whiteWaterOn} in
  * {@code water_glass.slang}. Used by one mesh worker at a time.
  */
-final class FallingWater {
+public final class FallingWater {
     /** Water has taken in all but 1/e of the air that it can hold after so many blocks. */
     private static final float BLOCKS_TO_WHITEN = 1.5F;
     /** From there on it stays the same. Low enough to end in the section above. */
     private static final int MAX_BLOCKS = 10;
-    /** How far foam spreads around the place where water lands. */
-    private static final int REACH = 2;
+    /** How far foam spreads around the place where water lands, in blocks. */
+    public static final int REACH = 2;
     /** The columns that can bring foam to a block, and with them to its corners. */
     private static final int COLUMNS = 2 * REACH + 1;
     private static final int MAX_BYTE = 255;
@@ -107,7 +107,10 @@ final class FallingWater {
     }
 
     private boolean isFalling(int x, int y, int z) {
-        FluidState fluid = this.region.getFluidState(this.position.setWithOffset(this.origin, x, y, z));
+        return isFalling(this.region.getFluidState(this.position.setWithOffset(this.origin, x, y, z)));
+    }
+
+    public static boolean isFalling(FluidState fluid) {
         return fluid.is(FluidTags.WATER) && fluid.getValueOrElse(FlowingFluid.FALLING, false);
     }
 }
