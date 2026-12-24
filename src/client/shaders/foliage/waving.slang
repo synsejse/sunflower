@@ -1,5 +1,6 @@
 // How the wind moves foliage: the waves of Complementary Unbound.
 module waving;
+import common.math;
 import geometry.vertex_light_word;
 
 // Mirrored in FoliageWind, 32 bytes.
@@ -19,20 +20,21 @@ public struct FoliageWind
 static const float WAVE_FADE_START = 36;
 static const float WAVE_END = 48;
 
-static const float WAVE_SPEED = 170;
 static const float WAVE_SIZE = 0.1;
 
-// FoliageWind.PERIOD_BLOCKS depends on the factors of x and z here and in windOffset.
-float3 windWave(float3 position, float time)
+// FoliageWind.PERIOD_BLOCKS depends on the factors of x and z here and in windOffset. In an hour, after which `seconds`
+// starts over, each wave comes by a whole number of times.
+float3 windWave(float3 position, float seconds)
 {
-    float size = sin(time * 0.0027 + position.x + position.y) * 0.04 + 0.04;
-    float gustA = sin(time * 0.0127);
-    float gustB = sin(time * 0.0089);
-    float gustC = sin(time * 0.0114);
+    float hourAngle = seconds / 3600 * 2 * PI;
+    float size = sin(hourAngle * 263 + position.x + position.y) * 0.04 + 0.04;
+    float gustA = sin(hourAngle * 1237);
+    float gustB = sin(hourAngle * 867);
+    float gustC = sin(hourAngle * 1110);
     return size * float3(
-        sin(time * 0.0224 + gustB + gustC + position.x - position.z + position.y),
-        sin(time * 0.0015 + gustC + gustA + position.x),
-        sin(time * 0.0063 + gustA + gustB - position.x + position.z + position.y));
+        sin(hourAngle * 2182 + gustB + gustC + position.x - position.z + position.y),
+        sin(hourAngle * 146 + gustC + gustA + position.x),
+        sin(hourAngle * 614 + gustA + gustB - position.x + position.z + position.y));
 }
 
 // How far a vertex is from where it rests. `restPosition` is relative to the camera.
@@ -45,13 +47,12 @@ public float3 windOffset(FoliageWind wind, float3 restPosition, LightWord word)
     if (strength <= 0)
         return 0;
 
-    float time = wind.seconds * WAVE_SPEED;
     float3 position = wind.camera + restPosition;
     if (wave == FoliageWave::Leaves)
-        return windWave(position * float3(0.75, 0.375, 0.75), time) * float3(4, 3, 8) * strength;
+        return windWave(position * float3(0.75, 0.375, 0.75), wind.seconds) * float3(4, 3, 8) * strength;
     if (wave == FoliageWave::Plant)
-        return windWave(position * float3(1, 0.5, 1), time) * float3(3, 0, 8) * strength;
+        return windWave(position * float3(1, 0.5, 1), wind.seconds) * float3(3, 0, 8) * strength;
 
-    float3 offset = windWave(position, time);
+    float3 offset = windWave(position, wind.seconds);
     return float3(offset.x * 8 + offset.y * 4, 0, offset.z * 3) * strength;
 }
