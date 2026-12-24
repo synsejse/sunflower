@@ -219,7 +219,8 @@ final class DimensionScenes extends SceneGroup {
 
     /** The first column of the row in the middle that is much more green than red, or the picture's width. */
     private int firstGreenColumn(BufferedImage picture) {
-        int row = picture.getHeight() / 2;
+        // Above the brightest part of the End's beams.
+        int row = picture.getHeight() / 8;
         for (int x = 0; x < picture.getWidth(); x++) {
             int color = picture.getRGB(x, row);
             if (ARGB.green(color) > ARGB.red(color) + MIN_GREEN) {
