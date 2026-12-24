@@ -41,12 +41,6 @@ float mirrorLikeness(float roughness)
     return smoothness * (sqrt(smoothness) + roughness);
 }
 
-float2 staticMotion(float3 position)
-{
-    float2 prevUv = clipUv(mul(frame.prevWorldToClip, float4(position + frame.cameraDelta, 1)));
-    return prevUv - clipUv(mul(frame.worldToClip, float4(position, 1)));
-}
-
 // What a flat mirror shows stays where it is in the world, as far behind the mirror as the real thing is before it.
 // Whatever else moves the surface moves that along.
 float2 mirroredMotion(VisibleSurface surface, float2 surfaceMotion, float hitDistance)

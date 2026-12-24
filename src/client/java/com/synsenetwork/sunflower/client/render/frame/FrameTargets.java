@@ -148,6 +148,11 @@ public final class FrameTargets implements AutoCloseable {
          */
         ANTI_ALIASED("anti-aliased scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /**
+         * How fast the surface that it is of moves by itself, as a share of 16 pixels per frame. Where the next frame
+         * finds something slower, that was hidden behind it.
+         */
+        ANTI_ALIASED_SPEED("speed of the anti-aliased surface", VK12.VK_FORMAT_R8_UNORM),
+        /**
          * Reverse-Z depth for {@code HdrOutput.show}, 0 in the sky. Only warp keeps the previous frame.
          */
         DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
@@ -214,7 +219,7 @@ public final class FrameTargets implements AutoCloseable {
                 case CLOUDS, CLOUD_RECORD -> view.clouds();
                 case SCENE_LIGHT -> view.picture().debugView() == DebugView.RESTIR_DI
                         || view.picture().debugView() == DebugView.MOTION_REPROJECTION;
-                case ANTI_ALIASED -> view.antiAliases();
+                case ANTI_ALIASED, ANTI_ALIASED_SPEED -> view.antiAliases();
                 case GUIDE_DIFFUSE_ALBEDO, GUIDE_SPECULAR_ALBEDO, GUIDE_NORMAL_ROUGHNESS, GUIDE_SPECULAR_MOTION ->
                         view.needsGuides();
                 case DEBUG -> !view.picture().isFinished();
@@ -226,7 +231,7 @@ public final class FrameTargets implements AutoCloseable {
         private boolean isKept(FrameView view) {
             return switch (this) {
                 case SURFACE_POINT, LIGHT_SAMPLE, LIGHT_CONFIDENCE, AIR_SUNLIGHT, AIR_GLOW, CLOUDS, CLOUD_RECORD,
-                        SCENE_LIGHT, ANTI_ALIASED -> this.isNeeded(view);
+                        SCENE_LIGHT, ANTI_ALIASED, ANTI_ALIASED_SPEED -> this.isNeeded(view);
                 case DEPTH -> view.picture().warps();
                 default -> false;
             };

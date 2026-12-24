@@ -108,6 +108,7 @@ Everything inside `SunflowerRenderer.render()` runs in a single transient comman
 | `CLOUDS` × 2 | `R16G16B16A16_SFLOAT` | the clouds before everything else: their light, gamma-encoded and without the aurora's glow and blindness, and what they let through; the two take turns |
 | `CLOUD_RECORD` × 2 | `R32_UINT` | distance to the first of these clouds, how many marches they are the average of, and how much of them a surface hides (`CloudRecord` in `cloud_history.slang`); in turns too |
 | `ANTI_ALIASED` × 2 with TAA | `R16G16B16A16_SFLOAT` | the scene's linear light after [TAA](#temporal-anti-aliasing), and how many frames it is made of; in turns |
+| `ANTI_ALIASED_SPEED` × 2 with TAA | `R8_UNORM` | how fast the surface that it is of moves by itself, as a share of 16 pixels per frame; in turns |
 | `DEPTH` × 2 with warp, otherwise × 1 | `R32_SFLOAT` | reverse-Z depth for `HdrOutput.show` and the previous frame for warp edge filling |
 | `GUIDE_DIFFUSE_ALBEDO`, `GUIDE_SPECULAR_ALBEDO`, `GUIDE_NORMAL_ROUGHNESS`, `GUIDE_SPECULAR_MOTION` with Ray Reconstruction | `B10G11R11_UFLOAT_PACK32` × 2, `R16G16B16A16_SFLOAT`, `R16G16_SFLOAT` | what [DLSS Ray Reconstruction](#dlss-never-run) is told of each pixel |
 | `DEBUG` | `R8G8B8A8_UNORM` | the active debug view, shown instead of the finished picture |
@@ -326,11 +327,12 @@ Vanilla draws the player's hands over the finished picture with a single light l
 
 ### Temporal Anti-Aliasing
 
-`TemporalAntiAliasingPass` (`taa_pass.slang`) shares a 10×10 tile of colors and motion across each 8×8 group and averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
+`TemporalAntiAliasingPass` (`taa_pass.slang`) averages the composite pass' linear light over up to 24 frames. Their camera rays go through 16 points of each pixel (Halton 2, 3).
 
 - **This frame's color** is that of 3×3 pixels, weighed by how near their rays passed the middle of the pixel. The history is read with a Catmull-Rom filter, which doesn't blur it more with every frame.
 - **Motion** is that of the nearest surface in `PICTURE_MOTION` within 3×3 pixels, so that edges move along with what they belong to.
 - **What has changed** is told by the mean and deviation of the 3×3 pixels, in YCoCg. An average that is off by more than 2.5 deviations is pulled back, or 1.25 from 8 pixels of motion per frame on, and then counts as fewer frames. The wide limit keeps leaves from shimmering, the narrow one keeps moving things from leaving a trail.
+- **What comes to light** behind an entity or a particle starts over, as the colors of what moved could pass for those of a rough background. `ANTI_ALIASED_SPEED` holds how fast the surface in each pixel moved by itself in the last frame, whatever the camera did.
 - **Light is compressed** by `1 / (1 + luma)` while it is averaged, as a single bright sample would outweigh all others.
 
 ### Upscaling

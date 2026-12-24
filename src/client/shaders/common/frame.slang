@@ -348,6 +348,13 @@ public float2 clipUv(float4 clip)
     return clip.w > 1e-6 ? clip.xy / clip.w * 0.5 + 0.5 : OFFSCREEN_UV;
 }
 
+// Previous minus current UV of what stays in place in the world.
+public float2 staticMotion(float3 position)
+{
+    float2 prevUv = clipUv(mul(frame.prevWorldToClip, float4(position + frame.cameraDelta, 1)));
+    return prevUv - clipUv(mul(frame.worldToClip, float4(position, 1)));
+}
+
 // Direction from frame.eye to a place in the picture.
 public float3 rayThrough(float2 uv)
 {

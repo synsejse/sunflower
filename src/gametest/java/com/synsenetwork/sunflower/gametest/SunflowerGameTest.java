@@ -193,6 +193,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 MotionStabilityScenes group = new MotionStabilityScenes(context, world);
                 group.reflections();
                 group.lamps();
+                group.movingPillar();
             }
             if (SCENES.contains(Scene.LIGHTS)) {
                 LightScenes group = new LightScenes(context, world);

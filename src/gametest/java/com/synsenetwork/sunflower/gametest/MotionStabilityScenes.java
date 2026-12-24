@@ -1,18 +1,32 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.util.ARGB;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
-/** Motion across a mirror, flames smaller than a pixel and the first frames after a lamp goes out. */
+/**
+ * Motion across a mirror, flames smaller than a pixel, the first frames after a lamp goes out, and what comes to light
+ * behind something that moves.
+ */
 final class MotionStabilityScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     private static final String POOL = "1100.5 -51 39.5 180 13";
     private static final int STRAFE_TICKS = 6;
+    private static final int PILLAR_FRAMES = 40;
+    private static final double PILLAR_BLOCKS_PER_FRAME = 0.1;
+    private static final int BLOCK_PIXELS = 4;
+    /** Of 255. It would be 0.35 with a trail behind the pillar, and 0.16 is noise. */
+    private static final double MAX_TRAIL = 0.25;
 
     MotionStabilityScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -81,6 +95,54 @@ final class MotionStabilityScenes extends SceneGroup {
             this.context.waitTick();
             this.screenshotNow("single_lamp_off_" + tick);
         }
+        this.toggleHud();
+        this.run("gamemode creative @a");
+    }
+
+    /** The wall behind a pillar that has moved on has to look the same as when the pillar has long been there. */
+    void movingPillar() {
+        this.buildDetailedWall();
+        this.run("summon block_display 1695 -61 %s {block_state:{id:\"minecraft:granite\"},transformation:{"
+                .formatted(WALL_Z) + "left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],"
+                + "translation:[0f,0f,0f],scale:[1f,8f,1f]}}");
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        // Light takes a few frames to follow, which is not what this is about.
+        this.configure(config -> {
+            config.sunShadows = false;
+            config.diffuseGi = false;
+            config.eyeAdaptation = false;
+        });
+        this.goTo(MORNING, WALL_VIEW.formatted(WALL_Z));
+        this.settle();
+
+        for (int i = 0; i < PILLAR_FRAMES; i++) {
+            this.context.runOnClient(client -> {
+                for (Entity entity : client.level.entitiesForRendering()) {
+                    if (entity instanceof Display) {
+                        entity.setPos(entity.position().add(0, 0, PILLAR_BLOCKS_PER_FRAME));
+                        entity.setOldPosAndRot();
+                    }
+                }
+                client.renderFrame(true);
+            });
+        }
+        BufferedImage moving = this.picture(this.screenshotNow("pillar_moving"));
+        BufferedImage standing = this.picture("pillar_standing");
+
+        Difference difference = this.difference(moving, standing, BLOCK_PIXELS);
+        LOGGER.info("The wall that a pillar has come from is {} of 255 off", difference.absolute());
+        if (difference.absolute() > MAX_TRAIL) {
+            throw new AssertionError("A moving pillar leaves a trail: " + difference);
+        }
+
+        SunflowerConfig defaults = new SunflowerConfig();
+        this.configure(config -> {
+            config.sunShadows = defaults.sunShadows;
+            config.diffuseGi = defaults.diffuseGi;
+            config.eyeAdaptation = defaults.eyeAdaptation;
+        });
+        this.run("kill @e[type=block_display]");
         this.toggleHud();
         this.run("gamemode creative @a");
     }

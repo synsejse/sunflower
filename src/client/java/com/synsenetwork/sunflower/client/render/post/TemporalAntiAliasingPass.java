@@ -12,7 +12,8 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * Averages the scene's linear light over the last frames, whose camera rays go through other points of the pixels each
- * time ({@code FrameView.jitter}), see {@code taa_pass.slang}. Writes {@code Target.ANTI_ALIASED}.
+ * time ({@code FrameView.jitter}), see {@code taa_pass.slang}. Writes {@code Target.ANTI_ALIASED}
+ * and {@code Target.ANTI_ALIASED_SPEED}.
  */
 public final class TemporalAntiAliasingPass implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
@@ -22,7 +23,7 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
     public TemporalAntiAliasingPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
         this.pipeline = new ComputePipeline(ctx, "post/taa_pass", scene.descriptors,
-                Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.OUTPUT);
+                Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.OUTPUT, Binding.IMAGE, Binding.OUTPUT);
     }
 
     public void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
@@ -31,6 +32,8 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
         descriptors.image(1, targets.image(Target.PICTURE_MOTION));
         descriptors.image(2, targets.previousImage(Target.ANTI_ALIASED));
         descriptors.image(3, targets.image(Target.ANTI_ALIASED));
+        descriptors.image(4, targets.previousImage(Target.ANTI_ALIASED_SPEED));
+        descriptors.image(5, targets.image(Target.ANTI_ALIASED_SPEED));
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
         this.ctx.profiler.mark(cb, Section.POST, "temporal anti-aliasing");

@@ -90,7 +90,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 ## Anti-Aliasing
 
 - **A softer picture**. TAA and FXAA can soften distant textures. Neither runs on an upscaled picture. If sharpening is enabled, its strength doubles for native TAA. Upscaled pictures still get the base sharpening.
-- **Motion and newly visible edges**. TAA tightens its history clamp as motion reaches eight pixels per frame. Where it rejects history, only the current frame and any enabled FXAA remain.
+- **Motion and newly visible edges**. TAA tightens its history clamp as motion reaches eight pixels per frame, and starts over where an entity or a particle has moved away. What the camera reveals behind terrain and shadows that move only get the clamp, and can trail faintly on rough textures. Where it rejects history, only the current frame and any enabled FXAA remain.
 - **Tiny lights can shimmer**. At low traced resolutions a camera ray can miss a whole flame. Distant light bokeh widens the glow of the emissive texels the camera sees.
 - **Stars in motion**: Overworld stars have softer edges where a pixel straddles two star cells. The filter covers at most one cell in width, so stars can still shimmer near the horizon at low traced resolutions. The End and the specks inside nebulae still use point samples. The cost of the filter hasn't been timed.
 - **Water and glass**. The reflected distance models camera motion in a local mirror. Waves change the mirror between frames and a reflected mob can move independently. Those changes and reflections of the sky can still soften in motion.
