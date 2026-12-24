@@ -2,7 +2,6 @@ package com.synsenetwork.sunflower.client.scene.light;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.util.ARGB;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.BaseTorchBlock;
 import net.minecraft.world.level.block.Block;
@@ -17,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import org.jspecify.annotations.Nullable;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -51,6 +51,8 @@ public final class BlockEmitters {
     private static final Vector3fc COPPER_FLAME = new Vector3f(0.38f, 1.00f, 0.50f);
     private static final Vector3fc MOLTEN = new Vector3f(1.00f, 0.36f, 0.09f);
     private static final Vector3fc WARM_LAMP = new Vector3f(1.00f, 0.66f, 0.34f);
+    private static final Vector3fc VERDANT = new Vector3f(0.62f, 1.00f, 0.55f);
+    private static final Vector3fc PEARLESCENT = new Vector3f(1.00f, 0.66f, 0.90f);
     private static final Vector3fc REDSTONE = new Vector3f(1.00f, 0.13f, 0.06f);
     private static final Vector3fc SEA = new Vector3f(0.62f, 0.90f, 1.00f);
     private static final Vector3fc WHITE = new Vector3f(1.00f, 0.94f, 0.88f);
@@ -69,8 +71,10 @@ public final class BlockEmitters {
     private static final Vector3fc PORTAL_HAZE = new Vector3f(1.44f, 0.32f, 1.76f);
     private static final Vector3fc AMETHYST_HAZE = new Vector3f(0.65f, 0.3f, 0.85f);
     private static final Vector3fc SCULK_HAZE = new Vector3f(0.05f, 0.15f, 0.2f);
-    /** For blocks that it doesn't know, like most that other mods add. */
     private static final Vector3fc USUAL_HAZE = new Vector3f(3.55f, 2.08f, 1.54f);
+    /** The luminance and the brightest channel of {@link #USUAL_HAZE}, linear. */
+    private static final float USUAL_HAZE_LUMA = 5.9f;
+    private static final float USUAL_HAZE_BRIGHTEST = 12.6f;
 
     private static final Vec3 BLOCK_CENTER = new Vec3(0.5, 0.5, 0.5);
 
@@ -80,6 +84,8 @@ public final class BlockEmitters {
 
     private final Map<Block, Glow> glows = new IdentityHashMap<>();
     private final Map<BlockState, Emitter> emitters = new IdentityHashMap<>();
+    /** For blocks that aren't in {@link #glows}, like those of other mods. The first lights come before any models. */
+    private @Nullable TextureGlow textureGlow;
 
     public BlockEmitters() {
         this.glow(FLAME, FIRE_HAZE, 0.9f, Blocks.TORCH, Blocks.WALL_TORCH);
@@ -99,6 +105,8 @@ public final class BlockEmitters {
         this.glow(WARM_LAMP, LAMP_HAZE, 1, Blocks.GLOWSTONE, Blocks.REDSTONE_LAMP);
         this.glow(WARM_LAMP, new Vector3f(9.0f, 2.7f, 0.6f), 1, Blocks.SHROOMLIGHT);
         this.glow(WARM_LAMP, new Vector3f(5.5f, 4.25f, 1.75f), 1, Blocks.OCHRE_FROGLIGHT);
+        this.glow(VERDANT, new Vector3f(3.2f, 4.75f, 2.8f), 1, Blocks.VERDANT_FROGLIGHT);
+        this.glow(PEARLESCENT, new Vector3f(4.75f, 3.6f, 4.4f), 1, Blocks.PEARLESCENT_FROGLIGHT);
         this.glow(WARM_LAMP, new Vector3f(3.1f, 1.1f, 0.3f), 1, Blocks.TRIAL_SPAWNER, Blocks.VAULT);
         Blocks.COPPER_BULB.forEach(bulb -> this.glow(WARM_LAMP, LAMP_HAZE, 1, bulb));
         this.glow(REDSTONE, REDSTONE_HAZE, 0.4f, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH);
@@ -123,6 +131,10 @@ public final class BlockEmitters {
 
     /** Only for states whose light emission isn't 0. */
     Emitter of(BlockState state) {
+        if (this.textureGlow != null && !this.textureGlow.isCurrent()) {
+            this.textureGlow = null;
+            this.emitters.clear();
+        }
         return this.emitters.computeIfAbsent(state, this::describe);
     }
 
@@ -136,7 +148,7 @@ public final class BlockEmitters {
     private Emitter describe(BlockState state) {
         Glow glow = this.glows.get(state.getBlock());
         if (glow == null) {
-            glow = new Glow(this.mapColor(state), USUAL_HAZE);
+            glow = this.glowOfTextures(state);
         }
 
         int level = state.getLightEmission();
@@ -183,12 +195,20 @@ public final class BlockEmitters {
         return new Emitter(radiance, haze, range, BLOCK_CENTER, 0.5f, buriable);
     }
 
-    /** The block's color on maps, as bright as it goes and half washed out to a warm white. */
-    private Vector3fc mapColor(BlockState state) {
-        int color = state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col;
-        Vector3f linear = new Vector3f(ARGB.redFloat(color), ARGB.greenFloat(color), ARGB.blueFloat(color));
-        linear.mul(linear);
-        float brightest = linear.get(linear.maxComponent());
-        return brightest > 0 ? linear.div(brightest).lerp(WARM_LAMP, 0.5f) : WARM_LAMP;
+    /** With haze in the color of the light, about as much as other blocks have. */
+    private Glow glowOfTextures(BlockState state) {
+        if (this.textureGlow == null) {
+            this.textureGlow = new TextureGlow();
+        }
+
+        Vector3f color = this.textureGlow.of(state);
+        float luma = color.dot(0.2126f, 0.7152f, 0.0722f);
+        if (luma == 0) {
+            return new Glow(WARM_LAMP, USUAL_HAZE);
+        }
+
+        Vector3f haze = color.mul(Math.min(USUAL_HAZE_LUMA / luma, USUAL_HAZE_BRIGHTEST), new Vector3f());
+        haze.set((float) Math.sqrt(haze.x), (float) Math.sqrt(haze.y), (float) Math.sqrt(haze.z));
+        return new Glow(color, haze);
     }
 }

@@ -669,6 +669,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `Footprints` — follows players, mobs and vehicles within 32 blocks, and gives each section the straight stretches of their ways that reach its plants, 1,024 in all sections together. A stretch counts for less the longer ago it was, and for nothing after 16 ticks. `bendOffset` in `bending.slang` leans a vertex away from the stretch that pushes it the most, by the angle that its height above the feet turns into a distance.
 - `EntityLights` — the lights of burning and glowing entities, items on the ground and in hands, explosions, and a dying dragon.
 - `BlockEmitters` — color, range, position, and size of the light of each block state, and the color of its glow in the air.
+- `TextureGlow` — guesses the color of the light of blocks that `BlockEmitters` doesn't list, from the bright texels of their models.
 - `LightGrid`, `LightGridBuilder` — see [Emissive Lights](#emissive-lights). The buffer's layout is mirrored in `light_grid.slang`.
 - `TextureTable` — the frame's bindless `textures[]` array. The list follows submission order. Only a change of view or sampler object rewrites a descriptor and advances the revision. Unused slots drop their references before the next capture.
 - `EntityExtraction` — follows vanilla's entity loop before culling. A visible entity uses vanilla's state and a skipped one may need one that is marked as out of view (`OutOfViewTag`). Both feed `EntityLights` with the partial tick for that entity.
