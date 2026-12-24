@@ -267,7 +267,7 @@ The G-buffer pass bends camera rays at the first water surface and traces on fro
 Shadow rays go on through translucent surfaces and collect their tint (`TintFilter`), all of it in linear light and the same for the sun, for lamps and for the sky:
 
 - **Glass** multiplies the light by `transmittanceOf` at each face. Tinted glass lets nothing through.
-- **Water** swallows it with the length of the way (`waterTransmittance`), red more than blue: white light has the biome's water color after 8 blocks, as with the attenuation color and distance of glTF's volumes. The filter subtracts the distances of faces that lead in from those that lead out, in any order. The surface bundles the light into `causticsAt`, which is 1 on average.
+- **Water** swallows it with the length of the way (`waterTransmittance`), red more than blue: white light has the biome's water color after 8 blocks, as with the attenuation color and distance of glTF's volumes. From there on all colors fade alike. With glTF's formula nothing but pure blue would be left deep down. The filter subtracts the distances of faces that lead in from those that lead out, in any order. The surface bundles the light into `causticsAt`, which is 1 on average.
 - Only the rays of the first ReSTIR pass and of the glow in the air meet nothing but opaque surfaces.
 
 ### Sky

@@ -33,7 +33,8 @@ static const float WATER_DENSITY = 0.075;
 // What smooth surfaces reflect straight on, gamma-encoded. It is 0.02 of the light for water and 0.04 for glass.
 static const float STRAIGHT_REFLECTANCE = 0.15;
 static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
-// After this many blocks of water, white light has the biome's water color.
+// After this many blocks of water, white light has the biome's water color. From there on it only gets darker, or
+// nothing but blue would be left of it.
 static const float WATER_TINT_BLOCKS = 8;
 // Farther into water than this, nothing of its color reaches the surface.
 static const float MAX_WATER_DEPTH = 64;
@@ -265,5 +266,6 @@ public float3 transmittanceOf(Surface surface, float4 texel)
 // Light that is left after a way through water, linear.
 public float3 waterTransmittance(float depth, float3 tint)
 {
-    return pow(srgbToLinear(max(tint, 0.01)), max(depth, 0) / WATER_TINT_BLOCKS);
+    float tinting = clamp(depth / WATER_TINT_BLOCKS, 0, 1);
+    return pow(srgbToLinear(max(tint, 0.01)), tinting) * exp(-WATER_DENSITY * max(depth - WATER_TINT_BLOCKS, 0));
 }
