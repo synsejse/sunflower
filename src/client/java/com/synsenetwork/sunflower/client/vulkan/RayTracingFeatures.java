@@ -28,6 +28,7 @@ import org.lwjgl.vulkan.VkPhysicalDeviceShaderFloat8FeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceShaderImageAtomicInt64FeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceSubgroupSizeControlFeatures;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -140,12 +141,16 @@ public final class RayTracingFeatures {
      * networks convert between matrices with an extension of NVIDIA's that Mesa doesn't have, and
      * {@code nix/linux/fsr4_spirv.py} has them use this one for it.
      */
-    public static final FeatureSet FSR_4_ON_LINUX = new FeatureSet(
-            "FSR 4 on Linux",
-            Set.of(EXTCooperativeMatrixMaintenance1.VK_EXT_COOPERATIVE_MATRIX_MAINTENANCE_1_EXTENSION_NAME),
-            features(COOPERATIVE_MATRIX_MAINTENANCE_1, "cooperativeMatrixConversions")
-                    .collect(Collectors.toUnmodifiableSet())
-    );
+    public static final FeatureSet FSR_4_ON_LINUX = new FeatureSet("FSR 4 on Linux", List.of(
+            // Vulkan forbids the extension on a device without the cooperative matrices that it adds to.
+            FSR_4,
+            new FeatureSet(
+                    "Cooperative matrix conversions",
+                    Set.of(EXTCooperativeMatrixMaintenance1.VK_EXT_COOPERATIVE_MATRIX_MAINTENANCE_1_EXTENSION_NAME),
+                    features(COOPERATIVE_MATRIX_MAINTENANCE_1, "cooperativeMatrixConversions")
+                            .collect(Collectors.toUnmodifiableSet())
+            )
+    ));
 
     /**
      * What the shaders of AMD's FSR frame generation declare on top of {@link #FSR_4}, whose kind of network it runs
