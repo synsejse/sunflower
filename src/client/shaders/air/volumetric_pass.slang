@@ -236,7 +236,7 @@ float3 coloredLightFog(View view)
         start = sliceEnd;
     }
     if (frame.dimension == Dimension::Nether)
-        glow *= frame.netherColor * 5;
+        glow *= frame.biomeColor * 5;
     return glow * (1 - blindnessOrDarkness()) / range;
 }
 

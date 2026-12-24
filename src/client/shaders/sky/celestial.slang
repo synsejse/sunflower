@@ -92,7 +92,7 @@ public float3 endStars(float3 direction)
         position += 100;
     position = floor(position * STARS_PER_UNIT) / STARS_PER_UNIT;
     float star = starNoise(position) * starNoise(position + 0.1) * starNoise(position + 0.23);
-    float3 color = pow2(max(star - 0.7, 0)) * END_SKY * 3000;
+    float3 color = pow2(max(star - 0.7, 0)) * endSky() * 3000;
 
     float height = abs(direction.y);
     color *= min(pow2(1 - height) + 0.015, 0.05) + 0.015;
@@ -106,7 +106,7 @@ public float3 endStars(float3 direction)
 static const float FLASH_RADIUS = 0.6;
 static const float FLASH_FALLOFF = 5.5;
 // As bright as vanilla's, but in the colors that the flash gives to the beams and the island.
-static const float3 FLASH_COLOR = (END_ORANGE + END_LIGHT) * 0.3;
+static const float FLASH_BRIGHTNESS = 0.3;
 
 // To add to the End's sky. Complementary hides the flash itself and only shows its light.
 public float3 endFlash(float3 direction)
@@ -117,5 +117,5 @@ public float3 endFlash(float3 direction)
 
     float tangentSquared = 1 / pow2(towards) - 1;
     float brightness = exp(-FLASH_FALLOFF * tangentSquared / pow2(FLASH_RADIUS));
-    return FLASH_COLOR * frame.endFlashIntensity * brightness;
+    return END_FLASH * FLASH_BRIGHTNESS * frame.endFlashIntensity * brightness;
 }

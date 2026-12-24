@@ -79,9 +79,9 @@ float3 lightningGlare(float3 direction)
 public float3 skyGamma(float3 direction, bool ground)
 {
     if (frame.dimension == Dimension::Nether)
-        return frame.netherColor * skyInStorm();
+        return frame.biomeColor * skyInStorm();
     if (frame.dimension == Dimension::End)
-        return END_SKY * skyInStorm();
+        return endSky() * skyInStorm();
 
     float lowness = 1 - pow2(max(direction.y, 0));
     float3 sky = clearSky(direction, ground);

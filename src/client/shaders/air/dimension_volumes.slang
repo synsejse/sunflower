@@ -57,7 +57,7 @@ public AirLayer netherStorm(float3 direction, float distance, float translucentD
     float range = min(frame.renderDistanceBlocks, STORM_MAX_RANGE);
     uint stepCount = uint(range / STORM_STEP_BLOCKS);
     float stepTransmission = pow(max(transmission, 1e-3), 1.0 / stepCount);
-    float3 color = frame.netherColor * skyInStorm() * 3 * (1 - blindnessOrDarkness());
+    float3 color = frame.biomeColor * skyInStorm() * 3 * (1 - blindnessOrDarkness());
     float opacity = 0;
     for (uint i = 0; i < stepCount; i++)
     {

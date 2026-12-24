@@ -7,9 +7,10 @@ import common.math;
 
 public static const float3 LAVA_AMBIENT = float3(0.15, 0.06, 0.01);
 
-public static const float3 END_SKY = float3(0.15675, 0.1155, 0.2475);
-public static const float3 END_LIGHT = float3(0.68, 0.51, 1.07);
 public static const float3 END_ORANGE = float3(1.0, 0.3, 0.0);
+public static const float3 END_FLASH = float3(1.68, 0.81, 1.07);
+// How bright the End's sky is, against its light.
+static const float END_SKY_SHARE = 0.23;
 
 public static const float3 LIGHTNING_COLOR = float3(0.78, 0.87, 1.0);
 // Around a bolt, where clouds still get half of its light.
@@ -64,6 +65,12 @@ public float3 skyInStorm()
     return lerp(1, float3(0.56, 0.59, 0.66), frame.thunderFactor);
 }
 
+// Of the End's sky and haze, gamma-encoded.
+public float3 endSky()
+{
+    return frame.biomeColor * END_SKY_SHARE;
+}
+
 public float blindnessOrDarkness()
 {
     return max(frame.blindness, frame.darkness);
@@ -81,7 +88,7 @@ public float3 ambientColorFrom(float3 direction)
     // Flashes light the island from high above the beams, wherever they are in the sky.
     float3 flash = normalize(float3(frame.endFlashDirection.x, 10, frame.endFlashDirection.z));
     float facing = pow4(0.5 + 0.5 * dot(direction, flash));
-    return color + (END_ORANGE + END_LIGHT) * (frame.endFlashIntensity * 0.2 * facing);
+    return color + END_FLASH * (frame.endFlashIntensity * 0.2 * facing);
 }
 
 // Radiance of the light from frame.lightDirection on a surface that faces it, linear and over pi. The formulas add it

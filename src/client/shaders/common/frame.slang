@@ -173,8 +173,8 @@ public struct Frame
     public float3 lightDirection;
     // Less than 1 while sun and moon take turns at the horizon, 0 where there is no such light.
     public float lightStrength;
-    // Of the Nether's biome, gamma-encoded.
-    public float3 netherColor;
+    // Of the haze in the Nether and the light in the End, as the biome has them. Gamma-encoded.
+    public float3 biomeColor;
     // How much it rains, with a short delay.
     public float rainFactor;
     // Add it to a position for noise that stays where it is in the world. Only y is the real one, see
