@@ -226,7 +226,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
                 float3 sun = surface.translucentBlock == TranslucentBlock::None
                     ? surface.skyLight
                     : sunRay(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection,
-                        frame.pixelSpread * hit.distance).share;
+                        frame.pixelSpread * hit.distance, false).share;
                 light += directRadiance() * sun * directCosine(material.normal);
             }
             color *= linearToGamma(light + nightVisionLift(surface.skyLight));

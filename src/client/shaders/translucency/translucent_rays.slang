@@ -240,7 +240,9 @@ public struct SunRay
 
 // The same with the distance that a soft shadow depends on, for a pixel that is `footprint` blocks wide at the origin.
 // A soft shadow covers all of it, through which foliage lets the open share of the light. A sharp one tests alpha.
-public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float footprint)
+// Without `needsDistance`, the first blocker that the ray finds will do.
+public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float footprint,
+                     bool needsDistance = true)
 {
     if (frame.lightStrength <= 0)
         return { 0, MAX_DISTANCE };
@@ -250,7 +252,7 @@ public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     TintFilter filter = { direction, frame.sunRadius > 0 ? footprint : 0, footprint, 1 };
     uint flags = RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
-    if (frame.sunRadius == 0)
+    if (!needsDistance || frame.sunRadius == 0)
         flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
     SceneHit blocker = traverse(query, ray, flags, SUN_MASK, filter);
     if (blocker.exists())
