@@ -264,6 +264,8 @@ public struct Frame
     // The middle of the waves that things make as they move through water, see wakes.slang. Far below everything
     // without any.
     public float3 wakeCenter;
+    // Whether lava cools in places, see ipbr_crafted.slang.
+    public uint lavaCrust;
 
     public uint2 tracedPixel(uint2 pixel)
     {

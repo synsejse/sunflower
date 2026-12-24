@@ -293,6 +293,7 @@ public final class SunflowerConfigScreen {
                 this.group("materials",
                         this.toggle("integrated_pbr", c -> c.integratedPbr, (c, value) -> c.integratedPbr = value),
                         this.toggle("glowing_ores", c -> c.glowingOres, (c, value) -> c.glowingOres = value),
+                        this.toggle("lava_crust", c -> c.lavaCrust, (c, value) -> c.lavaCrust = value),
                         this.toggle("rain_puddles", c -> c.rainPuddles, (c, value) -> c.rainPuddles = value),
                         this.toggle("texture_relief", c -> c.textureRelief, (c, value) -> c.textureRelief = value),
                         this.toggle("smooth_relief", c -> c.smoothRelief, (c, value) -> c.smoothRelief = value),
@@ -443,7 +444,7 @@ public final class SunflowerConfigScreen {
             case "denoise_diffuse" -> !c.diffuseGi && !c.emissiveLights ? "diffuse_light" : this.otherDenoiser();
             case "denoise_specular" ->
                     !c.specularReflections && !c.emissiveLights ? "specular_light" : this.otherDenoiser();
-            case "glowing_ores", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";
+            case "glowing_ores", "lava_crust", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";
             case "denoise_volumetrics", "volumetric_intensity" ->

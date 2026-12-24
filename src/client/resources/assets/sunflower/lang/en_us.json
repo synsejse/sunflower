@@ -125,6 +125,8 @@
 	"sunflower.config.integrated_pbr.desc": "Give every block, mob and item a fitting shine and glow: metals, ice and polished stone reflect, dirt and grass stay matte, and only the parts of a texture that should glow do.",
 	"sunflower.config.glowing_ores": "Glowing Ores",
 	"sunflower.config.glowing_ores.desc": "Let ores, amethyst and glow lichen glow in the dark. Needs Integrated PBR+.",
+	"sunflower.config.lava_crust": "Lava Crust",
+	"sunflower.config.lava_crust.desc": "Let lava cool to a darker, redder crust in places, which slowly drifts. Large lakes no longer look like one tile that repeats. Needs Integrated PBR+.",
 	"sunflower.config.rain_puddles": "Rain Puddles",
 	"sunflower.config.rain_puddles.desc": "Let puddles form on level ground under the open sky while it rains, and drops leave rings on them and on water. Below a roof, be it of glass, the ground stays dry except near its edge.",
 	"sunflower.config.texture_relief": "Texture Relief",

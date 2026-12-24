@@ -26,8 +26,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CANOPY, CLOUDS, NIGHT_SKY,
         THUNDERSTORM, STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION,
         MOTION_STABILITY, LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, MAPS,
-        GREEDY_MESHING, WIREFRAME, MATERIALS, WATER, WATERFALL, WAKES, WEATHER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS,
-        LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE, REFERENCE, UPSCALING, FRAME_GENERATION, SHADER_PREPARATION
+        GREEDY_MESHING, WIREFRAME, MATERIALS, LAVA, WATER, WATERFALL, WAKES, WEATHER, FOLIAGE, CAMERA_EFFECTS,
+        REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE, REFERENCE, UPSCALING, FRAME_GENERATION, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
@@ -38,7 +38,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
             Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MAPS, Scene.GREEDY_MESHING,
-            Scene.WIREFRAME, Scene.MATERIALS, Scene.WATER, Scene.WATERFALL, Scene.WAKES, Scene.WEATHER,
+            Scene.WIREFRAME, Scene.MATERIALS, Scene.LAVA, Scene.WATER, Scene.WATERFALL, Scene.WAKES, Scene.WEATHER,
             Scene.FOLIAGE, Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE, Scene.REFERENCE,
             Scene.UPSCALING, Scene.FRAME_GENERATION);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
@@ -268,6 +268,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 MaterialScenes group = new MaterialScenes(context, world);
                 group.materials();
                 group.puddles();
+            }
+            if (SCENES.contains(Scene.LAVA)) {
+                new LavaScenes(context, world).lake();
             }
             if (SCENES.contains(Scene.WATER)) {
                 new WaterScenes(context, world).waterAndGlass();

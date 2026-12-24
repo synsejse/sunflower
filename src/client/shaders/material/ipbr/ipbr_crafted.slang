@@ -206,10 +206,33 @@ extension IpbrMaterial
         }
     }
 
+    // From 0 where lava has cooled to a crust, to 1. Drifts by whole repetitions of the noise until frame.seconds starts
+    // over. How many blocks those are has to divide the 64,000 after which positions repeat.
+    float lavaHeat()
+    {
+        static const float LARGE_BLOCKS = 200;
+        static const float SMALL_BLOCKS = 64;
+        static const float2 COOL_TO_HOT = float2(0.36, 0.62);
+
+        float2 place = (floor((worldPosition.xz + worldPosition.y) * 16) + 0.5) / 16;
+        float hour = frame.seconds / 3600;
+        float bend = 0.12 * sampleNoise(place / 160).g;
+        float large = sampleNoise(place / LARGE_BLOCKS + bend + float2(1, 0) * hour).g;
+        float small = sampleNoise(place / SMALL_BLOCKS - bend + float2(-2, 3) * hour).g;
+        return smoothstep(COOL_TO_HOT.x, COOL_TO_HOT.y, lerp(large, small, 0.35));
+    }
+
     [mutating] void lava()
     {
         color *= 0.84;
         emission = luma(color) * 7.48 + 0.5;
+        if (frame.lavaCrust != 0)
+        {
+            float cooled = 1 - lavaHeat();
+            emission *= 1.08 - 0.5 * cooled;
+            // Red is the last to go.
+            color = pow(color, 1 + 0.6 * cooled);
+        }
         addedGlow = clamp(pow8(smooth(emission * 0.28)), 0.12, 0.4) * 1.3 * float3(0.25, 0.175, 0.175);
         drainage = 1;
     }

@@ -106,6 +106,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let ores, amethyst and glow lichen glow. Needs integratedPbr.")
     public boolean glowingOres = true;
 
+    @SerialEntry(comment = "Let a darker crust drift over lava. Needs integratedPbr.")
+    public boolean lavaCrust = true;
+
     @SerialEntry(comment = "Let puddles form under the open sky while it rains, and drops leave rings on them and on "
             + "water.")
     public boolean rainPuddles = true;
