@@ -246,6 +246,10 @@ public final class FramePresenter implements AutoCloseable {
             this.acquireTurn = (this.acquireTurn + 1) % this.acquireSemaphores.length;
 
             cb = encoder.allocateAndBeginTransientCommandBuffer();
+            if (index > 1) {
+                // This one overwrites the picture that the blit below still copies from.
+                this.ctx.barriers.aroundVendorCommands(cb);
+            }
             SunflowerImage between = this.generator.record(cb, finishedImage, index, this.picturesPerFrame);
             // Vanilla reads its main target again after this, as does the blit below.
             this.ctx.barriers.aroundVendorCommands(cb);
