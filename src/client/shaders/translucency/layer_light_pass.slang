@@ -151,7 +151,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     SceneHit hit = layers.hits[layer];
     Surface surface = layerSurface(hit, viewPath.directionAt(hit.distance), firstLayer);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
-    float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight)
+    float3 light = unsampledLight(surface.position, surface.normal, surface.skyLight, surface.blockLight)
         + emitterLight(query, surface, random);
     if (takesSunInDepth(surface))
     {

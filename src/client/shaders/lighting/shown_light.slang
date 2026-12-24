@@ -26,7 +26,7 @@ float3 fromYCoCg(float3 light)
 // Target.SUN_SHADOW, from the denoisers if there are any.
 public float3 shownLight(VisibleSurface surface, float4 diffuse, float4 sunShadow)
 {
-    float3 light = unsampledLight(surface.position, surface.skyLight, surface.blockLight);
+    float3 light = unsampledLight(surface.position, surface.normal, surface.skyLight, surface.blockLight);
     light += sunlightOn(surface.foliage, surface.normal, surface.geometricNormal) * shownSunVisibility(sunShadow);
     if (frame.has(Feature::DiffuseGi | Feature::EmissiveLights))
         light += shownDiffuseLight(diffuse.rgb);

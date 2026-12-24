@@ -29,7 +29,7 @@ float3 sunlightReaching(VisibleSurface surface, FoundLight light)
 // All other light on a surface, over pi. `foundShare` is how much of FoundLight.diffuse it takes.
 float3 lightAround(VisibleSurface surface, FoundLight light, float foundShare)
 {
-    float3 around = max(minLight(surface.skyLight), frame.nightVision)
+    float3 around = max(minLight(surface.skyLight), frame.nightVision) * sourcelessShare(surface.normal)
         + blockIllumination(surface.blockLight) * (1 - lightGridCoverage(surface.position));
     if (!frame.has(Feature::DiffuseGi))
         around += ambientIllumination(surface.normal, surface.skyLight);

@@ -109,7 +109,8 @@ public struct PathVertex : ILightTarget
     // The same with `sun` as the light of the sun, and without lamps if another ray looks for them.
     float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, float3 sun, uint lampCandidates, inout Random random)
     {
-        float3 light = lampCandidates > 0 ? unsampledLight(position, surface.skyLight, surface.blockLight) : 0;
+        float3 light = lampCandidates > 0
+            ? unsampledLight(position, surface.normal, surface.skyLight, surface.blockLight) : 0;
         sun *= cloudShadow(position);
         Selection lamps = Selection();
         if (lampCandidates > 0 && frame.has(Feature::EmissiveLights))
@@ -232,9 +233,10 @@ public struct PathVertex : ILightTarget
 
 // The light on a surface that no ray looks for, over pi: the least that anything gets, and vanilla's block light where
 // the light grid ends.
-public float3 unsampledLight(float3 position, float skyLight, float blockLight)
+public float3 unsampledLight(float3 position, float3 normal, float skyLight, float blockLight)
 {
-    return minLight(skyLight) + blockIllumination(blockLight) * (1 - lightGridCoverage(position));
+    return minLight(skyLight) * sourcelessShare(normal)
+        + blockIllumination(blockLight) * (1 - lightGridCoverage(position));
 }
 
 // Light of the sky along a ray that has hit nothing, from a surface with this much sky light.

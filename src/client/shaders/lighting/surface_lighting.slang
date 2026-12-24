@@ -50,6 +50,13 @@ public float3 minLight(float skyLight)
     return pow(light, 1.1);
 }
 
+// How much of light that comes from nowhere each side of a block takes, as with vanilla's CardinalLighting. If all were
+// as bright, one couldn't see the corners of a dark room.
+public float sourcelessShare(float3 normal)
+{
+    return dot(normal * normal, float3(0.6, normal.y > 0 ? 1 : 0.5, 0.8));
+}
+
 // Whether a ray that hits nothing has found the sky. Underground it has only found a chunk that isn't loaded.
 public bool seesSky(float skyLight)
 {
@@ -98,5 +105,6 @@ public float3 nightVisionLift(float skyLight)
 // What a surface without any rays of its own gets besides the light from frame.lightDirection.
 public float3 illumination(float3 normal, float skyLight, float blockLight)
 {
-    return ambientIllumination(normal, skyLight) + blockIllumination(blockLight) + minLight(skyLight);
+    return ambientIllumination(normal, skyLight) + blockIllumination(blockLight)
+        + minLight(skyLight) * sourcelessShare(normal);
 }

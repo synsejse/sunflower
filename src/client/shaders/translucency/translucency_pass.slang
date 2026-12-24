@@ -114,7 +114,7 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
                 * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
             light = lerp(unseen, light, seen.a);
         }
-        light += nightVisionLift(surface.skyLight);
+        light += nightVisionLift(surface.skyLight) * sourcelessShare(surface.normal);
         radiance *= shareBesideGlow(emission, radiance) * light;
     }
 
