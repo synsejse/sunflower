@@ -69,6 +69,11 @@ public final class Atmosphere {
             Biomes.BASALT_DELTAS, new Vector3f(0.25F, 0.235F, 0.23F),
             Biomes.SOUL_SAND_VALLEY, new Vector3f(0.1F, 0.24F, 0.24F));
     private static final Vector3fc NO_COLOR = new Vector3f();
+    /**
+     * How far the fog of a biome that isn't in the list is washed out to grey. Mods have fogs without any green, which
+     * would leave the whole picture in one glaring color, while none of the colors above goes without a channel.
+     */
+    private static final float NETHER_COLOR_GREY = 0.15F;
 
     private static final int ANIMATION_PERIOD_TICKS = 72_000;
     private static final float TICKS_PER_SECOND = 20;
@@ -336,6 +341,7 @@ public final class Atmosphere {
         Vector4f fog = state.cameraRenderState.fogData.color;
         Vector3f usual = new Vector3f(fog.x, fog.y, fog.z);
         usual.mul(0.6F).add(new Vector3f(fog.x, fog.y, fog.z).add(1e-4F, 1e-4F, 1e-4F).normalize(0.2F));
+        usual.lerp(new Vector3f(usual.get(usual.maxComponent())), NETHER_COLOR_GREY);
         return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
     }
 
