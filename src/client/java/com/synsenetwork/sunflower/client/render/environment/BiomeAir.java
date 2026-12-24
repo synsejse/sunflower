@@ -71,7 +71,8 @@ final class BiomeAir {
             usual.mul(0.6F + 0.2F * Math.min(brightest / DARKEST_FOG, 1) / usual.length());
             usual.lerp(new Vector3f(usual.get(usual.maxComponent())), NETHER_COLOR_GREY);
         }
-        return usual.lerp(color, this.netherColorShare.follow(known != null ? 1 : 0, seconds));
+        // The known color comes and goes at the same pace, from and to black.
+        return usual.mul(1 - this.netherColorShare.follow(known != null ? 1 : 0, seconds)).add(color);
     }
 
     /** The same for the End, where vanilla's biomes have no fog of their own. */
