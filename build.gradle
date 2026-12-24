@@ -96,7 +96,7 @@ loom.runs.named("client") {
 }
 
 loom.runs.named("clientGameTest") {
-	// At launch: vanilla presents one oversized frame when a window grows later, which validation reports.
+	// At launch: Fabric's test library presents one oversized frame when a window grows later, which validation reports.
 	def benchmark = hasSwitch("benchmark")
 	programArguments.addAll("--width", benchmark ? "1920" : "1280", "--height", benchmark ? "1080" : "720")
 	jvmArguments.add("-Dsunflower.benchmark=$benchmark")

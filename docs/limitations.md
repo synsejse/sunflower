@@ -50,11 +50,10 @@ These are estimates for **checking** a risk. A missing test does not establish a
 
 | Impact if broken | Difficulty | What still needs checking |
 | --- | --- | --- |
-| High | Moderate | [Live resize](#window-and-pipeline-lifetime). Compare the first oversized frame with and without Sunflower. |
 | High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine, on a Linux driver. |
-| High | Moderate | [Portal travel, modded worlds and fast movement](#validation-and-test-coverage), including view bobbing. |
 | High | Moderate | [Peak memory and frame times](#distant-terrain) with a populated 256-chunk cache, including multiplayer and the Nether. |
 | High | Hard | [DLSS](#dlss-never-run) initialization, jitter, motion vectors and presentation on supported NVIDIA hardware. |
+| Medium | Moderate | [Dimensions and biomes of mods](#validation-and-test-coverage). |
 | Medium | Moderate | [FSR 4](#fsr-4-upscaling) in difficult scenes, [FSR 3.1](#fsr-31) on other GPUs and [frame generation](#fsr-frame-generation) with particles and menus. |
 | Medium | Hard | [HDR and scRGB](#hdr-output-experimental) on real displays, [frame pacing](#fsr-frame-generation) with variable refresh and [mouse latency](#frame-warp). |
 | Low | Easy | [Light grid cost](#dynamic-geometry-and-frame-costs) over lava lakes. |
@@ -360,7 +359,7 @@ may have met the same fault. Sunflower has no workaround, so use a release of Me
 
 ### Window and pipeline lifetime
 
-- **Live window resize**. The game-test launcher starts at its target size to avoid an oversized first frame on growth. A prior report attributes a swapchain validation error to vanilla. There is no current paired resize trace with and without Sunflower, so attribution and reproducibility remain open.
+- **Window resize in game tests**. When the window grows, Fabric's game test library copies one frame that is larger than the swapchain, which validation reports, with and without Sunflower. Vanilla and Sunflower keep to the size of the swapchain, so it can't happen in the game itself.
 - **First-use pipelines**. Wireframe, generation input remapping and the standalone presentation passes can compile when first used. The native unwarped frame-generation path skips input remapping. The first-use stall has no isolated timing.
 - **Startup pipeline errors**. By design (`ced74fe`), `ShaderPreparation` waits for the worker tasks without propagating their errors. A failed Vulkan pipeline compilation can surface only when `ShaderPipelines.Pipeline.handle` first needs its result. Missing shader files fail earlier, during registration.
 
@@ -376,7 +375,7 @@ may have met the same fault. Sunflower has no workaround, so use a release of Me
 
 ### Validation and test coverage
 
-- **Coverage gaps**. No recorded test establishes survival portal travel, compatibility across modded dimensions and biomes, or fast movement with view bobbing. The portal rendering checks alone do not verify travel.
+- **Coverage gaps**. No recorded run has been in the dimensions and biomes of mods. What a player does in survival isn't part of the game tests either. It was played through once by a script on a Radeon RX 9060 XT, with validation and view bobbing: through Nether and End portals and back, death and respawn, flying with elytra, a boat, a minecart, a horse, swimming, sleeping and the spyglass.
 - **Reading validation output**: The layer reports "WRITE_AFTER_READ hazard detected" and the like, without `SYNC-HAZARD` and often without `VUID`. Look for `/ERROR]` lines in the log instead.
 - **Synchronization validation coverage**. The layer doesn't see what `terrain.slang` reads through buffer addresses, so a clean log says nothing about vertex memory that vanilla has freed. That was checked in another way: a changed copy of the mod filled every slice with NaN as soon as vanilla could reuse it, 778 MB over the scenes `terrain`, `landscape`, `foliage`, `greedy_meshing` and `motion`. No picture had a hole or a broken triangle. Repeat this after changes to how `SectionBlasManager` learns of released meshes.
 - **CI workflow**: [The GitHub Actions build](../.github/workflows/build.yml) runs `./gradlew build` in the Nix development shell on Linux. It does not launch Minecraft or exercise Vulkan validation.
