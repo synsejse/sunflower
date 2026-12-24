@@ -181,7 +181,7 @@ public void writeGBuffer<let mayBeWet : bool>(uint2 pixel)
         waterDistance = max(water.distance, TURN_BIAS);
         float3 origin = frame.eye + direction * waterDistance;
         Surface surface = water.surface(direction);
-        float2 rings = mayBeWet ? rainRings(surface, waterDistance) : 0;
+        float2 rings = ringsOn(surface, waterDistance, mayBeWet);
         direction = refractedDirection(surface, direction, waterDistance, rings);
         bool clearBehind;
         hit = traceBeyondTurn(query, origin, direction, footprint, clearBehind);

@@ -13,6 +13,7 @@ import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.render.environment.Caustics;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
+import com.synsenetwork.sunflower.client.render.environment.Wakes;
 import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
@@ -111,7 +112,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final LightGrid lights = new LightGrid(this.ctx, this.blockEmitters, this.entityLights);
     private final NoiseTexture noise = new NoiseTexture(this.ctx, NoiseTexture.NOISE);
     private final NoiseTexture waves = new NoiseTexture(this.ctx, NoiseTexture.WAVES);
-    private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights);
+    private final Wakes wakes = new Wakes(this.ctx);
+    private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights, this.wakes);
     private final Caustics caustics = new Caustics(this.ctx, this.uniforms, this.waves);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
@@ -120,7 +122,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final Ngx ngx = new Ngx(this.ctx);
     private final Upscaler upscaler = new Upscaler(this.ctx, this.ngx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
-            this.lights, this.noise, this.waves, this.caustics, this.effects);
+            this.lights, this.noise, this.waves, this.caustics, this.wakes, this.effects);
     private final HdrOutput hdr = new HdrOutput(this.ctx);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx, this.hdr);
@@ -358,6 +360,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.frameStatus.reset();
         this.dynamic.clear();
         this.uniforms.resetHistory();
+        this.wakes.reset();
         this.resetPictureHistory();
     }
 
@@ -541,6 +544,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 minecraft.level, camera.pos, minecraft.options.getEffectiveRenderDistance());
         this.effects.write(this.frame, camera.pos, this.photoMode.timeMs());
         this.weather.write(this.frame, state);
+        this.wakes.beginFrame(this.frame, state);
 
         // A debug view has no exposure to show them in, so vanilla draws its own on it.
         this.tracesHands = config.tracedHands && settings.isFinished();
@@ -738,6 +742,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.waterCaustics()) {
             this.caustics.record(cb, this.frame);
         }
+        this.wakes.record(cb, this.frame, this.passes.wakeStep, this.passes.wakeSlope);
         this.ctx.barriers.sceneToTracing(cb);
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
     }
@@ -897,6 +902,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.weather.close();
         this.frameWarp.close();
         this.caustics.close();
+        this.wakes.close();
         this.uniforms.close();
         this.textures.close();
         this.noise.close();

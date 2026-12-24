@@ -9,6 +9,7 @@ import common.noise_texture;
 import geometry.terrain;
 import geometry.vertex_light_word;
 import material.drop_rings;
+import translucency.wakes;
 import translucency.waves;
 
 // SceneBindings binds it: the slopes of waves in red and green and their height in alpha. It repeats after 1.
@@ -59,8 +60,11 @@ static const float MAX_CAUSTICS_DEPTH = 16;
 // Of the lines, in blocks.
 static const float CAUSTICS_WIDTH = 0.1;
 static const float SWELL_LINE_WIDTH = 0.5;
+// The same of the waves in wakes.slang.
+static const float WAKE_LINE_WIDTH = 0.25;
 // Deeper down, the light that the swell bundles crosses.
 static const float MAX_SWELL_DEPTH = 8;
+static const float MAX_WAKE_DEPTH = 4;
 static const float MAX_SWELL_LIGHT = 3;
 // Farther into water than this, nothing of its color reaches the surface.
 static const float MAX_WATER_DEPTH = 64;
@@ -129,7 +133,7 @@ float footprintOn(Surface surface, float3 direction, float distance)
 }
 
 // The rings of rain on water under the open sky, as in dropRings.
-public float2 rainRings(Surface surface, float distance)
+float2 rainRings(Surface surface, float distance)
 {
     if (!frame.has(Feature::RainPuddles) || frame.dimension != Dimension::Overworld || frame.rainFactor <= 0
         || abs(surface.geometricNormal.y) < 0.5)
@@ -138,6 +142,13 @@ public float2 rainRings(Surface surface, float distance)
     // Leaves and all other roofs take at least one light level away.
     float exposure = saturate(surface.skyLight * 15 - 14) * saturate(1 - frame.inDry - frame.inSnowy);
     return dropRings(frame.cameraWorldPosition.xz + surface.position.xz, distance) * exposure * RAIN_RINGS;
+}
+
+// How far rain and whatever moves through water tilt its normal along x and z, on top of the waves.
+public float2 ringsOn(Surface surface, float distance, bool mayRain)
+{
+    float2 rings = -wakeAt(surface.position).slope;
+    return mayRain ? rings + rainRings(surface, distance) : rings;
 }
 
 bool isFalling(Surface surface)
@@ -153,7 +164,7 @@ float2 fallPosition(Surface surface)
     return float2(across, frame.cameraWorldPosition.y + surface.position.y + FALL_SPEED * frame.seconds);
 }
 
-// `rings` are those of rainRings.
+// `rings` are those of ringsOn.
 float3 waveNormal(Surface surface, float3 direction, float distance, float2 rings)
 {
     float3 flat = surface.geometricNormal;
@@ -183,7 +194,7 @@ float3 waveNormal(Surface surface, float3 direction, float distance, float2 ring
 }
 
 // Where a ray goes on behind a water surface. Only the waves turn it, by as much as Snell's law says: what still water
-// does to it would move blocks away from where the crosshair finds them. `rings` are those of rainRings.
+// does to it would move blocks away from where the crosshair finds them. `rings` are those of ringsOn.
 public float3 refractedDirection(Surface surface, float3 direction, float distance, float2 rings)
 {
     float3 flat = surface.geometricNormal;
@@ -261,10 +272,15 @@ float cloudsAt(float2 position, float width, float footprint)
     return MEAN_CLOUDS + (sampleNoise(position).g - MEAN_CLOUDS) / (1 + pow2(footprint / shape));
 }
 
-// White water, from the air that it takes in as it falls: streaks that run down with it, and patches where it lands.
+// White water, from the air that it takes in as it falls or as waves break: streaks that run down with it, and patches
+// where it lies.
 float whiteWaterOn(Surface surface, float footprint)
 {
-    if (surface.air <= 0 || !frame.has(Feature::WaterFoam))
+    if (!frame.has(Feature::WaterFoam))
+        return 0;
+    float air = abs(surface.geometricNormal.y) < 0.5 ? surface.air
+        : max(surface.air, wakeAt(surface.position).foam);
+    if (air <= 0)
         return 0;
 
     float clouds;
@@ -283,7 +299,7 @@ float whiteWaterOn(Surface surface, float footprint)
         clouds = 0.5 * cloudsAt((position + drift) / WIDE_PATCHES, WIDE_PATCHES, footprint)
             + 0.5 * cloudsAt((position - drift) / NARROW_PATCHES, NARROW_PATCHES, footprint);
     }
-    return saturate(smoothstep(lerp(0.8, 0.35, surface.air), lerp(1, 0.7, surface.air), clouds) * threads);
+    return saturate(smoothstep(lerp(0.8, 0.35, air), lerp(1, 0.7, air), clouds) * threads);
 }
 
 // What a translucent surface is made of. `texel` is its texture times its tint, `depth` how much water there is behind
@@ -305,7 +321,7 @@ public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 directi
     material.color = lerp(0.375 * tint * (2 - tint) * float3(1, 0.85, 0.8), FOAM_COLOR, foam);
     // From within, all of the water is in front of the surface.
     material.opacity = lerp(isInside ? 0 : waterOpacity(depth), 1, foam);
-    material.normal = waveNormal(surface, direction, distance, rainRings(surface, distance));
+    material.normal = waveNormal(surface, direction, distance, ringsOn(surface, distance, true));
     material.reflectance = reflectanceOf(material.normal, direction, isInside) * (1 - foam);
     return material;
 }
@@ -333,6 +349,13 @@ float swellLight(float2 position, float depth)
     return 1 / max(area, 1 / MAX_SWELL_LIGHT);
 }
 
+// The same of the waves in wakes.slang, after how much they bend the surface.
+float wakeLight(float3 surfacePosition, float depth)
+{
+    float area = 1 + BEND * min(depth, MAX_WAKE_DEPTH) * wakeAt(surfacePosition).bend;
+    return 1 / max(area, 1 / MAX_SWELL_LIGHT);
+}
+
 // The light that waves bundle, 1 on average, `depth` blocks below where it goes through the surface of water, for a
 // pattern that is seen in dots as wide as `footprint`.
 public float causticsAt(float3 surfacePosition, float depth, float footprint)
@@ -349,7 +372,8 @@ public float causticsAt(float3 surfacePosition, float depth, float footprint)
     // It takes some depth to bring light together, and much more scatters it again.
     float contrast = min(depth, 1) * min(MAX_CAUSTICS_DEPTH / depth, 1);
     return lerp(1, light, contrast / (1 + pow2(footprint / CAUSTICS_WIDTH)))
-        * lerp(1, swellLight(position, depth), contrast / (1 + pow2(footprint / SWELL_LINE_WIDTH)));
+        * lerp(1, swellLight(position, depth), contrast / (1 + pow2(footprint / SWELL_LINE_WIDTH)))
+        * lerp(1, wakeLight(surfacePosition, depth), contrast / (1 + pow2(footprint / WAKE_LINE_WIDTH)));
 }
 
 // Light that a face of anything but water lets through, linear.

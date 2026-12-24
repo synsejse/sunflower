@@ -275,6 +275,8 @@
 	"sunflower.photo.hint.keys": "Roll: Q E, hide all this: H, take a photo: %s",
 	"sunflower.config.water_waves": "Waves",
 	"sunflower.config.water_waves.desc": "Let waves move over water. They bend what it reflects and what is seen through it.",
+	"sunflower.config.water_wakes": "Wakes",
+	"sunflower.config.water_wakes.desc": "Let boats, swimmers, fish and everything else that moves through water make waves in it. They run on, come back from the shore, and foam where they break. Needs Waves.",
 	"sunflower.config.water_caustics": "Caustics",
 	"sunflower.config.water_caustics.desc": "Let waves bundle the light of sun and moon into moving patterns on everything under water.",
 	"sunflower.config.water_foam": "Foam",

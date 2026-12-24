@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
+import com.synsenetwork.sunflower.client.render.environment.Wakes;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.light.LightGridBuilder;
@@ -52,7 +53,7 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Of {@code Frame} in {@code common/frame.slang}. */
-    private static final int SIZE_BYTES = 700;
+    private static final int SIZE_BYTES = 716;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
@@ -92,6 +93,7 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     private final LightGrid lights;
+    private final Wakes wakes;
     private final Atmosphere atmosphere = new Atmosphere();
     private final FrameBuffers buffers;
     /** {@code null} until a frame has been written since the last reset. */
@@ -101,8 +103,9 @@ public final class FrameUniforms implements AutoCloseable {
     private float smoothedFrameMs = INITIAL_FRAME_MS;
     private boolean closed;
 
-    public FrameUniforms(SunflowerVulkanContext ctx, LightGrid lights) {
+    public FrameUniforms(SunflowerVulkanContext ctx, LightGrid lights, Wakes wakes) {
         this.lights = lights;
+        this.wakes = wakes;
         this.buffers = new FrameBuffers(ctx, "frame uniforms", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
@@ -171,6 +174,7 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(this.kept(now, before));
         out.put(picture.width(), picture.height()).put(view.lightBounces()).put(view.smoothedFps());
         out.put(unusedX, unusedY).put(view.indirectRays());
+        out.put(this.wakes.center(vanilla.pos));
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
+import com.synsenetwork.sunflower.client.render.environment.Wakes;
 import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hand.HandLayerPass;
 import com.synsenetwork.sunflower.client.render.post.PostProcessPass;
@@ -25,6 +26,9 @@ final class RenderPasses implements AutoCloseable {
 
     final AddressComputePipeline wavingUpdate;
     final ComputePipeline skyPalette;
+    /** The two that {@link Wakes} needs. */
+    final ComputePipeline wakeStep;
+    final ComputePipeline wakeSlope;
     final Map<Shader, ScreenPass> screen = new EnumMap<>(Shader.class);
     final CompositePass composite;
     final TemporalAntiAliasingPass temporalAntiAliasing;
@@ -42,6 +46,12 @@ final class RenderPasses implements AutoCloseable {
             this.closers.add(this.wavingUpdate::close);
             this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors, Binding.BUFFER);
             this.closers.add(this.skyPalette::close);
+            this.wakeStep = ComputePipeline.withPushConstants(ctx, Wakes.STEP_SHADER, scene.descriptors,
+                    Wakes.STEP_CONSTANT_BYTES, Binding.UNIFORMS, Binding.IMAGE, Binding.OUTPUT);
+            this.closers.add(this.wakeStep::close);
+            this.wakeSlope = new ComputePipeline(ctx, Wakes.SLOPE_SHADER, scene.descriptors,
+                    Binding.UNIFORMS, Binding.IMAGE, Binding.OUTPUT);
+            this.closers.add(this.wakeSlope::close);
             for (Shader shader : Shader.values()) {
                 ScreenPass pass = new ScreenPass(ctx, scene, shader);
                 this.closers.add(pass::close);

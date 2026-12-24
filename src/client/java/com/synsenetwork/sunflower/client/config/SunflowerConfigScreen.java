@@ -251,6 +251,7 @@ public final class SunflowerConfigScreen {
                         this.toggle("thunderstorms", c -> c.thunderstorms, (c, value) -> c.thunderstorms = value)),
                 this.group("water_glass",
                         this.toggle("water_waves", c -> c.waterWaves, (c, value) -> c.waterWaves = value),
+                        this.toggle("water_wakes", c -> c.waterWakes, (c, value) -> c.waterWakes = value),
                         this.toggle("water_caustics", c -> c.waterCaustics, (c, value) -> c.waterCaustics = value),
                         this.toggle("water_foam", c -> c.waterFoam, (c, value) -> c.waterFoam = value),
                         this.toggle("fancy_glass", c -> c.fancyGlass, (c, value) -> c.fancyGlass = value),

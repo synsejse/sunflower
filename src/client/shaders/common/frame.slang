@@ -124,7 +124,7 @@ public enum DebugView : uint
     ReconstructionGuides,
 };
 
-// FrameUniforms writes this member by member, 668 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 716 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -264,6 +264,9 @@ public struct Frame
     public uint2 unusedMargin;
     // How many paths look for the diffuse light of each pixel.
     public uint indirectRays;
+    // The middle of the waves that things make as they move through water, see wakes.slang. Far below everything
+    // without any.
+    public float3 wakeCenter;
 
     public uint2 tracedPixel(uint2 pixel)
     {

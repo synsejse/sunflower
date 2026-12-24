@@ -280,6 +280,10 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let waves move over water, which bend what is reflected and what is seen through it.")
     public boolean waterWaves = true;
 
+    @SerialEntry(comment = "Let boats, swimmers and everything else make waves as they move through water. Needs "
+            + "waterWaves.")
+    public boolean waterWakes = true;
+
     @SerialEntry(comment = "Let waves bundle the light of sun and moon on what is under water.")
     public boolean waterCaustics = true;
 
