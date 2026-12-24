@@ -21,8 +21,8 @@ import org.lwjgl.vulkan.VK12;
 /**
  * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code ray_traversal.slang},
  * {@code light_grid.slang}, {@code noise_texture.slang}, {@code water_glass.slang}, {@code gbuffer_surface.slang},
- * {@code scene_effects.slang} and {@code atmosphere.slang}. It outlives the pipelines, which reloading the shaders
- * replaces.
+ * {@code scene_effects.slang}, {@code atmosphere.slang} and {@code wakes.slang}. It outlives the pipelines, which
+ * reloading the shaders replaces.
  */
 public final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */

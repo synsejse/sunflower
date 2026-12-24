@@ -155,8 +155,8 @@ public struct PathVertex : ILightTarget
         return seen;
     }
 
-    // What it sends back along the ray of a reflection. Follows the light on along either what a surface mirrors or what
-    // it reflects evenly, and more often along the one that is more of it.
+    // What it sends back along the ray of a reflection. Follows the light on along either what a surface mirrors or
+    // what it reflects evenly, and more often along the one that is more of it.
     public float3 radiance(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, inout Random random)
     {
         PathVertex vertex = this;

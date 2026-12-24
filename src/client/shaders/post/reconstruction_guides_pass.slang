@@ -1,5 +1,5 @@
-// Tells DLSS Ray Reconstruction what lies behind the noise of each pixel: how the surface there reflects light, where it
-// faces, and how what it mirrors moves. NVIDIA's DLSS-RR Integration Guide says what it expects. Traces nothing.
+// Tells DLSS Ray Reconstruction what lies behind the noise of each pixel: how the surface there reflects light, where
+// it faces, and how what it mirrors moves. NVIDIA's DLSS-RR Integration Guide says what it expects. Traces nothing.
 import common.color;
 import common.frame;
 import common.gbuffer_surface;

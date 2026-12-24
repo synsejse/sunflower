@@ -31,9 +31,9 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /**
- * NVIDIA's NGX on the game's device, which DLSS, Ray Reconstruction and frame generation share. It is readied when a feature is first
- * asked for, and only on NVIDIA GPUs, so that it costs nothing elsewhere. Its log goes to the game's log and to
- * {@code sunflower/ngx} in the game's folder. Render thread only, as NGX isn't thread-safe.
+ * NVIDIA's NGX on the game's device, which DLSS, Ray Reconstruction and frame generation share. It is readied when a
+ * feature is first asked for, and only on NVIDIA GPUs, so that it costs nothing elsewhere. Its log goes to the game's
+ * log and to {@code sunflower/ngx} in the game's folder. Render thread only, as NGX isn't thread-safe.
  */
 public final class Ngx implements AutoCloseable {
     private static final int NVIDIA_VENDOR_ID = 0x10DE;

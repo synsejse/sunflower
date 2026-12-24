@@ -6,8 +6,8 @@ import foliage.foliage;
 import lighting.indirect.light_path;
 import lighting.sun.sun_visibility;
 
-// Diffuse light as the denoiser returns it, or as the rays have found it if a debug view shows that. RELAX returns light
-// with a direction as brightness and two color differences.
+// Diffuse light as the denoiser returns it, or as the rays have found it if a debug view shows that. RELAX returns
+// light with a direction as brightness and two color differences.
 public float3 shownDiffuseLight(float3 light)
 {
     // DebugView.showsNoisyLight

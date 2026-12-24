@@ -141,7 +141,7 @@ Vanilla's vertices don't say which block they belong to, and its textures hold n
 ### History
 
 - **Jitter** (`Frame.jitter`) only moves the camera rays (`cameraRay`). Matrices and motion vectors know nothing of it, and `steadyDepth` in `gbuffer_pass.slang` gives vanilla the depth in the middle of each pixel, as its overlays would flicker otherwise. There is none without TAA or with a debug view.
-- What still holds of the last frame is told by `Frame.kept` (`Kept` in `frame.slang`), as `Feature` has only one bit left.
+- What still holds of the last frame is told by `Frame.kept` (`Kept` in `frame.slang`), as `Feature` has no bit left.
 - UV `(0, 0)` is the corner of pixel `(0, 0)`, which is at the bottom left. `prevUV = uv + motion.xy`.
 - Previous positions are relative to the *previous* camera. `FrameUniforms` (previous matrices) and `DynamicScene` (previous vertices) each remember that camera. Both take it from `cameraRenderState.pos` exactly once per traced frame, and only `SunflowerRenderer.resetHistory` clears them, together: on disconnect, a level change (portals), and `F7`.
 - The eye and the view axis come out of the projection matrix, so view bobbing, hurt tilt, and nausea are part of the motion vectors and of `viewZ`.
@@ -561,7 +561,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `GameRendererMixin` — captures the active projection matrix (including view bobbing and FOV) for ray generation and reverse-Z depth reconstruction, submits the player's [hands](#hands) to the scene, and tells the renderer where the world ends and vanilla's `render3dHud` begins.
   - `CameraMixin` — widens the frustum that vanilla culls by, for the margin and lead of the frame warp, and puts the camera where the [photo mode](#photo-mode) has it.
   - `MinecraftMixin` — gives the screenshot key to the photo mode, and stops animated textures in it.
-  - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp).
+  - `VulkanCommandEncoderMixin`, `VulkanTransientMemoryMixin` — submit what vanilla's encoder has recorded so far in the middle of a frame, see [Frame Warp](#frame-warp). `VulkanCommandEncoderAccessor` opens up the checkpoints that vanilla's crash report names after a GPU hang.
   - `ClientLevelAccessor` — opens up for how long lightning still lights up the sky.
   - `MouseHandlerAccessor` — opens up the mouse movement that vanilla hasn't applied yet.
   - `VulkanGpuSurfaceMixin`, `VulkanQueueSubmissionMixin` — let `FramePresenter` show more than one swapchain image per frame and keep vanilla's submissions off the queue while the pacer presents, see [Frame Generation](#frame-generation). `GameRendererMixin` also says when the world is drawn in full, before `render3dHud` and before the GUI.
@@ -573,7 +573,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 ### `config/` — Settings & Persistence
 
 - `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
-- `SunflowerConfigScreen` — groups the 85 options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
+- `SunflowerConfigScreen` — groups the options into seven YACL tabs. Availability follows live settings. `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`. The last one, `HDR_BRIGHTNESS`, shows the finished picture instead and has no place there (`bufferView`).
 - `SelectionOutlineStyle` — how the outline of the targeted block looks.
 - `SunflowerModMenu` — optional `ModMenuApi` entrypoint (`compileOnly` dependency).

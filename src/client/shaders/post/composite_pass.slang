@@ -202,8 +202,8 @@ CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
     return clouds;
 }
 
-// Everything between the camera and the surface, from back to front, except for the rain and snow of weather_pass.slang.
-// `background` and the result are linear.
+// Everything between the camera and the surface, from back to front, except for the rain and snow of
+// weather_pass.slang. `background` and the result are linear.
 float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float3 aurora)
 {
     float3 direction = pixel.direction;

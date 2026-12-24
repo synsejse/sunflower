@@ -289,8 +289,8 @@ abstract class SceneGroup {
 
     /**
      * Has the server get all chunks in view ready to send. It can't keep up with its schedule here, as it waits for the
-     * test between its ticks, and would then only take the chunks one step further in each of them. Returns how many are
-     * still missing after a while: now and then one waits for a tick.
+     * test between its ticks, and would then only take the chunks one step further in each of them. Returns how many
+     * are still missing after a while: now and then one waits for a tick.
      */
     private int loadChunks(MinecraftServer server) {
         ServerPlayer player = server.getPlayerList().getPlayers().getFirst();

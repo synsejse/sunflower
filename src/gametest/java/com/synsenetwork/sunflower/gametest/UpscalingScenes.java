@@ -14,8 +14,8 @@ import java.util.Locale;
 
 /**
  * Every upscaler that this machine runs, in front of a wall full of details. Standing still, its picture has to be that
- * of a long exposure, which it isn't with a jitter that goes the wrong way. While the camera moves, it has to be the one
- * that it makes of the same view standing still, which it isn't with motion of a wrong length or direction.
+ * of a long exposure, which it isn't with a jitter that goes the wrong way. While the camera moves, it has to be the
+ * one that it makes of the same view standing still, which it isn't with motion of a wrong length or direction.
  */
 final class UpscalingScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
@@ -46,7 +46,8 @@ final class UpscalingScenes extends SceneGroup {
         LOGGER.info("Without upscaling: {} off a long exposure", this.format(this.difference(traced, truth, 1)));
 
         for (UpscalerKind kind : UpscalerKind.values()) {
-            String reason = this.context.computeOnClient(client -> SunflowerRenderer.instance().upscaler().whyNot(kind));
+            String reason = this.context.computeOnClient(
+                    client -> SunflowerRenderer.instance().upscaler().whyNot(kind));
             if (reason != null) {
                 LOGGER.info("{} doesn't run here: {}", kind, reason);
                 continue;
