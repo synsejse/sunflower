@@ -8,11 +8,14 @@ import com.synsenetwork.sunflower.client.scene.foliage.FoliageMesher;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentMaterials;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
@@ -96,6 +99,12 @@ public final class SectionMaterialRecorder {
         // Before the foliage, which changes the order of the quads.
         this.overlays.finish(results.renderedLayers);
         this.foliage.finish(results.renderedLayers, this.materials);
+
+        MeshData cutout = results.renderedLayers.get(ChunkSectionLayer.CUTOUT);
+        if (cutout != null) {
+            TextureAtlas atlas = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
+            new CutoutTrimmer(atlas.spriteFinder()).finish(cutout);
+        }
 
         // After the foliage, whose waving quads stay as they are behind the still ones.
         for (ChunkSectionLayer layer : GreedyMesh.LAYERS) {

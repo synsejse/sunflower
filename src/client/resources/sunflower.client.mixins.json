@@ -43,6 +43,7 @@
 		"client.renderer.rendertype.TextureBindingAccessor",
 		"client.renderer.state.level.QuadParticleRenderStateMixin",
 		"client.renderer.texture.SpriteContentsAccessor",
+		"client.renderer.texture.SpriteContentsMixin",
 		"renderpearl.backend.vulkan.VulkanBackendMixin",
 		"renderpearl.backend.vulkan.VulkanCommandEncoderAccessor",
 		"renderpearl.backend.vulkan.VulkanCommandEncoderMixin",
