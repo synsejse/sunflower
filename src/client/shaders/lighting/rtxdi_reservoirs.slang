@@ -14,3 +14,10 @@ RTXDI_ReservoirBufferParameters reservoirLayout()
     uint2 blocks = (frame.size + RTXDI_RESERVOIR_BLOCK_SIZE - 1) / RTXDI_RESERVOIR_BLOCK_SIZE;
     return { blocks.x * BLOCK_RESERVOIRS, blocks.x * blocks.y * BLOCK_RESERVOIRS };
 }
+
+// Whether RTXDI's boiling filters work here. They keep a sum per subgroup in memory that only has room for those of 32
+// threads or more, as AMD and NVIDIA have. With smaller ones they drop samples at random.
+bool hasBoilingFilter()
+{
+    return WaveGetLaneCount() >= 32;
+}

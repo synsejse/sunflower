@@ -135,7 +135,7 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 pixelInGroup : SV_GroupThread
     if (isInPicture)
         reservoir = resample(pixel);
     // Dropping what is bright darkens the average, which only the denoiser is worth.
-    if (!frame.has(Feature::RawLight))
+    if (!frame.has(Feature::RawLight) && hasBoilingFilter())
         RTXDI_BoilingFilter(pixelInGroup, BOILING_FILTER_STRENGTH, reservoir);
     if (isInPicture)
         RTXDI_StoreDIReservoir(reservoir, reservoirLayout(), pixel, FOUND_RESERVOIRS);

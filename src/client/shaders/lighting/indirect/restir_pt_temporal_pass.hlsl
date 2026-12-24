@@ -109,7 +109,8 @@ void main(uint2 pixel : SV_DispatchThreadID, uint2 pixelInGroup : SV_GroupThread
     RTXDI_PTReservoir reservoir = RTXDI_EmptyPTReservoir();
     if (isInPicture)
         reservoir = resample(pixel);
-    RTXDI_PTBoilingFilter(pixelInGroup, BOILING_FILTER_STRENGTH, reservoir);
+    if (hasBoilingFilter())
+        RTXDI_PTBoilingFilter(pixelInGroup, BOILING_FILTER_STRENGTH, reservoir);
     if (isInPicture)
         RTXDI_StorePTReservoir(reservoir, reservoirLayout(), pixel, FOUND_RESERVOIRS);
 }
