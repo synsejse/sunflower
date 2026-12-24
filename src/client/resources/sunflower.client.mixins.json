@@ -27,6 +27,7 @@
 		"client.renderer.chunk.CardinalLightingMixin",
 		"client.renderer.chunk.ChunkSectionsToRenderMixin",
 		"client.renderer.chunk.CompiledSectionMeshMixin",
+		"client.renderer.chunk.CompileTaskMixin",
 		"client.renderer.chunk.RenderSectionMixin",
 		"client.renderer.chunk.SectionCompilerMixin",
 		"client.renderer.chunk.SectionMaterialsHolderMixin",

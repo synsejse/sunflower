@@ -1,10 +1,12 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer.chunk;
 
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.scene.section.StagedSectionMesh;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,56 +20,53 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.nio.ByteBuffer;
 
 /**
- * Tells the scene which section meshes are in use, and keeps vanilla from putting outdated ones to use. Mesh workers
- * call these too.
+ * Tells the scene which section meshes are in use, and keeps vanilla from putting outdated ones to use, see
+ * {@link StagedSectionMesh}. That goes on with Sunflower off, so that none are left when it is switched on. Mesh
+ * workers call these too.
  */
 @Mixin(SectionRenderDispatcher.RenderSection.class)
-public abstract class RenderSectionMixin {
+public abstract class RenderSectionMixin implements StagedSectionMesh.Holder {
     @Shadow
     @Final
     SectionRenderDispatcher this$0;
 
-    /** Finished, but not in use before its upload at the end of the frame. The dispatcher's lock guards it. */
     @Unique
-    private @Nullable CompiledSectionMesh sunflower$staged;
+    private final StagedSectionMesh sunflower$staged = new StagedSectionMesh(this::releaseSectionMesh);
 
     @Shadow
     protected abstract void releaseSectionMesh(SectionMesh mesh);
 
-    /** Of two meshes in the same upload, vanilla may put the older one to use last. */
-    @Inject(method = "addSectionBuffersToUberBuffer", at = @At(value = "INVOKE",
-            target = "Ljava/util/concurrent/locks/ReentrantLock;lock()V", shift = At.Shift.AFTER))
-    private void sunflower$meshStaged(ChunkSectionLayer layer, CompiledSectionMesh mesh,
-                                      @Nullable ByteBuffer vertices, @Nullable ByteBuffer indices,
-                                      CallbackInfoReturnable<Boolean> cir) {
-        CompiledSectionMesh other = this.sunflower$staged;
-        boolean isSortedAgain = vertices == null;
-        if (isSortedAgain || other == mesh) {
-            return;
-        }
-
-        boolean isNewer = other == null || other.getCompileTaskStartTime() < mesh.getCompileTaskStartTime();
-        this.sunflower$staged = isNewer ? mesh : other;
-        if (other != null) {
-            this.releaseSectionMesh(isNewer ? other : mesh);
+    @Override
+    public boolean sunflower$outdateMeshes(long startedNs) {
+        this.this$0.lock();
+        try {
+            return this.sunflower$staged.outdate(startedNs);
+        } finally {
+            this.this$0.unlock();
         }
     }
 
-    /** Vanilla forgets about it when the section moves, and would show it at the new place. */
+    @Inject(method = "addSectionBuffersToUberBuffer", at = @At(value = "INVOKE",
+            target = "Ljava/util/concurrent/locks/ReentrantLock;lock()V", shift = At.Shift.AFTER))
+    private void sunflower$stageMesh(ChunkSectionLayer layer, CompiledSectionMesh mesh,
+                                     @Nullable ByteBuffer vertices, @Nullable ByteBuffer indices,
+                                     CallbackInfoReturnable<Boolean> cir) {
+        boolean isSortedAgain = vertices == null;
+        if (!isSortedAgain) {
+            this.sunflower$staged.stage(mesh);
+        }
+    }
+
+    /** The section moves. */
     @Inject(method = "reset", at = @At(value = "INVOKE",
             target = "Ljava/util/concurrent/locks/ReentrantLock;lock()V", shift = At.Shift.AFTER))
     private void sunflower$dropStagedMesh(CallbackInfo ci) {
-        if (this.sunflower$staged != null) {
-            this.releaseSectionMesh(this.sunflower$staged);
-            this.sunflower$staged = null;
-        }
+        this.sunflower$staged.outdate(Util.getNanos());
     }
 
     @Inject(method = "setSectionMesh", at = @At("RETURN"))
     private void sunflower$meshSet(SectionMesh mesh, CallbackInfoReturnable<SectionMesh> cir) {
-        if (mesh == this.sunflower$staged) {
-            this.sunflower$staged = null;
-        }
+        this.sunflower$staged.meshSet(mesh);
 
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer == null || !renderer.isEnabled()) {
