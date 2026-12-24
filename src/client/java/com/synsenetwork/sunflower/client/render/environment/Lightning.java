@@ -22,7 +22,7 @@ final class Lightning {
     /** The land gets half the light from a bolt this far away. */
     private static final double HALF_LIGHT_DISTANCE = 128;
     /** What is left of a flash when the sun or the moon takes over again. It is about as bright as they are in rain. */
-    private static final float MIN_LIGHT = 0.12F;
+    private static final float MIN_LIGHT = 0.03F;
 
     private final SmoothedValue flash = new SmoothedValue(RISE_SECONDS, FADE_SECONDS);
     private Vec3 source = Vec3.ZERO;

@@ -14,6 +14,8 @@ static const float OCEAN_LEVEL = 61.9;
 static const float UP_SHARE = 0.5;
 // How bright lightning is on the land where all of its light arrives, about as the sun at noon.
 static const float LIGHTNING_ON_LAND = 1.3;
+// How much of the light of the sun or the moon rain clouds scatter.
+static const float RAIN_CLOUD_SCATTERING = 0.85;
 
 // The deeper the camera is and the less sky light it has, the more of the surroundings is cave.
 float caveShare()
@@ -215,7 +217,7 @@ void applyDayPhases(inout SkyPalette palette)
     palette.cloudLight *= 1 + night * float3(0.02, 0.14, 0.23);
 }
 
-// Thick clouds leave less of the light, and what is left of it is colder. Lightning outshines sun and moon.
+// Thick clouds leave less of the light, and what is left of it is colder.
 void applyThunderstorm(inout SkyPalette palette)
 {
     float3 sky = lerp(1, float3(0.56, 0.59, 0.66), frame.thunderFactor);
@@ -232,8 +234,19 @@ void applyThunderstorm(inout SkyPalette palette)
 
     palette.ambient *= lerp(1, float3(0.70, 0.73, 0.79), frame.thunderFactor);
     palette.light *= lerp(1, 0.6, frame.thunderFactor);
-    if (frame.lightningLight > 0)
-        palette.light = LIGHTNING_COLOR * (LIGHTNING_ON_LAND * frame.lightningLight);
+}
+
+// What rain clouds scatter arrives from the whole sky, so hardly any light is left to cast shadows. Level ground stays
+// as bright as it was.
+void scatterInRainClouds(inout SkyPalette palette)
+{
+    float3 ambient = gammaToLinear(palette.ambient);
+    float3 direct = gammaToLinear(palette.light + palette.ambient) - ambient;
+    float3 scattered = direct * (RAIN_CLOUD_SCATTERING * frame.rainFactor);
+
+    ambient += scattered * abs(frame.sunDirection.y) * frame.sunIntensity;
+    palette.ambient = linearToGamma(ambient);
+    palette.light = linearToGamma(ambient + direct - scattered) - palette.ambient;
 }
 
 [shader("compute")]
@@ -265,6 +278,9 @@ void main()
     {
         applyDayPhases(palette);
         applyThunderstorm(palette);
+        scatterInRainClouds(palette);
+        if (frame.lightningLight > 0)
+            palette.light = LIGHTNING_COLOR * (LIGHTNING_ON_LAND * frame.lightningLight);
     }
 
     palette.linearAmbient = gammaToLinear(palette.ambient);
