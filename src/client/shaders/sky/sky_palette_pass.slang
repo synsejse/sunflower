@@ -40,15 +40,22 @@ SkyGradient daySky()
 {
     float3 color = frame.vanillaSkyColor;
     float3 colorRoot = sqrt(color);
-    // Thunder takes nearly all of vanilla's color away.
+    // Rain takes nearly all of vanilla's color away.
     float dryness = pow2(1 - frame.rainStrength);
     float3 noonBase = lerp(max(colorRoot, float3(0.63, 0.67, 0.73)), colorRoot, dryness);
     float3 sunsetBase = lerp(max(color, frame.sunFactor * float3(0.265, 0.295, 0.35)), color, dryness);
 
-    float3 middleWeather = float3(-0.1, -0.4, -0.6) + float3(0.0, 0.06, 0.12) * frame.noonFactor
-        + frame.inSnowy * float3(-0.1, 0.3, 0.6) + frame.inDry * float3(-0.1, -0.2, -0.3);
-    float3 downWeather = float3(-0.15, -0.3, -0.42) + float3(0.0, 0.02, 0.08) * frame.noonFactor
-        + frame.inSnowy * float3(-0.25, -0.01, 0.25) + frame.inDry * float3(-0.05, -0.09, -0.1);
+    // Rain is gray while the sun is high, snow blue and sandstorms brown.
+    float3 middleWeather = float3(-0.1, -0.4, -0.6) + float3(-0.26, 0.08, 0.24) * frame.noonFactor;
+    middleWeather = lerp(middleWeather, float3(-0.2, -0.1, 0.0) + float3(0.0, 0.06, 0.12) * frame.noonFactor,
+        frame.inSnowy);
+    middleWeather = lerp(middleWeather, float3(-0.2, -0.6, -0.9) + float3(0.0, 0.06, 0.12) * frame.noonFactor,
+        frame.inDry);
+    float3 downWeather = float3(-0.15, -0.3, -0.42) + float3(-0.10, 0.03, 0.14) * frame.noonFactor;
+    downWeather = lerp(downWeather, float3(-0.4, -0.31, -0.17) + float3(0.0, 0.02, 0.08) * frame.noonFactor,
+        frame.inSnowy);
+    downWeather = lerp(downWeather, float3(-0.2, -0.39, -0.52) + float3(0.0, 0.02, 0.08) * frame.noonFactor,
+        frame.inDry);
 
     SkyGradient noon;
     noon.up = pow(noonBase, 2.9) * (float3(0.85, 0.92, 0.81) + frame.rainFactor * float3(0.1, 0.0, 0.1));
@@ -89,7 +96,7 @@ float3 celestialColor(LightColors colors)
     float3 day = lerp(colors.sunset, colors.noon, colors.noonShare);
     float3 clear = lerp(colors.night, day, daylight);
 
-    float3 dayRain = float3(0.21, 0.16, 0.13) * 0.85 + frame.noonFactor * float3(0.0, 0.02, 0.06)
+    float3 dayRain = float3(0.21, 0.16, 0.13) * 0.85 + frame.noonFactor * float3(-0.012, 0.03, 0.062)
         + frame.inSnowy * float3(-0.06, 0.0, 0.04) + frame.inDry * float3(0.01, -0.035, -0.06);
     float3 nightRain = float3(0.03, 0.035, 0.05) * (0.5 + 0.5 * frame.screenBrightness);
     float lessShadow = 0.2 * (frame.inSnowy + frame.inDry);
