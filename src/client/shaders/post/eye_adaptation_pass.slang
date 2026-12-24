@@ -36,7 +36,7 @@ static const float RAIN_DARKENING = 1.1;
 static const float THUNDER_DARKENING = 0.9;
 // Both times the strength. More darkening would turn snow gray.
 static const float MAX_DARKENING = 1;
-static const float MAX_BRIGHTENING = 3;
+static const float MAX_BRIGHTENING = 4.5;
 // Until half of the way is done. Eyes get used to light faster than to the dark.
 static const float DARKENING_SECONDS = 0.35;
 static const float BRIGHTENING_SECONDS = 1.1;
