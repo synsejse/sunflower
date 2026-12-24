@@ -251,6 +251,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.portals();
                 group.entityEffects();
                 group.entityLights();
+                group.dragonDeath();
             }
             if (SCENES.contains(Scene.MAPS)) {
                 new MapScenes(context, world).mapWall();

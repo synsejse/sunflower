@@ -35,6 +35,11 @@ record DynamicMaterial(
                 && (this.flags & GeometryFlags.UNLIT) == 0;
     }
 
+    DynamicMaterial withTexture(int newTextureIndex) {
+        return new DynamicMaterial(newTextureIndex, this.layer, this.flags, this.topology, this.defaultColor,
+                this.defaultNormal, this.uOffset, this.vOffset, this.surface, this.glint, this.ignoresOverlay);
+    }
+
     DynamicMaterial withLayer(ChunkSectionLayer newLayer) {
         return new DynamicMaterial(this.textureIndex, newLayer, this.flags, this.topology, this.defaultColor,
                 this.defaultNormal, this.uOffset, this.vOffset, this.surface, this.glint, this.ignoresOverlay);

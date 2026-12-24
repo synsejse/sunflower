@@ -22,7 +22,9 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
+import org.jspecify.annotations.Nullable;
 
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -31,7 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Translates vanilla's render types into materials and puts their textures into the frame's texture table. */
-public final class DynamicMaterials {
+public final class DynamicMaterials implements AutoCloseable {
     /** Takes the place of {@code OPAQUE} for drops of water, unlike any layer of vanilla's to stay apart from them. */
     public static final SingleQuadParticle.Layer WATER_DROPS = new SingleQuadParticle.Layer(true,
             TextureAtlas.LOCATION_PARTICLES, RenderPipelines.OPAQUE_PARTICLE);
@@ -50,8 +52,9 @@ public final class DynamicMaterials {
     private static final int GLINT_ENTITY = 2;
     private static final int GLINT_ARMOR = 3;
 
-    /** The sampler's name in vanilla's shaders. */
+    // The samplers' names in vanilla's shaders.
     private static final String MAIN_TEXTURE = "Sampler0";
+    private static final String DISSOLVE_MASK = "DissolveMaskSampler";
     private static final int WHITE = 0xFFFFFFFF;
     /** The end portal's only attribute is its position. This is for when {@code portals.slang} leaves it alone. */
     private static final int PORTAL_COLOR = 0xFF0C2A30;
@@ -65,6 +68,9 @@ public final class DynamicMaterials {
     private final MaterialClassifier classifier;
     /** Valid for one frame, like the texture slots. {@code null} values are render types that aren't traced. */
     private final Map<RenderType, DynamicMaterial> byRenderType = new IdentityHashMap<>();
+    /** Of the only thing that vanilla dissolves, as long as it does. */
+    private @Nullable DissolvedTexture dyingDragon;
+    private boolean isDragonDying;
 
     DynamicMaterials(TextureTable textures, MaterialClassifier classifier) {
         this.textures = textures;
@@ -73,6 +79,28 @@ public final class DynamicMaterials {
 
     void beginFrame() {
         this.byRenderType.clear();
+        if (!this.isDragonDying) {
+            this.close();
+        }
+        this.isDragonDying = false;
+    }
+
+    /** @param remaining the alpha that vanilla draws the dragon with, which stands for how much of it is left */
+    DynamicMaterial dissolving(RenderType renderType, int remaining) {
+        if (this.dyingDragon == null) {
+            this.dyingDragon = new DissolvedTexture(
+                    this.textureOf(renderType, MAIN_TEXTURE), this.textureOf(renderType, DISSOLVE_MASK));
+        }
+        this.isDragonDying = true;
+        AbstractTexture texture = this.dyingDragon.at(remaining);
+        return this.of(renderType)
+                .withTexture(this.textures.register(texture.getTextureView(), texture.getSampler()));
+    }
+
+    private Identifier textureOf(RenderType renderType, String sampler) {
+        RenderSetup setup = ((RenderTypeAccessor) renderType).sunflower$setup();
+        Object binding = ((RenderSetupAccessor) (Object) setup).sunflower$textures().get(sampler);
+        return ((TextureBindingAccessor) binding).sunflower$location();
     }
 
     /** Returns {@code null} if rays should not see anything of this type. */
@@ -201,5 +229,13 @@ public final class DynamicMaterials {
             }
         }
         return TextureTable.WHITE;
+    }
+
+    @Override
+    public void close() {
+        if (this.dyingDragon != null) {
+            this.dyingDragon.close();
+            this.dyingDragon = null;
+        }
     }
 }

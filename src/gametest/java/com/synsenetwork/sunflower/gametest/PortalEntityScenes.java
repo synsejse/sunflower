@@ -133,6 +133,22 @@ final class PortalEntityScenes extends SceneGroup {
         this.toggleHud();
     }
 
+    /** Holes eat up the dragon while more and more light comes out of it, until it is gone. */
+    void dragonDeath() {
+        this.visit("760.5 -58 -20.5 0 -10");
+        this.toggleHud();
+        this.goTo(NIGHT, "760.5 -58 -20.5 0 -10");
+        this.settle();
+        this.run("summon ender_dragon 760.5 -52 8.5 {DragonPhase:10,Health:0f,Rotation:[30f,0f]}");
+        // It dies for 200 ticks.
+        for (int shot = 0; shot < 4; shot++) {
+            this.context.waitTicks(40);
+            this.screenshotNow("dragon_death_" + shot);
+        }
+        this.context.waitTicks(60);
+        this.toggleHud();
+    }
+
     /** Soul flames, wax and sparks are as bright without any light around them. Smoke isn't. */
     private void glowingParticles() {
         this.settle();

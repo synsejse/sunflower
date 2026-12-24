@@ -322,6 +322,7 @@ public final class DynamicScene implements AutoCloseable {
 
         this.closed = true;
         this.clear();
+        this.materials.close();
         this.blasBuilder.close();
     }
 }

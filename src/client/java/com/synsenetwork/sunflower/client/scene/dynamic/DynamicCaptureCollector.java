@@ -135,6 +135,10 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
                 && renderType.pipeline() == RenderPipelines.ENTITY_TRANSLUCENT) {
             material = material.withLayer(ChunkSectionLayer.CUTOUT);
         }
+        if (renderType.pipeline() == RenderPipelines.ENTITY_CUTOUT_DISSOLVE) {
+            material = this.scene.materials().dissolving(renderType, ARGB.alpha(tintedColor));
+            tintedColor = ARGB.opaque(tintedColor);
+        }
 
         VertexConsumer consumer = this.scene.consumer(material, this.order);
         if (consumer == null) {

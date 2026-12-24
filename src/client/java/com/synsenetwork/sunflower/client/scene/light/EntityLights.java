@@ -10,6 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.animal.squid.GlowSquid;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Blaze;
@@ -84,6 +85,11 @@ public final class EntityLights {
     private static final float EXPLOSION_STRENGTH = 4;
     private static final float EXPLOSION_CUBE_RADIUS = 0.5f;
     private static final float RADIUS_OF_TNT = 4;
+
+    private static final float DRAGON_DEATH_TICKS = 200;
+    /** Next to a torch, just before the dragon is gone. */
+    private static final float DRAGON_DEATH_STRENGTH = 80;
+    private static final float DRAGON_DEATH_RANGE = 60;
 
     private static final float FIRE_RED = 2.25f * 3.7f;
     private static final float FIRE_GREEN = 0.83f * 3.7f;
@@ -243,6 +249,7 @@ public final class EntityLights {
             case Fireball ignored -> this.fire();
             case MagmaCube ignored -> this.magma;
             case EndCrystal ignored -> this.crystal;
+            case EnderDragon dragon when dragon.dragonDeathTime > 0 -> this.dying(dragon);
             case DragonFireball ignored -> this.crystal;
             case GlowSquid squid when squid.getDarkTicksRemaining() > 0 -> null;
             case GlowSquid ignored -> this.aquatic;
@@ -270,6 +277,13 @@ public final class EntityLights {
     private Glow fire() {
         BlockEmitters.Emitter fire = this.blockEmitters.of(Blocks.FIRE.defaultBlockState());
         return new Glow(fire.radiance(), fire.range());
+    }
+
+    /** What shines out of a dragon as it dies, more and more until the end: the white and pink of vanilla's rays. */
+    private Glow dying(EnderDragon dragon) {
+        float progress = Math.min(dragon.dragonDeathTime / DRAGON_DEATH_TICKS, 1);
+        float brightness = RADIANCE_OF_A_TORCH * DRAGON_DEATH_STRENGTH * progress * progress;
+        return new Glow(new Vector3f(1, 0.4f, 1).mul(brightness), DRAGON_DEATH_RANGE);
     }
 
     private @Nullable Glow glowInHands(LivingEntity entity) {

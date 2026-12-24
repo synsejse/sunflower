@@ -12,6 +12,7 @@ import material.entity_effects;
 import translucency.water_glass;
 
 public static const uint MAX_LAYERS = 8;
+static const float MIN_ADDED_ALPHA = 0.004;
 // Of a bolt of lightning, next to vanilla's gray. Enough to bloom.
 static const float BOLT_BRIGHTNESS = 5;
 
@@ -82,7 +83,8 @@ struct LayerFilter : IHitFilter
 
         Surface surface = hit.surface(direction);
         float alpha = sampleSurface(hit, surface, direction, footprint).a;
-        if (isLayerVisible(surface, alpha, TRANSLUCENT_ALPHA))
+        // The rays of a dying dragon fade out completely, as does lightning.
+        if (isLayerVisible(surface, alpha, hit.hasFlag(FLAG_ADDITIVE) ? MIN_ADDED_ALPHA : TRANSLUCENT_ALPHA))
             layers.insert(hit);
         return false;
     }
@@ -157,7 +159,10 @@ struct TintFilter : IHitFilter
             waterDepth += leaves ? hit.distance : -hit.distance;
             waterTint += float4(surface.tint.rgb, 1);
             if (leaves && causticsFootprint >= 0)
-                tint *= max(lerp(1, causticsAt(surface.position, hit.distance, causticsFootprint), causticsContrast), 0);
+            {
+                float caustics = causticsAt(surface.position, hit.distance, causticsFootprint);
+                tint *= max(lerp(1, caustics, causticsContrast), 0);
+            }
             tintDistance = min(tintDistance, hit.distance);
             return false;
         }

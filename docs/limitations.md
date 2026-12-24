@@ -40,7 +40,7 @@ changes across the renderer or work with an external library.
 | Moderate | [Fog, shafts and clouds](#fog--volumetrics) lose detail or lag behind motion. |
 | Moderate | [Wind, puddles and foliage shadows](#weather-and-color) disagree about what moves or stays dry. |
 | Moderate | [Sky color](#world-geometry-and-atmosphere) and [exposure](#weather-and-color) miss differences between places and times of day. |
-| Moderate | [The dragon’s death effect](#world-geometry-and-atmosphere) lacks the vanilla dissolve. Sign text and name tags ignore traced lighting. |
+| Moderate | [Sign text and name tags](#world-geometry-and-atmosphere) ignore traced lighting. |
 | Hard | [Moving entities and small emitters](#materials-and-emitters) have limited light and shadow coverage. |
 | Hard | [Dense smoke and stacked glass](#world-geometry-and-atmosphere) can exceed the translucent layer limit. |
 
@@ -75,7 +75,6 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 
 ### World geometry and atmosphere
 
-- **Ender dragon**. The traced material path has no equivalent of vanilla’s two-texture death dissolve. The exact appearance during the fight needs a comparison.
 - **Out of view**. Entities and block entities that vanilla culls count within 48 blocks of the camera. Farther away their shadows and reflections end, and their translucent parts never show in a reflection.
 - **Modded moving blocks**. Moving blocks use vanilla’s moving block geometry. A renderer that supplies extra geometry outside the captured submissions may lose those parts or draw them as overlays. Compatibility depends on the mod.
 - **Text overlays**. Vanilla draws submitted sign text and name tags after the traced world. They miss traced shadows and the tint of intervening traced glass.
