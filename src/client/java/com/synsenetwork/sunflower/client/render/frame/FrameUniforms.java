@@ -63,8 +63,8 @@ public final class FrameUniforms implements AutoCloseable {
 
     private static final Vector3fc NO_RADIANCE = new Vector3f();
     /**
-     * The ground dries without ever getting to nothing. Below this, {@code addPuddle} in wet_puddles.slang changes colors
-     * by less than a thousandth, which no image of the G-buffer can hold.
+     * The ground dries without ever getting to nothing. Below this, {@code addPuddle} in wet_puddles.slang changes
+     * colors by less than a thousandth, which no image of the G-buffer can hold.
      */
     private static final float DRY_WETNESS = 1 / 256F;
     /**
