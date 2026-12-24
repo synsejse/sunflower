@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
@@ -8,6 +9,7 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
+import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
@@ -31,6 +33,8 @@ final class CompositePass implements AutoCloseable {
     private static final int DEBUG_BINDING = COLOR_BINDING + 1;
     private static final int PICTURE_MOTION_BINDING = DEBUG_BINDING + 1;
     private static final int DIRECTION_BINDING = PICTURE_MOTION_BINDING + 1;
+    private static final int MOD_SKY_BINDING = DIRECTION_BINDING + 1;
+    private static final int CONSTANT_BYTES = Integer.BYTES;
 
     private final SunflowerVulkanContext ctx;
     private final ComputePipeline pipeline;
@@ -45,12 +49,16 @@ final class CompositePass implements AutoCloseable {
         bindings.add(Binding.OUTPUT);
         bindings.add(Binding.IMAGE);
         bindings.add(Binding.IMAGE);
-        this.pipeline = new ComputePipeline(ctx, "post/composite_pass", scene.descriptors,
-                bindings.toArray(Binding[]::new));
+        bindings.add(Binding.SAMPLED);
+        this.pipeline = ComputePipeline.withPushConstants(ctx, "post/composite_pass", scene.descriptors,
+                CONSTANT_BYTES, bindings.toArray(Binding[]::new));
     }
 
-    /** @param smooth what to read in place of some targets, empty for a debug view of the noisy ones */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth) {
+    /**
+     * @param smooth what to read in place of some targets, empty for a debug view of the noisy ones
+     * @param modSky see {@link ModSky#view}
+     */
+    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth, long modSky) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         for (int i = 0; i < FIRST_INPUT_BINDING; i++) {
             descriptors.image(i, targets.image(FrameTargets.SURFACE.get(i)));
@@ -69,8 +77,10 @@ final class CompositePass implements AutoCloseable {
         descriptors.image(PICTURE_MOTION_BINDING, targets.image(Target.PICTURE_MOTION));
         descriptors.image(DIRECTION_BINDING,
                 smooth.getOrDefault(Target.DIFFUSE_DIRECTION, targets.image(Target.DIFFUSE_DIRECTION)));
+        boolean showsModSky = modSky != VK12.VK_NULL_HANDLE;
+        descriptors.image(MOD_SKY_BINDING, showsModSky ? modSky : targets.previousImage(Target.SCENE_LIGHT).view);
 
-        this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
+        this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{showsModSky ? 1 : 0});
         this.ctx.profiler.mark(cb, Section.POST, "composite");
     }
 

@@ -9,20 +9,25 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.synsenetwork.sunflower.client.mixin.renderpearl.frontend.FrontendRenderPassAccessor;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.post.SelectionOutlinePass;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicCaptureCollector;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher.PreparedFrame;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -39,10 +44,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * transparency is off, see {@link GameRendererMixin}.
  */
 @Mixin(LevelRenderer.class)
-public abstract class LevelRendererMixin {
+public abstract class LevelRendererMixin implements ModSky.Source {
     @Shadow
     @Final
     private EntityRenderDispatcher entityRenderDispatcher;
+    @Shadow
+    private @Nullable SkyRenderer skyRenderer;
+
+    /** What {@code executeSolid} takes this frame. */
+    @Unique
+    private ChunkSectionsToRender sunflower$sections;
+    @Unique
+    private PreparedFrame sunflower$features;
+
+    @Shadow
+    private void executeSolid(ChunkSectionsToRender sections, PreparedFrame features, RenderPass renderPass) {
+        throw new AssertionError();
+    }
 
     @Unique
     private boolean sunflower$isTracing() {
@@ -69,14 +87,38 @@ public abstract class LevelRendererMixin {
 
     /**
      * Hides what mods draw before the terrain, like the sky of BetterEnd. It belongs behind the world, but the traced
-     * picture is there already. ChunkSectionsToRenderMixin ends this.
+     * picture is there already, with what {@link ModSky} has kept of it. ChunkSectionsToRenderMixin ends this.
      */
     @Inject(method = "executeSolid", at = @At("HEAD"))
     private void sunflower$hideBackdrops(CallbackInfo ci, @Local(argsOnly = true) RenderPass renderPass) {
-        if (this.sunflower$isTracing()) {
+        if (this.sunflower$isTracing() && !SunflowerRenderer.instance().modSky().isDrawing()) {
             // The frontend refuses an empty scissor.
             ((FrontendRenderPassAccessor) renderPass).sunflower$backend().enableScissor(0, 0, 0, 0);
         }
+    }
+
+    @Inject(method = "addMainPass", at = @At("HEAD"))
+    private void sunflower$keepArguments(CallbackInfo ci, @Local(argsOnly = true) ChunkSectionsToRender sections,
+                                         @Local(argsOnly = true) PreparedFrame features) {
+        this.sunflower$sections = sections;
+        this.sunflower$features = features;
+    }
+
+    @Override
+    public void sunflower$drawSky(RenderPass renderPass) {
+        // Vanilla has none before the first frame that shows a sky, with blindness for example.
+        if (this.skyRenderer != null) {
+            ((SkyRendererInvoker) this.skyRenderer).sunflower$renderEndSky(renderPass);
+        }
+        this.executeSolid(this.sunflower$sections, this.sunflower$features, renderPass);
+    }
+
+    @WrapWithCondition(method = "executeSolid", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid("
+                    + "Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
+    private boolean sunflower$noFeaturesInSky(PreparedFrame features, RenderPass renderPass) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return renderer == null || !renderer.modSky().isDrawing();
     }
 
     /** Everything submitted as a feature goes through the dynamic scene first, except for the block outline. */

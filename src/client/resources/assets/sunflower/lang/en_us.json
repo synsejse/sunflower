@@ -172,6 +172,8 @@
 	"sunflower.config.night_nebulae.desc": "Show drifting nebulae in the Overworld's night sky. Each night has its own.",
 	"sunflower.config.aurora": "Aurora Borealis",
 	"sunflower.config.aurora.desc": "Show aurora borealis in snowy biomes at full moon.",
+	"sunflower.config.mod_skies": "Skies of Mods",
+	"sunflower.config.mod_skies.desc": "In the End, show the sky that mods like BetterEnd draw instead of Sunflower's own. Reflections and light keep to Sunflower's.",
 	"sunflower.config.rainbows": "Rainbows",
 	"sunflower.config.rainbows.desc": "Show a rainbow opposite the sun after long rain in rainy biomes, while the sun is low.",
 	"sunflower.config.weather_effects": "Rain & Snow",

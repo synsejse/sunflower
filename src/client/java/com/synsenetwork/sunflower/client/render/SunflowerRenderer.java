@@ -12,6 +12,7 @@ import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.render.environment.Caustics;
+import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
 import com.synsenetwork.sunflower.client.render.environment.Wakes;
 import com.synsenetwork.sunflower.client.render.environment.WeatherColumns;
@@ -117,6 +118,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final Caustics caustics = new Caustics(this.ctx, this.uniforms, this.waves);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
+    private final ModSky modSky = new ModSky();
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
     private final Ngx ngx = new Ngx(this.ctx);
@@ -434,8 +436,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.pipelines.poll();
     }
 
+    public ModSky modSky() {
+        return this.modSky;
+    }
+
     /** Traces the frame outside any render pass once vanilla has cleared its main target. */
-    public void render(RenderTarget target, LevelRenderState state) {
+    public void render(RenderTarget target, LevelRenderState state, ModSky.Source modSkySource) {
         if (!this.isActive()) {
             return;
         }
@@ -469,6 +475,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.resetPictureHistory();
         }
         this.prepareImages(target, view, debugView);
+        this.modSky.draw(modSkySource, state, view);
 
         SunflowerImage color = settings.isFinished() ? this.passes.post.picture() : this.targets.image(Target.DEBUG);
         TracedPicture traced = new TracedPicture(color, this.targets.image(Target.DEPTH), tracedFrom);
@@ -846,7 +853,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     /** Makes the picture from the surfaces and their {@code smooth} light, or the debug view. */
     private void recordPicture(VkCommandBuffer cb, FrameView view, DebugView debugView, RenderTarget target,
                                Map<Target, SunflowerImage> smooth) {
-        this.passes.composite.record(cb, this.frame, this.targets, smooth);
+        this.passes.composite.record(cb, this.frame, this.targets, smooth, this.modSky.view());
         if (view.needsGuides()) {
             // Its debug view goes over that of the composite.
             this.ctx.barriers.computeToCompute(cb);
@@ -908,6 +915,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ngx.close();
         this.targets.close();
         this.weather.close();
+        this.modSky.close();
         this.frameWarp.close();
         this.caustics.close();
         this.wakes.close();

@@ -9,6 +9,9 @@
 			"com.synsenetwork.sunflower.gametest.SunflowerGameTest"
 		]
 	},
+	"mixins": [
+		"sunflower-gametest.mixins.json"
+	],
 	"depends": {
 		"sunflower": "*"
 	}

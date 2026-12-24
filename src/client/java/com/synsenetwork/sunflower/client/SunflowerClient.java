@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.natives.BundledNatives;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -87,7 +88,8 @@ public final class SunflowerClient implements ClientModInitializer {
         LevelRenderEvents.BEFORE_RENDER_PASS.register(context -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             if (renderer != null) {
-                renderer.render(context.gameRenderer().mainRenderTarget(), context.levelState());
+                renderer.render(context.gameRenderer().mainRenderTarget(), context.levelState(),
+                        (ModSky.Source) context.levelRenderer());
             }
         });
     }

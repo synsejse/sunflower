@@ -21,6 +21,8 @@ final class DimensionScenes extends SceneGroup {
     private static final int COLUMNS_BESIDE_EDGE = 20;
     /** Of 255. */
     private static final int MIN_GLASS_CONTRAST = 15;
+    /** By how much the wall of {@link TestSky} is more green than red at least. */
+    private static final int MIN_GREEN = 40;
     private static final int MAX_EDGE_COLUMNS = 3;
 
     DimensionScenes(ClientGameTestContext context, TestSingleplayerContext world) {
@@ -146,6 +148,7 @@ final class DimensionScenes extends SceneGroup {
         this.configure(config -> config.volumetricLight = true);
 
         this.checkGlass();
+        this.checkModSky();
 
         // At its brightest about now.
         this.run("time of the_end set " + (NOON + 200));
@@ -189,5 +192,40 @@ final class DimensionScenes extends SceneGroup {
         if (between > MAX_EDGE_COLUMNS) {
             throw new AssertionError("The edge of the glass is blurred over " + between + " columns");
         }
+    }
+
+    /** What a mod draws as the sky shows behind the world, and exactly where it would without ray tracing. */
+    private void checkModSky() {
+        // Too far away for the dragon's fog, which would cover the sky.
+        this.goToDimension("the_end", "300 75 0.0 -90 0");
+        this.context.runOnClient(client -> TestSky.show());
+        BufferedImage picture = this.picture("end_mod_sky");
+        int wallStart = this.firstGreenColumn(picture);
+        if (Math.abs(wallStart - picture.getWidth() / 2) > 1) {
+            throw new AssertionError("The mod's sky begins at column " + wallStart + " instead of in the middle");
+        }
+
+        this.configure(config -> config.modSkies = false);
+        if (this.firstGreenColumn(this.picture("end_mod_sky_off")) < picture.getWidth()) {
+            throw new AssertionError("The mod's sky shows although it is turned off");
+        }
+
+        this.configure(config -> config.modSkies = true);
+        this.context.runOnClient(client -> TestSky.hide());
+        if (this.firstGreenColumn(this.picture("end_own_sky")) < picture.getWidth()) {
+            throw new AssertionError("The sky of a mod that draws none any more still shows");
+        }
+    }
+
+    /** The first column of the row in the middle that is much more green than red, or the picture's width. */
+    private int firstGreenColumn(BufferedImage picture) {
+        int row = picture.getHeight() / 2;
+        for (int x = 0; x < picture.getWidth(); x++) {
+            int color = picture.getRGB(x, row);
+            if (ARGB.green(color) > ARGB.red(color) + MIN_GREEN) {
+                return x;
+            }
+        }
+        return picture.getWidth();
     }
 }

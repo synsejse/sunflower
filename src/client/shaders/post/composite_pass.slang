@@ -14,6 +14,7 @@ import lighting.shown_light;
 import lighting.sun.sun_visibility;
 import material.brdf;
 import sky.atmosphere;
+import sky.celestial;
 import sky.cloud_history;
 import sky.clouds;
 import sky.night_sky;
@@ -45,6 +46,14 @@ import sky.sky;
 [[vk::binding(21, 1)]] Texture2D<float4> pictureMotion;
 // Only valid with Feature.SmoothRelief, see relief_light.slang.
 [[vk::binding(22, 1)]] Texture2D<float4> directionImage;
+// What mods draw behind the terrain of the End, gamma-encoded, see ModSky.java. Only valid with `showsModSky`.
+[[vk::binding(23, 1)]] Sampler2D<float4> modSky;
+
+struct Constants
+{
+    bool showsModSky;
+};
+[[vk::push_constant]] ConstantBuffer<Constants> constants;
 
 // How much two depths may differ, relative to the nearer one, to count as the same surface.
 static const float DEPTH_TOLERANCE = 0.06;
@@ -125,10 +134,21 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
 }
 
 // `aurora` is what the sky shows of it.
+float3 skyBehind(Pixel pixel, float3 aurora)
+{
+    float3 direction = normalize(pixel.direction + refractionAt(pixel.texel, true).xyz);
+    if (!constants.showsModSky)
+        return gammaToLinear(skyWithDisc(direction, aurora));
+
+    // It was drawn with the jitter of the camera rays.
+    float2 uv = clipUv(mul(frame.worldToClip, float4(frame.eye + direction, 1))) - frame.jitter;
+    return gammaToLinear(modSky.SampleLevel(uv, 0).rgb + endFlash(direction));
+}
+
 float3 opaqueColor(Pixel pixel, float3 aurora)
 {
     if (pixel.isSky())
-        return gammaToLinear(skyWithDisc(normalize(pixel.direction + refractionAt(pixel.texel, true).xyz), aurora));
+        return skyBehind(pixel, aurora);
 
     if (isLit(pixel.albedo.a))
         return litColor(pixel.texel, pixel.albedo.rgb);

@@ -252,6 +252,7 @@ public final class SunflowerConfigScreen {
                         this.toggle("stars", c -> c.stars, (c, value) -> c.stars = value),
                         this.toggle("night_nebulae", c -> c.nightNebulae, (c, value) -> c.nightNebulae = value),
                         this.toggle("aurora", c -> c.aurora, (c, value) -> c.aurora = value),
+                        this.toggle("mod_skies", c -> c.modSkies, (c, value) -> c.modSkies = value),
                         this.toggle("rainbows", c -> c.rainbows, (c, value) -> c.rainbows = value),
                         this.toggle("weather_effects", c -> c.weatherEffects,
                                 (c, value) -> c.weatherEffects = value),

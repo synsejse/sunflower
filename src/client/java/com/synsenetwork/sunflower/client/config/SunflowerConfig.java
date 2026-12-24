@@ -182,6 +182,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Show aurora borealis in snowy biomes at full moon.")
     public boolean aurora = true;
 
+    @SerialEntry(comment = "Show the sky that mods like BetterEnd draw in the End in place of Sunflower's own.")
+    public boolean modSkies = true;
+
     @SerialEntry(comment = "Show rainbows after rain while the sun is low.")
     public boolean rainbows = true;
 
