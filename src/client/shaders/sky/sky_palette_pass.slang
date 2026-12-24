@@ -220,12 +220,14 @@ void applyDayPhases(inout SkyPalette palette)
 // Thick clouds leave less of the light, and what is left of it is colder. Withers do the same to every dimension.
 void applyThunderstorm(inout SkyPalette palette)
 {
-    float3 sky = lerp(1, float3(0.56, 0.59, 0.66), frame.thunderFactor);
+    float3 sky = skyInStorm();
     palette.day.up *= sky;
     palette.day.middle *= sky;
     palette.day.down *= sky;
     palette.cloudAmbient *= sky;
     palette.cloudLight *= sky;
+    palette.sunset *= sky;
+    palette.waterFog *= sky;
 
     float3 night = lerp(1, float3(0.75, 0.78, 0.82), frame.thunderFactor);
     palette.night.up *= night;
@@ -233,7 +235,9 @@ void applyThunderstorm(inout SkyPalette palette)
     palette.night.down *= night;
 
     palette.ambient *= lerp(1, float3(0.70, 0.73, 0.79), frame.thunderFactor);
-    palette.light *= lerp(1, 0.6, frame.thunderFactor);
+    float direct = lerp(1, 0.6, frame.thunderFactor);
+    palette.light *= direct;
+    palette.lightshaft *= direct;
 }
 
 // What rain clouds scatter arrives from the whole sky, so hardly any light is left to cast shadows. Level ground stays

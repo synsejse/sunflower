@@ -58,6 +58,12 @@ public float3 lightningInClouds(float3 offset)
     return LIGHTNING_COLOR * (frame.lightningFlash / (1 + pow2(distance)));
 }
 
+// How much of its color a thunderstorm leaves the sky, and a wither that of any dimension.
+public float3 skyInStorm()
+{
+    return lerp(1, float3(0.56, 0.59, 0.66), frame.thunderFactor);
+}
+
 public float blindnessOrDarkness()
 {
     return max(frame.blindness, frame.darkness);

@@ -32,7 +32,7 @@ float hazeAt(float height)
 float3 hazeColor(float haze, float3 direction)
 {
     if (frame.dimension == Dimension::End)
-        return END_SKY * 1.5;
+        return END_SKY * skyInStorm() * 1.5;
 
     float cosSun = dot(direction, frame.sunDirection);
     float daylight = pow(1 - frame.nightFactor, 4 - cosSun - 2.5 * pow2(frame.sunVisibility));
