@@ -400,6 +400,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.upscaler.release();
             this.passes.warp.release();
             this.passes.hands.release();
+            this.passes.weather.release();
             this.passes.post.release();
             this.hdr.release();
             this.denoiser.releaseImages();

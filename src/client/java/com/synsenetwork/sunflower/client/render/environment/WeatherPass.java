@@ -87,9 +87,14 @@ public final class WeatherPass implements AutoCloseable {
         return this.picture.sizeBytes();
     }
 
+    /** Frees the image until the next {@link #beginFrame}. */
+    public void release() {
+        this.picture.release();
+    }
+
     @Override
     public void close() {
         this.pipeline.close();
-        this.picture.release();
+        this.release();
     }
 }
