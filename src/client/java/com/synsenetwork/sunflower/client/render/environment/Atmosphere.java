@@ -159,8 +159,11 @@ public final class Atmosphere {
         float lastRainFactor = this.rainFactor;
         this.rainFactor = this.rain.follow(level.getRainLevel(partialTicks), this.seconds);
         float lastThunder = this.thunder.value();
+        // A wither darkens the world without any weather, and in every dimension.
+        float darkness = Minecraft.getInstance().gameRenderer.bossOverlayWorldDarkening(partialTicks);
         boolean darkensStorms = SunflowerConfig.HANDLER.instance().thunderstorms;
-        this.thunder.follow(darkensStorms ? level.getThunderLevel(partialTicks) : 0, this.seconds);
+        this.thunder.follow(darkensStorms ? Math.max(level.getThunderLevel(partialTicks), darkness) : darkness,
+                this.seconds);
         this.lightning.beginFrame(level, camera, this.seconds);
         this.weatherChange = Math.max(this.lightning.change(), Math.max(
                 Math.abs(this.rainFactor - lastRainFactor), Math.abs(this.thunder.value() - lastThunder)));

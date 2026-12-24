@@ -217,7 +217,7 @@ void applyDayPhases(inout SkyPalette palette)
     palette.cloudLight *= 1 + night * float3(0.02, 0.14, 0.23);
 }
 
-// Thick clouds leave less of the light, and what is left of it is colder.
+// Thick clouds leave less of the light, and what is left of it is colder. Withers do the same to every dimension.
 void applyThunderstorm(inout SkyPalette palette)
 {
     float3 sky = lerp(1, float3(0.56, 0.59, 0.66), frame.thunderFactor);
@@ -275,9 +275,10 @@ void main()
 
     palette.horizonFocus = 0;
     if (frame.dimension == Dimension::Overworld)
-    {
         applyDayPhases(palette);
-        applyThunderstorm(palette);
+    applyThunderstorm(palette);
+    if (frame.dimension == Dimension::Overworld)
+    {
         scatterInRainClouds(palette);
         if (frame.lightningLight > 0)
             palette.light = LIGHTNING_COLOR * (LIGHTNING_ON_LAND * frame.lightningLight);

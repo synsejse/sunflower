@@ -201,7 +201,7 @@ public struct Frame
     public float lightshaftSense;
     // rainFactor without the delay.
     public float rainStrength;
-    // How much of a thunderstorm it is, from 0 to 1.
+    // How much of a thunderstorm it is, or how much a wither darkens the world, from 0 to 1.
     public float thunderFactor;
     // How much of lightningFlash reaches the land. While it is more than 0, lightDirection is that of the bolt.
     public float lightningLight;

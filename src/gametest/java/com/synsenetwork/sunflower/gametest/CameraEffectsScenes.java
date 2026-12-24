@@ -17,6 +17,12 @@ final class CameraEffectsScenes extends SceneGroup {
     private static final int MIN_NIGHT_GAIN = 15;
     /** The fog of a boss comes and goes over two seconds. */
     private static final int FOG_TICKS = 45;
+    /** The darkness of a wither comes in one second and goes in four. */
+    private static final int DARKENING_TICKS = 45;
+    private static final int BRIGHTENING_TICKS = 105;
+    /** How much of the green in the lower third of the picture has to be left at most, and at least. */
+    private static final double MAX_DARKENED = 0.9;
+    private static final double MIN_DARKENED = 0.4;
 
     CameraEffectsScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -27,22 +33,24 @@ final class CameraEffectsScenes extends SceneGroup {
         this.toggleHud();
         this.nightVision();
         this.bossFog();
+        this.witherDarkness();
         this.toggleHud();
     }
 
     private void nightVision() {
         // The bottom third is the river and its banks, clear of the bright stars and nebulae.
         this.goTo(NIGHT, "14.823 70 58.499 -72.3 7");
-        double dark = this.riverBrightness(this.picture("camera_effects_night"));
+        double dark = this.brightnessBelow(this.picture("camera_effects_night"));
         this.run("effect give @a night_vision infinite 0 true");
-        double bright = this.riverBrightness(this.picture("camera_effects_night_vision"));
+        double bright = this.brightnessBelow(this.picture("camera_effects_night_vision"));
         this.run("effect clear @a night_vision");
         if (bright < dark + MIN_NIGHT_GAIN) {
             throw new AssertionError("Night vision did not brighten the riverbank");
         }
     }
 
-    private double riverBrightness(BufferedImage picture) {
+    /** Mean green of the lower third. */
+    private double brightnessBelow(BufferedImage picture) {
         int top = picture.getHeight() * 2 / 3;
         long green = 0;
         for (int y = top; y < picture.getHeight(); y++) {
@@ -57,10 +65,8 @@ final class CameraEffectsScenes extends SceneGroup {
         // Request fog independently of the boss music and screen darkening flags.
         this.goTo(MORNING, "14.823 87 58.499 -72.3 16");
         double clear = this.ridgeContrast(this.picture("camera_effects_clear"));
-        BossEvent boss = new ServerBossEvent(UUID.randomUUID(), Component.literal("Fog"),
-                BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS).setCreateWorldFog(true);
-        this.context.runOnClient(client -> client.gui.hud.getBossOverlay()
-                .update(ClientboundBossEventPacket.createAddPacket(boss)));
+        BossEvent boss = this.newBoss().setCreateWorldFog(true);
+        this.updateBosses(ClientboundBossEventPacket.createAddPacket(boss));
         this.context.waitTicks(FOG_TICKS);
         double fogged = this.ridgeContrast(this.picture("camera_effects_boss_fog"));
 
@@ -70,8 +76,7 @@ final class CameraEffectsScenes extends SceneGroup {
             config.volumetricLight = false;
         });
         double alone = this.ridgeContrast(this.picture("camera_effects_boss_fog_only"));
-        this.context.runOnClient(client -> client.gui.hud.getBossOverlay()
-                .update(ClientboundBossEventPacket.createRemovePacket(boss.getId())));
+        this.updateBosses(ClientboundBossEventPacket.createRemovePacket(boss.getId()));
         this.configure(config -> {
             config.fog = true;
             config.volumetricLight = true;
@@ -81,6 +86,31 @@ final class CameraEffectsScenes extends SceneGroup {
         if (Math.max(fogged, alone) >= Math.min(clear, restored) / 2) {
             throw new AssertionError("Only the boss event should hide the distant ridge");
         }
+    }
+
+    private void witherDarkness() {
+        this.goTo(MORNING, "14.823 87 58.499 -72.3 16");
+        double usual = this.brightnessBelow(this.picture("camera_effects_without_wither"));
+        BossEvent boss = this.newBoss().setDarkenScreen(true);
+        this.updateBosses(ClientboundBossEventPacket.createAddPacket(boss));
+        this.context.waitTicks(DARKENING_TICKS);
+        double darkened = this.brightnessBelow(this.picture("camera_effects_wither"));
+
+        this.updateBosses(ClientboundBossEventPacket.createRemovePacket(boss.getId()));
+        // The next scene would start in the dark.
+        this.context.waitTicks(BRIGHTENING_TICKS);
+        if (darkened > MAX_DARKENED * usual || darkened < MIN_DARKENED * usual) {
+            throw new AssertionError("A wither turned " + usual + " into " + darkened);
+        }
+    }
+
+    private BossEvent newBoss() {
+        return new ServerBossEvent(UUID.randomUUID(), Component.literal("Boss"),
+                BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
+    }
+
+    private void updateBosses(ClientboundBossEventPacket packet) {
+        this.context.runOnClient(client -> client.gui.hud.getBossOverlay().update(packet));
     }
 
     /** Standard deviation of green across the far treetops and the sky immediately above them. */
