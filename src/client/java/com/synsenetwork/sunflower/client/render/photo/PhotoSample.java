@@ -11,6 +11,9 @@ import org.joml.Vector2fc;
  *                   but not quite right, and that wouldn't average out.
  * @param weight     how much the frame counts
  * @param keptWeight how much everything before it may count at most
+ * @param photoScale {@link PhotoSettings#photoScale}
+ * @param takesPhoto whether post-processing makes the picture as large as the photo, which is saved after this frame
  */
-public record PhotoSample(Vector2fc jitter, Vector2fc lensPoint, boolean isRaw, float weight, float keptWeight) {
+public record PhotoSample(Vector2fc jitter, Vector2fc lensPoint, boolean isRaw, float weight, float keptWeight,
+                          int photoScale, boolean takesPhoto) {
 }

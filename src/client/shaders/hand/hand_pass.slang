@@ -113,7 +113,7 @@ float4 shownAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 direction, EyeLigh
                   out float3 light)
 {
     light = 0;
-    RayFootprint footprint = RayFootprint.cone(direction, frame.textureSpread());
+    RayFootprint footprint = RayFootprint.cone(direction, frame.textureSpread);
     SceneHit hit = trace(query, frame.eye, direction, MASK_HAND, footprint, HAND_REACH);
     // Gamma-encoded and multiplied by alpha while the layers go on, from back to front.
     float4 shown = hit.exists() ? float4(linearToGamma(handColor(hit, direction, footprint, eye)), 1) : 0;

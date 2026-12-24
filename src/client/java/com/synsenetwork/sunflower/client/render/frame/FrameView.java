@@ -54,6 +54,11 @@ public record FrameView(CameraView camera, PictureSettings picture, boolean emis
         return this.photo != null && this.photo.isRaw();
     }
 
+    /** How much larger than usual post-processing makes the picture, each way. */
+    public int pictureScale() {
+        return this.photo != null && this.photo.takesPhoto() ? this.photo.photoScale() : 1;
+    }
+
     /** Whether {@code reconstruction_guides_pass.slang} has to say what lies behind the noise. */
     public boolean needsGuides() {
         return this.reconstructed || this.picture.debugView() == DebugView.RECONSTRUCTION_GUIDES;

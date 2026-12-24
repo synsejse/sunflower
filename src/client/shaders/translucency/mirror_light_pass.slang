@@ -41,7 +41,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     float3 direction = cameraRay(pixel);
     Mirror mirror = { reconstructPosition(direction, layerDepth), layerNormalImage[texel].xyz };
     float3 reflected = reflect(direction, mirror.normal);
-    RayFootprint footprint = RayFootprint.cone(reflected, frame.textureSpread());
+    RayFootprint footprint = RayFootprint.cone(reflected, frame.textureSpread);
     RayQuery<RAY_FLAG_NONE> query;
     SceneHit hit = trace(query, rayOriginOn(mirror.position, mirror.normal, reflected), reflected,
         MASK_SOLID, footprint);

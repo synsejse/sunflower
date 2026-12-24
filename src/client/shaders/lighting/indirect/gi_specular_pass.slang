@@ -33,7 +33,7 @@ float4 traceSpecular(uint2 pixel, VisibleSurface surface)
     float emitterShare = sharedShare > 0 ? 1 : 1 - directSpecularShare(surface.roughness);
     float2 noise = spatiotemporalNoise(pixel + NOISE_OFFSET, frame.frameIndex);
     float3 direction = mirror(surface, noise);
-    float spread = frame.textureSpread() + surface.roughness * surface.roughness * 0.5;
+    float spread = frame.textureSpread + surface.roughness * surface.roughness * 0.5;
     RayFootprint footprint = RayFootprint.cone(direction, spread);
     Random random = Random(pixel, frame.frameIndex, RANDOM_STREAM);
     RayQuery<RAY_FLAG_NONE> query;

@@ -175,8 +175,11 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(view.jitter().x() / picture.tracedWidth(), view.jitter().y() / picture.tracedHeight());
         out.put(view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
         out.put(this.kept(now, before));
-        out.put(picture.width(), picture.height()).put(view.lightBounces()).put(view.smoothedFps());
-        out.put(unusedX, unusedY).put(view.indirectRays());
+        int pictureScale = view.pictureScale();
+        out.put(picture.width() * pictureScale, picture.height() * pictureScale)
+                .put(view.lightBounces()).put(view.smoothedFps());
+        int shownHeight = photo != null ? picture.height() * photo.photoScale() : picture.height();
+        out.put(unusedX, unusedY).put(view.indirectRays()).put(pixelSpread * picture.tracedHeight() / shownHeight);
         out.put(this.wakes.center(vanilla.pos)).put(config.lavaCrust ? 1 : 0);
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);

@@ -23,9 +23,9 @@ public struct RayFootprint
 public RayFootprint cameraFootprint(uint2 pixel)
 {
     float3 direction = cameraRay(pixel);
-    float2 share = float2(frame.size) / frame.pictureSize;
-    return { (cameraRay(pixel + uint2(1, 0)) - direction) * share.x,
-        (cameraRay(pixel + uint2(0, 1)) - direction) * share.y };
+    float share = frame.textureSpread / frame.pixelSpread;
+    return { (cameraRay(pixel + uint2(1, 0)) - direction) * share,
+        (cameraRay(pixel + uint2(0, 1)) - direction) * share };
 }
 
 // Samples what a ray's footprint covers of a triangle's texture, like vanilla's terrain shader does: up close, texels

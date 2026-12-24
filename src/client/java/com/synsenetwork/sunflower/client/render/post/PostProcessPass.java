@@ -93,12 +93,13 @@ public final class PostProcessPass implements AutoCloseable {
     /**
      * Readies the images for a frame, outside of its commands.
      *
+     * @param pictureScale {@code FrameView.pictureScale}
      * @param needsScratch whether something else than FXAA uses {@link #scratch}
      */
-    public void beginFrame(PictureSettings settings, boolean needsScratch) {
+    public void beginFrame(PictureSettings settings, int pictureScale, boolean needsScratch) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        int width = settings.width();
-        int height = settings.height();
+        int width = settings.width() * pictureScale;
+        int height = settings.height() * pictureScale;
         // An upscaler has smoothed the edges, and debug views are shown texel by texel.
         this.fxaa = config.fxaa && settings.isFinished() && !settings.upscaled();
 

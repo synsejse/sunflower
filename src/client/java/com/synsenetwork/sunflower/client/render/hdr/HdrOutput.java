@@ -37,7 +37,7 @@ public final class HdrOutput implements AutoCloseable {
     private static final float SHARPENING = 2.5f;
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
     /** {@code OutputSettings} in {@code display_mapping.slang}. */
-    private static final int BACKDROP_CONSTANT_BYTES = 10 * Integer.BYTES;
+    private static final int BACKDROP_CONSTANT_BYTES = 11 * Integer.BYTES;
     /** OutputSettings, display and picture sizes and whether the color is ready, in picture_pass.slang. */
     private static final int PICTURE_BYTES = BACKDROP_CONSTANT_BYTES + 5 * Integer.BYTES;
     private static final int TRIANGLE_VERTICES = 3;
@@ -120,12 +120,13 @@ public final class HdrOutput implements AutoCloseable {
      *
      * @param picture    exposed HDR or an 8-bit buffer view
      * @param look       how to grade it, apart from the exposure
+     * @param scale      {@code FrameView.pictureScale}
      * @param scratch    FP16 at least as large as the main target, available until presentation
      * @param mainTarget vanilla color image that will hold the picture
      * @return the image for {@link #show}, already graded if an outline or the HDR compositor needs a copy
      */
     public SunflowerImage backdrop(VkCommandBuffer cb, SunflowerImage picture, PictureLook look,
-                                   SunflowerImage scratch, long mainTarget) {
+                                   int scale, SunflowerImage scratch, long mainTarget) {
         int vignetteTint = this.vignetteTint;
         this.vignetteTint = 0;
         if (picture.format != PICTURE_FORMAT) {
@@ -145,6 +146,7 @@ public final class HdrOutput implements AutoCloseable {
         this.constants[7] = Float.floatToIntBits(look.vignette());
         this.constants[8] = Float.floatToIntBits(look.contrast());
         this.constants[9] = Float.floatToIntBits(look.warmth());
+        this.constants[10] = scale;
         if (!this.keepsBackdrop) {
             return picture;
         }
@@ -170,12 +172,16 @@ public final class HdrOutput implements AutoCloseable {
         this.ctx.profiler.mark(cb, Section.POST, "display mapping");
     }
 
-    /** Draws the picture of the last {@link #show} once more, as an SDR display gets it on any display, for a file. */
+    /**
+     * Draws the picture of the last {@link #show} once more, as an SDR display gets it on any display and with all of
+     * its pixels, for a file.
+     */
     public void showForFile(VkCommandBuffer cb, TracedPicture picture, long color, long depth, int width, int height) {
         int[] settings = this.constants.clone();
-        // The headroom, and whether this is the brightness view.
+        // The headroom, whether this is the brightness view, and the scale.
         settings[0] = 0;
         settings[1] = 0;
+        settings[10] = 1;
         this.draw(cb, picture, picture.color(), settings, color, depth, width, height);
     }
 
@@ -185,9 +191,8 @@ public final class HdrOutput implements AutoCloseable {
         this.picturePass.descriptors.image(1, source);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer settings = stack.malloc(PICTURE_BYTES);
-            settings.asIntBuffer().put(outputSettings).put(width).put(height)
-                    .put(picture.color().width).put(picture.color().height)
-                    .put(source.format == PICTURE_FORMAT ? 0 : 1);
+            settings.asIntBuffer().put(outputSettings).put(source.format == PICTURE_FORMAT ? 0 : 1)
+                    .put(width).put(height).put(picture.color().width).put(picture.color().height);
             this.picturePass.draw(cb, width, height, color, depth, settings, TRIANGLE_VERTICES, 1);
         }
     }

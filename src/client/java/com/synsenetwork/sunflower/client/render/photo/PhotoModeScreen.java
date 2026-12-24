@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.photo;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
 import com.synsenetwork.sunflower.client.render.photo.PhotoCamera.Move;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -92,6 +93,9 @@ final class PhotoModeScreen extends Screen {
     private static final Range WARMTH = new Range(-1, 1, 0.01, 1);
     private static final Range VIGNETTE = new Range(0, 2, 0.01, 1);
 
+    /** Four times the pixels already take over half a gigabyte when a photo is saved in a window of 2560×1440. */
+    private static final List<Integer> PHOTO_SCALES = List.of(1, 2);
+
     /** How much of the field of view is left after a step of the mouse wheel. */
     private static final double ZOOM_STEP = 0.95;
     /** Vanilla's, of mouse movement to degrees with the sensitivity at 100 %. */
@@ -162,6 +166,16 @@ final class PhotoModeScreen extends Screen {
                 .create(x, y + 2 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
                         Component.translatable("sunflower.photo.show_player"),
                         (button, value) -> settings.showsPlayer = value));
+        this.addRenderableWidget(CycleButton.builder(this::photoSize, settings.photoScale)
+                .withValues(PHOTO_SCALES)
+                .create(x, y + 3 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
+                        Component.translatable("sunflower.photo.size"),
+                        (button, value) -> settings.photoScale = value));
+    }
+
+    private Component photoSize(int scale) {
+        Window window = this.minecraft.getWindow();
+        return Component.literal(window.getWidth() * scale + "×" + window.getHeight() * scale);
     }
 
     private void addFocusRows(int x, int y) {

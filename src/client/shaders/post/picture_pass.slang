@@ -5,13 +5,13 @@ import post.grading;
 [[vk::binding(0)]] Texture2D<float> tracedDepth;
 [[vk::binding(1)]] Sampler2D<float4> picture;
 
-// 60 bytes, written by HdrOutput.draw.
+// 64 bytes, written by HdrOutput.draw.
 struct PictureSettings
 {
     OutputSettings output;
+    uint mapped;
     uint2 displaySize;
     uint2 pictureSize;
-    uint mapped;
 };
 [[vk::push_constant]] ConstantBuffer<PictureSettings> settings;
 
@@ -39,10 +39,7 @@ struct Pixel
 Pixel fragmentMain(Corner corner)
 {
     uint2 pixel = uint2(corner.position.xy);
-    uint2 margin = (settings.pictureSize - settings.displaySize) / 2;
-    float2 uv = corner.uv;
-    if (any(margin != 0))
-        uv = (corner.position.xy + margin) / settings.pictureSize;
+    float2 uv = uvInPicture(settings.output, pixel, settings.displaySize, settings.pictureSize);
 
     uint2 depthSize;
     tracedDepth.GetDimensions(depthSize.x, depthSize.y);

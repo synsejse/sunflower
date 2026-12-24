@@ -441,6 +441,7 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 - **Lens** (`PhotoLens`, `CameraView.throughLens`): Each frame moves the camera to a point of the aperture and shears its view, so that everything at the focus distance stays in place. Jitter and lens share one R4 sequence in four dimensions, which covers them evenly however many frames there are.
 - **Grading**: `PictureLook` holds what the photo mode and the settings can both set: exposure, contrast, saturation, warmth, and vignette.
 - **Photo**: `SunflowerRenderer.savePhoto` draws the picture once more into a target of its own, tonemapped for SDR on any display, and vanilla writes the file in the background.
+- **Large photos** (`PhotoSettings.photoScale`): The same frames add up in a second average with four times the pixels, 225 MiB in a window of 2560×1440. Only the frame that takes the photo goes through post-processing at that size (`FrameView.pictureScale`), and the window shows every other pixel of it. Textures are filtered for the pixels of the photo from the start.
 - **Without hands, generated frames and the frame warp.** The first belong to the player's eyes, and the others make up for time that a still picture has.
 - **The player** is an entity like any other from outside. As long as the camera is inside of them, they only cast a shadow, as in the game.
 

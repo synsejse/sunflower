@@ -12,6 +12,8 @@ public final class PhotoSettings {
     /** In degrees, clockwise. */
     public float roll;
     public boolean showsPlayer;
+    /** How many pixels the photo has for one of the window, each way. */
+    public int photoScale;
 
     /** See {@link PhotoLens}. */
     public float apertureCm;
@@ -37,6 +39,7 @@ public final class PhotoSettings {
         this.fieldOfView = fieldOfView;
         this.roll = 0;
         this.showsPlayer = true;
+        this.photoScale = 1;
         this.apertureCm = 0;
         this.focusDistance = DEFAULT_FOCUS_DISTANCE;
         this.sky = sky;

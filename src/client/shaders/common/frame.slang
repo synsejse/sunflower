@@ -267,6 +267,9 @@ public struct Frame
     public uint2 unusedMargin;
     // How many paths look for the diffuse light of each pixel.
     public uint indirectRays;
+    // Width of a pixel of the finished picture at distance 1, which textures are filtered for. An upscaler or a long
+    // exposure makes that from several frames, and can only show the detail that is in them.
+    public float textureSpread;
     // The middle of the waves that things make as they move through water, see wakes.slang. Far below everything
     // without any.
     public float3 wakeCenter;
@@ -276,13 +279,6 @@ public struct Frame
     public uint2 tracedPixel(uint2 pixel)
     {
         return clamp(pixel, unusedMargin, size - unusedMargin - 1);
-    }
-
-    // Width of a pixel of the finished picture at distance 1, which textures are filtered for. An upscaler makes that
-    // from several frames, and can only show the detail that is in them.
-    public float textureSpread()
-    {
-        return pixelSpread * size.y / pictureSize.y;
     }
 
     // How often something has gone by that repeats, so that it is back where it was when `seconds` starts over.

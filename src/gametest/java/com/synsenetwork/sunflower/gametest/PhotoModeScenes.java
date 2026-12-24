@@ -12,14 +12,20 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** The photo mode in a room with a bit of everything: sun and lamps, a mirror, glass, water, leaves and the player. */
@@ -33,6 +39,7 @@ final class PhotoModeScenes extends SceneGroup {
     private static final int MAX_PASSED_TICKS = 600;
     /** Of 255, how far the finished picture may be off the game's on average, as the denoiser isn't exact. */
     private static final double MAX_BRIGHTNESS_ERROR = 6;
+    private static final double MAX_LARGE_PHOTO_ERROR = 3;
 
     PhotoModeScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -105,14 +112,43 @@ final class PhotoModeScenes extends SceneGroup {
                 + " of 255 brighter than the game's");
     }
 
-    /** Has to be the picture without the panel, as large as the window. */
+    /** Has to be the picture without the panel, as large as the window or twice that. */
     private void takePhoto() {
         this.context.getInput().pressKey(InputConstants.KEY_H);
         this.context.waitTicks(2);
-        long before = this.photos();
+        int before = this.photos().size();
         this.context.getInput().pressKey(InputConstants.KEY_F2);
-        this.context.waitFor(client -> this.photos() == before + 1);
+        this.context.waitFor(client -> this.photos().size() == before + 1);
         this.screenshot("photo_taken");
+
+        BufferedImage usual = this.photo();
+        this.settings(settings -> settings.photoScale = 2);
+        this.context.waitTicks(2);
+        this.waitForFrames(MANY_FRAMES);
+        BufferedImage large = this.photo();
+        this.settings(settings -> settings.photoScale = 1);
+        this.check(large.getWidth() == 2 * usual.getWidth() && large.getHeight() == 2 * usual.getHeight(),
+                "The large photo has " + large.getWidth() + "×" + large.getHeight() + " pixels");
+
+        BufferedImage halved = new BufferedImage(usual.getWidth(), usual.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = halved.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        graphics.drawImage(large, 0, 0, halved.getWidth(), halved.getHeight(), null);
+        graphics.dispose();
+        double error = this.difference(usual, halved);
+        LOGGER.info("The large photo is {} of 255 off the usual one", error);
+        this.check(error < MAX_LARGE_PHOTO_ERROR, "The large photo is " + error + " of 255 off the usual one");
+    }
+
+    private BufferedImage photo() {
+        Set<Path> before = this.photos();
+        AtomicBoolean isSaved = new AtomicBoolean();
+        this.context.runOnClient(client -> SunflowerRenderer.instance().photoMode()
+                .requestPhoto(message -> isSaved.set(true)));
+        this.context.waitFor(client -> isSaved.get(), MAX_WAITING_TICKS);
+        Set<Path> added = this.photos();
+        added.removeAll(before);
+        return this.picture(added.iterator().next());
     }
 
     private void lookThroughLens() {
@@ -205,14 +241,14 @@ final class PhotoModeScenes extends SceneGroup {
         return this.context.computeOnClient(client -> question.apply(SunflowerRenderer.instance().photoMode()));
     }
 
-    private long photos() {
+    private Set<Path> photos() {
         Path folder = this.context.computeOnClient(client -> client.gameDirectory.toPath().resolve("screenshots"));
         if (!Files.isDirectory(folder)) {
-            return 0;
+            return new HashSet<>();
         }
 
         try (Stream<Path> files = Files.list(folder)) {
-            return files.filter(file -> file.toString().endsWith(".png")).count();
+            return files.filter(file -> file.toString().endsWith(".png")).collect(Collectors.toSet());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

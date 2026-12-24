@@ -480,6 +480,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         SunflowerImage color = settings.isFinished() ? this.passes.post.picture() : this.targets.image(Target.DEBUG);
         TracedPicture traced = new TracedPicture(color, this.targets.image(Target.DEPTH), tracedFrom);
+        int pictureScale = view.pictureScale();
         boolean latches = this.frameWarp.isActive();
         if (!latches) {
             this.beginGeneratedFrame(target, shown, view.frameMs());
@@ -498,7 +499,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.recordPicture(cb, view, debugView, target, smooth);
             }
             if (!latches) {
-                this.show(cb, target, traced, look, shown, ahead);
+                this.show(cb, target, traced, look, pictureScale, shown, ahead);
             }
         });
 
@@ -508,16 +509,17 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.ctx.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
                 this.ctx.profiler.mark(cb, Section.GAPS, "idle for late latch");
-                this.show(cb, target, traced, look, latched, ahead);
+                this.show(cb, target, traced, look, pictureScale, latched, ahead);
             });
             this.frameWarp.submitPicture();
         }
 
         Consumer<Component> photoRequest = this.photoMode.takePhotoRequest();
         if (photoRequest != null) {
-            this.savePhoto(target, traced, photoRequest);
+            this.savePhoto(target, traced, pictureScale, photoRequest);
         }
-        this.previous = settings.isFinished() ? new ShownPicture(traced, unusedX == 0 && unusedY == 0, latched) : null;
+        boolean isComparable = settings.isFinished() && pictureScale == 1;
+        this.previous = isComparable ? new ShownPicture(traced, unusedX == 0 && unusedY == 0, latched) : null;
         this.frameStatus.record(new FrameStatus(settings.tracedWidth(), settings.tracedHeight(),
                 target.width, target.height, settings.upscaled() ? config.upscaler : null, config.upscaling,
                 this.frameGenerator.lastGenerated(), debugView, 0));
@@ -573,10 +575,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.targets.beginFrame(view);
         this.denoiser.beginFrame(view);
         if (this.photoMode.isOpen()) {
-            this.photoMode.exposure().resize(settings.width(), settings.height());
+            this.photoMode.exposure().resize(
+                    settings.width(), settings.height(), this.photoMode.settings().photoScale);
         }
         this.passes.weather.beginFrame(view, this.weather);
-        this.passes.post.beginFrame(settings, this.handArea != null || this.hdr.display.isHdr());
+        this.passes.post.beginFrame(
+                settings, view.pictureScale(), this.handArea != null || this.hdr.display.isHdr());
         this.hdr.beginFrame(target.width, target.height, debugView, settings.upscaled(),
                 this.passes.selectionOutline.needsBackdrop());
 
@@ -683,11 +687,12 @@ public final class SunflowerRenderer implements AutoCloseable {
      * the display shows, which display mapping crops. The next turn and frame generation get all of it.
      *
      * @param look  how the picture was exposed, and how to grade it
+     * @param scale {@link FrameView#pictureScale}
      * @param view  what the display gets to see
      * @param ahead what it would without a turn since the frame was traced
      */
     private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, PictureLook look,
-                      CameraView view, CameraView ahead) {
+                      int scale, CameraView view, CameraView ahead) {
         // The hands reuse post-processing scratch and exposure, and the warp and generation read the picture.
         this.ctx.barriers.computeToCompute(cb);
         if (this.handArea != null) {
@@ -709,8 +714,8 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
-        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), look, this.passes.post.scratch(),
-                ((VulkanGpuTexture) target.getColorTexture()).vkImage());
+        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), look, scale,
+                this.passes.post.scratch(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
         this.ctx.barriers.computeToOutput(cb);
         this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
         this.passes.selectionOutline.write(cb, this.frame, backdrop, targetColor, targetDepth,
@@ -720,10 +725,12 @@ public final class SunflowerRenderer implements AutoCloseable {
     /**
      * Draws the picture that {@link #show} has shown once more, without a screen or HUD on it, for vanilla to save it
      * as a screenshot in the background.
+     *
+     * @param scale {@link FrameView#pictureScale}
      */
-    private void savePhoto(RenderTarget target, TracedPicture traced, Consumer<Component> whenSaved) {
-        TextureTarget photo = new TextureTarget(
-                "Sunflower photo", target.width, target.height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+    private void savePhoto(RenderTarget target, TracedPicture traced, int scale, Consumer<Component> whenSaved) {
+        TextureTarget photo = new TextureTarget("Sunflower photo", target.width * scale, target.height * scale,
+                GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
         long color = ((VulkanGpuTextureView) photo.getColorTextureView()).vkImageView();
         long depth = ((VulkanGpuTextureView) photo.getDepthTextureView()).vkImageView();
         this.ctx.runTransient(cb -> this.hdr.showForFile(cb, traced, color, depth, photo.width, photo.height));
@@ -884,9 +891,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (this.photoMode.isOpen()) {
             this.photoMode.exposure().record(cb, this.frame, scene, view.photo());
             this.ctx.barriers.computeToCompute(cb);
-            scene = this.photoMode.exposure().picture();
+            scene = this.photoMode.exposure().picture(view.pictureScale());
         }
-        this.passes.post.record(cb, this.frame, this.targets, scene, target.width, target.height);
+        this.passes.post.record(cb, this.frame, this.targets, scene,
+                target.width * view.pictureScale(), target.height * view.pictureScale());
     }
 
     @Override

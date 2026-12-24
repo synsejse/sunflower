@@ -196,9 +196,10 @@ public final class PhotoMode implements AutoCloseable {
 
         boolean canStay = this.isWorldFrozen(Minecraft.getInstance()) && picture.isFinished();
         Scene scene = canStay
-                ? new Scene(view, picture, sceneRevision, this.settings.showsPlayer, this.settings.sky)
+                ? new Scene(view, picture, sceneRevision, this.settings.showsPlayer, this.settings.sky,
+                        this.settings.photoScale)
                 : null;
-        return this.exposure.beginFrame(scene, this.settings.lens());
+        return this.exposure.beginFrame(scene, this.settings.lens(), this.photoRequest != null);
     }
 
     /** @param sample what {@link #beginFrame} has returned */
