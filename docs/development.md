@@ -11,6 +11,9 @@ Enter the development shell with `nix-shell` or `nix develop`. It provides Java 
 
 Game tests save screenshots in `build/sunflower-m1/`. The headless script also works with `runClient`.
 
+With `RT_SOFTWARE=1` before it, the headless script has the game render on the CPU with Mesa's software driver.
+That is slow, but it shows what only works on the driver of the GPU at hand.
+
 ## Gradle options
 
 | Option | Effect |

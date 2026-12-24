@@ -58,6 +58,8 @@ pkgs.mkShell {
   SUNFLOWER_RTX_SHADERS = rtxShaders;
   # gamescope's WSI layer, which offers HDR10 swapchains under it; scripts/headless.sh loads it with RT_HDR=1.
   RT_GAMESCOPE_WSI = "${pkgs.gamescope-wsi}/share/vulkan/implicit_layer.d";
+  # Mesa's software driver, which scripts/headless.sh has the game render with if RT_SOFTWARE=1.
+  RT_SOFTWARE_DRIVER = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
   # MangoHud's Vulkan implicit layer (remains inactive until -Prt.mangoHud or MANGOHUD=1).
   RT_MANGOHUD_LAYER = "${pkgs.mangohud}/share/vulkan/implicit_layer.d";
 
