@@ -29,6 +29,13 @@ float heightNextTo(float here, int2 cell)
 [numthreads(8, 8, 1)]
 void main(uint2 cell : SV_DispatchThreadID)
 {
+    // Water meets walls at a right angle, so the last cell before one may be mixed with a level one.
+    if (!wakes.isWater(cell))
+    {
+        wakeOutput[cell] = 0;
+        return;
+    }
+
     float here = heightAt(cell);
     float west = heightNextTo(here, int2(cell) - int2(1, 0));
     float east = heightNextTo(here, int2(cell) + int2(1, 0));
