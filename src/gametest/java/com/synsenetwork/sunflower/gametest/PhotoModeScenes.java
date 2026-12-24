@@ -7,6 +7,8 @@ import com.synsenetwork.sunflower.client.render.photo.PhotoSettings;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSky;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.level.MoonPhase;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
@@ -60,6 +62,7 @@ final class PhotoModeScenes extends SceneGroup {
         this.takePhoto();
         this.lookThroughLens();
         this.flyThroughWall();
+        this.coverWithDialog();
 
         this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
         this.context.waitTicks(5);
@@ -184,6 +187,17 @@ final class PhotoModeScenes extends SceneGroup {
         double flown = this.context.computeOnClient(client ->
                 client.gameRenderer.mainCamera().position().distanceTo(client.player.getEyePosition()));
         this.check(flown > 4, "The camera has flown only " + flown + " blocks");
+    }
+
+    /** Vanilla goes back to the same screen after one that a server shows. */
+    private void coverWithDialog() {
+        this.context.runOnClient(client -> {
+            Screen photoScreen = client.gui.screen();
+            client.gui.setScreen(new PauseScreen(false));
+            client.gui.setScreen(photoScreen);
+        });
+        this.context.waitTicks(5);
+        this.check(this.photoMode(PhotoMode::isOpen), "The photo mode isn't open although its screen is");
     }
 
     /** Of the photo alone, while the world goes on with its own time and weather. In front of the room's window. */

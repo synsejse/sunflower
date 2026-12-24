@@ -78,6 +78,11 @@ public final class PhotoMode implements AutoCloseable {
     }
 
     public void open(Minecraft minecraft) {
+        minecraft.gui.setScreen(new PhotoModeScreen(this));
+    }
+
+    /** Only for the screen, when it comes. It may do so again after a dialog of a server has covered it. */
+    void enter(Minecraft minecraft) {
         Camera start = minecraft.gameRenderer.mainCamera();
         double reach = minecraft.options.getEffectiveRenderDistance() * BLOCKS_PER_CHUNK * REACH;
         this.world = new PhotoWorld(minecraft.level, this.atmosphere);
@@ -89,7 +94,6 @@ public final class PhotoMode implements AutoCloseable {
         if (this.hidHud) {
             minecraft.gui.hud.toggle();
         }
-        minecraft.gui.setScreen(new PhotoModeScreen(this));
     }
 
     /** Only for the screen, when it goes. */
@@ -138,10 +142,10 @@ public final class PhotoMode implements AutoCloseable {
         Minecraft minecraft = Minecraft.getInstance();
         // The game takes a player who only looks for one who has left, and slows down.
         minecraft.getFramerateLimitTracker().onInputReceived();
-        if (this.canChangeSky(minecraft)) {
-            this.world.show(this.settings.sky, minecraft.gameRenderer.mainCamera());
-        }
         this.camera.beginFrame();
+        if (this.isWorldFrozen(minecraft)) {
+            this.world.show(this.settings.sky, minecraft.gameRenderer.mainCamera(), this.camera.position());
+        }
         return this.camera;
     }
 

@@ -121,6 +121,11 @@ final class PhotoModeScreen extends Screen {
     }
 
     @Override
+    public void added() {
+        this.photoMode.enter(this.minecraft);
+    }
+
+    @Override
     protected void init() {
         if (!this.showsPanel) {
             return;
@@ -166,11 +171,14 @@ final class PhotoModeScreen extends Screen {
                 .create(x, y + 2 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
                         Component.translatable("sunflower.photo.show_player"),
                         (button, value) -> settings.showsPlayer = value));
-        this.addRenderableWidget(CycleButton.builder(this::photoSize, settings.photoScale)
+        CycleButton<Integer> size = CycleButton.builder(this::photoSize, settings.photoScale)
                 .withValues(PHOTO_SCALES)
                 .create(x, y + 3 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
                         Component.translatable("sunflower.photo.size"),
-                        (button, value) -> settings.photoScale = value));
+                        (button, value) -> settings.photoScale = value);
+        // More pixels only come from many frames of the same world.
+        size.active = this.photoMode.isWorldFrozen(this.minecraft);
+        this.addRenderableWidget(size);
     }
 
     private Component photoSize(int scale) {

@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.photo;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.attribute.EnvironmentAttributeProbe;
 import net.minecraft.world.clock.ClockInstance;
@@ -30,6 +31,8 @@ final class PhotoWorld {
     private final Holder<WorldClock> clock;
     private final PhotoSky own;
     private PhotoSky shown;
+    /** Where vanilla has last looked for the colors of the air. */
+    private @Nullable BlockPos seenFrom;
     /** {@code null} until something has changed. */
     private @Nullable Original original;
 
@@ -55,18 +58,23 @@ final class PhotoWorld {
     }
 
     /** Before anything of the frame is taken from the world, and only while that stands still. */
-    void show(PhotoSky sky, Camera camera) {
-        if (sky.equals(this.shown)) {
+    void show(PhotoSky sky, Camera camera, Vec3 position) {
+        BlockPos place = BlockPos.containing(position);
+        boolean isSameSky = sky.equals(this.shown);
+        if (isSameSky && place.equals(this.seenFrom)) {
             return;
         }
 
-        if (this.original == null) {
-            this.original = this.original();
+        this.seenFrom = place;
+        if (!isSameSky) {
+            this.shown = sky;
+            if (this.original == null) {
+                this.original = this.original();
+            }
+            // Without a rate, as nothing but the photo mode moves this clock.
+            this.change(new ClockNetworkState(sky.clockTime(), 0, 0), sky.rain(), sky.thunder(), sky.wetness());
         }
-        this.shown = sky;
-        // Without a rate, as nothing but the photo mode moves this clock.
-        this.change(new ClockNetworkState(sky.clockTime(), 0, 0), sky.rain(), sky.thunder(), sky.wetness());
-        this.refreshSky(camera);
+        this.refreshSky(camera, position);
     }
 
     void restore(Camera camera) {
@@ -75,7 +83,7 @@ final class PhotoWorld {
         }
 
         this.change(this.original.clock, this.original.rain, this.original.thunder, this.original.wetness);
-        this.refreshSky(camera);
+        this.refreshSky(camera, camera.position());
         this.original = null;
     }
 
@@ -96,11 +104,10 @@ final class PhotoWorld {
         this.atmosphere.setWetness(wetness);
     }
 
-    /** Vanilla only looks at the clock and the weather once in a tick, and there are none. */
-    private void refreshSky(Camera camera) {
+    /** Vanilla only looks at the clock, the weather and the biome once in a tick, and there are none. */
+    private void refreshSky(Camera camera, Vec3 position) {
         this.level.environmentAttributes().invalidateTickCache();
         EnvironmentAttributeProbe probe = camera.attributeProbe();
-        Vec3 position = camera.position();
         probe.reset();
         probe.tick(this.level, position);
     }
