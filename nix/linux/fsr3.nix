@@ -8,8 +8,8 @@
 # which is Win32 code that the game doesn't need. The shaders are AMD's GLSL, compiled by glslang.
 # It also fixes four AMD bugs that Windows hides: scratch arrays packed at 4 bytes (GCC's aligned stores fault), the
 # KHR-only name of vkGetBufferMemoryRequirements2 (NULL on a device without that extension), a descriptor pool that
-# leaves out its storage buffers, and luma history declared rgba8 in GLSL while the image is RGBA16F. A fifth is fixed
-# below, where the backend's image views are freed too early.
+# leaves out its storage buffers, and luma history declared rgba8 in GLSL while the image is RGBA16F. The game's
+# FfxDevice deals with a fifth, which AMD's DLLs have too: image views that are destroyed too early.
 #
 # The SDK is under the MIT license; its notice is installed next to the library.
 { lib
@@ -36,13 +36,8 @@ stdenv.mkDerivation {
 
   patches = [ ./fsr3/linux.patch ];
 
-  # The backend frees an effect's image views after it has recorded this many more times. Frame generation records twice
-  # a frame, so with AMD's 4 the views of its first half go while the frame before may still be on the GPU
-  # (VUID-vkDestroyImageView-imageView-01026). With 8 they outlive four frames, as the upscaler's already do.
   postPatch = ''
     cp ${./fsr3/CMakeLists.txt} CMakeLists.txt
-    substituteInPlace sdk/include/FidelityFX/host/ffx_types.h \
-      --replace-fail "#define FFX_MAX_QUEUED_FRAMES          (4)" "#define FFX_MAX_QUEUED_FRAMES          (8)"
   '';
 
   nativeBuildInputs = [ cmake ninja glslang ];

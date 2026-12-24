@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.fsr;
 
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
-import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -33,6 +32,18 @@ final class FfxApi {
     record EffectVersion(long id, String name) {
     }
 
+    /**
+     * The version of the header that the offsets of an effect are from. AMD's libraries refuse what is new in it
+     * unless they are told.
+     *
+     * @param type of the struct that says so
+     */
+    record HeaderVersion(long type, int major, int minor, int patch) {
+        private int packed() {
+            return this.major << 22 | this.minor << 12 | this.patch;
+        }
+    }
+
     /** {@code FFX_API_RETURN_OK} */
     private static final int OK = 0;
 
@@ -40,12 +51,10 @@ final class FfxApi {
     static final long HEADER_TYPE = 0;
     static final long HEADER_NEXT = 8;
 
-    /** {@code ffxCreateBackendVKDesc}, whose three handles are a {@code VkDeviceContext}. */
+    /** {@code ffxCreateBackendVKDesc}: a header and the {@code VkDeviceContext}. */
     private static final long BACKEND_TYPE = 0x1000003;
-    private static final long BACKEND_BYTES = 40;
     private static final long BACKEND_DEVICE = 16;
-    private static final long BACKEND_PHYSICAL_DEVICE = 24;
-    private static final long BACKEND_GET_DEVICE_PROC_ADDR = 32;
+    private static final long BACKEND_BYTES = BACKEND_DEVICE + FfxDevice.CONTEXT_BYTES;
 
     /** {@code ffxQueryDescGetVersions} */
     private static final long VERSIONS_TYPE = 4;
@@ -62,6 +71,10 @@ final class FfxApi {
     private static final long OVERRIDE_TYPE = 5;
     private static final long OVERRIDE_BYTES = 24;
     private static final long OVERRIDE_VERSION_ID = 16;
+
+    /** Of any effect: {@code ffxCreateContextDescUpscaleVersion}, {@code ffxCreateContextDescFrameGenerationVersion} */
+    private static final long HEADER_VERSION_BYTES = 24;
+    private static final long HEADER_VERSION = 16;
 
     /** {@code FfxApiResource}, with its {@code FfxApiResourceDescription}. */
     private static final long RESOURCE_HANDLE = 0;
@@ -120,17 +133,20 @@ final class FfxApi {
      * @return the newest one of that generation
      * @throws IllegalStateException if the library has none of that generation for the device
      */
-    EffectVersion selectVersion(long createType, VkDevice device, FsrVersion version) {
+    EffectVersion selectVersion(long createType, FfxDevice device, FsrVersion version) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment count = arena.allocate(JAVA_LONG);
             MemorySegment ids = arena.allocate(JAVA_LONG, MAX_VERSIONS);
             MemorySegment names = arena.allocate(ADDRESS, MAX_VERSIONS);
             count.set(JAVA_LONG, 0, MAX_VERSIONS);
 
+            MemorySegment deviceContext = arena.allocate(FfxDevice.CONTEXT_BYTES, ADDRESS.byteAlignment());
+            device.describe(deviceContext, 0);
+
             MemorySegment desc = arena.allocate(VERSIONS_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, HEADER_TYPE, VERSIONS_TYPE);
             desc.set(JAVA_LONG, VERSIONS_CREATE_TYPE, createType);
-            desc.set(ADDRESS, VERSIONS_DEVICE, this.deviceBackend(arena, device).asSlice(BACKEND_DEVICE));
+            desc.set(ADDRESS, VERSIONS_DEVICE, deviceContext);
             desc.set(ADDRESS, VERSIONS_COUNT, count);
             desc.set(ADDRESS, VERSIONS_IDS, ids);
             desc.set(ADDRESS, VERSIONS_NAMES, names);
@@ -169,25 +185,26 @@ final class FfxApi {
     }
 
     /**
-     * The end of the chain of structs that describes a new context: which version it is to be, and the device.
+     * The end of the chain of structs that describes a new context: what the caller knows of the effect, which version
+     * of it the context is to be, and the device.
      *
      * @param versionId from {@link #selectVersion}
      */
-    MemorySegment backend(Arena arena, VkDevice device, long versionId) {
-        MemorySegment override = arena.allocate(OVERRIDE_BYTES, ADDRESS.byteAlignment());
-        override.set(JAVA_LONG, HEADER_TYPE, OVERRIDE_TYPE);
-        override.set(ADDRESS, HEADER_NEXT, this.deviceBackend(arena, device));
-        override.set(JAVA_LONG, OVERRIDE_VERSION_ID, versionId);
-        return override;
-    }
-
-    private MemorySegment deviceBackend(Arena arena, VkDevice device) {
+    MemorySegment backend(Arena arena, FfxDevice device, HeaderVersion header, long versionId) {
         MemorySegment backend = arena.allocate(BACKEND_BYTES, ADDRESS.byteAlignment());
         backend.set(JAVA_LONG, HEADER_TYPE, BACKEND_TYPE);
-        backend.set(JAVA_LONG, BACKEND_DEVICE, device.address());
-        backend.set(JAVA_LONG, BACKEND_PHYSICAL_DEVICE, device.getPhysicalDevice().address());
-        backend.set(JAVA_LONG, BACKEND_GET_DEVICE_PROC_ADDR, device.getCapabilities().vkGetDeviceProcAddr);
-        return backend;
+        device.describe(backend, BACKEND_DEVICE);
+
+        MemorySegment override = arena.allocate(OVERRIDE_BYTES, ADDRESS.byteAlignment());
+        override.set(JAVA_LONG, HEADER_TYPE, OVERRIDE_TYPE);
+        override.set(ADDRESS, HEADER_NEXT, backend);
+        override.set(JAVA_LONG, OVERRIDE_VERSION_ID, versionId);
+
+        MemorySegment version = arena.allocate(HEADER_VERSION_BYTES, ADDRESS.byteAlignment());
+        version.set(JAVA_LONG, HEADER_TYPE, header.type);
+        version.set(ADDRESS, HEADER_NEXT, override);
+        version.set(JAVA_INT, HEADER_VERSION, header.packed());
+        return version;
     }
 
     /**

@@ -15,10 +15,12 @@ import org.lwjgl.vulkan.KHRCooperativeMatrix;
 import org.lwjgl.vulkan.KHRDeferredHostOperations;
 import org.lwjgl.vulkan.KHRPushDescriptor;
 import org.lwjgl.vulkan.KHRRayQuery;
+import org.lwjgl.vulkan.NVCooperativeMatrix2;
 import org.lwjgl.vulkan.NVXBinaryImport;
 import org.lwjgl.vulkan.NVXImageViewHandle;
 import org.lwjgl.vulkan.VkPhysicalDeviceAccelerationStructureFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrix2FeaturesNV;
 import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceHostImageCopyFeatures;
@@ -58,6 +60,8 @@ public final class RayTracingFeatures {
             new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrixFeaturesKHR.class);
     private static final VulkanPNextStruct COOPERATIVE_MATRIX_MAINTENANCE_1 =
             new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT.class);
+    private static final VulkanPNextStruct COOPERATIVE_MATRIX_2 =
+            new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrix2FeaturesNV.class);
     private static final VulkanPNextStruct SHADER_FLOAT_8 =
             new VulkanPNextStruct(VkPhysicalDeviceShaderFloat8FeaturesEXT.class);
     private static final VulkanPNextStruct SHADER_IMAGE_ATOMIC_INT_64 =
@@ -148,6 +152,20 @@ public final class RayTracingFeatures {
                     "Cooperative matrix conversions",
                     Set.of(EXTCooperativeMatrixMaintenance1.VK_EXT_COOPERATIVE_MATRIX_MAINTENANCE_1_EXTENSION_NAME),
                     features(COOPERATIVE_MATRIX_MAINTENANCE_1, "cooperativeMatrixConversions")
+                            .collect(Collectors.toUnmodifiableSet())
+            )
+    ));
+
+    /**
+     * What AMD's own library for Windows declares besides: the extension that {@link #FSR_4_ON_LINUX} replaces. It
+     * doesn't check for it, so a driver may take its shaders without listing this.
+     */
+    public static final FeatureSet FSR_4_ON_WINDOWS = new FeatureSet("FSR 4 on Windows", List.of(
+            FSR_4,
+            new FeatureSet(
+                    "NVIDIA's cooperative matrix conversions",
+                    Set.of(NVCooperativeMatrix2.VK_NV_COOPERATIVE_MATRIX_2_EXTENSION_NAME),
+                    features(COOPERATIVE_MATRIX_2, "cooperativeMatrixConversions")
                             .collect(Collectors.toUnmodifiableSet())
             )
     ));

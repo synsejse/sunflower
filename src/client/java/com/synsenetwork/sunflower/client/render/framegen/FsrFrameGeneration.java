@@ -32,7 +32,7 @@ final class FsrFrameGeneration implements FrameGeneration {
         if (version == FsrVersion.FSR_4 && !capabilities.VK_EXT_shader_image_atomic_int64) {
             throw new IllegalStateException("device lacks VK_EXT_shader_image_atomic_int64");
         }
-        return new FsrFrameGeneration(FsrFrameGenerationLibrary.load(version, ctx.vkDevice()));
+        return new FsrFrameGeneration(FsrFrameGenerationLibrary.load(version, ctx));
     }
 
     @Override
@@ -45,18 +45,12 @@ final class FsrFrameGeneration implements FrameGeneration {
         // The depth and motion that FSR gets are as large as the picture.
         MemorySegment context = this.library.createContext(pictureWidth, pictureHeight, pictureWidth,
                 pictureHeight, worldPicture.format);
-        try {
-            this.library.configure(context, worldPicture);
-        } catch (IllegalStateException e) {
-            this.library.destroyContext(context);
-            throw e;
-        }
-
         return new Context() {
             @Override
             public void record(VkCommandBuffer cb, Frame frame) {
                 FsrFrameGenerationLibrary library = FsrFrameGeneration.this.library;
                 FsrFrameGenerationLibrary.Camera camera = FsrFrameGeneration.this.camera(frame.view(), frame.anchor());
+                library.configure(context, frame.number(), worldPicture);
                 library.prepare(context, cb, frame.number(), frame.depth(), frame.motion(), camera,
                         frame.frameMs(), frame.resets());
                 library.generate(context, cb, frame.number(), frame.finishedPicture(), frame.between(),

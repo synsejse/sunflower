@@ -1,12 +1,12 @@
 package com.synsenetwork.sunflower.client.fsr;
 
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.joml.Vector3fc;
 import org.lwjgl.vulkan.EXTSwapchainColorspace;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
-import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -33,6 +33,9 @@ public final class FsrFrameGenerationLibrary {
     private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1 frame generation",
             "amd_fidelityfx_vk.so", "amd_fidelityfx_framegeneration_vk.dll");
 
+    /** {@code FFX_FRAMEGENERATION_VERSION} */
+    private static final FfxApi.HeaderVersion HEADER = new FfxApi.HeaderVersion(0x2000e, 4, 0, 2);
+
     /** {@code ffxCreateContextDescFrameGeneration} */
     private static final long CREATE_TYPE = 0x20001;
     private static final long CREATE_BYTES = 40;
@@ -55,7 +58,11 @@ public final class FsrFrameGenerationLibrary {
     private static final long CONFIGURE_BYTES = 144;
     private static final long CONFIGURE_ENABLED = 56;
     private static final long CONFIGURE_HUDLESS_COLOR = 64;
+    private static final long CONFIGURE_FLAGS = 112;
     private static final long CONFIGURE_GENERATION_RECT = 120;
+    private static final long CONFIGURE_FRAME_ID = 136;
+    /** {@code FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY}. AMD's library wants a swapchain or this. */
+    private static final int WITHOUT_SWAPCHAIN = 1 << 3;
 
     /** {@code ffxDispatchDescFrameGenerationPrepareV2}. What is left at 0 here, the library makes no use of. */
     private static final long PREPARE_TYPE = 0x2000c;
@@ -110,19 +117,19 @@ public final class FsrFrameGenerationLibrary {
     }
 
     private final FfxApi api;
-    private final VkDevice device;
+    private final FfxDevice device;
     private final FfxApi.EffectVersion effect;
 
-    private FsrFrameGenerationLibrary(FfxApi api, FsrVersion version, VkDevice device) {
+    private FsrFrameGenerationLibrary(FfxApi api, FsrVersion version, FfxDevice device) {
         this.api = api;
         this.device = device;
         this.effect = api.selectVersion(CREATE_TYPE, device, version);
     }
 
     /** @throws IllegalStateException if the library is missing, lacks a function, or has no such FSR for the device */
-    public static FsrFrameGenerationLibrary load(FsrVersion version, VkDevice device) {
+    public static FsrFrameGenerationLibrary load(FsrVersion version, SunflowerVulkanContext ctx) {
         return new FsrFrameGenerationLibrary(FfxApi.load(version == FsrVersion.FSR_4 ? FSR_4 : FSR_3), version,
-                device);
+                new FfxDevice(ctx));
     }
 
     /** The frame generation that the library has for this device, as it names it. */
@@ -144,7 +151,8 @@ public final class FsrFrameGenerationLibrary {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment withoutHud = arena.allocate(HUDLESS_BYTES, ADDRESS.byteAlignment());
             withoutHud.set(JAVA_LONG, FfxApi.HEADER_TYPE, HUDLESS_TYPE);
-            withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.effect.id()));
+            withoutHud.set(ADDRESS, FfxApi.HEADER_NEXT,
+                    this.api.backend(arena, this.device, HEADER, this.effect.id()));
             withoutHud.set(JAVA_INT, HUDLESS_FORMAT, format);
 
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
@@ -166,19 +174,21 @@ public final class FsrFrameGenerationLibrary {
     }
 
     /**
-     * Once per context. From then on the network only looks at the picture without the HUD, and takes the HUD from
-     * where the finished picture differs.
+     * Starts a frame, before {@link #prepare}. The network only looks at the picture without the HUD, and takes the
+     * HUD from where the finished picture differs.
      *
-     * @param withoutHud the image that holds each frame before its HUD is drawn, by the time of {@link #generate}
+     * @param withoutHud the image that holds the frame before its HUD is drawn, by the time of {@link #generate}
      */
-    public void configure(MemorySegment context, SunflowerImage withoutHud) {
+    public void configure(MemorySegment context, long frameNumber, SunflowerImage withoutHud) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(CONFIGURE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CONFIGURE_TYPE);
             desc.set(JAVA_BOOLEAN, CONFIGURE_ENABLED, true);
+            desc.set(JAVA_INT, CONFIGURE_FLAGS, WITHOUT_SWAPCHAIN);
             this.wholePicture(desc, CONFIGURE_GENERATION_RECT, withoutHud);
             this.api.describe(desc, CONFIGURE_HUDLESS_COLOR, withoutHud.handle, withoutHud.width, withoutHud.height,
                     this.ffxFormat(withoutHud.format), FfxApi.USAGE_READ_ONLY);
+            desc.set(JAVA_LONG, CONFIGURE_FRAME_ID, frameNumber);
             this.api.configure(context, desc);
         }
     }

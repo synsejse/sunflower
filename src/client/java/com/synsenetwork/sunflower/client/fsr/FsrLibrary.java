@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.fsr;
 
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
+import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.lwjgl.vulkan.VkCommandBuffer;
-import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -27,6 +27,9 @@ public final class FsrLibrary {
             "amd_fidelityfx_upscaler_vk.dll");
     private static final NativeLibrary FSR_3 = new NativeLibrary("FSR 3.1", "amd_fidelityfx_vk.so",
             "amd_fidelityfx_upscaler_vk.dll");
+
+    /** {@code FFX_UPSCALER_VERSION} */
+    private static final FfxApi.HeaderVersion HEADER = new FfxApi.HeaderVersion(0x1000b, 4, 1, 2);
 
     /** {@code ffxCreateContextDescUpscale} */
     private static final long CREATE_TYPE = 0x10000;
@@ -88,18 +91,19 @@ public final class FsrLibrary {
     }
 
     private final FfxApi api;
-    private final VkDevice device;
+    private final FfxDevice device;
     private final FfxApi.EffectVersion effect;
 
-    private FsrLibrary(FfxApi api, FsrVersion version, VkDevice device) {
+    private FsrLibrary(FfxApi api, FsrVersion version, FfxDevice device) {
         this.api = api;
         this.device = device;
         this.effect = api.selectVersion(CREATE_TYPE, device, version);
     }
 
     /** @throws IllegalStateException if the library is missing, lacks a function, or has no such FSR for the device */
-    public static FsrLibrary load(FsrVersion version, VkDevice device) {
-        return new FsrLibrary(FfxApi.load(version == FsrVersion.FSR_4 ? FSR_4 : FSR_3), version, device);
+    public static FsrLibrary load(FsrVersion version, SunflowerVulkanContext ctx) {
+        return new FsrLibrary(FfxApi.load(version == FsrVersion.FSR_4 ? FSR_4 : FSR_3), version,
+                new FfxDevice(ctx));
     }
 
     /** The upscaler that the library has for this device, as it names it. */
@@ -117,7 +121,7 @@ public final class FsrLibrary {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(CREATE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, CREATE_TYPE);
-            desc.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, this.effect.id()));
+            desc.set(ADDRESS, FfxApi.HEADER_NEXT, this.api.backend(arena, this.device, HEADER, this.effect.id()));
             desc.set(JAVA_INT, CREATE_FLAGS, HIGH_DYNAMIC_RANGE | DEPTH_INVERTED | AUTO_EXPOSURE);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE, renderWidth);
             desc.set(JAVA_INT, CREATE_MAX_RENDER_SIZE + Integer.BYTES, renderHeight);

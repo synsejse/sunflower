@@ -50,9 +50,8 @@ These are estimates for **checking** a risk. A missing test does not establish a
 
 | Impact if broken | Difficulty | What still needs checking |
 | --- | --- | --- |
-| Critical | Hard | [FSR 3.1 image-view lifetime on Windows](#fsr-31). The Linux fix concerns a different SDK. |
 | High | Moderate | [Live resize](#window-and-pipeline-lifetime). Compare the first oversized frame with and without Sunflower. |
-| High | Moderate | [Windows startup](#windows-never-run), native library loading and the first rendered frame on a Windows machine. |
+| High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine, on a Linux driver. |
 | High | Moderate | [Portal travel, modded worlds and fast movement](#validation-and-test-coverage), including view bobbing. |
 | High | Moderate | [Peak memory and frame times](#distant-terrain) with a populated 256-chunk cache, including multiplayer and the Nether. |
 | High | Hard | [DLSS](#dlss-never-run) initialization, jitter, motion vectors and presentation on supported NVIDIA hardware. |
@@ -206,15 +205,16 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 ## FSR 3.1
 
 - **Linux test coverage**. The recorded daylight canal comparison uses an RX 9060 XT at 2560×1440, with upscaling at 67 %, 59 % and 50 %. Headless game tests also exercise pacing and HDR10 at 1280×720. Those runs do not establish performance or compatibility on other GPUs.
-- **Patched Linux backend**. The [Linux build](../nix/linux/fsr3.nix) uses FidelityFX SDK 1.1.4 with a [local Vulkan patch](../nix/linux/fsr3/linux.patch). Test results apply to that build.
-- **Image-view lifetime**. The Linux build increases `FFX_MAX_QUEUED_FRAMES` from four to eight because frame generation records twice per frame. This addresses premature image-view destruction (`VUID-vkDestroyImageView-imageView-01026`). The [Windows DLLs](../nix/windows/fsr.nix) come from SDK 2.4. Their internal retention policy is unverified. A Windows run with synchronization validation is needed to check whether the same fault exists.
+- **Patched Linux backend**. The [Linux build](../nix/linux/fsr3.nix) uses FidelityFX SDK 1.1.4 with a [local Vulkan patch](../nix/linux/fsr3/linux.patch). AMD's DLLs for Windows lack those fixes. The one fault of theirs that validation shows with frame generation, image views destroyed while the GPU may still read them, is dealt with on both systems by `FfxDevice`.
 - **Everything said under FSR Frame Generation** about delay, hands, pacing, and swapchain images holds for FSR 3.1's too.
 - **Device features**. The optional FSR 3.1 feature set requests 16-bit floating-point shaders and subgroup size control at device creation even when FSR 3.1 is disabled.
 
-## Windows (never run)
+## Windows (only run in Wine)
 
-- **No recorded Windows run**. The Linux build packages Windows binaries and checks the expected exports. The Windows loader, Java native calls, first frame, vendor contexts and presentation remain unverified.
-- **Windows runtime dependencies**. Both packaged AMD DLLs import `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. The packaged `NRD.dll` and `nvsdk_ngx.dll` do not import those three libraries. These are import-table checks, not a launch test.
+- **What has run**. The Windows jar, with a Java 25 for Windows, in Wine 11.23 on a Radeon RX 9060 XT with Mesa: every scene group of the game tests but `hdr` and `distant_terrain`. `NRD.dll` and AMD's DLLs load and pass the same checks as the Linux libraries. Windows itself, its window and display handling, and the drivers for it have never been part of a run, nor has HDR, which Wine offers no surface for.
+- **FSR 4 frame generation**. AMD's shaders for it crash Mesa's compiler, so the run in Wine used the same shaders with the changes of the [Linux build](../nix/linux/fsr4_spirv.py), put in by a Vulkan layer that isn't part of this repository. They also use `VK_NV_cooperative_matrix2`, which AMD's DLL doesn't check for. The game enables it where the driver has it. Whether AMD's driver for Windows lists it is unknown.
+- **Validation messages of AMD's DLLs**. Some of their shaders write images whose format differs from what they declare, or write three of four channels. That changed no picture on Mesa.
+- **Windows runtime dependencies**. Both packaged AMD DLLs import `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. The packaged `NRD.dll` and `nvsdk_ngx.dll` do not import those three libraries. Temurin 25 for Windows brings all three in the folder of `java.exe`, which Windows searches first. Other builds of Java haven’t been looked at.
 - **XeSS**. There is no XeSS integration on either platform.
 
 ## Jars with libraries
