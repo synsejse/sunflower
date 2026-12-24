@@ -175,7 +175,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 - **Paper white and peak**. These are user settings. Surface support determines which output formats are available, without measuring panel brightness.
 - **Paper white and screenshots**. Vanilla draws into an 8-bit target. The HDR pass restores the uncovered fraction of the world’s highlights from the FP16 picture. Ordinary screenshots capture the SDR composite and cannot verify the final HDR signal.
 - **Overlay coverage**. `hdr_present_pass.slang` restores highlights in proportion to one minus the main target’s alpha. An RGB-only draw that leaves alpha untouched can preserve an unwanted highlight. Whether a particular outline exhibits this still needs an HDR output check.
-- **Frame generation in HDR** has run with FSR 3.1 and with FSR 4 (`-Psunflower.hdrGenerator=FSR_4`, together with FSR 4 upscaling). DLSS has not. It takes two FP16 images instead of two of `RGBA8`, and one more pass that encodes the world picture.
+- **Frame generation in HDR** has run with FSR 3.1 and with FSR 4 (`-Psunflower.hdrGenerator=FSR_4`, together with FSR 4 upscaling). DLSS has not, and NVIDIA's guide rules out scRGB for it, which only a surface without HDR10 gets. HDR takes two FP16 images instead of two of `RGBA8`, and one more pass that encodes the world picture.
 - **Brightness view**. The debug view maps brightness relative to paper white and the configured headroom into display colors. It is not a measurement of panel luminance.
 
 ## FSR 4 Upscaling
