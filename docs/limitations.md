@@ -23,7 +23,7 @@ changes across the renderer or work with an external library.
 | Moderate | [Material and glow guesses](#materials-and-emitters) can fail on some resource packs. |
 | Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines that leave alpha unchanged. |
 | Moderate | [FSR upscaling](#fsr-4-upscaling) can magnify noise and leave coarse edges around vanilla draws. |
-| Hard | [Off-screen block entities and modded models](#world-geometry-and-atmosphere) can disappear from shadows or the traced scene. |
+| Hard | [Modded models](#world-geometry-and-atmosphere) can disappear from the traced scene. |
 | Hard | [Underwater shadows](#materials-and-emitters) can stretch at low sun. |
 | Hard | [Thin layers and moving reflections](#motion-and-reprojection) can smear or break up with TAA, upscaling or frame generation. |
 | Hard | [Hand lighting](#hands-and-denoising) misses local shadows and sharp reflections. Hands and outlines can drift in [generated frames](#fsr-frame-generation). |
@@ -79,7 +79,7 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 ### World geometry and atmosphere
 
 - **Ender dragon**. The traced material path has no equivalent of vanilla’s two-texture death dissolve. The exact appearance during the fight needs a comparison.
-- **Off-screen block entities**. Vanilla extracts ordinary block entities from visible sections and handles globally rendered ones separately. A chest or banner outside the extracted set cannot cast a traced shadow into view.
+- **Out of view**. Entities and block entities that vanilla culls count within 48 blocks of the camera. Farther away their shadows and reflections end, and their translucent parts never show in a reflection.
 - **Modded moving blocks**. Moving blocks use vanilla’s moving block geometry. A renderer that supplies extra geometry outside the captured submissions may lose those parts or draw them as overlays. Compatibility depends on the mod.
 - **Text overlays**. Vanilla draws submitted sign text and name tags after the traced world. They miss traced shadows and the tint of intervening traced glass.
 - **Overworld lighting**. The sky palette uses the sun’s height for both dawn and dusk. The direction of light still changes. Cloud lighting does not trace terrain shadows at each cloud sample.

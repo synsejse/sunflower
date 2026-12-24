@@ -4,6 +4,7 @@ import common.color;
 import common.frame;
 import common.math;
 import common.noise;
+import geometry.terrain;
 import hand.eye_light;
 import hand.hand_settings;
 import lighting.emissive.light_candidates;
@@ -96,7 +97,8 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
         for (uint i = 0; i < RAYS_PER_THREAD; i++)
         {
             float3 direction = directionOf(index * RAYS_PER_THREAD + i);
-            Bounce bounce = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random);
+            // The rays start inside of the player's own head.
+            Bounce bounce = lightAlong(query, frame.eye, direction, frame.cameraSkyLight, random, MASK_OPAQUE);
             light.add(direction, bounce.radiance, 4 * PI / RAYS);
         }
     }

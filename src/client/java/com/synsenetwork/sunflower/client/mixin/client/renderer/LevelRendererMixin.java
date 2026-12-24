@@ -95,14 +95,14 @@ public abstract class LevelRendererMixin {
     }
 
     @Inject(method = "submitEntities", at = @At("TAIL"))
-    private void sunflower$submitHiddenShadowCasters(PoseStack poseStack, LevelRenderState levelState,
+    private void sunflower$submitOutOfView(PoseStack poseStack, LevelRenderState levelState,
                                                      SubmitNodeCollector collector, CallbackInfo ci) {
         if (!(collector instanceof DynamicCaptureCollector capture)) {
             return;
         }
 
         CameraRenderState camera = levelState.cameraRenderState;
-        for (EntityRenderState state : capture.scene().entities().hiddenShadowCasters()) {
+        for (EntityRenderState state : capture.scene().entities().outOfView()) {
             capture.scene().beginEntity(state);
             this.entityRenderDispatcher.submit(state, camera, state.x - camera.pos.x, state.y - camera.pos.y,
                     state.z - camera.pos.z, poseStack, collector);

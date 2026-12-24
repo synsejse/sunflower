@@ -29,7 +29,7 @@ public final class DynamicMesh {
     /** Triangles that share one BLAS geometry and one {@code GeometryRecord}. */
     public record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, SurfaceMaterial material) {
         public boolean needsMotion() {
-            return this.mask != TlasBuilder.MASK_SHADOW_ONLY && this.keepsPositions();
+            return this.mask != TlasBuilder.MASK_OUT_OF_VIEW && this.keepsPositions();
         }
 
         private boolean keepsPositions() {
@@ -54,7 +54,9 @@ public final class DynamicMesh {
         this.bucketIndices.defaultReturnValue(-1);
     }
 
-    /** Keep just the positions before the next capture overwrites the vertices. A hidden caster may come into view. */
+    /**
+     * Keeps just the positions before the next capture overwrites the vertices. What is out of view may come into it.
+     */
     void beginFrame() {
         if (this.vertexCount * POSITION_FLOATS > this.lastPositions.length) {
             this.lastPositions = new float[this.previousPositions.length];

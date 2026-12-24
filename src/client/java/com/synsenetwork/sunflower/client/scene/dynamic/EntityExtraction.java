@@ -15,11 +15,11 @@ import java.util.List;
 /**
  * Follows vanilla's entity loop before culling, so that entity lights and the shadows of entities that the camera
  * can't see come from the same walk and partial ticks as vanilla's render states. Only an entity that vanilla passes
- * over can still be pending at the next iteration. Holds those hidden shadow casters until submission.
+ * over can still be pending at the next iteration. Holds those out of view until submission.
  */
 public final class EntityExtraction {
-    /** Beyond this distance in blocks, entities outside the view stop casting shadows into it. */
-    private static final double HIDDEN_SHADOW_DISTANCE = 48;
+    /** In blocks. Farther away, what is out of view casts no shadows into it and no longer shows in mirrors. */
+    static final int OUT_OF_VIEW_DISTANCE = 48;
 
     /**
      * What one walk over vanilla's entities works with.
@@ -31,8 +31,8 @@ public final class EntityExtraction {
                         @Nullable EntityLights lights) {
     }
 
-    /** Entities that vanilla does not draw but that still cast a shadow. */
-    private final List<EntityRenderState> hidden = new ArrayList<>();
+    /** Entities that vanilla doesn't draw but that light still meets. */
+    private final List<EntityRenderState> outOfView = new ArrayList<>();
     /** {@code null} outside of vanilla's entity walk. */
     private @Nullable Walk walk;
     /** The entity that vanilla is deciding on, and the partial tick that it chose for it. */
@@ -53,7 +53,7 @@ public final class EntityExtraction {
             lights.clear();
         }
 
-        this.hidden.clear();
+        this.outOfView.clear();
         this.walk = new Walk(dispatcher, camera, omitted, collectsLights ? lights : null);
         try {
             visibleEntities.run();
@@ -99,7 +99,7 @@ public final class EntityExtraction {
         this.pending = null;
         Vec3 camera = walk.camera;
         if (state == null && !entity.isInvisible() && !entity.isSpectator()
-                && entity.distanceToSqr(camera) <= HIDDEN_SHADOW_DISTANCE * HIDDEN_SHADOW_DISTANCE
+                && entity.distanceToSqr(camera) <= OUT_OF_VIEW_DISTANCE * OUT_OF_VIEW_DISTANCE
                 && entity.shouldRender(camera.x, camera.y, camera.z)) {
             // As vanilla does, since a new entity has no previous position to interpolate from.
             if (entity.tickCount == 0) {
@@ -109,8 +109,8 @@ public final class EntityExtraction {
             }
 
             state = walk.dispatcher.extractEntity(entity, this.partialTick);
-            ((DynamicEntityTag) state).sunflower$setShadowOnly(true);
-            this.hidden.add(state);
+            ((DynamicEntityTag) state).sunflower$setOutOfView(true);
+            this.outOfView.add(state);
         }
 
         if (state != null) {
@@ -122,11 +122,11 @@ public final class EntityExtraction {
     }
 
     /** Entities to submit on top of vanilla's, collected anew while vanilla extracts a frame. */
-    public List<EntityRenderState> hiddenShadowCasters() {
-        return this.hidden;
+    public List<EntityRenderState> outOfView() {
+        return this.outOfView;
     }
 
     void clear() {
-        this.hidden.clear();
+        this.outOfView.clear();
     }
 }

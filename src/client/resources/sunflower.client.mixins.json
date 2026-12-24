@@ -22,6 +22,7 @@
 		"client.renderer.LevelRendererMixin",
 		"client.renderer.SectionBufferBuilderPackMixin",
 		"client.renderer.blockentity.state.BlockEntityRenderStateAccessor",
+		"client.renderer.blockentity.state.BlockEntityRenderStateMixin",
 		"client.renderer.chunk.CardinalLightingMixin",
 		"client.renderer.chunk.ChunkSectionsToRenderMixin",
 		"client.renderer.chunk.CompiledSectionMeshMixin",

@@ -207,7 +207,7 @@ public bool RAB_GetConservativeVisibility(RAB_Surface surface, float3 position)
         return true;
 
     float3 direction = toPosition / distance;
-    return !isOccluded(query, surface.seen.rayOrigin(direction), direction, distance * (1 - SHORTENED_BY), MASK_OPAQUE);
+    return !isOccluded(query, surface.seen.rayOrigin(direction), direction, distance * (1 - SHORTENED_BY), MASK_SOLID);
 }
 
 public int2 RAB_ClampSamplePositionIntoView(int2 pixel, bool previousFrame)

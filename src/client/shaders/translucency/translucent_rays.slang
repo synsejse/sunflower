@@ -188,7 +188,7 @@ public float3 lightShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
     return blocker.exists() ? 0 : filter.share();
 }
 
-public static const uint SUN_MASK = MASK_OPAQUE | MASK_SHADOW_ONLY | MASK_TRANSLUCENT;
+public static const uint SUN_MASK = MASK_SOLID | MASK_TRANSLUCENT;
 // The camera is inside of the player's own head, which must not shade it.
 public static const uint CAMERA_SUN_MASK = MASK_OPAQUE | MASK_TRANSLUCENT;
 

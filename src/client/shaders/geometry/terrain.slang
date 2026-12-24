@@ -11,10 +11,13 @@ public static const uint LAYER_TRANSLUCENT = 2;
 // Instance masks, mirrored in TlasBuilder.
 public static const uint MASK_OPAQUE = 1;
 public static const uint MASK_TRANSLUCENT = 2;
-public static const uint MASK_SHADOW_ONLY = 4;
+// What is there but not in view: the player whose eyes the camera looks through, and what is behind the camera.
+public static const uint MASK_OUT_OF_VIEW = 4;
 // The player's own hands, which are smaller and closer to the eye than they look. Only for hand_pass.slang.
 public static const uint MASK_HAND = 8;
 public static const uint MASK_HAND_TRANSLUCENT = 16;
+// All that stops light, for every ray but those from the camera.
+public static const uint MASK_SOLID = MASK_OPAQUE | MASK_OUT_OF_VIEW;
 
 // GeometryRecord.flags, mirrored in GeometryFlags.java. Terrain has none but FLAG_WAVING.
 public static const uint FLAG_DYNAMIC = 1;

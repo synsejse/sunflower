@@ -203,7 +203,7 @@ public struct PathVertex : ILightTarget
             float spread = mirrors ? vertex.roughness * vertex.roughness * 0.5 : DIFFUSE_SPREAD;
             float3 origin = surface.rayOrigin(direction);
             RayFootprint footprint = RayFootprint.cone(direction, spread);
-            SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+            SceneHit hit = trace(query, origin, direction, MASK_SOLID, footprint);
             if (!hit.exists())
             {
                 if (!mirrors)
@@ -248,16 +248,16 @@ public float3 skyLightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, 
 }
 
 // Light that reaches a surface along a ray, for what it reflects evenly. `skyLight` is the surface's. The distance is
-// that of the first surface, where most of it comes from.
+// that of the first surface, where most of it comes from. `mask` is what can get in the way.
 public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float skyLight,
-                         inout Random random)
+                         inout Random random, uint mask = MASK_SOLID)
 {
     Bounce found = { 0, MAX_DISTANCE };
     float3 weight = 1;
     for (uint bounce = 1;; bounce++)
     {
         RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
-        SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+        SceneHit hit = trace(query, origin, direction, mask, footprint);
         if (bounce == 1)
             found.distance = hit.distance;
         if (!hit.exists())

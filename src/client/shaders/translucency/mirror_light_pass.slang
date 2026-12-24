@@ -44,7 +44,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     RayFootprint footprint = RayFootprint.cone(reflected, frame.pixelSpread);
     RayQuery<RAY_FLAG_NONE> query;
     SceneHit hit = trace(query, rayOriginOn(mirror.position, mirror.normal, reflected), reflected,
-        MASK_OPAQUE | MASK_SHADOW_ONLY, footprint);
+        MASK_SOLID, footprint);
     if (!hit.exists())
         return;
 

@@ -20,7 +20,7 @@ public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> q
                                                  RayFootprint footprint, L layerLight, out AirLayer result)
 {
     bool clearBehind;
-    SceneHit end = traceBeyondTurn(query, origin, direction, footprint, clearBehind, MASK_SHADOW_ONLY);
+    SceneHit end = traceBeyondTurn(query, origin, direction, footprint, clearBehind, MASK_OUT_OF_VIEW);
     result = AirLayer();
     if (!clearBehind)
     {

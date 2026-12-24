@@ -44,7 +44,7 @@ void RAB_PathTrace(inout RTXDI_InitialSamplingPathTracerContext path, inout RTXD
             return;
 
         RayFootprint footprint = RayFootprint.cone(direction, DIFFUSE_SPREAD);
-        SceneHit hit = trace(query, origin, direction, MASK_OPAQUE, footprint);
+        SceneHit hit = trace(query, origin, direction, MASK_SOLID, footprint);
         RAB_RayPayload payload = { hit.distance };
         path.SetTraceResult(payload);
         if (!hit.exists())

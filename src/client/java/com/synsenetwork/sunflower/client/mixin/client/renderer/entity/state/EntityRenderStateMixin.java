@@ -11,7 +11,7 @@ public abstract class EntityRenderStateMixin implements DynamicEntityTag {
     @Unique
     private int sunflower$entityId;
     @Unique
-    private boolean sunflower$shadowOnly;
+    private boolean sunflower$outOfView;
 
     @Override
     public int sunflower$entityId() {
@@ -24,12 +24,12 @@ public abstract class EntityRenderStateMixin implements DynamicEntityTag {
     }
 
     @Override
-    public boolean sunflower$shadowOnly() {
-        return this.sunflower$shadowOnly;
+    public boolean sunflower$isOutOfView() {
+        return this.sunflower$outOfView;
     }
 
     @Override
-    public void sunflower$setShadowOnly(boolean shadowOnly) {
-        this.sunflower$shadowOnly = shadowOnly;
+    public void sunflower$setOutOfView(boolean outOfView) {
+        this.sunflower$outOfView = outOfView;
     }
 }

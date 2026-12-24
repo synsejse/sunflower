@@ -8,6 +8,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import com.synsenetwork.sunflower.client.scene.dynamic.BlockEntityExtraction;
 import com.synsenetwork.sunflower.client.scene.section.SectionCompileScheduler;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -53,6 +54,8 @@ public abstract class LevelExtractorMixin {
 
     @Unique
     private final SectionCompileScheduler sunflower$scheduler = new SectionCompileScheduler();
+    @Unique
+    private final BlockEntityExtraction sunflower$blockEntities = new BlockEntityExtraction();
 
     /** LevelRenderState has already reset the lists, including when the player just switched weather off. */
     @WrapWithCondition(method = "extract", at = @At(value = "INVOKE",
@@ -90,7 +93,7 @@ public abstract class LevelExtractorMixin {
                 this.levelRenderState, regions.get());
     }
 
-    /** Entity lights and unseen shadow casters come from vanilla's own walk, see {@code EntityExtraction}. */
+    /** Entity lights and entities out of view come from vanilla's own walk, see {@code EntityExtraction}. */
     @WrapMethod(method = "extractVisibleEntities")
     private void sunflower$extractEntities(Camera camera, Frustum frustum, DeltaTracker deltaTracker,
                                             LevelRenderState output, Operation<Void> original) {
@@ -126,5 +129,17 @@ public abstract class LevelExtractorMixin {
             renderer.dynamic().entities().finishEntity(state);
         }
         return state;
+    }
+
+    @Inject(method = "extractVisibleBlockEntities", at = @At("TAIL"))
+    private void sunflower$addBlockEntitiesOutOfView(Camera camera, float partialTick, LevelRenderState output,
+                                                     CallbackInfo ci) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null || !renderer.isEnabled() || camera.isPanoramicMode()) {
+            return;
+        }
+
+        this.sunflower$blockEntities.addOutOfView(this.level, this.levelRenderer.blockEntityRenderDispatcher(),
+                camera.position(), partialTick, output.blockEntityRenderStates);
     }
 }

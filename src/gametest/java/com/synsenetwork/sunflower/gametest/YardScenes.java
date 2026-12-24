@@ -7,11 +7,18 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.awt.image.BufferedImage;
 
 /** Everyday blocks, mobs and menus, standing still and moving. */
 final class YardScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     /** A beacon looks for its pyramid every four seconds. */
     private static final int BEACON_TICKS = 80;
+    /** Of 255, for the whole picture. */
+    private static final double MIN_BANNER_SHADOW = 1.5;
 
     YardScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -85,7 +92,15 @@ final class YardScenes extends SceneGroup {
         // a villager behind the camera, which vanilla doesn't draw.
         this.run("summon villager 41.3 -60 -2.3 {NoAI:1b,Rotation:[90f,0f]}");
         this.goTo(MORNING, "40.5 -60 -3.5 90 45");
-        this.screenshot("player_shadow");
+        BufferedImage shadows = this.picture("player_shadow");
+        // Vanilla doesn't draw this banner either.
+        this.run("setblock 41 -60 -5 white_banner[rotation=4]");
+        double darker = this.difference(shadows, this.picture("banner_shadow"), REFERENCE_BLOCK_PIXELS).brighter();
+        this.run("setblock 41 -60 -5 air");
+        LOGGER.info("A banner behind the camera makes the ground {} of 255 darker", darker);
+        if (darker < MIN_BANNER_SHADOW) {
+            throw new AssertionError("The banner behind the camera casts no shadow, only " + darker + " of 255");
+        }
 
         // One of each remaining kind of submission: flames, leash, outline, armour, banner, beam, block models.
         this.visit("70.5 -60 0.5");

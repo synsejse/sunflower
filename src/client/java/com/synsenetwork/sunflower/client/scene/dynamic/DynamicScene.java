@@ -82,7 +82,8 @@ public final class DynamicScene implements AutoCloseable {
     private long objectKey = UNTRACKED;
     private Vec3 objectOrigin = Vec3.ZERO;
     private int objectFirstVertex;
-    private boolean shadowOnly;
+    /** Vanilla draws nothing of the current object, but light meets it. */
+    private boolean outOfView;
     /** Where to put each hand vertex as it is captured, {@code null} for anything else. */
     private @Nullable HandPlacement handPlacement;
     /** What the current object is made of. */
@@ -119,7 +120,7 @@ public final class DynamicScene implements AutoCloseable {
         return new DynamicCaptureCollector(this, vanilla);
     }
 
-    /** Visible entities go to vanilla's list. The hidden casters stay here until submission. */
+    /** Entities in view go to vanilla's list. The others stay here until submission. */
     public EntityExtraction entities() {
         return this.entities;
     }
@@ -145,13 +146,14 @@ public final class DynamicScene implements AutoCloseable {
     public void beginEntity(EntityRenderState state) {
         DynamicEntityTag tag = (DynamicEntityTag) state;
         this.beginObject(Integer.toUnsignedLong(tag.sunflower$entityId()), new Vec3(state.x, state.y, state.z));
-        this.shadowOnly = tag.sunflower$shadowOnly();
+        this.outOfView = tag.sunflower$isOutOfView();
         this.objectSurface = this.classifier.entity(state.entityType);
     }
 
     /** All geometry up to {@link #endObject} belongs to this block entity. */
     public void beginBlockEntity(BlockEntityRenderState state) {
         this.beginObject(BLOCK_ENTITY_BIT | state.blockPos.asLong(), Vec3.atLowerCornerOf(state.blockPos));
+        this.outOfView = ((OutOfViewTag) state).sunflower$isOutOfView();
         this.objectSurface = this.classifier.blockEntity(
                 ((BlockEntityRenderStateAccessor) state).sunflower$blockState());
     }
@@ -182,7 +184,7 @@ public final class DynamicScene implements AutoCloseable {
         long key = this.objectKey;
         this.objectFirstVertex = this.mesh.vertexCount();
         this.objectKey = UNTRACKED;
-        this.shadowOnly = false;
+        this.outOfView = false;
         this.handPlacement = null;
         this.objectSurface = SurfaceMaterial.UNKNOWN;
         if (vertexCount == 0) {
@@ -192,7 +194,7 @@ public final class DynamicScene implements AutoCloseable {
         if (key != UNTRACKED) {
             this.objects.put(key, new TrackedObject(firstVertex, vertexCount, this.objectOrigin));
         }
-        // All the object's buckets share its hand and shadow-only flags.
+        // All the object's buckets share its hand and out-of-view flags.
         if (!this.mesh.currentBucket().needsMotion()) {
             return;
         }
@@ -231,9 +233,9 @@ public final class DynamicScene implements AutoCloseable {
         }
     }
 
-    /** Hidden casters only contribute shadows. Their overlays must stay hidden too. */
+    /** Vanilla would draw the text and the outlines of what is out of view over the picture. */
     boolean skipsOverlays() {
-        return this.shadowOnly;
+        return this.outOfView;
     }
 
     boolean isHand() {
@@ -262,7 +264,7 @@ public final class DynamicScene implements AutoCloseable {
      * @param surface what it is made of
      */
     VertexConsumer consumer(DynamicMaterial material, int layer, SurfaceMaterial surface) {
-        if (material == null || this.shadowOnly && !material.castsShadow()) {
+        if (material == null || this.outOfView && !material.castsShadow()) {
             return null;
         }
 
@@ -271,8 +273,8 @@ public final class DynamicScene implements AutoCloseable {
 
         int mask = material.castsShadow() ? TlasBuilder.MASK_OPAQUE : TlasBuilder.MASK_TRANSLUCENT;
         int flags = material.flags();
-        if (this.shadowOnly) {
-            mask = TlasBuilder.MASK_SHADOW_ONLY;
+        if (this.outOfView) {
+            mask = TlasBuilder.MASK_OUT_OF_VIEW;
         } else if (this.isHand()) {
             mask = material.castsShadow() ? TlasBuilder.MASK_HAND : TlasBuilder.MASK_HAND_TRANSLUCENT;
             flags |= GeometryFlags.HAND;

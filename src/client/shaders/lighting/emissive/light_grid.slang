@@ -331,7 +331,7 @@ public float3 emittedLight(float3 srgbAlbedo, float glow)
 // The player's own body would hide what its hand holds, and the light of everything else from the camera inside of it.
 public uint shadowCasters(uint key, bool fromCamera)
 {
-    return key == HELD_KEY || fromCamera ? MASK_OPAQUE : MASK_OPAQUE | MASK_SHADOW_ONLY;
+    return key == HELD_KEY || fromCamera ? MASK_OPAQUE : MASK_SOLID;
 }
 
 // Whether something stands between a surface and this point of an emitter. `origin` is the ray's, off the surface.
