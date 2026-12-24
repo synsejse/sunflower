@@ -154,6 +154,12 @@ public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bo
     return fog;
 }
 
+// The share that blindness and the Warden's darkness leave of what is this far away.
+public float sightAt(float distance)
+{
+    return exp(-pow2(distance * 0.3 * frame.blindness) - pow4(distance * 0.075 * frame.darkness));
+}
+
 // All fog on the way along a camera ray to a surface.
 public AirLayer fogAlong(float3 direction, float distance)
 {
@@ -167,8 +173,7 @@ public AirLayer fogAlong(float3 direction, float distance)
 
     // Effects of the game rather than a matter of looks, so no setting turns them off.
     fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
-    fog.cover(0, 1 - exp(-pow2(distance * 0.3 * frame.blindness)));
-    fog.cover(0, 1 - exp(-pow4(distance * 0.075 * frame.darkness)));
+    fog.cover(0, 1 - sightAt(distance));
     return fog;
 }
 

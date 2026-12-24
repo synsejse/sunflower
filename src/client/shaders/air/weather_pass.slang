@@ -150,7 +150,8 @@ AirLayer fallingAlong(float3 direction, float reach, float translucentDistance, 
                 float2 pixelUv = pixelBlocks * distance * float2(1, REPEATS_PER_BLOCK);
                 float farness = min(dot(middle, middle) / pow2(float(radius)), 1);
                 float3 light = fallingLight(1, (column.kindAndLight >> 8) / 15.0);
-                float opacity = columnsBuffer[0].intensity * smoothstep(CLOSEST_BLOCKS, CLOSE_BLOCKS, distance);
+                float opacity = columnsBuffer[0].intensity * smoothstep(CLOSEST_BLOCKS, CLOSE_BLOCKS, distance)
+                    * sightAt(distance);
                 if (translucentDistance > 0 && distance > translucentDistance)
                     opacity *= transmission;
 
