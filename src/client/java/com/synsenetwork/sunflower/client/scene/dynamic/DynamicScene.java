@@ -316,6 +316,7 @@ public final class DynamicScene implements AutoCloseable {
     /** Forgets all objects, whose ids mean something else in the next world. */
     public void clear() {
         this.mesh.clear();
+        this.materials.clear();
         this.particleFrame = new Object();
         this.previousParticleFrame = null;
         this.objects.clear();
@@ -334,7 +335,6 @@ public final class DynamicScene implements AutoCloseable {
 
         this.closed = true;
         this.clear();
-        this.materials.close();
         this.blasBuilder.close();
     }
 }

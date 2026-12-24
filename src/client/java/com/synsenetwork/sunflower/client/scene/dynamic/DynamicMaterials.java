@@ -30,7 +30,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import org.joml.Matrix4f;
-import org.jspecify.annotations.Nullable;
 
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -39,7 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Translates vanilla's render types into materials and puts their textures into the frame's texture table. */
-public final class DynamicMaterials implements AutoCloseable {
+public final class DynamicMaterials {
     /** Takes the place of {@code OPAQUE} for drops of water, unlike any layer of vanilla's to stay apart from them. */
     public static final SingleQuadParticle.Layer WATER_DROPS = new SingleQuadParticle.Layer(true,
             TextureAtlas.LOCATION_PARTICLES, RenderPipelines.OPAQUE_PARTICLE);
@@ -74,9 +73,7 @@ public final class DynamicMaterials implements AutoCloseable {
     private final MaterialClassifier classifier;
     /** Valid for one frame, like the texture slots. {@code null} values are render types that aren't traced. */
     private final Map<RenderType, DynamicMaterial> byRenderType = new IdentityHashMap<>();
-    /** Of the only thing that vanilla dissolves, as long as it does. */
-    private @Nullable DissolvedTexture dyingDragon;
-    private boolean isDragonDying;
+    private final DissolvedTextures dissolved = new DissolvedTextures();
     private final BannerTextures banners = new BannerTextures();
 
     DynamicMaterials(TextureTable textures, MaterialClassifier classifier) {
@@ -86,21 +83,14 @@ public final class DynamicMaterials implements AutoCloseable {
 
     void beginFrame() {
         this.byRenderType.clear();
+        this.dissolved.beginFrame();
         this.banners.beginFrame();
-        if (!this.isDragonDying) {
-            this.closeDragon();
-        }
-        this.isDragonDying = false;
     }
 
-    /** @param remaining the alpha that vanilla draws the dragon with, which stands for how much of it is left */
+    /** @param remaining the alpha that vanilla draws the model with, which stands for how much of it is left */
     DynamicMaterial dissolving(RenderType renderType, int remaining) {
-        if (this.dyingDragon == null) {
-            this.dyingDragon = new DissolvedTexture(
-                    this.textureOf(renderType, MAIN_TEXTURE), this.textureOf(renderType, DISSOLVE_MASK));
-        }
-        this.isDragonDying = true;
-        return this.painted(renderType, this.dyingDragon.at(remaining));
+        return this.painted(renderType, this.dissolved.of(this.textureOf(renderType, MAIN_TEXTURE),
+                this.textureOf(renderType, DISSOLVE_MASK), remaining));
     }
 
     /** The dyed cloth of a banner or the front of a shield, with all of its patterns. */
@@ -255,16 +245,9 @@ public final class DynamicMaterials implements AutoCloseable {
         return TextureTable.WHITE;
     }
 
-    private void closeDragon() {
-        if (this.dyingDragon != null) {
-            this.dyingDragon.close();
-            this.dyingDragon = null;
-        }
-    }
-
-    @Override
-    public void close() {
-        this.closeDragon();
-        this.banners.close();
+    /** Frees the textures of our own. */
+    void clear() {
+        this.dissolved.clear();
+        this.banners.clear();
     }
 }

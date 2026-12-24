@@ -12,41 +12,26 @@ import net.minecraft.util.ARGB;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
 
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * The banners and shields in view, each design as one texture. Vanilla blends its patterns over each other as layers
  * of the model, but a ray only finds the outermost one.
  */
-final class BannerTextures implements AutoCloseable {
+final class BannerTextures {
     /** That of vanilla's {@code BannerRenderer}. */
     private static final int MAX_PATTERNS = 16;
 
-    private final Map<Design, DynamicTexture> textures = new HashMap<>();
-    private final Set<Design> inView = new HashSet<>();
+    private final PaintedTextures<Design> textures = new PaintedTextures<>();
 
-    /** Drops the designs that the last frame didn't show. */
     void beginFrame() {
-        this.textures.entrySet().removeIf(entry -> {
-            if (this.inView.contains(entry.getKey())) {
-                return false;
-            }
-
-            entry.getValue().close();
-            return true;
-        });
-        this.inView.clear();
+        this.textures.beginFrame();
     }
 
     DynamicTexture of(SpriteGetter sprites, boolean isBanner, DyeColor baseColor, BannerPatternLayers patterns) {
         SpriteId cloth = isBanner ? Sheets.BANNER_PATTERN_BASE : Sheets.SHIELD_PATTERN_BASE;
         Design design = new Design(sprites.get(cloth), baseColor, patterns);
-        this.inView.add(design);
-        return this.textures.computeIfAbsent(design, _ -> this.paint(sprites, isBanner, design));
+        return this.textures.of(design, () -> this.paint(sprites, isBanner, design));
     }
 
     private DynamicTexture paint(SpriteGetter sprites, boolean isBanner, Design design) {
@@ -79,11 +64,8 @@ final class BannerTextures implements AutoCloseable {
         }
     }
 
-    @Override
-    public void close() {
-        this.textures.values().forEach(DynamicTexture::close);
+    void clear() {
         this.textures.clear();
-        this.inView.clear();
     }
 
     /** @param cloth the sprite below the patterns, a new one after resource packs have changed */
