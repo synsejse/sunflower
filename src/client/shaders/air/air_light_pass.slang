@@ -240,6 +240,9 @@ void main(uint3 cell : SV_DispatchThreadID)
     float glowFrames = clamp(frame.smoothedFps * GLOW_SECONDS, 2 * MIN_SUN_FRAMES, 2 * MAX_SUN_FRAMES);
     float frames = min(history.frames + 1, glowFrames);
     float2 share = 1 / float2(min(frames, sunFrames), frames);
+    // The rays went to a bolt of lightning. It is gone soon, and the shafts of sun or moon stay as they were.
+    if (frame.lightningLight > 0)
+        share.x = 0;
     sunlightOutput[cell] = roundToHalf(float4(lerp(history.sunlight, sunlight, share.x) * frames, frames));
     if (frame.has(Feature::ColoredLightFog))
         glowOutput[cell] = roundToHalf(float4(lerp(history.glow, glow, share.y), 1));

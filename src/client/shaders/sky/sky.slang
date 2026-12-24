@@ -63,7 +63,8 @@ float3 celestialGlare(float3 direction)
     if (frame.cameraMedium == Medium::Water)
         color += 7 * frame.sunVisibility;
     color = lerp(color, luma(color), 0.5 * frame.rainFactor);
-    return color * glare * frame.lightStrength;
+    // As Atmosphere.java works out frame.lightStrength, which may be that of lightning.
+    return color * glare * pow4(2 * frame.sunVisibility - 1);
 }
 
 // The glow of lightning in the haze around the bolt.

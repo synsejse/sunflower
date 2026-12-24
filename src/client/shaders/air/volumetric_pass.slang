@@ -157,7 +157,8 @@ float3 lightshafts(View view)
 
     // Looking along the rays shows them best, and the sky overhead hardly at all.
     float rainyNight = (1 - frame.sunVisibility) * frame.rainFactor;
-    float towardsLight = 0.5 + 0.5 * dot(view.direction, frame.lightDirection);
+    // The moon is opposite to the sun. Lightning may be where frame.lightDirection points.
+    float towardsLight = 0.5 + 0.5 * dot(view.direction, isDay ? frame.sunDirection : -frame.sunDirection);
     float lowness = lerp(pow2(1 - max(view.direction.y, 0)), 1, 0.5 * sense);
     lowness = pow(smoothstep(0, 1, lowness), min(view.distance / far, 1) * (3 - 2 * sense));
     strength *= lerp(lowness * towardsLight, 1, 0.4 * rainyNight);
