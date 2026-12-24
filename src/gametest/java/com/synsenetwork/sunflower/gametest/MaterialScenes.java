@@ -114,6 +114,11 @@ final class MaterialScenes extends SceneGroup {
         this.configure(config -> config.rainPuddles = false);
         this.screenshot("puddles_rain_night_off");
         this.configure(config -> config.rainPuddles = true);
+
+        // The ground is still wet after the rain, unless the history of the world starts over.
         this.setWeather(Weather.CLEAR);
+        this.goTo(GOLDEN_HOUR, "860.5 -57 -4.5 0 18");
+        this.context.waitTicks(40);
+        this.screenshotNow("puddles_after_rain");
     }
 }

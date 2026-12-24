@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  * @param volumetrics      whether anything in the air gives or scatters light
  * @param clouds           whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
  * @param hasHistory       whether screen-space passes can reuse the previous view
- * @param rainPuddles      whether rain may leave puddles on the ground, which only then are looked for
+ * @param rainPuddles      whether the ground may be wet from the rain, which only then is looked for
  * @param wind             what moves the foliage
  * @param jitter           how far off the middle of their pixels the camera rays go, in pixels
  * @param antiAliases      whether {@code TemporalAntiAliasingPass} averages the frames. The jitter is for that, or for

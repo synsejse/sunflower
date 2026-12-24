@@ -30,7 +30,7 @@ final class ScreenPass implements AutoCloseable {
     enum Shader {
         /** {@code DebugView.WIREFRAME}: draws the triangles of the BLASes, in place of all others and the composite. */
         WIREFRAME("geometry/wireframe_pass", List.of(), List.of(Target.DEBUG, Target.DEPTH), Reservoirs.NONE),
-        /** Traces the camera rays. Only while rain may leave puddles, see {@code FrameView.rainPuddles}. */
+        /** Traces the camera rays. Only while the ground may be wet, see {@code FrameView.rainPuddles}. */
         GBUFFER("geometry/gbuffer_pass", List.of(), List.of(
                 Target.ALBEDO, Target.NORMAL_ROUGHNESS, Target.VIEW_Z, Target.MOTION_VECTORS, Target.SURFACE_META,
                 Target.REFRACTION, Target.DEPTH, Target.EMISSION, Target.MATERIAL, Target.TRANSLUCENT_ADD),

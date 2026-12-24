@@ -103,8 +103,8 @@ public final class Atmosphere {
     private final BiomeAir biomeAir = new BiomeAir();
     private final SmoothedValue endFlash = new SmoothedValue(0.1F, 1);
     private final SmoothedValue rainy = new SmoothedValue(2, 1);
-    /** Takes as long to dry as Iris' {@code wetness}. */
-    private final SmoothedValue wetness = new SmoothedValue(30, 30);
+    /** Dries like Iris' {@code wetness}, so that puddles outlast the rain by about 90 seconds. */
+    private final SmoothedValue wetness = new SmoothedValue(10, 30);
     private final Vector3f nightVision = new Vector3f();
     private final LightshaftSense lightshafts = new LightshaftSense();
     /** {@code null} if the values above belong to another world. */
@@ -112,8 +112,6 @@ public final class Atmosphere {
     private long lastUpdateNs;
     /** Since the last frame, infinite if the values above have to catch up at once. */
     private float seconds;
-    /** The same for those that stay as they are when the camera is teleported within the world. */
-    private float worldSeconds;
     private long lastCloudTicks;
     private Vector3f sun = new Vector3f();
     private float sunMovement;
@@ -134,7 +132,6 @@ public final class Atmosphere {
                 && this.lastCamera.distanceToSqr(camera) < TELEPORT_BLOCKS * TELEPORT_BLOCKS;
         float passed = (now - this.lastUpdateNs) * 1e-9F;
         this.seconds = isNear ? passed : Float.POSITIVE_INFINITY;
-        this.worldSeconds = isSameWorld ? passed : Float.POSITIVE_INFINITY;
         this.lastCamera = camera;
         this.lastUpdateNs = now;
 
@@ -142,13 +139,17 @@ public final class Atmosphere {
         this.sunMovement = sun.distance(this.sun);
         this.sun = sun;
 
-        ClientLevel level = Minecraft.getInstance().level;
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
         float partialTicks = state.worldPartialTicks;
+        float rain = level.getRainLevel(partialTicks);
         float lastRainFactor = this.rainFactor;
-        this.rainFactor = this.rain.follow(level.getRainLevel(partialTicks), this.seconds);
+        this.rainFactor = this.rain.follow(rain, this.seconds);
+        // Elsewhere in the world, the ground is as wet as here. It doesn't dry while the game is paused.
+        this.wetness.follow(rain, !isSameWorld ? Float.POSITIVE_INFINITY : minecraft.isPaused() ? 0 : passed);
         float lastThunder = this.thunder.value();
         // A wither darkens the world without any weather, and in every dimension.
-        float darkness = Minecraft.getInstance().gameRenderer.bossOverlayWorldDarkening(partialTicks);
+        float darkness = minecraft.gameRenderer.bossOverlayWorldDarkening(partialTicks);
         boolean darkensStorms = SunflowerConfig.HANDLER.instance().thunderstorms;
         this.thunder.follow(darkensStorms ? Math.max(level.getThunderLevel(partialTicks), darkness) : darkness,
                 this.seconds);
@@ -163,9 +164,9 @@ public final class Atmosphere {
         return this.sunMovement > SUN_JUMP;
     }
 
-    /** {@code frame.rainFactor} */
-    public float rainFactor() {
-        return this.rainFactor;
+    /** {@code frame.wetness} */
+    public float wetness() {
+        return this.wetness.value();
     }
 
     /** What falls at the camera when it rains. */
@@ -250,16 +251,16 @@ public final class Atmosphere {
                 .put(sunVisibility);
 
         this.writeBiome(out, biome, precipitation, seconds);
-        out.put(skybox == Skybox.OVERWORLD ? this.biomeAir.followDensity(level, biome, seconds) : 0F);
+        out.put(skybox == Skybox.OVERWORLD ? this.biomeAir.followDensity(level, biome, seconds) : 0F)
+                .put(this.wetness.value());
         this.writeEffects(out, state, viewer, bossFog);
 
-        float wetness = this.wetness.follow(rain, this.worldSeconds);
         float rainy = this.rainy.follow(precipitation == Precipitation.RAIN ? 1 : 0, seconds);
         boolean rainbows = SunflowerConfig.HANDLER.instance().rainbows && skybox == Skybox.OVERWORLD;
         long nightSkyTicks = level.getOverworldClockTime() % (NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
                 + NIGHT_SKY_FIRST_DAY * DAY_TICKS;
         out.put(nightSkyTicks / TICKS_PER_SECOND)
-                .put(rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - this.rainFactor) * rainy : 0F);
+                .put(rainbows ? this.rainbow(sun.y, noon) * (1 - this.rainFactor) * rainy : 0F);
 
         // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
         float lightChange = Math.max(this.weatherChange, Math.max(
@@ -275,11 +276,11 @@ public final class Atmosphere {
     }
 
     /** How strong a rainbow would be without clouds. There is none at noon, when it would lie below the horizon. */
-    private float rainbow(float sunHeight, float noon, float wetness) {
+    private float rainbow(float sunHeight, float noon) {
         float strength = Math.clamp((sunHeight - 0.1F) / 0.15F, 0, 1);
         strength = Math.clamp(strength - Mth.square(Mth.square(noon)) * 8, 0, RAINBOW_MAX);
 
-        float dryness = 1 - Math.max(wetness - RAINBOW_MIN_WETNESS, 0) * 1.5F;
+        float dryness = 1 - Math.max(this.wetness.value() - RAINBOW_MIN_WETNESS, 0) * 1.5F;
         return strength * (1 - Mth.square(Mth.square(dryness)));
     }
 

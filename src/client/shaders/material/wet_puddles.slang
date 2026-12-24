@@ -74,13 +74,13 @@ float rainShare(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float nois
     return float(arriving) / RAIN_RAYS;
 }
 
-// How high the water would stand under the open sky.
+// How high the water would stand under the open sky. Puddles shrink as they dry.
 float waterLevel(float2 position)
 {
     float2 coordinate = position * 0.005;
     float form = sampleNoise(coordinate).b * 3 + sampleNoise(coordinate * 0.5).b * 5
         + sampleNoise(coordinate * 0.25).b * 8;
-    return min(form * (easeOut2(frame.rainFactor) * 0.5625 + 0.4375) - 7, FULL_LEVEL);
+    return min(form * (easeOut2(frame.wetness) * 0.5625 + 0.4375) - 7, FULL_LEVEL);
 }
 
 // How far a texel stands out from the rest of its block. Nothing is left of that at a distance, where a pixel holds
@@ -113,7 +113,7 @@ public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, floa
     // Away from lamps, level, and not deep inside, which the rays make sure of.
     float exposure = saturate(surface.skyLight * 8 - 6) * saturate((1 - 1.15 * surface.blockLight) * 10);
     exposure *= pow2(max(surface.geometricNormal.y - 0.5, 0) * 2);
-    exposure *= saturate(1 - frame.inDry - frame.inSnowy) * saturate(frame.rainFactor * 4);
+    exposure *= saturate(1 - frame.inDry - frame.inSnowy) * saturate(frame.wetness * 4);
     exposure -= material.drainage;
     if (exposure <= 0)
         return;
@@ -140,6 +140,7 @@ public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, floa
     material.reflectance = lerp(material.reflectance, WATER_REFLECTANCE, water);
     material.metalness *= 1 - water;
 
+    // Nothing moves the water after the rain.
     float2 slope = waves(position) + dropRings(position, material.distance);
     float3 waterNormal = normalize(float3(slope.x, 1, slope.y));
     waterNormal = normalize(lerp(surface.geometricNormal, waterNormal, frame.rainFactor));

@@ -225,6 +225,8 @@ public struct Frame
     public float inSulfurCaves;
     // The inverse of how many blocks away the fog hides everything that the biome has on top of the Overworld's haze.
     public float biomeFogDensity;
+    // How wet the ground is where it has rained, from 0 to 1. It halves every 30 seconds after that.
+    public float wetness;
     // Atmosphere writes vanilla's lightmap tint times the current effect strength. Only for visible surfaces.
     public float3 nightVision;
     public uint bossFog;

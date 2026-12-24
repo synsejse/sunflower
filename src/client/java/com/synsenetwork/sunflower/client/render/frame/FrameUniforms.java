@@ -63,10 +63,10 @@ public final class FrameUniforms implements AutoCloseable {
 
     private static final Vector3fc NO_RADIANCE = new Vector3f();
     /**
-     * Rain fades out without ever getting to nothing. Below this, {@code addPuddle} in wet_puddles.slang changes colors
+     * The ground dries without ever getting to nothing. Below this, {@code addPuddle} in wet_puddles.slang changes colors
      * by less than a thousandth, which no image of the G-buffer can hold.
      */
-    private static final float DRY_RAIN_FACTOR = 1 / 256F;
+    private static final float DRY_WETNESS = 1 / 256F;
     /**
      * How many paths look for the diffuse light of each pixel in raw frames, in place of one. Fog and glass are not
      * mixed with light in linear terms, so what is noisy behind them gets too dark.
@@ -207,7 +207,7 @@ public final class FrameUniforms implements AutoCloseable {
                 && (hasDenoiser || reconstructed);
         boolean waterCaustics = config.waterCaustics && config.sunShadows && skybox != Skybox.NONE;
         boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
-                && this.atmosphere.rainFactor() > DRY_RAIN_FACTOR;
+                && this.atmosphere.wetness() > DRY_WETNESS;
 
         // Debug views show exact values, each from the middle of its pixel. An upscaler smooths the edges itself, and
         // so does a long exposure.
