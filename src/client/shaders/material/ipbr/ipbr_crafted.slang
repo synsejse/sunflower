@@ -308,7 +308,8 @@ extension IpbrMaterial
         if (shade.r + shade.b <= shade.g * 2.2 && shade.r <= 0.99)
             return false;
 
-        emission = pow2(positive(1 - fromMiddleToEdge()) * color.g) * 5.4 + 1.2 * color.g;
+        // The quad ends where the crystal does, about half way to the edge of the texture.
+        emission = pow2((1 - fromMiddleToEdge() / 2) * color.g) * 5.4 + 1.2 * color.g;
         color.g *= 1 - emission * 0.07;
         color *= color.g;
         return true;
