@@ -289,6 +289,8 @@
 	"sunflower.config.foliage_subsurface.desc": "Let light shine through grass, flowers, crops, vines and leaves, so that they glow with the sun behind them. Without it, they are lit like solid blocks.",
 	"sunflower.config.waving_foliage": "Waving Plants",
 	"sunflower.config.waving_foliage.desc": "Let grass, flowers and crops near the camera wave in the wind. What is sheltered from the sky stays still.",
+	"sunflower.config.bending_plants": "Bending Plants",
+	"sunflower.config.bending_plants.desc": "Let grass, flowers and crops near the camera bend aside for players and mobs that walk through them, and straighten up behind them.",
 	"sunflower.config.waving_leaves": "Waving Leaves",
 	"sunflower.config.waving_leaves.desc": "Let leaves and vines near the camera wave in the wind, except where it snows.",
 	"sunflower.config.offscreen_chunk_radius": "Off-screen Shadow Radius",

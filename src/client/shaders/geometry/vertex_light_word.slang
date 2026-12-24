@@ -84,6 +84,12 @@ public struct LightWord
         get { return Foliage(field(24, 3)); }
     }
 
+    // Whether it gives way to whoever walks through it.
+    public property bool bends
+    {
+        get { return field(27, 1) != 0; }
+    }
+
     // Of translucent terrain, from TranslucentMaterials and DistantMeshBuilder.
     public property TranslucentBlock translucentBlock
     {

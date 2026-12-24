@@ -1,7 +1,6 @@
 // Finds the surface behind a ray hit in vanilla sections, distant tiles or dynamic meshes.
 module terrain;
 import common.noise;
-import foliage.waving;
 import geometry.vertex_light_word;
 import material.surface_material;
 
@@ -24,7 +23,7 @@ public static const uint FLAG_DYNAMIC = 1;
 public static const uint FLAG_TWO_SIDED = 2;
 public static const uint FLAG_UNLIT = 4;
 public static const uint FLAG_ADDITIVE = 8;
-// Foliage that wind moves, with the resting vertices as prevPositionBuffer.
+// Foliage that wind moves, see waving_update_pass.slang.
 public static const uint FLAG_WAVING = 16;
 // The player's own hands and what they hold.
 public static const uint FLAG_HAND = 32;
@@ -53,8 +52,8 @@ static const uint LIGHT_WORD = 6;
 public struct GeometryRecord
 {
     public uint2 vertexBuffer;
-    // float3 per vertex, relative to last frame's camera. 0 for terrain that doesn't move, terrain vertices for
-    // FLAG_WAVING.
+    // float3 per vertex, relative to last frame's camera, or to the section's corner with FLAG_WAVING. 0 for terrain
+    // that doesn't move.
     public uint2 prevPositionBuffer;
     // Relative to the camera: the section's corner, 0 for dynamic geometry.
     public float3 origin;
@@ -309,35 +308,19 @@ public SurfaceMaterial loadMaterial(GeometryRecord record, uint triangle)
     return SurfaceMaterial(pairs[quad / 2] >> (quad % 2 * 16) & 0xFFFF);
 }
 
-float3 loadWavingPosition(uint* words, float3 origin, FoliageWind wind)
-{
-    float3 position = origin + asfloat(uint3(words[0], words[1], words[2]));
-    return position + windOffset(wind, position, LightWord(words[LIGHT_WORD]));
-}
-
 // Where the surface point at `position` was last frame, relative to last frame's camera. `cameraDelta` is how far the
-// camera has moved since, `prevWind` what moved foliage then.
+// camera has moved since.
 public float3 loadPrevPosition(GeometryRecord record, uint triangle, float2 barycentrics, float3 position,
-                               float3 cameraDelta, FoliageWind prevWind)
+                               float3 cameraDelta)
 {
     if (all(record.prevPositionBuffer == 0))
         return position + cameraDelta;
-
-    if (record.hasFlag(FLAG_WAVING))
-    {
-        uint3 restOffsets = (vertexIndices(record, triangle) - record.firstVertex) * TERRAIN_VERTEX_WORDS;
-        uint* words = bit_cast<uint*>(record.prevPositionBuffer);
-        float3 prevOrigin = record.origin + cameraDelta;
-        float3 waving0 = loadWavingPosition(words + restOffsets.x, prevOrigin, prevWind);
-        float3 waving1 = loadWavingPosition(words + restOffsets.y, prevOrigin, prevWind);
-        float3 waving2 = loadWavingPosition(words + restOffsets.z, prevOrigin, prevWind);
-        return waving0 + (waving1 - waving0) * barycentrics.x + (waving2 - waving0) * barycentrics.y;
-    }
 
     uint3 offsets = vertexIndices(record, triangle) * 3;
     float* positions = bit_cast<float*>(record.prevPositionBuffer);
     float3 a = float3(positions[offsets.x], positions[offsets.x + 1], positions[offsets.x + 2]);
     float3 b = float3(positions[offsets.y], positions[offsets.y + 1], positions[offsets.y + 2]);
     float3 c = float3(positions[offsets.z], positions[offsets.z + 1], positions[offsets.z + 2]);
-    return a + (b - a) * barycentrics.x + (c - a) * barycentrics.y;
+    float3 previous = a + (b - a) * barycentrics.x + (c - a) * barycentrics.y;
+    return record.hasFlag(FLAG_WAVING) ? previous + record.origin + cameraDelta : previous;
 }

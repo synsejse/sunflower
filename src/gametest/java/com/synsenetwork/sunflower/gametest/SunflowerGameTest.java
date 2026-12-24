@@ -284,6 +284,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 FoliageScenes group = new FoliageScenes(context, world);
                 group.grassSides();
                 group.foliageField();
+                group.meadowPath();
             }
         }
     }

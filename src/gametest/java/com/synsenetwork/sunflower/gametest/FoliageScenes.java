@@ -3,11 +3,21 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.awt.image.BufferedImage;
 import java.util.Locale;
 
 /** Plants and leaves. */
 final class FoliageScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+    private static final double PIG_BLOCKS_PER_TICK = 0.2;
+    /** About one plant. */
+    private static final int BLOCK_PIXELS = 40;
+    /** Of 255, by how much bent plants change the meadow at least, and everything else at most. */
+    private static final double MIN_CHANGE = 3;
+
     FoliageScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -179,5 +189,66 @@ final class FoliageScenes extends SceneGroup {
         this.screenshot("foliage_indoors");
 
         this.toggleHud();
+    }
+
+    /**
+     * A pig walks through a meadow, whose far end lies under a roof where no wind reaches. Plants bend aside for it on
+     * all of its way, and stand as before once it is gone.
+     */
+    void meadowPath() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.visit("1822 -56 0");
+        this.run("fill 1824 -60 -10 1836 -60 10 short_grass");
+        this.run("fill 1829 -60 -10 1829 -60 10 poppy");
+        for (int z = -9; z <= 9; z += 3) {
+            this.run("setblock 1828 -60 " + z + " tall_grass[half=lower]");
+            this.run("setblock 1828 -59 " + z + " tall_grass[half=upper]");
+        }
+        this.run("fill 1822 -54 4 1838 -54 12 stone");
+        this.configure(config -> config.wavingFoliage = false);
+
+        this.goTo(MORNING, "1823.5 -57.5 0 -90 32");
+        BufferedImage calm = this.picture("foliage_meadow");
+        this.run("summon pig 1828.5 -60 -10 {NoAI:1b,Rotation:[0f,0f]}");
+        this.walkPig(-8, 0);
+        this.checkBending(calm, this.picture(this.screenshotNow("foliage_meadow_pig")), true);
+        this.configure(config -> config.debugView = DebugView.MOTION_REPROJECTION);
+        this.walkPig(-8, 0);
+        this.screenshotNow("foliage_meadow_pig_reprojection");
+        this.configure(config -> config.debugView = DebugView.NONE);
+
+        this.goTo(MORNING, "1823.5 -57.5 6.5 -90 32");
+        this.settle();
+        this.walkPig(2, 7);
+        this.screenshotNow("foliage_meadow_pig_under_roof");
+
+        this.run("kill @e[type=pig]");
+        this.goTo(MORNING, "1823.5 -57.5 0 -90 32");
+        this.checkBending(calm, this.picture("foliage_meadow_after"), false);
+
+        this.configure(config -> config.wavingFoliage = true);
+        this.toggleHud();
+    }
+
+    private void walkPig(double startZ, double endZ) {
+        for (double z = startZ; z <= endZ; z += PIG_BLOCKS_PER_TICK) {
+            this.run(String.format(Locale.ROOT, "tp @e[type=pig] 1828.5 -60 %.2f", z));
+            this.context.waitTick();
+        }
+    }
+
+    /** Holds the place that the pig has just left against the meadow without it. */
+    private void checkBending(BufferedImage calm, BufferedImage picture, boolean bends) {
+        int left = calm.getWidth() * 30 / 100;
+        int top = calm.getHeight() * 35 / 100;
+        int width = calm.getWidth() * 12 / 100;
+        int height = calm.getHeight() * 25 / 100;
+        Difference change = this.difference(picture.getSubimage(left, top, width, height),
+                calm.getSubimage(left, top, width, height), BLOCK_PIXELS);
+        LOGGER.info("Where a pig has walked, the meadow differs by {} of 255", change.absolute());
+        if (bends != change.absolute() > MIN_CHANGE) {
+            throw new AssertionError((bends ? "No plant bends: " : "Plants stay bent: ") + change);
+        }
     }
 }

@@ -339,8 +339,8 @@ public final class TlasBuilder implements AutoCloseable {
             this.putInstance(instances, x, y, z, firstMovingRecord, MASK_OPAQUE, 0, moving.structure());
             for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
                 SectionGeometry.Layer layer = moving.layers().get(layerIndex);
-                this.putRecord(records, layer.bufferAddress(), blas.layers().get(layerIndex).vertexAddress(),
-                        x, y, z, layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
+                this.putRecord(records, layer.bufferAddress(), moving.lastPositions().address, x, y, z,
+                        layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
                         GeometryFlags.WAVING, blas.material(layerIndex), blas.materialAddress(layerIndex),
                         NO_FACE_MAP);
             }

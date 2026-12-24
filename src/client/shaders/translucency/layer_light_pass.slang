@@ -161,7 +161,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     Bounce bounce = indirectLight(query, surface, texel, random);
 
     float3 previous = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
-        surface.position, frame.cameraDelta, frame.prevWind);
+        surface.position, frame.cameraDelta);
     lightOutput[texel] = float4(denoisableLight(light + bounce.radiance), bounce.distance);
     normalOutput[texel] = float4(surface.geometricNormal, 1);
     depthOutput[texel] = viewDepth(surface.position);

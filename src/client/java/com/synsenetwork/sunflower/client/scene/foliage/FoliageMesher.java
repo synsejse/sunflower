@@ -24,11 +24,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Marks the foliage in a section's vertices while a mesh worker compiles it, and moves what waves to the end of each
+ * Marks the foliage in a section's vertices while a mesh worker compiles it, and puts what can move at the end of each
  * layer. Works on the finished vertices because Fabric's renderers replace vanilla's way of making them.
  *
  * <p>The marks take up bits that are always 0 in vanilla's light, mirrored in {@code vertex_light_word.slang}: 8 to 13
- * how far the vertex moves, 14 and 15 a {@link FoliageType.Wave}, and 24 to 26 a {@link FoliageType.Shading}.
+ * how far wind moves the vertex, 14 and 15 a {@link FoliageType.Wave}, 24 to 26 a {@link FoliageType.Shading}, and 27
+ * whether it gives way to whoever walks through it.
  */
 public final class FoliageMesher {
     private static final int VERTICES_PER_QUAD = 4;
@@ -43,6 +44,7 @@ public final class FoliageMesher {
     private static final int MAX_WEIGHT = 63;
     private static final int WAVE_SHIFT = 14;
     static final int SHADING_SHIFT = 24;
+    private static final int BENDS_SHIFT = 27;
 
     /** Wind only reaches places where the sky light is nearly full. */
     private static final float SHELTERED_SKY_LIGHT = 0.87F;
@@ -141,10 +143,10 @@ public final class FoliageMesher {
                 int offset = quadOffset + vertex * SectionGeometry.VERTEX_BYTES;
                 Vector3f position = this.position(vertices, offset);
                 boolean isTop = vertices.getFloat(offset + OFFSET_V) < middleV;
+                boolean isRooted = type != FoliageType.UPPER_HALF && !isTop
+                        && Mth.frac(position.y + ROOT_DEPTH) <= ROOT_RANGE;
                 int weight = switch (type) {
-                    case GROUNDED, FIREFLY_BUSH ->
-                            isTop || Mth.frac(position.y + ROOT_DEPTH) > ROOT_RANGE ? blockWeight : 0;
-                    case UPPER_HALF -> blockWeight;
+                    case GROUNDED, FIREFLY_BUSH, UPPER_HALF -> isRooted ? 0 : blockWeight;
                     case NETHER_VINE -> this.isAnchored(position) ? 0 : blockWeight;
                     case LEAVES -> this.cornerWeight(position);
                     case VINE -> Math.round(this.cornerWeight(position) * VINE_SHARE);
@@ -152,9 +154,11 @@ public final class FoliageMesher {
                 };
 
                 int wave = weight > 0 ? type.wave.ordinal() : 0;
+                int bends = type.bends && !isRooted ? 1 : 0;
                 vertices.putInt(offset + OFFSET_LIGHT, vertices.getInt(offset + OFFSET_LIGHT) & LIGHT_MASK
-                        | weight << WEIGHT_SHIFT | wave << WAVE_SHIFT | shading << SHADING_SHIFT);
-                if (weight > 0) {
+                        | weight << WEIGHT_SHIFT | wave << WAVE_SHIFT | shading << SHADING_SHIFT
+                        | bends << BENDS_SHIFT);
+                if (weight > 0 || bends > 0) {
                     waving.set(first / VERTICES_PER_QUAD);
                 }
             }

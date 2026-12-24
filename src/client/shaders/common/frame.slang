@@ -1,7 +1,6 @@
 // What all passes of a frame share: its uniforms, camera rays, and how the G-buffer encodes a surface.
 // Not just "frame", which the uniforms below are called.
 module frame_shared;
-import foliage.waving;
 
 // Settings and circumstances that are either on or off, mirrored in FrameUniforms.Feature.
 [Flags]
@@ -124,7 +123,7 @@ public enum DebugView : uint
     ReconstructionGuides,
 };
 
-// FrameUniforms writes this member by member, 716 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 684 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -246,8 +245,6 @@ public struct Frame
     // How much the sun, the sky and the weather have changed the light on clouds since then, about 1 from dry to rainy.
     public float cloudLightChange;
 
-    // What moved foliage last frame. This frame's wind is in the vertices already.
-    public FoliageWind prevWind;
     // How far off their middle the camera rays go through pixels, in UV. Different each frame, for whatever averages
     // the frames to smooth edges, and 0 without that. The matrices and motion vectors know nothing of it.
     public float2 jitter;

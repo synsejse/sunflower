@@ -261,7 +261,8 @@ public final class SunflowerConfigScreen {
                         this.toggle("foliage_subsurface", c -> c.foliageSubsurface,
                                 (c, value) -> c.foliageSubsurface = value),
                         this.toggle("waving_foliage", c -> c.wavingFoliage, (c, value) -> c.wavingFoliage = value),
-                        this.toggle("waving_leaves", c -> c.wavingLeaves, (c, value) -> c.wavingLeaves = value)));
+                        this.toggle("waving_leaves", c -> c.wavingLeaves, (c, value) -> c.wavingLeaves = value),
+                        this.toggle("bending_plants", c -> c.bendingPlants, (c, value) -> c.bendingPlants = value)));
     }
 
     private ConfigCategory camera() {

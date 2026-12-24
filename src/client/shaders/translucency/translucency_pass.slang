@@ -160,7 +160,7 @@ struct PictureLayer
     float4 motion(SceneHit hit)
     {
         float3 previous = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
-            position, frame.cameraDelta, frame.prevWind);
+            position, frame.cameraDelta);
         float2 uv = clipUv(mul(frame.worldToClip, float4(position, 1)));
         float2 prevUv = clipUv(mul(frame.prevWorldToClip, float4(previous, 1)));
         return float4(prevUv - uv, depth, hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : 0);

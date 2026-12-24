@@ -54,7 +54,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     Bounce light = vertex.lightBesideSun(query, noise, random);
 
     float3 previous = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
-        vertex.position, frame.cameraDelta, frame.prevWind);
+        vertex.position, frame.cameraDelta);
     Mirror previousMirror = { mirror.position + frame.cameraDelta, mirror.normal };
     float3 image = mirror.imageOf(vertex.position);
     lightOutput[texel] = float4(denoisableLight(light.radiance), light.distance);

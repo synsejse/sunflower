@@ -545,6 +545,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.effects.write(this.frame, camera.pos, this.photoMode.timeMs());
         this.weather.write(this.frame, state);
         this.wakes.beginFrame(this.frame, state);
+        this.foliage.beginFrame(state);
 
         // A debug view has no exposure to show them in, so vanilla draws its own on it.
         this.tracesHands = config.tracedHands && settings.isFinished();
@@ -729,7 +730,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.distantTerrain.update(cb, this.sections, this.upload);
         this.upload.endFrame();
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
-        this.foliage.update(cb, this.passes.wavingUpdate, this.sections, view.wind(), camera);
+        this.foliage.update(cb, this.frame, this.passes.wavingUpdate, this.sections, view.wind(), camera);
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
         this.dynamic.build(cb, this.frame);
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
