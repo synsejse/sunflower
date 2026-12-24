@@ -36,6 +36,12 @@ public float transmittedShareOf(Surface surface)
     return isOpen ? TRANSMITTED_SHARE : 0;
 }
 
+// See sourcelessShare. Vanilla doesn't shade particles by the way that they face.
+float sourcelessShareOn(Surface surface, float3 normal)
+{
+    return surface.translucentBlock == TranslucentBlock::None ? 1 : sourcelessShare(normal);
+}
+
 // The light on translucent surfaces. It only has the sun's where takesSunInDepth.
 public interface ILayerLight
 {
@@ -51,7 +57,9 @@ public struct VanillaLayerLight : ILayerLight
     public float3 on(Surface surface, float3 normal)
     {
         float ownLight = surface.translucentBlock == TranslucentBlock::None ? ownLightOf(surface) : 0;
-        float3 light = illumination(normal, surface.skyLight, surface.blockLight * (1 - ownLight)) + pow2(ownLight)
+        float3 light = ambientIllumination(normal, surface.skyLight)
+            + minLight(surface.skyLight) * sourcelessShareOn(surface, normal)
+            + blockIllumination(surface.blockLight * (1 - ownLight)) + pow2(ownLight)
             + transmittedShareOf(surface) * ambientIllumination(-normal, surface.skyLight);
         if (takesSunInDepth(surface))
             light += directRadiance() * directCosine(normal) * surface.skyLight;
@@ -59,11 +67,9 @@ public struct VanillaLayerLight : ILayerLight
     }
 };
 
-// See nightVisionLift. Vanilla doesn't shade particles by the way that they face.
 public float3 nightVisionOn(Surface surface, float3 normal)
 {
-    float share = surface.translucentBlock == TranslucentBlock::None ? 1 : sourcelessShare(normal);
-    return nightVisionLift(surface.skyLight) * share;
+    return nightVisionLift(surface.skyLight) * sourcelessShareOn(surface, normal);
 }
 
 // Light over pi on the surface from a point of an emitter, on whichever side that is.
