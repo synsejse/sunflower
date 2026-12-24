@@ -102,6 +102,8 @@ public final class Atmosphere {
     public static final double TELEPORT_BLOCKS = 32;
 
     private final SmoothedValue rain = new SmoothedValue(0.3F, 0.3F);
+    private final SmoothedValue thunder = new SmoothedValue(0.3F, 0.3F);
+    private final Lightning lightning = new Lightning();
     private final SmoothedValue skyLight = new SmoothedValue(0.5F, 0.5F);
     private final SmoothedValue dry = new SmoothedValue(2, 1);
     private final SmoothedValue snowy = new SmoothedValue(2, 1);
@@ -129,7 +131,7 @@ public final class Atmosphere {
     private float sunMovement;
     private Vector3fc lastSkyColor = NO_COLOR;
     private float rainFactor;
-    private float rainChange;
+    private float weatherChange;
 
     /** Makes the next frame take on its surroundings at once, as after a change of world. */
     public void reset() {
@@ -152,10 +154,16 @@ public final class Atmosphere {
         this.sunMovement = sun.distance(this.sun);
         this.sun = sun;
 
+        ClientLevel level = Minecraft.getInstance().level;
+        float partialTicks = state.worldPartialTicks;
         float lastRainFactor = this.rainFactor;
-        float rain = Minecraft.getInstance().level.getRainLevel(state.worldPartialTicks);
-        this.rainFactor = this.rain.follow(rain, this.seconds);
-        this.rainChange = Math.abs(this.rainFactor - lastRainFactor);
+        this.rainFactor = this.rain.follow(level.getRainLevel(partialTicks), this.seconds);
+        float lastThunder = this.thunder.value();
+        boolean darkensStorms = SunflowerConfig.HANDLER.instance().thunderstorms;
+        this.thunder.follow(darkensStorms ? level.getThunderLevel(partialTicks) : 0, this.seconds);
+        this.lightning.beginFrame(level, camera, this.seconds);
+        this.weatherChange = Math.max(this.lightning.change(), Math.max(
+                Math.abs(this.rainFactor - lastRainFactor), Math.abs(this.thunder.value() - lastThunder)));
         this.snowy.follow(this.precipitation(state) == Precipitation.SNOW ? 1 : 0, this.seconds);
     }
 
@@ -190,11 +198,13 @@ public final class Atmosphere {
         Vector3f sun = this.sun;
         float day = this.timeOfDay(Mth.frac(skyAngle + 0.25F));
         boolean moonlit = day >= MOONLIGHT_START && day <= MOONLIGHT_END;
-        Vector3fc light = switch (skybox) {
+        Vector3fc usualLight = switch (skybox) {
             case OVERWORLD -> moonlit ? sun.negate(new Vector3f()) : sun;
             case END -> END_LIGHT_DIRECTION;
             case NONE -> sun;
         };
+        float lightningLight = skybox == Skybox.OVERWORLD ? this.lightning.light() : 0;
+        Vector3fc light = lightningLight > 0 ? this.lightning.offset().normalize(new Vector3f()) : usualLight;
         float sunVisibility = Math.clamp(sun.y + 0.0625F, 0, 0.125F) * 8;
         float settled = Mth.square(Math.abs(sunVisibility - 0.5F) * 2);
         out.put(sun).put(switch (skybox) {
@@ -203,7 +213,7 @@ public final class Atmosphere {
             case END -> DIMENSION_END;
         });
         out.put(light).put(switch (skybox) {
-            case OVERWORLD -> settled * settled;
+            case OVERWORLD -> lightningLight > 0 ? 1 : settled * settled;
             case NONE -> 0F;
             case END -> 1F;
         });
@@ -217,15 +227,18 @@ public final class Atmosphere {
         Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
         this.writeCamera(out, level, state, skyColor, viewer, seconds, renderDistanceBlocks);
         this.writeEndFlash(out, state, seconds);
+        out.put(this.lightning.offset()).put(this.lightning.flash());
         boolean bossFog = minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
         int moonPhase = state.skyRenderState.moonPhase.index();
         out.put(this.moonCover(skyAngle, day, moonPhase)).put(!volumetricLight ? 0F : switch (skybox) {
-            case OVERWORLD -> this.lightshafts.followCanopy(level, view, light, seconds);
+            case OVERWORLD -> this.lightshafts.followCanopy(level, view, usualLight, seconds);
             case NONE -> 0F;
             case END -> this.lightshafts.followDragonFight(bossFog, seconds);
         });
 
         out.put(rain)
+                .put(this.thunder.value())
+                .put(lightningLight)
                 .put(moonPhase)
                 .put((state.gameTime % ANIMATION_PERIOD_TICKS + partialTicks) / TICKS_PER_SECOND)
                 .put(level.getOverworldClockTime() % DRIFT_PERIOD_TICKS / TICKS_PER_SECOND);
@@ -251,7 +264,7 @@ public final class Atmosphere {
                 .put(rainbows ? this.rainbow(sun.y, noon, wetness) * (1 - this.rainFactor) * rainy : 0F);
 
         // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
-        float lightChange = Math.max(this.rainChange, Math.max(
+        float lightChange = Math.max(this.weatherChange, Math.max(
                 this.sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
         long cloudTicks = level.getOverworldClockTime() + CLOUD_START_TICKS;
         out.put(Math.floorMod(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND)

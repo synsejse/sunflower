@@ -24,15 +24,15 @@ public class SunflowerGameTest implements FabricClientGameTest {
      */
     private enum Scene {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CANOPY, CLOUDS, NIGHT_SKY,
-        STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION, MOTION_STABILITY,
-        LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING, WIREFRAME,
-        MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE,
+        THUNDERSTORM, STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION,
+        MOTION_STABILITY, LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, GREEDY_MESHING,
+        WIREFRAME, MATERIALS, WATER, FOLIAGE, CAMERA_EFFECTS, REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE,
         REFERENCE, UPSCALING, FRAME_GENERATION, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
             Scene.TERRAIN, Scene.DISTANT_TERRAIN, Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.DAY_PHASES,
-            Scene.VOLUMES, Scene.CANOPY, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.STAR_MOTION,
+            Scene.VOLUMES, Scene.CANOPY, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.THUNDERSTORM, Scene.STAR_MOTION,
             Scene.POST, Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER,
             Scene.END, Scene.FOLIAGE, Scene.CAMERA_EFFECTS, Scene.REFLECTIONS);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
@@ -134,6 +134,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.NIGHT_SKY)) {
                 new SkyScenes(context, world).nightSky();
+            }
+            if (SCENES.contains(Scene.THUNDERSTORM)) {
+                new ThunderstormScenes(context, world).thunderstorm();
             }
             if (SCENES.contains(Scene.STAR_MOTION)) {
                 new SkyScenes(context, world).starMotion();

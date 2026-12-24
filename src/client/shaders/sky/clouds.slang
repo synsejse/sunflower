@@ -16,9 +16,10 @@ static const float WIND_SPEED = 0.0006;
 // How fast that moves the largest octave, which is most of what there is to see, along the z axis.
 public static const float CLOUD_BLOCKS_PER_SECOND = WIND_SPEED / NOISE_SCALE;
 static const float BASE_AMOUNT = 0.8;
-// How much more of them there is when seen from above, and in rain.
+// How much more of them there is when seen from above, in rain, and on top of that in a thunderstorm.
 static const float ABOVE_AMOUNT = 0.1;
 static const float RAIN_AMOUNT = 0.4;
+static const float THUNDER_AMOUNT = 0.25;
 // Horizontal blocks to where the last clouds have faded away.
 static const float MAX_RANGE = 4000;
 // Less than this is no cloud at all.
@@ -148,7 +149,7 @@ float cloudDensity(float3 position, float height, float depth, uint octaves = OC
     }
     noise = pow2(noise / weightSum);
     noise *= AMOUNT * (BASE_AMOUNT + ABOVE_AMOUNT * saturate(depth / (2 * HALF_HEIGHT))
-        + RAIN_AMOUNT * frame.rainFactor);
+        + RAIN_AMOUNT * frame.rainFactor + THUNDER_AMOUNT * frame.thunderFactor);
 
     // Clouds only taper off right at the top and the bottom of the layer, which makes them look puffy.
     float edge = clamp(abs(frame.cloudAltitude - height) / HALF_HEIGHT, 0.001, 0.999);
@@ -232,6 +233,8 @@ public CloudLayer marchClouds(CloudRay ray, uint marches, float noise)
             float lit = (height - bottom) / (2 * HALF_HEIGHT);
             lit *= 1 + 0.2 * silverLining * (1 - thickness) + glare;
             float3 sampleColor = (skyPalette.cloudAmbient * (0.4 + 0.6 * lit) + skyPalette.cloudLight * lit) * shade;
+            // It shines through where they are thin.
+            sampleColor += lightningInClouds(ray.origin + offset) * (1 - 0.6 * thickness);
 
             // Into the sky with distance.
             float nearness = 1 - horizontal / MAX_RANGE;
@@ -273,7 +276,8 @@ public CloudLayer reflectedClouds(float3 position, float3 direction, float noise
 // Sample the cloud layer halfway up along the light direction so the shadows move with the visible clouds.
 public float cloudShadow(float3 position)
 {
-    if (!frame.has(Feature::CloudShadows))
+    // Lightning strikes below the clouds.
+    if (!frame.has(Feature::CloudShadows) || frame.lightningLight > 0)
         return 1;
 
     float3 toLight = frame.lightDirection;

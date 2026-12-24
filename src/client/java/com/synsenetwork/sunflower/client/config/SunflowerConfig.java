@@ -178,6 +178,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Show falling rain and snow.")
     public boolean weatherEffects = true;
 
+    @SerialEntry(comment = "Darken the sky and the land in thunderstorms, and let lightning light up both.")
+    public boolean thunderstorms = true;
+
     @SerialEntry(comment = "How many times to sample terrain textures that are seen at an angle (1 for plain mip "
             + "levels, 2, 4, 8 or 16).")
     public int anisotropicFilter = 4;

@@ -13,6 +13,7 @@
 		"client.gui.components.debug.DebugEntrySystemSpecsMixin",
 		"client.gui.screens.LoadingOverlayMixin",
 		"client.gui.screens.options.VideoSettingsScreenMixin",
+		"client.multiplayer.ClientLevelAccessor",
 		"client.multiplayer.ClientPacketListenerMixin",
 		"client.particle.DripParticleMixin",
 		"client.particle.SingleQuadParticleMixin",

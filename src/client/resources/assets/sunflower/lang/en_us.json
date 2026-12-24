@@ -172,6 +172,8 @@
 	"sunflower.config.rainbows.desc": "Show a rainbow opposite the sun after long rain in rainy biomes, while the sun is low.",
 	"sunflower.config.weather_effects": "Rain & Snow",
 	"sunflower.config.weather_effects.desc": "Show falling rain and snow. Vanilla's Weather Radius sets how far from the camera.",
+	"sunflower.config.thunderstorms": "Thunderstorms",
+	"sunflower.config.thunderstorms.desc": "Make thunderstorms darker than rain, and let lightning light up the clouds and cast shadows on the land. Vanilla's Hide Lightning Flashes turns off the flashes only.",
 	"sunflower.config.group.detail": "Textures & Block Outline",
 	"sunflower.config.anisotropic_filter": "Texture Filtering",
 	"sunflower.config.anisotropic_filter.desc": "Anisotropic filtering: keeps terrain textures sharp where you see them at an angle. Works best with vanilla's Mipmap Levels at their maximum.",

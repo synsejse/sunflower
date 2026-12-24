@@ -12,6 +12,8 @@ import material.entity_effects;
 import translucency.water_glass;
 
 public static const uint MAX_LAYERS = 8;
+// Of a bolt of lightning, next to vanilla's gray. Enough to bloom.
+static const float BOLT_BRIGHTNESS = 5;
 
 public float4 layerTexel(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
 {
@@ -19,6 +21,8 @@ public float4 layerTexel(SceneHit hit, Surface surface, float3 direction, RayFoo
     if (hit.hasFlag(FLAG_WATER_DROP))
         return waterDrop(surface, texel.a);
     texel.rgb = withEntityEffects(surface, texel.rgb);
+    if (hit.hasFlag(FLAG_LIGHTNING))
+        texel.rgb *= BOLT_BRIGHTNESS;
     // Blurred by the distance, the frame of clear glass would spread over all of it.
     if (surface.translucentBlock == TranslucentBlock::Glass)
         texel.a = min(texel.a, sampleSurface(hit, surface).a);

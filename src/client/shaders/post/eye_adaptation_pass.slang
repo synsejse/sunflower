@@ -31,8 +31,9 @@ static const float USUAL_AT_NIGHT = -4.7;
 static const float USUAL_WITHOUT_SKY = -3.5;
 static const float USUAL_IN_NETHER = -5;
 static const float USUAL_IN_END = -3;
-// How much darker rain makes the day.
+// How much darker rain makes the day, and a thunderstorm on top of that.
 static const float RAIN_DARKENING = 1.1;
+static const float THUNDER_DARKENING = 0.9;
 // Both times the strength. More darkening would turn snow gray.
 static const float MAX_DARKENING = 1;
 static const float MAX_BRIGHTENING = 3;
@@ -85,7 +86,7 @@ float usualBrightness()
     case Dimension::End:
         return USUAL_IN_END;
     default:
-        float byDay = USUAL_BY_DAY - RAIN_DARKENING * frame.rainFactor;
+        float byDay = USUAL_BY_DAY - RAIN_DARKENING * frame.rainFactor - THUNDER_DARKENING * frame.thunderFactor;
         return lerp(USUAL_WITHOUT_SKY, lerp(USUAL_AT_NIGHT, byDay, frame.sunVisibility), frame.cameraSkyLight);
     }
 }
@@ -107,12 +108,16 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
     if (index != 0)
         return;
 
+    // Lightning is over before anyone gets used to it.
+    bool isFirst = post.secondsPassed < 0 || !frame.has(Feature::History);
+    if (frame.lightningLight > 0 && !isFirst)
+        return;
+
     // Someone who sees next to nothing can't get used to it either.
     float sight = 1 - max(frame.blindness, frame.darkness);
     float target = clamp(usualBrightness() - measuredBrightness(), -MAX_DARKENING, MAX_BRIGHTENING)
         * post.eyeAdaptation * sight;
     float previous = adaptation[0];
     float halfLife = target < previous ? DARKENING_SECONDS : BRIGHTENING_SECONDS;
-    bool isFirst = post.secondsPassed < 0 || !frame.has(Feature::History);
     adaptation[0] = isFirst ? target : lerp(target, previous, exp2(-post.secondsPassed / halfLife));
 }

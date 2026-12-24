@@ -30,6 +30,8 @@ public static const uint FLAG_END_PORTAL = 1 << 16;
 public static const uint FLAG_WATER_MASK = 1 << 17;
 // Drops of water, which look like weather.slang's rain whatever color their texture has.
 public static const uint FLAG_WATER_DROP = 1 << 18;
+// Bolts of lightning, which are far brighter than vanilla's colors can be.
+public static const uint FLAG_LIGHTNING = 1 << 19;
 
 // Off the surface, for rays that start on it.
 static const float ORIGIN_BIAS = 1e-3;

@@ -162,8 +162,9 @@ constrain where Sunflower can ship or run. The detailed notes below follow the f
 
 - **Wind**. Foliage displacement fades out at 48 blocks. Waving geometry is capped at 262,144 quads. This path does not animate lava.
 - **Puddles**. Roof rays ignore dynamic geometry, so passing entities do not shelter the ground. Drop rings stop at 24 blocks. Wet ground adds roof rays and noise sampling. A separate dry G-buffer pass skips this work.
-- **Eye adaptation**. One exposure value follows a brightness histogram for the picture. The reference level depends on the dimension, rain, sun visibility and sky light. A dark room and a bright window in it share the same adjustment.
+- **Eye adaptation**. One exposure value follows a brightness histogram for the picture. The reference level depends on the dimension, rain, thunder, sun visibility and sky light. A dark room and a bright window in it share the same adjustment.
 - **Nebulae don't color the clouds**, only the aurora does.
+- **Lightning**. Its light comes from a single direction for all of the land, that from the camera to the bolt, so shadows right beside a strike all point the same way. Only the closest bolt casts light. Indirect light is averaged over more frames than a flash lasts, and barely shows it.
 - **Bright colors**. Grading the channels separately can shift the hue of bright surfaces. `Keep Hues` applies to the whole picture and defaults to zero. A setting that helps flames may also change sunlit leaves.
 - **Wind and self-shadowing**. Waving foliage shades itself as it moves. Where the light only grazes a plant or a vine, its shadow can come and go with the wind. The sides of leaf blocks keep theirs, but their rays start 0.1 blocks away from them, so they miss the shadow of anything closer.
 - **Translucent entities**. The shadow tint filter skips dynamic translucent hits and boat water masks. Translucent parts of mobs and particles in that path cannot cast tinted shadows.

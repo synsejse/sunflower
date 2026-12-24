@@ -13,6 +13,8 @@ public final class GeometryFlags {
     public static final int WATER_MASK = 1 << 17;
     /** Drops of water, which look like our rain whatever color their texture has. */
     public static final int WATER_DROP = 1 << 18;
+    /** Bolts of lightning, which are far brighter than vanilla's colors can be. */
+    public static final int LIGHTNING = 1 << 19;
 
     private GeometryFlags() {
     }

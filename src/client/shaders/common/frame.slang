@@ -191,6 +191,9 @@ public struct Frame
     // Where in the End's sky it flashes.
     public float3 endFlashDirection;
     public float endFlashIntensity;
+    // From the camera to the middle of the last bolt of lightning, and how much is left of its flash, from 0 to 1.
+    public float3 lightningOffset;
+    public float lightningFlash;
     // To, or straight away from, the round shadow that makes the moon a crescent.
     public float3 moonCoverDirection;
     // How much the surroundings call for strong lightshafts, see LightshaftSense. In the End, 1 while the dragon
@@ -198,6 +201,10 @@ public struct Frame
     public float lightshaftSense;
     // rainFactor without the delay.
     public float rainStrength;
+    // How much of a thunderstorm it is, from 0 to 1.
+    public float thunderFactor;
+    // How much of lightningFlash reaches the land. While it is more than 0, lightDirection is that of the bolt.
+    public float lightningLight;
     // 0 is full, 4 is new.
     public uint moonPhase;
     // For animations. Starts over every hour.
@@ -236,7 +243,7 @@ public struct Frame
     public float2 cloudOrigin;
     // How much of cloudSeconds has passed since last frame, anything after someone has set the clock.
     public float cloudSecondsPassed;
-    // How much the sun, the sky and the rain have changed the light on clouds since then, about 1 from dry to rainy.
+    // How much the sun, the sky and the weather have changed the light on clouds since then, about 1 from dry to rainy.
     public float cloudLightChange;
 
     // What moved foliage last frame. This frame's wind is in the vertices already.

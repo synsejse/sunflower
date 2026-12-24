@@ -12,6 +12,8 @@ import sky.atmosphere;
 static const float OCEAN_LEVEL = 61.9;
 // The weight of the sky overhead in what it looks like on average.
 static const float UP_SHARE = 0.5;
+// How bright lightning is on the land where all of its light arrives, about as the sun at noon.
+static const float LIGHTNING_ON_LAND = 1.3;
 
 // The deeper the camera is and the less sky light it has, the more of the surroundings is cave.
 float caveShare()
@@ -213,6 +215,27 @@ void applyDayPhases(inout SkyPalette palette)
     palette.cloudLight *= 1 + night * float3(0.02, 0.14, 0.23);
 }
 
+// Thick clouds leave less of the light, and what is left of it is colder. Lightning outshines sun and moon.
+void applyThunderstorm(inout SkyPalette palette)
+{
+    float3 sky = lerp(1, float3(0.56, 0.59, 0.66), frame.thunderFactor);
+    palette.day.up *= sky;
+    palette.day.middle *= sky;
+    palette.day.down *= sky;
+    palette.cloudAmbient *= sky;
+    palette.cloudLight *= sky;
+
+    float3 night = lerp(1, float3(0.75, 0.78, 0.82), frame.thunderFactor);
+    palette.night.up *= night;
+    palette.night.middle *= night;
+    palette.night.down *= night;
+
+    palette.ambient *= lerp(1, float3(0.70, 0.73, 0.79), frame.thunderFactor);
+    palette.light *= lerp(1, 0.6, frame.thunderFactor);
+    if (frame.lightningLight > 0)
+        palette.light = LIGHTNING_COLOR * (LIGHTNING_ON_LAND * frame.lightningLight);
+}
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void main()
@@ -239,7 +262,10 @@ void main()
 
     palette.horizonFocus = 0;
     if (frame.dimension == Dimension::Overworld)
+    {
         applyDayPhases(palette);
+        applyThunderstorm(palette);
+    }
 
     palette.linearAmbient = gammaToLinear(palette.ambient);
     float3 up = lerp(palette.night.up, palette.day.up, frame.sunFactor);

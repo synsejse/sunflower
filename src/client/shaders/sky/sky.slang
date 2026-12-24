@@ -66,6 +66,14 @@ float3 celestialGlare(float3 direction)
     return color * glare * frame.lightStrength;
 }
 
+// The glow of lightning in the haze around the bolt.
+float3 lightningGlare(float3 direction)
+{
+    static const float STRENGTH = 0.35;
+    float towardsBolt = max(dot(direction, normalize(frame.lightningOffset)), 0);
+    return lightningInClouds(0) * (STRENGTH * pow4(towardsBolt));
+}
+
 // The sky as it looks from the camera, gamma-encoded and without the discs of sun and moon and the stars.
 public float3 skyGamma(float3 direction, bool ground)
 {
@@ -79,6 +87,8 @@ public float3 skyGamma(float3 direction, bool ground)
     if (frame.cameraMedium == Medium::Water)
         sky = lerp(sky * 3, skyPalette.waterFog, lowness);
     sky += celestialGlare(direction);
+    if (frame.lightningFlash > 0)
+        sky += lightningGlare(direction);
     return max(lerp(sky, skyPalette.caveFog, skyPalette.caveShare * lowness), 0);
 }
 

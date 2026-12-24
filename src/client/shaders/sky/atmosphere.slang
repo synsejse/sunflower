@@ -11,6 +11,10 @@ public static const float3 END_SKY = float3(0.15675, 0.1155, 0.2475);
 public static const float3 END_LIGHT = float3(0.68, 0.51, 1.07);
 public static const float3 END_ORANGE = float3(1.0, 0.3, 0.0);
 
+public static const float3 LIGHTNING_COLOR = float3(0.78, 0.87, 1.0);
+// Around a bolt, where clouds still get half of its light.
+static const float LIGHTNING_RADIUS_BLOCKS = 110;
+
 // The Overworld's sky overhead, above the horizon and below it.
 public struct SkyGradient
 {
@@ -46,6 +50,13 @@ public struct SkyPalette
 };
 
 [[vk::binding(9, 0)]] public ConstantBuffer<SkyPalette> skyPalette;
+
+// What a flash of lightning adds to the clouds at a place seen from the camera.
+public float3 lightningInClouds(float3 offset)
+{
+    float distance = length(offset.xz - frame.lightningOffset.xz) / LIGHTNING_RADIUS_BLOCKS;
+    return LIGHTNING_COLOR * (frame.lightningFlash / (1 + pow2(distance)));
+}
 
 public float blindnessOrDarkness()
 {

@@ -23,6 +23,8 @@ static const float RAIN_OPACITY = 0.25;
 static const float SNOW_OPACITY = 0.75;
 // Of splashes and drips. They are only a texel or two wide, so with as little as rain they would hardly show.
 static const float DROP_OPACITY = 0.4;
+// How much of a flash of lightning shows on what falls.
+static const float LIGHTNING_ON_DROPS = 0.8;
 // Beside the camera and at the farthest columns.
 static const float RAIN_NEAR_ALPHA = 1;
 static const float SNOW_NEAR_ALPHA = 0.8;
@@ -157,7 +159,8 @@ Drop nearestDrop(float3 direction, float reach)
 float3 fallingLight(float skyLight, float blockLight)
 {
     return BLOCK_LIGHT * 2 * blockLight
-        + (skyPalette.ambient + 0.2 * skyPalette.lightshaft) * (0.6 + 0.3 * frame.sunFactor) * skyLight;
+        + (skyPalette.ambient + 0.2 * skyPalette.lightshaft) * (0.6 + 0.3 * frame.sunFactor) * skyLight
+        + LIGHTNING_COLOR * (LIGHTNING_ON_DROPS * frame.lightningLight * skyLight);
 }
 
 // The color and opacity of a drop that vanilla draws as a particle, gamma-encoded and with its light.

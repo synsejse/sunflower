@@ -122,6 +122,9 @@ public final class DynamicMaterials {
         if (this.isAdditive(pipeline)) {
             flags |= GeometryFlags.ADDITIVE | GeometryFlags.UNLIT;
         }
+        if (pipeline == RenderPipelines.LIGHTNING) {
+            flags |= GeometryFlags.LIGHTNING;
+        }
 
         ChunkSectionLayer layer = ChunkSectionLayer.SOLID;
         if (renderType.hasBlending() && !renderType.forceSolidModelPhase()) {
