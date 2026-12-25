@@ -83,6 +83,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private static final float HAND_SCALE = 0.3f;
     /** Vanilla's, for the hands. */
     private static final float HAND_NEAR_PLANE = 0.05f;
+    /** A field of view of 0.1°. A spyglass in vanilla's smallest shows 3°. */
+    private static final float MAX_ZOOM = 1000;
 
     private static SunflowerRenderer instance;
 
@@ -128,7 +130,8 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx, this.hdr);
     private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator, this.hdr);
-    private final Matrix4f projection = new Matrix4f();
+    /** Any will do until vanilla has one, as the loading screen hides that. */
+    private final Matrix4f projection = new Matrix4f().setPerspective(1, 1, 1, 0.05F, true);
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
     private final RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
@@ -383,8 +386,15 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.previous = null;
     }
 
+    /**
+     * Of the frame that comes next. The first one after the start of the game has a field of view of 0, and others can
+     * have a tilt of 0 / 0 from damage that never happened. Rays can't start from there, and the pictures that build on
+     * earlier ones would keep what comes of it. So such a frame gets the projection of the one before.
+     */
     public void setProjection(Matrix4fc projection) {
-        this.projection.set(projection);
+        if (projection.isFinite() && projection.m11() < MAX_ZOOM) {
+            this.projection.set(projection);
+        }
     }
 
     /** Switches between ray tracing and vanilla, persisting the choice and remeshing terrain. */
