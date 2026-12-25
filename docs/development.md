@@ -55,7 +55,8 @@ XT, `gi_diffuse_pass.slang` went from 7.0 to 5.4 ms with the same picture when t
 
 Run `./gradlew runClient -Psunflower.voxy` and enable **F9 → Performance → Scene → Distant Terrain**.
 Explore to fill Voxy's local cache. Vanilla's render distance sets the full-detail range.
-**Distant Terrain Radius** sets the outer range from 8 to 256 chunks (64 by default), and **Distant Terrain Detail** how far single blocks show.
+**Distant Terrain Radius** sets the outer range from 8 to 256 chunks (64 by default), and **Distant Terrain Detail** how
+far single blocks show.
 The `distant_terrain` game test uses a temporary world and cache.
 
 For a separate Minecraft installation, run `./gradlew voxyStorage` to build

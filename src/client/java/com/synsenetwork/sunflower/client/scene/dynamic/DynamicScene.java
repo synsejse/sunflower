@@ -302,7 +302,7 @@ public final class DynamicScene implements AutoCloseable {
         this.blases = this.blasBuilder.build(cb, frame, this.mesh);
     }
 
-    /** This frame's BLASes after {@link #build}, at most one per instance mask. */
+    /** This frame's BLASes after {@link #build}, at most two per instance mask. */
     public List<DynamicBlas> blases() {
         return this.blases;
     }

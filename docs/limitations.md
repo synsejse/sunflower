@@ -152,8 +152,9 @@ Experimental and off by default.
   and blocks that it doesn't know look matte.
 - **Glow is a guess** for light-emitting blocks without a material: their bright texels glow, pale parts that shouldn't
   included.
-- **Light on water, glass and smoke** is found at half resolution for one layer per pixel. Edges thinner than two traced pixels
-  and layers that another one outshines can take vanilla's light instead, which has other colors near colored lamps.
+- **Light on water, glass and smoke** is found at half resolution for one layer per pixel. Edges thinner than two
+  traced pixels and layers that another one outshines can take vanilla's light instead, which has other colors near
+  colored lamps.
 - **Shadows on glass, ice and slime** have hard edges in sunlight, and a held light casts none on them or on water.
 - **Reach of lamps**. Blocks light their surroundings within a grid of 256×128×256 blocks around the camera, and fade to
   vanilla's block light over the last 16. The grid follows in steps and is built in the background, so its edge isn't
@@ -368,11 +369,11 @@ extension, feature and format that Sunflower asks for.
   maps, Litematica, Flashback and Replay Mod. Their own settings and effects weren't gone through one by one. Essential
   only starts in a normal installation and hasn't been tried.
 - **Blocks of mods** have no hand-made material, only that of the wood, rock or metal they sound like. Gems that sound
-  like metal look like it, and gray or dull ores don't glow. Raised edges and reflections on them cost 0.3 ms on average in 16
-  places of BetterEnd and Biomes O' Plenty, at 2560×1440 with FSR 4 at Performance. Their lamps shine as brightly as
-  their light level says, in the color of their texture, which is a guess: for 45 of vanilla's blocks it is 13° off the
-  hand-picked color on average. The blocks, items and creatures of thirteen content mods, among them Biomes O' Plenty,
-  BetterNether, BetterEnd, Farmer's Delight, Macaw's Furniture and Tech Reborn, look like in vanilla.
+  like metal look like it, and gray or dull ores don't glow. Raised edges and reflections on them cost 0.3 ms on
+  average in 16 places of BetterEnd and Biomes O' Plenty, at 2560×1440 with FSR 4 at Performance. Their lamps shine as
+  brightly as their light level says, in the color of their texture, which is a guess: for 45 of vanilla's blocks it is
+  13° off the hand-picked color on average. The blocks, items and creatures of thirteen content mods, among them Biomes
+  O' Plenty, BetterNether, BetterEnd, Farmer's Delight, Macaw's Furniture and Tech Reborn, look like in vanilla.
 - **Plants of mods** are told by their sound and by what they let through. A few with other sounds, such as agaves,
   water lilies and glowworm silk, stay stiff and opaque, and small mushrooms that sound like grass sway.
 - **Skies of mods** only show in the End. Reflections and the light on the land don't know of them. Whatever a mod draws
