@@ -120,18 +120,11 @@ public final class SunflowerConfigScreen {
                                                 : "sunflower.config.hdr.sdr")))
                                 .build(),
                         this.toggle("hdr_photos", c -> c.hdrPhotos, (c, value) -> c.hdrPhotos = value),
-                        this.option("paper_white", c -> c.paperWhite, (c, value) -> c.paperWhite = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(HdrDisplay.MIN_PAPER_WHITE_NITS, HdrDisplay.MAX_PAPER_WHITE_NITS)
-                                        .step(10)
-                                        .formatValue(value -> Component.literal(value + " nits")))
-                                .build(),
-                        this.option("peak_brightness", c -> c.peakBrightness, (c, value) -> c.peakBrightness = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(HdrDisplay.MIN_PEAK_NITS, HdrDisplay.MAX_PEAK_NITS)
-                                        .step(50)
-                                        .formatValue(value -> Component.literal(value + " nits")))
-                                .build()),
+                        this.wholeSlider("paper_white", c -> c.paperWhite, (c, value) -> c.paperWhite = value,
+                                HdrDisplay.MIN_PAPER_WHITE_NITS, HdrDisplay.MAX_PAPER_WHITE_NITS, 10, this::nits),
+                        this.wholeSlider("peak_brightness", c -> c.peakBrightness,
+                                (c, value) -> c.peakBrightness = value,
+                                HdrDisplay.MIN_PEAK_NITS, HdrDisplay.MAX_PEAK_NITS, 50, this::nits)),
                 this.group("generation",
                         this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
                                 .description(kind -> this.description("frame_generator",
@@ -156,12 +149,9 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.limitGeneratedFrames = value)),
                 this.group("warp",
                         this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value),
-                        this.option("frame_warp_overscan", c -> c.frameWarpOverscan,
-                                        (c, value) -> c.frameWarpOverscan = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(0, SunflowerConfig.MAX_FRAME_WARP_OVERSCAN).step(1)
-                                        .formatValue(value -> this.percent(value / 100F)))
-                                .build(),
+                        this.wholeSlider("frame_warp_overscan", c -> c.frameWarpOverscan,
+                                (c, value) -> c.frameWarpOverscan = value,
+                                0, SunflowerConfig.MAX_FRAME_WARP_OVERSCAN, 1, value -> this.percent(value / 100F)),
                         this.slider("frame_warp_render_ahead", c -> c.frameWarpRenderAhead,
                                 (c, value) -> c.frameWarpRenderAhead = value, 0, 1, SLIDER_STEP, this::percent),
                         this.toggle("frame_warp_debug", c -> c.frameWarpDebug,
@@ -171,32 +161,21 @@ public final class SunflowerConfigScreen {
                                 renderer -> renderer.distantTerrain().whyNot()),
                         this.toggle("distant_terrain_whole_save", c -> c.distantTerrainWholeSave,
                                 (c, value) -> c.distantTerrainWholeSave = value),
-                        this.option("distant_terrain_radius", c -> c.distantTerrainRadius,
-                                        (c, value) -> c.distantTerrainRadius = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(DistantTerrain.MIN_CHUNKS, DistantTerrain.MAX_CHUNKS).step(4)
-                                        .formatValue(value -> Component.translatable("sunflower.config.chunks", value)))
-                                .build(),
-                        this.option("distant_terrain_detail", c -> c.distantTerrainDetail,
-                                        (c, value) -> c.distantTerrainDetail = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(DistantTerrain.MIN_DETAIL_BLOCKS, DistantTerrain.MAX_DETAIL_BLOCKS)
-                                        .step(DistantTerrain.MIN_DETAIL_BLOCKS)
-                                        .formatValue(value -> Component.translatable("sunflower.config.blocks", value)))
-                                .build(),
-                        this.option("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
-                                        (c, value) -> c.offscreenChunkRadius = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(0, 32).step(1)
-                                        .formatValue(value -> value == 0
-                                                ? Component.translatable("options.off")
-                                                : Component.translatable("sunflower.config.chunks", value)))
-                                .build(),
-                        this.option("blas_builds_per_frame", c -> c.blasBuildsPerFrame,
-                                        (c, value) -> c.blasBuildsPerFrame = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(8, 256).step(BLAS_BUILD_STEP))
-                                .build()));
+                        this.wholeSlider("distant_terrain_radius", c -> c.distantTerrainRadius,
+                                (c, value) -> c.distantTerrainRadius = value,
+                                DistantTerrain.MIN_CHUNKS, DistantTerrain.MAX_CHUNKS, 4,
+                                value -> Component.translatable("sunflower.config.chunks", value)),
+                        this.wholeSlider("distant_terrain_detail", c -> c.distantTerrainDetail,
+                                (c, value) -> c.distantTerrainDetail = value,
+                                DistantTerrain.MIN_DETAIL_BLOCKS, DistantTerrain.MAX_DETAIL_BLOCKS,
+                                DistantTerrain.MIN_DETAIL_BLOCKS,
+                                value -> Component.translatable("sunflower.config.blocks", value)),
+                        this.wholeSlider("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
+                                (c, value) -> c.offscreenChunkRadius = value, 0, 32, 1,
+                                value -> value == 0 ? Component.translatable("options.off")
+                                        : Component.translatable("sunflower.config.chunks", value)),
+                        this.wholeSlider("blas_builds_per_frame", c -> c.blasBuildsPerFrame,
+                                (c, value) -> c.blasBuildsPerFrame = value, 8, 256, BLAS_BUILD_STEP, this::number)));
     }
 
     private ConfigCategory lighting() {
@@ -209,14 +188,10 @@ public final class SunflowerConfigScreen {
                                 0.5f, 5, SUN_DIAMETER_STEP, value -> Component.literal(
                                         String.format(Locale.ROOT, "%.1f°", value))),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
-                        this.option("light_paths", c -> c.lightPaths, (c, value) -> c.lightPaths = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(1, SunflowerConfig.MAX_LIGHT_PATHS).step(1))
-                                .build(),
-                        this.option("light_bounces", c -> c.lightBounces, (c, value) -> c.lightBounces = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(1, SunflowerConfig.MAX_LIGHT_BOUNCES).step(1))
-                                .build(),
+                        this.wholeSlider("light_paths", c -> c.lightPaths, (c, value) -> c.lightPaths = value,
+                                1, SunflowerConfig.MAX_LIGHT_PATHS, 1, this::number),
+                        this.wholeSlider("light_bounces", c -> c.lightBounces, (c, value) -> c.lightBounces = value,
+                                1, SunflowerConfig.MAX_LIGHT_BOUNCES, 1, this::number),
                         this.toggle("restir_pt", c -> c.restirPt, (c, value) -> c.restirPt = value),
                         this.toggle("specular_reflections", c -> c.specularReflections,
                                 (c, value) -> c.specularReflections = value),
@@ -250,10 +225,8 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.volumetricIntensity = value, 0, 2, SLIDER_STEP, this::percent)),
                 this.group("clouds",
                         this.toggle("clouds", c -> c.clouds, (c, value) -> c.clouds = value),
-                        this.option("cloud_altitude", c -> c.cloudAltitude, (c, value) -> c.cloudAltitude = value)
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(-96, 800).step(CLOUD_ALTITUDE_STEP))
-                                .build(),
+                        this.wholeSlider("cloud_altitude", c -> c.cloudAltitude, (c, value) -> c.cloudAltitude = value,
+                                -96, 800, CLOUD_ALTITUDE_STEP, this::number),
                         this.toggle("cloud_shadows", c -> c.cloudShadows, (c, value) -> c.cloudShadows = value)),
                 this.group("sky_and_weather",
                         this.toggle("stars", c -> c.stars, (c, value) -> c.stars = value),
@@ -417,6 +390,15 @@ public final class SunflowerConfigScreen {
                 .build();
     }
 
+    private Option<Integer> wholeSlider(String name, Function<SunflowerConfig, Integer> getter,
+                                        BiConsumer<SunflowerConfig, Integer> setter, int min, int max, int step,
+                                        Function<Integer, Component> format) {
+        return this.option(name, getter, setter)
+                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
+                        .range(min, max).step(step).formatValue(format::apply))
+                .build();
+    }
+
     private <T> Option.Builder<T> option(String name, Function<SunflowerConfig, T> getter,
                                          BiConsumer<SunflowerConfig, T> setter) {
         return Option.<T>createBuilder()
@@ -513,14 +495,11 @@ public final class SunflowerConfigScreen {
 
     /** NVIDIA's NRD, if it is missing, or {@code null}. */
     private @Nullable String denoiserLibrary() {
-        SunflowerRenderer renderer = SunflowerRenderer.instance();
-        boolean isMissing = renderer != null && renderer.isEnabled() && renderer.denoisers().whyNot() != null;
-        return isMissing ? "denoiser_library" : null;
+        return this.reason(renderer -> renderer.denoisers().whyNot()) != null ? "denoiser_library" : null;
     }
 
     private boolean upscalerUnavailable() {
-        SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer != null && renderer.isEnabled() && renderer.upscaler().whyNot(this.config.upscaler) != null;
+        return this.reason(renderer -> renderer.upscaler().whyNot(this.config.upscaler)) != null;
     }
 
     private Component resolution(UpscalingMode mode) {
@@ -553,11 +532,24 @@ public final class SunflowerConfigScreen {
      * @return that as a warning, or nothing if it runs or while nothing is traced
      */
     private Component unavailable(Function<SunflowerRenderer, String> whyNot) {
-        SunflowerRenderer renderer = SunflowerRenderer.instance();
-        String reason = renderer != null && renderer.isEnabled() ? whyNot.apply(renderer) : null;
+        String reason = this.reason(whyNot);
         return reason == null
                 ? Component.empty()
                 : Component.translatable("sunflower.config.unavailable", reason).withStyle(ChatFormatting.RED);
+    }
+
+    /** What {@code whyNot} returns, or {@code null} while nothing is traced. */
+    private @Nullable String reason(Function<SunflowerRenderer, String> whyNot) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        return renderer != null && renderer.isEnabled() ? whyNot.apply(renderer) : null;
+    }
+
+    private Component nits(int value) {
+        return Component.literal(value + " nits");
+    }
+
+    private Component number(int value) {
+        return Component.literal(Integer.toString(value));
     }
 
     private Component percent(float value) {
