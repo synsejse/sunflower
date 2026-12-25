@@ -197,7 +197,7 @@ Experimental and off by default.
   steps while the camera is still (1331×749 traced, FSR 4 Performance, 2560×1440, `6f3897d`), and nearby grass flickers
   more while it moves. Thin foliage can shimmer in front of a bright opening.
 - **Blotches while walking**. Each pixel follows one path of light per frame. A second one (**Light Paths**) makes them
-  about a fifth weaker but adds 6.6 ms at 1331×749 traced, on average over ten places in Mosslorn (`5bbcfdb`).
+  about a fifth weaker but adds 5.0 ms at 1331×749 traced, on average over ten places in Mosslorn (`b24323d`).
 - **Edges of lamp shadows**. A pixel can take over a lamp from its neighbour that turns out to be hidden from it, and is
   dark for a frame then. Moving edges can darken or trail. An overgrown corridor is darker by 5 of 251 PQ steps on
   average (`9c2b1d9`).
