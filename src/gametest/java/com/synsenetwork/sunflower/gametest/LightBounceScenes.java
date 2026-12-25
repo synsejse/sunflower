@@ -22,8 +22,8 @@ final class LightBounceScenes extends SceneGroup {
     /** Of the noise of one path. In theory, four have half of it. */
     private static final double MAX_NOISE_OF_PATHS = 0.7;
     /**
-     * Of 255. How much brighter some of a white room without any light may be than the rest. Two are from the light that
-     * caves have by themselves, which depends on where a surface faces, and one from rounding.
+     * Of 255. How much brighter some of a white room without any light may be than the rest. Two are from the light
+     * that caves have by themselves, which depends on where a surface faces, and one from rounding.
      */
     private static final int MAX_SEALED_DIFFERENCE = 3;
     /** How much brighter the floor should be beside the sunlit strip than a short way away. */

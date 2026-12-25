@@ -175,7 +175,8 @@ public final class NgxLibrary {
         Path folder = LIBRARY.path().toAbsolutePath().getParent();
         // It then looks for its features nowhere and says that they aren't implemented.
         if (Platform.get() == Platform.LINUX && !StandardCharsets.US_ASCII.newEncoder().canEncode(folder.toString())) {
-            throw new IllegalStateException("NGX for Linux only loads from paths in ASCII, which this isn't: " + folder);
+            throw new IllegalStateException(
+                    "NGX for Linux only loads from paths in ASCII, which this isn't: " + folder);
         }
         return LIBRARY.bind(symbols -> new NgxLibrary(folder, symbols));
     }
