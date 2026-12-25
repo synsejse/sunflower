@@ -296,7 +296,7 @@ extension IpbrMaterial
             if (isColor(shade, 164, 157, 126) || isColor(shade, 201, 197, 176) || isColor(shade, 226, 221, 188)
                 || isColor(shade, 153, 142, 95))
             {
-                emission = pow4(min(luma(color), 0.75) / 0.75) * 6.5;
+                emission = pow4(min(luma(color), 0.75) / 0.75) * 2.5;
                 color.gb *= 0.85;
             }
             else
