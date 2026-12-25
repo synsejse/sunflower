@@ -5,10 +5,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import me.cortex.voxy.common.world.WorldEngine;
 import me.cortex.voxy.common.world.WorldSection;
 import me.cortex.voxy.common.world.other.Mapper;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -22,9 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Finds the exposed faces of a tile on the worker, with reusable scratch space. One strip of samples from each
@@ -58,6 +53,8 @@ final class VoxyMesher {
     private final WorldEngine world;
     private final List<Side> sides = new ArrayList<>();
     private int sideCount;
+    /** The lowest voxel beside, above or below the column that sky light reaches. */
+    private int lowestLit;
     private final DistantSurface.Builder faces = new DistantSurface.Builder();
     private final Registry<Biome> biomes;
     private final int bottom;
@@ -72,33 +69,27 @@ final class VoxyMesher {
     private final VoxyGrid south;
     private final Int2ObjectMap<Biome> biomeById = new Int2ObjectOpenHashMap<>();
     private final DistantTints tints = new DistantTints();
-    private final Map<BlockState, DistantShape> shapes = new IdentityHashMap<>();
+    private final VoxyBlocks blocks;
     /** Scratch for {@link #connections}. */
     private final int[] offset = new int[3];
-    /** What {@link #shapes} were measured from. Vanilla makes a new set on every resource reload. */
-    private BlockStateModelSet models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
 
     VoxyMesher(ClientLevel level, WorldEngine world) {
         this.world = world;
+        this.blocks = new VoxyBlocks(world.getMapper());
         this.bottom = level.getMinY();
         this.seaLevel = level.getSeaLevel();
         this.hasSkyLight = level.dimensionType().hasSkyLight();
         int height = level.getHeight();
-        this.grid = new VoxyGrid(this.bottom, height, DistantTile.SIZE * DistantTile.SIZE);
-        this.west = new VoxyGrid(this.bottom, height, DistantTile.SIZE);
-        this.east = new VoxyGrid(this.bottom, height, DistantTile.SIZE);
-        this.north = new VoxyGrid(this.bottom, height, DistantTile.SIZE);
-        this.south = new VoxyGrid(this.bottom, height, DistantTile.SIZE);
+        this.grid = new VoxyGrid(this.blocks, this.bottom, height, DistantTile.SIZE * DistantTile.SIZE);
+        this.west = new VoxyGrid(this.blocks, this.bottom, height, DistantTile.SIZE);
+        this.east = new VoxyGrid(this.blocks, this.bottom, height, DistantTile.SIZE);
+        this.north = new VoxyGrid(this.blocks, this.bottom, height, DistantTile.SIZE);
+        this.south = new VoxyGrid(this.blocks, this.bottom, height, DistantTile.SIZE);
         this.biomes = level.registryAccess().lookupOrThrow(Registries.BIOME);
     }
 
     DistantSurface read(DistantTile tile, DistantTile.Sampling sampling, @Nullable DistantSurface previous) {
-        BlockStateModelSet models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
-        if (models != this.models) {
-            this.models = models;
-            this.shapes.clear();
-        }
-
+        this.blocks.update();
         int step = sampling.step();
         int size = DistantTile.SIZE;
         int x = tile.x();
@@ -124,6 +115,7 @@ final class VoxyMesher {
     /** Find the lowest adjacent surface once for the whole column, including both halves of a split face. */
     private int prepareSides(int x, int z, int ground) {
         this.sideCount = 0;
+        this.lowestLit = Integer.MAX_VALUE;
         int step = this.grid.step();
         int floor = ground - SURFACE_DEPTH;
         for (Direction direction : DIRECTIONS) {
@@ -148,6 +140,7 @@ final class VoxyMesher {
                 if (neighbor >= 0) {
                     floor = Math.min(floor, neighbor);
                 }
+                this.lowestLit = Math.min(this.lowestLit, adjacent.lowestLit(nx + dx, nz + dz));
                 if (this.sideCount == this.sides.size()) {
                     this.sides.add(new Side());
                 }
@@ -174,15 +167,17 @@ final class VoxyMesher {
         int step = this.grid.step();
         int ground = this.grid.ground(x, z);
         int floor = this.prepareSides(x, z, ground);
-        for (int y = top; y >= 0; y -= step) {
+        // The light can lie in the voxel above or below, which are up to two steps from the bottom of this one.
+        int lowest = this.hasSkyLight ? Math.max(0, Math.min(floor, this.lowestLit - 2 * step)) : 0;
+        for (int y = top; y >= lowest; y -= step) {
             long voxel = this.grid.voxel(x, y, z);
             // Below the surface, only what the sky lights: the ground under overhangs, bridges and floating islands.
             boolean deep = this.hasSkyLight && y < floor;
             if (Mapper.isAir(voxel) || deep && !this.opensToSky(y)) {
                 continue;
             }
-            BlockState state = this.state(voxel);
-            DistantShape shape = this.shape(state);
+            VoxyBlocks.Block block = this.blocks.of(voxel);
+            DistantShape shape = block.shape();
             if (shape.isEmpty()) {
                 continue;
             }
@@ -192,7 +187,7 @@ final class VoxyMesher {
             float upper = base + shape.top() * step;
             if (shape.isWater()) {
                 long above = this.grid.voxel(x, y + step, z);
-                if (Mapper.isAir(above) || !this.shape(this.state(above)).isWater()) {
+                if (Mapper.isAir(above) || !this.blocks.of(above).shape().isWater()) {
                     // An ocean ending at Y=63 occupies the same coarse cell as the air at Y=63.
                     if (base < this.seaLevel && upper > this.seaLevel) {
                         upper = this.seaLevel;
@@ -217,16 +212,16 @@ final class VoxyMesher {
                     float pieceBottom = horizontal ? lower : Math.max(base + dy, lower);
                     float pieceTop = horizontal ? upper : Math.min(base + dy + side.size, upper);
                     long next = side.grid.voxel(side.nx, ny + dy, side.nz);
-                    if (!horizontal && pieceTop <= pieceBottom || deep && this.skyLight(next) == 0
-                            || this.occluded(state, shape, next, direction)) {
+                    if (!horizontal && pieceTop <= pieceBottom || deep && !side.grid.isLit(side.nx, ny + dy, side.nz)
+                            || this.occluded(block, next, direction)) {
                         continue;
                     }
                     if (tint == NO_TINT_YET) {
-                        tint = this.tint(state, voxel, tile.x() + x, tile.z() + z);
+                        tint = this.tint(block.state(), voxel, tile.x() + x, tile.z() + z);
                     }
                     int light = Mapper.getLightId(next);
-                    int connections = joins ? this.connections(state, x, y, z, direction.getAxis()) : 0;
-                    this.faces.add(side.x, pieceBottom, side.z, side.size, direction, state, tint, light,
+                    int connections = joins ? this.connections(block.state(), x, y, z, direction.getAxis()) : 0;
+                    this.faces.add(side.x, pieceBottom, side.z, side.size, direction, block.state(), tint, light,
                             pieceTop, connections);
                 }
             }
@@ -239,20 +234,21 @@ final class VoxyMesher {
      * to see from inside either, as in a canopy or a wall of glass. Leaves have no holes here, see
      * {@link DistantMaterials}.
      */
-    private boolean occluded(BlockState state, DistantShape shape, long neighbor, Direction direction) {
+    private boolean occluded(VoxyBlocks.Block block, long neighbor, Direction direction) {
         if (Mapper.isAir(neighbor)) {
             return false;
         }
-        BlockState other = this.state(neighbor);
-        DistantShape otherShape = this.shape(other);
-        if (otherShape.isEmpty()) {
-            return false;
-        }
-        if (otherShape.isFull() && (ModelBlockRenderer.forceOpaque(false, other)
-                || shape.isFull() && other.getBlock() == state.getBlock())) {
+        VoxyBlocks.Block other = this.blocks.of(neighbor);
+        if (other.isOpaque()) {
             return true;
         }
-        return !Block.shouldRenderFace(state, other, direction);
+        if (other.shape().isEmpty()) {
+            return false;
+        }
+        if (other.shape().isFull() && block.shape().isFull() && other.state().getBlock() == block.state().getBlock()) {
+            return true;
+        }
+        return !Block.shouldRenderFace(block.state(), other.state(), direction);
     }
 
     /**
@@ -279,7 +275,7 @@ final class VoxyMesher {
                 int nz = z + this.offset[2];
                 if (nx >= 0 && nx < DistantTile.SIZE && nz >= 0 && nz < DistantTile.SIZE) {
                     long voxel = this.grid.voxel(nx, y + this.offset[1], nz);
-                    if (!Mapper.isAir(voxel) && this.state(voxel).getBlock() == state.getBlock()) {
+                    if (!Mapper.isAir(voxel) && this.blocks.of(voxel).state().getBlock() == state.getBlock()) {
                         connections |= bit;
                     }
                 }
@@ -296,24 +292,12 @@ final class VoxyMesher {
             Side side = this.sides.get(i);
             int ny = y + side.direction.getStepY() * step;
             for (int dy = 0; dy < step; dy += side.size) {
-                if (this.skyLight(side.grid.voxel(side.nx, ny + dy, side.nz)) > 0) {
+                if (side.grid.isLit(side.nx, ny + dy, side.nz)) {
                     return true;
                 }
             }
         }
         return false;
-    }
-
-    private int skyLight(long voxel) {
-        return Mapper.getLightId(voxel) & 0xF;
-    }
-
-    private BlockState state(long voxel) {
-        return this.world.getMapper().getBlockStateFromBlockId(Mapper.getBlockId(voxel));
-    }
-
-    private DistantShape shape(BlockState state) {
-        return this.shapes.computeIfAbsent(state, key -> DistantShape.of(key, this.models.get(key)));
     }
 
     /** As 0xRRGGBB at world position {@code x}, {@code z}; the map colour where Voxy doesn't know the biome. */

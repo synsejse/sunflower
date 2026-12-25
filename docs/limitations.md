@@ -56,8 +56,9 @@ Experimental and off by default.
   companion](development.md#distant-terrain) made from Voxy 0.2.21-beta.
 - **Only what you have explored** on servers, as the terrain comes from chunks that the client has received. In
   singleplayer it comes from the whole save, in which places that the world generator hasn't finished stay empty.
-- **Gaps** show until Voxy has saved or loaded an area. After a resource reload, distant terrain is missing until it is
-  meshed again, nearest first.
+- **Gaps** show until Voxy has saved or loaded an area. After entering a dimension or a resource reload, distant
+  terrain is missing until it is meshed, nearest first. In a large city with a radius of 256 chunks and a detail of 512
+  blocks that takes 7 to 8 s, and 26 s before `VoxyBlocks` and the larger limits per frame.
 - **Reading the save** takes 7 to 20 s for the 15,000 to 25,000 chunks of three downloaded maps, without a hitch, and
   Voxy's copy then takes 200 to 250 MB on the drive. In chunks that a map editor saved without light, no light crosses
   the borders of the 128 blocks that are lit together.

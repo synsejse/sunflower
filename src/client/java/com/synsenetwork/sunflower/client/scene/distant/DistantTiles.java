@@ -33,11 +33,11 @@ import java.util.concurrent.TimeUnit;
 final class DistantTiles implements AutoCloseable {
     /** Start splitting one chunk ahead of vanilla so the worker and several frames of builds have time. */
     private static final int SPLIT_AHEAD_CHUNKS = 1;
-    private static final int MAX_PENDING_READS = 32;
-    /** Tiles being meshed on the mesh worker or holding contents that wait for the build budget, nearest first. */
-    private static final int MAX_PENDING_MESHES = 8;
-    /** Tiles finished per frame, except splits needed immediately to avoid covering full detail. */
-    private static final int TILE_BUILDS_PER_FRAME = 4;
+    /** Voxel columns in a tile of single blocks. Coarser ones have fewer and are read and meshed that much faster. */
+    private static final int FULL_COLUMNS = DistantTile.SIZE * DistantTile.SIZE;
+    private static final int MAX_PENDING_READ_COLUMNS = 32 * FULL_COLUMNS;
+    /** Of tiles that are being meshed on the mesh worker or wait for the build budget with their contents. */
+    private static final int MAX_PENDING_MESH_COLUMNS = 16 * FULL_COLUMNS;
     private static final long RETRY_NS = TimeUnit.SECONDS.toNanos(5);
 
     /**
@@ -85,6 +85,12 @@ final class DistantTiles implements AutoCloseable {
 
         private Entry(DistantTile tile) {
             this.tile = tile;
+        }
+
+        /** Voxels along both sides of the tile. */
+        private int columns() {
+            int width = DistantTile.SIZE / this.sampling.step();
+            return width * width;
         }
 
         private boolean needsSplit() {
@@ -162,9 +168,9 @@ final class DistantTiles implements AutoCloseable {
     /** Earliest retry in System.nanoTime(), 0 while work remains and Long.MAX_VALUE when settled. */
     private long nextUpdate;
     /** Entries with a pending read, also polled while the other tiles stand. */
-    private final List<Entry> pending = new ArrayList<>(MAX_PENDING_READS);
+    private final List<Entry> pending = new ArrayList<>();
     /** Entries whose meshes are being made, also polled while the other tiles stand. */
-    private final List<Entry> pendingMeshes = new ArrayList<>(MAX_PENDING_MESHES);
+    private final List<Entry> pendingMeshes = new ArrayList<>();
     /** Geometry records of {@link #visible}, see {@link #recordCount}. */
     private int records;
     private List<DistantMesh> visible = new ArrayList<>();
@@ -431,7 +437,7 @@ final class DistantTiles implements AutoCloseable {
      * cover the arriving sections. Other replacements can take several frames without exposing partial meshes.
      */
     private boolean buildMeshes(SectionBlasManager sections, SectionUpload upload) {
-        int finished = 0;
+        int pendingColumns = this.columns(this.pendingMeshes);
         boolean changed = false;
         for (Entry entry : this.populated) {
             boolean split = entry.needsSplit();
@@ -444,7 +450,9 @@ final class DistantTiles implements AutoCloseable {
             Meshing job = entry.meshing;
             if (job != null && (job.surface != entry.surface || job.split != split)) {
                 entry.stopMeshing();
-                this.pendingMeshes.remove(entry);
+                if (this.pendingMeshes.remove(entry)) {
+                    pendingColumns -= entry.columns();
+                }
                 job = null;
             }
             if (urgent && (job == null || !job.result.isDone())) {
@@ -454,12 +462,13 @@ final class DistantTiles implements AutoCloseable {
                 entry.meshing = job;
             }
             if (job == null) {
-                if (this.pendingMeshes.size() < MAX_PENDING_MESHES) {
+                if (pendingColumns < MAX_PENDING_MESH_COLUMNS) {
                     this.meshOnWorker(entry);
+                    pendingColumns += entry.columns();
                 }
                 continue;
             }
-            if (!job.result.isDone() || !urgent && finished >= TILE_BUILDS_PER_FRAME) {
+            if (!job.result.isDone()) {
                 continue;
             }
 
@@ -475,9 +484,6 @@ final class DistantTiles implements AutoCloseable {
             if (job.built.size() == result.geometries().size()) {
                 entry.replace(result.retained());
                 changed = true;
-                if (!urgent) {
-                    finished++;
-                }
             }
         }
         return changed;
@@ -498,10 +504,11 @@ final class DistantTiles implements AutoCloseable {
     }
 
     private void startReads(long now) {
+        int pendingColumns = this.columns(this.pending);
         int first = this.nextReadIndex;
         this.nextReadIndex = this.order.size();
         for (int i = first; i < this.order.size(); i++) {
-            if (this.pending.size() == MAX_PENDING_READS) {
+            if (pendingColumns >= MAX_PENDING_READ_COLUMNS) {
                 this.nextReadIndex = Math.min(this.nextReadIndex, i);
                 return;
             }
@@ -527,7 +534,16 @@ final class DistantTiles implements AutoCloseable {
                 return world.read(tile, sampling, previous);
             }, this.worker);
             this.pending.add(entry);
+            pendingColumns += entry.columns();
         }
+    }
+
+    private int columns(List<Entry> entries) {
+        int columns = 0;
+        for (Entry entry : entries) {
+            columns += entry.columns();
+        }
+        return columns;
     }
 
     private boolean pickVisible(LongSet fullDetail) {

@@ -3,8 +3,6 @@ package com.synsenetwork.sunflower.client.scene.distant;
 import me.cortex.voxy.common.world.WorldEngine;
 import me.cortex.voxy.common.world.WorldSection;
 import me.cortex.voxy.common.world.other.Mapper;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Arrays;
 
@@ -14,13 +12,17 @@ import java.util.Arrays;
  */
 final class VoxyGrid {
     static final int SECTION = 32;
+    /** Of the light that a voxel carries. The other half is block light. */
+    private static final int SKY_LIGHT_MASK = 0xF;
 
+    private final VoxyBlocks blocks;
     private final int bottom;
     private final int height;
     private final long[] cells;
     private final boolean[] settled;
     private final int[] tops;
     private final int[] ground;
+    private final int[] lowestLit;
     private int width;
     private int depth;
     private int rows;
@@ -28,13 +30,15 @@ final class VoxyGrid {
     private int mip;
     private boolean present;
 
-    VoxyGrid(int bottom, int height, int columns) {
+    VoxyGrid(VoxyBlocks blocks, int bottom, int height, int columns) {
+        this.blocks = blocks;
         this.bottom = bottom;
         this.height = height;
         this.cells = new long[columns * height];
         this.settled = new boolean[columns];
         this.tops = new int[columns];
         this.ground = new int[columns];
+        this.lowestLit = new int[columns];
     }
 
     /** The step in blocks for this snapshot. */
@@ -50,6 +54,15 @@ final class VoxyGrid {
         return this.cells[((y >> this.mip) * this.depth + (z >> this.mip)) * this.width + (x >> this.mip)];
     }
 
+    /** Whether sky light reaches a voxel, with the coordinates of {@link #voxel}. */
+    boolean isLit(int x, int y, int z) {
+        return this.hasSkyLight(this.voxel(x, y, z));
+    }
+
+    private boolean hasSkyLight(long voxel) {
+        return (Mapper.getLightId(voxel) & SKY_LIGHT_MASK) != 0;
+    }
+
     /** Height of the highest occupied voxel's base in blocks from the bottom. -1 for an empty column. */
     int top(int x, int z) {
         return this.present ? this.tops[(z >> this.mip) * this.width + (x >> this.mip)] : -1;
@@ -58,6 +71,11 @@ final class VoxyGrid {
     /** The terrain below trees and water, in blocks from the bottom. -1 for an empty column. */
     int ground(int x, int z) {
         return this.present ? this.ground[(z >> this.mip) * this.width + (x >> this.mip)] : -1;
+    }
+
+    /** The lowest voxel that sky light reaches, in blocks from the bottom, or the height if it reaches none. */
+    int lowestLit(int x, int z) {
+        return this.present ? this.lowestLit[(z >> this.mip) * this.width + (x >> this.mip)] : this.height;
     }
 
     /** Read a rectangle, in blocks. Clear reused cells only when at least one section is present. */
@@ -94,12 +112,13 @@ final class VoxyGrid {
         if (!this.present) {
             return false;
         }
-        this.measureColumns(world.getMapper());
+        this.measureColumns();
+        this.measureLight();
         return true;
     }
 
     /** Keep the canopy for drawing, but measure the depth of the surface and adjacent cliffs from solid ground. */
-    private void measureColumns(Mapper mapper) {
+    private void measureColumns() {
         int plane = this.width * this.depth;
         Arrays.fill(this.tops, 0, plane, -1);
         Arrays.fill(this.ground, 0, plane, -1);
@@ -120,9 +139,23 @@ final class VoxyGrid {
                 if (this.tops[i] < 0) {
                     this.tops[i] = this.ground[i];
                 }
-                BlockState state = mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxel));
-                if (state.isSolidRender() && !state.is(BlockTags.LOGS) && !state.is(BlockTags.LEAVES)) {
+                if (this.blocks.of(voxel).isGround()) {
                     this.settled[i] = true;
+                    remaining--;
+                }
+            }
+        }
+    }
+
+    /** Most of the ground lies below all light, and a read can stop there. */
+    private void measureLight() {
+        int plane = this.width * this.depth;
+        Arrays.fill(this.lowestLit, 0, plane, this.height);
+        int remaining = plane;
+        for (int row = 0; row < this.rows && remaining > 0; row++) {
+            for (int i = 0; i < plane; i++) {
+                if (this.lowestLit[i] == this.height && this.hasSkyLight(this.cells[row * plane + i])) {
+                    this.lowestLit[i] = row * this.step;
                     remaining--;
                 }
             }

@@ -26,8 +26,8 @@ final class DistantMeshBuilder implements AutoCloseable {
      * Bound both small section builds and large transfers per frame. One oversized mesh can always start a frame.
      * A split that full detail has caught up with must finish immediately, even if it exhausts both budgets.
      */
-    private static final int BLAS_PER_FRAME = 48;
-    private static final int UPLOAD_BYTES_PER_FRAME = 4 * 1024 * 1024;
+    private static final int BLAS_PER_FRAME = 192;
+    private static final int UPLOAD_BYTES_PER_FRAME = 8 * 1024 * 1024;
 
     private static final int VERTEX_USAGE = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
             | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
