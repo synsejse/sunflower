@@ -55,6 +55,8 @@ pkgs.mkShell {
   VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
   # build.gradle hands it to the game.
   SUNFLOWER_NATIVES = natives;
+  # The jars get libraries from the same packages as this shell, also under flake.nix.
+  NIX_PATH = "nixpkgs=${toString pkgs.path}";
   # build.gradle hands it to slangc.
   SUNFLOWER_RTX_SHADERS = rtxShaders;
   # gamescope's WSI layer, which offers HDR10 swapchains under it; scripts/headless.sh loads it with RT_HDR=1.
