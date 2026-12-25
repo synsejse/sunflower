@@ -17,6 +17,7 @@ import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructu
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
@@ -63,65 +64,72 @@ public final class TlasBuilder implements AutoCloseable {
     public record Stats(int instanceCount, long structureBytes, long scratchBytes) {
     }
 
+    /** What one frame in flight builds from. A scene that no longer fits gets a new one. */
     private static final class Slot {
-        private int instanceCapacity;
-        private int recordCapacity;
-        private SunflowerBuffer instances;
-        private SunflowerBuffer records;
-        private AccelerationStructure structure;
-        private long scratchBytes;
+        private final int instanceCapacity;
+        private final int recordCapacity;
+        private final SunflowerBuffer instances;
+        private final SunflowerBuffer records;
+        private final AccelerationStructure structure;
+        private final long scratchBytes;
 
         // What the buffers hold from this slot's last frame, which the next one only patches.
-        private Vec3 camera;
+        private @Nullable Vec3 camera;
         private long terrainRevision;
         private long foliageRevision;
         private long distantRevision;
         /** Distant meshes grow to the left of the terrain, sections and dynamic instances to the right. */
         private int terrainStart;
-        private SectionBlas[] previous;
-        private boolean[] wasMoving;
+        private final SectionBlas[] previous;
+        private final boolean[] wasMoving;
         /** Block coordinates stay integral until the camera is subtracted, even at the world border. */
-        private int[] originX;
-        private int[] originY;
-        private int[] originZ;
-        private int[] layerCounts;
+        private final int[] originX;
+        private final int[] originY;
+        private final int[] originZ;
+        private final int[] layerCounts;
         private int previousCount;
 
-        private void close() {
-            if (this.structure == null) {
-                return;
-            }
+        /** @param sizes of a structure with {@code instanceCapacity} instances */
+        private Slot(SunflowerVulkanContext ctx, int instanceCapacity, int recordCapacity,
+                     VkAccelerationStructureBuildSizesInfoKHR sizes) {
+            this.instanceCapacity = instanceCapacity;
+            this.recordCapacity = recordCapacity;
+            this.instances = SunflowerBuffer.hostVisible(ctx, "TLAS instances",
+                    (long) instanceCapacity * INSTANCE_BYTES,
+                    VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+                            | KHRAccelerationStructure
+                                    .VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR);
+            this.records = SunflowerBuffer.hostVisible(ctx, "geometry records", (long) recordCapacity * RECORD_BYTES,
+                    VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            this.structure = new AccelerationStructure(ctx, "TLAS",
+                    KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+                    sizes.accelerationStructureSize());
+            this.scratchBytes = sizes.buildScratchSize();
 
+            this.previous = new SectionBlas[instanceCapacity];
+            this.wasMoving = new boolean[instanceCapacity];
+            this.originX = new int[instanceCapacity];
+            this.originY = new int[instanceCapacity];
+            this.originZ = new int[instanceCapacity];
+            this.layerCounts = new int[instanceCapacity];
+        }
+
+        private void close() {
             this.instances.close();
             this.records.close();
             this.structure.close();
-            this.instances = null;
-            this.records = null;
-            this.structure = null;
-            this.instanceCapacity = 0;
-            this.recordCapacity = 0;
-            this.camera = null;
-            this.previous = null;
-            this.wasMoving = null;
-            this.originX = null;
-            this.originY = null;
-            this.originZ = null;
-            this.layerCounts = null;
-            this.previousCount = 0;
         }
     }
 
     private final SunflowerVulkanContext ctx;
     private final AccelerationScratchBuffer scratch;
-    private final Slot[] slots = new Slot[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    /** {@code null} until a frame needs its own. */
+    private final @Nullable Slot[] slots = new Slot[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
     private int lastInstanceCount;
 
     public TlasBuilder(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
         this.scratch = new AccelerationScratchBuffer(ctx);
-        for (int i = 0; i < this.slots.length; i++) {
-            this.slots[i] = new Slot();
-        }
     }
 
     /** Valid for this frame after {@link #build}. */
@@ -137,7 +145,7 @@ public final class TlasBuilder implements AutoCloseable {
     public Stats stats() {
         long structureBytes = 0;
         for (Slot slot : this.slots) {
-            structureBytes += slot.structure != null ? slot.structure.sizeBytes : 0;
+            structureBytes += slot != null ? slot.structure.sizeBytes : 0;
         }
         return new Stats(this.lastInstanceCount, structureBytes, this.scratch.sizeBytes());
     }
@@ -173,11 +181,16 @@ public final class TlasBuilder implements AutoCloseable {
                     .geometryCount(1)
                     .pGeometries(geometry);
 
-            if (slot.structure == null || slot.instanceCapacity < instanceCount || slot.recordCapacity < recordCount) {
+            if (slot == null || slot.instanceCapacity < instanceCount || slot.recordCapacity < recordCount) {
+                if (slot != null) {
+                    slot.close();
+                }
                 int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
                 // Terrain reserves fixed ranges. Dynamic records are packed after them.
-                this.grow(slot, info.get(0), instanceCapacity,
-                        Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2));
+                int recordCapacity = Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2);
+                slot = new Slot(this.ctx, instanceCapacity, recordCapacity,
+                        this.querySizes(stack, info.get(0), instanceCapacity));
+                this.slots[frame] = slot;
             }
             ByteBuffer instances = slot.instances.mapped();
             ByteBuffer records = slot.records.mapped();
@@ -215,35 +228,6 @@ public final class TlasBuilder implements AutoCloseable {
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info,
                 stack.ints(instanceCount), sizes);
         return sizes;
-    }
-
-    private void grow(Slot slot, VkAccelerationStructureBuildGeometryInfoKHR info, int instanceCapacity,
-                      int recordCapacity) {
-        slot.close();
-        slot.instanceCapacity = instanceCapacity;
-        slot.recordCapacity = recordCapacity;
-        slot.previous = new SectionBlas[instanceCapacity];
-        slot.wasMoving = new boolean[instanceCapacity];
-        slot.originX = new int[instanceCapacity];
-        slot.originY = new int[instanceCapacity];
-        slot.originZ = new int[instanceCapacity];
-        slot.layerCounts = new int[instanceCapacity];
-
-        int instanceUsage = VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-                | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
-        slot.instances = SunflowerBuffer.hostVisible(
-                this.ctx, "TLAS instances", (long) instanceCapacity * INSTANCE_BYTES, instanceUsage);
-        slot.records = SunflowerBuffer.hostVisible(
-                this.ctx, "geometry records", (long) recordCapacity * RECORD_BYTES,
-                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkAccelerationStructureBuildSizesInfoKHR sizes = this.querySizes(stack, info, instanceCapacity);
-            slot.scratchBytes = sizes.buildScratchSize();
-            slot.structure = new AccelerationStructure(this.ctx, "TLAS",
-                    KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
-                    sizes.accelerationStructureSize());
-        }
     }
 
     /**
@@ -346,11 +330,12 @@ public final class TlasBuilder implements AutoCloseable {
     /** Release the CPU references when the scene disappears, even if no more frames are traced. */
     public void clear() {
         for (Slot slot : this.slots) {
-            slot.camera = null;
-            if (slot.previousCount > 0) {
-                Arrays.fill(slot.previous, 0, slot.previousCount, null);
-                slot.previousCount = 0;
+            if (slot == null) {
+                continue;
             }
+            slot.camera = null;
+            Arrays.fill(slot.previous, 0, slot.previousCount, null);
+            slot.previousCount = 0;
         }
         this.lastInstanceCount = 0;
     }
@@ -445,7 +430,9 @@ public final class TlasBuilder implements AutoCloseable {
     @Override
     public void close() {
         for (Slot slot : this.slots) {
-            slot.close();
+            if (slot != null) {
+                slot.close();
+            }
         }
         this.scratch.close();
     }
