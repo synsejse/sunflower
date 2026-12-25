@@ -75,6 +75,9 @@ final class PhotoModeScreen extends Screen {
     private static final int LINE_HEIGHT = 11;
     private static final int TITLE_COLOR = 0xFFFFFFFF;
     private static final int HINT_COLOR = 0xFFC8C8C8;
+    /** Of the lines that help to compose a picture, by the rule of thirds. */
+    private static final int GRID_PARTS = 3;
+    private static final int GRID_COLOR = 0x80FFFFFF;
     /** How long to say what has become of a photo. */
     private static final long MESSAGE_MS = 6000;
 
@@ -110,6 +113,7 @@ final class PhotoModeScreen extends Screen {
     private final PhotoMode photoMode;
     private Tab tab = Tab.CAMERA;
     private boolean showsPanel = true;
+    private boolean showsGrid;
     /** Whether the mouse, held down outside of the panel, turns the camera. */
     private boolean turns;
     private double draggedDistance;
@@ -290,6 +294,9 @@ final class PhotoModeScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        if (this.showsGrid) {
+            this.addGrid(graphics);
+        }
         if (!this.showsPanel) {
             return;
         }
@@ -307,6 +314,15 @@ final class PhotoModeScreen extends Screen {
         int y = this.height - TEXT_X - (status.size() + hints.size()) * LINE_HEIGHT;
         y = this.addLines(graphics, status, y, TITLE_COLOR);
         this.addLines(graphics, hints, y, HINT_COLOR);
+    }
+
+    private void addGrid(GuiGraphicsExtractor graphics) {
+        for (int part = 1; part < GRID_PARTS; part++) {
+            int x = this.width * part / GRID_PARTS;
+            int y = this.height * part / GRID_PARTS;
+            graphics.fill(x, 0, x + 1, this.height, GRID_COLOR);
+            graphics.fill(0, y, this.width, y + 1, GRID_COLOR);
+        }
     }
 
     /** @return where the next line goes */
@@ -420,6 +436,10 @@ final class PhotoModeScreen extends Screen {
         if (event.key() == InputConstants.KEY_H) {
             this.showsPanel = !this.showsPanel;
             this.rebuildWidgets();
+            return true;
+        }
+        if (event.key() == InputConstants.KEY_G) {
+            this.showsGrid = !this.showsGrid;
             return true;
         }
         return super.keyPressed(event);

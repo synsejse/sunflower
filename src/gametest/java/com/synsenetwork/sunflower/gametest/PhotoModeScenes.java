@@ -178,6 +178,10 @@ final class PhotoModeScenes extends SceneGroup {
         });
         this.waitForFrames(FEW_FRAMES);
         this.screenshot("photo_look");
+        this.context.getInput().pressKey(InputConstants.KEY_G);
+        this.context.waitTicks(2);
+        this.screenshot("photo_grid");
+        this.context.getInput().pressKey(InputConstants.KEY_G);
     }
 
     private void flyThroughWall() {

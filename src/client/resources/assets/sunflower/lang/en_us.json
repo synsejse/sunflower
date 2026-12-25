@@ -307,7 +307,7 @@
 	"sunflower.photo.status.world_goes_on": "Time goes on here, so the picture stays as in the game",
 	"sunflower.photo.hint.move": "Fly: %s %s %s %s, up: %s, down: %s, faster: %s",
 	"sunflower.photo.hint.mouse": "Look: drag, zoom: scroll, focus: click",
-	"sunflower.photo.hint.keys": "Roll: Q E, hide all this: H, take a photo: %s",
+	"sunflower.photo.hint.keys": "Roll: Q E, grid: G, hide all this: H, take a photo: %s",
 	"sunflower.config.water_waves": "Waves",
 	"sunflower.config.water_waves.desc": "Let waves move over water. They bend what it reflects and what is seen through it.",
 	"sunflower.config.water_wakes": "Wakes",
