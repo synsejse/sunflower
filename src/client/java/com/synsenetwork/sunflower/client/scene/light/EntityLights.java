@@ -3,7 +3,6 @@ package com.synsenetwork.sunflower.client.scene.light;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.ARGB;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -60,6 +60,9 @@ public final class EntityLights {
 
     /** What a kind of entity or item gives off, wherever it is. */
     record Glow(Vector3fc radiance, float range) {
+        float brightness() {
+            return this.radiance.get(this.radiance.maxComponent());
+        }
     }
 
     private record Candidate(int id, Light light, double priority) {
@@ -262,7 +265,8 @@ public final class EntityLights {
             case SpectralArrow ignored -> this.spectral;
             case ItemEntity item -> this.glowOf(item.getItem());
             case ItemFrame frame -> this.glowOf(frame.getItem());
-            case LivingEntity living -> this.glowInHands(living);
+            // LightGrid takes care of the player's own hands.
+            case LivingEntity living when living != Minecraft.getInstance().player -> this.glowInHands(living);
             default -> null;
         };
         if (own != null || !Minecraft.getInstance().shouldEntityAppearGlowing(entity)) {
@@ -286,19 +290,14 @@ public final class EntityLights {
         return new Glow(new Vector3f(1, 0.4f, 1).mul(brightness), DRAGON_DEATH_RANGE);
     }
 
-    private @Nullable Glow glowInHands(LivingEntity entity) {
-        // LightGrid takes care of the player's own hands.
-        if (entity == Minecraft.getInstance().player) {
-            return null;
+    /** That of the hand with the brighter item, {@code null} if neither gives light. */
+    @Nullable Glow glowInHands(LivingEntity entity) {
+        Glow main = this.glowOf(entity.getMainHandItem());
+        Glow other = this.glowOf(entity.getOffhandItem());
+        if (main == null || other == null) {
+            return main != null ? main : other;
         }
-
-        for (InteractionHand hand : InteractionHand.values()) {
-            Glow glow = this.glowOf(entity.getItemInHand(hand));
-            if (glow != null) {
-                return glow;
-            }
-        }
-        return null;
+        return main.brightness() >= other.brightness() ? main : other;
     }
 
     /** {@code null} for items that don't glow. */
@@ -308,7 +307,8 @@ public final class EntityLights {
             return glow;
         }
 
-        BlockState state = item.getBlock().defaultBlockState();
+        // Sea pickles only glow under water.
+        BlockState state = item.getBlock().defaultBlockState().trySetValue(BlockStateProperties.WATERLOGGED, false);
         if (state.getLightEmission() == 0) {
             return null;
         }

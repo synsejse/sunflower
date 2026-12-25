@@ -12,13 +12,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Util;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
@@ -54,6 +55,8 @@ public final class LightGrid implements AutoCloseable {
     private static final long SCAN_BUDGET_NS = 1_000_000;
     private static final Vec3 HELD_OFFSET = new Vec3(0, -0.3, 0);
     private static final double HELD_FORWARD = 0.4;
+    /** How far the light of a held item stays away from a wall that the player leans against, in blocks. */
+    private static final double HELD_WALL_GAP = 0.2;
 
     private final SunflowerVulkanContext ctx;
     private final BlockEmitters blockEmitters;
@@ -184,21 +187,20 @@ public final class LightGrid implements AutoCloseable {
     }
 
     private @Nullable HeldLight findHeldLight(LocalPlayer player, float partialTicks, float turnDegrees) {
-        if (player.isSpectator()) {
+        EntityLights.Glow glow = player.isSpectator() ? null : this.entityLights.glowInHands(player);
+        if (glow == null) {
             return null;
         }
 
-        for (InteractionHand hand : InteractionHand.values()) {
-            EntityLights.Glow glow = this.entityLights.glowOf(player.getItemInHand(hand));
-            if (glow == null) {
-                continue;
-            }
-
-            Vec3 ahead = player.getViewVector(partialTicks).yRot((float) -Math.toRadians(turnDegrees));
-            Vec3 position = player.getEyePosition(partialTicks).add(ahead.scale(HELD_FORWARD)).add(HELD_OFFSET);
-            return new HeldLight(position, glow.radiance(), glow.range());
-        }
-        return null;
+        Vec3 ahead = player.getViewVector(partialTicks).yRot((float) -Math.toRadians(turnDegrees));
+        Vec3 offset = ahead.scale(HELD_FORWARD).add(HELD_OFFSET);
+        Vec3 way = offset.normalize();
+        Vec3 eye = player.getEyePosition(partialTicks);
+        // Behind the surface of a wall or the floor it would light nothing of what is in view.
+        HitResult wall = player.level().clip(new ClipContext(eye, eye.add(offset).add(way.scale(HELD_WALL_GAP)),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        double reach = Math.max(wall.getLocation().distanceTo(eye) - HELD_WALL_GAP, 0);
+        return new HeldLight(eye.add(way.scale(reach)), glow.radiance(), glow.range());
     }
 
     private void read(long node) {

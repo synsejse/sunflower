@@ -6,6 +6,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 
 import java.io.FileNotFoundException;
@@ -145,7 +146,10 @@ public final class MaterialClassifier {
         while (true) {
             Identifier candidate = Identifier.fromNamespaceAndPath(sprite.getNamespace(), name);
             Block block = BuiltInRegistries.BLOCK.getOptional(candidate).orElse(null);
-            SurfaceMaterial material = block != null ? this.block(block.defaultBlockState()) : SurfaceMaterial.UNKNOWN;
+            // Sea pickles only glow under water.
+            SurfaceMaterial material = block != null
+                    ? this.block(block.defaultBlockState().trySetValue(BlockStateProperties.WATERLOGGED, false))
+                    : SurfaceMaterial.UNKNOWN;
             // Those of block entities are for textures of their own, which a sprite isn't from.
             if (!material.isBlock()) {
                 material = this.items.getOrDefault(candidate, SurfaceMaterial.UNKNOWN);
