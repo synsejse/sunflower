@@ -202,6 +202,8 @@ public abstract class VulkanGpuSurfaceMixin {
         FramePresenter presenter = this.sunflower$presenter();
         if (presenter != null) {
             presenter.finishPresents();
+            // What went wrong with this swapchain is no reason to replace the next one.
+            presenter.takePresentResult();
         }
     }
 }
