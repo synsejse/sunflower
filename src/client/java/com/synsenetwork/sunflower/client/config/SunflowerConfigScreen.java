@@ -470,8 +470,10 @@ public final class SunflowerConfigScreen {
             case "hdr_photos" -> c.photoMode ? null : "photo_mode";
             case "distant_terrain_whole_save", "distant_terrain_radius", "distant_terrain_detail" ->
                     c.distantTerrain ? null : "distant_terrain";
-            case "soft_sun_shadows", "water_caustics" -> c.sunShadows ? null : "sun_shadows";
-            case "sun_diameter" -> !c.sunShadows ? "sun_shadows" : c.softSunShadows ? null : "soft_sun_shadows";
+            case "water_caustics" -> c.sunShadows ? null : "sun_shadows";
+            case "soft_sun_shadows" -> !c.sunShadows ? "sun_shadows" : this.denoiserLibrary();
+            case "sun_diameter" ->
+                    c.sunShadows && !c.softSunShadows ? "soft_sun_shadows" : this.requires("soft_sun_shadows");
             case "water_wakes" -> c.waterWaves ? null : "water_waves";
             case "light_paths", "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
             case "light_bounces" -> c.diffuseGi || c.specularReflections || c.translucentLight ? null : "diffuse_gi";
@@ -506,7 +508,14 @@ public final class SunflowerConfigScreen {
     private @Nullable String otherDenoiser() {
         boolean isReconstructed = this.config.upscaler == UpscalerKind.DLSS_RAY_RECONSTRUCTION
                 && this.config.upscaling != UpscalingMode.OFF && !this.upscalerUnavailable();
-        return isReconstructed ? "other_upscaler" : null;
+        return isReconstructed ? "other_upscaler" : this.denoiserLibrary();
+    }
+
+    /** NVIDIA's NRD, if it is missing, or {@code null}. */
+    private @Nullable String denoiserLibrary() {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        boolean isMissing = renderer != null && renderer.isEnabled() && renderer.denoisers().whyNot() != null;
+        return isMissing ? "denoiser_library" : null;
     }
 
     private boolean upscalerUnavailable() {

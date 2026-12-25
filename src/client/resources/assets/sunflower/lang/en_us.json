@@ -23,6 +23,7 @@
 	"sunflower.config.requires": "Requires %s",
 	"sunflower.config.hdr_output": "HDR (Auto) or HDR Photos",
 	"sunflower.config.volumes": "Volumetric Light or Colored Light Fog",
+	"sunflower.config.denoiser_library": "NVIDIA's NRD library",
 	"sunflower.config.diffuse_light": "Indirect Light or Emissive Lights",
 	"sunflower.config.specular_light": "Reflections or Emissive Lights",
 	"sunflower.config.custom_outline": "Rainbow, Custom Color or Versatile",
