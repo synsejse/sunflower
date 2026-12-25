@@ -170,7 +170,8 @@ public final class MaterialClassifier {
         }
 
         String file = texture.getPath().substring(texture.getPath().lastIndexOf('/') + 1);
-        String item = EQUIPMENT_ITEMS.get(file.replace(".png", ""));
-        return item != null ? this.items.get(Identifier.withDefaultNamespace(item)) : SurfaceMaterial.UNKNOWN;
+        String name = file.replace(".png", "");
+        String item = EQUIPMENT_ITEMS.getOrDefault(name, name);
+        return this.items.getOrDefault(Identifier.withDefaultNamespace(item), SurfaceMaterial.UNKNOWN);
     }
 }
