@@ -75,8 +75,8 @@ public final class FrameTargets implements AutoCloseable {
         /** Metalness and reflectance, {@code Gloss} in {@code brdf.slang}. */
         MATERIAL("material", VK12.VK_FORMAT_R8G8_UNORM),
         /**
-         * Whether nothing is between the surface and the sun, and how much of its light arrives per color channel,
-         * {@code packSunVisibility} in {@code sun_visibility.slang}.
+         * How much of the sun's light arrives at the surface, in the color with the most and per color channel, as
+         * {@code packSunVisibility} in {@code sun_visibility.slang} stores it.
          */
         SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R8G8B8A8_UNORM),
         /** How far that shadow has to be blurred in blocks, for {@code FrameDenoisers}. */
