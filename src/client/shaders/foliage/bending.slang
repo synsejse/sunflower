@@ -25,8 +25,9 @@ static const float LIE_DOWN_DISTANCE = 0.25;
 // Tall plants have two blocks.
 static const float MAX_STEM = 2;
 
-// How far a vertex above the roots of a plant moves, for the way that pushes it the most.
-public float3 bendOffset(Stretch* stretches, uint count, float3 position)
+// How far a vertex above the roots of a plant moves, for the way that pushes it the most. `middle` is that of its quad in
+// x and z: if all corners go the same way, leaves keep their width.
+public float3 bendOffset(Stretch* stretches, uint count, float height, float2 middle)
 {
     float strongest = 0;
     float3 offset = 0;
@@ -35,11 +36,11 @@ public float3 bendOffset(Stretch* stretches, uint count, float3 position)
         Stretch stretch = stretches[i];
         float2 way = stretch.to.xz - stretch.from.xz;
         float squaredLength = dot(way, way);
-        float share = squaredLength > 1e-6 ? saturate(dot(position.xz - stretch.from.xz, way) / squaredLength) : 1;
+        float share = squaredLength > 1e-6 ? saturate(dot(middle - stretch.from.xz, way) / squaredLength) : 1;
         float3 feet = lerp(stretch.from, stretch.to, share);
-        float2 away = position.xz - feet.xz;
+        float2 away = middle - feet.xz;
         float distance = length(away);
-        float stem = position.y - feet.y;
+        float stem = height - feet.y;
 
         float push = 1 - smoothstep(0, REACH, distance - stretch.radius);
         push *= 1 - smoothstep(0, 1, lerp(stretch.fromAge, stretch.toAge, share));

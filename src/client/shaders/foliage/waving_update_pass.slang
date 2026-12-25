@@ -26,6 +26,23 @@ struct WavingUpdate
 // DefaultVertexFormat.BLOCK, see terrain.slang.
 static const uint VERTEX_WORDS = 7;
 static const uint LIGHT_WORD = 6;
+static const uint VERTICES_PER_QUAD = 4;
+
+float3 sourcePosition(uint vertex)
+{
+    uint* source = bit_cast<uint*>(push.source) + vertex * VERTEX_WORDS;
+    return asfloat(uint3(source[0], source[1], source[2]));
+}
+
+// Of the quad that a vertex belongs to, before anything has moved it.
+float3 quadMiddle(uint vertex)
+{
+    uint first = vertex - vertex % VERTICES_PER_QUAD;
+    float3 sum = 0;
+    for (uint i = 0; i < VERTICES_PER_QUAD; i++)
+        sum += sourcePosition(first + i);
+    return sum / VERTICES_PER_QUAD;
+}
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -36,11 +53,14 @@ void main(uint vertex : SV_DispatchThreadID)
 
     uint* source = bit_cast<uint*>(push.source) + vertex * VERTEX_WORDS;
     uint* target = bit_cast<uint*>(push.target) + vertex * VERTEX_WORDS;
-    float3 position = asfloat(uint3(source[0], source[1], source[2]));
+    float3 position = sourcePosition(vertex);
     LightWord word = LightWord(source[LIGHT_WORD]);
     float3 offset = windOffset(push.wind, push.origin + position, word);
-    if (word.bends)
-        offset += bendOffset(bit_cast<Stretch*>(push.stretches), push.stretchCount, position);
+    if (word.bends && push.stretchCount > 0)
+    {
+        Stretch* stretches = bit_cast<Stretch*>(push.stretches);
+        offset += bendOffset(stretches, push.stretchCount, position.y, quadMiddle(vertex).xz);
+    }
     position += offset;
 
     float3 last = push.initialize != 0 ? position : asfloat(uint3(target[0], target[1], target[2]));
