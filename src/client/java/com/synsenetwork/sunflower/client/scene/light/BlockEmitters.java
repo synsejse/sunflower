@@ -58,6 +58,8 @@ public final class BlockEmitters {
     private static final Vector3fc WHITE = new Vector3f(1.00f, 0.94f, 0.88f);
     private static final Vector3fc VIOLET = new Vector3f(0.58f, 0.26f, 1.00f);
     private static final Vector3fc SCULK = new Vector3f(0.10f, 0.65f, 0.75f);
+    /** Dim, because it grows flat on the stone that it lights and would vanish in a bright spot. */
+    private static final Vector3fc LICHEN = new Vector3f(0.09f, 0.25f, 0.23f);
     /** The hue of {@link #PORTAL_HAZE}, brighter than the light level alone would make it. */
     private static final Vector3fc PORTAL = new Vector3f(1.00f, 0.05f, 1.50f);
 
@@ -124,7 +126,7 @@ public final class BlockEmitters {
         this.glow(VIOLET, new Vector3f(1.4f, 1.1f, 0.5f), 1, Blocks.ENCHANTING_TABLE);
         this.glow(SCULK, AMETHYST_HAZE, 1, Blocks.CALIBRATED_SCULK_SENSOR);
         this.glow(SCULK, SCULK_HAZE, 1, Blocks.SCULK_SENSOR, Blocks.SCULK_CATALYST);
-        this.glow(SCULK, new Vector3f(0.8f, 1.1f, 1.1f), 1, Blocks.GLOW_LICHEN);
+        this.glow(LICHEN, new Vector3f(0.8f, 1.1f, 1.1f), 1, Blocks.GLOW_LICHEN);
         this.glow(SCULK, USUAL_HAZE, 1, Blocks.ENDER_CHEST, Blocks.END_PORTAL);
         this.glow(SCULK, USUAL_HAZE, 1, Blocks.END_GATEWAY);
     }
