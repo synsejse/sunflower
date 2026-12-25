@@ -136,7 +136,8 @@ extension IpbrMaterial
             smoothness = pow4(color.g) * 0.5;
             break;
         case SurfaceMaterial::Sand:
-            smoothness = pow(color.g, 16) * 2;
+            // The bright grains glitter. In a mod's white sand all of them are, and it would shine like water.
+            smoothness = min(pow(color.g, 16) * 2 * (1 - 0.75 * smoothstep(0.78, 0.92, color.b)), 0.55);
             drainage = 1;
             break;
         case SurfaceMaterial::RedSand:
