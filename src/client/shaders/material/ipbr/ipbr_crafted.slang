@@ -76,24 +76,27 @@ extension IpbrMaterial
                 anvil();
             break;
         case SurfaceMaterial::Rail:
-            color = texel();
-            if (color.r > 0.1 && color.g + color.b < 0.1)
+        {
+            float3 shade = texel();
+            if (shade.r > 0.1 && shade.g + shade.b < 0.1)
             {
-                if (color.r > 0.5)
+                if (shade.r > 0.5)
                 {
-                    color *= color;
+                    // Averaged with the gold around it, the glow would turn orange in the distance.
+                    color = shade * shade;
                     emission = 8 * color.r;
                 }
-                else if (color.r > color.g * 2)
+                else if (shade.r > shade.g * 2)
                     redstoneBlock();
             }
-            else if (abs(color.r - color.b) < 0.15)
+            else if (abs(shade.r - shade.b) < 0.15)
                 ironBlock();
-            else if (color.g > color.b * 2)
+            else if (shade.g > shade.b * 2)
                 goldBlock();
             else
                 oakPlanks();
             break;
+        }
         case SurfaceMaterial::Lever:
             if (color.r * 0.5 > color.g + color.b)
             {
@@ -104,9 +107,11 @@ extension IpbrMaterial
                 cobblestone();
             break;
         case SurfaceMaterial::Repeater:
-            color = texel() * tint;
-            if (maxDifference(color) > 0.125 || color.b > 0.99)
+        {
+            float3 shade = texel() * tint;
+            if (maxDifference(shade) > 0.125 || shade.b > 0.99)
             {
+                color = shade;
                 if (color.r < 0.999 && color.b > 0.4)
                     color.gb *= 0.5;
                 redstoneTorch();
@@ -114,6 +119,7 @@ extension IpbrMaterial
             else
                 smoothness = pow2(color.g) * 0.6;
             break;
+        }
         case SurfaceMaterial::Observer:
             if (color.r > 0.1 && color.g + color.b < 0.1)
                 redstoneTorch();
@@ -160,15 +166,15 @@ extension IpbrMaterial
             break;
         case SurfaceMaterial::CommandBlock:
         {
-            color = texel();
-            bool isButton = maxDifference(color) > 0.1 && fromMiddleToEdge() < 0.375
-                && !isColor(color, 111, 73, 43) && !isColor(color, 207, 166, 139) && !isColor(color, 155, 139, 207)
-                && !isColor(color, 161, 195, 180) && !isColor(color, 201, 143, 107) && !isColor(color, 135, 121, 181)
-                && !isColor(color, 131, 181, 145);
+            float3 shade = texel();
+            bool isButton = maxDifference(shade) > 0.1 && fromMiddleToEdge() < 0.375
+                && !isColor(shade, 111, 73, 43) && !isColor(shade, 207, 166, 139) && !isColor(shade, 155, 139, 207)
+                && !isColor(shade, 161, 195, 180) && !isColor(shade, 201, 143, 107) && !isColor(shade, 135, 121, 181)
+                && !isColor(shade, 131, 181, 145);
             if (isButton)
             {
                 emission = 6;
-                color *= color;
+                color = shade * shade;
                 addedGlow = 0.5;
             }
             else
