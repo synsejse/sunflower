@@ -9,9 +9,7 @@ import com.synsenetwork.sunflower.client.render.post.PostProcessPass;
 import com.synsenetwork.sunflower.client.render.post.SelectionOutlinePass;
 import com.synsenetwork.sunflower.client.render.post.TemporalAntiAliasingPass;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarpPass;
-import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.AddressComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 
@@ -20,7 +18,6 @@ import java.util.Map;
 
 /** Passes keep their descriptors and images across shader reloads. */
 final class RenderPasses implements AutoCloseable {
-    final AddressComputePipeline wavingUpdate;
     final ComputePipeline skyPalette;
     /** The two that {@link Wakes} needs. */
     final ComputePipeline wakeStep;
@@ -36,7 +33,6 @@ final class RenderPasses implements AutoCloseable {
     final SelectionOutlinePass selectionOutline;
 
     RenderPasses(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.wavingUpdate = new AddressComputePipeline(ctx, WavingFoliage.SHADER, WavingFoliage.PUSH_CONSTANT_BYTES);
         this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors, Binding.BUFFER);
         this.wakeStep = ComputePipeline.withPushConstants(ctx, Wakes.STEP_SHADER, scene.descriptors,
                 Wakes.STEP_CONSTANT_BYTES, Binding.UNIFORMS, Binding.IMAGE, Binding.OUTPUT);
@@ -55,9 +51,23 @@ final class RenderPasses implements AutoCloseable {
         this.selectionOutline = new SelectionOutlinePass(ctx);
     }
 
+    /** Of all that are as large as the display. */
+    long imageBytes() {
+        return this.weather.imageBytes() + this.post.imageBytes() + this.hands.imageBytes() + this.warp.imageBytes()
+                + this.generationInputs.imageBytes();
+    }
+
+    /** Frees those images. The pipelines stay. */
+    void release() {
+        this.weather.release();
+        this.post.release();
+        this.hands.release();
+        this.warp.release();
+        this.generationInputs.release();
+    }
+
     @Override
     public void close() {
-        this.wavingUpdate.close();
         this.skyPalette.close();
         this.wakeStep.close();
         this.wakeSlope.close();

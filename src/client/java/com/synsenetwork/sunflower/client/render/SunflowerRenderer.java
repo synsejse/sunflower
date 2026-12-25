@@ -291,9 +291,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.dynamic.stats(),
                 this.tlas.stats(),
                 this.lights.stats(),
-                this.targets.imageBytes() + this.upscaler.imageBytes() + this.passes.post.imageBytes()
-                        + this.passes.weather.imageBytes() + this.passes.hands.imageBytes()
-                        + this.passes.warp.imageBytes() + this.passes.generationInputs.imageBytes()
+                this.targets.imageBytes() + this.passes.imageBytes() + this.upscaler.imageBytes()
                         + this.frameGenerator.imageBytes() + this.hdr.imageBytes()
                         + this.photoMode.exposure().imageBytes(),
                 this.targets.reservoirBytes(),
@@ -408,12 +406,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (!desired) {
             // Everything that is as large as the screen. The pipelines stay.
             this.frameGenerator.release();
-            this.passes.generationInputs.release();
             this.upscaler.release();
-            this.passes.warp.release();
-            this.passes.hands.release();
-            this.passes.weather.release();
-            this.passes.post.release();
+            this.passes.release();
             this.hdr.release();
             this.denoiser.releaseImages();
             this.modSky.release();
@@ -744,7 +738,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.distantTerrain.update(cb, this.sections, this.upload);
         this.upload.endFrame();
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
-        this.foliage.update(cb, this.frame, this.passes.wavingUpdate, this.sections, view.wind(), camera);
+        this.foliage.update(cb, this.frame, this.sections, view.wind(), camera);
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
         this.dynamic.build(cb, this.frame);
         this.ctx.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");

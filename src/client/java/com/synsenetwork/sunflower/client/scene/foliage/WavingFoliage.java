@@ -40,9 +40,9 @@ import java.util.Map;
  * <p>Frames in flight share one copy, because the barriers around it order all of them on the same queue.
  */
 public final class WavingFoliage implements AutoCloseable {
-    public static final String SHADER = "foliage/waving_update_pass";
+    private static final String SHADER = "foliage/waving_update_pass";
     /** Of {@code WavingUpdate} in {@code waving_update_pass.slang}. */
-    public static final int PUSH_CONSTANT_BYTES = FoliageWind.SIZE_BYTES + 56;
+    private static final int PUSH_CONSTANT_BYTES = FoliageWind.SIZE_BYTES + 56;
 
     private static final int VERTICES_PER_GROUP = 64;
     /** Of a {@code float3}. */
@@ -91,6 +91,7 @@ public final class WavingFoliage implements AutoCloseable {
     }
 
     private final SunflowerVulkanContext ctx;
+    private final AddressComputePipeline pipeline;
     private final BlasBatch batch;
     private final Footprints footprints = new Footprints();
     /** The {@link Footprints.Stretch}es of one section after the other. */
@@ -110,6 +111,7 @@ public final class WavingFoliage implements AutoCloseable {
 
     public WavingFoliage(SunflowerVulkanContext ctx) {
         this.ctx = ctx;
+        this.pipeline = new AddressComputePipeline(ctx, SHADER, PUSH_CONSTANT_BYTES);
         this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
         this.stretchBuffers = new FrameBuffers(ctx, "footprints", MAX_STRETCHES * Footprints.Stretch.SIZE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
@@ -154,8 +156,7 @@ public final class WavingFoliage implements AutoCloseable {
     }
 
     /** Records this frame's movement. Requires an updated {@code sections} and a barrier before the TLAS build. */
-    public void update(VkCommandBuffer cb, int frame, AddressComputePipeline pipeline, SectionBlasManager sections,
-                       FoliageWind wind, Vec3 camera) {
+    public void update(VkCommandBuffer cb, int frame, SectionBlasManager sections, FoliageWind wind, Vec3 camera) {
         if (wind.isStill() && !SunflowerConfig.HANDLER.instance().bendingPlants) {
             this.clear();
             return;
@@ -168,7 +169,7 @@ public final class WavingFoliage implements AutoCloseable {
             return;
         }
 
-        this.displace(cb, frame, pipeline, updates, wind, camera);
+        this.displace(cb, frame, updates, wind, camera);
         this.ctx.barriers.computeToBuild(cb);
         for (Update update : updates) {
             Moving section = update.moving;
@@ -287,8 +288,7 @@ public final class WavingFoliage implements AutoCloseable {
         return new Moving(structure, vertices, lastPositions, layers, sizes);
     }
 
-    private void displace(VkCommandBuffer cb, int frame, AddressComputePipeline pipeline, List<Update> updates,
-                          FoliageWind wind, Vec3 camera) {
+    private void displace(VkCommandBuffer cb, int frame, List<Update> updates, FoliageWind wind, Vec3 camera) {
         SunflowerBuffer stretchBuffer = this.stretchBuffers.get(frame);
         Std140Writer stretchWriter = new Std140Writer(stretchBuffer.mapped());
         int firstStretch = 0;
@@ -298,7 +298,7 @@ public final class WavingFoliage implements AutoCloseable {
             ByteBuffer push = stack.malloc(16, PUSH_CONSTANT_BYTES);
             wind.write(new Std140Writer(push));
 
-            pipeline.bind(cb);
+            this.pipeline.bind(cb);
             for (Update update : updates) {
                 BlockPos origin = update.rest.origin();
                 push.putFloat(FoliageWind.SIZE_BYTES, (float) (origin.getX() - camera.x))
@@ -325,7 +325,8 @@ public final class WavingFoliage implements AutoCloseable {
                             .putLong(FoliageWind.SIZE_BYTES + 32, update.moving.lastPositions.address
                                     + (long) target.firstVertex() * POSITION_BYTES)
                             .putInt(FoliageWind.SIZE_BYTES + 52, update.starts ? 1 : 0);
-                    pipeline.dispatch(cb, push, (target.vertexCount() + VERTICES_PER_GROUP - 1) / VERTICES_PER_GROUP);
+                    this.pipeline.dispatch(
+                            cb, push, (target.vertexCount() + VERTICES_PER_GROUP - 1) / VERTICES_PER_GROUP);
                 }
             }
         }
@@ -350,5 +351,6 @@ public final class WavingFoliage implements AutoCloseable {
         this.clear();
         this.stretchBuffers.close();
         this.batch.close();
+        this.pipeline.close();
     }
 }
