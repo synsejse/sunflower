@@ -290,11 +290,19 @@ final class PhotoModeScreen extends Screen {
 
     /** The picture without this screen on it. Always {@code true}, as the screenshot key is taken by that. */
     boolean takePhoto() {
-        this.photoMode.requestPhoto(message -> this.minecraft.execute(() -> {
-            this.message = message;
-            this.messageMs = Util.getMillis();
-        }));
+        this.photoMode.requestPhoto(message -> this.minecraft.execute(() -> this.tell(message)));
         return true;
+    }
+
+    /** Large photos take a while to save, and the player may have left in the meantime. */
+    private void tell(Component message) {
+        if (this.minecraft.gui.screen() != this) {
+            this.minecraft.showDebugChat(message);
+            return;
+        }
+
+        this.message = message;
+        this.messageMs = Util.getMillis();
     }
 
     /** Nothing may cover or blur the picture. */
@@ -308,6 +316,10 @@ final class PhotoModeScreen extends Screen {
             this.addGrid(graphics);
         }
         if (!this.showsPanel) {
+            if (this.hasNews()) {
+                List<FormattedCharSequence> news = this.font.split(this.message, this.width - 2 * TEXT_X);
+                this.addLines(graphics, news, this.height - TEXT_X - news.size() * LINE_HEIGHT, TITLE_COLOR);
+            }
             return;
         }
 
@@ -358,8 +370,13 @@ final class PhotoModeScreen extends Screen {
                         options.keyScreenshot.getTranslatedKeyMessage()));
     }
 
+    /** Whether {@link #message} is to be read. */
+    private boolean hasNews() {
+        return this.message != null && Util.getMillis() - this.messageMs < MESSAGE_MS;
+    }
+
     private Component status() {
-        if (this.message != null && Util.getMillis() - this.messageMs < MESSAGE_MS) {
+        if (this.hasNews()) {
             return this.message;
         }
         if (!this.photoMode.isWorldFrozen(this.minecraft)) {
