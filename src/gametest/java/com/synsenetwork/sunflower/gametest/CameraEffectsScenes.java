@@ -7,12 +7,15 @@ import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.BossEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
 import java.util.UUID;
 
 /** Camera effects in the forest, with the same view before and during each effect. */
 final class CameraEffectsScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     /** Minimum increase on the riverbank, in steps of the screenshot's green channel. */
     private static final int MIN_NIGHT_GAIN = 15;
     /** The fog of a boss comes and goes over two seconds. */
@@ -23,6 +26,9 @@ final class CameraEffectsScenes extends SceneGroup {
     /** How much of the green in the lower third of the picture has to be left at most, and at least. */
     private static final double MAX_DARKENED = 0.9;
     private static final double MIN_DARKENED = 0.4;
+    /** Less than the side of a block that the player stands in front of. */
+    private static final int SIDE_PIXELS = 160;
+    private static final int GREEN_SHIFT = 8;
 
     CameraEffectsScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -43,10 +49,27 @@ final class CameraEffectsScenes extends SceneGroup {
         double dark = this.brightnessBelow(this.picture("camera_effects_night"));
         this.run("effect give @a night_vision infinite 0 true");
         double bright = this.brightnessBelow(this.picture("camera_effects_night_vision"));
+        double stone = this.brightnessOf("stone");
+        double iron = this.brightnessOf("iron_block");
+        this.run("setblock 17 71 58 air");
         this.run("effect clear @a night_vision");
+        LOGGER.info("With night vision, stone is {} of 255 bright and iron {}", stone, iron);
         if (bright < dark + MIN_NIGHT_GAIN) {
             throw new AssertionError("Night vision did not brighten the riverbank");
         }
+        if (iron < stone) {
+            throw new AssertionError("Iron is dark with night vision, " + iron + " next to " + stone);
+        }
+    }
+
+    /** Green of a side of a block that fills the middle of the picture. */
+    private double brightnessOf(String block) {
+        this.goTo(NIGHT, "14.5 70 58.5 -90 0");
+        this.run("fill 14 69 57 17 73 59 air");
+        this.run("setblock 17 71 58 " + block);
+        BufferedImage picture = this.picture("camera_effects_night_vision_" + block);
+        return this.blockMean(picture, (picture.getWidth() - SIDE_PIXELS) / 2, (picture.getHeight() - SIDE_PIXELS) / 2,
+                GREEN_SHIFT, SIDE_PIXELS);
     }
 
     private void bossFog() {

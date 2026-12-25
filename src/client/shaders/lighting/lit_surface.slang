@@ -48,8 +48,10 @@ float3 mirroredLight(VisibleSurface surface, FoundLight light, float3 sun, float
     if (!frame.has(Feature::SpecularReflections))
         return sun + around + light.reflection;
 
+    // Night vision is on nothing that the rays have hit. Metals show no other light.
+    float3 reflection = light.reflection + nightVisionLift(surface.skyLight) * sourcelessShare(surface.normal);
     float diffuseShare = smoothstep(MAX_TRACED_ROUGHNESS - 0.1, MAX_TRACED_ROUGHNESS, surface.roughness);
-    return lerp(light.reflection, around, diffuseShare) + sunHighlight(surface) * light.sunVisibility;
+    return lerp(reflection, around, diffuseShare) + sunHighlight(surface) * light.sunVisibility;
 }
 
 // Linear. `srgbAlbedo` is the surface's own color, `emission` the light that it gives off.
