@@ -92,8 +92,7 @@ public final class HandLayerPass implements AutoCloseable {
     /** Stays on the GPU, which gathers the light and uses it. */
     private final SunflowerBuffer eyeLight;
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
-    /** Only {@code null} if it has failed to load. */
-    private GraphicsPipeline overlay;
+    private final GraphicsPipeline overlay;
     /** As large as the display. */
     private final ImageSlot picture;
     /** What vanilla's main target shows where the layer goes, before it does. */
@@ -108,7 +107,6 @@ public final class HandLayerPass implements AutoCloseable {
     private int drawnFrames;
     private boolean closed;
 
-    /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
     public HandLayerPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
         this.bloom = new Bloom(ctx, scene, "bloom of the hands");
@@ -120,17 +118,11 @@ public final class HandLayerPass implements AutoCloseable {
         this.glow = new ImageSlot(ctx, "glow of the hands", LIGHT_FORMAT);
         this.eyeLight = SunflowerBuffer.deviceLocal(
                 ctx, "light at the camera", EYE_LIGHT_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-
-        try {
-            for (Stage stage : Stage.values()) {
-                this.pipelines.put(stage, new ComputePipeline(ctx, stage.file, scene.descriptors, stage.bindings));
-            }
-            this.overlay = new GraphicsPipeline(ctx, "hand/hand_overlay_pass", GraphicsPipeline.Output.OVERLAY,
-                    LAYER_BYTES, IMAGE, IMAGE, SAMPLED);
-        } catch (RuntimeException e) {
-            this.close();
-            throw e;
+        for (Stage stage : Stage.values()) {
+            this.pipelines.put(stage, new ComputePipeline(ctx, stage.file, scene.descriptors, stage.bindings));
         }
+        this.overlay = new GraphicsPipeline(ctx, "hand/hand_overlay_pass", GraphicsPipeline.Output.OVERLAY,
+                LAYER_BYTES, IMAGE, IMAGE, SAMPLED);
     }
 
     /** To the size of the display. Outside of {@link #record}, as new images need commands of their own. */
@@ -324,9 +316,7 @@ public final class HandLayerPass implements AutoCloseable {
         this.release();
         this.bloom.close();
         this.pipelines.values().forEach(ComputePipeline::close);
-        if (this.overlay != null) {
-            this.overlay.close();
-        }
+        this.overlay.close();
         this.eyeLight.close();
         this.settings.close();
     }

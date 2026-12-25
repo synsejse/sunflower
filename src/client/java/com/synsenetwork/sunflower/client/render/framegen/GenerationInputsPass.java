@@ -37,7 +37,6 @@ public final class GenerationInputsPass implements AutoCloseable {
     private final ImageSlot motion;
     private boolean closed;
 
-    /** @throws RuntimeException if the shader fails to load, with nothing left behind */
     public GenerationInputsPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
         // Only with frame generation, which most play without.

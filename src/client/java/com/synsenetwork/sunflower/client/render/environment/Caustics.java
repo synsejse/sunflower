@@ -34,13 +34,8 @@ public final class Caustics implements AutoCloseable {
         this.uniforms = uniforms;
         this.image = new SunflowerImage(ctx, "caustics", VK14.VK_FORMAT_R16_SFLOAT, WIDTH, HEIGHT,
                 VK14.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT);
-        try {
-            this.pipeline = new GraphicsPipeline(ctx, "translucency/caustics_pass", GraphicsPipeline.Output.LIGHT, 0,
-                    Binding.UNIFORMS, Binding.SAMPLED);
-        } catch (RuntimeException e) {
-            this.image.close();
-            throw e;
-        }
+        this.pipeline = new GraphicsPipeline(ctx, "translucency/caustics_pass", GraphicsPipeline.Output.LIGHT, 0,
+                Binding.UNIFORMS, Binding.SAMPLED);
         waves.write(this.pipeline.descriptors, 1);
     }
 

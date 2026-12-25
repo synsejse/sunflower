@@ -34,7 +34,6 @@ public final class FrameWarpPass implements AutoCloseable {
     private final ImageSlot depth;
     private boolean closed;
 
-    /** @throws RuntimeException if the shader fails to load, with nothing left behind */
     public FrameWarpPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
         this.pipeline = new ComputePipeline(ctx, "post/frame_warp_pass", scene.descriptors,

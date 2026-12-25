@@ -60,8 +60,7 @@ public final class PostProcessPass implements AutoCloseable {
     private final Bloom bloom;
     private final FrameBuffers settings;
     private final Map<Stage, ComputePipeline> pipelines = new EnumMap<>(Stage.class);
-    /** Only {@code null} if it has failed to load. */
-    private EyeAdaptation eyeAdaptation;
+    private final EyeAdaptation eyeAdaptation;
     private final ImageSlot scratch;
     private ImageSlot picture;
     /** While the warp is on, the picture from the frame before this one. */
@@ -69,7 +68,6 @@ public final class PostProcessPass implements AutoCloseable {
     private boolean fxaa;
     private boolean closed;
 
-    /** @throws RuntimeException if a shader fails to load, with everything created before it closed again */
     public PostProcessPass(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.ctx = ctx;
         this.bloom = new Bloom(ctx, scene, "bloom");
@@ -78,15 +76,9 @@ public final class PostProcessPass implements AutoCloseable {
         this.scratch = new ImageSlot(ctx, "picture scratch", PICTURE_FORMAT);
         this.picture = new ImageSlot(ctx, "exposed picture 0", PICTURE_FORMAT);
         this.previous = new ImageSlot(ctx, "exposed picture 1", PICTURE_FORMAT);
-
-        try {
-            this.eyeAdaptation = new EyeAdaptation(ctx, scene);
-            for (Stage stage : Stage.values()) {
-                this.pipelines.put(stage, new ComputePipeline(ctx, stage.file, scene.descriptors, stage.bindings));
-            }
-        } catch (RuntimeException e) {
-            this.close();
-            throw e;
+        this.eyeAdaptation = new EyeAdaptation(ctx, scene);
+        for (Stage stage : Stage.values()) {
+            this.pipelines.put(stage, new ComputePipeline(ctx, stage.file, scene.descriptors, stage.bindings));
         }
     }
 
@@ -239,9 +231,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.release();
         this.bloom.close();
         this.pipelines.values().forEach(ComputePipeline::close);
-        if (this.eyeAdaptation != null) {
-            this.eyeAdaptation.close();
-        }
+        this.eyeAdaptation.close();
         this.settings.close();
     }
 }
