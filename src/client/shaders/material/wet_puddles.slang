@@ -110,9 +110,6 @@ public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, floa
 {
     if (!frame.has(Feature::RainPuddles) || frame.dimension != Dimension::Overworld)
         return;
-    // Water runs off them.
-    if (surface.foliage == Foliage::Leaves)
-        return;
 
     // Away from lamps, level, and not deep inside, which the rays make sure of.
     float exposure = saturate(surface.skyLight * 8 - 6) * saturate((1 - 1.15 * surface.blockLight) * 10);

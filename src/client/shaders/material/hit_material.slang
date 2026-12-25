@@ -69,9 +69,14 @@ public struct ShadedHit
 
     public __init(SceneHit hit, float3 direction, RayFootprint footprint)
     {
-        surface = foliageSurface(hit.surface(direction));
+        surface = hit.surface(direction);
+        bool isLeaf = surface.foliage == Foliage::Leaves;
+        surface = foliageSurface(surface);
         material = materialOf(hit, surface, direction, footprint);
         material.evaluate();
+        // Water runs off them.
+        if (isLeaf)
+            material.drainage = 1;
         material.color = withEntityEffects(surface, material.color);
         // Hands are fully lit by vanilla when the player stands in a torch, and don't glow for that.
         bool isHand = hit.hasFlag(FLAG_HAND);
