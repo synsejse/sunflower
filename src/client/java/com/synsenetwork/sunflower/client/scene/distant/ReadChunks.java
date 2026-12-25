@@ -46,13 +46,18 @@ final class ReadChunks {
 
     synchronized boolean contains(ChunkPos chunk, int second) {
         int[] region = this.seconds.get(this.regionOf(chunk));
-        return region != null && region[this.index(chunk)] == second;
+        return region != null && region[this.index(chunk)] == this.known(second);
     }
 
     synchronized void add(ChunkPos chunk, int second) {
         this.seconds.computeIfAbsent(this.regionOf(chunk), ignored -> new int[REGION_CHUNKS])[this.index(chunk)]
-                = second;
+                = this.known(second);
         this.changed = true;
+    }
+
+    /** Some map editors leave the second at 0, which stands for chunks that nobody has read. */
+    private int known(int second) {
+        return second == 0 ? 1 : second;
     }
 
     synchronized void save() throws IOException {
