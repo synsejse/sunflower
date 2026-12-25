@@ -272,8 +272,8 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
     color = cloudsInFront
         ? clouds.air.over(translucent.over(color))
         : translucent.over(clouds.air.over(color));
-    color += rainbow(direction, distance, translucentDistance, transmission, pixel.noise) * clouds.air.transmittance
-        * (1 - bossFogOpacity(distance));
+    color += rainbow(direction, distance, translucentDistance, transmission, pixel.noise)
+        * lerp(1, clouds.air.transmittance, cloudsHideRainbow()) * (1 - bossFogOpacity(distance));
     color = volumetrics.storm.over(color);
 
     float3 shafts = volumetrics.shafts;

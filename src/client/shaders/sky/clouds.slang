@@ -89,6 +89,14 @@ public struct CloudLayer
     }
 };
 
+// How much of a rainbow the clouds may hide. It stands in the rain that falls out of them, so that they are behind it for
+// whoever is below them.
+public float cloudsHideRainbow()
+{
+    float bottom = frame.cloudAltitude - HALF_HEIGHT;
+    return smoothstep(bottom - HALF_HEIGHT, bottom, frame.cameraWorldPosition.y);
+}
+
 public bool isCloudDistance(float distance)
 {
     return distance < NO_CLOUDS_DISTANCE;
