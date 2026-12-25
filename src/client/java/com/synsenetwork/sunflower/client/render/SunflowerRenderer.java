@@ -461,6 +461,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView;
+        this.frameGenerator.request(
+                config.frameGeneration ? config.frameGenerator : null, target.width, target.height);
         // The view of the display's brightness shows the finished picture, and only does without generated frames.
         // Those would delay the photo mode, where most frames show the same.
         this.generates = debugView == DebugView.NONE && !this.photoMode.isOpen() && this.framePresenter.isActive();
@@ -630,10 +632,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         if (config.frameWarp || this.targets.width() != target.width || this.targets.height() != target.height) {
             inputs.resize(target.width, target.height);
-            this.frameGenerator.beginFrame(config.frameGenerator, inputs.depth(), inputs.motion(), view, frameMs);
+            this.frameGenerator.beginFrame(inputs.depth(), inputs.motion(), view, frameMs);
         } else {
             inputs.release();
-            this.frameGenerator.beginFrame(config.frameGenerator, this.targets.image(Target.DEPTH),
+            this.frameGenerator.beginFrame(this.targets.image(Target.DEPTH),
                     this.targets.image(Target.PICTURE_MOTION), view, frameMs);
         }
     }

@@ -18,15 +18,17 @@ import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
 
+import java.util.Objects;
+
 /**
  * Makes the pictures between the last frame and this one with the {@link FrameGeneration} that the settings name, from
  * the two finished pictures and from where the traced surfaces moved. {@link FramePresenter} shows them before the
  * frame itself.
  *
- * <p>A frame comes in three steps: {@link #beginFrame} once it is known what the display gets to see,
- * {@link #keepWorldPicture} before vanilla draws what stays in place on screen, which the network must not move with
- * the world behind, and {@link #record} for each picture when the frame is finished. {@link #endWorld} tells the frames
- * apart.
+ * <p>{@link #request} says what the settings ask for. A frame then comes in three steps: {@link #beginFrame} once it is
+ * known what the display gets to see, {@link #keepWorldPicture} before vanilla draws what stays in place on screen,
+ * which the network must not move with the world behind, and {@link #record} for each picture when the frame is
+ * finished. {@link #endWorld} tells the frames apart.
  *
  * <p>Takes no memory while it is off. Render thread only.
  */
@@ -45,7 +47,7 @@ public final class FrameGenerator implements AutoCloseable {
     private final SunflowerVulkanContext ctx;
     private final HdrOutput hdr;
     private final Choices<FrameGeneratorKind, FrameGeneration> generations;
-    /** What the last frame asked for, which {@link #context} is for if there is one. */
+    /** What {@link #context} is for if there is one, {@code null} while the setting is off. */
     private @Nullable Request request;
     private @Nullable FrameGeneratorKind lastGenerated;
     /** {@code null} while off, together with the images. */
@@ -78,6 +80,25 @@ public final class FrameGenerator implements AutoCloseable {
             case FSR_3 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_3);
             case DLSS -> DlssFrameGeneration.load(ctx, ngx);
         });
+    }
+
+    /**
+     * What the settings ask for, before anything else in a frame. One that has failed at something else tries again.
+     *
+     * @param kind {@code null} for none
+     */
+    public void request(@Nullable FrameGeneratorKind kind, int pictureWidth, int pictureHeight) {
+        Request request = kind == null
+                ? null : new Request(kind, pictureWidth, pictureHeight, this.hdr.display.colorSpace());
+        if (Objects.equals(request, this.request)) {
+            return;
+        }
+
+        this.release();
+        this.request = request;
+        if (kind != null) {
+            this.generations.retry(kind);
+        }
     }
 
     /** Whether frames can be generated with it at all. */
@@ -113,39 +134,31 @@ public final class FrameGenerator implements AutoCloseable {
     }
 
     /**
-     * Readies the frame generation for a frame. Has to come before the command buffer that writes the two images.
+     * Readies the {@link #request requested} one for a frame. Has to come before the command buffer that writes the
+     * two images.
      *
      * @param depth   of the picture that vanilla's main target is going to show, and as large: reverse-Z
      * @param motion  of the same picture and size: where each pixel was in the frame before minus where it is, in UV
      * @param view    where the display sees the frame from
      * @param frameMs elapsed milliseconds of the traced frame, capped after a pause
      */
-    public void beginFrame(FrameGeneratorKind kind, SunflowerImage depth, SunflowerImage motion,
-                              CameraView view, float frameMs) {
+    public void beginFrame(SunflowerImage depth, SunflowerImage motion, CameraView view, float frameMs) {
         this.scene = null;
         this.keptWorldPicture = false;
         this.hasWorldPicture = false;
-        Request request = new Request(kind, depth.width, depth.height, this.hdr.display.colorSpace());
-        boolean isSame = request.equals(this.request);
-        this.request = request;
-        if (!isSame) {
-            this.generations.retry(kind);
-        }
-
-        FrameGeneration generation = this.generations.get(kind);
+        FrameGeneration generation = this.generations.get(this.request.kind);
         if (generation == null) {
             this.release();
             return;
         }
 
-        if (isSame && this.context != null || this.create(generation, request)) {
+        if (this.context != null || this.create(generation, this.request)) {
             this.scene = new Scene(depth, motion, view, frameMs);
         }
     }
 
     /** @return whether it worked */
     private boolean create(FrameGeneration generation, Request request) {
-        this.release();
         int pictureWidth = request.pictureWidth;
         int pictureHeight = request.pictureHeight;
         // As vanilla's main target, or as HdrOutput encodes it for the display.
