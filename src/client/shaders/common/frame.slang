@@ -302,9 +302,11 @@ public struct Frame
 // SceneBindings binds set 0 for all passes; set 1 is each pass's own.
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
 
-// What the camera ray hit, in the albedo image's alpha (see FrameTargets). Compare with isSky and isLit.
+// What the camera ray hit, in the albedo image's alpha (see FrameTargets). Compare with isSky, isLit and reflectsLamps.
 public static const float KIND_SKY = 0;
 public static const float KIND_LIT = 128.0 / 255;
+// It is lit, but only by the sun: it gives off so much light itself that no other shows on it, see shareBesideGlow.
+public static const float KIND_GLOWING = 160.0 / 255;
 public static const float KIND_UNLIT = 1;
 
 // What moves by itself, in the motion vector image's alpha. Foliage has smaller ones, see encodeFoliage.
@@ -325,6 +327,12 @@ public bool isSky(float kind)
 public bool isLit(float kind)
 {
     return kind > 0.25 && kind < 0.75;
+}
+
+// Whether the light of lamps and of other surfaces shows on it.
+public bool reflectsLamps(float kind)
+{
+    return kind > 0.25 && kind < 0.56;
 }
 
 // Row 0 is the bottom one, as in all of vanilla's targets, so UVs and clip space point the same way.

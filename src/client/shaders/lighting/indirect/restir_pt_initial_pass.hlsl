@@ -62,7 +62,9 @@ void RAB_PathTrace(inout RTXDI_InitialSamplingPathTracerContext path, inout RTXD
 
         RTXDI_RandomSamplerState replay = random.replayRandomSamplerState;
         Random lightRandom = Random(uint2(replay.seed, replay.index), 0, RANDOM_STREAM);
-        float3 sent = vertex.glow + vertex.albedo * vertex.directLight(query, lightRandom);
+        float3 sent = vertex.glow;
+        if (any(vertex.albedo > 0))
+            sent += vertex.albedo * vertex.directLight(query, lightRandom);
         if (path.ShouldSampleEmissiveSurfaces())
         {
             float3 light = clampRadiance(throughHaze(sent, direction, hit.distance));
@@ -101,7 +103,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     // restir_di_temporal_pass.slang has done it otherwise.
     bool keepsSurface = !frame.has(Feature::EmissiveLights);
-    if (!isLit(albedoImage[pixel].a))
+    if (!reflectsLamps(albedoImage[pixel].a))
     {
         if (keepsSurface)
             surfacePointOutput[pixel] = NO_SURFACE_POINT;

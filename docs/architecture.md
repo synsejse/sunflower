@@ -169,7 +169,7 @@ NVIDIA's RTXDI library then shares these lights between frames and pixels (Bitte
 
 Shadow rays end at the cube that encloses what glows in a block, so lamps don't stand in their own light. The points they go to are spread over a sphere in that cube, which makes the shadows soft. The held light isn't in the grid; it is an extra candidate for every pixel (`HELD_KEY`). Nor are the up to 31 lights of `EntityLights`, which keep their slots for as long as they exist so that reservoirs can refer to them.
 
-The light of a torch comes from within its flame, so texels that glow get no light of lamps on top of that (`shareBesideGlow`). For what else is that close, such as the frame of a lantern, light grows no brighter within half a block (`FULL_LIGHT_DISTANCE`), and that of a held light within a whole one (`HELD_FULL_LIGHT_DISTANCE`): the walls of a tunnel and the block that is being mined are that close all the time, and turned white.
+The light of a torch comes from within its flame, so texels that glow get no light of lamps and other surfaces on top of that (`shareBesideGlow`). All of lava's glow, so none of these passes look for light there (`KIND_GLOWING`). Other blocks have dark texels in between, which would get darker if the denoiser found nothing beside them. For what else is that close, such as the frame of a lantern, light grows no brighter within half a block (`FULL_LIGHT_DISTANCE`), and that of a held light within a whole one (`HELD_FULL_LIGHT_DISTANCE`): the walls of a tunnel and the block that is being mined are that close all the time, and turned white.
 
 ### Light Changes
 

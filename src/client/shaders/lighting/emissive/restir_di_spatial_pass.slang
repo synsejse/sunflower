@@ -113,7 +113,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     RTXDI_DIReservoir reservoir = RTXDI_EmptyDIReservoir();
     Shading shading = Shading();
-    if (isLit(albedoImage[pixel].a))
+    if (reflectsLamps(albedoImage[pixel].a))
     {
         VisibleSurface surface = loadVisibleSurface(pixel);
         reservoir = frame.has(Feature::LongExposure)

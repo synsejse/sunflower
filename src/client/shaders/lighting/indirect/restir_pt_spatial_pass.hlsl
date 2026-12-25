@@ -90,7 +90,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (any(pixel >= frame.size))
         return;
 
-    if (!isLit(albedoImage[pixel].a))
+    if (!reflectsLamps(albedoImage[pixel].a))
     {
         diffuseOutput[pixel] = 0;
         if (frame.has(Feature::SmoothRelief))

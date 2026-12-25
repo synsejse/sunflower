@@ -1,5 +1,6 @@
 // Traces the camera ray and writes what it hits into the G-buffer. FrameTargets describes each image.
 module gbuffer;
+import common.color;
 import common.frame;
 import common.refraction;
 import common.visible_surface;
@@ -8,11 +9,13 @@ import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
+import lighting.surface_lighting;
 import material.brdf;
 import material.hit_material;
 import material.ipbr.ipbr;
 import material.portals;
 import material.relief;
+import material.surface_material;
 import material.wet_puddles;
 import post.bloom.distant_light_bokeh;
 import translucency.water_glass;
@@ -105,7 +108,8 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
         shaded.material.color = distantLightAlbedo(
             shaded.material.color, surface.position, surface.geometricNormal, hit.distance);
     }
-    emissionOutput[pixel] = shaded.emission();
+    float3 emission = shaded.emission();
+    emissionOutput[pixel] = emission;
 
     IpbrMaterial material = shaded.material;
     float3 normal = surface.normal;
@@ -116,7 +120,11 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
             addPuddle(query, surface, direction, footprint, material, normal);
     }
     materialOutput[pixel] = float2(material.metalness, material.reflectance);
-    albedoOutput[pixel] = float4(material.color, hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : KIND_LIT);
+    // Other blocks have dark texels between those that glow, and the denoiser would mix the light on both.
+    bool isLava = material.id == SurfaceMaterial::Lava;
+    bool outshinesLamps = isLava && shareBesideGlow(emission, srgbToLinear(material.color)) == 0;
+    float kind = hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : outshinesLamps ? KIND_GLOWING : KIND_LIT;
+    albedoOutput[pixel] = float4(material.color, kind);
     writeNormals(pixel, surface, normal, surface.foliage == Foliage::Plant ? 1 : roughnessOf(material.smoothness),
         hit.hasFlag(FLAG_DYNAMIC));
 }

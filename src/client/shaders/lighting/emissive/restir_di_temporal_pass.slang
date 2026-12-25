@@ -92,7 +92,7 @@ RTXDI_DIReservoir findEmitter(uint2 pixel, VisibleSurface surface)
 
 RTXDI_DIReservoir resample(uint2 pixel)
 {
-    if (!isLit(albedoImage[pixel].a))
+    if (!reflectsLamps(albedoImage[pixel].a))
     {
         surfacePointOutput[pixel] = NO_SURFACE_POINT;
         return RTXDI_EmptyDIReservoir();
