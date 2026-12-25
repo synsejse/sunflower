@@ -243,10 +243,16 @@ float3 coloredLightFog(View view)
     return glow * (1 - blindnessOrDarkness()) / range;
 }
 
+// Lava and powder snow hide everything beyond a block or two.
+bool seesAir()
+{
+    return frame.cameraMedium == Medium::Air || frame.cameraMedium == Medium::Water;
+}
+
 // Lightshafts or beams, linear, or the storm.
 AirLayer volumetrics(View view, float jitter)
 {
-    if (!frame.has(Feature::VolumetricLight) || frame.cameraMedium == Medium::Lava)
+    if (!frame.has(Feature::VolumetricLight) || !seesAir())
         return AirLayer();
 
     switch (frame.dimension)
@@ -280,7 +286,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     AirLayer air = volumetrics(view, spatiotemporalNoise(texel, frame.frameIndex).x);
     volumetricsOutput[texel] = max(float4(air.light, air.transmittance.x), 0);
 
-    bool hasLightFog = frame.has(Feature::ColoredLightFog) && frame.cameraMedium != Medium::Lava;
+    bool hasLightFog = frame.has(Feature::ColoredLightFog) && seesAir();
     // The square of how bright it looks. The fourth power of faint light is too small for the format, so each color
     // would end at an edge of its own.
     lightFogOutput[texel] = hasLightFog ? sqrt(max(coloredLightFog(view), 0)) : 0;
