@@ -287,7 +287,8 @@ public final class LightGrid implements AutoCloseable {
                 Math.floorDiv(this.center.getZ() - SIZE_Z / 2 + cellBlocks / 2, cellBlocks) * cellBlocks);
 
         List<LightGridBuilder.Section> nearby = new ArrayList<>();
-        this.sections.values().removeIf(section -> !this.level.hasChunk(
+        // A client's level itself always claims to have a chunk.
+        this.sections.values().removeIf(section -> !this.level.getChunkSource().hasChunk(
                 SectionPos.blockToSectionCoord(section.origin().getX()),
                 SectionPos.blockToSectionCoord(section.origin().getZ())));
         for (LightGridBuilder.Section section : this.sections.values()) {

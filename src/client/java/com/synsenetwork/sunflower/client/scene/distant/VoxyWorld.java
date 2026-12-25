@@ -111,7 +111,8 @@ final class VoxyWorld implements AutoCloseable {
 
         for (int x = center.x() - vanillaChunks; x <= center.x() + vanillaChunks; x++) {
             for (int z = center.z() - vanillaChunks; z <= center.z() + vanillaChunks; z++) {
-                if (level.hasChunk(x, z)) {
+                // The level itself always claims to have a chunk.
+                if (level.getChunkSource().hasChunk(x, z)) {
                     this.load(new ChunkPos(x, z));
                 }
             }
