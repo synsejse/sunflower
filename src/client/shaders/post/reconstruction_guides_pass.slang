@@ -67,8 +67,8 @@ Guides guidesAt(uint2 pixel)
     {
         float2 material = materialImage[pixel];
         Gloss gloss = { material.x, material.y };
-        guides.specularAlbedo = specularReflectance(gloss.straightOn(guides.diffuseAlbedo),
-            saturate(dot(surface.normal, surface.view)), surface.roughness);
+        guides.specularAlbedo = specularReflectance(gloss.straightOn(guides.diffuseAlbedo), surface.viewCosine(),
+            surface.roughness);
         guides.diffuseAlbedo *= (1 - gloss.metalness) * (1 - guides.specularAlbedo);
 
         float2 surfaceMotion = motionVectorImage[pixel].xy;

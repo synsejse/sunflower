@@ -60,8 +60,7 @@ public float3 litSurface(VisibleSurface surface, float3 srgbAlbedo, float3 emiss
     float3 albedo = srgbToLinear(srgbAlbedo);
     float3 sun = sunlightReaching(surface, light);
     float3 around = lightAround(surface, light, shareBesideGlow(emission, albedo));
-    float3 mirrored = specularReflectance(gloss.straightOn(albedo), saturate(dot(surface.normal, surface.view)),
-        surface.roughness);
+    float3 mirrored = specularReflectance(gloss.straightOn(albedo), surface.viewCosine(), surface.roughness);
     return albedo * (1 - gloss.metalness) * (1 - mirrored) * (sun + around)
         + mirrored * mirroredLight(surface, light, sun, around) + emission;
 }
