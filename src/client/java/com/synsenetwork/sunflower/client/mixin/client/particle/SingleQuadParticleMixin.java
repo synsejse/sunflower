@@ -7,7 +7,9 @@ import com.synsenetwork.sunflower.client.scene.dynamic.ParticleMotion;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.particle.TerrainParticle;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,6 +25,9 @@ public abstract class SingleQuadParticleMixin extends Particle {
     /** One less than what tells entity_effects.slang that vanilla lights something fully. */
     @Unique
     private static final int MAX_LIGHT_AROUND = 239;
+    /** What TerrainParticle multiplies the color of its block with, to look as shaded as the block's sides. */
+    @Unique
+    private static final float SHADE_OF_CRUMBS = 0.6F;
 
     @Unique
     private @Nullable ParticleMotion sunflower$motion;
@@ -44,6 +49,17 @@ public abstract class SingleQuadParticleMixin extends Particle {
             ((ParticleMotion.Holder) state).sunflower$particleBatch().add(layer, this.sunflower$motion);
         }
         return layer;
+    }
+
+    /** The crumbs of blocks get their shade from the traced light. With vanilla's on top they were nearly black. */
+    @ModifyExpressionValue(method = EXTRACT, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/util/ARGB;colorFromFloat(FFFF)I"))
+    private int sunflower$takeShadeOffCrumbs(int color) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null || !renderer.isActive() || !((Object) this instanceof TerrainParticle)) {
+            return color;
+        }
+        return ARGB.scaleRGB(color, 1 / SHADE_OF_CRUMBS);
     }
 
     /** Vanilla adds what glowing particles give off to the light around them. The shaders need to know both. */

@@ -566,7 +566,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `QuadParticleFeatureRendererMixin` — skips the model-view copy and transform request during traced frames when vanilla has no particle group to draw.
   - `WaterDropParticleMixin` / `DripParticleMixin` — put splashes and dripping water into `DynamicMaterials.WATER_DROPS`, a layer of their own. Its geometry has `FLAG_WATER_DROP`, and `layerTexel` gives it the color and light of rain (`weather.slang`) instead of its texture's.
   - `UnderwaterParticleMixin` — makes what drifts in water grey, as our water colors the light on it already.
-  - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state. The first also splits the light on a particle into what is around it and its own.
+  - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state. The first also splits the light on a particle into what is around it and its own, and gives the crumbs of blocks the full color of their block: vanilla darkens them to 60 %, in place of the shade that is traced here.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
   - `LevelStorageSourceMixin` — lets whoever opens a save, to delete or back it up for example, wait until `DistantTerrain` has closed its files in there. Other saves open at once.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
