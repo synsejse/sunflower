@@ -85,10 +85,18 @@ public float3 nightHighlight(float3 color, float strength)
 
 public static const float STAR_HIGHLIGHT = 0.55;
 
-// To add to the End's sky.
-public float3 endStars(float3 direction)
+// What a pixel as wide as so many stars shows of one. Without it, they would flicker in ripples.
+public float starShare(float width)
 {
-    float2 position = 0.325 * direction.xz / (abs(direction.y) + length(direction.xz));
+    return 1 / max(pow2(width), 1);
+}
+
+// To add to the End's sky. `spread` is how wide a pixel is at distance 1.
+public float3 endStars(float3 direction, float spread)
+{
+    static const float SCALE = 0.325;
+    float length = abs(direction.y) + length(direction.xz);
+    float2 position = SCALE * direction.xz / length;
     if (direction.y < 0)
         position += 100;
     position = floor(position * STARS_PER_UNIT) / STARS_PER_UNIT;
@@ -100,7 +108,7 @@ public float3 endStars(float3 direction)
     // Only as far as there are beams before them.
     float beams = max(200 - abs(68 - frame.cameraWorldPosition.y), 0) / 200;
     color *= pow(smoothstep(0, 0.25, height), min(beams + 0.001, 1));
-    return nightHighlight(color, STAR_HIGHLIGHT);
+    return nightHighlight(color, STAR_HIGHLIGHT) * starShare(spread * SCALE * STARS_PER_UNIT / length);
 }
 
 // Vanilla's flash sprite is this wide from its middle to its edge at distance 1, and fades like a bell curve.

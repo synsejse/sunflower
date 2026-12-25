@@ -29,6 +29,9 @@ static const float WAVE_FADE_TEXELS = 8;
 static const float GLITTER_SHARE = 1.3;
 static const float MAX_GLITTER_ROUGHNESS = 0.2;
 static const float MIN_GLITTER_ROUGHNESS = 0.1;
+// How far the waves of waveNormal turn a mirrored ray per block of the surface and at most, both on average.
+static const float TURN_PER_BLOCK = 1.3;
+static const float MAX_TURN = 0.12;
 static const float WATER_IOR = 1.333;
 // How far waves may turn a ray, at most. Close to total reflection there would be no limit.
 static const float MAX_REFRACTION = 0.1;
@@ -210,6 +213,17 @@ float3 waveNormal(Surface surface, float3 direction, float distance, float2 ring
     slope *= WAVE_SLOPE * (1 - 0.7 * grazing);
     float3 normal = mul(normalize(float3(slope, 1)), waterBasis(flat));
     return normalize(normal + float3(rings.x, 0, rings.y) * flat.y);
+}
+
+// How wide, at distance 1, what a pixel of a translucent surface mirrors is. Waves turn the rays of neighbouring pixels
+// apart, the more of the waves a pixel covers, up to as far as the slopes of any two of them differ.
+public float mirrorSpread(Surface surface, float3 direction, float distance)
+{
+    if (!isWater(surface.translucentBlock) || !frame.has(Feature::WaterWaves))
+        return frame.textureSpread;
+
+    float turn = TURN_PER_BLOCK * footprintOn(surface, direction, distance);
+    return frame.textureSpread + turn / (1 + turn / MAX_TURN);
 }
 
 // How much of the sun's light water mirrors, with `normal` from waveNormal. Only this shows the finest ripples, as

@@ -275,7 +275,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
             {
                 // Without a ray, the sky is in the mirror as far as it lights the surface.
                 float noise = spatiotemporalNoise(pixel, frame.frameIndex).x;
-                reflection = skyInMirror(surface.position, reflected, 1, noise);
+                float spread = mirrorSpread(surface, direction, hit.distance);
+                reflection = skyInMirror(surface.position, reflected, 1, spread, noise);
                 if (isWater(surface.translucentBlock))
                 {
                     // Ripples also mirror the sun beside this part of the sky, so it is taken to be in view as well.

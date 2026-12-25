@@ -49,7 +49,7 @@ float4 traceSpecular(uint2 pixel, VisibleSurface surface)
     else if (seesSky(surface.skyLight))
     {
         // Rough surfaces rarely find the sun, so the composite pass adds its highlight there.
-        color = skyInMirror(surface.position, direction, mirrorShare(surface.roughness), noise.x);
+        color = skyInMirror(surface.position, direction, mirrorShare(surface.roughness), spread, noise.x);
     }
     return float4(clampRadiance(gammaToLinear(layers.over(color))) * (1 - sharedShare), hit.distance);
 }

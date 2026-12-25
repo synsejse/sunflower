@@ -58,10 +58,10 @@ public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> q
     return end;
 }
 
-// What a reflected ray sees where it has hit nothing, gamma-encoded. `discShare` as for reflectedSky, `noise` hides the
-// steps through clouds and aurora.
-public float3 skyInMirror(float3 position, float3 direction, float discShare, float noise)
+// What a reflected ray sees where it has hit nothing, gamma-encoded. `discShare` and `spread` as for reflectedSky,
+// `noise` hides the steps through clouds and aurora.
+public float3 skyInMirror(float3 position, float3 direction, float discShare, float spread, float noise)
 {
-    float3 sky = linearToGamma(reflectedSky(direction, discShare, noise));
+    float3 sky = linearToGamma(reflectedSky(direction, discShare, spread, noise));
     return frame.has(Feature::Clouds) ? reflectedClouds(position, direction, noise).air.over(sky) : sky;
 }

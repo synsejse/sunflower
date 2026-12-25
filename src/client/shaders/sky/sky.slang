@@ -98,27 +98,28 @@ public float3 skyWithDisc(float3 direction, float3 aurora)
 {
     float3 sky = skyGamma(direction, false);
     if (frame.dimension == Dimension::End)
-        return sky + endStars(direction) + endFlash(direction);
+        return sky + endStars(direction, frame.pixelSpread) + endFlash(direction);
     if (frame.dimension == Dimension::Nether)
         return sky;
 
     // Stars lie behind the moon, aurora and nebulae in front of it.
     Disc disc = celestialDisc(direction);
-    return lerp(sky + nightStars(direction), disc.color, disc.opacity) + aurora + nightNebula(direction);
+    return lerp(sky + nightStars(direction, frame.pixelSpread), disc.color, disc.opacity) + aurora
+        + nightNebula(direction, frame.pixelSpread);
 }
 
 // What a reflection shows of it, linear. `discShare` is how much of the discs, the stars and all else that stands out
-// it should show. `noise` as for auroraBorealis.
-public float3 reflectedSky(float3 direction, float discShare, float noise)
+// it should show. `spread` is how wide a part of the sky a pixel mirrors, `noise` as for auroraBorealis.
+public float3 reflectedSky(float3 direction, float discShare, float spread, float noise)
 {
     float3 sky = skyGamma(direction, true);
     if (discShare <= 0 || frame.dimension == Dimension::Nether)
         return gammaToLinear(sky);
     if (frame.dimension == Dimension::End)
-        return gammaToLinear(sky + (endStars(direction) + endFlash(direction)) * discShare);
+        return gammaToLinear(sky + (endStars(direction, spread) + endFlash(direction)) * discShare);
 
-    sky += (nightStars(direction) + auroraBorealis(direction, noise, AURORA_STEPS_REFLECTED)
-        + nightNebula(direction)) * discShare;
+    sky += (nightStars(direction, spread) + auroraBorealis(direction, noise, AURORA_STEPS_REFLECTED)
+        + nightNebula(direction, spread)) * discShare;
     Disc disc = celestialDisc(direction);
     return lerp(gammaToLinear(sky), min(gammaToLinear(disc.color), MAX_REFLECTED_DISC), disc.opacity * discShare);
 }

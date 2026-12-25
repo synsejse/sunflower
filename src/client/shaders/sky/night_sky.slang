@@ -68,7 +68,8 @@ float3 starLight(float2 cell, float visibility)
     return nightHighlight(pow2(max(star - 0.7, 0)) * visibility * STAR_COLOR, STAR_HIGHLIGHT);
 }
 
-public float3 nightStars(float3 direction)
+// `spread` is how wide a pixel is at distance 1.
+public float3 nightStars(float3 direction, float spread)
 {
     if (!frame.has(Feature::Stars) || direction.y <= 0)
         return 0;
@@ -85,7 +86,9 @@ public float3 nightStars(float3 direction)
 
     // A traced pixel spans more of the sky when upscaling. Weigh the four nearest cells by how much
     // of the pixel they cover, in the same gamma space as the sky. Limit the footprint to one cell.
-    float width = min(1, frame.pixelSpread * SCALE / (direction.y + 0.5 * length(direction.xz)));
+    float width = spread * SCALE / (direction.y + 0.5 * length(direction.xz));
+    visibility *= starShare(width);
+    width = min(1, width);
     float2 cell = floor(position - 0.5);
     float2 share = saturate((position - cell - 1) / width + 0.5);
     float3 upper = lerp(starLight(cell, visibility), starLight(cell + float2(1, 0), visibility), share.x);
@@ -123,8 +126,8 @@ float nebulaCloud(float2 position, float minimum)
 }
 
 // Clouds of gas that drift and change so slowly that each night has its own. By flytrap,
-// https://godotshaders.com/shader/2d-nebula-shader/.
-public float3 nightNebula(float3 direction)
+// https://godotshaders.com/shader/2d-nebula-shader/. `spread` as for the stars.
+public float3 nightNebula(float3 direction, float spread)
 {
     if (!frame.has(Feature::NightNebulae))
         return 0;
@@ -155,8 +158,10 @@ public float3 nightNebula(float3 direction)
     nebula.a *= min(pow4(nebula.a), 1);
 
     // It has stars of its own.
-    float2 cell = floor(position * 0.25 * STARS_PER_UNIT) / STARS_PER_UNIT;
-    nebula.rgb *= 1.5 + 10 * pow2(max(starNoise(cell) * starNoise(cell + 0.1) - 0.6, 0));
+    static const float SCALE = 0.25 * STARS_PER_UNIT;
+    float2 cell = floor(position * SCALE) / STARS_PER_UNIT;
+    float width = spread * SCALE / (direction.y + 0.75 * length(direction.xz));
+    nebula.rgb *= 1.5 + 10 * pow2(max(starNoise(cell) * starNoise(cell + 0.1) - 0.6, 0)) * starShare(width);
 
     // Measure the gas before it fades towards the horizon and the moon. A faint wisp gains little, and
     // the extra light levels off in the densest knots so their stars still stand out.

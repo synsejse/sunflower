@@ -244,7 +244,7 @@ public struct PathVertex : ILightTarget
                     return light + weight * skyLightAlong(query, origin, direction, surface.skyLight);
 
                 return seesSky(surface.skyLight)
-                    ? light + weight * reflectedSky(direction, mirrorShare(vertex.roughness), 0.5) : light;
+                    ? light + weight * reflectedSky(direction, mirrorShare(vertex.roughness), spread, 0.5) : light;
             }
 
             vertex = PathVertex(hit, direction, footprint, mirrors ? 1 : 0);

@@ -27,8 +27,9 @@ static const float MIN_DENSITY = 1e-5;
 // Keeps rays from running along the layer forever.
 static const float MIN_SLOPE = 1e-5;
 
-// Where camera_clouds_pass.slang has no marches of earlier frames to average, several at once do instead. The fewer
-// steps each one takes, the noisier and cheaper it is, so that all pixels get about SAMPLES in total.
+// Where there are no marches of earlier frames to average, several at once do instead: in reflections, and in
+// camera_clouds_pass.slang where the past shows something else. The fewer steps each one takes, the noisier and cheaper
+// it is, so that all pixels get about SAMPLES in total.
 static const float SAMPLES = 24;
 static const uint MIN_MARCHES = 2;
 public static const uint MAX_MARCHES = 8;
@@ -269,10 +270,11 @@ public CloudRay cameraCloudRay(float3 direction, float distance, float skyShare)
     return { frame.eye, direction, distance - 1, skyShare };
 }
 
-// The clouds before the sky that a ray from `position` has found. In a single march, as reflections are noisy anyway.
+// The clouds before the sky that a ray from `position` has found. On water, only TAA or the upscaler smooths them.
 public CloudLayer reflectedClouds(float3 position, float3 direction, float noise)
 {
-    CloudLayer clouds = marchClouds({ position, direction, NO_CLOUDS_DISTANCE, 1 }, 1, noise);
+    CloudRay ray = { position, direction, NO_CLOUDS_DISTANCE, 1 };
+    CloudLayer clouds = marchClouds(ray, cloudSpan(ray).marches(), noise);
     clouds.applyBlindness();
     return clouds;
 }

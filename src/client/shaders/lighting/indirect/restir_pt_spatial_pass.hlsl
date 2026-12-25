@@ -80,7 +80,7 @@ RTXDI_PTReservoir resample(uint2 pixel)
 // How much brighter the sky looks than the light that surfaces reflect evenly from there, see skyLightFrom.
 float3 mirroredSkyRatio(float3 direction)
 {
-    return reflectedSky(direction, 0, 0) / max(skyLightFrom(direction) * frame.ambientIntensity, 1e-6);
+    return reflectedSky(direction, 0, 0, 0) / max(skyLightFrom(direction) * frame.ambientIntensity, 1e-6);
 }
 
 [shader("compute")]
