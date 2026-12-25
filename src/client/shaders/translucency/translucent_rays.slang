@@ -201,6 +201,9 @@ public float3 lightShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
     TintFilter filter = { direction, beamWidth, beamWidth > 0 ? 0 : NO_CAUSTICS, BEAM_CONTRAST };
     SceneHit blocker = traverse(query, ray,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
+    // A ray to a lamp in water goes in, but not out again.
+    if (filter.waterDepth < 0 && distance < MAX_DISTANCE)
+        filter.waterDepth += distance;
     return blocker.exists() ? 0 : filter.share();
 }
 
