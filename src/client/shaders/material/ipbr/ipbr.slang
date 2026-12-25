@@ -130,6 +130,16 @@ public struct IpbrMaterial
         return textures[slot].Load(int3(position, 0)).rgb;
     }
 
+    // Of all the quad's texture, if it has all mip levels.
+    float3 averageTexel()
+    {
+        uint slot = NonUniformResourceIndex(textureIndex);
+        uint width, height, levels;
+        textures[slot].GetDimensions(0, width, height, levels);
+        float2 middle = uv - fromMiddle * halfTexels / float2(width, height);
+        return textures[slot].SampleLevel(middle, log2(2 * halfTexels)).rgb;
+    }
+
     // From the middle of the texture to the middle of the texel, squared.
     float fromMiddleSquared()
     {

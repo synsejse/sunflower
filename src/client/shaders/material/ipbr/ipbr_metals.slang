@@ -108,6 +108,12 @@ extension IpbrMaterial
             stone();
     }
 
+    // How a color differs from gray.
+    float3 chroma(float3 color)
+    {
+        return color - dot(color, float3(1.0 / 3));
+    }
+
     // Stone's ores have some texels of rock that are as colorful as the metal, but none of them are this bright or
     // dark.
     bool isUnlikeRock()
@@ -291,6 +297,16 @@ extension IpbrMaterial
             break;
         case SurfaceMaterial::NetheriteBlock:
             smoothness = pow2(color.r * 2);
+            break;
+        case SurfaceMaterial::OtherMetal:
+            metalness = 1;
+            smoothness = 0.15 + 0.45 * luma(color);
+            break;
+        case SurfaceMaterial::OtherOre:
+            smoothness = pow4(color.g) * 0.5;
+            // Most of an ore's texture is rock, and so is its average.
+            if (length(chroma(color) - chroma(averageTexel())) > 0.22)
+                glowAsOre(1 + luma(color), 0.5);
             break;
         }
     }

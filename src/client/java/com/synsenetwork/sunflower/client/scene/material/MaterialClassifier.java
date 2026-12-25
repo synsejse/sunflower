@@ -14,7 +14,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +22,7 @@ import java.util.function.BiConsumer;
 
 /**
  * Knows which {@link SurfaceMaterial} blocks, entities and items are made of, from {@code block.properties}, {@code
- * entity.properties} and {@code item.properties}.
+ * entity.properties} and {@code item.properties}. Those of blocks of mods are {@link ModBlockMaterials guessed}.
  *
  * <p>Blocks may be looked up from any thread, the rest only from the render thread.
  */
@@ -48,7 +47,10 @@ public final class MaterialClassifier {
     private final Map<Identifier, SurfaceMaterial> sprites = new HashMap<>();
 
     public MaterialClassifier() {
-        Arrays.fill(this.blockStates, SurfaceMaterial.UNKNOWN);
+        ModBlockMaterials ofMods = new ModBlockMaterials();
+        for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
+            this.blockStates[Block.getId(state)] = ofMods.of(state);
+        }
         this.read("block", this::addBlock);
         this.read("entity", (name, material) -> BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(name))
                 .ifPresent(type -> this.entities.putIfAbsent(type, material)));

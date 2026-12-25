@@ -29,6 +29,8 @@ public enum SurfaceMaterial : uint
     RedstoneBlock, RedstoneOre, DeepslateRedstoneOre, LitRedstoneOre, LitDeepslateRedstoneOre, DiamondBlock,
     DiamondOre, DeepslateDiamondOre, EmeraldBlock, EmeraldOre, DeepslateEmeraldOre, LapisBlock, LapisOre,
     DeepslateLapisOre, AmethystBlock, AmethystCluster, QuartzBlock, CoalBlock, NetheriteBlock,
+    // Those of mods, in any color.
+    OtherMetal, OtherOre,
     // The Nether and the End.
     Netherrack, CrimsonNylium, WarpedNylium, Blackstone, GildedBlackstone, Basalt, SoulSand, MagmaBlock, NetherBricks,
     RedNetherBricks, NetherGoldOre, NetherQuartzOre, AncientDebris, Obsidian, CryingObsidian, RespawnAnchor,
