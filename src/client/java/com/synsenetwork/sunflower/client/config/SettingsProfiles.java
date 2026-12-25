@@ -29,7 +29,8 @@ import java.util.stream.Stream;
 final class SettingsProfiles {
     private static final String FORMAT = "sunflower-1";
     private static final int MAX_LENGTH = 32_768;
-    private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}_ -]{1,32}");
+    static final int MAX_NAME_LENGTH = 32;
+    private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}_ -]{1," + MAX_NAME_LENGTH + "}");
     private static final String FILE_PREFIX = "profile-";
     private static final String FILE_SUFFIX = ".json";
 

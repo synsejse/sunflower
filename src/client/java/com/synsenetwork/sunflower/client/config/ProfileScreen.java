@@ -20,7 +20,6 @@ final class ProfileScreen extends Screen {
     private static final int ROW_STEP = 24;
     private static final int COLUMN_GAP = 4;
     private static final int BACK_WIDTH = 150;
-    private static final int MAX_NAME_LENGTH = 32;
 
     // From the middle of the screen: the title, the name, two rows of buttons, the status and Back.
     private static final int TITLE_Y = -73;
@@ -69,7 +68,7 @@ final class ProfileScreen extends Screen {
                 .bounds(middleX + half - ROW_HEIGHT, nameY, ROW_HEIGHT, ROW_HEIGHT).build());
         this.name = this.addRenderableWidget(new EditBox(this.font, left + nameInset, nameY,
                 2 * (half - nameInset), ROW_HEIGHT, this.name, Component.translatable("sunflower.profiles.name")));
-        this.name.setMaxLength(MAX_NAME_LENGTH);
+        this.name.setMaxLength(SettingsProfiles.MAX_NAME_LENGTH);
         this.name.setHint(Component.translatable("sunflower.profiles.name"));
         this.name.setResponder(value -> this.status = Component.translatable("sunflower.profiles.hint"));
 
