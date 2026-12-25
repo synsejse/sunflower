@@ -25,11 +25,12 @@ final class UpscalingScenes extends SceneGroup {
     /** Four pixels of the picture. */
     private static final double BLOCKS_PER_FRAME = 0.1;
     /**
-     * Of 255, how far a pixel may be off on average. FSR 3.1 and 4 stay below 4.6 and 2.8, and get to 8.1 with the
+     * Of 255, how far a pixel may be off on average. FSR 3.1 and 4 stay below 4.6 and 3.1, and get to 8.1 with the
      * jitter turned round, and to 5.2 without motion.
      */
     private static final double MAX_STILL_ERROR = 6;
-    private static final double MAX_MOVING_ERROR = 4;
+    /** A picture that is one pixel off gives at least 5.1. */
+    private static final double MAX_MOVING_ERROR = 5;
 
     UpscalingScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);

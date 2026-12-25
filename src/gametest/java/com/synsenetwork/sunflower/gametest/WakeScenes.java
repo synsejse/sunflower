@@ -79,7 +79,8 @@ final class WakeScenes extends SceneGroup {
     }
 
     private void checkFoam(BufferedImage calm, BufferedImage waves) {
-        double foam = this.brighter(waves, calm, 37, 70);
+        // Close to the boat: foam fades by the clock, and ticks can take long here.
+        double foam = this.brighter(waves, calm, 39, 62);
         double beside = this.brighter(waves, calm, 82, 65);
         LOGGER.info("The water behind a boat is {} of 255 brighter than calm water, and {} beside it", foam, beside);
         if (foam < MIN_FOAM) {

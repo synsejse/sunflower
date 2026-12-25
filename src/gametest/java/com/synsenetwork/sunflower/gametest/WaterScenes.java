@@ -196,7 +196,10 @@ final class WaterScenes extends SceneGroup {
         BufferedImage even = this.picture("caustics_" + depth + "_off");
         this.configure(config -> config.waterCaustics = true);
 
-        Difference difference = this.difference(lines, even, BLOCK_PIXELS);
+        // The sun's mirror image wanders through the upper half with the waves.
+        int height = lines.getHeight() / 2;
+        Difference difference = this.difference(lines.getSubimage(0, height, lines.getWidth(), height),
+                even.getSubimage(0, height, even.getWidth(), height), BLOCK_PIXELS);
         LOGGER.info("Caustics in {} water: {} of 255 of contrast, {} brighter", depth, difference.absolute(),
                 difference.brighter());
         if (difference.absolute() < MIN_CAUSTICS || Math.abs(difference.brighter()) > MAX_CAUSTICS_LIGHT) {
