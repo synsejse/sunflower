@@ -8,6 +8,7 @@ import geometry.greedy_mesh;
 import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
+import material.surface_material;
 import translucency.water_glass;
 
 // SceneBindings binds these.
@@ -68,6 +69,23 @@ public struct SceneHit
     public bool isTranslucent()
     {
         return geometryRecords[record].layer == LAYER_TRANSLUCENT;
+    }
+
+    // Whether this is a flame of terrain, which gives light and casts no shadow. Those of entities are FLAG_SHADOWLESS.
+    public bool isFlame(float3 rayDirection)
+    {
+        switch (loadMaterial(geometryRecords[record], triangle))
+        {
+        case SurfaceMaterial::Fire:
+        case SurfaceMaterial::SoulFire:
+            return true;
+        case SurfaceMaterial::Campfire:
+        case SurfaceMaterial::SoulCampfire:
+            // The flames stand diagonally on the logs.
+            return all(abs(surface(rayDirection).geometricNormal.xz) > 0.5);
+        default:
+            return false;
+        }
     }
 
     // Whether an opaque surface has no hole here, by the alpha of its texture.
@@ -239,13 +257,16 @@ struct CutoutFilter : IHitFilter
     }
 };
 
-// The same for rays without a width. They know the mip level beforehand, which spares them the corners' positions.
-struct SharpCutoutFilter : IHitFilter
+// The same for shadow rays without a width, which flames let through. They know the mip level beforehand, which spares
+// them the corners' positions.
+struct ShadowFilter : IHitFilter
 {
+    float3 direction;
+
     [mutating]
     bool stopsAt(SceneHit hit)
     {
-        return hit.isSolid();
+        return hit.isSolid() && !hit.isFlame(direction);
     }
 };
 
@@ -354,15 +375,15 @@ public SceneHit waterHit(float4 layer, float distance)
     return { distance, f32tof16(-layer.w) - FIRST_NORMAL, f32tof16(layer.z) - FIRST_NORMAL, layer.xy };
 }
 
-// Whether anything opaque is closer than `distance`. Ends at whatever the ray meets first, which makes it cheaper than
-// trace.
+// Whether anything that blocks light is closer than `distance`. Ends at whatever the ray meets first, which makes it
+// cheaper than trace.
 public bool isOccluded(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance, uint mask)
 {
     if (distance <= 0)
         return false;
 
     RayDesc ray = { origin, 0, direction, distance };
-    SharpCutoutFilter filter = {};
+    ShadowFilter filter = { direction };
     return traverse(query, ray,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter).exists();
 }

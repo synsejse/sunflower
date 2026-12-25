@@ -10,7 +10,6 @@ import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
 import material.entity_effects;
-import material.surface_material;
 import sky.clouds;
 import translucency.water_glass;
 
@@ -124,23 +123,6 @@ static const float NO_CAUSTICS = -1;
 // view.
 static const float BEAM_CONTRAST = 2;
 
-// Whether a surface is a flame of terrain, which gives light and casts no shadow. Those of entities are FLAG_SHADOWLESS.
-bool isFlame(SceneHit hit, Surface surface)
-{
-    switch (loadMaterial(geometryRecords[hit.record], hit.triangle))
-    {
-    case SurfaceMaterial::Fire:
-    case SurfaceMaterial::SoulFire:
-        return true;
-    case SurfaceMaterial::Campfire:
-    case SurfaceMaterial::SoulCampfire:
-        // The flames stand diagonally on the logs.
-        return all(abs(surface.geometricNormal.xz) > 0.5);
-    default:
-        return false;
-    }
-}
-
 // Multiplies what all blocks on the way leave of a light, linear.
 struct TintFilter : IHitFilter
 {
@@ -196,7 +178,7 @@ struct TintFilter : IHitFilter
             surface.uv = surface.mapping.uvMiddle;
         float4 texel = sampleSurface(hit, surface);
         if (!hit.isTranslucent())
-            return hit.isSolid(texel.a) && !isFlame(hit, surface);
+            return hit.isSolid(texel.a) && !hit.isFlame(direction);
         if (surface.isCovered && frame.has(Feature::FancyGlass))
             return false;
 
