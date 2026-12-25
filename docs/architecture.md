@@ -561,6 +561,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `WaterDropParticleMixin` / `DripParticleMixin` — put splashes and dripping water into `DynamicMaterials.WATER_DROPS`, a layer of their own. Its geometry has `FLAG_WATER_DROP`, and `layerTexel` gives it the color and light of rain (`weather.slang`) instead of its texture's.
   - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state. The first also splits the light on a particle into what is around it and its own.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
+  - `LevelStorageSourceMixin` — lets whoever opens a save, to delete or back it up for example, wait until `DistantTerrain` has closed its files in there.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
   - `BannerRendererMixin` — gives our collector the patterns of a banner or shield at once instead of layer by layer.
   - `RenderTypeAccessor`, `RenderSetupAccessor`, `FlameFeatureRendererInvoker`, `LeashFeatureRendererInvoker` — open up what `DynamicMaterials` and the collector need to know about vanilla's feature rendering.

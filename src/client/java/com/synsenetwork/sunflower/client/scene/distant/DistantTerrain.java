@@ -217,10 +217,15 @@ public final class DistantTerrain implements AutoCloseable {
         this.level = null;
     }
 
+    /** Waits until the last world is stored and its files, which lie in the save, are closed. */
+    public void finishClosing() {
+        this.closing.join();
+    }
+
     @Override
     public void close() {
         this.clear();
-        this.closing.join();
+        this.finishClosing();
         this.worker.shutdown();
         this.meshWorker.shutdown();
         this.builder.close();

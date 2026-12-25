@@ -16,10 +16,13 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.storage.LevelStorageSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -79,9 +82,9 @@ final class DistantTerrainScenes extends SceneGroup {
         this.setRenderDistance(4);
         // Reopen the database so only saved voxels can supply the distant forest.
         this.configure(config -> config.distantTerrain = false);
+        this.context.waitTicks(2);
+        this.openSave();
         this.screenshot("distant_before");
-        // Voxy closes in the background, and its files can't be open twice.
-        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().status().equals("Off"));
         this.context.runOnClient(client -> new VoxyBorders().check(client.level));
         this.context.runOnClient(client -> new VoxyBuildings().check(client.level));
         this.configure(config -> config.debugView = DebugView.ALBEDO);
@@ -343,6 +346,21 @@ final class DistantTerrainScenes extends SceneGroup {
     private long triangles() {
         return this.context.computeOnClient(
                 client -> SunflowerRenderer.instance().distantTerrain().stats().triangleCount());
+    }
+
+    /** Voxy closes in the background, but whoever opens a save may be about to delete it. */
+    private void openSave() {
+        this.context.runOnClient(client -> {
+            try (LevelStorageSource.LevelStorageAccess save = client.getLevelSource().createAccess("sunflower_empty")) {
+                String status = SunflowerRenderer.instance().distantTerrain().status();
+                save.deleteLevel();
+                if (!status.equals("Off")) {
+                    throw new AssertionError("Voxy's files are still open: " + status);
+                }
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
     }
 
     /** Voxy saves chunks and Sunflower builds distant tiles in the background, and neither tells when it is done. */
