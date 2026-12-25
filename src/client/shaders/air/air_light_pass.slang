@@ -63,9 +63,9 @@ struct Segment
     }
 };
 
-// Light of an emitter in the air along a segment on average, unless something shades it, and a point of the segment
-// that is more likely the more of the light is there.
-float3 emitterGlow(Emitter emitter, Segment segment, float noise, inout Random random, out float3 point)
+// The share of an emitter's haze that is in the air along a segment on average, unless something shades it, and a point
+// of the segment that is more likely the more of it is there.
+float glowShare(Emitter emitter, Segment segment, float noise, inout Random random, out float3 point)
 {
     float3 toEmitter = emitter.position - frame.eye;
     float closest = dot(toEmitter, segment.direction);
@@ -89,7 +89,7 @@ float3 emitterGlow(Emitter emitter, Segment segment, float noise, inout Random r
     }
     // Even the last of the glow is visible, so that it would end at an edge.
     float fade = pow2(1 - pow2(offsetSquared / (GLOW_RADIUS * GLOW_RADIUS)));
-    return emitter.haze() * (GLOW_SPREAD * fade * stride * sum / (segment.end - segment.start));
+    return GLOW_SPREAD * fade * stride * sum / (segment.end - segment.start);
 }
 
 // The glow of all emitters along a segment, of which one that is drawn decides about their shadows.
@@ -104,6 +104,7 @@ float3 glowAlong(inout RayQuery<RAY_FLAG_NONE> query, Segment segment, float2 no
     uint chosenKey = 0;
     float3 chosenPoint = 0;
     float3 glowSum = 0;
+    float shareSum = 0;
     float weightSum = 0;
     for (uint i = 0; i < GLOW_CANDIDATES; i++)
     {
@@ -111,10 +112,12 @@ float3 glowAlong(inout RayQuery<RAY_FLAG_NONE> query, Segment segment, float2 no
         float probability;
         float3 point;
         Emitter emitter = cell.draw((i + noise.x) / GLOW_CANDIDATES, random, key, probability);
-        float3 glow = emitterGlow(emitter, segment, frac(noise.y + i * GOLDEN), random, point)
+        float share = glowShare(emitter, segment, frac(noise.y + i * GOLDEN), random, point)
             / (probability * GLOW_CANDIDATES);
+        float3 glow = emitter.haze() * share;
         float weight = luminance(glow);
         glowSum += glow;
+        shareSum += share;
         weightSum += weight;
         if (random.next() * weightSum >= weight)
             continue;
@@ -126,7 +129,10 @@ float3 glowAlong(inout RayQuery<RAY_FLAG_NONE> query, Segment segment, float2 no
     // The ray speaks for all candidates, whose colors would be noisier if only one of them was left.
     if (weightSum < MIN_GLOW || isShaded(query, chosenPoint, chosenKey, chosen, chosen.samplePoint(random.next2())))
         return 0;
-    return glowSum * lightGridCoverage(middle);
+    // Light that floods a grid never gets brighter than at its lamps. The blocks of a lava ocean would add up to
+    // several times that, and only the glow would be left of the land around it.
+    float limited = 1 / sqrt(sqrt(1 + pow4(shareSum)));
+    return glowSum * (limited * lightGridCoverage(middle));
 }
 
 struct AirLight
