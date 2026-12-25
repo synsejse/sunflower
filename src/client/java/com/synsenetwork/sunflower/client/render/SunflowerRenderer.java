@@ -369,15 +369,20 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.clear();
         this.uniforms.resetHistory();
         this.wakes.reset();
+        this.resetFrameHistory();
+    }
+
+    private void resetFrameHistory() {
+        this.denoiser.resetHistory();
+        this.frameWarp.resetHistory();
+        this.passes.hands.resetHistory();
         this.resetPictureHistory();
     }
 
+    /** Only the finished picture. The light on its surfaces and the way that the camera turns still hold. */
     private void resetPictureHistory() {
-        this.denoiser.resetHistory();
         this.upscaler.resetHistory();
         this.frameGenerator.resetHistory();
-        this.frameWarp.resetHistory();
-        this.passes.hands.resetHistory();
         this.previous = null;
     }
 
@@ -479,6 +484,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         FrameView view = this.uniforms.write(this.frame, tracedFrom, pixelSpread, state, settings, look.exposure(),
                 photo, unusedX, unusedY, this.distantTerrain.renderDistanceBlocks(), this.denoiser.isAvailable());
         if (!view.hasHistory()) {
+            this.resetFrameHistory();
+        } else if (view.newMedium()) {
             this.resetPictureHistory();
         }
         this.prepareImages(target, view, debugView);

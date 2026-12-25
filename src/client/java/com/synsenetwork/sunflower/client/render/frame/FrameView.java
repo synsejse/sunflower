@@ -31,6 +31,8 @@ import org.jspecify.annotations.Nullable;
  * @param volumetrics      whether anything in the air gives or scatters light
  * @param clouds           whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
  * @param hasHistory       whether screen-space passes can reuse the previous view
+ * @param newMedium        whether the camera has just gone into or out of water, lava, or powder snow, so that the same
+ *                         surfaces make quite another picture
  * @param rainPuddles      whether the ground may be wet from the rain, which only then is looked for
  * @param wind             what moves the foliage
  * @param jitter           how far off the middle of their pixels the camera rays go, in pixels
@@ -46,9 +48,9 @@ public record FrameView(CameraView camera, PictureSettings picture, boolean emis
                         boolean restirPt, boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse,
                         boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean waterWaves,
                         boolean waterCaustics, boolean coloredLightFog, boolean airGrid, boolean volumetrics,
-                        boolean clouds, boolean hasHistory, boolean rainPuddles, FoliageWind wind, Vector2fc jitter,
-                        boolean antiAliases, boolean reconstructed, @Nullable PhotoSample photo, float frameMs,
-                        float smoothedFps) {
+                        boolean clouds, boolean hasHistory, boolean newMedium, boolean rainPuddles, FoliageWind wind,
+                        Vector2fc jitter, boolean antiAliases, boolean reconstructed, @Nullable PhotoSample photo,
+                        float frameMs, float smoothedFps) {
     /** See {@link PhotoSample#isRaw}. */
     public boolean isRaw() {
         return this.photo != null && this.photo.isRaw();

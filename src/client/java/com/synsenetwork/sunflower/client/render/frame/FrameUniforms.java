@@ -235,8 +235,9 @@ public final class FrameUniforms implements AutoCloseable {
                 config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
                 lightChanges, softSunShadow, config.waterWaves, waterCaustics, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
-                this.canCompare(camera, state, picture), rainPuddles, this.atmosphere.wind(state, config), jitter,
-                antiAliases, reconstructed, photo, frameMs, MS_PER_SECOND / this.smoothedFrameMs);
+                this.canCompare(camera, picture), this.isInNewMedium(state), rainPuddles,
+                this.atmosphere.wind(state, config), jitter, antiAliases, reconstructed, photo, frameMs,
+                MS_PER_SECOND / this.smoothedFrameMs);
     }
 
     private boolean hasVolumetricLight(SunflowerConfig config) {
@@ -244,16 +245,19 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Whether passes can find what they see in the previous picture. */
-    private boolean canCompare(CameraView camera, LevelRenderState state, PictureSettings picture) {
+    private boolean canCompare(CameraView camera, PictureSettings picture) {
         if (this.previous == null || this.atmosphere.timeJumped()) {
             return false;
         }
 
         CameraView before = this.previous.view().camera();
         return picture.equals(this.previous.view().picture())
-                && state.cameraRenderState.fogType == this.previous.medium()
                 && camera.camera().closerThan(before.camera(), Atmosphere.TELEPORT_BLOCKS)
                 && camera.forward().dot(before.forward()) > 0;
+    }
+
+    private boolean isInNewMedium(LevelRenderState state) {
+        return this.previous != null && state.cameraRenderState.fogType != this.previous.medium();
     }
 
     private int features(FrameView view, LevelRenderState state, SunflowerConfig config) {
@@ -301,9 +305,12 @@ public final class FrameUniforms implements AutoCloseable {
         FrameView last = before.view();
         boolean volumetrics = now.smoothVolumetrics() && before.smoothVolumetrics()
                 && view.coloredLightFog() == last.coloredLightFog();
-        boolean clouds = view.clouds() && last.clouds() && now.cloudAltitude() == before.cloudAltitude();
+        // Under water, the sky that clouds fade into is too bright until composite_pass.slang dims it, so their average
+        // would show as a pale ghost above the surface.
+        boolean clouds = view.clouds() && last.clouds() && now.cloudAltitude() == before.cloudAltitude()
+                && !view.newMedium();
         return Kept.VOLUMETRICS.bitIf(volumetrics)
-                | Kept.PICTURE.bitIf(view.antiAliases() && last.antiAliases())
+                | Kept.PICTURE.bitIf(view.antiAliases() && last.antiAliases() && !view.newMedium())
                 | Kept.CLOUDS.bitIf(clouds)
                 | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
                 | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights() && !view.isRaw())
