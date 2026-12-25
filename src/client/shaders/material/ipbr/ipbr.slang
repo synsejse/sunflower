@@ -130,14 +130,23 @@ public struct IpbrMaterial
         return textures[slot].Load(int3(position, 0)).rgb;
     }
 
-    // Of all the quad's texture, if it has all mip levels.
+    // Of all the quad's texture. Vanilla's setting may leave it without mip levels, so one sample isn't enough.
     float3 averageTexel()
     {
+        static const uint SIDE = 4;
         uint slot = NonUniformResourceIndex(textureIndex);
         uint width, height, levels;
         textures[slot].GetDimensions(0, width, height, levels);
-        float2 middle = uv - fromMiddle * halfTexels / float2(width, height);
-        return textures[slot].SampleLevel(middle, log2(2 * halfTexels)).rgb;
+        float2 extent = halfTexels / float2(width, height);
+        float2 corner = uv - (fromMiddle + 1) * extent;
+
+        float3 sum = 0;
+        for (uint i = 0; i < SIDE * SIDE; i++)
+        {
+            float2 place = (float2(i % SIDE, i / SIDE) + 0.5) / SIDE;
+            sum += textures[slot].SampleLevel(corner + 2 * extent * place, log2(2 * halfTexels / SIDE)).rgb;
+        }
+        return sum / (SIDE * SIDE);
     }
 
     // From the middle of the texture to the middle of the texel, squared.
