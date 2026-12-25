@@ -10,6 +10,8 @@ public enum Foliage : uint
     // Grass, flowers and crops. They are lit like the ground they grow on, whichever way their quads face.
     Plant,
     Leaves,
+    // Falling leaves and all other particles, which take light from all around. No vertex says so, see loadSurface.
+    Particle,
 };
 
 // How wind moves it, in the order of FoliageType.Wave.

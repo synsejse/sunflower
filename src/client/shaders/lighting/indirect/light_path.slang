@@ -329,17 +329,19 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
 // Rays that get below the surface through its vertex normals come out again on top.
 public float3 aboveSurface(float3 direction, float3 normal, float3 geometricNormal, Foliage foliage)
 {
-    // A plant's normal has nothing to do with its quads, and both sides of them are open.
-    if (foliage == Foliage::Plant)
+    // The normal of a plant or a particle has nothing to do with its quads, and both sides of them are open.
+    if (foliage == Foliage::Plant || foliage == Foliage::Particle)
         return direction;
 
     float3 up = geometricNormal * (dot(geometricNormal, normal) >= 0 ? 1 : -1);
     return direction - 2 * min(dot(direction, up), 0) * up;
 }
 
-// A direction for light that a surface reflects evenly.
+// A direction for light that a surface reflects evenly. Above a leaf that falls, there are more leaves in the way.
 public float3 scatter(float3 normal, float3 geometricNormal, Foliage foliage, float2 noise)
 {
+    if (foliage == Foliage::Particle)
+        return sampleSphere(noise);
     return aboveSurface(sampleCosine(normal, noise), normal, geometricNormal, foliage);
 }
 

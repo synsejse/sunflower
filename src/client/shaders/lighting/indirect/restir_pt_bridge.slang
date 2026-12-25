@@ -7,6 +7,7 @@ import common.surface_point;
 import common.visible_surface;
 import geometry.ray_traversal;
 import geometry.terrain;
+import geometry.vertex_light_word;
 import lighting.direct_light;
 import lighting.indirect.light_path;
 import lighting.surface_lighting;
@@ -150,11 +151,17 @@ public bool RAB_AreMaterialsSimilar(RAB_Material a, RAB_Material b)
     return true;
 }
 
+// How likely `scatter` returns a direction, times pi. All that a surface reflects evenly is as much of the light.
+float evenShare(VisibleSurface surface, float3 direction)
+{
+    return surface.foliage == Foliage::Particle ? 0.25 : saturate(dot(surface.normal, direction));
+}
+
 // How much of the light from a direction it reflects to the viewer, evenly in x and as a highlight in y.
 public float2 reflectedShares(RAB_Surface surface, float3 direction)
 {
     VisibleSurface seen = surface.seen;
-    float2 shares = float2(saturate(dot(seen.normal, direction)), 0);
+    float2 shares = float2(evenShare(seen, direction), 0);
     float specularShare = surface.specularShare();
     if (specularShare > 0)
         shares.y = specularShare * specularResponse(seen.normal, seen.view, direction, seen.roughness);
@@ -185,7 +192,7 @@ public float3 reflectedDirection(RAB_Surface surface, float lobe, float2 noise)
 public float RAB_SurfaceEvaluateBrdfPdf(RAB_Surface surface, float3 direction)
 {
     VisibleSurface seen = surface.seen;
-    float pdf = saturate(dot(seen.normal, direction)) / PI;
+    float pdf = evenShare(seen, direction) / PI;
     float mirrored = surface.specularShare() * MAX_MIRRORED;
     return mirrored > 0 ? lerp(pdf, microfacetPdf(seen.normal, seen.view, direction, seen.roughness), mirrored) : pdf;
 }

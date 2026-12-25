@@ -73,8 +73,9 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
     float3 prevPosition = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
         surface.position, frame.cameraDelta);
     float2 motion = screenMotion(mul(frame.prevWorldToClip, float4(prevPosition, 1)), clip, pixel, waterDistance);
+    bool isDynamic = hit.hasFlag(FLAG_DYNAMIC) && surface.foliage != Foliage::Particle;
     motionVectorOutput[pixel] = float4(motion, prevViewDepth(prevPosition) - viewZ,
-        hit.hasFlag(FLAG_DYNAMIC) ? MOTION_DYNAMIC : encodeFoliage(surface.foliage));
+        isDynamic ? MOTION_DYNAMIC : encodeFoliage(surface.foliage));
 
     if (frame.has(Feature::WaterWaves))
         refractionOutput[pixel] = packRefraction(surface.position - reconstructPosition(cameraRay(pixel), viewZ),

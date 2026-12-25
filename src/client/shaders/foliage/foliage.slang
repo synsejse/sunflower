@@ -1,4 +1,4 @@
-// Plants and leaves are so thin that light shines through them.
+// Plants and leaves are so thin that light shines through them. Particles are lit much like them.
 module foliage;
 import common.frame;
 import common.math;
@@ -20,15 +20,17 @@ static const float MAX_GLOW = 4;
 static const float FOLIAGE_CODE_STEP = 0.125;
 static const float MAX_FOLIAGE_CODE = 0.5;
 
-// For the alpha of the motion vector image, where dynamic geometry has a 1.
+// For the alpha of the motion vector image, where dynamic geometry other than particles has MOTION_DYNAMIC.
 public float encodeFoliage(Foliage foliage)
 {
-    return uint(foliage) * FOLIAGE_CODE_STEP;
+    return foliage == Foliage::Particle ? MOTION_PARTICLE : uint(foliage) * FOLIAGE_CODE_STEP;
 }
 
 public Foliage decodeFoliage(float code)
 {
-    return code <= MAX_FOLIAGE_CODE ? Foliage(uint(code / FOLIAGE_CODE_STEP + 0.5)) : Foliage::None;
+    if (code <= MAX_FOLIAGE_CODE)
+        return Foliage(uint(code / FOLIAGE_CODE_STEP + 0.5));
+    return code == MOTION_PARTICLE ? Foliage::Particle : Foliage::None;
 }
 
 // With the upward shading normal NRD would blur light between plants at the same height, however far apart.
@@ -47,7 +49,7 @@ public void swapPlantNormals(Foliage foliage, inout float3 normal, inout float3 
 // are lit like the ground they stand on, as crossed quads would show their own angles.
 public Surface foliageSurface(Surface surface)
 {
-    if (!frame.has(Feature::FoliageSubsurface))
+    if (!frame.has(Feature::FoliageSubsurface) && surface.foliage != Foliage::Particle)
         surface.foliage = Foliage::None;
     if (surface.foliage == Foliage::Plant)
         surface.normal = float3(0, 1, 0);
@@ -73,7 +75,7 @@ float transmittedCosine(Foliage foliage, float3 geometricNormal, float3 light)
 // Lamps are often beside plants or below them, where the ground's normal would leave them dark next to a bright wall.
 public float emitterCosine(Foliage foliage, float3 normal, float3 geometricNormal, float3 light)
 {
-    if (foliage == Foliage::Plant)
+    if (foliage == Foliage::Plant || foliage == Foliage::Particle)
         return max(light.y, -TRANSMITTANCE * light.y) + BLADE_COSINE * length(light.xz);
     return max(dot(normal, light), 0) + transmittedCosine(foliage, geometricNormal, light);
 }

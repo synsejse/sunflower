@@ -116,7 +116,7 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
 Bounce indirectLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, uint2 texel, inout Random random)
 {
     float2 noise = spatiotemporalNoise(texel + INDIRECT_NOISE_OFFSET, frame.frameIndex);
-    if (surface.isRound)
+    if (surface.foliage == Foliage::Particle)
     {
         float3 direction = sampleSphere(noise);
         return lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);

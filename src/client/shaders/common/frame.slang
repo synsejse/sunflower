@@ -314,7 +314,13 @@ public static const float KIND_GLOWING = 160.0 / 255;
 public static const float KIND_UNLIT = 1;
 
 // What moves by itself, in the motion vector image's alpha. Foliage has smaller ones, see encodeFoliage.
+public static const float MOTION_PARTICLE = 0.75;
 public static const float MOTION_DYNAMIC = 1;
+
+public bool isMoving(float4 motion)
+{
+    return motion.w >= MOTION_PARTICLE;
+}
 
 // viewZ where there is no surface: far beyond any geometry.
 public static const float SKY_VIEW_Z = -1e6;

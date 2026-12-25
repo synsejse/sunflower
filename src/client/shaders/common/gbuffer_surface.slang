@@ -47,10 +47,10 @@ public VisibleSurface loadVisibleSurface(uint2 pixel)
     surface.roughness = normalRoughness.w;
     surface.skyLight = meta.b;
     surface.blockLight = meta.a;
-    float kind = motionVectorImage[pixel].w;
-    surface.foliage = decodeFoliage(kind);
+    float4 motion = motionVectorImage[pixel];
+    surface.foliage = decodeFoliage(motion.w);
     swapPlantNormals(surface.foliage, surface.normal, surface.geometricNormal);
-    surface.isDynamic = kind == MOTION_DYNAMIC;
+    surface.isDynamic = isMoving(motion);
     if (surface.isLitFlat())
         surface.geometricNormal = surface.normal;
     return surface;

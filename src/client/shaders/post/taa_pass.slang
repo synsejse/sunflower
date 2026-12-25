@@ -99,7 +99,7 @@ struct Neighbourhood
     // In pixels per frame.
     float speed(uint2 pixel)
     {
-        if (motion.w != MOTION_DYNAMIC)
+        if (!isMoving(motion))
             return 0;
 
         float3 position = reconstructPosition(steadyCameraRay(pixel), motion.z);
@@ -133,7 +133,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         // Catches up with what is new instead of fading to it.
         frames = min(frames, lerp(FRAMES_AFTER_CHANGE, MAX_FRAMES, 1 / overshoot));
         // What moved here is gone. On a rough background its colors could pass for some of this.
-        if (now.motion.w != MOTION_DYNAMIC)
+        if (!isMoving(now.motion))
             frames = lerp(frames, 1, saturate(prevSpeed[pixelAt(prevUv)] * MAX_SPEED));
         color = lerp(previous, color, 1 / frames);
     }

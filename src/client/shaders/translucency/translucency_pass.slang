@@ -87,7 +87,8 @@ struct TracedLayerLight : ILayerLight
         if (!frame.has(Feature::TranslucentLight))
             return vanilla;
 
-        float nearbyBlocks = isWater(surface.translucentBlock) ? WATER_BODY_BLOCKS : surface.isRound ? CLOUD_BLOCKS : 0;
+        float nearbyBlocks = isWater(surface.translucentBlock) ? WATER_BODY_BLOCKS
+            : surface.foliage == Foliage::Particle ? CLOUD_BLOCKS : 0;
         float4 traced = LightImage(layerLightImage, layerNormalImage, layerDepthImage)
             .around(surface.position, surface.geometricNormal, vanilla, nearbyBlocks);
         return float4(traced.rgb + heldLightThrough(surface), traced.a);

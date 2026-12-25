@@ -12,7 +12,7 @@ import material.entity_effects;
 static const float TRANSMITTED_SHARE = 0.5;
 // How much of the light from any direction shows on something round. A ball would take half of that on average, but
 // smoke and mist also scatter it around within.
-static const float ROUND_SHARE = 0.5;
+static const float PARTICLE_SHARE = 0.5;
 
 // Whether a surface is of water that scatters the sun's light towards the camera from all along the way through it.
 // A shadow then has no outline on that surface: it dims the water by as much of the way as it covers.
@@ -41,8 +41,8 @@ public float transmittedShareOf(Surface surface)
 // How much of the light from a direction shows on a surface with this normal, whichever side of it that is on.
 public float shareFrom(Surface surface, float3 normal, float3 direction)
 {
-    if (surface.isRound)
-        return ROUND_SHARE;
+    if (surface.foliage == Foliage::Particle)
+        return PARTICLE_SHARE;
     float cosLight = dot(normal, direction);
     return cosLight >= 0 ? cosLight : -cosLight * transmittedShareOf(surface);
 }
