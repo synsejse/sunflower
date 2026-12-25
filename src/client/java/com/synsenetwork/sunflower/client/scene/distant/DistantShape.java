@@ -3,7 +3,6 @@ package com.synsenetwork.sunflower.client.scene.distant;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -11,7 +10,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
-import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,20 +55,18 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
 
         List<BlockStateModelPart> parts = new ArrayList<>();
         model.collectParts(RandomSource.create(0), parts);
-        List<BakedQuad> quads = new ArrayList<>();
-        float bottom = 1;
-        float top = 0;
+        List<QuadBounds> quads = new ArrayList<>();
         for (BlockStateModelPart part : parts) {
             for (Direction direction : DIRECTIONS) {
-                quads.addAll(part.getQuads(direction));
+                part.getQuads(direction).forEach(quad -> quads.add(QuadBounds.of(quad)));
             }
-            quads.addAll(part.getQuads(null));
+            part.getQuads(null).forEach(quad -> quads.add(QuadBounds.of(quad)));
         }
-        for (BakedQuad quad : quads) {
-            for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
-                bottom = Math.min(bottom, quad.position(vertex).y());
-                top = Math.max(top, quad.position(vertex).y());
-            }
+        float bottom = 1;
+        float top = 0;
+        for (QuadBounds quad : quads) {
+            bottom = Math.min(bottom, quad.minY());
+            top = Math.max(top, quad.maxY());
         }
         bottom = Math.clamp(bottom, 0, 1);
         top = Math.clamp(top, 0, 1);
@@ -97,7 +93,7 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
      * Share of the drawn side that the quads cover when looked at along {@code axis}. Quads that lie along the axis
      * cover nothing.
      */
-    private static float coverage(List<BakedQuad> quads, Direction.Axis axis, float bottom, float top) {
+    private static float coverage(List<QuadBounds> quads, Direction.Axis axis, float bottom, float top) {
         int covered = 0;
         for (int row = 0; row < SAMPLES; row++) {
             for (int column = 0; column < SAMPLES; column++) {
@@ -107,8 +103,8 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
                 float x = u;
                 float y = axis == Direction.Axis.Y ? 0 : bottom + v * (top - bottom);
                 float z = axis == Direction.Axis.X ? u : v;
-                for (BakedQuad quad : quads) {
-                    if (contains(quad, axis, x, y, z)) {
+                for (QuadBounds quad : quads) {
+                    if (quad.covers(axis, x, y, z)) {
                         covered++;
                         break;
                     }
@@ -116,23 +112,6 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
             }
         }
         return (float) covered / (SAMPLES * SAMPLES);
-    }
-
-    /** Whether the point lies inside the quad's bounds on the two coordinates other than {@code axis}. */
-    private static boolean contains(BakedQuad quad, Direction.Axis axis, float x, float y, float z) {
-        float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
-        for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
-            Vector3fc position = quad.position(vertex);
-            minX = Math.min(minX, position.x());
-            minY = Math.min(minY, position.y());
-            minZ = Math.min(minZ, position.z());
-            maxX = Math.max(maxX, position.x());
-            maxY = Math.max(maxY, position.y());
-            maxZ = Math.max(maxZ, position.z());
-        }
-        return (axis == Direction.Axis.X || x > minX && x < maxX)
-                && (axis == Direction.Axis.Y || y > minY && y < maxY)
-                && (axis == Direction.Axis.Z || z > minZ && z < maxZ);
     }
 
     boolean isEmpty() {

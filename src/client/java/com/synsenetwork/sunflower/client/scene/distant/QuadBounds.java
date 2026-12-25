@@ -1,0 +1,38 @@
+package com.synsenetwork.sunflower.client.scene.distant;
+
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.Direction;
+import org.joml.Vector3fc;
+
+/** The box around a quad of a block's model, in blocks from the block's corner. Most quads lie along its axes. */
+record QuadBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+    static QuadBounds of(BakedQuad quad) {
+        float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
+        for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
+            Vector3fc position = quad.position(vertex);
+            minX = Math.min(minX, position.x());
+            minY = Math.min(minY, position.y());
+            minZ = Math.min(minZ, position.z());
+            maxX = Math.max(maxX, position.x());
+            maxY = Math.max(maxY, position.y());
+            maxZ = Math.max(maxZ, position.z());
+        }
+        return new QuadBounds(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /** Of the side that faces along {@code axis}, in square blocks. */
+    float area(Direction.Axis axis) {
+        return switch (axis) {
+            case X -> (this.maxY - this.minY) * (this.maxZ - this.minZ);
+            case Y -> (this.maxX - this.minX) * (this.maxZ - this.minZ);
+            case Z -> (this.maxX - this.minX) * (this.maxY - this.minY);
+        };
+    }
+
+    /** Whether the point lies in the box when looked at along {@code axis}, whose own coordinate doesn't count. */
+    boolean covers(Direction.Axis axis, float x, float y, float z) {
+        return (axis == Direction.Axis.X || x > this.minX && x < this.maxX)
+                && (axis == Direction.Axis.Y || y > this.minY && y < this.maxY)
+                && (axis == Direction.Axis.Z || z > this.minZ && z < this.maxZ);
+    }
+}

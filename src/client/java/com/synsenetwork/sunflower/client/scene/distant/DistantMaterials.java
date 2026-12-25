@@ -18,7 +18,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -96,7 +95,7 @@ final class DistantMaterials {
             for (BlockStateModelPart part : parts) {
                 for (Direction culling : new Direction[]{direction, null}) {
                     for (BakedQuad quad : part.getQuads(culling)) {
-                        float area = this.area(quad);
+                        float area = QuadBounds.of(quad).area(quad.direction().getAxis());
                         if (quad.direction() == direction && area > largestArea) {
                             largest = quad;
                             largestArea = area;
@@ -126,24 +125,5 @@ final class DistantMaterials {
                     this.resolve(Blocks.SNOW.defaultBlockState())[Direction.UP.ordinal()];
         }
         return faces;
-    }
-
-    /** Of the quad's bounds, in square blocks. Model quads are rectangles along the block's axes. */
-    private float area(BakedQuad quad) {
-        float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
-        for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
-            Vector3fc position = quad.position(vertex);
-            minX = Math.min(minX, position.x());
-            minY = Math.min(minY, position.y());
-            minZ = Math.min(minZ, position.z());
-            maxX = Math.max(maxX, position.x());
-            maxY = Math.max(maxY, position.y());
-            maxZ = Math.max(maxZ, position.z());
-        }
-        return switch (quad.direction().getAxis()) {
-            case X -> (maxY - minY) * (maxZ - minZ);
-            case Y -> (maxX - minX) * (maxZ - minZ);
-            case Z -> (maxX - minX) * (maxY - minY);
-        };
     }
 }
