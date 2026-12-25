@@ -80,6 +80,8 @@ final class DistantTerrainScenes extends SceneGroup {
         // Reopen the database so only saved voxels can supply the distant forest.
         this.configure(config -> config.distantTerrain = false);
         this.screenshot("distant_before");
+        // Voxy closes in the background, and its files can't be open twice.
+        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().status().equals("Off"));
         this.context.runOnClient(client -> new VoxyBorders().check(client.level));
         this.context.runOnClient(client -> new VoxyBuildings().check(client.level));
         this.configure(config -> config.debugView = DebugView.ALBEDO);
@@ -292,9 +294,13 @@ final class DistantTerrainScenes extends SceneGroup {
 
     /**
      * Every dimension has a Voxy world of its own. The Nether and the End have no sky light, so everything exposed
-     * counts there, the caves under the Nether's roof too.
+     * counts there, the caves under the Nether's roof too. What was built right before leaving the overworld has to be
+     * there for someone who comes back elsewhere.
      */
     private void otherDimensions() {
+        this.run("fill 48 130 50 63 169 65 gold_block");
+        this.settle();
+
         for (String[] place : new String[][]{{"the_nether", "-96 94 -96 315 4"}, {"the_end", "70 80 0 90 5"}}) {
             this.goToDimension(place[0], place[1]);
             this.settle();
@@ -318,7 +324,20 @@ final class DistantTerrainScenes extends SceneGroup {
             });
             this.setRenderDistance(12);
         }
-        this.goToDimension("overworld", "14.823 110 58.499 -72.3 14");
+
+        this.goToDimension("overworld", "-240 150 58 -90 0");
+        this.settle();
+        this.context.waitTicks(2 * DISTANT_TICKS);
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+        BufferedImage picture = this.picture("distant_tower");
+        this.configure(config -> config.debugView = DebugView.NONE);
+
+        int gold = picture.getRGB(picture.getWidth() / 2, picture.getHeight() / 2);
+        int red = gold >> 16 & 255;
+        int blue = gold & 255;
+        if (red < 200 || blue > 150) {
+            throw new AssertionError("The tower built before leaving is missing: " + Integer.toHexString(gold));
+        }
     }
 
     private long triangles() {

@@ -16,19 +16,24 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import org.jspecify.annotations.Nullable;
 
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 
 /**
  * One Voxy world, opened through Voxy's own storage config and world identifier. The render thread hands it the
- * chunks that arrive and depart, and the worker reads tiles out of it through {@link VoxyMesher}.
+ * chunks that arrive, change and depart, and the worker reads tiles out of it through {@link VoxyMesher} and closes it.
  */
 final class VoxyWorld implements AutoCloseable {
     /** Chunks whose sections are copied into Voxy per frame. */
     private static final int CAPTURES_PER_FRAME = 4;
+    /** How long closing waits for Voxy to store the chunks that it was handed. */
+    private static final long MAX_STORING_NANOS = 10_000_000_000L;
+    private static final long STORING_POLL_NANOS = 5_000_000L;
 
     /** Origin in blocks and voxel width of a changed column of sections. */
     record Change(int x, int z, int step) {
@@ -61,17 +66,20 @@ final class VoxyWorld implements AutoCloseable {
         }
     }
 
+    private final ClientLevel level;
     private final Storage storage;
     private final WorldEngine world;
     private final VoxyMesher mesher;
     /** Loaded chunks that haven't been copied into Voxy yet, oldest first. */
     private final Set<ChunkPos> pending = new LinkedHashSet<>();
+    /** Loaded chunks whose blocks changed after they were copied. */
+    private final Set<ChunkPos> outdated = new HashSet<>();
     /** Added by Voxy's workers. */
     private final Set<Change> changed = ConcurrentHashMap.newKeySet();
-    private boolean closed;
 
     /** @param vanillaChunks render distance, whose chunks may have arrived before distant terrain was switched on */
     VoxyWorld(ClientLevel level, ChunkPos center, int vanillaChunks) {
+        this.level = level;
         this.storage = new Storage();
         try {
             this.world = this.storage.getOrCreate(WorldIdentifier.of(level), true);
@@ -98,9 +106,16 @@ final class VoxyWorld implements AutoCloseable {
         this.pending.add(pos);
     }
 
+    void blockChanged(ChunkPos pos) {
+        if (!this.pending.contains(pos)) {
+            this.outdated.add(pos);
+        }
+    }
+
     /** Vanilla is about to drop this column. Voxy takes a snapshot before its light data disappears. */
     void unload(LevelChunk chunk) {
         this.pending.remove(chunk.getPos());
+        this.outdated.remove(chunk.getPos());
         this.storage.getIngestService().enqueueIngest(this.world, chunk);
     }
 
@@ -108,13 +123,24 @@ final class VoxyWorld implements AutoCloseable {
      * Copies loaded chunks into Voxy once their light has arrived. Vanilla keeps a ring of chunks beyond the ones it
      * compiles, which would otherwise only reach Voxy when they unload.
      */
-    void capture(ClientLevel level) {
-        LevelLightEngine light = level.getLightEngine();
-        int remaining = CAPTURES_PER_FRAME;
+    void capture() {
+        this.capture(CAPTURES_PER_FRAME);
+    }
+
+    /** Copies what Voxy is missing before the level goes away, which drops its chunks without unloading them. */
+    void captureRest() {
+        this.pending.addAll(this.outdated);
+        this.outdated.clear();
+        this.capture(this.pending.size());
+    }
+
+    private void capture(int limit) {
+        LevelLightEngine light = this.level.getLightEngine();
+        int remaining = limit;
         Iterator<ChunkPos> iterator = this.pending.iterator();
         while (iterator.hasNext() && remaining > 0) {
             ChunkPos pos = iterator.next();
-            LevelChunk chunk = level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false);
+            LevelChunk chunk = this.level.getChunkSource().getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false);
             if (chunk == null) {
                 iterator.remove();
                 continue;
@@ -146,22 +172,20 @@ final class VoxyWorld implements AutoCloseable {
         }
     }
 
-    /** Worker only. Close waits for a read to finish before it lets go of the world. */
-    synchronized DistantSurface read(DistantTile tile, DistantTile.Sampling sampling,
-                                     @Nullable DistantSurface previous) {
-        if (this.closed) {
-            return DistantSurface.empty(sampling.step());
-        }
+    /** Worker only. */
+    DistantSurface read(DistantTile tile, DistantTile.Sampling sampling, @Nullable DistantSurface previous) {
         return this.mesher.read(tile, sampling, previous);
     }
 
+    /** Worker only, after the last read. Takes up to a second even when idle, as Voxy waits for a thread that sleeps. */
     @Override
-    public synchronized void close() {
-        if (this.closed) {
-            return;
+    public void close() {
+        // Voxy forgets what is still queued when it shuts down.
+        long deadline = System.nanoTime() + MAX_STORING_NANOS;
+        while (this.storage.getIngestService().getTaskCount() > 0 && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(STORING_POLL_NANOS);
         }
 
-        this.closed = true;
         this.world.releaseRef();
         this.storage.shutdown();
     }

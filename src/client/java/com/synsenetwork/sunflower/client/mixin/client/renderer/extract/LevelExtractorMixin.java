@@ -95,12 +95,22 @@ public abstract class LevelExtractorMixin {
                 regions.get());
     }
 
-    /** Water that falls or no longer does changes the foam around it, farther than vanilla looks for neighbours. */
+    /**
+     * Distant terrain keeps copies of chunks. Water that falls or no longer does changes the foam around it, farther
+     * than vanilla looks for neighbours.
+     */
     @Inject(method = "setBlockDirty(Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/level/block/state/BlockState;"
             + "Lnet/minecraft/world/level/block/state/BlockState;)V", at = @At("TAIL"))
-    private void sunflower$spreadFoam(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
-        if (FallingWater.isFalling(oldState.getFluidState()) == FallingWater.isFalling(newState.getFluidState())) {
+    private void sunflower$blockChanged(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (renderer == null) {
+            return;
+        }
+
+        renderer.distantTerrain().blockChanged(this.level, pos);
+        if (!renderer.isEnabled()
+                || FallingWater.isFalling(oldState.getFluidState()) == FallingWater.isFalling(newState.getFluidState())) {
             return;
         }
 

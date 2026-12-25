@@ -19,6 +19,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -53,8 +54,11 @@ public final class DistantTerrain implements AutoCloseable {
     /** Why it doesn't run in this level, or null. */
     private @Nullable String problem;
     private @Nullable ClientLevel level;
-    /** Null while off. */
+    /** Null while off, like {@link #tiles}. */
+    private @Nullable VoxyWorld world;
     private @Nullable DistantTiles tiles;
+    /** Done once the last world is closed. Voxy can't open its files twice. */
+    private CompletableFuture<Void> closing = CompletableFuture.completedFuture(null);
     private long revision;
     /** Vanilla's render distance in blocks, the least that fog keeps. */
     private int vanillaBlocks;
@@ -70,15 +74,22 @@ public final class DistantTerrain implements AutoCloseable {
 
     /** Vanilla received this column. */
     public void load(ClientLevel level, ChunkPos pos) {
-        if (this.tiles != null && this.level == level) {
-            this.tiles.load(pos);
+        if (this.world != null && this.level == level) {
+            this.world.load(pos);
+        }
+    }
+
+    /** What Voxy has stored of this column is out of date. */
+    public void blockChanged(@Nullable ClientLevel level, BlockPos pos) {
+        if (this.world != null && this.level == level) {
+            this.world.blockChanged(ChunkPos.containing(pos));
         }
     }
 
     /** Vanilla is about to drop this column, which Voxy takes a snapshot of. */
     public void unload(ClientLevel level, LevelChunk chunk) {
-        if (this.tiles != null && this.level == level) {
-            this.tiles.unload(chunk);
+        if (this.world != null && this.level == level) {
+            this.world.unload(chunk);
         }
     }
 
@@ -94,7 +105,7 @@ public final class DistantTerrain implements AutoCloseable {
 
     public String status() {
         if (!SunflowerConfig.HANDLER.instance().distantTerrain) {
-            return "Off";
+            return this.closing.isDone() ? "Off" : "Storing chunks";
         }
         String reason = this.whyNot();
         if (reason != null) {
@@ -152,12 +163,12 @@ public final class DistantTerrain implements AutoCloseable {
             return;
         }
         if (this.tiles == null) {
-            if (this.problem != null) {
+            if (this.problem != null || !this.closing.isDone()) {
                 return;
             }
             try {
-                VoxyWorld world = new VoxyWorld(level, ChunkPos.containing(BlockPos.containing(camera)), vanillaChunks);
-                this.tiles = new DistantTiles(world, this.worker, this.meshWorker, this.builder, this.materials,
+                this.world = new VoxyWorld(level, ChunkPos.containing(BlockPos.containing(camera)), vanillaChunks);
+                this.tiles = new DistantTiles(this.world, this.worker, this.meshWorker, this.builder, this.materials,
                         this.foliage);
             } catch (RuntimeException | LinkageError failure) {
                 this.problem = "Voxy could not open this world. See the log for details";
@@ -166,9 +177,10 @@ public final class DistantTerrain implements AutoCloseable {
             }
         }
 
+        this.world.capture();
         int chunks = Math.clamp(config.distantTerrainRadius, MIN_CHUNKS, MAX_CHUNKS);
         int detail = Math.clamp(config.distantTerrainDetail, MIN_DETAIL_BLOCKS, MAX_DETAIL_BLOCKS);
-        this.tiles.beginFrame(level, camera, chunks * 16, detail, vanillaChunks);
+        this.tiles.beginFrame(camera, chunks * 16, detail, vanillaChunks);
     }
 
     /** After vanilla's section builds and before the barrier for the TLAS. */
@@ -188,6 +200,12 @@ public final class DistantTerrain implements AutoCloseable {
         if (this.tiles != null) {
             this.tiles.close();
             this.tiles = null;
+            this.world.captureRest();
+            this.closing = CompletableFuture.runAsync(this.world::close, this.worker).exceptionally(failure -> {
+                Sunflower.LOGGER.warn("Voxy could not close its world", failure);
+                return null;
+            });
+            this.world = null;
             this.revision++;
         }
         this.builder.clear();
@@ -202,6 +220,7 @@ public final class DistantTerrain implements AutoCloseable {
     @Override
     public void close() {
         this.clear();
+        this.closing.join();
         this.worker.shutdown();
         this.meshWorker.shutdown();
         this.builder.close();

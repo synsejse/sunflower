@@ -9,11 +9,9 @@ import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongSet;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -188,14 +186,6 @@ final class DistantTiles implements AutoCloseable {
         this.materials = new DistantMaterials(classifier, foliage);
     }
 
-    void load(ChunkPos pos) {
-        this.world.load(pos);
-    }
-
-    void unload(LevelChunk chunk) {
-        this.world.unload(chunk);
-    }
-
     /** Valid until the next update. */
     List<DistantMesh> meshes() {
         return this.visible;
@@ -233,9 +223,7 @@ final class DistantTiles implements AutoCloseable {
     }
 
     /** @param radius and {@code detail} as in {@link DistantRange} */
-    void beginFrame(ClientLevel level, Vec3 camera, int radius, int detail, int vanillaChunks) {
-        this.world.capture(level);
-
+    void beginFrame(Vec3 camera, int radius, int detail, int vanillaChunks) {
         // Following the camera tile by tile keeps the voxel widths from changing at every step.
         DistantTile center = DistantTile.containing(Mth.floor(camera.x), Mth.floor(camera.z));
         if (this.range == null || !this.range.is(radius, detail)) {
@@ -565,7 +553,6 @@ final class DistantTiles implements AutoCloseable {
 
     @Override
     public void close() {
-        this.world.close();
         this.tiles.values().forEach(Entry::drop);
         this.tiles.clear();
         this.pending.clear();
