@@ -253,7 +253,8 @@ float3 beamsOfTheEnd(View view, float jitter)
         float share = air.upTo(distance);
         float3 density = share - lastShare;
         lastShare = share;
-        if (isNear)
+        // The grid is empty behind what the camera sees, so nothing is known about what shades the rest.
+        if (isNear && distance < view.distance)
             density *= airSunlightAt(view.uv, min(distance, GRID_RANGE));
         if (all(density <= 0))
             continue;
