@@ -25,8 +25,8 @@ static const float LIE_DOWN_DISTANCE = 0.25;
 // Tall plants have two blocks.
 static const float MAX_STEM = 2;
 
-// How far a vertex above the roots of a plant moves, for the way that pushes it the most. `middle` is that of its quad in
-// x and z: if all corners go the same way, leaves keep their width.
+// How far a vertex above the roots of a plant moves, for the way that pushes it the most. `middle` is that of its block
+// in x and z: if all of the plant goes the same way, leaves keep their width and stay together.
 public float3 bendOffset(Stretch* stretches, uint count, float height, float2 middle)
 {
     float strongest = 0;

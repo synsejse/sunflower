@@ -34,14 +34,14 @@ float3 sourcePosition(uint vertex)
     return asfloat(uint3(source[0], source[1], source[2]));
 }
 
-// Of the quad that a vertex belongs to, before anything has moved it.
-float3 quadMiddle(uint vertex)
+// The middle in x and z of the block that a vertex belongs to. Its quad tells, as a vertex alone can lie outside.
+float2 blockMiddle(uint vertex)
 {
     uint first = vertex - vertex % VERTICES_PER_QUAD;
-    float3 sum = 0;
+    float2 sum = 0;
     for (uint i = 0; i < VERTICES_PER_QUAD; i++)
-        sum += sourcePosition(first + i);
-    return sum / VERTICES_PER_QUAD;
+        sum += sourcePosition(first + i).xz;
+    return floor(sum / VERTICES_PER_QUAD) + 0.5;
 }
 
 [shader("compute")]
@@ -59,7 +59,7 @@ void main(uint vertex : SV_DispatchThreadID)
     if (word.bends && push.stretchCount > 0)
     {
         Stretch* stretches = bit_cast<Stretch*>(push.stretches);
-        offset += bendOffset(stretches, push.stretchCount, position.y, quadMiddle(vertex).xz);
+        offset += bendOffset(stretches, push.stretchCount, position.y, blockMiddle(vertex));
     }
     position += offset;
 
