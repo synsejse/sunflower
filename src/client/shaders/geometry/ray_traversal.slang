@@ -56,11 +56,6 @@ public struct SceneHit
         return loadTranslucentBlock(geometryRecords[record], triangle);
     }
 
-    public Foliage foliage()
-    {
-        return loadFoliage(geometryRecords[record], triangle);
-    }
-
     public bool hasFlag(uint flag)
     {
         return geometryRecords[record].hasFlag(flag);

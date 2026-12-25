@@ -24,7 +24,7 @@ public struct VisibleSurface
     public float viewZ;
     public float skyLight;
     public float blockLight;
-    // None with that setting off.
+    // Plants and leaves are None with that setting off.
     public Foliage foliage;
     // Of the dynamic scene, where `normal` may be a vertex's own or a fixed one. On terrain it starts as the
     // triangle's normal, or straight up on plants, before texture relief and puddles.

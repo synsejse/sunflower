@@ -147,7 +147,7 @@ struct TintFilter : IHitFilter
 
         // Not worth a shortcut for opaque surfaces: the driver drops what they don't need, and a branch takes longer.
         Surface surface = hit.surface(direction);
-        if (surface.foliage != Foliage::None && beamWidth > 0)
+        if (beamWidth > 0 && (surface.foliage == Foliage::Plant || surface.foliage == Foliage::Leaves))
         {
             float open = foliageTransmission(hit, surface, direction, beamWidth);
             tint *= lerp(shareBehind(surface.foliage), 1, open);
