@@ -453,8 +453,9 @@ large mob farms and wide water with several layers haven't been timed.
   grows with the number of entities and particles. Chests and other block entities within 48 blocks count too, even
   behind walls: 1,000 chests take 1.3 ms of the CPU's time (`2be4093`).
 - **Textures**. A frame holds up to 4096 different ones, fewer if the GPU allows less. Whatever exceeds that is white.
-- **Loaded terrain** costs CPU time whenever the camera moves: 0.77 ms per frame in a sprint flight through a city with
-  12 chunks and distant terrain at a radius of 256 (`35344e9`).
+- **The render thread** takes 1.3 to 2.1 ms per frame while the camera stands still in a city, and 3.8 to 4.7 ms in a
+  sprint flight through it, with 12 chunks and distant terrain at a radius of 256 (`7ed0be6`). Loaded terrain is 0.77 ms
+  of that whenever the camera moves (`35344e9`).
 - **Crowds of lamps**. The light grid is built again when a lamp in its reach changes or the camera has moved eight
   blocks. Among BetterNether's glowing plants and lava, 76,000 lamps take 35 ms on a worker and an upload of 25 MiB, up
   to 16 times per second while lava flows into new terrain.

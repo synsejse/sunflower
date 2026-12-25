@@ -13,7 +13,8 @@ static const float MAX_REFLECTED_DISC = 12;
 // Fraction of sky light that depends on direction. The ambient split comes from Complementary Shaders.
 static const float DIRECTIONALITY = 0.5;
 // How much more of the light of the End's sky and the Nether's haze comes from north and south than from east and west.
-// If they were as bright all around, one couldn't see the steps of a cliff. Vanilla shades the sides of blocks like that.
+// If they were as bright all around, one couldn't see the steps of a cliff. Vanilla shades the sides of blocks like
+// that.
 static const float SIDE_CONTRAST = 0.7;
 
 // The Overworld's sky without any light source or fog in it. Darker below the horizon if there is `ground`.

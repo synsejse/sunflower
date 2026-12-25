@@ -87,8 +87,8 @@ final class BiomeAir {
      * The same for the End, where vanilla's biomes have no fog of their own.
      *
      * @param shown the color that vanilla's fog ends up with, or {@code fog} again if that isn't the air's. BCLib gives
-     *              it that of BetterEnd's sky in most biomes. Towards the void it turns black, which says nothing of the
-     *              biome
+     *              it that of BetterEnd's sky in most biomes. Towards the void it turns black, which says nothing of
+     *              the biome
      */
     Vector3f followEnd(Holder<Biome> biome, Vector3fc fog, Vector3fc shown, float seconds) {
         boolean hasOwn = biome.value().getAttributes().contains(EnvironmentAttributes.FOG_COLOR);
