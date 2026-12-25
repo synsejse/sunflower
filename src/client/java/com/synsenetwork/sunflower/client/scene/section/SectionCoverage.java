@@ -16,9 +16,11 @@ public final class SectionCoverage {
     private final Long2IntOpenHashMap counts = new Long2IntOpenHashMap();
     /** Sections whose last visible block is gone, which distant terrain may have saved. Counted too. */
     private final LongSet emptied = new LongOpenHashSet();
+    private final LongSet newlyEmptied = new LongOpenHashSet();
     private final LongSet changes = new LongOpenHashSet();
     private final LongSet positions = LongSets.unmodifiable(this.counts.keySet());
     private final LongSet changed = LongSets.unmodifiable(this.changes);
+    private final LongSet newlyEmptiedView = LongSets.unmodifiable(this.newlyEmptied);
 
     /** All positions as {@link SectionPos#asLong}, valid until the next section update. */
     public LongSet positions() {
@@ -30,8 +32,14 @@ public final class SectionCoverage {
         return this.changed;
     }
 
+    /** Those whose last visible block has gone in this update. */
+    public LongSet newlyEmptied() {
+        return this.newlyEmptiedView;
+    }
+
     void beginFrame() {
         this.changes.clear();
+        this.newlyEmptied.clear();
     }
 
     void add(BlockPos origin) {
@@ -47,6 +55,7 @@ public final class SectionCoverage {
     /** Nothing is left to see of the section at this position. */
     void emptied(long pos) {
         if (this.emptied.add(pos)) {
+            this.newlyEmptied.add(pos);
             this.add(pos);
         }
     }
@@ -80,6 +89,7 @@ public final class SectionCoverage {
     void clear() {
         this.counts.clear();
         this.emptied.clear();
+        this.newlyEmptied.clear();
         this.changes.clear();
     }
 }

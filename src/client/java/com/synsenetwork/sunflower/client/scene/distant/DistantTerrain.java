@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.storage.LevelResource;
@@ -201,6 +202,10 @@ public final class DistantTerrain implements AutoCloseable {
     public void update(VkCommandBuffer cb, SectionBlasManager sections, SectionUpload upload) {
         boolean changed = this.builder.compactReady(cb);
         if (this.tiles != null) {
+            // Once vanilla compiles everything anew, nothing tells that there used to be something in them.
+            for (long section : sections.coverage().newlyEmptied()) {
+                this.world.renew(SectionPos.of(section).chunk());
+            }
             changed |= this.tiles.update(sections, upload);
         }
         this.builder.record(cb, upload);

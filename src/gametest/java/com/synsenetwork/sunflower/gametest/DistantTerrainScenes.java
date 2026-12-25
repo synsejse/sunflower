@@ -304,13 +304,23 @@ final class DistantTerrainScenes extends SceneGroup {
         this.configure(config -> config.debugView = DebugView.NONE);
     }
 
-    /** Voxy only hears of changed blocks when their chunk goes, but what the player has taken away must not come back. */
+    /**
+     * Voxy only hears of most changed blocks when their chunk goes, but what the player has taken away must not come
+     * back, even if vanilla compiles all sections anew.
+     */
     private void clearedSection() {
         SectionPos wall = SectionPos.of(0, 10, -7);
         this.arrive("8 166.38 -80 180 0");
         this.run("fill 0 160 -112 15 175 -112 air");
         this.settle();
         this.screenshot("distant_cleared");
+        this.assertCleared(wall);
+        this.context.runOnClient(client -> client.levelExtractor.allChanged());
+        this.context.waitTicks(DISTANT_TICKS);
+        this.assertCleared(wall);
+    }
+
+    private void assertCleared(SectionPos wall) {
         this.context.runOnClient(client -> {
             DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
             if (terrain.meshes().stream().anyMatch(mesh -> wall.equals(mesh.section()))) {

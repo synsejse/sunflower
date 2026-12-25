@@ -154,6 +154,12 @@ final class VoxyWorld implements AutoCloseable {
         }
     }
 
+    /** Copies this column again soon, although vanilla keeps it. */
+    void renew(ChunkPos pos) {
+        this.outdated.remove(pos);
+        this.pending.add(pos);
+    }
+
     /** Vanilla is about to drop this column. Voxy takes a snapshot before its light data disappears. */
     void unload(LevelChunk chunk) {
         this.pending.remove(chunk.getPos());
