@@ -2,6 +2,7 @@
 // Camera rays sample both volumes in world space.
 module dimension_volumes;
 import air.air_layer;
+import common.color;
 import common.frame;
 import common.math;
 import common.noise_texture;
@@ -16,6 +17,8 @@ static const float STORM_HEIGHT = 200;
 static const float STORM_STRENGTH = 0.4;
 
 static const float BEAM_CENTER = 68;
+// Of the beams in their own color, whatever its hue: that of the violet in vanilla's End.
+static const float BEAM_LUMINANCE = 0.1967;
 
 public float3 worldPosition(float3 direction, float distance)
 {
@@ -108,8 +111,8 @@ public float3 endBeams(float3 direction, float distance)
     float glow = pow(max(pow2(noise) * 0.7 + 0.3 * fire, 1e-4), 1 - flash) * pow4(profile);
     glow = pow(max(glow, 1e-8), 1.75 * (1 - 0.4 * flash));
 
-    float3 ambient = skyPalette.ambient;
-    float3 purple = normalize(ambient * ambient * ambient) * (2.5 - lessPurple);
+    float3 hue = frame.biomeColor * frame.biomeColor * frame.biomeColor;
+    float3 purple = hue * (BEAM_LUMINANCE / luminance(hue) * (2.5 - lessPurple));
     float3 orange = END_ORANGE * (300 + 700 * moreOrange);
     float3 color = purple
         + orange * (0.0015 + 0.2 * smoothstep(0, 256, farness) * pow4(fire - 0.5));

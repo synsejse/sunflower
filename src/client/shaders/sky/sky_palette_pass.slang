@@ -119,12 +119,18 @@ float3 directColor(float3 night)
     return celestialColor(colors);
 }
 
+// Of the light on the land of the End, a share of biomeColor.
+float3 endLight()
+{
+    return lerp(frame.biomeColor, sqrt(luminance(pow2(frame.biomeColor))), frame.endLightGrey);
+}
+
 float3 lightColor()
 {
     if (frame.dimension == Dimension::Nether)
         return 0;
     if (frame.dimension == Dimension::End)
-        return frame.biomeColor * (0.35 - 0.2 * frame.screenBrightness);
+        return endLight() * (0.35 - 0.2 * frame.screenBrightness);
     return directColor(0.9 * float3(0.15, 0.14, 0.20) * (0.4 + frame.screenBrightness * 0.4));
 }
 
@@ -144,7 +150,7 @@ float3 ambientColor()
     if (frame.dimension == Dimension::Nether)
         return (frame.biomeColor + 0.5 * LAVA_AMBIENT) * (0.9 + 0.45 * frame.screenBrightness);
     if (frame.dimension == Dimension::End)
-        return frame.biomeColor * (0.2 + 0.2 * frame.screenBrightness);
+        return endLight() * (0.2 + 0.2 * frame.screenBrightness);
 
     float3 noon = pow(frame.vanillaSkyColor, 0.75) * 0.85;
     float3 sunset = noon * float3(1.21, 0.92, 0.76) * 0.95;

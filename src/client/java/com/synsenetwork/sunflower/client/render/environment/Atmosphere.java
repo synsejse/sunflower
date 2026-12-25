@@ -200,6 +200,11 @@ public final class Atmosphere {
                 BiomeColors.getAverageWaterColor(Minecraft.getInstance().level, state.cameraRenderState.blockPos));
     }
 
+    /** See {@code Frame.endLightGrey}. Valid once {@link #write} has followed the biome. */
+    public float endLightGrey() {
+        return this.biomeAir.endLightGrey();
+    }
+
     /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
     public void write(Std140Writer out, LevelRenderState state, CameraView view, int renderDistanceBlocks,
                       boolean volumetricLight) {
@@ -239,10 +244,13 @@ public final class Atmosphere {
         Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
         Precipitation precipitation = this.precipitation(state);
         Vector3fc fogColor = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_COLOR, partialTicks);
+        boolean bossFog = minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
+        boolean fogOfAir = this.isFogOfAir(state, viewer);
         out.put(switch (skybox) {
             case OVERWORLD -> this.biomeAir.followOverworld(level, biome, seconds);
             case NONE -> this.biomeAir.followNether(biome, fogColor, seconds);
-            case END -> this.biomeAir.followEnd(biome, fogColor, seconds);
+            case END -> this.biomeAir.followEnd(biome, fogColor,
+                    fogOfAir ? state.cameraRenderState.fogData.color.xyz(new Vector3f()) : fogColor, seconds);
         }).put(this.rainFactor);
 
         // Only the Overworld's sky has a color.
@@ -250,7 +258,6 @@ public final class Atmosphere {
         this.writeCamera(out, level, state, skyColor, viewer, seconds, renderDistanceBlocks);
         this.writeEndFlash(out, state, seconds);
         out.put(this.lightning.offset()).put(this.lightning.flash());
-        boolean bossFog = minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
         int moonPhase = state.skyRenderState.moonPhase.index();
         out.put(this.moonCover(skyAngle, day, moonPhase)).put(!volumetricLight ? 0F : switch (skybox) {
             case OVERWORLD -> this.lightshafts.followCanopy(level, view, usualLight, seconds);
@@ -276,7 +283,6 @@ public final class Atmosphere {
                 .put(sunVisibility);
 
         this.writeBiome(out, biome, precipitation, seconds);
-        boolean fogOfAir = this.isFogOfAir(state, viewer);
         out.put(switch (skybox) {
             case OVERWORLD -> this.biomeAir.followDensity(level, biome, seconds);
             case NONE -> 0F;

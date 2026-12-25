@@ -280,6 +280,8 @@ public struct Frame
     public uint lavaCrust;
     // The biome's at the camera, sRGB.
     public float3 waterColor;
+    // How far the End's light on the land is washed out to grey next to biomeColor, see BiomeAir.endLightGrey.
+    public float endLightGrey;
 
     public uint2 tracedPixel(uint2 pixel)
     {

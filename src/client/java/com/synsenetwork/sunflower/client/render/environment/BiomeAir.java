@@ -33,8 +33,12 @@ final class BiomeAir {
     private static final float DARKEST_FOG = 0.05F;
     /** Of the End's light. {@code END_LUMINANCE} in {@code sky/atmosphere.slang} is its luminance. */
     private static final Vector3fc END_COLOR = new Vector3f(0.68F, 0.51F, 1.07F);
-    /** How far the fog of a biome with its own is washed out to grey, as nothing but that light falls on the ground. */
+    /**
+     * How far the fog of a biome with its own is washed out to grey, and once more for the light on the land. Nothing
+     * else falls on that, and in one vivid color, all blocks would look the same.
+     */
     private static final float END_COLOR_GREY = 0.35F;
+    private static final float END_LIGHT_GREY = 0.75F;
     /** The brightest channel of the fog in vanilla's End. Biomes with a darker one are darker, down to this share. */
     private static final float END_FOG = 0x18 / 255F;
     private static final float DARKEST_END = 0.45F;
@@ -79,16 +83,23 @@ final class BiomeAir {
         return usual.mul(1 - this.netherColorShare.follow(known != null ? 1 : 0, seconds)).add(color);
     }
 
-    /** The same for the End, where vanilla's biomes have no fog of their own. */
-    Vector3f followEnd(Holder<Biome> biome, Vector3fc fog, float seconds) {
+    /**
+     * The same for the End, where vanilla's biomes have no fog of their own.
+     *
+     * @param shown the color that vanilla's fog ends up with, or {@code fog} again if that isn't the air's. BCLib gives
+     *              it that of BetterEnd's sky in most biomes. Towards the void it turns black, which says nothing of the
+     *              biome
+     */
+    Vector3f followEnd(Holder<Biome> biome, Vector3fc fog, Vector3fc shown, float seconds) {
         boolean hasOwn = biome.value().getAttributes().contains(EnvironmentAttributes.FOG_COLOR);
         float share = this.endColorShare.follow(hasOwn ? 1 : 0, seconds);
-        Vector3f hue = new Vector3f(fog);
-        float brightest = hue.get(hue.maxComponent());
+        float brightest = fog.get(fog.maxComponent());
+        float shownBrightest = shown.get(shown.maxComponent());
+        Vector3f hue = new Vector3f(shownBrightest < DARKEST_FOG ? fog : shown);
 
         Vector3f own = new Vector3f(END_COLOR);
         if (brightest > 0) {
-            hue.div(brightest).lerp(new Vector3f(1), END_COLOR_GREY);
+            hue.div(hue.get(hue.maxComponent())).lerp(new Vector3f(1), END_COLOR_GREY);
             // As bright as in other biomes, with a square to decode the colors.
             hue.mul((float) Math.sqrt(END_COLOR.mul(END_COLOR, new Vector3f()).dot(LUMINANCE)
                     / hue.mul(hue, new Vector3f()).dot(LUMINANCE)));
@@ -96,6 +107,11 @@ final class BiomeAir {
         }
         own.mul(Math.clamp(brightest / END_FOG, DARKEST_END, 1));
         return own.lerp(END_COLOR, 1 - share);
+    }
+
+    /** How far the End's light on the land is washed out to grey next to the color of {@link #followEnd}. */
+    float endLightGrey() {
+        return END_LIGHT_GREY * this.endColorShare.value();
     }
 
     /** How much thicker than usual the Overworld's fog is, as the inverse of the blocks after which it hides all. */

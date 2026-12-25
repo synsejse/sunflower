@@ -181,7 +181,7 @@ public final class FrameUniforms implements AutoCloseable {
         int shownHeight = photo != null ? picture.height() * photo.photoScale() : picture.height();
         out.put(unusedX, unusedY).put(view.lightPaths()).put(pixelSpread * picture.tracedHeight() / shownHeight);
         out.put(this.wakes.center(vanilla.pos)).put(config.lavaCrust ? 1 : 0);
-        out.put(this.atmosphere.waterColor(state)).alignToStruct();
+        out.put(this.atmosphere.waterColor(state)).put(this.atmosphere.endLightGrey()).alignToStruct();
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }
