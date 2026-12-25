@@ -76,6 +76,10 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace terrain beyond the render distance from the Voxy database. Experimental.")
     public boolean distantTerrain = false;
 
+    @SerialEntry(comment = "In singleplayer, fill distant terrain with all finished chunks of the save. Otherwise it "
+            + "only gets what you explore while it is on.")
+    public boolean distantTerrainWholeSave = true;
+
     @SerialEntry(comment = "How far to trace distant terrain from the camera, in chunks (8 to 256).")
     public int distantTerrainRadius = 64;
 

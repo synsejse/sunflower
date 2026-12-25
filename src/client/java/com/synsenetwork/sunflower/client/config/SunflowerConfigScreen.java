@@ -169,6 +169,8 @@ public final class SunflowerConfigScreen {
                 this.group("scene",
                         this.toggle("distant_terrain", c -> c.distantTerrain, (c, value) -> c.distantTerrain = value,
                                 renderer -> renderer.distantTerrain().whyNot()),
+                        this.toggle("distant_terrain_whole_save", c -> c.distantTerrainWholeSave,
+                                (c, value) -> c.distantTerrainWholeSave = value),
                         this.option("distant_terrain_radius", c -> c.distantTerrainRadius,
                                         (c, value) -> c.distantTerrainRadius = value)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
@@ -466,7 +468,8 @@ public final class SunflowerConfigScreen {
             case "paper_white", "peak_brightness" ->
                     c.hdr || c.hdrPhotos || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr_output";
             case "hdr_photos" -> c.photoMode ? null : "photo_mode";
-            case "distant_terrain_radius", "distant_terrain_detail" -> c.distantTerrain ? null : "distant_terrain";
+            case "distant_terrain_whole_save", "distant_terrain_radius", "distant_terrain_detail" ->
+                    c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows", "water_caustics" -> c.sunShadows ? null : "sun_shadows";
             case "sun_diameter" -> !c.sunShadows ? "sun_shadows" : c.softSunShadows ? null : "soft_sun_shadows";
             case "water_wakes" -> c.waterWaves ? null : "water_waves";

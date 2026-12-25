@@ -41,7 +41,7 @@ A missing test doesn't mean that something is broken.
 | Impact if broken | Effort | What still needs checking |
 | --- | --- | --- |
 | High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine. |
-| High | Moderate | [Distant terrain](#distant-terrain) with a full cache at 256 chunks, on servers and in the Nether: peak memory and frame times. |
+| High | Moderate | [Distant terrain](#distant-terrain) on servers, and its peak memory while it loads. |
 | High | Hard | [DLSS](#dlss-never-run) on an NVIDIA GPU. |
 | Medium | Moderate | [FSR 4](#fsr-4-upscaling) in rain, caves and fast turns, [FSR 3.1](#fsr-31) on other GPUs, [frame generation](#fsr-frame-generation) with particles and menus. |
 | Medium | Hard | [HDR](#hdr-output-experimental), [frame pacing](#fsr-frame-generation) and [mouse latency](#frame-warp) on real displays. |
@@ -54,9 +54,13 @@ Experimental and off by default.
 
 - **Needs a Voxy that you build yourself**. The jars don't include it. It takes the [storage
   companion](development.md#distant-terrain) made from Voxy 0.2.21-beta.
-- **Only what you have explored**. The terrain comes from chunks that the client has received. Everything else stays
-  empty, and gaps show until Voxy has saved or loaded an area. After a resource reload, distant terrain is missing until
-  it is meshed again, nearest first.
+- **Only what you have explored** on servers, as the terrain comes from chunks that the client has received. In
+  singleplayer it comes from the whole save, in which places that the world generator hasn't finished stay empty.
+- **Gaps** show until Voxy has saved or loaded an area. After a resource reload, distant terrain is missing until it is
+  meshed again, nearest first.
+- **Reading the save** takes 7 to 20 s for the 15,000 to 25,000 chunks of three downloaded maps, without a hitch, and
+  Voxy's copy then takes 200 to 250 MB on the drive. In chunks that a map editor saved without light, no light crosses
+  the borders of the 128 blocks that are lit together.
 - **Reach**. It ends at 256 chunks, as far as a ray goes. In the Nether, fog hides everything from 256 blocks on.
 - **Simple shapes**. Stairs are whole blocks, and plants, torches, fences and chains are missing. Each side of a block
   has one texture, so connected textures and flowing fluids lose detail. The colors of biomes don't blend into each
@@ -64,6 +68,9 @@ Experimental and off by default.
 - **Memory**. With about 3000×3000 explored blocks of forests and hills and a radius of 128 chunks, the meshes take 298
   MiB of graphics memory at a detail of 256 blocks, 830 MiB at the default of 512 and 1,775 MiB at 1024. The peak while
   loading hasn't been measured.
+- **The whole save** fills land that would stay empty, which costs what land costs: in a city at the sea with a radius of
+  256 chunks, 1 to 5 ms of GPU time where new land comes into view, and 2.9 to 3.9 GB of graphics memory for the meshes
+  instead of 1.7 to 2.7 GB. It can be switched off.
 - **Frame time**. In those hills the detail doesn't change the GPU time. In a large city with a radius of 256, a detail
   of 512 instead of 256 blocks costs about 7 % of the frame rate: 40.6 instead of 43.7 fps over the rooftops, at
   2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`6159c8f`). In dimensions without sky light, caves

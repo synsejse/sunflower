@@ -118,8 +118,10 @@ public final class DistantTerrain implements AutoCloseable {
             return reason;
         }
         List<DistantMesh> meshes = this.meshes();
-        return meshes.isEmpty() ? "Waiting for Voxy terrain"
+        String status = meshes.isEmpty() ? "Waiting for Voxy terrain"
                 : meshes.size() + " meshes, up to " + this.renderDistanceBlocks() / 16 + " chunks";
+        Float progress = this.world == null ? null : this.world.saveProgress();
+        return progress == null ? status : status + ", " + Math.round(progress * 100) + "% of the save read";
     }
 
     /** Valid until the next update. */
@@ -174,14 +176,18 @@ public final class DistantTerrain implements AutoCloseable {
             }
             IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
             this.save = server == null ? null : absolute(server.getWorldPath(LevelResource.ROOT));
+            ChunkPos center = ChunkPos.containing(BlockPos.containing(camera));
             try {
-                this.world = new VoxyWorld(level, ChunkPos.containing(BlockPos.containing(camera)), vanillaChunks);
+                this.world = new VoxyWorld(level, center, vanillaChunks);
                 this.tiles = new DistantTiles(this.world, this.worker, this.meshWorker, this.builder, this.materials,
                         this.foliage);
             } catch (RuntimeException | LinkageError failure) {
                 this.problem = "Voxy could not open this world. See the log for details";
                 Sunflower.LOGGER.warn(this.problem, failure);
                 return;
+            }
+            if (config.distantTerrainWholeSave) {
+                this.world.readSave(center);
             }
         }
 

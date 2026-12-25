@@ -33,6 +33,7 @@ import java.util.concurrent.CompletableFuture;
 final class DistantTerrainScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     private static final int DISTANT_TICKS = 60;
+    private static final int MAX_READING_TICKS = 2400;
 
     DistantTerrainScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -78,15 +79,14 @@ final class DistantTerrainScenes extends SceneGroup {
         // Start after the initial loads so the cache has to include the ring that vanilla never compiles.
         this.configure(config -> {
             config.distantTerrain = true;
+            config.distantTerrainWholeSave = false;
             config.distantTerrainDetail = DistantTerrain.MIN_DETAIL_BLOCKS;
         });
         this.context.waitTicks(2 * DISTANT_TICKS);
         this.arrive("14.823 145 58.499 -72.3 14");
         this.setRenderDistance(4);
         // Reopen the database so only saved voxels can supply the distant forest.
-        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() > 0);
-        this.configure(config -> config.distantTerrain = false);
-        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() == 0);
+        this.close();
         this.openSave();
         this.screenshot("distant_before");
         this.context.runOnClient(client -> new VoxyBorders().check(client.level));
@@ -225,6 +225,7 @@ final class DistantTerrainScenes extends SceneGroup {
         // Repeat at the largest radius with a larger ring of full-detail chunks.
         this.setRenderDistance(12);
         this.flyOverPool(72);
+        this.wholeSave();
         this.otherDimensions();
 
         this.configure(config -> {
@@ -316,6 +317,76 @@ final class DistantTerrainScenes extends SceneGroup {
     }
 
     /**
+     * The client only hears of the tower through the save. That is read to the end, also after closing Voxy's world in
+     * the middle of it, and later on read again where it has changed.
+     */
+    private void wholeSave() {
+        this.saveTower("stone");
+        this.arrive("56 190 72 0 0");
+        if (this.context.computeOnClient(client -> this.showsTower())) {
+            throw new AssertionError("The client has received the tower");
+        }
+
+        this.configure(config -> config.distantTerrainWholeSave = true);
+        this.close();
+        this.open();
+        this.context.waitFor(client -> this.isReadingSave());
+        this.close();
+        this.open();
+        this.context.waitFor(client -> this.showsTower() && !this.isReadingSave(), MAX_READING_TICKS);
+
+        this.close();
+        this.saveTower("gold_block");
+        this.open();
+        this.context.waitFor(client -> this.showsTower() && !this.isReadingSave(), MAX_READING_TICKS);
+        this.context.waitTicks(DISTANT_TICKS);
+        this.assertTower("distant_whole_save", "The tower that was changed in the save is missing");
+    }
+
+    private void saveTower(String block) {
+        this.run("forceload add 48 576");
+        this.world.getServer().runOnServer(server -> server.overworld().getChunk(3, 36));
+        this.run("fill 48 130 576 63 249 591 " + block);
+        this.world.getServer().runOnServer(server -> server.saveAllChunks(true, true, true));
+        this.run("forceload remove 48 576");
+    }
+
+    /** Voxy's world goes on closing in the background. */
+    private void close() {
+        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() > 0);
+        this.configure(config -> config.distantTerrain = false);
+        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() == 0);
+    }
+
+    private void open() {
+        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().status().equals("Off"));
+        this.configure(config -> config.distantTerrain = true);
+    }
+
+    private boolean isReadingSave() {
+        return SunflowerRenderer.instance().distantTerrain().status().endsWith("of the save read");
+    }
+
+    private boolean showsTower() {
+        return SunflowerRenderer.instance().distantTerrain().meshes().stream()
+                .anyMatch(mesh -> mesh.tile().x() == 0 && mesh.tile().z() == 576);
+    }
+
+    /** Whether there is gold in the middle of the picture. */
+    private void assertTower(String name, String failure) {
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+        BufferedImage picture = this.picture(name);
+        this.configure(config -> config.debugView = DebugView.NONE);
+
+        int gold = picture.getRGB(picture.getWidth() / 2, picture.getHeight() / 2);
+        int red = gold >> 16 & 255;
+        int blue = gold & 255;
+        if (red < 200 || blue > 150) {
+            throw new AssertionError(failure + ": " + Integer.toHexString(gold));
+        }
+    }
+
+    /**
      * Every dimension has a Voxy world of its own. The Nether and the End have no sky light, so everything exposed
      * counts there, the caves under the Nether's roof too. What was built right before leaving the overworld has to be
      * there for someone who comes back elsewhere.
@@ -351,16 +422,7 @@ final class DistantTerrainScenes extends SceneGroup {
         this.goToDimension("overworld", "-240 150 58 -90 0");
         this.settle();
         this.context.waitTicks(2 * DISTANT_TICKS);
-        this.configure(config -> config.debugView = DebugView.ALBEDO);
-        BufferedImage picture = this.picture("distant_tower");
-        this.configure(config -> config.debugView = DebugView.NONE);
-
-        int gold = picture.getRGB(picture.getWidth() / 2, picture.getHeight() / 2);
-        int red = gold >> 16 & 255;
-        int blue = gold & 255;
-        if (red < 200 || blue > 150) {
-            throw new AssertionError("The tower built before leaving is missing: " + Integer.toHexString(gold));
-        }
+        this.assertTower("distant_tower", "The tower built before leaving is missing");
     }
 
     private long triangles() {
