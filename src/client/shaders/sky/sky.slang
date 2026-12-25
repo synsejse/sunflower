@@ -12,6 +12,9 @@ import sky.night_sky;
 static const float MAX_REFLECTED_DISC = 12;
 // Fraction of sky light that depends on direction. The ambient split comes from Complementary Shaders.
 static const float DIRECTIONALITY = 0.5;
+// How much more of the light of the End's sky and the Nether's haze comes from north and south than from east and west.
+// If they were as bright all around, one couldn't see the steps of a cliff. Vanilla shades the sides of blocks like that.
+static const float SIDE_CONTRAST = 0.7;
 
 // The Overworld's sky without any light source or fog in it. Darker below the horizon if there is `ground`.
 float3 clearSky(float3 direction, bool ground)
@@ -130,7 +133,7 @@ public float3 skyLightFrom(float3 direction)
 {
     float3 ambient = gammaToLinear(ambientColorFrom(direction));
     if (frame.dimension != Dimension::Overworld)
-        return ambient;
+        return ambient * (1 + SIDE_CONTRAST * (pow2(direction.z) - pow2(direction.x)));
 
     float3 directional = gammaToLinear(clearSky(direction, true)) * luminance(ambient)
         / max(skyPalette.averageLuminance, 1e-4);
@@ -142,7 +145,11 @@ public float3 skyLightFrom(float3 direction)
 public float3 skyAmbient(float3 normal)
 {
     if (frame.dimension != Dimension::Overworld)
-        return skyLightFrom(normal);
+    {
+        // A side gets light from so many directions that it takes a quarter of the difference between them.
+        float contrast = 0.25 * SIDE_CONTRAST;
+        return gammaToLinear(ambientColorFrom(normal)) * (1 + contrast * (pow2(normal.z) - pow2(normal.x)));
+    }
 
     float3 tangent = mul(basisAround(normal), float3(1, 0, 0));
     return 0.5 * (skyLightFrom(normalize(normal + tangent)) + skyLightFrom(normalize(normal - tangent)));
