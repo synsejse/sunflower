@@ -59,6 +59,8 @@
 	"sunflower.config.hdr.sdr": "SDR",
 	"sunflower.config.hdr.auto": "HDR (Auto)",
 	"sunflower.config.hdr.desc": "The scene always renders in HDR. SDR compresses highlights for a standard display. HDR (Experimental) uses HDR10 when available, then scRGB. If neither works, output stays SDR. Check System & Compatibility for the active output.",
+	"sunflower.config.hdr_photos": "HDR Photos",
+	"sunflower.config.hdr_photos.desc": "The photo mode saves each photo twice: in SDR as usual, and as a PNG in HDR10 with the highlights that Paper White and Peak Brightness leave room for. Works on any display, but only some programs show such a file as it is meant.",
 	"sunflower.config.paper_white": "Paper White",
 	"sunflower.config.paper_white.desc": "Brightness of white text, menus and diffuse white surfaces.",
 	"sunflower.config.peak_brightness": "Peak Brightness",

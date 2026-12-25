@@ -1,8 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
@@ -28,6 +26,7 @@ import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
+import com.synsenetwork.sunflower.client.render.photo.PhotoFiles;
 import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import com.synsenetwork.sunflower.client.render.post.PictureLook;
@@ -53,7 +52,6 @@ import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -126,6 +124,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.caustics, this.wakes, this.effects);
     private final HdrOutput hdr = new HdrOutput(this.ctx);
+    private final PhotoFiles photoFiles = new PhotoFiles(this.ctx, this.hdr);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
     private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx, this.hdr);
     private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator, this.hdr);
@@ -531,7 +530,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         Consumer<Component> photoRequest = this.photoMode.takePhotoRequest();
         if (photoRequest != null) {
-            this.savePhoto(target, traced, pictureScale, photoRequest);
+            this.photoFiles.save(traced, target.width * pictureScale, target.height * pictureScale, photoRequest);
         }
         boolean isComparable = settings.isFinished() && pictureScale == 1;
         this.previous = isComparable ? new ShownPicture(traced, unusedX == 0 && unusedY == 0, latched) : null;
@@ -735,23 +734,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
         this.passes.selectionOutline.write(cb, this.frame, backdrop, targetColor, targetDepth,
                 target.width, target.height, view.worldToClip(), view.camera());
-    }
-
-    /**
-     * Draws the picture that {@link #show} has shown once more, without a screen or HUD on it, for vanilla to save it
-     * as a screenshot in the background.
-     *
-     * @param scale {@link FrameView#pictureScale}
-     */
-    private void savePhoto(RenderTarget target, TracedPicture traced, int scale, Consumer<Component> whenSaved) {
-        TextureTarget photo = new TextureTarget("Sunflower photo", target.width * scale, target.height * scale,
-                GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
-        long color = ((VulkanGpuTextureView) photo.getColorTextureView()).vkImageView();
-        long depth = ((VulkanGpuTextureView) photo.getDepthTextureView()).vkImageView();
-        this.ctx.runTransient(cb -> this.hdr.showForFile(cb, traced, color, depth, photo.width, photo.height));
-
-        Screenshot.grab(Minecraft.getInstance().gameDirectory, null, photo, 1, whenSaved);
-        photo.destroyBuffers();
     }
 
     /** Uploads what has changed in the world and builds the acceleration structures over it. */

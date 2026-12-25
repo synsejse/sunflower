@@ -110,6 +110,19 @@ public final class Barriers {
                 VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_READ_BIT);
     }
 
+    public void computeToCopy(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK14.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                VK14.VK_PIPELINE_STAGE_2_COPY_BIT, VK14.VK_ACCESS_2_TRANSFER_READ_BIT);
+    }
+
+    /** For the CPU, once it knows that the GPU has finished the frame. */
+    public void copyToHost(VkCommandBuffer cb) {
+        this.record(cb,
+                VK14.VK_PIPELINE_STAGE_2_COPY_BIT, VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK14.VK_PIPELINE_STAGE_2_HOST_BIT, VK14.VK_ACCESS_2_HOST_READ_BIT);
+    }
+
     /** The selection outline reads the finished picture and depth. */
     public void outputToOverlay(VkCommandBuffer cb) {
         this.record(cb,

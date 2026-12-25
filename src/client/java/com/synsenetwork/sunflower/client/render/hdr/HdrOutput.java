@@ -186,6 +186,38 @@ public final class HdrOutput implements AutoCloseable {
         this.draw(cb, picture, picture.color(), settings, color, depth, width, height);
     }
 
+    /** Whether a picture has highlights to show, unlike the view of a buffer. */
+    public boolean isHdr(TracedPicture picture) {
+        return picture.color().format == PICTURE_FORMAT;
+    }
+
+    /**
+     * Writes the picture of the last {@link #show} once more, as an HDR10 display gets it on any display and with all
+     * of its pixels, for a file. All images are as large as that.
+     *
+     * @param backdrop RGBA8, only needed in between
+     * @param graded   FP16, only needed in between
+     * @param encoded  FP16, gets Rec. 2020 colors with the PQ curve
+     */
+    public void encodeForFile(VkCommandBuffer cb, TracedPicture picture, SunflowerImage backdrop,
+                              SunflowerImage graded, SunflowerImage encoded) {
+        int[] settings = this.constants.clone();
+        // The headroom, whether this is the brightness view, the world border's tint, and the scale.
+        settings[0] = Float.floatToIntBits(this.display.headroom());
+        settings[1] = 0;
+        settings[2] = 0;
+        settings[10] = 1;
+        PassDescriptors mapping = this.backdropPass.descriptors;
+        mapping.image(0, picture.color());
+        mapping.image(1, backdrop);
+        mapping.image(2, graded);
+        mapping.image(3, picture.color());
+        this.ctx.barriers.computeToCompute(cb);
+        this.backdropPass.dispatch(cb, backdrop.width, backdrop.height, settings);
+        this.ctx.barriers.computeToCompute(cb);
+        this.encode(cb, backdrop.view, backdrop.view, graded.view, encoded, true);
+    }
+
     private void draw(VkCommandBuffer cb, TracedPicture picture, SunflowerImage source, int[] outputSettings,
                       long color, long depth, int width, int height) {
         this.picturePass.descriptors.image(0, picture.depth());
@@ -210,14 +242,26 @@ public final class HdrOutput implements AutoCloseable {
         boolean hasPicture = this.picture != null && mainTarget == this.pictureTarget
                 && target.width == backdrop.width && target.height == backdrop.height;
 
+        this.encode(cb, mainTargetView, hasPicture ? backdrop.view : VK12.VK_NULL_HANDLE,
+                hasPicture ? this.picture.view : VK12.VK_NULL_HANDLE, target, this.display.isHdr10());
+    }
+
+    /**
+     * @param shown    what an SDR display would get
+     * @param backdrop what is below everything in that, and {@code VK_NULL_HANDLE} without a picture
+     * @param picture  the backdrop with its highlights
+     */
+    private void encode(VkCommandBuffer cb, long shown, long backdrop, long picture, SunflowerImage target,
+                        boolean isHdr10) {
+        boolean hasPicture = backdrop != VK12.VK_NULL_HANDLE;
         PassDescriptors descriptors = this.presentPass.descriptors;
-        descriptors.image(0, mainTargetView);
-        descriptors.image(1, hasPicture ? backdrop.view : mainTargetView);
-        descriptors.image(2, hasPicture ? this.picture.view : mainTargetView);
+        descriptors.image(0, shown);
+        descriptors.image(1, hasPicture ? backdrop : shown);
+        descriptors.image(2, hasPicture ? picture : shown);
         descriptors.image(3, target);
         // Display in hdr_present_pass.slang.
         int[] constants = {Float.floatToIntBits(this.display.paperWhiteNits()),
-                Float.floatToIntBits(this.display.peakNits()), hasPicture ? 1 : 0, this.display.isHdr10() ? 1 : 0};
+                Float.floatToIntBits(this.display.peakNits()), hasPicture ? 1 : 0, isHdr10 ? 1 : 0};
         this.presentPass.dispatch(cb, target.width, target.height, constants);
     }
 

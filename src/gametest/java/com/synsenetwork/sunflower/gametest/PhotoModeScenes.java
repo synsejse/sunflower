@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
 import com.synsenetwork.sunflower.client.render.photo.PhotoPose;
@@ -11,6 +12,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.MoonPhase;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
@@ -21,12 +23,15 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -45,6 +50,12 @@ final class PhotoModeScenes extends SceneGroup {
     /** Of 255, how far the finished picture may be off the game's on average, as the denoiser isn't exact. */
     private static final double MAX_BRIGHTNESS_ERROR = 6;
     private static final double MAX_LARGE_PHOTO_ERROR = 3;
+    /** Of 255. Both curves are the same below that. */
+    private static final int MAX_SHADOW = 80;
+    private static final double MAX_SHADOW_ERROR = 1.5;
+    /** Linear Rec. 2020 to Rec. 709, the inverse of the matrix in hdr_present_pass.slang. */
+    private static final double[][] REC_2020_TO_709 = {
+            {1.660491, -0.587641, -0.072850}, {-0.124550, 1.132900, -0.008349}, {-0.018151, -0.100579, 1.118730}};
 
     PhotoModeScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -66,6 +77,7 @@ final class PhotoModeScenes extends SceneGroup {
 
         this.compareWithGame(game);
         this.takePhoto();
+        this.takeHdrPhoto();
         this.lookThroughLens();
         this.flyThroughWall();
         this.coverWithDialog();
@@ -150,15 +162,94 @@ final class PhotoModeScenes extends SceneGroup {
         this.check(error < MAX_LARGE_PHOTO_ERROR, "The large photo is " + error + " of 255 off the usual one");
     }
 
+    /** Next to the SDR one, with the same shadows and brighter lamps. */
+    private void takeHdrPhoto() {
+        this.configure(config -> config.hdrPhotos = true);
+        List<Path> files = this.savePhoto(2);
+        this.configure(config -> config.hdrPhotos = false);
+        Path hdrFile = files.getLast();
+        this.check(hdrFile.toString().equals(files.getFirst().toString().replace(".png", "_hdr.png")),
+                "The two photos are called " + files);
+        this.checkSaysHdr10(hdrFile);
+
+        BufferedImage sdr = this.picture(files.getFirst());
+        BufferedImage hdr = this.picture(hdrFile);
+        this.check(hdr.getSampleModel().getSampleSize(0) == Short.SIZE && hdr.getWidth() == sdr.getWidth()
+                && hdr.getHeight() == sdr.getHeight(), "The HDR photo is " + hdr);
+        int paperWhite = this.context.computeOnClient(client -> SunflowerConfig.HANDLER.instance().paperWhite);
+        double shadowError = 0;
+        int shadows = 0;
+        double brightest = 0;
+        for (int y = 0; y < sdr.getHeight(); y++) {
+            for (int x = 0; x < sdr.getWidth(); x++) {
+                double[] light = this.light(hdr, x, y, paperWhite);
+                brightest = Math.max(brightest, Math.max(light[0], Math.max(light[1], light[2])));
+                int color = sdr.getRGB(x, y);
+                if (Math.max(ARGB.red(color), Math.max(ARGB.green(color), ARGB.blue(color))) > MAX_SHADOW) {
+                    continue;
+                }
+
+                shadows++;
+                shadowError += (Math.abs(this.encoded(light[0]) - ARGB.red(color))
+                        + Math.abs(this.encoded(light[1]) - ARGB.green(color))
+                        + Math.abs(this.encoded(light[2]) - ARGB.blue(color))) / 3;
+            }
+        }
+
+        shadowError /= shadows;
+        LOGGER.info("The HDR photo is {} of 255 off the SDR one in {} dark pixels, and up to {} times paper white",
+                shadowError, shadows, brightest);
+        this.check(shadowError < MAX_SHADOW_ERROR, "Shadows of the HDR photo are " + shadowError + " of 255 off");
+        this.check(brightest > 1.5, "The HDR photo has no highlights");
+    }
+
+    /** By the chunk cICP before the pixels: Rec. 2020 colors with the PQ curve, as RGB in the full range. */
+    private void checkSaysHdr10(Path file) {
+        try {
+            String bytes = Files.readString(file, StandardCharsets.ISO_8859_1);
+            int chunk = bytes.indexOf("cICP\u0009\u0010\u0000\u0001");
+            this.check(chunk > 0 && chunk < bytes.indexOf("IDAT"), "The HDR photo doesn't say what its numbers mean");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** What an HDR10 display makes of a pixel: linear Rec. 709 light in units of paper white. */
+    private double[] light(BufferedImage picture, int x, int y, int paperWhiteNits) {
+        double[] rec2020 = new double[3];
+        for (int color = 0; color < 3; color++) {
+            double sample = Math.pow(picture.getRaster().getSample(x, y, color) / 65535.0, 32 / 2523.0);
+            double light = Math.max(sample - 3424 / 4096.0, 0) / (2413 / 128.0 - 2392 / 128.0 * sample);
+            rec2020[color] = Math.pow(light, 16384 / 2610.0) * 10000 / paperWhiteNits;
+        }
+
+        double[] rec709 = new double[3];
+        for (int color = 0; color < 3; color++) {
+            double[] row = REC_2020_TO_709[color];
+            rec709[color] = Math.max(row[0] * rec2020[0] + row[1] * rec2020[1] + row[2] * rec2020[2], 0);
+        }
+        return rec709;
+    }
+
+    /** @return of 255, as in an SDR picture */
+    private double encoded(double light) {
+        return 255 * (light <= 0.0031308 ? 12.92 * light : 1.055 * Math.pow(light, 1 / 2.4) - 0.055);
+    }
+
     private BufferedImage photo() {
+        return this.picture(this.savePhoto(1).getFirst());
+    }
+
+    /** @return the new files, sorted by the length of their names */
+    private List<Path> savePhoto(int files) {
         Set<Path> before = this.photos();
-        AtomicBoolean isSaved = new AtomicBoolean();
+        AtomicInteger saved = new AtomicInteger();
         this.context.runOnClient(client -> SunflowerRenderer.instance().photoMode()
-                .requestPhoto(message -> isSaved.set(true)));
-        this.context.waitFor(client -> isSaved.get(), MAX_WAITING_TICKS);
+                .requestPhoto(message -> saved.incrementAndGet()));
+        this.context.waitFor(client -> saved.get() == files, MAX_WAITING_TICKS);
         Set<Path> added = this.photos();
         added.removeAll(before);
-        return this.picture(added.iterator().next());
+        return added.stream().sorted(Comparator.comparingInt(file -> file.toString().length())).toList();
     }
 
     private void lookThroughLens() {

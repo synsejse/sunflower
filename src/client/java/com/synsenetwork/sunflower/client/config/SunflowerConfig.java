@@ -84,6 +84,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Display the HDR scene in SDR (false) or HDR10 / scRGB (true, experimental).")
     public boolean hdr = false;
 
+    @SerialEntry(comment = "Save each photo of the photo mode as an HDR10 picture too, on any display.")
+    public boolean hdrPhotos = false;
+
     @SerialEntry(comment = "With HDR, how bright white text, menus and white surfaces in daylight are (80 to "
             + "400 nits).")
     public int paperWhite = 200;

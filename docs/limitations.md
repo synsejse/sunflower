@@ -235,7 +235,8 @@ Experimental and off by default.
   goes by them too.
 - **Highlights through overlays**. What vanilla or a mod draws without writing alpha can let a highlight show through.
   Whether outlines do so needs a look at an HDR display.
-- **Screenshots and photos** are SDR.
+- **HDR photos** are for programs that read the chunk `cICP` of a PNG. Others show them gray and dull. ffprobe reads
+  them as Rec. 2020 with PQ, and nobody has looked at one on an HDR display yet. Plain screenshots are SDR.
 - **Frame generation in HDR** has run with FSR 3.1 and FSR 4. With DLSS it stays off in scRGB, which NVIDIA's guide
   rules out.
 
