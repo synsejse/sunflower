@@ -152,7 +152,7 @@ Experimental and off by default.
   and blocks that it doesn't know look matte.
 - **Glow is a guess** for light-emitting blocks without a material: their bright texels glow, pale parts that shouldn't
   included.
-- **Light on water and glass** is found at half resolution for one layer per pixel. Edges thinner than two traced pixels
+- **Light on water, glass and smoke** is found at half resolution for one layer per pixel. Edges thinner than two traced pixels
   and layers that another one outshines can take vanilla's light instead, which has other colors near colored lamps.
 - **Shadows on glass, ice and slime** have hard edges in sunlight, and a held light casts none on them or on water.
 - **Reach of lamps**. Blocks light their surroundings within a grid of 256×128×256 blocks around the camera, and fade to

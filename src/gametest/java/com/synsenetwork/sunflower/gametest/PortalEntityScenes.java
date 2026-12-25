@@ -26,6 +26,8 @@ final class PortalEntityScenes extends SceneGroup {
     private static final double MIN_DIAMOND = 100;
     /** On average over the picture. */
     private static final double MIN_SHADOW = 0.3;
+    /** How bright smoke under a roof is, compared to smoke in the sun. */
+    private static final double MAX_SHADED_SMOKE = 0.85;
 
     PortalEntityScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -242,8 +244,7 @@ final class PortalEntityScenes extends SceneGroup {
         BufferedImage sunny = this.picture("no_armor_stand");
         this.toggleHud();
 
-        double diamond = this.blockMean(flat, (flat.getWidth() - PATTERN_PIXELS) / 2,
-                (flat.getHeight() - PATTERN_PIXELS) / 2, GREEN_SHIFT, PATTERN_PIXELS);
+        double diamond = this.middleOf(flat);
         double shadow = this.difference(sunny, shaded, PATTERN_PIXELS).absolute();
         LOGGER.info("A flat diamond is {} of 255 bright, the shadow of an invisible armor stand is {} of 255 deep",
                 diamond, shadow);
@@ -253,6 +254,34 @@ final class PortalEntityScenes extends SceneGroup {
         if (shadow < MIN_SHADOW) {
             throw new AssertionError("What an invisible armor stand wears has no shadow: " + shadow);
         }
+    }
+
+    /** Smoke under a roof, then in the sun, between fires that cast no shadows. */
+    void smokeInShade() {
+        this.visit("898.5 -60 8.5");
+        this.run("fill 890 -61 0 906 -61 8 smooth_quartz");
+        this.run("fill 894 -56 0 902 -56 7 spruce_planks");
+        this.run("setblock 892 -60 3 netherrack");
+        this.run("setblock 892 -59 3 fire");
+        this.run("setblock 905 -60 3 campfire");
+        this.toggleHud();
+        this.goTo(NOON, "898.5 -60 8.5 180 0");
+        this.settle();
+        this.run("particle campfire_signal_smoke 898.5 -58.4 3.5 0.2 0.2 0.2 0 12 force @a");
+        double shaded = this.middleOf(this.picture("smoke_in_shade"));
+        this.run("fill 894 -56 0 902 -56 7 air");
+        double sunny = this.middleOf(this.picture("smoke_in_sun"));
+        this.toggleHud();
+
+        LOGGER.info("Smoke is {} of 255 bright under a roof and {} in the sun", shaded, sunny);
+        if (shaded > MAX_SHADED_SMOKE * sunny) {
+            throw new AssertionError("The sun shines on smoke under a roof: " + shaded + " of " + sunny);
+        }
+    }
+
+    private double middleOf(BufferedImage picture) {
+        return this.blockMean(picture, (picture.getWidth() - PATTERN_PIXELS) / 2,
+                (picture.getHeight() - PATTERN_PIXELS) / 2, GREEN_SHIFT, PATTERN_PIXELS);
     }
 
     /** Soul flames, wax and sparks are as bright without any light around them. Smoke isn't. */

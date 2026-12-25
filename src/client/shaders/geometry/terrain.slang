@@ -132,6 +132,8 @@ public struct Surface
     public float blockLight;
     public float skyLight;
     public TextureMapping mapping;
+    // Whether it stands for something round, like the particles, whose quads turn to the camera.
+    public bool isRound;
     // What vanilla draws over the texture, see entity_effects.slang. Terrain has none.
     public uint effects;
     // How much light a particle or the model of a block brings along, on top of blockLight.
@@ -273,6 +275,7 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.blockLight = light.x;
     surface.skyLight = light.y;
     surface.mapping = TextureMapping(ab, ac, a.uv, b.uv, c.uv);
+    surface.isRound = false;
     surface.effects = isDynamic ? a.word.effects : 0;
     surface.sectionPosition = surface.position - record.origin;
     bool isTranslucentTerrain = !isDynamic && record.layer == LAYER_TRANSLUCENT;
@@ -292,11 +295,12 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
         + unpackSnorm4x8ToFloat(words[offsets.z + DYNAMIC_NORMAL_WORD]) * weights.z;
     if (dot(vertexNormal.xyz, vertexNormal.xyz) > 1e-4)
         surface.normal = normalize(vertexNormal.xyz);
+    surface.isRound = vertexNormal.w != 0;
 
     if (record.hasFlag(FLAG_TWO_SIDED) && dot(surface.geometricNormal, rayDirection) > 0)
     {
         surface.geometricNormal = -surface.geometricNormal;
-        if (vertexNormal.w == 0)
+        if (!surface.isRound)
             surface.normal = -surface.normal;
     }
     return surface;

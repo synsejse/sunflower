@@ -257,6 +257,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.beacon();
                 group.banners();
                 group.flatAndInvisible();
+                group.smokeInShade();
             }
             if (SCENES.contains(Scene.MAPS)) {
                 new MapScenes(context, world).mapWall();

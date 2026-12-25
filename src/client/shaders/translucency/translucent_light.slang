@@ -10,6 +10,9 @@ import lighting.surface_lighting;
 import material.entity_effects;
 
 static const float TRANSMITTED_SHARE = 0.5;
+// How much of the light from any direction shows on something round. A ball would take half of that on average, but
+// smoke and mist also scatter it around within.
+static const float ROUND_SHARE = 0.5;
 
 // Whether a surface is of water that scatters the sun's light towards the camera from all along the way through it.
 // A shadow then has no outline on that surface: it dims the water by as much of the way as it covers.
@@ -38,6 +41,8 @@ public float transmittedShareOf(Surface surface)
 // How much of the light from a direction shows on a surface with this normal, whichever side of it that is on.
 public float shareFrom(Surface surface, float3 normal, float3 direction)
 {
+    if (surface.isRound)
+        return ROUND_SHARE;
     float cosLight = dot(normal, direction);
     return cosLight >= 0 ? cosLight : -cosLight * transmittedShareOf(surface);
 }
@@ -62,10 +67,8 @@ public struct VanillaLayerLight : ILayerLight
 
     public float3 on(Surface surface, float3 normal)
     {
-        float ownLight = surface.translucentBlock == TranslucentBlock::None ? ownLightOf(surface) : 0;
         float3 light = ambientIllumination(normal, surface.skyLight)
-            + minLight(surface.skyLight) * sourcelessShareOn(surface, normal)
-            + blockIllumination(surface.blockLight * (1 - ownLight)) + pow2(ownLight)
+            + minLight(surface.skyLight) * sourcelessShareOn(surface, normal) + blockIllumination(surface.blockLight)
             + transmittedShareOf(surface) * ambientIllumination(-normal, surface.skyLight);
         if (takesSunInDepth(surface))
             light += directRadiance() * directCosine(normal) * surface.skyLight;
@@ -73,9 +76,12 @@ public struct VanillaLayerLight : ILayerLight
     }
 };
 
-public float3 nightVisionOn(Surface surface, float3 normal)
+// All light on a surface that has this much from around it, with its own and that of night vision.
+public float3 lightWithOwn(Surface surface, float3 normal, float3 light)
 {
-    return nightVisionLift(surface.skyLight) * sourcelessShareOn(surface, normal);
+    float ownLight = surface.translucentBlock == TranslucentBlock::None ? ownLightOf(surface) : 0;
+    return light * (1 - ownLight) + pow2(ownLight)
+        + nightVisionLift(surface.skyLight) * sourcelessShareOn(surface, normal);
 }
 
 // Light over pi on the surface from a point of an emitter, on whichever side that is.

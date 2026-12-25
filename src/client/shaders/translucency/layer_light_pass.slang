@@ -1,4 +1,4 @@
-// Finds the light on the water, glass, ice or the like that shows most in each square of pixels: that of lamps, that
+// Finds the light on the water, glass, ice, smoke or the like that shows most in each square of pixels: that of lamps, that
 // which comes by way of other surfaces, and the sun's inside of water. FrameDenoisers makes it smooth for
 // translucency_pass.slang, and mirror_light_pass.slang finds the light on what the same layer mirrors.
 import common.color;
@@ -13,6 +13,7 @@ import lighting.emissive.light_candidates;
 import lighting.emissive.light_grid;
 import lighting.indirect.light_path;
 import lighting.surface_lighting;
+import material.portals;
 import sky.atmosphere;
 import translucency.layer_light;
 import translucency.translucent_light;
@@ -56,8 +57,7 @@ struct TranslucentTarget : ILightTarget
     }
 };
 
-// The translucent block that hides or mirrors the most, NO_LAYER if there is none. Particles and what is held get
-// vanilla's light.
+// The layer that hides or mirrors the most, NO_LAYER if there is none that takes light.
 uint mostVisibleLayer(LayerStack layers, ViewPath path, RayFootprint footprint)
 {
     uint found = NO_LAYER;
@@ -68,7 +68,7 @@ uint mostVisibleLayer(LayerStack layers, ViewPath path, RayFootprint footprint)
         SceneHit hit = layers.hits[i];
         float3 direction = path.directionAt(hit.distance);
         Surface surface = hit.surface(direction);
-        if (surface.translucentBlock == TranslucentBlock::None)
+        if (hit.hasFlag(FLAG_UNLIT) || isNetherPortal(hit, surface))
             continue;
 
         LayerMaterial material = layerMaterial(surface, layerTexel(hit, surface, direction, footprint), direction,
@@ -115,9 +115,15 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
 // The light that comes by way of other surfaces and from the sky, in front or behind, as some of that shines through.
 Bounce indirectLight(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, uint2 texel, inout Random random)
 {
+    float2 noise = spatiotemporalNoise(texel + INDIRECT_NOISE_OFFSET, frame.frameIndex);
+    if (surface.isRound)
+    {
+        float3 direction = sampleSphere(noise);
+        return lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
+    }
+
     float transmitted = transmittedShareOf(surface);
     float3 side = lightNormalOf(surface) * (random.next() * (1 + transmitted) < 1 ? 1 : -1);
-    float2 noise = spatiotemporalNoise(texel + INDIRECT_NOISE_OFFSET, frame.frameIndex);
     float3 direction = sampleCosine(side, noise);
     Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
     bounce.radiance *= 1 + transmitted;
@@ -163,7 +169,8 @@ void main(uint2 texel : SV_DispatchThreadID)
     float3 previous = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
         surface.position, frame.cameraDelta);
     lightOutput[texel] = float4(denoisableLight(light + bounce.radiance), bounce.distance);
-    normalOutput[texel] = float4(surface.geometricNormal, 1);
+    bool isMirror = surface.translucentBlock != TranslucentBlock::None;
+    normalOutput[texel] = float4(surface.geometricNormal, isMirror ? 1 : 0);
     depthOutput[texel] = viewDepth(surface.position);
     motionOutput[texel] = motionBetween(surface.position, previous);
 }

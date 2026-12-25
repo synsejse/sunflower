@@ -47,8 +47,9 @@ import translucency.water_glass;
 // Less than this of a pixel isn't worth a ray.
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
-// The sides of a waterfall that are closer to each other are lit about the same.
+// The sides of a waterfall that are closer to each other are lit about the same, and so is what is in a cloud of smoke.
 static const float WATER_BODY_BLOCKS = 4;
+static const float CLOUD_BLOCKS = 2;
 // How far from the edge of the picture reflections start to take their light from it, as a share of its size.
 static const float PICTURE_FADE = 0.05;
 // What counts as the same surface there: the cosine between normals, and blocks between the planes.
@@ -83,12 +84,12 @@ struct TracedLayerLight : ILayerLight
     float3 on(Surface surface, float3 normal)
     {
         float3 vanilla = VanillaLayerLight().on(surface, normal);
-        if (surface.translucentBlock == TranslucentBlock::None || !frame.has(Feature::TranslucentLight))
+        if (!frame.has(Feature::TranslucentLight))
             return vanilla;
 
+        float nearbyBlocks = isWater(surface.translucentBlock) ? WATER_BODY_BLOCKS : surface.isRound ? CLOUD_BLOCKS : 0;
         return LightImage(layerLightImage, layerNormalImage, layerDepthImage)
-            .around(surface.position, surface.geometricNormal, vanilla,
-                isWater(surface.translucentBlock) ? WATER_BODY_BLOCKS : 0) + heldLightThrough(surface);
+            .around(surface.position, surface.geometricNormal, vanilla, nearbyBlocks) + heldLightThrough(surface);
     }
 };
 
@@ -224,16 +225,15 @@ void main(uint2 pixel : SV_DispatchThreadID)
         if (!hit.hasFlag(FLAG_UNLIT) && material.opacity > 0)
         {
             float3 light = layerLight.on(surface, material.normal);
-            if (!takesSunInDepth(surface))
+            float sunlitShare = takesSunInDepth(surface)
+                ? 0
+                : shareFrom(surface, material.normal, frame.lightDirection);
+            if (sunlitShare > 0)
             {
-                // Without a ray, particles are in the sun wherever the sky reaches.
-                float3 sun = surface.translucentBlock == TranslucentBlock::None
-                    ? surface.skyLight
-                    : sunRay(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection,
-                        frame.pixelSpread * hit.distance, false).share;
-                light += directRadiance() * sun * shareFrom(surface, material.normal, frame.lightDirection);
+                light += directRadiance() * sunlitShare * sunRay(query, surface.rayOrigin(frame.lightDirection),
+                    frame.lightDirection, frame.pixelSpread * hit.distance, false).share;
             }
-            color *= linearToGamma(light + nightVisionOn(surface, material.normal));
+            color *= linearToGamma(lightWithOwn(surface, material.normal, light));
         }
 
         float share = result.transmittance.x * material.shownShare();

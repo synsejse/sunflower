@@ -35,11 +35,12 @@ void main(uint2 texel : SV_DispatchThreadID)
     depthOutput[texel] = SKY_VIEW_Z;
     motionOutput[texel] = 0;
     float layerDepth = layerDepthImage[texel];
-    if (layerDepth == SKY_VIEW_Z)
+    float4 layerNormal = layerNormalImage[texel];
+    if (layerDepth == SKY_VIEW_Z || layerNormal.w == 0)
         return;
 
     float3 direction = cameraRay(pixel);
-    Mirror mirror = { reconstructPosition(direction, layerDepth), layerNormalImage[texel].xyz };
+    Mirror mirror = { reconstructPosition(direction, layerDepth), layerNormal.xyz };
     float3 reflected = reflect(direction, mirror.normal);
     RayFootprint footprint = RayFootprint.cone(reflected, frame.textureSpread);
     RayQuery<RAY_FLAG_NONE> query;

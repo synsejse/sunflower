@@ -1,5 +1,5 @@
-// Two images of light that the G-buffer has no place for: on the water or glass that shows most in a pixel, and on what
-// that mirrors. They have a texel for every square of pixels.
+// Two images of light that the G-buffer has no place for: on the water, glass or smoke that shows most in a pixel, and
+// on what that mirrors. They have a texel for every square of pixels.
 module layer_light;
 import common.frame;
 
