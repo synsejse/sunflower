@@ -166,7 +166,11 @@ final class SavedChunks implements AutoCloseable {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(this.regions)) {
             this.readChunks = new ReadChunks(this.readFile);
             for (Path file : files) {
-                this.addChunks(file, tiles);
+                try {
+                    this.addChunks(file, tiles);
+                } catch (IOException failure) {
+                    Sunflower.LOGGER.warn("Distant terrain can't list the chunks of {}", file, failure);
+                }
             }
         } catch (IOException failure) {
             Sunflower.LOGGER.warn("Distant terrain can't list the chunks of this world", failure);

@@ -71,6 +71,8 @@ final class ReadChunks {
             bytes.asIntBuffer().put(region.getValue());
             bytes.position(bytes.position() + REGION_CHUNKS * Integer.BYTES);
         }
+        // Voxy can be told to keep its own files elsewhere.
+        Files.createDirectories(this.file.getParent());
         Path unfinished = Files.createTempFile(this.file.getParent(), "sunflower", ".tmp");
         try {
             Files.write(unfinished, bytes.array());
