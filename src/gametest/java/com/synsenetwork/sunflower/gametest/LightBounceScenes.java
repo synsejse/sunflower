@@ -5,14 +5,22 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.util.ARGB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
 import java.util.Locale;
 
 /** Places that daylight only gets into by way of other surfaces, or that none may get into. */
 final class LightBounceScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
+
     /** How much brighter the end of the passage should be if light may go on over all surfaces. */
     private static final double MIN_BOUNCE_GAIN = 1.2;
+    /** Of all light. How much more or less several paths may find than one. */
+    private static final double MAX_PATH_DIFFERENCE = 0.03;
+    /** Of the noise of one path. In theory, four have half of it. */
+    private static final double MAX_NOISE_OF_PATHS = 0.7;
     /**
      * Of 255. How much brighter some of a white room without any light may be than the rest. The light that caves have
      * by themselves is even.
@@ -58,6 +66,7 @@ final class LightBounceScenes extends SceneGroup {
             throw new AssertionError(String.format(Locale.ROOT,
                     "Light from all bounces is %.1f/255 around the corner, that of one %.1f", often, once));
         }
+        this.comparePaths();
 
         this.goTo(NOON, "272.5 -58 -6.5 0 5");
         this.screenshot("bounces_entrance");
@@ -83,6 +92,38 @@ final class LightBounceScenes extends SceneGroup {
         this.run("gamemode creative @a");
     }
 
+    /** More of them have to find as much light as one does, and with less noise. */
+    private void comparePaths() {
+        int paths = SunflowerConfig.MAX_LIGHT_PATHS;
+        double lightOfOne = this.light("bounces_paths_1");
+        double noiseOfOne = this.noise("bounces_paths_1_noisy");
+        this.configure(config -> config.lightPaths = paths);
+        double brighter = this.light("bounces_paths_" + paths) / lightOfOne - 1;
+        double noise = this.noise("bounces_paths_" + paths + "_noisy") / noiseOfOne;
+        this.configure(config -> config.lightPaths = new SunflowerConfig().lightPaths);
+
+        String result = String.format(Locale.ROOT, "%d paths are %.2f times as noisy as one and %.1f %% brighter",
+                paths, noise, 100 * brighter);
+        LOGGER.info(result);
+        if (Math.abs(brighter) > MAX_PATH_DIFFERENCE || noise > MAX_NOISE_OF_PATHS) {
+            throw new AssertionError(result);
+        }
+    }
+
+    /** The mean difference between neighbours in the indirect light without the denoiser. */
+    private double noise(String name) {
+        this.configure(config -> config.denoiseDiffuse = false);
+        BufferedImage picture = this.diffuseLight(name);
+        this.configure(config -> config.denoiseDiffuse = true);
+        long sum = 0;
+        for (int y = 0; y < picture.getHeight(); y++) {
+            for (int x = 1; x < picture.getWidth(); x++) {
+                sum += Math.abs(ARGB.green(picture.getRGB(x, y)) - ARGB.green(picture.getRGB(x - 1, y)));
+            }
+        }
+        return (double) sum / ((picture.getWidth() - 1) * picture.getHeight());
+    }
+
     private void checkSealed(String name) {
         BufferedImage picture = this.diffuseLight(name);
         int darkest = 255;
@@ -102,7 +143,10 @@ final class LightBounceScenes extends SceneGroup {
 
     /** The mean of the indirect light in the picture. */
     private double light(String name) {
-        BufferedImage picture = this.diffuseLight(name);
+        return this.mean(this.diffuseLight(name));
+    }
+
+    private double mean(BufferedImage picture) {
         long sum = 0;
         for (int y = 0; y < picture.getHeight(); y++) {
             for (int x = 0; x < picture.getWidth(); x++) {

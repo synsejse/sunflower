@@ -20,6 +20,8 @@ public final class SunflowerConfig {
     public static final int MAX_ANISOTROPY = 16;
     /** What {@link #anisotropicFilter} can be. */
     public static final List<Integer> ANISOTROPY_LEVELS = List.of(1, 2, 4, 8, MAX_ANISOTROPY);
+    /** Of {@link #lightPaths}. */
+    public static final int MAX_LIGHT_PATHS = 4;
     /** Of {@link #lightBounces}. */
     public static final int MAX_LIGHT_BOUNCES = 8;
     public static final int MIN_FRAME_MULTIPLIER = 2;
@@ -122,6 +124,10 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
     public boolean diffuseGi = true;
+
+    @SerialEntry(comment = "How many paths look for that light at each pixel (1 to 4). More make it calmer, and each "
+            + "takes as long as the first. With restirPt it is always one.")
+    public int lightPaths = 1;
 
     @SerialEntry(comment = "Over how many surfaces to follow that light, back from the one that it falls on (1 to 8). "
             + "More light up places that the sun and lamps only reach around corners, and take longer.")

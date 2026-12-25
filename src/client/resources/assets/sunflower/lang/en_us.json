@@ -117,6 +117,8 @@
 	"sunflower.config.sun_diameter.desc": "How large the sun is for soft shadows, in degrees. The real one has half a degree. Larger values make shadows softer.",
 	"sunflower.config.diffuse_gi": "Indirect Light",
 	"sunflower.config.diffuse_gi.desc": "Trace the light that other surfaces and the sky cast on each surface. Without it, vanilla's sky light stands in.",
+	"sunflower.config.light_paths": "Light Paths",
+	"sunflower.config.light_paths.desc": "How many paths look for this light at each pixel. More leave fewer blotches in dark places and in motion, and each takes as long as the first. One is right for most graphics cards. Shared Indirect Light always goes with one.",
 	"sunflower.config.light_bounces": "Light Bounces",
 	"sunflower.config.light_bounces.desc": "Over how many surfaces light is followed before it reaches the ones you see. More make rooms brighter that light only reaches around corners, and every further one takes about as long as the first.",
 	"sunflower.config.restir_pt": "Shared Indirect Light",

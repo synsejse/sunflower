@@ -266,7 +266,7 @@ public struct Frame
     // FrameWarp leaves these pixels on each side untraced while late turns are impossible.
     public uint2 unusedMargin;
     // How many paths look for the diffuse light of each pixel.
-    public uint indirectRays;
+    public uint lightPaths;
     // Width of a pixel of the finished picture at distance 1, which textures are filtered for. An upscaler or a long
     // exposure makes that from several frames, and can only show the detail that is in them.
     public float textureSpread;

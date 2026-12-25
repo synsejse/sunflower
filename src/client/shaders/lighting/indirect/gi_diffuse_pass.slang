@@ -1,5 +1,5 @@
 // Traces one ray for the light that a surface reflects evenly, and adds the light of emissive blocks from the ReSTIR DI
-// passes. Runs once for each of frame.indirectRays: a loop over them would slow down even a single one. The ReSTIR PT
+// passes. Runs once for each of frame.lightPaths: a loop over them would slow down even a single one. The ReSTIR PT
 // passes do both in its place with that setting.
 import common.color;
 import common.frame;
@@ -44,14 +44,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (frame.has(Feature::DiffuseGi))
     {
         VisibleSurface surface = loadVisibleSurface(pixel);
-        uint sampleIndex = frame.frameIndex * frame.indirectRays + rayIndex.value;
+        uint sampleIndex = frame.frameIndex * frame.lightPaths + rayIndex.value;
         float2 noise = spatiotemporalNoise(pixel + INDIRECT_NOISE_OFFSET, sampleIndex);
         float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, noise);
         Random random = Random(pixel, sampleIndex, RANDOM_STREAM);
         RayQuery<RAY_FLAG_NONE> query;
         Bounce bounce = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
-        indirect = float4(bounce.radiance, bounce.distance) / frame.indirectRays;
-        incoming = direction * luminance(denoisableLight(bounce.radiance)) / frame.indirectRays;
+        indirect = float4(bounce.radiance, bounce.distance) / frame.lightPaths;
+        incoming = direction * luminance(denoisableLight(bounce.radiance)) / frame.lightPaths;
     }
 
     if (rayIndex.value > 0)

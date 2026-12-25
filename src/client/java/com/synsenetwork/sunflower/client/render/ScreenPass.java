@@ -65,7 +65,7 @@ final class ScreenPass implements AutoCloseable {
                 Reservoirs.EMISSIVE),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
-         * adds that of emissive blocks. Has to be told which of a frame's rays it traces, see {@code recordRay}.
+         * adds that of emissive blocks. Has to be told which of a frame's paths it follows, see {@code recordPath}.
          */
         GI_DIFFUSE("lighting/indirect/gi_diffuse_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
@@ -228,13 +228,13 @@ final class ScreenPass implements AutoCloseable {
     }
 
     /**
-     * Traces one of the paths that each pixel gets with {@link Shader#GI_DIFFUSE}.
+     * Follows one of the paths that each pixel gets with {@link Shader#GI_DIFFUSE}.
      *
-     * @param ray counts from 0, and each one adds to what those before it have written
+     * @param path counts from 0, and each one adds to what those before it have written
      */
-    void recordRay(VkCommandBuffer cb, int frame, FrameTargets targets, int ray) {
+    void recordPath(VkCommandBuffer cb, int frame, FrameTargets targets, int path) {
         this.bind(frame, targets, Map.of());
-        this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{ray});
+        this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{path});
         this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 

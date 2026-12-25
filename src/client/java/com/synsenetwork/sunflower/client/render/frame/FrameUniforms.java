@@ -68,10 +68,10 @@ public final class FrameUniforms implements AutoCloseable {
      */
     private static final float DRY_WETNESS = 1 / 256F;
     /**
-     * How many paths look for the diffuse light of each pixel in raw frames, in place of one. Fog and glass are not
-     * mixed with light in linear terms, so what is noisy behind them gets too dark.
+     * How many paths look for the diffuse light of each pixel in raw frames, whatever the setting says. Fog and glass
+     * are not mixed with light in linear terms, so what is noisy behind them gets too dark.
      */
-    private static final int RAW_INDIRECT_RAYS = 4;
+    private static final int RAW_LIGHT_PATHS = 4;
     /** Over how many surfaces they follow it at least. Hardly any light goes on over more. */
     private static final int MIN_RAW_LIGHT_BOUNCES = 4;
 
@@ -179,7 +179,7 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(picture.width() * pictureScale, picture.height() * pictureScale)
                 .put(view.lightBounces()).put(view.smoothedFps());
         int shownHeight = photo != null ? picture.height() * photo.photoScale() : picture.height();
-        out.put(unusedX, unusedY).put(view.indirectRays()).put(pixelSpread * picture.tracedHeight() / shownHeight);
+        out.put(unusedX, unusedY).put(view.lightPaths()).put(pixelSpread * picture.tracedHeight() / shownHeight);
         out.put(this.wakes.center(vanilla.pos)).put(config.lavaCrust ? 1 : 0);
         out.put(this.atmosphere.waterColor(state)).alignToStruct();
         if (out.position() != SIZE_BYTES) {
@@ -207,7 +207,8 @@ public final class FrameUniforms implements AutoCloseable {
         boolean smoothRelief = config.smoothRelief && config.textureRelief && config.integratedPbr
                 && denoisesDiffuse && hasDenoiser;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw && !reconstructed;
-        int indirectRays = isRaw && config.diffuseGi ? RAW_INDIRECT_RAYS : 1;
+        int lightPaths = !config.diffuseGi ? 1
+                : isRaw ? RAW_LIGHT_PATHS : Math.clamp(config.lightPaths, 1, SunflowerConfig.MAX_LIGHT_PATHS);
         int lightBounces = Math.clamp(
                 config.lightBounces, isRaw ? MIN_RAW_LIGHT_BOUNCES : 1, SunflowerConfig.MAX_LIGHT_BOUNCES);
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
@@ -232,7 +233,7 @@ public final class FrameUniforms implements AutoCloseable {
         float frameMs = this.frameMs();
 
         return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
-                indirectRays, lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
+                lightPaths, lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
                 config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
                 lightChanges, softSunShadow, config.waterWaves, waterCaustics, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,

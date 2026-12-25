@@ -805,11 +805,11 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.restirPt()) {
             screen.get(Shader.RESTIR_PT_INITIAL).record(cb, this.frame, this.targets);
         } else if (view.diffuseLight()) {
-            for (int ray = 0; ray < view.indirectRays(); ray++) {
-                if (ray > 0) {
+            for (int path = 0; path < view.lightPaths(); path++) {
+                if (path > 0) {
                     this.ctx.barriers.computeToCompute(cb);
                 }
-                screen.get(Shader.GI_DIFFUSE).recordRay(cb, this.frame, this.targets, ray);
+                screen.get(Shader.GI_DIFFUSE).recordPath(cb, this.frame, this.targets, path);
             }
         }
         if (view.specularLight()) {
