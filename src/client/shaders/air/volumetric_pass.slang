@@ -93,9 +93,9 @@ float smoke(float3 position, float stretch)
     return smoothstep(0, 1, smoothstep(0, 1, smoothstep(0, 1, smoke)));
 }
 
-float3 airSunlightAt(View view, float distance)
+float3 airSunlightAt(float2 uv, float distance)
 {
-    float3 place = gridUv(view.uv, sliceAt(distance));
+    float3 place = gridUv(uv, sliceAt(distance));
     float4 light = airSunlight.SampleLevel(place, 0);
     return filledShare(light.rgb, light.a);
 }
@@ -127,7 +127,7 @@ float3 scatteredSunlight(View view, Scattering air)
             smokeShare = pow(smoke(worldPosition(view.direction, middle), sliceEnd - start), smokePower);
 
         float endShare = air.upTo(sliceEnd);
-        float3 sunlight = airSunlightAt(view, middle) * ((endShare - startShare) * smokeShare);
+        float3 sunlight = airSunlightAt(view.uv, middle) * ((endShare - startShare) * smokeShare);
         if (frame.cameraMedium == Medium::Water)
             sunlight = tintedByWater(sunlight, middle);
         light += sunlight * view.shareBetween(start, sliceEnd) * (1 - bossFogOpacity(middle));
@@ -142,6 +142,37 @@ float3 scatteredSunlight(View view, Scattering air)
     if (smokePower > 0)
         rest *= pow(smoke(worldPosition(view.direction, 0.5 * (GRID_RANGE + end)), end - GRID_RANGE), smokePower);
     return light + rest * view.shareBetween(GRID_RANGE, end);
+}
+
+// Under water, sun and moon along the rest of a camera ray that the surface sends back down. Without it, all that is
+// above the horizon would be a lot darker than what is below. The grid has the light at the places that the ray gets to,
+// as they lie before the camera too, only lower, and none where the ground is in front of them. Glass counts as the
+// surface as well.
+float3 mirroredSunlight(View view, Scattering air)
+{
+    float surface = view.translucentDistance;
+    float end = min(air.range, GRID_RANGE);
+    float share = reflectanceOf(float3(0, 1, 0), view.direction, true);
+    float3 light = 0;
+    float start = surface;
+    float startShare = air.upTo(start);
+    for (uint slice = uint(sliceAt(surface)); slice < SLICES && start < end; slice++)
+    {
+        float sliceEnd = min(sliceStart(slice + 1), end);
+        float middle = 0.5 * (start + sliceEnd);
+        float3 place = view.direction * float3(middle, 2 * surface - middle, middle);
+        float4 clip = mul(frame.worldToClip, float4(frame.eye + place, 1));
+        // Behind the camera, for whoever looks up.
+        if (clip.w <= 0)
+            break;
+
+        float endShare = air.upTo(sliceEnd);
+        float3 sunlight = airSunlightAt(saturate(clipUv(clip)), length(place));
+        light += tintedByWater(sunlight, middle) * (endShare - startShare);
+        start = sliceEnd;
+        startShare = endShare;
+    }
+    return light * share;
 }
 
 // Light of the sun or the moon that the Overworld's air scatters on its way past the camera.
@@ -186,6 +217,8 @@ float3 lightshafts(View view)
     air.range = underwater ? WATER_RANGE : max(far * 0.98, WATER_RANGE);
     air.curve = lerp(0.9, 0.5, max(sense, frame.rainFactor));
     float3 light = scatteredSunlight(view, air);
+    if (underwater && view.direction.y > 0 && view.translucentDistance < min(view.distance, air.range))
+        light += mirroredSunlight(view, air);
 
     color = pow(color, 0.5 + (0.5 + 0.25 * frame.sunVisibility) * (1 - frame.noonFactor) * (1 - frame.rainFactor)
         + 0.3 * frame.rainFactor);
@@ -221,7 +254,7 @@ float3 beamsOfTheEnd(View view, float jitter)
         float3 density = share - lastShare;
         lastShare = share;
         if (isNear)
-            density *= airSunlightAt(view, min(distance, GRID_RANGE));
+            density *= airSunlightAt(view.uv, min(distance, GRID_RANGE));
         if (all(density <= 0))
             continue;
 

@@ -278,7 +278,7 @@ public struct LayerMaterial
 };
 
 // How much a smooth surface reflects, after Schlick. The powers are lower than for linear light.
-float reflectanceOf(float3 normal, float3 direction, bool isInside)
+public float reflectanceOf(float3 normal, float3 direction, bool isInside)
 {
     float cosine = abs(dot(normal, direction));
     // From within water, the angle outside of it counts. Light that can't get out at any angle is all reflected.
