@@ -61,6 +61,8 @@ public final class BundledNatives {
                     !Files.isRegularFile(unpackedVersion) || !Files.readString(unpackedVersion).equals(version);
             if (isUpdate) {
                 Files.createDirectories(folder);
+                // From here on they are a mixture of two builds, and belong to neither if the update breaks off.
+                Files.deleteIfExists(unpackedVersion);
                 // NGX would choose between its features of this build and those of the build before.
                 for (Map.Entry<String, Path> old : this.libraries(folder).entrySet()) {
                     if (!libraries.containsKey(old.getKey())) {
@@ -80,7 +82,6 @@ public final class BundledNatives {
                 Files.copy(library.getValue(), unfinished, StandardCopyOption.REPLACE_EXISTING);
                 Files.move(unfinished, folder.resolve(library.getKey()), StandardCopyOption.REPLACE_EXISTING);
             }
-            // Comes last, so that an update that broke off is done again.
             Files.writeString(unpackedVersion, version);
 
             Sunflower.LOGGER.info("Unpacked {} into {}", String.join(", ", libraries.keySet()), folder);
