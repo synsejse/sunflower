@@ -45,7 +45,10 @@ public float3 minLight(float skyLight)
     if (frame.dimension == Dimension::End)
         return END_CAVE_LIGHT * skyPalette.linearAmbient * (1 - skyLight);
 
-    float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6) * (1 - skyLight);
+    // It would brighten the night under the open sky. By day it is nothing there, but vanilla's sky light also falls
+    // down deep shafts undimmed, and these would be darker than closed rooms without it.
+    float nightSky = skyLight * (1 - frame.sunVisibility);
+    float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6) * (1 - nightSky);
     return pow(light, 1.1);
 }
 
