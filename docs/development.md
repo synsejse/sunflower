@@ -27,6 +27,7 @@ camera moves, and generated pictures the traced frame halfway. Run these two fir
 | Option | Effect |
 | --- | --- |
 | `-Psunflower.validation` | Enable Vulkan validation, including synchronization checks |
+| `-Psunflower.gpuValidation` | Enable GPU-assisted validation instead. It looks into the shaders for reads outside of buffers and rays that start nowhere, which some GPUs forgive and others hang on. The first start takes minutes. |
 | `-Psunflower.mute` | Mute audio (automatic for game tests) |
 | `-Psunflower.world=<name>` | Open a save directly with `runClient` |
 | `-Psunflower.voxy` | Load the Voxy storage companion |

@@ -282,6 +282,9 @@ Experimental and off by default.
 - **Tested on one GPU**, a Radeon RX 9060 XT, over a canal by day at 2560×1440 with upscaling from 67 %, 59 % and 50 %,
   and in headless tests at 1280×720. Speed and compatibility on other GPUs are unknown.
 - **Its frame generation** has the same limits as [that of FSR 4](#fsr-frame-generation).
+- **GPUs that run fewer than 32 threads in step**. Two of AMD's shaders add up numbers in shared memory without waiting
+  for each other, which GPU-assisted validation reports as data races. The search for changes of scene counts on 32
+  threads in step, as Radeon and GeForce have them.
 
 ## Windows (only run in Wine)
 

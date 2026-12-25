@@ -53,7 +53,8 @@ def nativesFolder = providers.environmentVariable("SUNFLOWER_NATIVES")
 // NVIDIA's shader headers and their licence, which shell.nix fetches. The shaders don't compile without them.
 def rtxShadersFolder = providers.environmentVariable("SUNFLOWER_RTX_SHADERS")
 
-// Development switches, all optional: -Psunflower.validation, -Psunflower.mute, -Psunflower.world=<save name>,
+// Development switches, all optional: -Psunflower.validation, -Psunflower.gpuValidation (looks into the shaders instead
+// of at synchronization), -Psunflower.mute, -Psunflower.world=<save name>,
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
 // -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas),
 // -Psunflower.references (the game test holds each of its pictures against a long exposure).
@@ -75,7 +76,13 @@ def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").pre
 			jvmArguments.add("-Dsunflower.profile=true")
 		}
 
-		if (hasSwitch("validation")) {
+		if (hasSwitch("gpuValidation")) {
+			programArguments.add("--vulkanValidation")
+			environmentVars.put("VK_KHRONOS_VALIDATION_GPUAV_ENABLE", "true")
+			environmentVars.put("VK_KHRONOS_VALIDATION_GPUAV_RAY_TRACING_BUFFERS_CONSISTENCY", "true")
+			// Vanilla fills its atlases sprite by sprite, with more draws than the 8192 that the layer keeps up with.
+			environmentVars.put("VK_KHRONOS_VALIDATION_GPUAV_MAX_INDICES_COUNT", "65536")
+		} else if (hasSwitch("validation")) {
 			programArguments.add("--vulkanValidation")
 			environmentVars.put("VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "true")
 			// Off by default, and without it the layer ignores whatever compute shaders read and write.
