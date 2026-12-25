@@ -275,6 +275,8 @@ public struct Frame
     public float3 wakeCenter;
     // Whether lava cools in places, see ipbr_crafted.slang.
     public uint lavaCrust;
+    // The biome's at the camera, sRGB.
+    public float3 waterColor;
 
     public uint2 tracedPixel(uint2 pixel)
     {

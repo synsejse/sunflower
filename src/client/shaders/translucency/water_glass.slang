@@ -67,7 +67,7 @@ static const float MEAN_CLOUDS = 0.57;
 static const float CLOUD_TEXELS = 4;
 // After this many blocks of water, white light has the biome's water color. From there on it only gets darker, or
 // nothing but blue would be left of it.
-static const float WATER_TINT_BLOCKS = 8;
+public static const float WATER_TINT_BLOCKS = 8;
 // That of the last of the TILES.
 static const float MAX_CAUSTICS_DEPTH = 16;
 // Of the lines, in blocks.

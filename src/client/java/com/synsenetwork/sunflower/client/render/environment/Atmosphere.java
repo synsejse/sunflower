@@ -9,11 +9,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.state.LightmapRenderState;
+import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.clock.WorldClocks;
@@ -180,6 +182,12 @@ public final class Atmosphere {
         ClientLevel level = Minecraft.getInstance().level;
         BlockPos position = state.cameraRenderState.blockPos;
         return level.getBiome(position).value().getPrecipitationAt(position, level.getSeaLevel());
+    }
+
+    /** What water makes of white light where the camera is, or would, in sRGB. */
+    public Vector3fc waterColor(LevelRenderState state) {
+        return ARGB.vector3fFromRGB24(
+                BiomeColors.getAverageWaterColor(Minecraft.getInstance().level, state.cameraRenderState.blockPos));
     }
 
     /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */

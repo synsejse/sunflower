@@ -53,7 +53,7 @@ public final class FrameUniforms implements AutoCloseable {
     }
 
     /** Of {@code Frame} in {@code common/frame.slang}. */
-    private static final int SIZE_BYTES = 688;
+    private static final int SIZE_BYTES = 704;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
@@ -181,6 +181,7 @@ public final class FrameUniforms implements AutoCloseable {
         int shownHeight = photo != null ? picture.height() * photo.photoScale() : picture.height();
         out.put(unusedX, unusedY).put(view.indirectRays()).put(pixelSpread * picture.tracedHeight() / shownHeight);
         out.put(this.wakes.center(vanilla.pos)).put(config.lavaCrust ? 1 : 0);
+        out.put(this.atmosphere.waterColor(state)).alignToStruct();
         if (out.position() != SIZE_BYTES) {
             throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
         }

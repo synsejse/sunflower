@@ -14,6 +14,7 @@ import common.noise;
 import common.noise_texture;
 import geometry.ray_traversal;
 import sky.atmosphere;
+import translucency.water_glass;
 
 [[vk::binding(0, 1)]] Texture2D<float> viewZImage;
 [[vk::binding(1, 1)]] Texture2D<float4> translucentAddImage;
@@ -99,6 +100,15 @@ float3 airSunlightAt(View view, float distance)
     return filledShare(light.rgb, light.a);
 }
 
+// Light from a distance once it has come through the water to the camera, which gives it the color of water, but no
+// more of it if it has come through much water before.
+float3 tintedByWater(float3 light, float distance)
+{
+    float3 tint = frame.waterColor / max(max3(frame.waterColor.r, frame.waterColor.g, frame.waterColor.b), 1e-4);
+    float3 most = max3(light.r, light.g, light.b) * waterTransmittance(WATER_TINT_BLOCKS, tint);
+    return max(light * waterTransmittance(min(distance, WATER_TINT_BLOCKS), tint), most);
+}
+
 // Sun and moon along a camera ray.
 float3 scatteredSunlight(View view, Scattering air)
 {
@@ -118,6 +128,8 @@ float3 scatteredSunlight(View view, Scattering air)
 
         float endShare = air.upTo(sliceEnd);
         float3 sunlight = airSunlightAt(view, middle) * ((endShare - startShare) * smokeShare);
+        if (frame.cameraMedium == Medium::Water)
+            sunlight = tintedByWater(sunlight, middle);
         light += sunlight * view.shareBetween(start, sliceEnd) * (1 - bossFogOpacity(middle));
         start = sliceEnd;
         startShare = endShare;
