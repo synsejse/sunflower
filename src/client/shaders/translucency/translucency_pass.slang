@@ -110,8 +110,9 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
                 unseen = LightImage(mirrorLightImage, mirrorNormalImage, mirrorDepthImage).around(
                     mirror.imageOf(surface.position), reflect(surface.geometricNormal, mirror.normal), unseen);
             }
-            unseen += sunlightOn(surface.foliage, surface.normal, surface.geometricNormal)
-                * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
+            float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
+            if (any(sun > 0))
+                unseen += sun * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
             light = lerp(unseen, light, seen.a);
         }
         light += nightVisionLift(surface.skyLight) * sourcelessShare(surface.normal);

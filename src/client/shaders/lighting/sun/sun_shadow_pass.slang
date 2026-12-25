@@ -10,7 +10,6 @@ import geometry.vertex_light_word;
 import lighting.sun.sun_visibility;
 import lighting.surface_lighting;
 import sky.atmosphere;
-import sky.clouds;
 import translucency.translucent_rays;
 
 [[vk::binding(5, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> sunShadowOutput;
@@ -80,7 +79,7 @@ SunLight sunLightOn(uint2 pixel)
     float penumbra = ray.blockerDistance < MAX_DISTANCE
         ? 0.5 * ray.blockerDistance * frame.sunRadius
         : CLEAR_PENUMBRA;
-    return { ray.share * cloudShadow(surface.position), penumbra };
+    return { ray.share, penumbra };
 }
 
 [shader("compute")]

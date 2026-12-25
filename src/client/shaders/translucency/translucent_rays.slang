@@ -9,6 +9,7 @@ import geometry.terrain;
 import geometry.texture_filter;
 import geometry.vertex_light_word;
 import material.entity_effects;
+import sky.clouds;
 import translucency.water_glass;
 
 public static const uint MAX_LAYERS = 8;
@@ -221,15 +222,18 @@ public float3 sampleLightDirection(float2 noise)
     return normalize(mul(basisAround(frame.lightDirection), float3(onDisc, 1)));
 }
 
-// How much of directRadiance gets to a point, in a direction from sampleLightDirection or from the middle of the light.
+// How much of directRadiance gets to a point past clouds and blocks, in a direction from sampleLightDirection or from
+// the middle of the light.
 public float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint mask = SUN_MASK,
                        float beamWidth = 0)
 {
     if (frame.lightStrength <= 0)
         return 0;
+
+    float throughClouds = cloudShadow(origin);
     if (!frame.has(Feature::SunShadows))
-        return 1;
-    return lightShare(query, origin, direction, MAX_DISTANCE, mask, beamWidth);
+        return throughClouds;
+    return throughClouds * lightShare(query, origin, direction, MAX_DISTANCE, mask, beamWidth);
 }
 
 public struct SunRay
@@ -249,8 +253,10 @@ public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
 {
     if (frame.lightStrength <= 0)
         return { 0, MAX_DISTANCE };
+
+    float throughClouds = cloudShadow(origin);
     if (!frame.has(Feature::SunShadows))
-        return { 1, MAX_DISTANCE };
+        return { throughClouds, MAX_DISTANCE };
 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     TintFilter filter = { direction, frame.sunRadius > 0 ? footprint : 0, footprint, 1 };
@@ -260,5 +266,5 @@ public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
     SceneHit blocker = traverse(query, ray, flags, SUN_MASK, filter);
     if (blocker.exists())
         return { 0, blocker.distance };
-    return { filter.share(), filter.tintDistance };
+    return { throughClouds * filter.share(), filter.tintDistance };
 }
