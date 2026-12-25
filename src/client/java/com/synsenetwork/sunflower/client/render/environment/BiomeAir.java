@@ -127,7 +127,7 @@ final class BiomeAir {
      * @param vanillaEnd after how many blocks the fog would hide everything without that
      */
     float followEndDensity(ClientLevel level, Holder<Biome> biome, FogData fog, float vanillaEnd, float seconds) {
-        float share = Math.clamp(fog.environmentalEnd / vanillaEnd, 0.1F, 1F);
+        float share = Math.clamp(fog.environmentalEnd / Math.max(vanillaEnd, 1), 0.1F, 1F);
         return this.density.follow(this.targetDensity(level, biome) + (1 / share - 1) / END_FOG_BLOCKS, seconds);
     }
 
