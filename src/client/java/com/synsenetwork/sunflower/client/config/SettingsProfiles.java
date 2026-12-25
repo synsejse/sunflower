@@ -9,6 +9,7 @@ import com.synsenetwork.sunflower.Sunflower;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.gui.controllers.slider.ISliderController;
 import net.fabricmc.loader.api.FabricLoader;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.Color;
 import java.io.IOException;
@@ -89,7 +90,7 @@ final class SettingsProfiles {
     }
 
     /**
-     * Leaves out settings that this version doesn't have.
+     * Leaves out settings and choices that this version doesn't have.
      *
      * @throws IllegalArgumentException for text that is no profile, before any setting has changed
      */
@@ -116,7 +117,12 @@ final class SettingsProfiles {
                 if (!(entry.getValue() instanceof JsonPrimitive value)) {
                     throw new IllegalArgumentException("Invalid setting");
                 }
-                changes.add(this.change(option, value));
+                Object decoded = this.decode(option, value);
+                if (decoded == null) {
+                    Sunflower.LOGGER.warn("The profile sets {} to {}, which doesn't exist", entry.getKey(), value);
+                    continue;
+                }
+                changes.add(this.change(option, decoded));
             }
         } catch (JsonParseException | ArithmeticException e) {
             throw new IllegalArgumentException("Malformed profile", e);
@@ -132,36 +138,34 @@ final class SettingsProfiles {
         return this.directory.resolve(FILE_PREFIX + name + FILE_SUFFIX);
     }
 
-    /** Reads a value as the type that the option has now, and only sets it when run. */
-    @SuppressWarnings("unchecked") // Each branch decodes the concrete type of this option's pending value.
-    private <T> Runnable change(Option<T> option, JsonPrimitive value) {
-        Object decoded = switch (option.pendingValue()) {
+    /**
+     * Reads a value as the type that the option has now. Numbers end where their slider does.
+     *
+     * @return {@code null} for a choice that doesn't exist
+     */
+    private @Nullable Object decode(Option<?> option, JsonPrimitive value) {
+        return switch (option.pendingValue()) {
             case Boolean ignored when value.isBoolean() -> value.getAsBoolean();
             case Color ignored when value.isNumber() -> new Color(value.getAsBigDecimal().intValueExact(), true);
             case Enum<?> choice when value.isString() -> Arrays.stream(choice.getDeclaringClass().getEnumConstants())
                     .filter(constant -> constant.name().equals(value.getAsString()))
                     .findFirst()
                     .orElse(null);
-            case Integer ignored when value.isNumber() -> value.getAsBigDecimal().intValueExact();
-            case Float ignored when value.isNumber() -> value.getAsFloat();
-            default -> null;
-        };
-        if (decoded == null) {
-            throw new IllegalArgumentException("Invalid option value");
-        }
-
-        // The only number that is not on a slider is the texture filter, which cycles through its levels.
-        if (decoded instanceof Number number) {
-            if (option.controller() instanceof ISliderController<?> slider) {
-                double amount = number.doubleValue();
-                if (!Double.isFinite(amount) || amount < slider.min() || amount > slider.max()) {
-                    throw new IllegalArgumentException("Slider out of range");
-                }
-            } else if (!SunflowerConfig.ANISOTROPY_LEVELS.contains(number)) {
-                throw new IllegalArgumentException("Invalid texture filter");
+            case Integer ignored when value.isNumber() && option.controller() instanceof ISliderController<?> slider ->
+                    (int) Math.clamp(value.getAsDouble(), slider.min(), slider.max());
+            case Float ignored when value.isNumber() && option.controller() instanceof ISliderController<?> slider ->
+                    (float) Math.clamp(value.getAsDouble(), slider.min(), slider.max());
+            // The only number that is not on a slider is the texture filter, which cycles through its levels.
+            case Integer ignored when value.isNumber() -> {
+                int level = value.getAsBigDecimal().intValueExact();
+                yield SunflowerConfig.ANISOTROPY_LEVELS.contains(level) ? level : null;
             }
-        }
+            default -> throw new IllegalArgumentException("Invalid option value");
+        };
+    }
 
-        return () -> option.requestSet((T) decoded);
+    @SuppressWarnings("unchecked") // decode returns the type of this option's pending value.
+    private <T> Runnable change(Option<T> option, Object value) {
+        return () -> option.requestSet((T) value);
     }
 }

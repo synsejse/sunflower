@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.ProblemNotices;
 import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
@@ -44,6 +45,7 @@ final class SettingsScenes extends SceneGroup {
 
     /** F9, its tabs, the device report, an upscaler that this device lacks, and profiles there and back. */
     void settings() {
+        this.removedChoice();
         this.context.getInput().pressKey(InputConstants.KEY_F9);
         this.context.waitTicks(6);
         this.screenshot("settings_general");
@@ -67,6 +69,29 @@ final class SettingsScenes extends SceneGroup {
         this.context.waitTicks(4);
         this.screenshot("settings_lighting");
         this.profiles(menu);
+    }
+
+    /** A choice that only another version has. As {@code null}, it would crash the settings screen. */
+    private void removedChoice() {
+        Path file = FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
+        this.context.runOnClient(client -> {
+            SunflowerConfig.HANDLER.save();
+            try {
+                String saved = Files.readString(file);
+                String changed = saved.replaceFirst("debugView: \"\\w+\"", "debugView: \"REMOVED\"");
+                if (changed.equals(saved)) {
+                    throw new AssertionError("Found no debug view to change");
+                }
+                Files.writeString(file, changed);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+
+            SunflowerConfig.load();
+            if (SunflowerConfig.HANDLER.instance().debugView != DebugView.NONE) {
+                throw new AssertionError("A removed debug view did not become the default");
+            }
+        });
     }
 
     private void deviceReport(YACLScreen menu) {
@@ -161,23 +186,27 @@ final class SettingsScenes extends SceneGroup {
                 }
             });
 
-            // From a version with a setting that is gone.
+            // From a version with a setting and a choice that are gone, and a strength that no slider reaches.
             Files.writeString(file, """
-                    {"format":"sunflower-1","settings":{"removed":3,"bloom":%s}}
+                    {"format":"sunflower-1","settings":
+                    {"removed":3,"selection_outline":"REMOVED","bloom_strength":100,"bloom":%s}}
                     """.formatted(!bloom));
             this.context.runOnClient(client -> {
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() != menu || config.bloom == bloom) {
-                    throw new AssertionError("A profile with an unknown setting was refused");
+                if (client.gui.screen() != menu || config.bloom == bloom || config.selectionOutline != outline) {
+                    throw new AssertionError("A profile with unknown settings was refused");
+                }
+                if (config.bloomStrength <= SAVED_STRENGTH || config.bloomStrength > 1) {
+                    throw new AssertionError("A strength beyond its slider became " + config.bloomStrength);
                 }
                 menu.undo();
             });
 
-            // A strength that no slider reaches. The profile screen has to stay open and nothing may change.
+            // A strength that is no number. The profile screen has to stay open and nothing may change.
             Files.writeString(file, """
-                    {"format":"sunflower-1","settings":{"bloom":false,"bloom_strength":100}}
-                    """);
+                    {"format":"sunflower-1","settings":{"bloom":%s,"bloom_strength":"strong"}}
+                    """.formatted(!bloom));
             this.context.runOnClient(client -> {
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");

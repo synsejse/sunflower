@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.config;
 
 import com.synsenetwork.sunflower.Sunflower;
 import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
+import dev.isxander.yacl3.config.v2.api.ConfigField;
 import dev.isxander.yacl3.config.v2.api.SerialEntry;
 import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
 import net.fabricmc.loader.api.FabricLoader;
@@ -30,6 +31,24 @@ public final class SunflowerConfig {
                     .setJson5(true)
                     .build())
             .build();
+
+    /**
+     * Reads the saved settings. Those with a name that this version doesn't know, such as that of a removed debug view,
+     * would be {@code null} and take their defaults instead.
+     */
+    public static void load() {
+        HANDLER.load();
+        for (ConfigField<?> field : HANDLER.fields()) {
+            replaceNull(field);
+        }
+    }
+
+    private static <T> void replaceNull(ConfigField<T> field) {
+        if (field.access().get() == null) {
+            Sunflower.LOGGER.warn("sunflower.json5 has an unknown value for {}", field.access().name());
+            field.access().set(field.defaultAccess().get());
+        }
+    }
 
     @SerialEntry(comment = "Enable Sunflower hardware ray tracing. Also toggled in-game with F7.")
     public boolean enabled = true;

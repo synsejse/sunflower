@@ -35,7 +35,7 @@ public final class SunflowerClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        SunflowerConfig.HANDLER.load();
+        SunflowerConfig.load();
         new BundledNatives(FabricLoader.getInstance()).unpack();
 
         KeyMapping.Category keyCategory = KeyMapping.Category.register(Sunflower.id("keys"));

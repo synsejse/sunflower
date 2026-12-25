@@ -335,7 +335,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         BlockOutlineRenderState outline = state.blockOutlineRenderState;
         SelectionOutlineStyle style = SunflowerConfig.HANDLER.instance().selectionOutline;
         // Who needs high contrast gets vanilla's outline for that, whatever the style.
-        if (outline == null || outline.highContrast() || style == null || style == SelectionOutlineStyle.DEFAULT) {
+        if (outline == null || outline.highContrast() || style == SelectionOutlineStyle.DEFAULT) {
             return false;
         }
 
@@ -455,7 +455,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        DebugView debugView = config.debugView != null ? config.debugView : DebugView.NONE;
+        DebugView debugView = config.debugView;
         // The view of the display's brightness shows the finished picture, and only does without generated frames.
         // Those would delay the photo mode, where most frames show the same.
         this.generates = debugView == DebugView.NONE && !this.photoMode.isOpen() && this.framePresenter.isActive();
