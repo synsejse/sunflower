@@ -304,8 +304,13 @@ extension IpbrMaterial
             break;
         }
         case SurfaceMaterial::DragonEgg:
-            emission = float(color.b > 0.1) * 10 + 1.25;
+        {
+            // Vanilla's spots are a dark purple. Resource packs paint brighter ones, which need less to glow as much.
+            static const float VANILLA_BLUE = 0.2;
+            bool spot = min(color.r, color.b) > color.g * 1.5;
+            emission = 1.25 + (spot ? 10 * pow2(VANILLA_BLUE / max(color.b, VANILLA_BLUE)) : 0);
             break;
+        }
         }
     }
 
