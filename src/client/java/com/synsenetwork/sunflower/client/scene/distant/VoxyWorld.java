@@ -42,7 +42,7 @@ final class VoxyWorld implements AutoCloseable {
     private static final long MAX_STORING_NANOS = 10_000_000_000L;
     private static final long STORING_POLL_NANOS = 5_000_000L;
     /** Lies next to Voxy's own files of a dimension, and goes with them. */
-    private static final String SAVE_READ_FILE = "sunflower-save-read-at.txt";
+    private static final String READ_CHUNKS_FILE = "sunflower-read-chunks.bin";
 
     /** Origin in blocks and voxel width of a changed column of sections. */
     record Change(int x, int z, int step) {
@@ -119,8 +119,8 @@ final class VoxyWorld implements AutoCloseable {
     }
 
     /**
-     * Starts reading what has been saved since the last time and the client hasn't received. Goes on until all of it is
-     * read or the world closes. On a server there is nothing to read.
+     * Starts reading what Voxy doesn't have from the save yet and the client hasn't received. Goes on until all of it
+     * is read or the world closes. On a server there is nothing to read.
      */
     void readSave(ChunkPos center) {
         IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
@@ -131,10 +131,10 @@ final class VoxyWorld implements AutoCloseable {
 
         Path regions = DimensionType.getStorageFolder(this.level.dimension(), server.getWorldPath(LevelResource.ROOT))
                 .resolve("region");
-        Path timeFile = this.storage.getStorageBasePath().resolve(this.id.getWorldId()).resolve(SAVE_READ_FILE);
+        Path readFile = this.storage.getStorageBasePath().resolve(this.id.getWorldId()).resolve(READ_CHUNKS_FILE);
         if (Files.isDirectory(regions)) {
             this.saved = new SavedChunks(serverLevel, regions, this.world, this.storage.getIngestService(),
-                    this.received, timeFile, center);
+                    this.received, readFile, center);
         }
     }
 
@@ -227,11 +227,16 @@ final class VoxyWorld implements AutoCloseable {
         }
         // Voxy forgets what is still queued when it shuts down.
         long deadline = System.nanoTime() + MAX_STORING_NANOS;
-        while (this.storage.getIngestService().getTaskCount() > 0 && System.nanoTime() < deadline) {
+        VoxelIngestService ingest = this.storage.getIngestService();
+        while (ingest.getTaskCount() > 0 && System.nanoTime() < deadline) {
             LockSupport.parkNanos(STORING_POLL_NANOS);
         }
+        boolean isStored = ingest.getTaskCount() == 0;
 
         this.world.releaseRef();
         this.storage.shutdown();
+        if (this.saved != null && isStored) {
+            this.saved.remember();
+        }
     }
 }

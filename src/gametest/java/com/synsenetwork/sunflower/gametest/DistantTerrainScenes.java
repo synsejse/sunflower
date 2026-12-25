@@ -16,6 +16,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.SectionPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ChunkMap;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -318,7 +321,7 @@ final class DistantTerrainScenes extends SceneGroup {
 
     /**
      * The client only hears of the tower through the save. That is read to the end, also after closing Voxy's world in
-     * the middle of it, and later on read again where it has changed.
+     * the middle of it, and later on read again where it has changed, even from a chunk of before 1.18.
      */
     private void wholeSave() {
         this.saveTower("stone");
@@ -337,6 +340,7 @@ final class DistantTerrainScenes extends SceneGroup {
 
         this.close();
         this.saveTower("gold_block");
+        this.makeTowerOld();
         this.open();
         this.context.waitFor(client -> this.showsTower() && !this.isReadingSave(), MAX_READING_TICKS);
         this.context.waitTicks(DISTANT_TICKS);
@@ -349,6 +353,21 @@ final class DistantTerrainScenes extends SceneGroup {
         this.run("fill 48 130 576 63 249 591 " + block);
         this.world.getServer().runOnServer(server -> server.saveAllChunks(true, true, true));
         this.run("forceload remove 48 576");
+    }
+
+    /** Turns the saved chunk with the tower into what vanilla's upgrade makes of one from before 1.18. */
+    private void makeTowerOld() {
+        ChunkPos pos = new ChunkPos(3, 36);
+        this.context.waitFor(client -> !client.getSingleplayerServer().overworld().hasChunk(pos.x(), pos.z()));
+        this.world.getServer().runOnServer(server -> {
+            ChunkMap storage = server.overworld().getChunkSource().chunkMap;
+            CompoundTag chunk = storage.read(pos).join().orElseThrow();
+            CompoundTag belowZero = new CompoundTag();
+            belowZero.putString("target_status", "minecraft:spawn");
+            chunk.put("below_zero_retrogen", belowZero);
+            chunk.putString("Status", "minecraft:empty");
+            storage.write(pos, chunk).join();
+        });
     }
 
     /** Voxy's world goes on closing in the background. */

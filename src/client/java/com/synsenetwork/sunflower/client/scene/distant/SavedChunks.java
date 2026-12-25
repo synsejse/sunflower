@@ -47,23 +47,23 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Reads the finished chunks of a singleplayer world into Voxy, nearest first, so that distant terrain doesn't only show
- * what the client has received. When it is through a dimension, it leaves the time in a file next to Voxy's, and from
- * then on only reads what was saved later. The chunks come out of the running server's storage, which upgrades old ones
- * and knows of those that aren't written yet.
+ * what the client has received. {@link ReadChunks} keeps those that Voxy has from it, and only the others are read. The
+ * chunks come out of the running server's storage, which upgrades old ones and knows of those that aren't written yet.
  */
 final class SavedChunks implements AutoCloseable {
     /** Width in chunks of the tiles that are read at a time. */
     private static final int TILE = 8;
-    private static final int REGION = 32;
     private static final Pattern REGION_FILE = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
     /** A region file begins with one table of where its chunks lie, 0 for none, and one of the seconds of saving. */
-    private static final int REGION_TABLE_BYTES = REGION * REGION * Integer.BYTES;
+    private static final int REGION_TABLE_BYTES = ReadChunks.REGION * ReadChunks.REGION * Integer.BYTES;
     /** Leaves most of the processor to the game and to Voxy's own workers. */
     private static final int WORKERS = Math.max(1, Runtime.getRuntime().availableProcessors() / 4);
     /** Sections that may wait for Voxy before the next tile is read. */
@@ -72,8 +72,8 @@ final class SavedChunks implements AutoCloseable {
     /** The server never answers once it has stopped, so nobody waits longer than this without looking up. */
     private static final int READ_POLL_MILLIS = 50;
 
-    /** Position in tiles, and the chunks to read there. */
-    private record Tile(int x, int z, List<ChunkPos> chunks) {
+    /** Position in tiles, and the chunks to read there with the seconds in which they were saved. */
+    private record Tile(int x, int z, Map<ChunkPos, Integer> chunks) {
         /** Squared distance in chunks from its middle. */
         double distanceTo(ChunkPos chunk) {
             double x = (this.x + 0.5) * TILE - chunk.x();
@@ -92,31 +92,35 @@ final class SavedChunks implements AutoCloseable {
     private final WorldEngine world;
     private final VoxelIngestService ingest;
     private final Set<ChunkPos> received;
-    private final Path timeFile;
+    private final Path readFile;
     private final CompoundTag upgradeContext;
     private final ExecutorService workers = Executors.newFixedThreadPool(WORKERS,
             Thread.ofPlatform().daemon().priority(Thread.MIN_PRIORITY).name("Sunflower saved chunks ", 0).factory());
     private final Instant start = Instant.now();
+    /** Held while the server reads chunks for us. */
+    private final Lock serverReads = new ReentrantLock();
     private final AtomicInteger tilesDone = new AtomicInteger();
     private final AtomicInteger chunksRead = new AtomicInteger();
     /** 0 until the chunks are listed. */
     private volatile int tileCount;
+    /** Null until then too, and for good if that fails. */
+    private volatile @Nullable ReadChunks readChunks;
     private volatile boolean stopped;
 
     /**
      * @param regions  folder with the region files of the level
      * @param received chunks that Voxy gets from the client, which may be newer than the save. Grows meanwhile
-     * @param timeFile gets the second in which a complete reading began
+     * @param readFile for {@link ReadChunks}
      */
     SavedChunks(ServerLevel level, Path regions, WorldEngine world, VoxelIngestService ingest, Set<ChunkPos> received,
-                Path timeFile, ChunkPos center) {
+                Path readFile, ChunkPos center) {
         this.level = level;
         this.storage = level.getChunkSource().chunkMap;
         this.regions = regions;
         this.world = world;
         this.ingest = ingest;
         this.received = received;
-        this.timeFile = timeFile;
+        this.readFile = readFile;
         this.upgradeContext = ChunkMap.getChunkDataFixContextTag(level.dimension(),
                 level.getChunkSource().getGenerator().getTypeNameForDataFixer());
 
@@ -144,13 +148,25 @@ final class SavedChunks implements AutoCloseable {
         this.workers.close();
     }
 
+    /** Notes what has been read, for next time. Only once it is closed and Voxy has stored all that it was given. */
+    void remember() {
+        if (this.readChunks == null) {
+            return;
+        }
+        try {
+            this.readChunks.save();
+        } catch (IOException failure) {
+            Sunflower.LOGGER.warn("Distant terrain will read the same chunks again next time", failure);
+        }
+    }
+
     /** Nearest first. */
     private Queue<Tile> tiles(ChunkPos center) {
         Map<ChunkPos, Tile> tiles = new HashMap<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(this.regions)) {
-            long lastSecond = this.lastSecond();
+            this.readChunks = new ReadChunks(this.readFile);
             for (Path file : files) {
-                this.addChunks(file, lastSecond, tiles);
+                this.addChunks(file, tiles);
             }
         } catch (IOException failure) {
             Sunflower.LOGGER.warn("Distant terrain can't list the chunks of this world", failure);
@@ -163,20 +179,8 @@ final class SavedChunks implements AutoCloseable {
         return new ConcurrentLinkedQueue<>(sorted);
     }
 
-    /** In which the last complete reading began, or 0 if there was none. */
-    private long lastSecond() throws IOException {
-        if (!Files.exists(this.timeFile)) {
-            return 0;
-        }
-        try {
-            return Long.parseLong(Files.readString(this.timeFile).strip());
-        } catch (NumberFormatException cutOff) {
-            return 0;
-        }
-    }
-
-    /** Sorts the chunks of a region file into tiles, but only those that were saved in the given second or later. */
-    private void addChunks(Path file, long sinceSecond, Map<ChunkPos, Tile> tiles) throws IOException {
+    /** Sorts the chunks of a region file that haven't been read into tiles. */
+    private void addChunks(Path file, Map<ChunkPos, Tile> tiles) throws IOException {
         Matcher name = REGION_FILE.matcher(file.getFileName().toString());
         if (!name.matches()) {
             return;
@@ -191,17 +195,17 @@ final class SavedChunks implements AutoCloseable {
             return;
         }
 
-        int regionX = Integer.parseInt(name.group(1)) * REGION;
-        int regionZ = Integer.parseInt(name.group(2)) * REGION;
-        for (int i = 0; i < REGION * REGION; i++) {
+        int west = Integer.parseInt(name.group(1)) * ReadChunks.REGION;
+        int north = Integer.parseInt(name.group(2)) * ReadChunks.REGION;
+        for (int i = 0; i < ReadChunks.REGION * ReadChunks.REGION; i++) {
             int position = tables.getInt(i * Integer.BYTES);
-            long second = Integer.toUnsignedLong(tables.getInt(REGION_TABLE_BYTES + i * Integer.BYTES));
-            if (position == 0 || second < sinceSecond) {
+            int second = tables.getInt(REGION_TABLE_BYTES + i * Integer.BYTES);
+            ChunkPos chunk = new ChunkPos(west + i % ReadChunks.REGION, north + i / ReadChunks.REGION);
+            if (position == 0 || this.readChunks.contains(chunk, second)) {
                 continue;
             }
-            ChunkPos chunk = new ChunkPos(regionX + i % REGION, regionZ + i / REGION);
             ChunkPos tile = new ChunkPos(Math.floorDiv(chunk.x(), TILE), Math.floorDiv(chunk.z(), TILE));
-            tiles.computeIfAbsent(tile, pos -> new Tile(pos.x(), pos.z(), new ArrayList<>())).chunks.add(chunk);
+            tiles.computeIfAbsent(tile, pos -> new Tile(pos.x(), pos.z(), new HashMap<>())).chunks.put(chunk, second);
         }
     }
 
@@ -225,63 +229,101 @@ final class SavedChunks implements AutoCloseable {
             light = this.light(chunks);
         }
         for (Map.Entry<ChunkPos, Saved> chunk : chunks.entrySet()) {
-            if (!this.stopped && !this.received.contains(chunk.getKey())) {
-                this.store(chunk.getKey(), chunk.getValue().data, light);
+            ChunkPos pos = chunk.getKey();
+            if (!this.stopped && !this.received.contains(pos) && this.store(pos, chunk.getValue().data, light)) {
+                this.remember(tile, pos);
                 this.chunksRead.incrementAndGet();
             }
         }
 
         if (!this.stopped && this.tilesDone.incrementAndGet() == this.tileCount) {
-            this.finish();
+            Sunflower.LOGGER.info("Read {} saved chunks for distant terrain in {} ms", this.chunksRead.get(),
+                    Duration.between(this.start, Instant.now()).toMillis());
+        }
+    }
+
+    private void remember(Tile tile, ChunkPos pos) {
+        int second = tile.chunks.get(pos);
+        // A chunk can be saved twice in one second, and the region file can't tell which of them this was.
+        if (Integer.toUnsignedLong(second) < this.start.getEpochSecond()) {
+            this.readChunks.add(pos, second);
         }
     }
 
     private Map<ChunkPos, Saved> load(Tile tile) {
-        Map<ChunkPos, CompletableFuture<Optional<CompoundTag>>> reads = new HashMap<>();
-        for (ChunkPos pos : tile.chunks) {
-            if (!this.received.contains(pos)) {
-                reads.put(pos, this.storage.read(pos));
-            }
-        }
-
         Map<ChunkPos, Saved> chunks = new HashMap<>();
-        for (Map.Entry<ChunkPos, CompletableFuture<Optional<CompoundTag>>> read : reads.entrySet()) {
+        for (Map.Entry<ChunkPos, CompoundTag> tag : this.loadTags(tile).entrySet()) {
             try {
-                Optional<CompoundTag> tag = this.await(read.getValue());
-                Saved chunk = tag.isEmpty() ? null : this.parse(read.getKey(), tag.get());
+                Saved chunk = this.parse(tag.getKey(), tag.getValue());
                 if (chunk != null) {
-                    chunks.put(read.getKey(), chunk);
+                    chunks.put(tag.getKey(), chunk);
+                } else {
+                    this.remember(tile, tag.getKey());
                 }
-            } catch (ExecutionException | RuntimeException failure) {
-                Sunflower.LOGGER.warn("Distant terrain can't read chunk {}", read.getKey(), failure);
+            } catch (RuntimeException failure) {
+                Sunflower.LOGGER.warn("Distant terrain can't make out chunk {}", tag.getKey(), failure);
             }
         }
         return chunks;
     }
 
-    private Optional<CompoundTag> await(CompletableFuture<Optional<CompoundTag>> read) throws ExecutionException {
+    /**
+     * The server reads chunks one after another, and writes none while one is waiting to be read. So only one tile
+     * waits at a time, and gives way to what the server has to write before the next one.
+     */
+    private Map<ChunkPos, CompoundTag> loadTags(Tile tile) {
+        Map<ChunkPos, CompoundTag> tags = new HashMap<>();
+        this.serverReads.lock();
+        try {
+            Map<ChunkPos, CompletableFuture<Optional<CompoundTag>>> reads = new HashMap<>();
+            for (ChunkPos pos : tile.chunks.keySet()) {
+                if (!this.stopped && !this.received.contains(pos)) {
+                    reads.put(pos, this.storage.read(pos));
+                }
+            }
+            for (Map.Entry<ChunkPos, CompletableFuture<Optional<CompoundTag>>> read : reads.entrySet()) {
+                try {
+                    Optional<CompoundTag> tag = this.await(read.getValue());
+                    if (tag != null && tag.isPresent()) {
+                        tags.put(read.getKey(), tag.get());
+                    }
+                } catch (ExecutionException failure) {
+                    Sunflower.LOGGER.warn("Distant terrain can't read chunk {}", read.getKey(), failure);
+                }
+            }
+            this.await(this.storage.synchronize(false));
+        } catch (ExecutionException failure) {
+            Sunflower.LOGGER.warn("The server can't write chunks that distant terrain waits for", failure);
+        } finally {
+            this.serverReads.unlock();
+        }
+        return tags;
+    }
+
+    /** Null once the world is being closed. */
+    private <T> @Nullable T await(CompletableFuture<T> answer) throws ExecutionException {
         while (!this.stopped) {
             try {
-                return read.get(READ_POLL_MILLIS, TimeUnit.MILLISECONDS);
-            } catch (TimeoutException stillReading) {
+                return answer.get(READ_POLL_MILLIS, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException stillWaiting) {
                 // Look whether the world is being closed.
             } catch (InterruptedException closing) {
                 this.stopped = true;
             }
         }
-        return Optional.empty();
+        return null;
     }
 
     /** Null for a chunk that the world generator hasn't finished. */
     private @Nullable Saved parse(ChunkPos pos, CompoundTag tag) {
         CompoundTag upgraded = this.storage.upgradeChunkTag(tag, -1, this.upgradeContext,
                 SharedConstants.getCurrentVersion().dataVersion().version());
-        if (SerializableChunkData.getChunkStatusFromTag(upgraded) != ChunkStatus.FULL) {
+        SerializableChunkData data = SerializableChunkData.parse(this.level, this.level.palettedContainerFactory(),
+                upgraded);
+        if (data == null || !this.isFinished(data)) {
             return null;
         }
 
-        SerializableChunkData data = SerializableChunkData.parse(this.level, this.level.palettedContainerFactory(),
-                upgraded);
         LevelChunkSection[] sections = new LevelChunkSection[this.level.getSectionsCount()];
         for (SerializableChunkData.SectionData section : data.sectionData()) {
             if (section.chunkSection() != null) {
@@ -290,6 +332,12 @@ final class SavedChunks implements AutoCloseable {
         }
         return new Saved(data, new ProtoChunk(pos, UpgradeData.EMPTY, sections, new ProtoChunkTicks<>(),
                 new ProtoChunkTicks<>(), this.level, this.level.palettedContainerFactory(), null));
+    }
+
+    /** A chunk from before 1.18 only counts as begun, as the world below 0 is still missing in it. */
+    private boolean isFinished(SerializableChunkData data) {
+        return data.chunkStatus() == ChunkStatus.FULL || data.belowZeroRetrogen() != null
+                && data.belowZeroRetrogen().targetStatus().isOrAfter(ChunkStatus.SPAWN);
     }
 
     /**
@@ -327,8 +375,12 @@ final class SavedChunks implements AutoCloseable {
         return light;
     }
 
-    /** @param light what the chunk gets if it was saved without */
-    private void store(ChunkPos pos, SerializableChunkData chunk, @Nullable LevelLightEngine light) {
+    /**
+     * @param light what the chunk gets if it was saved without
+     * @return whether Voxy has taken all of it
+     */
+    private boolean store(ChunkPos pos, SerializableChunkData chunk, @Nullable LevelLightEngine light) {
+        boolean taken = true;
         for (SerializableChunkData.SectionData section : chunk.sectionData()) {
             if (section.chunkSection() == null) {
                 continue;
@@ -340,18 +392,9 @@ final class SavedChunks implements AutoCloseable {
                 block = light.getLayerListener(LightLayer.BLOCK).getDataLayerData(sectionPos);
                 sky = light.getLayerListener(LightLayer.SKY).getDataLayerData(sectionPos);
             }
-            VoxelIngestService.rawIngest(this.world, section.chunkSection(), pos.x(), section.y(), pos.z(), block, sky);
+            taken &= VoxelIngestService.rawIngest(this.world, section.chunkSection(), pos.x(), section.y(), pos.z(),
+                    block, sky);
         }
-    }
-
-    private void finish() {
-        try {
-            Files.createDirectories(this.timeFile.getParent());
-            Files.writeString(this.timeFile, Long.toString(this.start.getEpochSecond()));
-            Sunflower.LOGGER.info("Read {} saved chunks for distant terrain in {} ms", this.chunksRead.get(),
-                    Duration.between(this.start, Instant.now()).toMillis());
-        } catch (IOException failure) {
-            Sunflower.LOGGER.warn("Distant terrain will read the same chunks again next time", failure);
-        }
+        return taken;
     }
 }
