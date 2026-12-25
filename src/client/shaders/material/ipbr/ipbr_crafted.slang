@@ -441,11 +441,14 @@ extension IpbrMaterial
             color.rg += emission * float2(0.15, 0.05);
             break;
         case SurfaceMaterial::SeaLantern:
+        {
             smoothness = color.g;
-            emission = pow2(color.b) * 1.6 + 2.2 * pow2(positive(1 - 1.7 * pow4(fromMiddleSquared())));
-            emission *= fadingWithDistance();
-            color.rb *= float2(1.13, 1.1);
+            // Its middle is pale, so the pattern in it needs more contrast to show in this much light.
+            float pale = smoothstep(0.4, 0.75, color.r);
+            color = lerp(color, pow4(color) * float3(1.2, 1.3, 1.45), pale);
+            emission = lerp(0.4, 2.4, pale) * fadingWithDistance();
             break;
+        }
         case SurfaceMaterial::EndRod:
             if (dot(color, color) > 2)
             {
