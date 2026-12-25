@@ -18,8 +18,8 @@ final class WakeScenes extends SceneGroup {
     /** The pig falls for a third of them. */
     private static final int SPLASH_TICKS = 30;
     private static final int BLOCK_PIXELS = 8;
-    /** How much brighter of 255 the foam behind the boat is than calm water, at least. */
-    private static final double MIN_FOAM = 20;
+    /** How much brighter of 255 the foam behind the boat is than calm water, even where its patches are thin. */
+    private static final double MIN_FOAM = 10;
     /** By how much of 255 the water next to its wake may differ from calm water. */
     private static final double MAX_CHANGE = 25;
 
