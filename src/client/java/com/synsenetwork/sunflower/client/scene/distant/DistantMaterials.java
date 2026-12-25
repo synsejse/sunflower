@@ -15,7 +15,9 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.joml.Vector3fc;
 
 import java.util.ArrayList;
@@ -117,6 +119,11 @@ final class DistantMaterials {
             faces[direction.ordinal()] = new Material(info.sprite(), info.isTinted(), layer,
                     translucent ? block.ordinal() << TRANSLUCENT_BLOCK_SHIFT : shading,
                     translucent && block.isGlass(), surface);
+        }
+        // Voxels of more than one block leave out the snow on top, below which grass has no color.
+        if (state.getValueOrElse(BlockStateProperties.SNOWY, false)) {
+            faces[Direction.UP.ordinal()] =
+                    this.resolve(Blocks.SNOW.defaultBlockState())[Direction.UP.ordinal()];
         }
         return faces;
     }

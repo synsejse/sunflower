@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.RenderShape;
@@ -48,7 +49,9 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
         if (state.getRenderShape() != RenderShape.MODEL) {
             return NONE;
         }
-        if (state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty()) {
+        // Plants, torches and the like. Things sink into thin and powder snow too, but it hides the ground.
+        if (!state.is(BlockTags.SNOW)
+                && state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty()) {
             return NONE;
         }
 

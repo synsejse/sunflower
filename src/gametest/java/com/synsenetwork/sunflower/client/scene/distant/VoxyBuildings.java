@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.util.List;
 
@@ -54,6 +55,10 @@ public final class VoxyBuildings {
         if (this.face(faces, Blocks.OAK_STAIRS, 7, ROW, Direction.UP).top() != FLOOR + 1) {
             throw new AssertionError("Stairs aren't a whole block high");
         }
+        DistantFace snow = this.face(faces, Blocks.SNOW, 14, PANE_ROW, Direction.UP);
+        if (snow.top() != FLOOR + 0.125F) {
+            throw new AssertionError("Snow isn't as thin as it is: " + snow);
+        }
         for (int x = 3; x <= 5; x++) {
             this.face(faces, Blocks.GLASS_PANE, x, PANE_ROW, Direction.NORTH);
         }
@@ -70,6 +75,13 @@ public final class VoxyBuildings {
         if (tinted.layer() != ChunkSectionLayer.TRANSLUCENT || !tinted.joinsGlass()
                 || tinted.lightTags() >> 8 != TranslucentBlock.TINTED_GLASS.ordinal()) {
             throw new AssertionError("Tinted glass isn't translucent glass from afar: " + tinted);
+        }
+
+        // Voxels of two blocks and more have the ground instead of the snow on it.
+        DistantMaterials.Material snowy = materials.get(
+                Blocks.GRASS_BLOCK.defaultBlockState().setValue(BlockStateProperties.SNOWY, true), Direction.UP);
+        if (snowy.surface() != renderer.materials().block(Blocks.SNOW.defaultBlockState())) {
+            throw new AssertionError("Snowy grass isn't white from afar: " + snowy);
         }
     }
 
