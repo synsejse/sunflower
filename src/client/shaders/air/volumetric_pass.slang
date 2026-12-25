@@ -32,6 +32,8 @@ static const uint END_FAR_STEPS = 15;
 static const float END_EXPONENT = 1.3;
 static const float END_FAR_EXPONENT = 2.5;
 static const float END_CURVE = 0.55;
+// Terrain that lets less than this through hides the beams behind it.
+static const float END_MIN_SHARE = 0.01;
 static const float GLOW_RANGE = 128;
 // How many blocks of the world one unit of the smoke's noise spans, and its three octaves.
 static const float SMOKE_SCALE = 0.0015;
@@ -232,9 +234,10 @@ float3 lightshafts(View view)
 // The End's beams stand all the way to the horizon, so whatever is about to vanish there lets them through.
 float3 beamsOfTheEnd(View view, float jitter)
 {
-    float border = 1 - exp(-3 * pow(min(view.translucentDistance, END_RANGE) / frame.renderDistanceBlocks, 4));
-    float end = lerp(min(view.distance, END_RANGE), END_RANGE, border);
-    float translucentDistance = lerp(min(view.translucentDistance, END_RANGE), END_RANGE, border);
+    bool fades = frame.has(Feature::Fog);
+    float shareBehind = fades ? borderOpacity(view.direction * view.distance) : 0;
+    float layerFade = fades ? borderOpacity(view.direction * view.translucentDistance) : 0;
+    float shareBehindLayer = lerp(view.transmission, 1, layerFade);
     float nearRange = min(frame.renderDistanceBlocks * 0.98, GRID_RANGE);
     Scattering air = { END_RANGE, END_CURVE };
 
@@ -247,20 +250,23 @@ float3 beamsOfTheEnd(View view, float jitter)
             ? pow((i + jitter) / END_STEPS, END_EXPONENT) * nearRange
             : lerp(nearRange, END_RANGE, pow((i - END_STEPS + jitter) / END_FAR_STEPS, END_FAR_EXPONENT));
         float visibility = 1 - bossFogOpacity(distance);
-        if (distance >= end || visibility == 0)
+        bool isBehind = distance >= view.distance;
+        if (visibility == 0 || isBehind && shareBehind < END_MIN_SHARE)
             break;
 
         float share = air.upTo(distance);
         float3 density = share - lastShare;
         lastShare = share;
         // The grid is empty behind what the camera sees, so nothing is known about what shades the rest.
-        if (isNear && distance < view.distance)
+        if (isBehind)
+            density *= shareBehind;
+        else if (isNear)
             density *= airSunlightAt(view.uv, min(distance, GRID_RANGE));
         if (all(density <= 0))
             continue;
 
-        if (distance > translucentDistance)
-            density *= view.transmission;
+        if (distance > view.translucentDistance)
+            density *= shareBehindLayer;
         light += density * endBeams(view.direction, distance) * visibility;
     }
     return light * (1 - blindnessOrDarkness());
