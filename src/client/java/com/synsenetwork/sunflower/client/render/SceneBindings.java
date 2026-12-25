@@ -23,12 +23,14 @@ import org.lwjgl.vulkan.VK12;
 /**
  * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code ray_traversal.slang},
  * {@code light_grid.slang}, {@code noise_texture.slang}, {@code water_glass.slang}, {@code gbuffer_surface.slang},
- * {@code scene_effects.slang}, {@code atmosphere.slang}, {@code wakes.slang} and {@code mod_sky.slang}. It outlives
+ * {@code scene_effects.slang}, {@code atmosphere.slang}, {@code wakes.slang} and {@code end_mirrors.slang}. It outlives
  * the pipelines, which reloading the shaders replaces.
  */
 public final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
     private static final int SKY_PALETTE_BYTES = 256;
+    /** Of {@code end_mirrors.slang}: how wide a side of the cube is, of which three lie side by side in two rows. */
+    private static final int BEAMS_SIDE_PIXELS = 128;
 
     /** What a slot's set points to, so that only what is another object than last time is written again. */
     private static final class Bound {
@@ -53,6 +55,8 @@ public final class SceneBindings implements AutoCloseable {
     private final long linearSampler;
     /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
     final SunflowerBuffer skyPalette;
+    /** The same by {@code end_beams_pass.slang}, for mirrors in the End. */
+    final SunflowerImage endBeams;
     public final DescriptorSets descriptors;
 
     SceneBindings(SunflowerVulkanContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
@@ -71,6 +75,9 @@ public final class SceneBindings implements AutoCloseable {
         this.linearSampler = ctx.linearSampler;
         this.skyPalette = SunflowerBuffer.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.endBeams = new SunflowerImage(ctx, "End beams", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32,
+                3 * BEAMS_SIDE_PIXELS, 2 * BEAMS_SIDE_PIXELS,
+                VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
                 Binding.UNIFORMS,
                 Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
@@ -82,6 +89,7 @@ public final class SceneBindings implements AutoCloseable {
                 Binding.IMAGE,
                 Binding.UNIFORMS,
                 Binding.UNIFORMS,
+                Binding.SAMPLED,
                 Binding.SAMPLED,
                 Binding.SAMPLED,
                 Binding.SAMPLED);
@@ -101,6 +109,7 @@ public final class SceneBindings implements AutoCloseable {
             this.caustics.write(this.descriptors, frame, 10);
             this.wakes.write(this.descriptors, frame, 11);
             this.noise.write(this.descriptors, frame, 12);
+            this.descriptors.image(frame, 13, this.endBeams.view, this.linearSampler);
         }
 
         // TlasBuilder.grow replaces the structure and records together.
@@ -136,5 +145,6 @@ public final class SceneBindings implements AutoCloseable {
     public void close() {
         this.descriptors.close();
         this.skyPalette.close();
+        this.endBeams.close();
     }
 }

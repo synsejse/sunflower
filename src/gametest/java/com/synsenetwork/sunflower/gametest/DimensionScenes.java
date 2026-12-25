@@ -23,6 +23,8 @@ final class DimensionScenes extends SceneGroup {
     private static final int MIN_GLASS_CONTRAST = 15;
     /** By how much the wall of {@link TestSky} is more green than red at least. */
     private static final int MIN_GREEN = 40;
+    /** Of 255, for how much more red water gets from the End's beams that it mirrors. It is 50. */
+    private static final int MIN_MIRRORED_BEAMS = 25;
     /** The mirrored sky has wider pixels than the picture. */
     private static final int MAX_MIRRORED_OFFSET_COLUMNS = 6;
     private static final int MAX_EDGE_COLUMNS = 3;
@@ -209,7 +211,7 @@ final class DimensionScenes extends SceneGroup {
             throw new AssertionError("The mod's sky begins at column " + wallStart + " instead of in the middle");
         }
         this.checkGlassBeforeModSky();
-        this.checkMirroredModSky();
+        this.checkMirrors();
 
         this.configure(config -> config.modSkies = false);
         if (this.firstGreenColumn(this.picture("end_mod_sky_off")) < picture.getWidth()) {
@@ -237,20 +239,31 @@ final class DimensionScenes extends SceneGroup {
         }
     }
 
-    /** Still water mirrors the mod's sky to the left and right as it is behind it. */
-    private void checkMirroredModSky() {
+    /** Still water mirrors the mod's sky just below where it is, and the beams before it. */
+    private void checkMirrors() {
         this.run("execute in the_end run fill 300 72 -20 340 73 20 black_concrete");
         this.run("execute in the_end run fill 301 73 -19 339 73 19 water");
         this.goToDimension("the_end", "302 75 0.0 -90 10");
         this.configure(config -> config.waterWaves = false);
         BufferedImage picture = this.picture("end_mod_sky_mirrored");
-        this.configure(config -> config.waterWaves = true);
+        this.configure(config -> config.volumetricLight = false);
+        BufferedImage withoutBeams = this.picture("end_mirrored_no_beams");
+        this.configure(config -> {
+            config.waterWaves = true;
+            config.volumetricLight = true;
+        });
         this.run("execute in the_end run fill 300 72 -20 340 73 20 air");
         this.goToDimension("the_end", "300 75 0.0 -90 0");
 
         int start = this.firstGreenColumn(picture, picture.getHeight() / 2);
         if (Math.abs(start - picture.getWidth() / 2) > MAX_MIRRORED_OFFSET_COLUMNS) {
             throw new AssertionError("The mirrored sky of a mod begins at column " + start);
+        }
+        int column = picture.getWidth() * 7 / 16;
+        int row = picture.getHeight() / 2;
+        int beams = ARGB.red(picture.getRGB(column, row)) - ARGB.red(withoutBeams.getRGB(column, row));
+        if (beams < MIN_MIRRORED_BEAMS) {
+            throw new AssertionError("The End's beams only add " + beams + " to the red of water");
         }
     }
 

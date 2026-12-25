@@ -19,6 +19,7 @@ import java.util.Map;
 /** Passes keep their descriptors and images across shader reloads. */
 final class RenderPasses implements AutoCloseable {
     final ComputePipeline skyPalette;
+    final ComputePipeline endBeams;
     /** The two that {@link Wakes} needs. */
     final ComputePipeline wakeStep;
     final ComputePipeline wakeSlope;
@@ -34,6 +35,7 @@ final class RenderPasses implements AutoCloseable {
 
     RenderPasses(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors, Binding.BUFFER);
+        this.endBeams = new ComputePipeline(ctx, "air/end_beams_pass", scene.descriptors, Binding.OUTPUT);
         this.wakeStep = ComputePipeline.withPushConstants(ctx, Wakes.STEP_SHADER, scene.descriptors,
                 Wakes.STEP_CONSTANT_BYTES, Binding.UNIFORMS, Binding.IMAGE, Binding.OUTPUT);
         this.wakeSlope = new ComputePipeline(ctx, Wakes.SLOPE_SHADER, scene.descriptors,
@@ -69,6 +71,7 @@ final class RenderPasses implements AutoCloseable {
     @Override
     public void close() {
         this.skyPalette.close();
+        this.endBeams.close();
         this.wakeStep.close();
         this.wakeSlope.close();
         this.screen.values().forEach(ScreenPass::close);

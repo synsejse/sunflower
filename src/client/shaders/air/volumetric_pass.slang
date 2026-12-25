@@ -26,12 +26,10 @@ import translucency.water_glass;
 
 static const float WATER_RANGE = 128;
 static const float MAX_SHAFT_RANGE = 512;
-static const float END_RANGE = 1536;
 static const uint END_STEPS = 45;
 static const uint END_FAR_STEPS = 15;
 static const float END_EXPONENT = 1.3;
 static const float END_FAR_EXPONENT = 2.5;
-static const float END_CURVE = 0.55;
 // Terrain that lets less than this through hides the beams behind it.
 static const float END_MIN_SHARE = 0.01;
 // How many blocks of the world one unit of the smoke's noise spans, and its three octaves.
@@ -55,19 +53,6 @@ struct View
     float shareBetween(float start, float end)
     {
         return lerp(1, transmission, saturate((end - translucentDistance) / (end - start)));
-    }
-};
-
-// How much light the air scatters along a ray.
-struct Scattering
-{
-    // All air up to this distance counts as 1.
-    float range;
-    float curve;
-
-    float upTo(float distance)
-    {
-        return smoothstep(0, 1, pow(min(distance / range, 1), curve));
     }
 };
 
@@ -238,7 +223,6 @@ float3 beamsOfTheEnd(View view, float jitter)
     float layerFade = fades ? borderOpacity(view.direction * view.translucentDistance) : 0;
     float shareBehindLayer = lerp(view.transmission, 1, layerFade);
     float nearRange = min(frame.renderDistanceBlocks * 0.98, GRID_RANGE);
-    Scattering air = { END_RANGE, END_CURVE };
 
     float3 light = 0;
     float lastShare = 0;
@@ -247,13 +231,13 @@ float3 beamsOfTheEnd(View view, float jitter)
         bool isNear = i <= END_STEPS;
         float distance = isNear
             ? pow((i + jitter) / END_STEPS, END_EXPONENT) * nearRange
-            : lerp(nearRange, END_RANGE, pow((i - END_STEPS + jitter) / END_FAR_STEPS, END_FAR_EXPONENT));
+            : lerp(nearRange, END_AIR.range, pow((i - END_STEPS + jitter) / END_FAR_STEPS, END_FAR_EXPONENT));
         float visibility = 1 - bossFogOpacity(distance);
         bool isBehind = distance >= view.distance;
         if (visibility == 0 || isBehind && shareBehind < END_MIN_SHARE)
             break;
 
-        float share = air.upTo(distance);
+        float share = END_AIR.upTo(distance);
         float3 density = share - lastShare;
         lastShare = share;
         // The grid is empty behind what the camera sees, so nothing is known about what shades the rest.

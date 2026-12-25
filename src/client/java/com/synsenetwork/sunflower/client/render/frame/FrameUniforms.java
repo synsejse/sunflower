@@ -239,10 +239,10 @@ public final class FrameUniforms implements AutoCloseable {
                 lightPaths, lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
                 config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
                 lightChanges, softSunShadow, config.waterWaves, waterCaustics, coloredLightFog, airGrid,
-                volumetricLight || coloredLightFog, config.clouds && skybox == Skybox.OVERWORLD,
-                this.canCompare(camera, picture), this.isInNewMedium(state), rainPuddles,
-                this.atmosphere.wind(state, config), jitter, antiAliases, reconstructed, photo, frameMs,
-                MS_PER_SECOND / this.smoothedFrameMs);
+                volumetricLight || coloredLightFog, volumetricLight && skybox == Skybox.END,
+                config.clouds && skybox == Skybox.OVERWORLD, this.canCompare(camera, picture),
+                this.isInNewMedium(state), rainPuddles, this.atmosphere.wind(state, config), jitter, antiAliases,
+                reconstructed, photo, frameMs, MS_PER_SECOND / this.smoothedFrameMs);
     }
 
     private boolean hasVolumetricLight(SunflowerConfig config) {

@@ -758,6 +758,12 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.sceneBindings.write(this.frame, this.targets);
         this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
         this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
+        if (view.endBeams()) {
+            SunflowerImage beams = this.sceneBindings.endBeams;
+            this.passes.endBeams.descriptors.image(0, beams);
+            this.passes.endBeams.dispatch(cb, this.frame, beams.width, beams.height);
+            this.ctx.profiler.mark(cb, Section.LIGHTING, "end_beams");
+        }
         if (view.waterCaustics()) {
             this.caustics.record(cb, this.frame);
         }

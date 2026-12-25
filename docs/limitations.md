@@ -118,9 +118,10 @@ Experimental and off by default.
   shafts flicker at moving silhouettes and at gaps between leaves.
 - **Thin things in front of shafts**, such as distant grass, can take the light in the air of what is beside them, as it
   is only found for one of every 2×2 pixels.
-- **Reflections leave things out**. They have no shafts and no beams. Translucent things in a reflection get no shadows
-  and reflect nothing, and lamps mostly light them by vanilla's light levels. What metal in a reflection mirrors has no
-  clouds, water, glass or particles, and metal in water and glass looks matte. Bounced light skips translucent surfaces.
+- **Reflections leave things out**. They have no shafts, and the End's beams only before the sky, where no island shades
+  them. Translucent things in a reflection get no shadows and reflect nothing, and lamps mostly light them by vanilla's
+  light levels. What metal in a reflection mirrors has no clouds, water, glass or particles, and metal in water and
+  glass looks matte. Bounced light skips translucent surfaces.
 - **One medium per view**. Fog is that of whatever the camera is in. Rays that cross the surface of water don't change
   it.
 - **Cave fog** depends on the camera's sky light and its depth below sea level. A cave high in a mountain has none, nor

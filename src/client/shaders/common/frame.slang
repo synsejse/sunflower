@@ -74,7 +74,7 @@ public enum Kept : uint
     LightGrid,
     // The light in the player's hand, or there is none.
     HeldLight,
-    // What mods drew of the sky around the camera, see mod_sky.slang.
+    // What mods drew of the sky around the camera, see end_mirrors.slang.
     ModSky,
 };
 

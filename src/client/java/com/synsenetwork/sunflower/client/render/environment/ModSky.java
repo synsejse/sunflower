@@ -25,7 +25,8 @@ import java.util.OptionalDouble;
  * They hook into the start of vanilla's main pass, when the traced picture is there already. So what they draw then
  * stays hidden, and only tells that the next frame should let them draw into an image of its own before.
  *
- * <p>Mirrors show other parts of it than the camera sees. For them, {@code mod_sky.slang} has it all around the camera.
+ * <p>Mirrors show other parts of it than the camera sees. For them, {@code end_mirrors.slang} has it all around the
+ * camera.
  */
 public final class ModSky implements AutoCloseable {
     /** Vanilla's {@code LevelRenderer}, whose method for the main pass mods hook into. */
@@ -99,8 +100,8 @@ public final class ModSky implements AutoCloseable {
     }
 
     /**
-     * The projection onto one side of the cube, moved and scaled to its place in the image. {@code modSkyAroundCamera}
-     * in {@code mod_sky.slang} finds the same place. Mirrored along x, y and z, which keeps the winding of triangles.
+     * The projection onto one side of the cube, moved and scaled to its place in the image. {@code cubeUv} in
+     * {@code end_mirrors.slang} finds the same place. Mirrored along x, y and z, which keeps the winding of triangles.
      */
     private Matrix4f worldToSide(int column, int row) {
         float towards = row == 0 ? 1 : -1;

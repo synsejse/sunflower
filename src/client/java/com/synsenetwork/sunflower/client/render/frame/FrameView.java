@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
  * @param coloredLightFog  whether emissive light needs its own air grid
  * @param airGrid          whether the air samples light from the grid
  * @param volumetrics      whether anything in the air gives or scatters light
+ * @param endBeams         whether that includes the beams of the End, which mirrors show too
  * @param clouds           whether {@code composite_pass.slang} reads {@code Target.CLOUDS}
  * @param hasHistory       whether screen-space passes can reuse the previous view
  * @param newMedium        whether the camera has just gone into or out of water, lava, or powder snow, so that the same
@@ -48,9 +49,9 @@ public record FrameView(CameraView camera, PictureSettings picture, boolean emis
                         boolean restirPt, boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse,
                         boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean waterWaves,
                         boolean waterCaustics, boolean coloredLightFog, boolean airGrid, boolean volumetrics,
-                        boolean clouds, boolean hasHistory, boolean newMedium, boolean rainPuddles, FoliageWind wind,
-                        Vector2fc jitter, boolean antiAliases, boolean reconstructed, @Nullable PhotoSample photo,
-                        float frameMs, float smoothedFps) {
+                        boolean endBeams, boolean clouds, boolean hasHistory, boolean newMedium, boolean rainPuddles,
+                        FoliageWind wind, Vector2fc jitter, boolean antiAliases, boolean reconstructed,
+                        @Nullable PhotoSample photo, float frameMs, float smoothedFps) {
     /** See {@link PhotoSample#isRaw}. */
     public boolean isRaw() {
         return this.photo != null && this.photo.isRaw();

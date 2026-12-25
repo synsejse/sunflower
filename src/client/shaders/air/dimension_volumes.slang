@@ -1,5 +1,5 @@
 // The Nether storm and End beams use noise functions adapted from Complementary Shaders.
-// Camera rays sample both volumes in world space.
+// Camera rays sample both volumes in world space, and end_beams_pass.slang the beams around the camera.
 module dimension_volumes;
 import air.air_layer;
 import common.color;
@@ -15,6 +15,21 @@ static const uint STORM_OCTAVES = 4;
 static const float STORM_BOTTOM = 28;
 static const float STORM_HEIGHT = 200;
 static const float STORM_STRENGTH = 0.4;
+
+// How much light the air scatters along a ray.
+public struct Scattering
+{
+    // All air up to this distance counts as 1.
+    public float range;
+    public float curve;
+
+    public float upTo(float distance)
+    {
+        return smoothstep(0, 1, pow(min(distance / range, 1), curve));
+    }
+};
+
+public static const Scattering END_AIR = { 1536, 0.55 };
 
 static const float BEAM_CENTER = 68;
 // Of the beams in their own color, whatever its hue: that of the violet in vanilla's End.
