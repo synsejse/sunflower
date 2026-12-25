@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.SectionPos;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -268,9 +269,15 @@ public final class Atmosphere {
                 .put(sunVisibility);
 
         this.writeBiome(out, biome, precipitation, seconds);
-        out.put(skybox == Skybox.OVERWORLD ? this.biomeAir.followDensity(level, biome, seconds) : 0F)
-                .put(this.wetness.value());
-        this.writeEffects(out, state, viewer, bossFog);
+        boolean fogOfAir = this.isFogOfAir(state, viewer);
+        out.put(switch (skybox) {
+            case OVERWORLD -> this.biomeAir.followDensity(level, biome, seconds);
+            case NONE -> 0F;
+            case END -> !fogOfAir || bossFog ? this.biomeAir.lastDensity()
+                    : this.biomeAir.followEndDensity(level, biome, state.cameraRenderState.fogData,
+                            this.vanillaFogEnd(minecraft, camera), seconds);
+        }).put(this.wetness.value());
+        this.writeEffects(out, state, viewer, bossFog && fogOfAir);
 
         float rainy = this.rainy.follow(precipitation == Precipitation.RAIN ? 1 : 0, seconds);
         boolean rainbows = SunflowerConfig.HANDLER.instance().rainbows && skybox == Skybox.OVERWORLD;
@@ -389,31 +396,41 @@ public final class Atmosphere {
                 .put(this.sulfurCaves.follow(biome.is(Biomes.SULFUR_CAVES) ? 1 : 0, seconds));
     }
 
+    /** After how many blocks vanilla's fog hides everything, if no mod changes that and the loaded chunks end later. */
+    private float vanillaFogEnd(Minecraft minecraft, Camera camera) {
+        // From the probe that the fog takes it from, which for a tick knows nothing of a dimension just entered.
+        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float end = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTick);
+        return Math.min(end, minecraft.options.getEffectiveRenderDistance() * SectionPos.SECTION_SIZE);
+    }
+
+    /** Whether it is the air that sets the distances of vanilla's fog, rather than a fluid or an effect. */
+    private boolean isFogOfAir(LevelRenderState state, @Nullable Entity viewer) {
+        FogType medium = state.cameraRenderState.fogType;
+        boolean isImpaired = viewer instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
+        return !isImpaired && (medium == FogType.NONE || medium == FogType.ATMOSPHERIC);
+    }
+
     private void writeEffects(Std140Writer out, LevelRenderState state, @Nullable Entity viewer, boolean bossFog) {
         Minecraft minecraft = Minecraft.getInstance();
         LightmapRenderState lightmap = minecraft.gameRenderer.gameRenderState().lightmapRenderState;
         out.put(this.nightVision.set(lightmap.nightVisionColor).mul(lightmap.nightVisionEffectIntensity));
 
-        // Only vanilla's atmospheric fog environment takes its distances from the boss overlay.
-        FogType medium = state.cameraRenderState.fogType;
-        boolean inAir = medium == FogType.NONE || medium == FogType.ATMOSPHERIC;
-        boolean usesBossFog = bossFog && inAir;
         float blindness = 0;
         float darkness = 0;
         if (viewer instanceof LivingEntity living) {
             MobEffectInstance blindnessEffect = living.getEffect(MobEffects.BLINDNESS);
             if (blindnessEffect != null) {
-                usesBossFog = false;
                 blindness = blindnessEffect.isInfiniteDuration()
                         ? 1 : Math.min(blindnessEffect.getDuration() / TICKS_PER_SECOND, 1);
             }
             MobEffectInstance darknessEffect = living.getEffect(MobEffects.DARKNESS);
             if (darknessEffect != null) {
-                usesBossFog = false;
                 darkness = darknessEffect.getBlendFactor(living, state.worldPartialTicks);
             }
         }
-        out.put(usesBossFog ? 1 : 0)
+        out.put(bossFog ? 1 : 0)
                 .put(Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1))
                 .put(blindness).put(darkness);
 

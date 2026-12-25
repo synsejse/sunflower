@@ -17,7 +17,8 @@ static const float HAZE_FADE_BLOCKS = 60;
 static const float END_HAZE_LEVEL = 55.1;
 static const float END_HAZE_FADE_BLOCKS = 30;
 static const float HAZE_STRENGTH = 0.85;
-// How high above the camera the fog of a biome ends.
+// How high above the camera the fog of a biome ends, and how far below it in the End, where nothing is under the
+// islands.
 static const float BIOME_FOG_BLOCKS = 60;
 static const float NETHER_MAX_BORDER = 256;
 static const float WATER_BLOCKS = 48;
@@ -99,20 +100,27 @@ void addWorldFog(inout AirLayer fog, float3 direction, float distance, float3 of
         fog.cover(sky.hasValue ? sky.value : skyGamma(direction, false), border);
 }
 
-// Haze that hides the sky too, in front of all other: the fog that some biomes have, and snow and sand in the air.
-public void addSkyHaze(inout AirLayer fog, float3 direction, float distance, bool isSky, float3 start = 0)
+// Haze that hides the sky too, in front of all other: the fog that some biomes have, and snow and sand in the air. See
+// addWorldFog for `sky`, which this doesn't darken.
+public void addSkyHaze(inout AirLayer fog, float3 direction, float distance, bool isSky, float3 start = 0,
+    Optional<float3> sky = none)
 {
-    if (frame.dimension != Dimension::Overworld || frame.cameraMedium != Medium::Air)
+    if (frame.dimension == Dimension::Nether || frame.cameraMedium != Medium::Air)
         return;
 
+    bool isEnd = frame.dimension == Dimension::End;
     float height = frame.cameraWorldPosition.y + start.y;
     if (frame.biomeFogDensity > 0)
     {
-        float way = min(min(distance, frame.renderDistanceBlocks), BIOME_FOG_BLOCKS / max(direction.y, 1e-3));
+        float rise = isEnd ? abs(direction.y) : direction.y;
+        float way = min(min(distance, frame.renderDistanceBlocks), BIOME_FOG_BLOCKS / max(rise, 1e-3));
         float opacity = 1 - exp(-2 * pow2(way * frame.biomeFogDensity));
-        fog.cover(hazeColor(hazeAt(height + direction.y * way), direction),
-            opacity * frame.cameraSkyLight * (1 - skyPalette.caveShare));
+        float openAir = isEnd ? 1 : frame.cameraSkyLight * (1 - skyPalette.caveShare);
+        float3 color = hazeColor(hazeAt(height + direction.y * way), direction);
+        fog.cover(sky.hasValue ? max(color, sky.value) : color, opacity * openAir);
     }
+    if (isEnd)
+        return;
 
     float storm = 0.5 * frame.rainFactor * max(frame.inSnowy, frame.inDry);
     if (storm > 0)
@@ -204,7 +212,7 @@ public AirLayer fogAlong(float3 direction, float distance, Optional<float3> sky 
     {
         addWorldFog(fog, direction, distance, direction * distance, sky);
         fog.cover(mediumFogColor(), mediumOpacity(distance));
-        addSkyHaze(fog, direction, distance, false);
+        addSkyHaze(fog, direction, distance, false, 0, sky);
     }
 
     // Effects of the game rather than a matter of looks, so no setting turns them off.
@@ -214,7 +222,7 @@ public AirLayer fogAlong(float3 direction, float distance, Optional<float3> sky 
 }
 
 // The same to the sky, which has its own haze already. `throughSurface` tells whether water or glass is on the way.
-public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurface)
+public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurface, Optional<float3> sky = none)
 {
     AirLayer fog = AirLayer();
     if (frame.has(Feature::Fog))
@@ -222,7 +230,7 @@ public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurfa
         // Looking up out of the water, the sky shows its color instead.
         if (frame.cameraMedium != Medium::Water || !throughSurface)
             fog.cover(mediumFogColor(), mediumOpacity(distance));
-        addSkyHaze(fog, direction, distance, true);
+        addSkyHaze(fog, direction, distance, true, 0, sky);
     }
     fog.cover(bossFogColor(), bossFogOpacity(distance));
     fog.cover(0, blindnessOrDarkness());

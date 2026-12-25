@@ -258,10 +258,10 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
     bool hasTranslucent = translucentDistance > 0;
 
     Optional<float3> sky = none;
-    if (constants.showsModSky && !pixel.isSky())
+    if (constants.showsModSky)
         sky = modSkyBetweenStars(direction);
     AirLayer fog = pixel.isSky()
-        ? fogBeforeSky(direction, distance, hasTranslucent)
+        ? fogBeforeSky(direction, distance, hasTranslucent, sky)
         : fogAlong(direction, distance, sky);
     // Comes with the fog in front of it, which covers the surface behind it already.
     AirLayer translucent = AirLayer(translucentAdd.rgb, transmission);

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -38,9 +39,12 @@ final class BiomeAir {
     private static final float END_FOG = 0x18 / 255F;
     private static final float DARKEST_END = 0.45F;
     private static final Vector3fc LUMINANCE = new Vector3f(0.2126F, 0.7152F, 0.0722F);
-    /** Of the fog in most of the Overworld, and after how many blocks it hides everything. */
+    /** Of the fog in most of the Overworld. */
     private static final Vector3fc OVERWORLD_FOG = new Vector3f(0xC0, 0xD8, 0xFF).div(255);
-    private static final float OVERWORLD_FOG_BLOCKS = 1024;
+    /** After how many blocks vanilla's fog hides everything in most of the Overworld and in the End. */
+    private static final float USUAL_FOG_BLOCKS = 1024;
+    /** After how many blocks the End's fog hides everything where a mod lets vanilla's end at half its usual reach. */
+    private static final float END_FOG_BLOCKS = 96;
 
     private final SmoothedValue[] color = {
             new SmoothedValue(1.5F, 1.5F), new SmoothedValue(1.5F, 1.5F), new SmoothedValue(1.5F, 1.5F)};
@@ -96,10 +100,31 @@ final class BiomeAir {
 
     /** How much thicker than usual the Overworld's fog is, as the inverse of the blocks after which it hides all. */
     float followDensity(ClientLevel level, Holder<Biome> biome, float seconds) {
+        return this.density.follow(this.targetDensity(level, biome), seconds);
+    }
+
+    /**
+     * The same for the End, where BCLib also brings vanilla's fog nearer for its biomes without changing their
+     * attributes. It does so by a share of the loaded chunks, so that share tells how thick the fog is meant to be, and
+     * not the blocks.
+     *
+     * @param vanillaEnd after how many blocks the fog would hide everything without that
+     */
+    float followEndDensity(ClientLevel level, Holder<Biome> biome, FogData fog, float vanillaEnd, float seconds) {
+        float share = Math.clamp(fog.environmentalEnd / vanillaEnd, 0.1F, 1F);
+        return this.density.follow(this.targetDensity(level, biome) + (1 / share - 1) / END_FOG_BLOCKS, seconds);
+    }
+
+    /** For when something else than the biome sets the distances of vanilla's fog. */
+    float lastDensity() {
+        return this.density.value();
+    }
+
+    private float targetDensity(ClientLevel level, Holder<Biome> biome) {
         float usual = level.dimensionType().attributes()
-                .applyModifier(EnvironmentAttributes.FOG_END_DISTANCE, OVERWORLD_FOG_BLOCKS);
+                .applyModifier(EnvironmentAttributes.FOG_END_DISTANCE, USUAL_FOG_BLOCKS);
         float own = biome.value().getAttributes().applyModifier(EnvironmentAttributes.FOG_END_DISTANCE, usual);
-        return this.density.follow(Math.max(1 / Math.max(own, 1) - 1 / OVERWORLD_FOG_BLOCKS, 0), seconds);
+        return Math.max(1 / Math.max(own, 1) - 1 / USUAL_FOG_BLOCKS, 0);
     }
 
     private Vector3f followColor(Vector3fc target, float seconds) {

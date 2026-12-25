@@ -225,7 +225,8 @@ public struct Frame
     public float inSnowy;
     public float inPaleGarden;
     public float inSulfurCaves;
-    // The inverse of how many blocks away the fog hides everything that the biome has on top of the Overworld's haze.
+    // The inverse of how many blocks away the fog hides everything that the biome has on top of the usual haze. 0 in
+    // the Nether.
     public float biomeFogDensity;
     // How wet the ground is where it has rained, from 0 to 1. It halves every 30 seconds after that.
     public float wetness;
