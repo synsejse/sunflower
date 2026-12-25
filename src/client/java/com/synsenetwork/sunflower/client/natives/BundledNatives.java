@@ -8,8 +8,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -19,7 +21,7 @@ import java.util.stream.Stream;
  * where {@link NativeLibrary} looks. A jar without them leaves that folder to the player.
  */
 public final class BundledNatives {
-    /** Names the build of the folder, so that it is unpacked once and again after an update. */
+    /** Names the build of the folder, so that it is unpacked once, and again after an update or if a file is gone. */
     private static final String VERSION_FILE = "version";
 
     private final FabricLoader loader;
@@ -48,23 +50,23 @@ public final class BundledNatives {
         Path unpackedVersion = folder.resolve(VERSION_FILE);
         try {
             String version = Files.readString(bundled.get().resolve(VERSION_FILE));
-            if (Files.isRegularFile(unpackedVersion) && Files.readString(unpackedVersion).equals(version)) {
+            Map<String, Path> libraries = this.libraries(bundled.get());
+            if (Files.isRegularFile(unpackedVersion) && Files.readString(unpackedVersion).equals(version)
+                    && this.isComplete(folder, libraries)) {
                 return;
             }
 
             // The version goes first and comes back last, so that a copy that broke off is done again.
             Files.createDirectories(folder);
             Files.deleteIfExists(unpackedVersion);
-            List<Path> libraries;
-            try (Stream<Path> files = Files.list(bundled.get())) {
-                libraries = files
-                        .filter(Files::isRegularFile)
-                        .filter(file -> !file.getFileName().toString().equals(VERSION_FILE))
-                        .toList();
+            // NGX would choose between its features of this build and those of the build before.
+            for (Map.Entry<String, Path> old : this.libraries(folder).entrySet()) {
+                if (!libraries.containsKey(old.getKey())) {
+                    Files.delete(old.getValue());
+                }
             }
-            for (Path library : libraries) {
-                Files.copy(library, folder.resolve(library.getFileName().toString()),
-                        StandardCopyOption.REPLACE_EXISTING);
+            for (Map.Entry<String, Path> library : libraries.entrySet()) {
+                Files.copy(library.getValue(), folder.resolve(library.getKey()), StandardCopyOption.REPLACE_EXISTING);
             }
             Files.writeString(unpackedVersion, version);
 
@@ -72,5 +74,26 @@ public final class BundledNatives {
         } catch (IOException e) {
             Sunflower.LOGGER.warn("Can't unpack the libraries for {} into {}", system, folder, e);
         }
+    }
+
+    /** By their file names. */
+    private Map<String, Path> libraries(Path folder) throws IOException {
+        try (Stream<Path> files = Files.list(folder)) {
+            return files
+                    .filter(Files::isRegularFile)
+                    .filter(file -> !file.getFileName().toString().equals(VERSION_FILE))
+                    .collect(Collectors.toMap(file -> file.getFileName().toString(), Function.identity()));
+        }
+    }
+
+    /** Virus scanners take files away, and a full disk leaves them cut off. */
+    private boolean isComplete(Path folder, Map<String, Path> libraries) throws IOException {
+        for (Map.Entry<String, Path> library : libraries.entrySet()) {
+            Path unpacked = folder.resolve(library.getKey());
+            if (!Files.isRegularFile(unpacked) || Files.size(unpacked) != Files.size(library.getValue())) {
+                return false;
+            }
+        }
+        return true;
     }
 }
