@@ -118,6 +118,8 @@ public final class Atmosphere {
     private long lastUpdateNs;
     /** Since the last frame, infinite if the values above have to catch up at once. */
     private float seconds;
+    /** Whether the camera came here so suddenly that nobody knows the biome yet, as its chunk isn't there. */
+    private boolean isArriving;
     private double lastCloudTicks;
     private Vector3f sun = new Vector3f();
     private float sunMovement;
@@ -137,7 +139,8 @@ public final class Atmosphere {
         boolean isNear = isSameWorld
                 && this.lastCamera.distanceToSqr(camera) < TELEPORT_BLOCKS * TELEPORT_BLOCKS;
         float passed = (now - this.lastUpdateNs) * 1e-9F;
-        this.seconds = isNear ? passed : Float.POSITIVE_INFINITY;
+        this.isArriving |= !isNear;
+        this.seconds = this.isArriving ? Float.POSITIVE_INFINITY : passed;
         this.lastCamera = camera;
         this.lastUpdateNs = now;
 
@@ -147,6 +150,10 @@ public final class Atmosphere {
 
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
+        BlockPos position = state.cameraRenderState.blockPos;
+        this.isArriving &= !level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(position.getX()),
+                SectionPos.blockToSectionCoord(position.getZ()));
+
         float partialTicks = state.worldPartialTicks;
         float rain = level.getRainLevel(partialTicks);
         float lastRainFactor = this.rainFactor;
