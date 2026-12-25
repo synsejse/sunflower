@@ -76,10 +76,6 @@ public final class EntityLights {
     private static final double MAX_DISTANCE = 64;
     private static final double FADE_START_DISTANCE = 48;
 
-    // A light of intensity 1 is as bright as a torch. BlockEmitters has the same curve for light levels.
-    private static final float RADIANCE_OF_A_TORCH = 7;
-    private static final float RANGE_OF_A_TORCH = 17.5f;
-
     private static final float CUBE_MARGIN = 0.1f;
     private static final float MIN_CUBE_RADIUS = 0.2f;
     private static final float GLOWING_EFFECT_INTENSITY = 0.1f;
@@ -126,8 +122,7 @@ public final class EntityLights {
         this.itemGlows.put(Items.PRISMARINE_CRYSTALS, this.glow(0.017f, 0.021f, 0.026f, 0.2f));
         this.itemGlows.put(Items.NETHER_STAR, this.glow(0.02f, 0.02f, 0.02f, 0.2f));
         this.itemGlows.put(Items.TRIDENT, this.aquatic);
-        BlockEmitters.Emitter lava = this.blockEmitters.of(Blocks.LAVA.defaultBlockState());
-        this.itemGlows.put(Items.LAVA_BUCKET, new Glow(lava.radiance(), lava.range()));
+        this.itemGlows.put(Items.LAVA_BUCKET, this.glowOf(Blocks.LAVA.defaultBlockState()));
     }
 
     /** {@code null} where there is no light. Valid until the next {@link #finish}. */
@@ -244,12 +239,12 @@ public final class EntityLights {
 
     private @Nullable Glow glowOf(Entity entity) {
         if (entity.displayFireAnimation()) {
-            return this.fire();
+            return this.glowOf(Blocks.FIRE.defaultBlockState());
         }
 
         Glow own = switch (entity) {
-            case Blaze ignored -> this.fire();
-            case Fireball ignored -> this.fire();
+            case Blaze ignored -> this.glowOf(Blocks.FIRE.defaultBlockState());
+            case Fireball ignored -> this.glowOf(Blocks.FIRE.defaultBlockState());
             case MagmaCube ignored -> this.magma;
             case EndCrystal ignored -> this.crystal;
             case EnderDragon dragon when dragon.dragonDeathTime > 0 -> this.dying(dragon);
@@ -278,15 +273,10 @@ public final class EntityLights {
                 GLOWING_EFFECT_INTENSITY);
     }
 
-    private Glow fire() {
-        BlockEmitters.Emitter fire = this.blockEmitters.of(Blocks.FIRE.defaultBlockState());
-        return new Glow(fire.radiance(), fire.range());
-    }
-
     /** What shines out of a dragon as it dies, more and more until the end: the white and pink of vanilla's rays. */
     private Glow dying(EnderDragon dragon) {
         float progress = Math.min(dragon.dragonDeathTime / DRAGON_DEATH_TICKS, 1);
-        float brightness = RADIANCE_OF_A_TORCH * DRAGON_DEATH_STRENGTH * progress * progress;
+        float brightness = BlockEmitters.RADIANCE_OF_A_TORCH * DRAGON_DEATH_STRENGTH * progress * progress;
         return new Glow(new Vector3f(1, 0.4f, 1).mul(brightness), DRAGON_DEATH_RANGE);
     }
 
@@ -309,17 +299,17 @@ public final class EntityLights {
 
         // Sea pickles only glow under water.
         BlockState state = item.getBlock().defaultBlockState().trySetValue(BlockStateProperties.WATERLOGGED, false);
-        if (state.getLightEmission() == 0) {
-            return null;
-        }
+        return state.getLightEmission() > 0 ? this.glowOf(state) : null;
+    }
 
+    private Glow glowOf(BlockState state) {
         BlockEmitters.Emitter emitter = this.blockEmitters.of(state);
         return new Glow(emitter.radiance(), emitter.range());
     }
 
     /**
      * Takes a color of Complementary's, gamma-encoded and with its strength in it, and the intensity it has at least.
-     * Black gives no light.
+     * With an intensity of 1 it is as bright as a torch, and black gives no light.
      */
     private @Nullable Glow glow(float red, float green, float blue, float minIntensity) {
         Vector3f linear = new Vector3f(red * red, green * green, blue * blue);
@@ -329,8 +319,8 @@ public final class EntityLights {
         }
 
         float intensity = Math.clamp((float) Math.pow((red + green + blue) * 0.11f, 2.75f), minIntensity, 1);
-        return new Glow(linear.mul(RADIANCE_OF_A_TORCH * intensity / brightest),
-                RANGE_OF_A_TORCH * (float) Math.sqrt(intensity));
+        return new Glow(linear.mul(BlockEmitters.RADIANCE_OF_A_TORCH * intensity / brightest),
+                BlockEmitters.RANGE_OF_A_TORCH * (float) Math.sqrt(intensity));
     }
 
     /** Forgets all lights, whose ids mean something else in the next world. */

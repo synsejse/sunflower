@@ -39,8 +39,9 @@ public final class BlockEmitters {
 
     /** {@code EMITTER_MAX_RANGE} in {@code light_grid.slang}. */
     private static final float RANGE_PER_LEVEL = 1.25f;
-    private static final float RADIANCE_OF_A_TORCH = 7;
     private static final float LEVEL_OF_A_TORCH = 14;
+    static final float RADIANCE_OF_A_TORCH = 7;
+    static final float RANGE_OF_A_TORCH = RANGE_PER_LEVEL * LEVEL_OF_A_TORCH;
     /** Lava covers whole lakes, which would outshine everything if each block counted as much as a glowstone. */
     private static final float LAVA_SCALE = 0.35f;
     /** The most haze that a block at a torch's light level may have, linear: that of a lantern's red. */
