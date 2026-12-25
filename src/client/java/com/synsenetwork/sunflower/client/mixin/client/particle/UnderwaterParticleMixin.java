@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.minecraft.client.particle.SuspendedParticle;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(SuspendedParticle.UnderwaterProvider.class)
 public abstract class UnderwaterParticleMixin {
     /** About as bright as vanilla's color. */
+    @Unique
     private static final float SUNFLOWER$GREY = 0.45F;
 
     @WrapOperation(method = "createParticle(Lnet/minecraft/core/particles/SimpleParticleType;"
