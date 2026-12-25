@@ -280,7 +280,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
                 {
                     // Ripples also mirror the sun beside this part of the sky, so it is taken to be in view as well.
                     float3 sun = directRadiance() * cloudShadow(surface.position)
-                        * specularResponse(material.normal, -direction, frame.lightDirection, RIPPLE_ROUGHNESS);
+                        * glitter(surface, material.normal, direction, hit.distance);
                     reflection = linearToGamma(gammaToLinear(reflection) + sun);
                 }
                 bool isShaded = !tracesReflection && frame.dimension != Dimension::Nether;

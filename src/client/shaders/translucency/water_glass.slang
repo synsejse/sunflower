@@ -8,6 +8,7 @@ import common.math;
 import common.noise_texture;
 import geometry.terrain;
 import geometry.vertex_light_word;
+import material.brdf;
 import material.drop_rings;
 import translucency.wakes;
 import translucency.waves;
@@ -23,8 +24,11 @@ static const float GLASS_FRAME = 1.0 / 16;
 static const float WAVE_TEXELS = 256;
 // Waves narrower than this many texels per pixel would flicker, as nothing smooths them out over time yet.
 static const float WAVE_FADE_TEXELS = 8;
-// Of waves too small to see. They spread the mirrored sun over more of the water.
-public static const float RIPPLE_ROUGHNESS = 0.2;
+// The ripples that break up the mirrored sun, as the ones in waves.slang, and the roughness of water where they are too
+// small to see and where they show.
+static const float GLITTER_SHARE = 1.3;
+static const float MAX_GLITTER_ROUGHNESS = 0.2;
+static const float MIN_GLITTER_ROUGHNESS = 0.1;
 static const float WATER_IOR = 1.333;
 // How far waves may turn a ray, at most. Close to total reflection there would be no limit.
 static const float MAX_REFRACTION = 0.1;
@@ -117,11 +121,16 @@ public bool isLayerVisible(Surface surface, float alpha, float minAlpha)
     return alpha >= minAlpha || surface.translucentBlock == TranslucentBlock::Glass && frame.has(Feature::FancyGlass);
 }
 
+// How much waves show whose image a pixel covers this much of.
+float waveContrast(float footprint)
+{
+    return 1 / (1 + pow2(footprint * WAVE_TEXELS / WAVE_FADE_TEXELS));
+}
+
 // `footprint` is the width of a pixel in the same units as `position`.
 float2 waveSlope(float2 position, float footprint)
 {
-    float2 slope = waveImage.SampleLevel(position, 0).rg - 0.5;
-    return slope / (1 + pow2(footprint * WAVE_TEXELS / WAVE_FADE_TEXELS));
+    return (waveImage.SampleLevel(position, 0).rg - 0.5) * waveContrast(footprint);
 }
 
 // Two tangents and the normal, as rows.
@@ -201,6 +210,23 @@ float3 waveNormal(Surface surface, float3 direction, float distance, float2 ring
     slope *= WAVE_SLOPE * (1 - 0.7 * grazing);
     float3 normal = mul(normalize(float3(slope, 1)), waterBasis(flat));
     return normalize(normal + float3(rings.x, 0, rings.y) * flat.y);
+}
+
+// How much of the sun's light water mirrors, with `normal` from waveNormal. Only this shows the finest ripples, as
+// nothing else in the mirror is small and bright enough.
+public float glitter(Surface surface, float3 normal, float3 direction, float distance)
+{
+    float contrast = 0;
+    if (frame.has(Feature::WaterWaves) && !isFalling(surface))
+    {
+        float2 position = (wavePosition(surface.position) * 16 + 4 * waveWind()) * WAVES_PER_POSITION;
+        float footprint = footprintOn(surface, direction, distance) / TILE_BLOCKS * 16;
+        contrast = waveContrast(footprint);
+        float2 slope = waveSlope(position, footprint) * GLITTER_SHARE * WAVE_SLOPE;
+        normal = normalize(normal + mul(float3(slope, 0), waterBasis(surface.geometricNormal)));
+    }
+    return specularResponse(normal, -direction, frame.lightDirection,
+        lerp(MAX_GLITTER_ROUGHNESS, MIN_GLITTER_ROUGHNESS, contrast));
 }
 
 // Where a ray goes on behind a water surface. Only the waves turn it, by as much as Snell's law says: what still water
