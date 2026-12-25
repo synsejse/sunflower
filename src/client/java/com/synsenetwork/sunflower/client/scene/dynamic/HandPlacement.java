@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import org.joml.Matrix4fc;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
@@ -15,8 +16,9 @@ public final class HandPlacement {
 
     final Matrix4fc position;
     final Matrix4fc rotation;
-    final Matrix4fc projection;
+    private final Matrix4fc projection;
     private final Matrix4fc worldToClip;
+    private final Vector3f vertex = new Vector3f();
     private final Vector4f clip = new Vector4f();
     private float minX = Float.POSITIVE_INFINITY;
     private float minY = Float.POSITIVE_INFINITY;
@@ -31,22 +33,23 @@ public final class HandPlacement {
         this.worldToClip = worldToClip;
     }
 
-    void includePrimitive(int[] vertices, int count) {
-        if (this.behindCamera) {
-            return;
-        }
-
-        for (int vertex = 0; vertex < count; vertex++) {
-            int offset = vertex * DynamicMesh.VERTEX_INTS;
-            this.worldToClip.transform(this.clip.set(
+    /** Fits finished vertices to the picture, from the first given one up to the end. */
+    void project(int[] vertices, int first, int end) {
+        for (int i = first; i < end; i++) {
+            int offset = i * DynamicMesh.VERTEX_INTS;
+            this.projection.transformPosition(this.vertex.set(
                     Float.intBitsToFloat(vertices[offset]),
                     Float.intBitsToFloat(vertices[offset + 1]),
-                    Float.intBitsToFloat(vertices[offset + 2]), 1));
+                    Float.intBitsToFloat(vertices[offset + 2])));
+            vertices[offset] = Float.floatToRawIntBits(this.vertex.x);
+            vertices[offset + 1] = Float.floatToRawIntBits(this.vertex.y);
+            vertices[offset + 2] = Float.floatToRawIntBits(this.vertex.z);
+
+            this.worldToClip.transform(this.clip.set(this.vertex, 1));
             if (this.clip.w < MIN_CLIP_W) {
                 this.behindCamera = true;
-                return;
+                continue;
             }
-
             float x = this.clip.x / this.clip.w;
             float y = this.clip.y / this.clip.w;
             this.minX = Math.min(this.minX, x);

@@ -47,6 +47,8 @@ final class DynamicVertexConsumer implements VertexConsumer {
     private final Vector3f position = new Vector3f();
     private final Vector3f normal = new Vector3f();
     private int pendingVertices;
+    /** How many of these the last primitive had too. */
+    private int keptVertices;
     private int emittedStripTriangles;
 
     private boolean hasVertex;
@@ -69,6 +71,7 @@ final class DynamicVertexConsumer implements VertexConsumer {
     void end() {
         this.completeVertex();
         this.pendingVertices = 0;
+        this.keptVertices = 0;
         this.emittedStripTriangles = 0;
     }
 
@@ -149,9 +152,6 @@ final class DynamicVertexConsumer implements VertexConsumer {
             this.hand.rotation.transformDirection(this.normal);
         }
         this.position.fma(this.hand == null ? this.normalOffset : this.normalOffset - HAND_DEPTH, this.normal);
-        if (this.hand != null) {
-            this.hand.projection.transformPosition(this.position);
-        }
         this.primitive[offset + POSITION] = Float.floatToRawIntBits(this.position.x);
         this.primitive[offset + POSITION + 1] = Float.floatToRawIntBits(this.position.y);
         this.primitive[offset + POSITION + 2] = Float.floatToRawIntBits(this.position.z);
@@ -197,7 +197,7 @@ final class DynamicVertexConsumer implements VertexConsumer {
             this.expandQuadEdges(overlap);
         }
         if (this.hand != null) {
-            this.hand.includePrimitive(this.primitive, this.pendingVertices);
+            this.hand.project(this.primitive, this.keptVertices, this.pendingVertices);
         }
 
         switch (topology) {
@@ -216,11 +216,13 @@ final class DynamicVertexConsumer implements VertexConsumer {
                 this.emitTriangle(flipped ? 1 : 0, flipped ? 0 : 1, 2);
                 this.keepVertex(1, 0);
                 this.keepVertex(2, 1);
+                this.keptVertices = 2;
                 this.pendingVertices = 2;
             }
             case TRIANGLE_FAN -> {
                 this.emitTriangle(0, 1, 2);
                 this.keepVertex(2, 1);
+                this.keptVertices = 2;
                 this.pendingVertices = 2;
             }
             default -> throw new IllegalStateException("No triangles in " + this.material.topology());
