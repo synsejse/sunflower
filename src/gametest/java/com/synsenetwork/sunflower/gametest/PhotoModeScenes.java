@@ -8,6 +8,7 @@ import com.synsenetwork.sunflower.client.render.photo.PhotoSettings;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSky;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.level.MoonPhase;
@@ -58,6 +59,9 @@ final class PhotoModeScenes extends SceneGroup {
         this.context.getInput().pressKey(InputConstants.KEY_F2);
         this.context.waitTicks(5);
         this.check(this.photoMode(PhotoMode::isOpen), "The screenshot key doesn't open the photo mode");
+        long inactive = this.context.computeOnClient(client -> client.gui.screen().children().stream()
+                .filter(child -> child instanceof AbstractWidget widget && !widget.active).count());
+        this.check(inactive == 1, inactive + " controls are inactive, not only the tab that is open");
         this.screenshot("photo_opened");
 
         this.compareWithGame(game);

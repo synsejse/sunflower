@@ -114,6 +114,8 @@ final class PhotoModeScreen extends Screen {
     private Tab tab = Tab.CAMERA;
     private boolean showsPanel = true;
     private boolean showsGrid;
+    /** As the controls were made. The game only pauses once the screen is open. */
+    private boolean wasFrozen;
     /** Whether the mouse, held down outside of the panel, turns the camera. */
     private boolean turns;
     private double draggedDistance;
@@ -132,6 +134,7 @@ final class PhotoModeScreen extends Screen {
 
     @Override
     protected void init() {
+        this.wasFrozen = this.photoMode.isWorldFrozen(this.minecraft);
         if (!this.showsPanel) {
             return;
         }
@@ -166,6 +169,13 @@ final class PhotoModeScreen extends Screen {
                 .bounds(left + halfWidth + GAP, top + BOTTOM_Y, halfWidth, WIDGET_HEIGHT).build());
     }
 
+    @Override
+    public void tick() {
+        if (this.photoMode.isWorldFrozen(this.minecraft) != this.wasFrozen) {
+            this.rebuildWidgets();
+        }
+    }
+
     private void addCameraRows(int x, int y) {
         PhotoSettings settings = this.photoMode.settings();
         this.addSlider(x, y, "field_of_view", FIELD_OF_VIEW, () -> settings.fieldOfView,
@@ -183,7 +193,7 @@ final class PhotoModeScreen extends Screen {
                         Component.translatable("sunflower.photo.size"),
                         (button, value) -> settings.photoScale = value);
         // More pixels only come from many frames of the same world.
-        size.active = this.photoMode.isWorldFrozen(this.minecraft);
+        size.active = this.wasFrozen;
         this.addRenderableWidget(size);
     }
 
