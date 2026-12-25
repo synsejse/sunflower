@@ -83,7 +83,8 @@ Experimental and off by default.
 - **Dimensions without a skybox** go the way of the Nether: its haze that lights surfaces, its storm and its nearby
   border fog, in the fog color of their own biomes.
 - **Overworld sky**. Dawn has the colors of dusk in reverse. The sky doesn't change with the height of the camera, and
-  mountains cast no shadows onto clouds.
+  mountains cast no shadows onto clouds. Clouds and stars move with the time of day, so they stand still where the game
+  rule `advance_time` is off.
 - **The void**. The view doesn't darken as the camera falls into it.
 - **Translucent layers**. Only the nearest eight along a ray show, which dense smoke or stacked glass can exceed. Layers
   that would reflect less than 2 % of the picture mirror the sky alone.

@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -112,7 +113,7 @@ public final class Atmosphere {
     private long lastUpdateNs;
     /** Since the last frame, infinite if the values above have to catch up at once. */
     private float seconds;
-    private long lastCloudTicks;
+    private double lastCloudTicks;
     private Vector3f sun = new Vector3f();
     private float sunMovement;
     private Vector3fc lastSkyColor = NO_COLOR;
@@ -239,12 +240,13 @@ public final class Atmosphere {
             case END -> this.lightshafts.followDragonFight(bossFog, seconds);
         });
 
+        double clockTicks = this.clockTicks(level, partialTicks);
         out.put(rain)
                 .put(this.thunder.value())
                 .put(lightningLight)
                 .put(moonPhase)
                 .put((state.gameTime % ANIMATION_PERIOD_TICKS + partialTicks) / TICKS_PER_SECOND)
-                .put(level.getOverworldClockTime() % DRIFT_PERIOD_TICKS / TICKS_PER_SECOND);
+                .put((float) (Mth.positiveModulo(clockTicks, DRIFT_PERIOD_TICKS) / TICKS_PER_SECOND));
 
         float noon = Math.max(Mth.sin(day * Mth.TWO_PI), 0);
         float sunFactor = sun.y < 0
@@ -262,22 +264,30 @@ public final class Atmosphere {
 
         float rainy = this.rainy.follow(precipitation == Precipitation.RAIN ? 1 : 0, seconds);
         boolean rainbows = SunflowerConfig.HANDLER.instance().rainbows && skybox == Skybox.OVERWORLD;
-        long nightSkyTicks = level.getOverworldClockTime() % (NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
+        double nightSkyTicks = Mth.positiveModulo(clockTicks, (double) NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
                 + NIGHT_SKY_FIRST_DAY * DAY_TICKS;
-        out.put(nightSkyTicks / TICKS_PER_SECOND)
+        out.put((float) (nightSkyTicks / TICKS_PER_SECOND))
                 .put(rainbows ? this.rainbow(sun.y, noon) * (1 - this.rainFactor) * rainy : 0F);
 
         // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
         float lightChange = Math.max(this.weatherChange, Math.max(
                 this.sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
-        long cloudTicks = level.getOverworldClockTime() + CLOUD_START_TICKS;
-        out.put(Math.floorMod(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND)
+        double cloudTicks = clockTicks + CLOUD_START_TICKS;
+        out.put((float) (Mth.positiveModulo(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND))
                 .put((float) Math.IEEEremainder(view.camera().x, CLOUD_PERIOD),
                         (float) Math.IEEEremainder(view.camera().z, CLOUD_PERIOD))
-                .put((cloudTicks - this.lastCloudTicks) / TICKS_PER_SECOND)
+                .put((float) ((cloudTicks - this.lastCloudTicks) / TICKS_PER_SECOND))
                 .put(lightChange);
         this.lastCloudTicks = cloudTicks;
         this.lastSkyColor = skyColor;
+    }
+
+    /** The Overworld's clock with the share of a tick that has passed since the last one, unless it stands still. */
+    private double clockTicks(ClientLevel level, float partialTicks) {
+        return level.registryAccess().get(WorldClocks.OVERWORLD)
+                .map(definition -> level.clockManager().getInstance(definition))
+                .map(clock -> clock.totalTicks() + clock.partialTick() + (double) (partialTicks * clock.rate()))
+                .orElse(0.0);
     }
 
     /** How strong a rainbow would be without clouds. There is none at noon, when it would lie below the horizon. */
