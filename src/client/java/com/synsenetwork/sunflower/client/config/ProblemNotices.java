@@ -34,6 +34,7 @@ public final class ProblemNotices {
     public void tick(Minecraft minecraft, SunflowerRenderer renderer) {
         // Before the first traced frame, nothing has been loaded that could have failed.
         if (renderer.currentFrame() == null) {
+            this.memorySufficedAt = System.nanoTime();
             return;
         }
 

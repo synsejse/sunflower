@@ -50,6 +50,8 @@ public final class SunflowerVulkanContext implements AutoCloseable {
     private final int memoryHeapCount;
     private final boolean[] deviceLocalHeaps;
     private final long totalDeviceLocalBytes;
+    /** The largest one that is device-local. Some cards have a second one of 256 MiB for writes of the processor. */
+    private final int mainHeap;
     private final boolean hasMemoryBudget;
     public final Barriers barriers = new Barriers();
     public final PipelineCache pipelineCache;
@@ -77,15 +79,22 @@ public final class SunflowerVulkanContext implements AutoCloseable {
             this.memoryHeapCount = memoryProperties.memoryHeapCount();
             this.deviceLocalHeaps = new boolean[this.memoryHeapCount];
             long totalLocal = 0;
+            int largestLocal = 0;
+            long largestLocalBytes = 0;
             for (int i = 0; i < this.memoryHeapCount; i++) {
                 VkMemoryHeap heap = memoryProperties.memoryHeaps(i);
                 boolean deviceLocal = (heap.flags() & VK12.VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
                 this.deviceLocalHeaps[i] = deviceLocal;
                 if (deviceLocal) {
                     totalLocal += heap.size();
+                    if (heap.size() > largestLocalBytes) {
+                        largestLocal = i;
+                        largestLocalBytes = heap.size();
+                    }
                 }
             }
             this.totalDeviceLocalBytes = totalLocal;
+            this.mainHeap = largestLocal;
 
             VkPhysicalDeviceLimits limits = properties.properties().limits();
             this.maxSampledTextures = this.smallestUnsigned(
@@ -275,6 +284,7 @@ public final class SunflowerVulkanContext implements AutoCloseable {
         long budgetBytes = 0;
         long vmaAllocatedBytes = 0;
         long vmaBlockBytes = 0;
+        boolean isFull;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VmaBudget.Buffer budgets = VmaBudget.calloc(this.memoryHeapCount, stack);
@@ -291,10 +301,12 @@ public final class SunflowerVulkanContext implements AutoCloseable {
                 vmaAllocatedBytes += heap.statistics().allocationBytes();
                 vmaBlockBytes += heap.statistics().blockBytes();
             }
+            VmaBudget main = budgets.get(this.mainHeap);
+            isFull = this.hasMemoryBudget && main.usage() > main.budget();
         }
 
         return new VramStats(usageBytes, budgetBytes, vmaAllocatedBytes, vmaBlockBytes,
-                this.totalDeviceLocalBytes, this.hasMemoryBudget);
+                this.totalDeviceLocalBytes, this.hasMemoryBudget, isFull);
     }
 
     /** Names a Vulkan object for validation messages and GPU captures. */
