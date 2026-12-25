@@ -24,7 +24,7 @@ import sky.atmosphere;
 [[vk::binding(6, 1)]] [[vk::image_format("r11f_g11f_b10f")]] RWTexture2D<float3> lightFogOutput;
 
 static const float WATER_RANGE = 128;
-static const float MAX_SHAFT_RANGE = 256;
+static const float MAX_SHAFT_RANGE = 512;
 static const float END_RANGE = 1536;
 static const uint END_STEPS = 45;
 static const uint END_FAR_STEPS = 15;
