@@ -24,6 +24,8 @@ static const float4 NEBULA_WHITE = float4(0.51, 0.81, 0.98, 1.0);
 // In gamma space, the brightness at which the gain is greatest and the limit on the added light.
 static const float NEBULA_MIDDLE = 0.16;
 static const float NEBULA_GLOW = 1.5;
+// In gamma space, what the densest gas and its stars come close to.
+static const float NEBULA_LIMIT = 3;
 // Sine of the elevation where the gas reaches full brightness.
 static const float NEBULA_FULL_HEIGHT = 0.85;
 
@@ -166,12 +168,13 @@ public float3 nightNebula(float3 direction, float spread)
     float scale = SCALE / (direction.y + SPHERENESS * length(direction.xz));
     nebula.rgb *= 1.5 + 10 * starsAround(NebulaStars(), position * SCALE, scale, spread);
 
-    // Measure the gas before it fades towards the horizon and the moon. A faint wisp gains little, and
-    // the extra light levels off in the densest knots so their stars still stand out.
+    // Measure the gas before it fades towards the horizon and the moon. A faint wisp gains little, and the light levels
+    // off in the densest knots, which would else be white patches without any stars.
     float3 gas = max(nebula.rgb * nebula.a, 0);
     float brightness = luma(gas);
     float gain = NEBULA_GLOW * brightness / (pow2(NEBULA_MIDDLE) + pow2(brightness));
-    return gas * (1 + gain) * visibility;
+    float3 glow = gas * (1 + gain);
+    return glow / (1 + luma(glow) / NEBULA_LIMIT) * visibility;
 }
 
 // Curtains of light high above the camera. `noise` hides the gaps between the steps, of which there are AURORA_STEPS or
