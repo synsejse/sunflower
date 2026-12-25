@@ -6,10 +6,12 @@ import common.math;
 // SIGMA only holds values up to 1, but waves bundle light to more than there is without them.
 static const float MAX_SHARE = 4;
 
-// Target.SUN_SHADOW: whether nothing at all is in the light's way, and the share of it that arrives.
-public float4 packSunVisibility(bool isClear, float3 share)
+// Target.SUN_SHADOW: whether any light arrives, and the share of it. The first is all by which SIGMA notices a moving
+// shadow and forgets where it was. SIGMA_FrontEnd_PackTranslucency only has 1 there if nothing at all is in the way, and
+// shadows would leave a trail of noise under water and below leaves.
+public float4 packSunVisibility(float3 share)
 {
-    return float4(isClear ? 1 : 0, saturate(share / MAX_SHARE));
+    return float4(any(share > 0) ? 1 : 0, saturate(share / MAX_SHARE));
 }
 
 // Undoes it, before SIGMA has had the image.

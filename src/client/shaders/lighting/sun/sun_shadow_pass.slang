@@ -90,7 +90,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     SunLight light = sunLightOn(pixel);
-    sunShadowOutput[pixel] = packSunVisibility(light.penumbra == CLEAR_PENUMBRA, light.share);
+    sunShadowOutput[pixel] = packSunVisibility(light.share);
     if (frame.sunRadius > 0)
         penumbraOutput[pixel] = light.penumbra;
 }
