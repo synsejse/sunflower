@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.synsenetwork.sunflower.Sunflower;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.gui.controllers.slider.ISliderController;
 import net.fabricmc.loader.api.FabricLoader;
@@ -87,7 +88,11 @@ final class SettingsProfiles {
         return profile.toString();
     }
 
-    /** @throws IllegalArgumentException for text that is no profile, before any setting has changed */
+    /**
+     * Leaves out settings that this version doesn't have.
+     *
+     * @throws IllegalArgumentException for text that is no profile, before any setting has changed
+     */
     void apply(String text) {
         if (text.isBlank() || text.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Invalid profile length");
@@ -104,8 +109,12 @@ final class SettingsProfiles {
 
             for (Map.Entry<String, JsonElement> entry : settings.entrySet()) {
                 Option<?> option = this.options.get(entry.getKey());
-                if (option == null || !(entry.getValue() instanceof JsonPrimitive value)) {
-                    throw new IllegalArgumentException("Unknown or invalid setting");
+                if (option == null) {
+                    Sunflower.LOGGER.warn("The profile has a setting that doesn't exist: {}", entry.getKey());
+                    continue;
+                }
+                if (!(entry.getValue() instanceof JsonPrimitive value)) {
+                    throw new IllegalArgumentException("Invalid setting");
                 }
                 changes.add(this.change(option, value));
             }

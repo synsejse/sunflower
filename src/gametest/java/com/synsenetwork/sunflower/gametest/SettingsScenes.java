@@ -154,6 +154,19 @@ final class SettingsScenes extends SceneGroup {
                 }
             });
 
+            // From a version with a setting that is gone.
+            Files.writeString(file, """
+                    {"format":"sunflower-1","settings":{"removed":3,"bloom":%s}}
+                    """.formatted(!bloom));
+            this.context.runOnClient(client -> {
+                this.openProfiles(menu, name);
+                this.click(client.gui.screen(), "load");
+                if (client.gui.screen() != menu || config.bloom == bloom) {
+                    throw new AssertionError("A profile with an unknown setting was refused");
+                }
+                menu.undo();
+            });
+
             // A strength that no slider reaches. The profile screen has to stay open and nothing may change.
             Files.writeString(file, """
                     {"format":"sunflower-1","settings":{"bloom":false,"bloom_strength":100}}
