@@ -77,7 +77,8 @@ final class Footprints {
         List<Stretch> stretches = new ArrayList<>();
         for (Entity entity : level.entitiesForRendering()) {
             boolean treads = entity instanceof LivingEntity || entity instanceof VehicleEntity;
-            if (!treads || entity.isSpectator() || entity.isPassenger()
+            // Bent grass would give away who is invisible, and the stands that maps hide under their decorations.
+            if (!treads || entity.isInvisible() || entity.isSpectator() || entity.isPassenger()
                     || entity.distanceToSqr(camera) > MAX_DISTANCE * MAX_DISTANCE) {
                 continue;
             }
