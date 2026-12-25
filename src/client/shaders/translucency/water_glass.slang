@@ -45,10 +45,15 @@ static const float2 NARROW_STREAKS = float2(2, 15);
 static const float2 THREADS = float2(8, 60);
 // How much faster the narrow streaks fall than the wide ones, so that both change each other's shape.
 static const float NARROW_SPEED = 1.25;
-// Of the patches of foam where water lands, both across and along, and how many blocks per second they drift apart.
+// Of the patches of foam where water lands, both across and along, how many blocks per second they drift apart, and of
+// the bubbles that they consist of.
 static const float WIDE_PATCHES = 8;
 static const float NARROW_PATCHES = 5;
 static const float CHURN_SPEED = 0.4;
+static const float BUBBLES = 2;
+// How deep the ground is, in blocks, where waves no longer break on the shore, and how thick their foam is at most.
+static const float SHORE_DEPTH = 0.8;
+static const float SHORE_FOAM = 0.75;
 // Of the green in the noise image, and how many texels wide what it shows is.
 static const float MEAN_CLOUDS = 0.57;
 static const float CLOUD_TEXELS = 4;
@@ -251,18 +256,13 @@ public float waterDepthAt(float share, float length)
     return -log(1 - share * all) / WATER_DENSITY;
 }
 
-// Foam where the ground is less than a bit below the surface. `groundHeight` is relative to the camera.
-float foamOn(Surface surface, float groundHeight)
+// How much air there is in the water where the ground is less than a bit below the surface. `groundHeight` is relative
+// to the camera.
+float airAtShore(Surface surface, float groundHeight)
 {
-    if (!frame.has(Feature::WaterFoam) || surface.geometricNormal.y <= 0.99)
-        return 0;
-
-    float noise = sampleNoise(wavePosition(surface.position) * 4 + waveWind() * 0.5).g;
-    float threshold = max(pow2(noise) * 1.6, 1e-4);
-    float foam = pow2(saturate((threshold + groundHeight - surface.position.y) / threshold));
-    foam *= frame.dimension == Dimension::End ? 0.6 : 0.4 + 0.25 * surface.skyLight;
+    float air = saturate(1 - (surface.position.y - groundHeight) / SHORE_DEPTH);
     // Only on the surface of full blocks of water, not on what flows away.
-    return foam * saturate((frac(frame.cameraWorldPosition.y + surface.position.y) - 0.7) * 10);
+    return air * saturate((frac(frame.cameraWorldPosition.y + surface.position.y) - 0.7) * 10);
 }
 
 // The green of the noise image, evened out where its shapes are narrower than a pixel. `width` is that of the image.
@@ -272,38 +272,44 @@ float cloudsAt(float2 position, float width, float footprint)
     return MEAN_CLOUDS + (sampleNoise(position).g - MEAN_CLOUDS) / (1 + pow2(footprint / shape));
 }
 
+// How much of the water foam covers with this much air in it. `clouds` is that of cloudsAt.
+float foamOf(float air, float clouds)
+{
+    return air > 0 ? smoothstep(lerp(0.8, 0.35, air), lerp(1, 0.7, air), clouds) : 0;
+}
+
 // White water, from the air that it takes in as it falls or as waves break: streaks that run down with it, and patches
-// where it lies.
-float whiteWaterOn(Surface surface, float footprint)
+// where it lies. `groundHeight` is that of airAtShore.
+float whiteWaterOn(Surface surface, float groundHeight, float footprint)
 {
     if (!frame.has(Feature::WaterFoam))
         return 0;
-    float air = abs(surface.geometricNormal.y) < 0.5 ? surface.air
-        : max(surface.air, wakeAt(surface.position).foam);
-    if (air <= 0)
-        return 0;
 
-    float clouds;
-    float threads = 1;
     if (isFalling(surface))
     {
         float2 position = fallPosition(surface);
-        clouds = 0.6 * cloudsAt(position / WIDE_STREAKS, WIDE_STREAKS.x, footprint)
+        float clouds = 0.6 * cloudsAt(position / WIDE_STREAKS, WIDE_STREAKS.x, footprint)
             + 0.4 * cloudsAt(position / NARROW_STREAKS * float2(1, NARROW_SPEED), NARROW_STREAKS.x, footprint);
-        threads = 0.6 + 0.5 * sampleNoise(position / THREADS).r;
+        return saturate(foamOf(surface.air, clouds) * (0.6 + 0.5 * sampleNoise(position / THREADS).r));
     }
-    else
-    {
-        float2 position = groundPosition(surface.position);
-        float drift = CHURN_SPEED * frame.seconds;
-        clouds = 0.5 * cloudsAt((position + drift) / WIDE_PATCHES, WIDE_PATCHES, footprint)
-            + 0.5 * cloudsAt((position - drift) / NARROW_PATCHES, NARROW_PATCHES, footprint);
-    }
-    return saturate(smoothstep(lerp(0.8, 0.35, air), lerp(1, 0.7, air), clouds) * threads);
+
+    if (abs(surface.geometricNormal.y) < 0.5)
+        return 0;
+    float air = max(surface.air, wakeAt(surface.position).foam);
+    float shore = surface.geometricNormal.y > 0.99 ? airAtShore(surface, groundHeight) : 0;
+    if (max(air, shore) <= 0)
+        return 0;
+
+    float2 position = groundPosition(surface.position);
+    float drift = CHURN_SPEED * frame.seconds;
+    float clouds = 0.3 * cloudsAt((position + drift) / WIDE_PATCHES, WIDE_PATCHES, footprint)
+        + 0.3 * cloudsAt((position - drift) / NARROW_PATCHES, NARROW_PATCHES, footprint)
+        + 0.4 * cloudsAt(position / BUBBLES, BUBBLES, footprint);
+    return max(foamOf(air, clouds), SHORE_FOAM * foamOf(shore, clouds));
 }
 
 // What a translucent surface is made of. `texel` is its texture times its tint, `depth` how much water there is behind
-// the surface along the ray, and `groundHeight` as for foamOn.
+// the surface along the ray, and `groundHeight` as for airAtShore.
 public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 direction, float distance, float depth,
                                    float groundHeight)
 {
@@ -316,7 +322,7 @@ public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 directi
     }
 
     bool isInside = surface.translucentBlock == TranslucentBlock::WaterInside;
-    float foam = max(foamOn(surface, groundHeight), whiteWaterOn(surface, footprintOn(surface, direction, distance)));
+    float foam = whiteWaterOn(surface, groundHeight, footprintOn(surface, direction, distance));
     float3 tint = saturate(surface.tint.rgb);
     material.color = lerp(0.375 * tint * (2 - tint) * float3(1, 0.85, 0.8), FOAM_COLOR, foam);
     // From within, all of the water is in front of the surface.
