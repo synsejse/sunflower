@@ -115,7 +115,10 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     @Override
     public VertexConsumer setNormal(float x, float y, float z) {
-        this.normal.set(x, y, z);
+        // What displays have flattened to no thickness has none.
+        if (Float.isFinite(x + y + z)) {
+            this.normal.set(x, y, z);
+        }
         return this;
     }
 
