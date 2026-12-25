@@ -1,14 +1,18 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
-import java.awt.image.BufferedImage;
-import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.util.ARGB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.awt.image.BufferedImage;
+import java.util.List;
 
 /** Portals and what vanilla does to entities. */
 final class PortalEntityScenes extends SceneGroup {
+    private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     /** Of 255. */
     private static final int MIN_GLOW = 150;
     /** The beam must be this bright by day, and may not leave a stripe on the wall behind it that is this dark. */
@@ -19,6 +23,9 @@ final class PortalEntityScenes extends SceneGroup {
     private static final int GREEN_SHIFT = 8;
     private static final int PATTERN_PIXELS = 20;
     private static final double MIN_GRADIENT = 40;
+    private static final double MIN_DIAMOND = 100;
+    /** On average over the picture. */
+    private static final double MIN_SHADOW = 0.3;
 
     PortalEntityScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -213,6 +220,38 @@ final class PortalEntityScenes extends SceneGroup {
         double below = this.blockMean(picture, middle, 9 * picture.getHeight() / 20, GREEN_SHIFT, PATTERN_PIXELS);
         if (below - top < MIN_GRADIENT) {
             throw new AssertionError("The gradient on the banner covers all of it: " + top + " above " + below);
+        }
+    }
+
+    /** An item without any thickness, and the shadow of what an invisible armor stand behind the camera wears. */
+    void flatAndInvisible() {
+        this.visit("880.5 -60 0.5");
+        this.run("fill 876 -60 6 885 -56 6 black_concrete");
+        this.run("summon item_display 880.5 -58.4 4 {item:{id:\"minecraft:diamond\"},transformation:{"
+                + "scale:[1f,1f,0f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],"
+                + "right_rotation:[0f,0f,0f,1f]}}");
+        // Behind the camera, which looks at where its head's shadow falls.
+        this.run("summon armor_stand 881.3 -60 1.6 {Invisible:1b,Tags:[\"invisible\"],"
+                + "equipment:{head:{id:\"minecraft:stone\"}}}");
+        this.toggleHud();
+        this.goTo(NOON, "880.5 -60 0.5 0 0");
+        BufferedImage flat = this.picture("flat_display");
+        this.goTo(MORNING, "880.5 -60 0.5 90 40");
+        BufferedImage shaded = this.picture("invisible_armor_stand");
+        this.run("kill @e[tag=invisible]");
+        BufferedImage sunny = this.picture("no_armor_stand");
+        this.toggleHud();
+
+        double diamond = this.blockMean(flat, (flat.getWidth() - PATTERN_PIXELS) / 2,
+                (flat.getHeight() - PATTERN_PIXELS) / 2, GREEN_SHIFT, PATTERN_PIXELS);
+        double shadow = this.difference(sunny, shaded, PATTERN_PIXELS).absolute();
+        LOGGER.info("A flat diamond is {} of 255 bright, the shadow of an invisible armor stand is {} of 255 deep",
+                diamond, shadow);
+        if (diamond < MIN_DIAMOND) {
+            throw new AssertionError("A display without any thickness is missing: " + diamond);
+        }
+        if (shadow < MIN_SHADOW) {
+            throw new AssertionError("What an invisible armor stand wears has no shadow: " + shadow);
         }
     }
 

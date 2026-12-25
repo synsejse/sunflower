@@ -98,7 +98,8 @@ public final class EntityExtraction {
 
         this.pending = null;
         Vec3 camera = walk.camera;
-        if (state == null && !entity.isInvisible() && !entity.isSpectator()
+        // What is invisible still shows what it wears or holds.
+        if (state == null && !entity.isSpectator()
                 && entity.distanceToSqr(camera) <= OUT_OF_VIEW_DISTANCE * OUT_OF_VIEW_DISTANCE
                 && entity.shouldRender(camera.x, camera.y, camera.z)) {
             // As vanilla does, since a new entity has no previous position to interpolate from.
