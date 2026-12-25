@@ -564,7 +564,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `UnderwaterParticleMixin` — makes what drifts in water grey, as our water colors the light on it already.
   - `SingleQuadParticleMixin` / `QuadParticleRenderStateMixin` — keep the particle behind each quad through extraction and clear the list with the render state. The first also splits the light on a particle into what is around it and its own.
   - `ClientPacketListenerMixin` — hands explosions to `EntityLights`.
-  - `LevelStorageSourceMixin` — lets whoever opens a save, to delete or back it up for example, wait until `DistantTerrain` has closed its files in there.
+  - `LevelStorageSourceMixin` — lets whoever opens a save, to delete or back it up for example, wait until `DistantTerrain` has closed its files in there. Other saves open at once.
   - `LevelRendererMixin` — swaps the collector of `submitFeatures` for a `DynamicCaptureCollector` and marks where each entity and block entity begins and ends.
   - `FluidRendererMixin` — gives water a surface where more of it falls in, see [Translucency](#translucency).
   - `BannerRendererMixin` — gives our collector the patterns of a banner or shield at once instead of layer by layer.

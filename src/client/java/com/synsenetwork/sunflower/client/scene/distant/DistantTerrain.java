@@ -9,14 +9,18 @@ import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -57,6 +61,8 @@ public final class DistantTerrain implements AutoCloseable {
     /** Null while off, like {@link #tiles}. */
     private @Nullable VoxyWorld world;
     private @Nullable DistantTiles tiles;
+    /** The save that the last world lies in, or null on a server. */
+    private @Nullable Path save;
     /** Done once the last world is closed. Voxy can't open its files twice. */
     private CompletableFuture<Void> closing = CompletableFuture.completedFuture(null);
     private long revision;
@@ -166,6 +172,8 @@ public final class DistantTerrain implements AutoCloseable {
             if (this.problem != null || !this.closing.isDone()) {
                 return;
             }
+            IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+            this.save = server == null ? null : absolute(server.getWorldPath(LevelResource.ROOT));
             try {
                 this.world = new VoxyWorld(level, ChunkPos.containing(BlockPos.containing(camera)), vanillaChunks);
                 this.tiles = new DistantTiles(this.world, this.worker, this.meshWorker, this.builder, this.materials,
@@ -217,15 +225,21 @@ public final class DistantTerrain implements AutoCloseable {
         this.level = null;
     }
 
-    /** Waits until the last world is stored and its files, which lie in the save, are closed. */
-    public void finishClosing() {
-        this.closing.join();
+    /** Waits until the last world is stored and its files are closed, if they lie in this save. */
+    public void finishClosing(Path save) {
+        if (absolute(save).equals(this.save)) {
+            this.closing.join();
+        }
+    }
+
+    private static Path absolute(Path path) {
+        return path.toAbsolutePath().normalize();
     }
 
     @Override
     public void close() {
         this.clear();
-        this.finishClosing();
+        this.closing.join();
         this.worker.shutdown();
         this.meshWorker.shutdown();
         this.builder.close();

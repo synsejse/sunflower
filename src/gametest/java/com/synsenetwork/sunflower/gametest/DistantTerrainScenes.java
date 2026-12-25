@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.OverlappingFileLockException;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -81,8 +82,9 @@ final class DistantTerrainScenes extends SceneGroup {
         this.arrive("14.823 145 58.499 -72.3 14");
         this.setRenderDistance(4);
         // Reopen the database so only saved voxels can supply the distant forest.
+        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() > 0);
         this.configure(config -> config.distantTerrain = false);
-        this.context.waitTicks(2);
+        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() == 0);
         this.openSave();
         this.screenshot("distant_before");
         this.context.runOnClient(client -> new VoxyBorders().check(client.level));
@@ -348,12 +350,15 @@ final class DistantTerrainScenes extends SceneGroup {
                 client -> SunflowerRenderer.instance().distantTerrain().stats().triangleCount());
     }
 
-    /** Voxy closes in the background, but whoever opens a save may be about to delete it. */
+    /** Voxy closes in the background, but whoever opens its save may be about to delete it. */
     private void openSave() {
+        String save = this.world.getWorldSave().getSaveDirectory().getFileName().toString();
         this.context.runOnClient(client -> {
-            try (LevelStorageSource.LevelStorageAccess save = client.getLevelSource().createAccess("sunflower_empty")) {
+            try (LevelStorageSource.LevelStorageAccess access = client.getLevelSource().createAccess(save)) {
+                throw new AssertionError("Opened the save of the running world: " + access.getLevelId());
+            } catch (OverlappingFileLockException isRunning) {
+                // Only after the wait for Voxy does vanilla see that the world is running.
                 String status = SunflowerRenderer.instance().distantTerrain().status();
-                save.deleteLevel();
                 if (!status.equals("Off")) {
                     throw new AssertionError("Voxy's files are still open: " + status);
                 }
