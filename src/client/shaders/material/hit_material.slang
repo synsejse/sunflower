@@ -64,7 +64,7 @@ public struct ShadedHit
     public IpbrMaterial material;
     // How much the block or the entity glows by itself, as opposed to its material, from 0 to 1.
     public float glow;
-    // On top of that, linear: of the enchantment glint on hands, and of what a model lights up itself.
+    // On top of that, linear: of the enchantment glint on hands, and of what is lit up although its material isn't.
     public float3 addedLight;
 
     public __init(SceneHit hit, float3 direction, RayFootprint footprint)
@@ -82,7 +82,12 @@ public struct ShadedHit
             addedLight = glintLight(surface);
         }
         else if (hit.hasFlag(FLAG_DYNAMIC))
+        {
             glow = selfLitGlow(surface);
+            // Integrated PBR+ doesn't know of glowing item frames, fire on armor, and glowing parts of mods' items.
+            if (material.id != SurfaceMaterial::Unknown && material.emission <= 0)
+                addedLight = fullGlow(material.color, glow);
+        }
         else
         {
             glow = blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
