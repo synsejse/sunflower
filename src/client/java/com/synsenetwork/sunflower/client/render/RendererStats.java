@@ -177,9 +177,13 @@ public record RendererStats(
         lines.add("CPU-written buffers: " + this.formatMib(this.mapped.totalBytes()) + " (" + mappedPlace + ")");
     }
 
-    /** Of the terrain, the entities, the foliage and the scene over them, with the space they are built in. */
+    /**
+     * Of the terrain, the entities, the foliage and the scene over them, with the space they are built in and what the
+     * terrain has in buffers of its own.
+     */
     private long structureBytes() {
         return this.blas.blasBytes()
+                + this.blas.materialBytes()
                 + this.blas.scratchBytes()
                 + this.distant.bytes()
                 + this.foliage.bytes()
