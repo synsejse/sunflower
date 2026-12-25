@@ -29,16 +29,19 @@ public final class Upscaler implements AutoCloseable {
 
     private final SunflowerVulkanContext ctx;
     private final Choices<UpscalerKind, Upscaling> upscalings;
-    /** Whose {@link #context} it is. */
-    private @Nullable UpscalerKind kind;
+    /** What the last frame asked for, which {@link #context} is for if there is one. */
+    private @Nullable Request request;
     /** {@code null} while off, together with the picture. */
     private Upscaling.@Nullable Context context;
     private @Nullable SunflowerImage picture;
-    private int tracedWidth;
-    private int tracedHeight;
+    private Upscaling.@Nullable Size traced;
     /** Whether the next frame has nothing to do with those before. */
     private boolean restarts;
     private boolean closed;
+
+    /** @param mode {@code null} for none */
+    private record Request(UpscalerKind kind, @Nullable UpscalingMode mode, int pictureWidth, int pictureHeight) {
+    }
 
     /** @param ngx NVIDIA's, which DLSS shares with its frame generation */
     public Upscaler(SunflowerVulkanContext ctx, Ngx ngx) {
@@ -70,37 +73,37 @@ public final class Upscaler implements AutoCloseable {
      * @param mode {@code null} for none
      */
     public void beginFrame(UpscalerKind kind, @Nullable UpscalingMode mode, int pictureWidth, int pictureHeight) {
+        Request request = new Request(kind, mode, pictureWidth, pictureHeight);
+        boolean isSame = request.equals(this.request);
+        this.request = request;
+        if (!isSame) {
+            this.upscalings.retry(kind);
+        }
+
         Upscaling upscaling = mode == null || mode == UpscalingMode.OFF ? null : this.upscalings.get(kind);
         if (upscaling == null) {
             this.release();
             return;
         }
 
-        // Rounded down, as the vendors do themselves.
-        float ratio = upscaling.ratio(mode);
-        int width = Math.max((int) (pictureWidth / ratio), 1);
-        int height = Math.max((int) (pictureHeight / ratio), 1);
-        if (this.kind == kind && this.picture != null
-                && this.picture.width == pictureWidth && this.picture.height == pictureHeight
-                && this.tracedWidth == width && this.tracedHeight == height) {
+        if (isSame && this.context != null) {
             return;
         }
 
         this.release();
         try {
-            this.context = upscaling.createContext(mode, width, height, pictureWidth, pictureHeight);
+            this.traced = upscaling.tracedSize(mode, pictureWidth, pictureHeight);
+            this.context = upscaling.createContext(mode, this.traced, pictureWidth, pictureHeight);
         } catch (IllegalStateException e) {
             this.upscalings.giveUp(kind, e);
             return;
         }
 
-        this.kind = kind;
         this.picture = new SunflowerImage(this.ctx, "upscaled scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
                 pictureWidth, pictureHeight, USAGE);
-        this.tracedWidth = width;
-        this.tracedHeight = height;
         this.restarts = true;
-        Sunflower.LOGGER.info("{} upscales {}x{} to {}x{}", kind, width, height, pictureWidth, pictureHeight);
+        Sunflower.LOGGER.info("{} upscales {}x{} to {}x{}", kind, this.traced.width(), this.traced.height(),
+                pictureWidth, pictureHeight);
     }
 
     /**
@@ -112,15 +115,15 @@ public final class Upscaler implements AutoCloseable {
 
     /** Whether it smooths the light of that frame too, see {@link Upscaling#denoises}. */
     public boolean denoises() {
-        return this.kind != null && this.upscalings.get(this.kind).denoises();
+        return this.context != null && this.upscalings.get(this.request.kind).denoises();
     }
 
     public int tracedWidth() {
-        return this.tracedWidth;
+        return this.traced.width();
     }
 
     public int tracedHeight() {
-        return this.tracedHeight;
+        return this.traced.height();
     }
 
     /** Keeps the next frame from being compared to the last one, which showed another world. */
@@ -144,7 +147,7 @@ public final class Upscaler implements AutoCloseable {
                     view.frameMs(), this.restarts));
         } catch (IllegalStateException e) {
             // This frame's picture is lost. The next one is traced in full again.
-            this.upscalings.giveUp(this.kind, e);
+            this.upscalings.giveUp(this.request.kind, e);
         }
         this.ctx.barriers.aroundVendorCommands(cb);
 
@@ -167,7 +170,6 @@ public final class Upscaler implements AutoCloseable {
         this.picture.close();
         this.context = null;
         this.picture = null;
-        this.kind = null;
     }
 
     @Override

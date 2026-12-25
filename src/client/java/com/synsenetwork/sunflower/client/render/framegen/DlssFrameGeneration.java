@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.vulkan.EXTSwapchainColorspace;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageViewCreateInfo;
@@ -68,6 +69,11 @@ final class DlssFrameGeneration implements FrameGeneration {
 
             @Override
             public void record(VkCommandBuffer cb, Frame frame) {
+                // Its guide rules out light that is linear or brighter than 1.
+                if (frame.colorSpace() == EXTSwapchainColorspace.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
+                    throw new IllegalStateException("The display takes HDR as scRGB, not as HDR10");
+                }
+
                 DlssFrameGeneration outer = DlssFrameGeneration.this;
                 CameraView before = frame.resets() ? null : this.previousView;
                 DlssFrameGenerationLibrary.Camera camera =

@@ -19,9 +19,14 @@ public interface Upscaling {
         return "";
     }
 
-    /** The picture's width over the traced one in a mode, and the same upwards. AMD's unless the vendor has its own. */
-    default float ratio(UpscalingMode mode) {
-        return mode.ratio;
+    /**
+     * How large to trace for a picture. AMD's sizes unless the vendor has its own.
+     *
+     * @throws IllegalStateException if it can't make such a picture in this mode
+     */
+    default Size tracedSize(UpscalingMode mode, int pictureWidth, int pictureHeight) {
+        return new Size(Math.max((int) (pictureWidth / mode.ratio), 1),
+                Math.max((int) (pictureHeight / mode.ratio), 1));
     }
 
     /**
@@ -35,10 +40,15 @@ public interface Upscaling {
     /**
      * What it keeps from frame to frame for one pair of sizes.
      *
-     * @param mode what the sizes came from, for vendors that tune themselves by it
+     * @param mode   for vendors that tune themselves by it
+     * @param traced from {@link #tracedSize} for the same mode and picture
      * @throws IllegalStateException if the device can't run it, or was created without what it needs
      */
-    Context createContext(UpscalingMode mode, int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight);
+    Context createContext(UpscalingMode mode, Size traced, int pictureWidth, int pictureHeight);
+
+    /** In pixels. */
+    record Size(int width, int height) {
+    }
 
     /** Render thread only. */
     interface Context {

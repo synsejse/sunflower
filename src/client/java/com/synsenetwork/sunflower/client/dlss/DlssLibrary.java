@@ -57,8 +57,8 @@ public final class DlssLibrary {
         }
     }
 
-    /** The traced size that DLSS suggests for a picture size, and what it takes besides. */
-    public record RenderSizes(int width, int height, int minWidth, int minHeight, int maxWidth, int maxHeight) {
+    /** In pixels. */
+    public record TracedSize(int width, int height) {
     }
 
     /** What NGX keeps of one upscaler, and the map that its inputs go through. */
@@ -104,16 +104,16 @@ public final class DlssLibrary {
     }
 
     /**
-     * What {@code NGX_DLSS_GET_OPTIMAL_SETTINGS} and {@code NGX_DLSSD_GET_OPTIMAL_SETTINGS} return.
+     * The size that {@code NGX_DLSS_GET_OPTIMAL_SETTINGS} and {@code NGX_DLSSD_GET_OPTIMAL_SETTINGS} return.
      *
-     * @throws IllegalStateException if the DLSS library is too old to tell
+     * @throws IllegalStateException if the DLSS library is too old to tell or doesn't offer this quality
      */
-    public RenderSizes renderSizes(Quality quality, int pictureWidth, int pictureHeight) {
+    public TracedSize tracedSize(Quality quality, int pictureWidth, int pictureHeight) {
         NgxParameters capabilities = this.ngx.capabilities();
         String callbackName = this.denoises() ? "DLSSDOptimalSettingsCallback" : "DLSSOptimalSettingsCallback";
         MemorySegment callback = capabilities.getPointer(callbackName);
         if (callback.equals(MemorySegment.NULL)) {
-            throw new IllegalStateException("DLSS is too old to suggest a size");
+            throw new IllegalStateException("DLSS is too old to name a size");
         }
 
         capabilities.setUnsigned("Width", pictureWidth);
@@ -135,11 +135,10 @@ public final class DlssLibrary {
 
         int width = capabilities.getUnsigned("OutWidth").orElse(0);
         int height = capabilities.getUnsigned("OutHeight").orElse(0);
-        return new RenderSizes(width, height,
-                capabilities.getUnsigned("DLSS.Get.Dynamic.Min.Render.Width").orElse(width),
-                capabilities.getUnsigned("DLSS.Get.Dynamic.Min.Render.Height").orElse(height),
-                capabilities.getUnsigned("DLSS.Get.Dynamic.Max.Render.Width").orElse(width),
-                capabilities.getUnsigned("DLSS.Get.Dynamic.Max.Render.Height").orElse(height));
+        if (width == 0 || height == 0) {
+            throw new IllegalStateException("DLSS has no " + quality + " for " + pictureWidth + "x" + pictureHeight);
+        }
+        return new TracedSize(width, height);
     }
 
     /**
@@ -163,6 +162,8 @@ public final class DlssLibrary {
             parameters.setInt("DLSS.Feature.Create.Flags",
                     this.denoises() ? CREATE_FLAGS : CREATE_FLAGS | FLAGS_AUTO_EXPOSURE);
             parameters.setInt("DLSS.Enable.Output.Subrects", 0);
+            // Otherwise NGX keeps the memory of an upscaler that is gone.
+            parameters.setInt("FreeMemOnReleaseFeature", 1);
             if (this.denoises()) {
                 parameters.setInt("DLSS.Denoise.Mode", DENOISE_UNIFIED);
                 parameters.setUnsigned("DLSS.Roughness.Mode", ROUGHNESS_PACKED);

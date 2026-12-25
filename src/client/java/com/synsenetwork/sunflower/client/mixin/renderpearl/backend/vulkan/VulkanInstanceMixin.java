@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.renderpearl.backend.vulkan.VulkanInstance;
 import org.lwjgl.vulkan.EXTSurfaceMaintenance1;
 import org.lwjgl.vulkan.EXTSwapchainColorspace;
+import org.lwjgl.vulkan.KHRGetPhysicalDeviceProperties2;
 import org.lwjgl.vulkan.KHRGetSurfaceCapabilities2;
 import org.lwjgl.vulkan.VK14;
 import org.spongepowered.asm.mixin.Final;
@@ -15,7 +16,7 @@ import java.util.Set;
 
 /**
  * Unlocks Vulkan 1.4, which {@link VulkanBackendMixin} turns away devices without, and the instance extensions that
- * an HDR swapchain needs.
+ * an HDR swapchain and NVIDIA's NGX need.
  */
 @Mixin(VulkanInstance.class)
 public abstract class VulkanInstanceMixin {
@@ -25,7 +26,7 @@ public abstract class VulkanInstanceMixin {
 
     @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE",
             target = "Lcom/mojang/renderpearl/backend/vulkan/VulkanInstance;getSupportedInstanceExtensions()Ljava/util/Set;"))
-    private Set<String> sunflower$enableHdrExtensions(Set<String> supported) {
+    private Set<String> sunflower$enableExtensions(Set<String> supported) {
         // Without it a surface only lists its SDR formats.
         if (supported.contains(EXTSwapchainColorspace.VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME)) {
             this.enabledExtensions.add(EXTSwapchainColorspace.VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
@@ -35,6 +36,12 @@ public abstract class VulkanInstanceMixin {
                 && supported.contains(EXTSurfaceMaintenance1.VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME)) {
             this.enabledExtensions.add(KHRGetSurfaceCapabilities2.VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
             this.enabledExtensions.add(EXTSurfaceMaintenance1.VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME);
+        }
+        // Core by now, but NGX may ask for its functions by the names of the extension.
+        if (supported.contains(
+                KHRGetPhysicalDeviceProperties2.VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME)) {
+            this.enabledExtensions.add(
+                    KHRGetPhysicalDeviceProperties2.VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
         }
         return supported;
     }

@@ -1,6 +1,5 @@
 package com.synsenetwork.sunflower.client.render.upscale;
 
-import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
@@ -13,8 +12,6 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * {@code docs/limitations.md}.
  */
 final class DlssUpscaling implements Upscaling {
-    /** DLSS's Balanced mode traces 58 % of the width, where AMD's traces 59 %. Its other ratios are AMD's. */
-    private static final float BALANCED_RATIO = 1.724f;
     /**
      * DLSS takes the jitter as how far the picture moved, like FSR: the other way from where the rays went, by our
      * reading of its guide. {@code -Dsunflower.dlssFlipJitter=true} hands it where the rays went instead, for a tester
@@ -45,40 +42,27 @@ final class DlssUpscaling implements Upscaling {
         return this.library.denoises();
     }
 
+    /** DLSS wants the size that it names for each mode, and Ray Reconstruction takes no other. */
     @Override
-    public float ratio(UpscalingMode mode) {
-        return mode == UpscalingMode.BALANCED ? BALANCED_RATIO : mode.ratio;
+    public Size tracedSize(UpscalingMode mode, int pictureWidth, int pictureHeight) {
+        DlssLibrary.Quality quality = this.quality(mode);
+        if (quality == DlssLibrary.Quality.DLAA) {
+            return new Size(pictureWidth, pictureHeight);
+        }
+
+        DlssLibrary.TracedSize size = this.library.tracedSize(quality, pictureWidth, pictureHeight);
+        return new Size(size.width(), size.height());
     }
 
     @Override
-    public Context createContext(UpscalingMode mode, int tracedWidth, int tracedHeight, int pictureWidth,
-                                 int pictureHeight) {
-        DlssLibrary.Quality quality = switch (mode) {
-            case OFF, NATIVE -> DlssLibrary.Quality.DLAA;
-            case QUALITY -> DlssLibrary.Quality.QUALITY;
-            case BALANCED -> DlssLibrary.Quality.BALANCED;
-            case PERFORMANCE -> DlssLibrary.Quality.PERFORMANCE;
-            case ULTRA_PERFORMANCE -> DlssLibrary.Quality.ULTRA_PERFORMANCE;
-        };
-
-        // Only for the log: DLSS takes any traced size, and ours come from the same ratios.
-        try {
-            DlssLibrary.RenderSizes suggested = this.library.renderSizes(quality, pictureWidth, pictureHeight);
-            Sunflower.LOGGER.info("DLSS suggests {}x{} (from {}x{} to {}x{}) for {} at {}x{}; tracing {}x{}",
-                    suggested.width(), suggested.height(), suggested.minWidth(), suggested.minHeight(),
-                    suggested.maxWidth(), suggested.maxHeight(), quality, pictureWidth, pictureHeight, tracedWidth,
-                    tracedHeight);
-        } catch (IllegalStateException e) {
-            Sunflower.LOGGER.info("DLSS suggests no size: {}", e.getMessage());
-        }
-
+    public Context createContext(UpscalingMode mode, Size traced, int pictureWidth, int pictureHeight) {
         // The command buffer has to be ended and submitted even if NGX fails.
         DlssLibrary.Feature[] created = new DlssLibrary.Feature[1];
         IllegalStateException[] failure = new IllegalStateException[1];
         this.ctx.runTransient(cb -> {
             try {
-                created[0] = this.library.create(this.ctx.vkDevice(), cb, quality, tracedWidth, tracedHeight,
-                        pictureWidth, pictureHeight);
+                created[0] = this.library.create(this.ctx.vkDevice(), cb, this.quality(mode), traced.width(),
+                        traced.height(), pictureWidth, pictureHeight);
             } catch (IllegalStateException e) {
                 failure[0] = e;
             }
@@ -100,6 +84,16 @@ final class DlssUpscaling implements Upscaling {
             public void destroy() {
                 DlssUpscaling.this.library.release(feature);
             }
+        };
+    }
+
+    private DlssLibrary.Quality quality(UpscalingMode mode) {
+        return switch (mode) {
+            case OFF, NATIVE -> DlssLibrary.Quality.DLAA;
+            case QUALITY -> DlssLibrary.Quality.QUALITY;
+            case BALANCED -> DlssLibrary.Quality.BALANCED;
+            case PERFORMANCE -> DlssLibrary.Quality.PERFORMANCE;
+            case ULTRA_PERFORMANCE -> DlssLibrary.Quality.ULTRA_PERFORMANCE;
         };
     }
 }
