@@ -54,6 +54,8 @@ public struct IpbrMaterial
     // How many texels of it lie on either side of the middle.
     public float halfTexels;
     public float3 worldPosition;
+    // From 0 to 1 along each axis.
+    public float3 placeInBlock;
     public float3 normal;
     public float distance;
     public float blockLight;
@@ -144,7 +146,7 @@ public struct IpbrMaterial
     // Along the axis where it is farthest. 0.5 at the block's faces.
     float fromBlockCenter()
     {
-        float3 position = abs(frac(worldPosition) - 0.5);
+        float3 position = abs(placeInBlock - 0.5);
         return max3(position.x, position.y, position.z);
     }
 };

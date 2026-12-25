@@ -320,7 +320,7 @@ extension IpbrMaterial
         if (id != SurfaceMaterial::ActiveEndPortalFrame)
             return;
 
-        float2 fromCenter = abs(frac(worldPosition.xz) - 0.5);
+        float2 fromCenter = abs(placeInBlock.xz - 0.5);
         float farther = max(fromCenter.x, fromCenter.y);
         // The eye, and the green corners around it.
         if (farther < 0.2505)

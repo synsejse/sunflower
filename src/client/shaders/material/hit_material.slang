@@ -13,6 +13,10 @@ import material.entity_effects;
 import material.ipbr.ipbr;
 import material.surface_material;
 
+// An item is wherever it happens to be, which must not change its look as it moves. This is off the middle, where
+// amethyst glows the most.
+static const float3 PLACE_IN_MOVING_BLOCK = float3(0.7, 0.5, 0.5);
+
 // What IpbrMaterial.evaluate needs to know. Without Integrated PBR+ it has nothing to do then.
 IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFootprint footprint)
 {
@@ -31,6 +35,7 @@ IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFoot
     material.fromMiddle = (surface.uv - surface.mapping.uvMiddle) / max(surface.mapping.uvExtent, 1e-6);
     material.halfTexels = max(surface.mapping.uvExtent.x * width, 0.5);
     material.worldPosition = surface.position + frame.cameraWorldPosition;
+    material.placeInBlock = hit.hasFlag(FLAG_DYNAMIC) ? PLACE_IN_MOVING_BLOCK : frac(material.worldPosition);
     // A pot has straight sides and the plant diagonal ones, even when both take light from above.
     material.normal = surface.foliage == Foliage::Plant ? surface.geometricNormal : surface.normal;
     material.distance = hit.distance;

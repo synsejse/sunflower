@@ -10,9 +10,8 @@ extension IpbrMaterial
 
     bool isCauldronContent()
     {
-        float3 position = frac(worldPosition);
-        float2 fromAxis = abs(position.xz - 0.5);
-        return normal.y > 0.9 && position.y > 0.3 && max(fromAxis.x, fromAxis.y) < 0.375;
+        float2 fromAxis = abs(placeInBlock.xz - 0.5);
+        return normal.y > 0.9 && placeInBlock.y > 0.3 && max(fromAxis.x, fromAxis.y) < 0.375;
     }
 
     [mutating] void redstoneTorch()
@@ -143,7 +142,7 @@ extension IpbrMaterial
             break;
         case SurfaceMaterial::BrewingStand:
         {
-            float3 fromCenter = abs(frac(worldPosition) - 0.5);
+            float3 fromCenter = abs(placeInBlock - 0.5);
             bool isRod = color.r + color.g > color.b * 3 && max(fromCenter.x, fromCenter.z) < 0.07;
             if (isRod)
                 emission = 2.5 * fastPow1_5(pow2(1 - dot(fromCenter, fromCenter) * 1.3333333));
@@ -483,7 +482,7 @@ extension IpbrMaterial
         case SurfaceMaterial::SculkShrieker:
             if (sculk())
             {
-                float2 fromCenter = abs(frac(worldPosition.xz) - 0.5);
+                float2 fromCenter = abs(placeInBlock.xz - 0.5);
                 emission = sculkGlow() * 2;
                 if (max(fromCenter.x, fromCenter.y) < 0.43)
                     emission += color.g * 7;
