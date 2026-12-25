@@ -43,7 +43,7 @@ A missing test doesn't mean that something is broken.
 | High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine. |
 | High | Moderate | [Distant terrain](#distant-terrain) on servers, and its peak memory while it loads. |
 | High | Hard | [DLSS](#dlss-never-run) on an NVIDIA GPU. |
-| Medium | Moderate | [FSR 4](#fsr-4-upscaling) in rain, caves and fast turns, [FSR 3.1](#fsr-31) on other GPUs, [frame generation](#fsr-frame-generation) with particles and menus. |
+| Medium | Moderate | [FSR 4](#fsr-4-upscaling) and [FSR 3.1](#fsr-31) on other GPUs, [frame generation](#fsr-frame-generation) in caves and menus. |
 | Medium | Hard | [HDR](#hdr-output-experimental), [frame pacing](#fsr-frame-generation) and [mouse latency](#frame-warp) on real displays. |
 
 ## Missing World Elements

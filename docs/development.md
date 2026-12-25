@@ -7,13 +7,16 @@ denoising, upscaling and frame generation, and fetches NVIDIA's shader headers.
 | --- | --- |
 | `./gradlew build` | Build Sunflower |
 | `./gradlew runClient` | Start Minecraft with Sunflower |
+| `./gradlew linuxJar windowsJar` | Build the jars that bring the libraries of their system along |
+| `./gradlew runLinuxJar` | Start Minecraft with the Linux jar in place of the built classes |
 | `./gradlew compileShaders` | Recompile shaders, then press F10 in the client to reload them |
 | `./scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation -Psunflower.scenes=foliage` | Render one scene group with Vulkan validation in a temporary world |
 
 Game tests save screenshots in `build/sunflower-m1/`. The headless script also works with `runClient`.
 
 With `RT_SOFTWARE=1` before it, the headless script has the game render on the CPU with Mesa's software driver.
-That is slow, but it shows what only works on the driver of the GPU at hand.
+That is slow, but it shows what only works on the driver of the GPU at hand. `RT_HDR=1` gives the game an HDR10 surface,
+which the scene group `hdr` needs.
 
 The scene groups `upscaling` and `frame_generation` go through every vendor's upscaler and frame generator that the GPU
 can run, and say in the log why they leave one out. Upscaled pictures have to match a long exposure, also while the
