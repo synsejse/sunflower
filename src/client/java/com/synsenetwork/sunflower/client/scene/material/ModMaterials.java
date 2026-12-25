@@ -13,10 +13,10 @@ import java.util.Set;
 import static java.util.Map.entry;
 
 /**
- * Guesses what the blocks of mods are made of, which no list names, by how they sound and what they are called. Only
- * picks materials that suit any color, as vanilla's are often made for the colors of one texture.
+ * Guesses what the blocks and items of mods are made of, which no list names, by how they sound and what they are
+ * called. Only picks materials that suit any color, as vanilla's are often made for the colors of one texture.
  */
-final class ModBlockMaterials {
+final class ModMaterials {
     private static final SurfaceMaterial ROUGH_ROCK = SurfaceMaterial.DIORITE;
     private static final SurfaceMaterial SMOOTH_ROCK = SurfaceMaterial.POLISHED_DIORITE;
     private static final SurfaceMaterial WOOD = SurfaceMaterial.PALE_OAK_PLANKS;
@@ -64,15 +64,19 @@ final class ModBlockMaterials {
     /** Says that a rock was worked on. */
     private static final Set<String> SMOOTH_WORDS =
             Set.of("polished", "smooth", "cut", "brick", "bricks", "tile", "tiles", "pillar");
+    private static final Set<String> METAL_ITEM_WORDS = Set.of("sword", "axe", "pickaxe", "shovel", "hoe", "spear",
+            "hammer", "shears", "helmet", "chestplate", "leggings", "boots", "ingot", "nugget");
+    private static final Set<String> OTHER_ITEM_WORDS =
+            Set.of("wood", "wooden", "stone", "flint", "bone", "leather", "elytra", "smithing");
 
     /** {@link SurfaceMaterial#UNKNOWN} for vanilla's own, and for lamps, as nothing else glows by its light level. */
-    SurfaceMaterial of(BlockState state) {
+    SurfaceMaterial ofBlock(BlockState state) {
         Identifier name = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if (name.getNamespace().equals(Identifier.DEFAULT_NAMESPACE) || state.getLightEmission() > 0) {
+        if (this.isVanilla(name) || state.getLightEmission() > 0) {
             return SurfaceMaterial.UNKNOWN;
         }
 
-        List<String> words = Arrays.asList(name.getPath().split("_"));
+        List<String> words = this.words(name);
         if (words.contains("ore")) {
             return SurfaceMaterial.OTHER_ORE;
         }
@@ -87,5 +91,21 @@ final class ModBlockMaterials {
         SurfaceMaterial material = BY_SOUND.getOrDefault(state.getSoundType(), SurfaceMaterial.PLAIN_BLOCK);
         boolean isWorked = words.stream().anyMatch(SMOOTH_WORDS::contains);
         return material == ROUGH_ROCK && isWorked ? SMOOTH_ROCK : material;
+    }
+
+    /** {@link SurfaceMaterial#UNKNOWN} for vanilla's own, and for everything but tools, armour and what they take. */
+    SurfaceMaterial ofItem(Identifier name) {
+        List<String> words = this.words(name);
+        boolean isMetal = words.stream().anyMatch(METAL_ITEM_WORDS::contains)
+                && words.stream().noneMatch(OTHER_ITEM_WORDS::contains);
+        return isMetal && !this.isVanilla(name) ? SurfaceMaterial.OTHER_TOOL : SurfaceMaterial.UNKNOWN;
+    }
+
+    private boolean isVanilla(Identifier name) {
+        return name.getNamespace().equals(Identifier.DEFAULT_NAMESPACE);
+    }
+
+    private List<String> words(Identifier name) {
+        return Arrays.asList(name.getPath().split("[_/]"));
     }
 }

@@ -52,8 +52,8 @@ public enum SurfaceMaterial : uint
     Creeper, Drowned, Guardian, ElderGuardian, Endermite, Ghast, GlowSquid, MagmaCube, Stray, Vex, Witch, Wither,
     ExperienceOrb, Allay, Minecart, Bogged, Piglin, Creaking, Parched, ZombieNautilus, DragonFireball,
     // Items. Some entities are made of the same.
-    ArmorTrim, WoodenTool, StoneTool, IronTool, GoldenTool, DiamondTool, NetheriteTool, CopperTool, Trident, Shield,
-    TurtleHelmet, Bucket, LavaBucket, SpectralArrow, EndCrystalItem, GlowingBottle, EnderPearl, EnderEye, BlazeRod,
-    FireCharge, GlowstoneDust, PrismarineCrystals, AmethystShard, EchoShard, NetherStar, ChorusFruit, Clock, Compass,
-    Totem, TrialKey, GhastHarness,
+    ArmorTrim, WoodenTool, StoneTool, IronTool, GoldenTool, DiamondTool, NetheriteTool, CopperTool, OtherTool, Trident,
+    Shield, TurtleHelmet, Bucket, LavaBucket, SpectralArrow, EndCrystalItem, GlowingBottle, EnderPearl, EnderEye,
+    BlazeRod, FireCharge, GlowstoneDust, PrismarineCrystals, AmethystShard, EchoShard, NetherStar, ChorusFruit, Clock,
+    Compass, Totem, TrialKey, GhastHarness,
 };

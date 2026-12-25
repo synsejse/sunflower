@@ -22,7 +22,7 @@ import java.util.function.BiConsumer;
 
 /**
  * Knows which {@link SurfaceMaterial} blocks, entities and items are made of, from {@code block.properties}, {@code
- * entity.properties} and {@code item.properties}. Those of blocks of mods are {@link ModBlockMaterials guessed}.
+ * entity.properties} and {@code item.properties}. Those of mods are {@link ModMaterials guessed}.
  *
  * <p>Blocks may be looked up from any thread, the rest only from the render thread.
  */
@@ -40,6 +40,7 @@ public final class MaterialClassifier {
             "turtle_scute", "turtle_helmet",
             "leather", "leather_chestplate");
 
+    private final ModMaterials ofMods = new ModMaterials();
     /** Indexed by {@link Block#getId}. */
     private final SurfaceMaterial[] blockStates = new SurfaceMaterial[Block.BLOCK_STATE_REGISTRY.size()];
     private final Map<EntityType<?>, SurfaceMaterial> entities = new HashMap<>();
@@ -47,9 +48,8 @@ public final class MaterialClassifier {
     private final Map<Identifier, SurfaceMaterial> sprites = new HashMap<>();
 
     public MaterialClassifier() {
-        ModBlockMaterials ofMods = new ModBlockMaterials();
         for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
-            this.blockStates[Block.getId(state)] = ofMods.of(state);
+            this.blockStates[Block.getId(state)] = this.ofMods.ofBlock(state);
         }
         this.read("block", this::addBlock);
         this.read("entity", (name, material) -> BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(name))
@@ -157,9 +157,12 @@ public final class MaterialClassifier {
                 material = this.items.getOrDefault(candidate, SurfaceMaterial.UNKNOWN);
             }
 
-            int suffix = name.lastIndexOf('_');
-            if (material != SurfaceMaterial.UNKNOWN || suffix < 0) {
+            if (material != SurfaceMaterial.UNKNOWN) {
                 return material;
+            }
+            int suffix = name.lastIndexOf('_');
+            if (suffix < 0) {
+                return this.ofMods.ofItem(sprite);
             }
             name = name.substring(0, suffix);
         }
@@ -174,6 +177,7 @@ public final class MaterialClassifier {
         String file = texture.getPath().substring(texture.getPath().lastIndexOf('/') + 1);
         String name = file.replace(".png", "");
         String item = EQUIPMENT_ITEMS.getOrDefault(name, name);
-        return this.items.getOrDefault(Identifier.withDefaultNamespace(item), SurfaceMaterial.UNKNOWN);
+        return this.items.getOrDefault(Identifier.withDefaultNamespace(item),
+                this.ofMods.ofItem(texture.withPath(name + "_chestplate")));
     }
 }

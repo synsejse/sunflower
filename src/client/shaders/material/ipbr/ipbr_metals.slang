@@ -67,6 +67,12 @@ extension IpbrMaterial
         smoothness = pow4(color.g);
     }
 
+    [mutating] void otherMetal()
+    {
+        metalness = 1;
+        smoothness = 0.15 + 0.45 * luma(color);
+    }
+
     [mutating] void redstoneBlock()
     {
         smoothness = 0.4;
@@ -299,8 +305,7 @@ extension IpbrMaterial
             smoothness = pow2(color.r * 2);
             break;
         case SurfaceMaterial::OtherMetal:
-            metalness = 1;
-            smoothness = 0.15 + 0.45 * luma(color);
+            otherMetal();
             break;
         case SurfaceMaterial::OtherOre:
             smoothness = pow4(color.g) * 0.5;

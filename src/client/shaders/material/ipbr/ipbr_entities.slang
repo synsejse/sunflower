@@ -242,6 +242,12 @@ extension IpbrMaterial
                 smoothness *= 0.5;
             }
             break;
+        case SurfaceMaterial::OtherTool:
+            if (isStick(color))
+                sprucePlanks();
+            else
+                otherMetal();
+            break;
         case SurfaceMaterial::Trident:
             smoothness = color.g;
             break;
