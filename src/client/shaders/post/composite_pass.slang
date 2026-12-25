@@ -265,6 +265,12 @@ float3 throughAir(Pixel pixel, float3 background, Volumetrics volumetrics, float
         : fogAlong(direction, distance, sky);
     // Comes with the fog in front of it, which covers the surface behind it already.
     AirLayer translucent = AirLayer(translucentAdd.rgb, transmission);
+    if (hasTranslucent && sky.hasValue)
+    {
+        // That fog had the color of Sunflower's own sky.
+        translucent.light += (1 - transmission) * (fogAlong(direction, translucentDistance, sky).light
+            - fogAlong(direction, translucentDistance).light);
+    }
     CloudLayer clouds = cloudsIn(pixel, hasTranslucent, aurora);
     bool cloudsInFront = hasTranslucent && clouds.distance < translucentDistance;
 

@@ -24,6 +24,8 @@ final class DimensionScenes extends SceneGroup {
     /** By how much the wall of {@link TestSky} is more green than red at least. */
     private static final int MIN_GREEN = 40;
     private static final int MAX_EDGE_COLUMNS = 3;
+    /** Of 255, for the green of glass behind thick fog. It is 6, and 70 with fog in the color of Sunflower's sky. */
+    private static final int MAX_HIDDEN_GLASS_CONTRAST = 30;
 
     DimensionScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -204,6 +206,7 @@ final class DimensionScenes extends SceneGroup {
         if (Math.abs(wallStart - picture.getWidth() / 2) > 1) {
             throw new AssertionError("The mod's sky begins at column " + wallStart + " instead of in the middle");
         }
+        this.checkGlassBeforeModSky();
 
         this.configure(config -> config.modSkies = false);
         if (this.firstGreenColumn(this.picture("end_mod_sky_off")) < picture.getWidth()) {
@@ -214,6 +217,20 @@ final class DimensionScenes extends SceneGroup {
         this.context.runOnClient(client -> TestSky.hide());
         if (this.firstGreenColumn(this.picture("end_own_sky")) < picture.getWidth()) {
             throw new AssertionError("The sky of a mod that draws none any more still shows");
+        }
+    }
+
+    /** Glass just before the end of the loaded world fades into the mod's sky as everything else does. */
+    private void checkGlassBeforeModSky() {
+        this.run("execute in the_end run fill 470 150 60 470 182 100 black_stained_glass");
+        BufferedImage picture = this.picture("end_mod_sky_glass");
+        this.run("execute in the_end run fill 470 150 60 470 182 100 air");
+
+        int row = picture.getHeight() / 8;
+        int glass = ARGB.green(picture.getRGB(picture.getWidth() * 11 / 16, row));
+        int sky = ARGB.green(picture.getRGB(picture.getWidth() * 13 / 16, row));
+        if (Math.abs(glass - sky) > MAX_HIDDEN_GLASS_CONTRAST) {
+            throw new AssertionError("Fog shows glass before the mod's sky as " + glass + " instead of " + sky);
         }
     }
 
