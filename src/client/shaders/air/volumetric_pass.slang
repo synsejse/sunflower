@@ -106,7 +106,7 @@ float3 tintedByWater(float3 light, float distance)
 {
     float3 tint = frame.waterColor / max(max3(frame.waterColor.r, frame.waterColor.g, frame.waterColor.b), 1e-4);
     float3 most = max3(light.r, light.g, light.b) * waterTransmittance(WATER_TINT_BLOCKS, tint);
-    return max(light * waterTransmittance(min(distance, WATER_TINT_BLOCKS), tint), most);
+    return max(light * waterTransmittance(min(distance, WATER_TINT_BLOCKS), tint), min(light, most));
 }
 
 // Sun and moon along a camera ray.
