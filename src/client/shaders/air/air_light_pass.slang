@@ -221,6 +221,10 @@ void main(uint3 cell : SV_DispatchThreadID)
     float beamWidth = COLUMN_PIXELS * frame.pixelSpread * length(middle - frame.eye);
     Random random = Random(cell.xy + cell.z * uint2(977, 1571), frame.frameIndex, RANDOM_STREAM);
     AirLight history = loadHistory(middle, hasGlow);
+    // Lightning takes the place of the light that shadows go by, but shafts stay those of the sun or the moon.
+    float3 shaftDirection = frame.lightningLight > 0
+        ? (frame.sunVisibility >= 0.5 ? frame.sunDirection : -frame.sunDirection)
+        : frame.lightDirection;
     float3 sunlight = 0;
     float3 glow = 0;
     uint samples = history.frames < 1 ? REVEALED_SAMPLES : 1;
@@ -231,7 +235,7 @@ void main(uint3 cell : SV_DispatchThreadID)
         Segment segment = segmentIn(cell, float2(noise.y, random.next()));
         float along = frac(noise.x + float(i) / samples);
         if (hasSunlight)
-            sunlight += sunShare(query, segment.at(along), frame.lightDirection, SUN_MASK, beamWidth) / samples;
+            sunlight += sunShare(query, segment.at(along), shaftDirection, SUN_MASK, beamWidth) / samples;
         if (hasGlow)
             glow += glowAlong(query, segment, random.next2(), random) / samples;
     }
@@ -240,9 +244,6 @@ void main(uint3 cell : SV_DispatchThreadID)
     float glowFrames = clamp(frame.smoothedFps * GLOW_SECONDS, 2 * MIN_SUN_FRAMES, 2 * MAX_SUN_FRAMES);
     float frames = min(history.frames + 1, glowFrames);
     float2 share = 1 / float2(min(frames, sunFrames), frames);
-    // The rays went to a bolt of lightning. It is gone soon, and the shafts of sun or moon stay as they were.
-    if (frame.lightningLight > 0)
-        share.x = 0;
     sunlightOutput[cell] = roundToHalf(float4(lerp(history.sunlight, sunlight, share.x) * frames, frames));
     if (frame.has(Feature::ColoredLightFog))
         glowOutput[cell] = roundToHalf(float4(lerp(history.glow, glow, share.y), 1));
