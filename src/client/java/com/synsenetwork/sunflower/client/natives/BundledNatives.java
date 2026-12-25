@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,8 +23,12 @@ import java.util.stream.Stream;
  * where {@link NativeLibrary} looks. A jar without them leaves that folder to the player.
  */
 public final class BundledNatives {
-    /** Names the build of the folder, so that it is unpacked once, and again after an update or if a file is gone. */
+    /** Names the build of the folder, so that it is unpacked once, and again after an update. */
     private static final String VERSION_FILE = "version";
+    /** On Linux, NVIDIA puts the version of a library after this. */
+    private static final String LINUX_SUFFIX = ".so";
+    /** What is being copied. A copy that broke off must not pass for a library. */
+    private static final String UNFINISHED_FILE = "unfinished";
 
     private final FabricLoader loader;
 
@@ -52,26 +57,33 @@ public final class BundledNatives {
         try {
             String version = Files.readString(bundled.get().resolve(VERSION_FILE));
             Map<String, Path> libraries = this.libraries(bundled.get());
-            if (Files.isRegularFile(unpackedVersion) && Files.readString(unpackedVersion).equals(version)
-                    && this.isComplete(folder, libraries.keySet())) {
-                return;
-            }
-
-            // The version goes first and comes back last, so that a copy that broke off is done again.
-            Files.createDirectories(folder);
-            Files.deleteIfExists(unpackedVersion);
-            // NGX would choose between its features of this build and those of the build before.
-            for (Map.Entry<String, Path> old : this.libraries(folder).entrySet()) {
-                if (!libraries.containsKey(old.getKey())) {
-                    Files.delete(old.getValue());
+            boolean isUpdate =
+                    !Files.isRegularFile(unpackedVersion) || !Files.readString(unpackedVersion).equals(version);
+            if (isUpdate) {
+                Files.createDirectories(folder);
+                // NGX would choose between its features of this build and those of the build before.
+                for (Map.Entry<String, Path> old : this.libraries(folder).entrySet()) {
+                    if (!libraries.containsKey(old.getKey())) {
+                        Files.delete(old.getValue());
+                    }
+                }
+            } else {
+                Set<String> present = this.present(folder);
+                libraries.keySet().removeIf(library -> present.contains(this.withoutVersion(library)));
+                if (libraries.isEmpty()) {
+                    return;
                 }
             }
+
             for (Map.Entry<String, Path> library : libraries.entrySet()) {
-                Files.copy(library.getValue(), folder.resolve(library.getKey()), StandardCopyOption.REPLACE_EXISTING);
+                Path unfinished = folder.resolve(UNFINISHED_FILE);
+                Files.copy(library.getValue(), unfinished, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(unfinished, folder.resolve(library.getKey()), StandardCopyOption.REPLACE_EXISTING);
             }
+            // Comes last, so that an update that broke off is done again.
             Files.writeString(unpackedVersion, version);
 
-            Sunflower.LOGGER.info("Unpacked {} libraries for {} into {}", libraries.size(), system, folder);
+            Sunflower.LOGGER.info("Unpacked {} into {}", String.join(", ", libraries.keySet()), folder);
         } catch (IOException e) {
             Sunflower.LOGGER.warn("Can't unpack the libraries for {} into {}", system, folder, e);
         }
@@ -88,16 +100,21 @@ public final class BundledNatives {
     }
 
     /**
-     * Virus scanners take files away, and a crash can leave them empty. Any other size is fine: players put newer
-     * versions of NVIDIA's libraries there.
+     * The names without versions of what is in the folder. Virus scanners take files away, and a crash can leave them
+     * empty. Any other size and any version is fine: players put newer ones of NVIDIA's libraries there.
      */
-    private boolean isComplete(Path folder, Set<String> libraries) throws IOException {
-        for (String library : libraries) {
-            Path unpacked = folder.resolve(library);
-            if (!Files.isRegularFile(unpacked) || Files.size(unpacked) == 0) {
-                return false;
+    private Set<String> present(Path folder) throws IOException {
+        Set<String> present = new HashSet<>();
+        for (Map.Entry<String, Path> library : this.libraries(folder).entrySet()) {
+            if (Files.size(library.getValue()) > 0) {
+                present.add(this.withoutVersion(library.getKey()));
             }
         }
-        return true;
+        return present;
+    }
+
+    private String withoutVersion(String library) {
+        int suffix = library.indexOf(LINUX_SUFFIX + ".");
+        return suffix < 0 ? library : library.substring(0, suffix + LINUX_SUFFIX.length());
     }
 }
