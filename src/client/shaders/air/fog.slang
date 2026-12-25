@@ -122,36 +122,33 @@ public void addSkyHaze(inout AirLayer fog, float3 direction, float distance, boo
     }
 }
 
-float waterOpacity(float distance)
-{
-    return 1 - exp(-pow2(distance / WATER_BLOCKS));
-}
-
 float vanillaFogOpacity(float distance)
 {
     return saturate((distance - frame.environmentalFogStart) * frame.environmentalFogScale);
 }
 
-void addMediumFog(inout AirLayer fog, float distance)
+float mediumOpacity(float distance)
 {
     switch (frame.cameraMedium)
     {
     case Medium::Water:
-        fog.cover(skyPalette.waterFog, waterOpacity(distance));
-        break;
+        return 1 - exp(-pow2(distance / WATER_BLOCKS));
     case Medium::Lava:
-        fog.cover(frame.vanillaFogColor * 5,
-            saturate(1 - exp(-(distance * 3 - frame.environmentalFogStart) * frame.environmentalFogScale)));
-        break;
+        return saturate(1 - exp(-(distance * 3 - frame.environmentalFogStart) * frame.environmentalFogScale));
     case Medium::PowderSnow:
-        fog.cover(frame.vanillaFogColor, 1 - exp(-distance * distance));
-        break;
+        return 1 - exp(-distance * distance);
     case Medium::OtherFluid:
-        fog.cover(frame.vanillaFogColor, vanillaFogOpacity(distance));
-        break;
+        return vanillaFogOpacity(distance);
     default:
-        break;
+        return 0;
     }
+}
+
+float3 mediumFogColor()
+{
+    return frame.cameraMedium == Medium::Water ? skyPalette.waterFog
+        : frame.cameraMedium == Medium::Lava ? frame.vanillaFogColor * 5
+        : frame.vanillaFogColor;
 }
 
 // Vanilla clamps the atmospheric fog range for boss encounters. Blindness and darkness take precedence.
@@ -172,8 +169,8 @@ float opacityBeyond(float first, float whole)
     return saturate((whole - first) / max(1 - first, 1e-4));
 }
 
-// Only the leg beyond the mirror. The camera leg already accounts for impaired vision. Water and boss fog get denser
-// with the whole distance from the camera, so that leg's layer doesn't split them off.
+// Only the leg beyond the mirror. The camera leg already accounts for impaired vision. The fog of what the camera is in
+// and that of bosses get denser with the whole distance from the camera, so that leg's layer doesn't split them off.
 public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bool isSky)
 {
     float cameraLeg = length(origin - frame.eye);
@@ -184,8 +181,9 @@ public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bo
         if (!isSky)
             addWorldFog(fog, direction, distance, start + direction * distance);
         // A way up to the sky leaves the water.
-        if (frame.cameraMedium == Medium::Water && (!isSky || direction.y < 0))
-            fog.cover(skyPalette.waterFog, opacityBeyond(waterOpacity(cameraLeg), waterOpacity(cameraLeg + distance)));
+        if (!isSky || direction.y < 0)
+            fog.cover(mediumFogColor(),
+                opacityBeyond(mediumOpacity(cameraLeg), mediumOpacity(cameraLeg + distance)));
         addSkyHaze(fog, direction, distance, isSky, start);
     }
     fog.cover(bossFogColor(), opacityBeyond(bossFogOpacity(cameraLeg), bossFogOpacity(cameraLeg + distance)));
@@ -205,7 +203,7 @@ public AirLayer fogAlong(float3 direction, float distance, Optional<float3> sky 
     if (frame.has(Feature::Fog))
     {
         addWorldFog(fog, direction, distance, direction * distance, sky);
-        addMediumFog(fog, distance);
+        fog.cover(mediumFogColor(), mediumOpacity(distance));
         addSkyHaze(fog, direction, distance, false);
     }
 
@@ -223,7 +221,7 @@ public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurfa
     {
         // Looking up out of the water, the sky shows its color instead.
         if (frame.cameraMedium != Medium::Water || !throughSurface)
-            addMediumFog(fog, distance);
+            fog.cover(mediumFogColor(), mediumOpacity(distance));
         addSkyHaze(fog, direction, distance, true);
     }
     fog.cover(bossFogColor(), bossFogOpacity(distance));
