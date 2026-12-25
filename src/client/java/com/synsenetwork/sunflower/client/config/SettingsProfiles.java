@@ -15,7 +15,6 @@ import java.awt.Color;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -59,7 +58,14 @@ final class SettingsProfiles {
     /** Never replaces a profile, which {@link java.nio.file.FileAlreadyExistsException} says. */
     void save(String name) throws IOException {
         Files.createDirectories(this.directory);
-        Files.writeString(this.file(name), this.exportSettings(), StandardOpenOption.CREATE_NEW);
+        Path path = Files.createFile(this.file(name));
+        try {
+            Files.writeString(path, this.exportSettings());
+        } catch (IOException e) {
+            // On a full disk, what is there of it would keep the name.
+            Files.deleteIfExists(path);
+            throw e;
+        }
     }
 
     void load(String name) throws IOException {
