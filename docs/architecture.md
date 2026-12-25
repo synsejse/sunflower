@@ -786,7 +786,7 @@ A shader with an entry point ends in `_pass`, and Java names it by its path with
 | `sky/` | `sky`, `atmosphere` (`SkyPalette`), `celestial`, `night_sky`, `clouds`, `cloud_history` (what the clouds pass leaves behind) |
 | `air/` | `fog`, `air_layer`, `air_grid` (the cells of the light in the air), `weather`, `dimension_volumes` |
 | `hand/` | `eye_light` (the light at the camera as spherical harmonics), `hand_settings` |
-| `post/` | `post_scene`, `post_settings`, `hdr_vignette` (world border warning), `grading` (tonemap and color grading, vignette, dither), `display_mapping` (from the finished picture to what a display gets); `sharp_sample` (reads a picture between its pixels without blurring it); `bloom/` with `bloom_fog`, `distant_light_bokeh` |
+| `post/` | `post_scene`, `post_settings`, `hdr_vignette` (world border warning), `grading` (tonemap and color grading, vignette, dither), `display_mapping` (from the finished picture to what a display gets); `sharp_sample` (reads a picture between its pixels without blurring it), `turned_view` (where things are in the view of a camera that has only turned); `bloom/` with `bloom_fog`, `distant_light_bokeh` |
 
 Each tracing shader declares a single `RayQuery<RAY_FLAG_NONE>` and passes it to everything that traces. What a ray does with the surfaces on its way is up to an `IHitFilter`, so a new kind of ray needs a new filter instead of a new loop.
 

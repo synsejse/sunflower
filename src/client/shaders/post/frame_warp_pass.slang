@@ -6,6 +6,7 @@
 // in both. Their depths have frame.size, which is smaller with an upscaler.
 import common.frame;
 import post.sharp_sample;
+import post.turned_view;
 
 // FrameWarpPass.record writes this, 272 bytes. All matrices go from clip space to clip space.
 struct Warp
@@ -30,32 +31,11 @@ struct Warp
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> turnedPicture;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> turnedDepth;
 
-static const float NEAR_PLANE = 1;
 static const float FAR_PLANE = 0;
 
 // Over how many pixels one source of color fades into another.
 static const float FEATHER_PIXELS = 12;
 static const int PREVIOUS_DEPTH_STEPS = 3;
-
-// Where a point of the turned view is in another one. Far outside of it, in the right direction, if it is behind it.
-float2 projectedUv(float4x4 turnedToOther, float2 ndc, float depth)
-{
-    float4 clip = mul(turnedToOther, float4(ndc, depth, 1));
-    return clip.xy / max(clip.w, 1e-3) * 0.5 + 0.5;
-}
-
-// The reverse-Z depth in the turned view of what another one shows at a pixel.
-float turnedDepthOf(float4x4 otherToTurned, Texture2D<float> depths, float2 uv)
-{
-    uint2 pixel = pixelAt(uv);
-    float depth = depths[pixel];
-    // The sky stays as far away as anything can be.
-    if (depth <= 0)
-        return 0;
-
-    float4 clip = mul(otherToTurned, float4(uv * 2 - 1, depth, 1));
-    return clip.w > 0 ? saturate(clip.z / clip.w) : 0;
-}
 
 struct PreviousSample
 {
