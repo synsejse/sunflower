@@ -51,7 +51,8 @@ extension IpbrMaterial
             }
             break;
         case SurfaceMaterial::Bell:
-            if (color.r + color.g > color.b + 0.5)
+            // Its posts have light grey texels, too.
+            if (color.r + color.g > color.b + 0.5 && color.r > color.b + 0.1)
                 goldBlock();
             else
                 stone();
@@ -233,8 +234,13 @@ extension IpbrMaterial
             smoothness = color.b * 1.65;
             break;
         case SurfaceMaterial::CopperTool:
-            copperBlock();
-            smoothness *= 0.5;
+            if (isStick(color))
+                sprucePlanks();
+            else
+            {
+                copperBlock();
+                smoothness *= 0.5;
+            }
             break;
         case SurfaceMaterial::Trident:
             smoothness = color.g;
