@@ -120,9 +120,9 @@ public struct LightWord
         get { return isWater(translucentBlock) ? 0 : field(24, 8); }
     }
 
-    // How much of the air that water can take in it has got from falling, see FallingWater.
+    // How much of the air that water can take in it has got from falling. More where it lands, see FallingWater.
     public property float air
     {
-        get { return isWater(translucentBlock) ? field(24, 8) / 255.0 : 0; }
+        get { return isWater(translucentBlock) ? field(24, 8) / 200.0 : 0; }
     }
 };

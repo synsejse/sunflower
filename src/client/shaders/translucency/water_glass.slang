@@ -294,7 +294,10 @@ float whiteWaterOn(Surface surface, float groundHeight, float footprint)
         float2 position = fallPosition(surface);
         float clouds = 0.6 * cloudsAt(position / WIDE_STREAKS, WIDE_STREAKS.x, footprint)
             + 0.4 * cloudsAt(position / NARROW_STREAKS * float2(1, NARROW_SPEED), NARROW_STREAKS.x, footprint);
-        return saturate(foamOf(surface.air, clouds) * (0.6 + 0.5 * sampleNoise(position / THREADS).r));
+        // Water covers itself where one falls into the other, so there would be a hole to look into.
+        float landed = 2 * max(surface.air - 1, 0);
+        float threads = 0.6 + landed + 0.5 * sampleNoise(position / THREADS).r;
+        return saturate(foamOf(surface.air, clouds) * threads);
     }
 
     if (abs(surface.geometricNormal.y) < 0.5)

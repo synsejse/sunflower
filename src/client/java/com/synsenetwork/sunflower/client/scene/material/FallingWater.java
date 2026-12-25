@@ -22,7 +22,10 @@ public final class FallingWater {
     public static final int REACH = 2;
     /** The columns that can bring foam to a block, and with them to its corners. */
     private static final int COLUMNS = 2 * REACH + 1;
-    private static final int MAX_BYTE = 255;
+    /** What water stirs up where it lands, on top of the air that it brings along. */
+    private static final float CHURN = 0.275F;
+    /** All that water can take in as it falls, in the units of {@code LightWord.air}. */
+    private static final int FULL_AIR = 200;
 
     private static final int UNKNOWN = -1;
     private static final int WIDTH = SectionPos.SECTION_SIZE + 2 * REACH;
@@ -38,6 +41,8 @@ public final class FallingWater {
     private final int[] landing = new int[COLUMNS * COLUMNS];
     /** How far it has at the lower end of the block, 0 if it doesn't fall there. */
     private int fallen;
+    /** Whether that is the end of its fall. */
+    private boolean lands;
     private boolean isStill;
 
     FallingWater(RenderSectionRegion region, SectionPos section) {
@@ -51,6 +56,7 @@ public final class FallingWater {
         this.fallen = this.blocksFallen(blockX, blockY, blockZ);
         this.isStill = this.fallen == 0;
         if (this.fallen > 0) {
+            this.lands = !this.isFalling(blockX, blockY - 1, blockZ);
             return;
         }
 
@@ -74,7 +80,7 @@ public final class FallingWater {
             return 0;
         }
         if (this.fallen > 0) {
-            return (byte) Math.round(MAX_BYTE * this.airAfter(this.fallen - y));
+            return this.packed(this.airAfter(this.fallen - y) + (this.lands ? CHURN * (1 - y) : 0));
         }
 
         float air = 0;
@@ -82,12 +88,17 @@ public final class FallingWater {
             float besideX = Math.max(Math.abs(x + REACH - column % COLUMNS - 0.5F) - 0.5F, 0);
             float besideZ = Math.max(Math.abs(z + REACH - column / COLUMNS - 0.5F) - 0.5F, 0);
             float distance = (float) Math.hypot(besideX, besideZ);
-            air = Math.max(air, this.airAfter(this.landing[column]) * (1 - distance / REACH));
+            float landed = this.landing[column] > 0 ? this.airAfter(this.landing[column]) + CHURN / 2 : 0;
+            air = Math.max(air, landed * (1 - distance / REACH));
         }
-        return (byte) Math.round(MAX_BYTE * air);
+        return this.packed(air);
     }
 
-    /** As a share of what water can hold. */
+    private byte packed(float air) {
+        return (byte) Math.round(FULL_AIR * air);
+    }
+
+    /** As a share of what water can take in. */
     private float airAfter(float blocks) {
         return blocks <= 0 ? 0 : 1 - (float) Math.exp(-blocks / BLOCKS_TO_WHITEN);
     }
