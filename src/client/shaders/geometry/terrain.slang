@@ -65,7 +65,7 @@ public struct GeometryRecord
     public uint textureIndex;
     public uint flags;
     // The material of the whole geometry when materialBuffer is 0. Otherwise 16-bit IDs per quad: those that
-    // SectionMaterialBuffer writes for a full-detail layer with several materials, and DistantMeshBuilder's.
+    // SectionMaterialBuffer writes for a full-detail layer with several materials, and DistantMesher's.
     SurfaceMaterial material;
     uint2 materialBuffer;
     // The face map of greedy_mesh.slang for a layer with joined faces, 0 if every quad has its own triangles.

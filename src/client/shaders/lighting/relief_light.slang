@@ -1,7 +1,6 @@
 // Lets the relief of a texture show in light that was found for the flat face of its block.
 module relief_light;
 import common.color;
-import common.frame;
 import common.visible_surface;
 
 // What a slope with the normal `relief` gets of diffuse light that `normal` got. `direction` is where that comes from

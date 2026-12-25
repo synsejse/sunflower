@@ -504,7 +504,7 @@ public final class SunflowerRenderer implements AutoCloseable {
                 Map<Target, SunflowerImage> smooth =
                         debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(view);
                 this.recordTranslucency(cb, view, smooth);
-                this.recordPicture(cb, view, debugView, target, smooth);
+                this.recordPicture(cb, view, target, smooth);
             }
             if (!latches) {
                 this.show(cb, target, traced, look, pictureScale, shown, ahead);
@@ -776,8 +776,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
-        }
-        if (view.emissiveLights()) {
             this.ctx.barriers.computeToCompute(cb);
             screen.get(Shader.RESTIR_DI_SPATIAL).record(cb, this.frame, this.targets);
         }
@@ -850,7 +848,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     /** Makes the picture from the surfaces and their {@code smooth} light, or the debug view. */
-    private void recordPicture(VkCommandBuffer cb, FrameView view, DebugView debugView, RenderTarget target,
+    private void recordPicture(VkCommandBuffer cb, FrameView view, RenderTarget target,
                                Map<Target, SunflowerImage> smooth) {
         this.passes.composite.record(cb, this.frame, this.targets, smooth, this.modSky.view());
         if (view.needsGuides()) {

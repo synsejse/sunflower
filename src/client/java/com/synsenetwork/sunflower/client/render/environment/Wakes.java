@@ -9,7 +9,6 @@ import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.level.LevelRenderState;

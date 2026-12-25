@@ -104,7 +104,7 @@ public struct LightWord
         get { return field(28, 4) / 15.0; }
     }
 
-    // Of translucent terrain, from TranslucentMaterials and DistantMeshBuilder.
+    // Of translucent terrain, from TranslucentMaterials and DistantMesher.
     public property TranslucentBlock translucentBlock
     {
         get { return TranslucentBlock(field(8, 4)); }

@@ -2,7 +2,6 @@
 // to where the light lands that falls on it there. The closer that brings them, the brighter it is, and where the grid
 // folds over itself the light of all its layers adds up. It covers the piece of water after which the waves repeat,
 // once for each depth (see waves.slang).
-import common.frame;
 import translucency.waves;
 
 [[vk::binding(1)]] Sampler2D<float4> waveImage;

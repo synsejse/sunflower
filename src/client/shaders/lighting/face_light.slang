@@ -2,7 +2,6 @@
 // an edge at the same pixel in turns, and the denoisers average their light over time. What they leave there suits
 // neither side and has the size of a traced pixel, which an upscaler then draws as saw teeth and thin outlines.
 module face_light;
-import common.color;
 import common.frame;
 import common.gbuffer_surface;
 

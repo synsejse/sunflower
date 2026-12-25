@@ -2,7 +2,6 @@
 // from vanilla's light levels here, for wherever the ray-traced ones don't reach.
 module surface_lighting;
 import common.frame;
-import common.math;
 import common.visible_surface;
 import material.brdf;
 import sky.atmosphere;
