@@ -169,7 +169,8 @@ abstract class CompileShaders extends DefaultTask {
 			// NVIDIA's headers have settings that are integers and used as booleans, and call methods of constants that
 			// may change them for all that slangc knows.
 			"-Wno-30081", "-Wno-30068",
-			"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O2",
+			// -O2 costs registers in the passes that trace rays, and with them threads that run at once.
+			"-emit-spirv-directly", "-fvk-use-entrypoint-name", "-matrix-layout-column-major", "-O1",
 			"-I", libraryIncludes.get()]
 		def compiler = [version: compilerVersion.get(), options: options]
 		def previous = index.isFile() ? new groovy.json.JsonSlurper().parse(index) : [:]

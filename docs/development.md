@@ -39,6 +39,18 @@ When the GPU hangs, vanilla's crash report lists the parts of the frame that it 
 its passes there (`SunflowerVulkanContext.checkpoint`), so the one that hung comes right after the last that finished.
 On Linux, `RADV_DEBUG=hang` has the driver write down more, and `journalctl -k` shows whether the kernel reset the ring.
 
+## Slow shaders
+
+`-Psunflower.profile` tells how long each pass takes. The time of passes that trace rays depends a lot on how many
+threads run at once, and that on the registers that a thread needs at the worst point of the shader. On a Radeon RX 9060
+XT, `gi_diffuse_pass.slang` went from 7.0 to 5.4 ms with the same picture when that fell from 125 to 94.
+
+- **Read them**: `RADV_DEBUG=shaderstats,nocache` makes RADV print the statistics of every shader that it compiles.
+  `Pre-Sched VGPRs` is the worst point, and `Subgroups per SIMD` how many groups of 32 threads fit.
+- **Find the worst point**: Take out one part of the shader at a time and see when the number falls.
+- **Lower them**: Whatever is needed after a ray stays in registers while the ray is traced. Work out what comes next
+  first, and keep only that.
+
 ## Distant terrain
 
 Run `./gradlew runClient -Psunflower.voxy` and enable **F9 → Performance → Scene → Distant Terrain**.

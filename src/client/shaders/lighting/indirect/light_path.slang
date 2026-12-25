@@ -41,6 +41,27 @@ public struct Bounce
     public float distance;
 };
 
+// The sun or a lamp that a surface has picked, and the ray that tells whether anything is in the way. Paths find out
+// where they go next before they trace it: keeping the surface around for that would take registers, and with them
+// some of the threads that a GPU runs at once.
+public struct PickedLight
+{
+    // Light over pi that no ray is needed for.
+    public float3 unsampled = 0;
+    // That of what has been picked, over the probability of that.
+    public float3 radiance = 0;
+    float3 origin = 0;
+    float3 direction = 0;
+    float distance = 0;
+    uint mask = 0;
+
+    // The part of its radiance that gets through.
+    public float3 share(inout RayQuery<RAY_FLAG_NONE> query)
+    {
+        return lightShare(query, origin, direction, distance, mask);
+    }
+};
+
 // A surface that a path has hit. Only reflections of it show what it mirrors. All other paths take it as matte.
 public struct PathVertex : ILightTarget
 {
@@ -97,19 +118,25 @@ public struct PathVertex : ILightTarget
         return luminance(lightFrom(emitter, point));
     }
 
-    // Light over pi from the sun, or what takes its place, and from lamps. A single shadow ray has to do for one of
-    // them, so the brighter ones get it more often. Both share the code of that ray, which is most of what some shaders
-    // consist of.
+    // Light over pi from the sun, or what takes its place, and from lamps.
     public float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, inout Random random)
     {
-        float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
-        return directLight(query, sun, LAMP_CANDIDATES, random);
+        PickedLight picked = pickLight(sunlight(), LAMP_CANDIDATES, random);
+        return picked.unsampled + picked.radiance * picked.share(query);
     }
 
-    // The same with `sun` as the light of the sun, and without lamps if another ray looks for them.
-    float3 directLight(inout RayQuery<RAY_FLAG_NONE> query, float3 sun, uint lampCandidates, inout Random random)
+    float3 sunlight()
     {
-        float3 light = lampCandidates > 0
+        return sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
+    }
+
+    // A single shadow ray has to do for the sun and the lamps, so the brighter ones get it more often. Both share the
+    // code of that ray, which is most of what some shaders consist of. `sun` is the light of the sun without shadows.
+    // There are no candidates for lamps if another ray looks for them.
+    PickedLight pickLight(float3 sun, uint lampCandidates, inout Random random)
+    {
+        PickedLight picked = PickedLight();
+        picked.unsampled = lampCandidates > 0
             ? unsampledLight(position, surface.normal, surface.skyLight, surface.blockLight) : 0;
         sun *= cloudShadow(position);
         Selection lamps = Selection();
@@ -120,27 +147,30 @@ public struct PathVertex : ILightTarget
         float lampImportance = lamps.weight() * lamps.importance;
         float total = sunImportance + lampImportance;
         if (total <= 0)
-            return light;
+            return picked;
 
-        float3 found = sun * total / sunImportance;
-        float3 direction = frame.lightDirection;
-        float3 origin = surface.rayOrigin(direction);
-        float distance = frame.has(Feature::SunShadows) ? MAX_DISTANCE : 0;
-        uint mask = SUN_MASK;
-        if (random.next() * total >= sunImportance)
+        if (random.next() * total < sunImportance)
         {
-            Emitter emitter;
-            if (!emitterOf(lamps.key, emitter))
-                return light;
-
-            float3 point = emitter.samplePoint(lamps.point);
-            found = lightFrom(emitter, point) * lamps.weight() * total / lampImportance * lightGridCoverage(position);
-            origin = surface.rayOrigin(point - position);
-            direction = directionOrZero(point - origin);
-            distance = emitter.distanceToCube(origin, direction);
-            mask = shadowCasters(lamps.key, false) | MASK_TRANSLUCENT;
+            picked.radiance = sun * total / sunImportance;
+            picked.direction = frame.lightDirection;
+            picked.origin = surface.rayOrigin(picked.direction);
+            picked.distance = frame.has(Feature::SunShadows) ? MAX_DISTANCE : 0;
+            picked.mask = SUN_MASK;
+            return picked;
         }
-        return light + found * lightShare(query, origin, direction, distance, mask);
+
+        Emitter emitter;
+        if (!emitterOf(lamps.key, emitter))
+            return picked;
+
+        float3 point = emitter.samplePoint(lamps.point);
+        picked.radiance = lightFrom(emitter, point) * lamps.weight() * total / lampImportance
+            * lightGridCoverage(position);
+        picked.origin = surface.rayOrigin(point - position);
+        picked.direction = directionOrZero(point - picked.origin);
+        picked.distance = emitter.distanceToCube(picked.origin, picked.direction);
+        picked.mask = shadowCasters(lamps.key, false) | MASK_TRANSLUCENT;
+        return picked;
     }
 
     // As the ray in this direction that has hit it sees it.
@@ -192,17 +222,20 @@ public struct PathVertex : ILightTarget
             else
             {
                 weight *= scattered / (1 - mirrorChance);
-                sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
+                sun = vertex.sunlight();
             }
 
-            light += weight * vertex.directLight(query, sun, mirrors ? 0 : LAMP_CANDIDATES, random);
+            PickedLight picked = vertex.pickLight(sun, mirrors ? 0 : LAMP_CANDIDATES, random);
+            light += weight * picked.unsampled;
+            picked.radiance *= weight;
+            direction = mirrors ? mirror(seen, random.next2())
+                : scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
+            float3 origin = surface.rayOrigin(direction);
+            light += picked.radiance * picked.share(query);
             if (bounce == frame.lightBounces)
                 return light;
 
-            direction = mirrors ? mirror(seen, random.next2())
-                : scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
             float spread = mirrors ? vertex.roughness * vertex.roughness * 0.5 : DIFFUSE_SPREAD;
-            float3 origin = surface.rayOrigin(direction);
             RayFootprint footprint = RayFootprint.cone(direction, spread);
             SceneHit hit = trace(query, origin, direction, MASK_SOLID, footprint);
             if (!hit.exists())
@@ -224,9 +257,12 @@ public struct PathVertex : ILightTarget
     // which is the direction to look for indirect light in.
     public Bounce lightBesideSun(inout RayQuery<RAY_FLAG_NONE> query, float2 noise, inout Random random)
     {
+        PickedLight picked = pickLight(0, LAMP_CANDIDATES, random);
         float3 direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, noise);
-        Bounce found = lightAlong(query, surface.rayOrigin(direction), direction, surface.skyLight, random);
-        found.radiance += directLight(query, 0, LAMP_CANDIDATES, random);
+        float3 origin = surface.rayOrigin(direction);
+        float3 direct = picked.unsampled + picked.radiance * picked.share(query);
+        Bounce found = lightAlong(query, origin, direction, surface.skyLight, random);
+        found.radiance += direct;
         return found;
     }
 };
@@ -275,14 +311,16 @@ public Bounce lightAlong(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, flo
         if (all(weight == 0))
             break;
 
-        found.radiance += weight * vertex.directLight(query, random);
-        if (bounce == frame.lightBounces)
-            break;
-
+        PickedLight picked = vertex.pickLight(vertex.sunlight(), LAMP_CANDIDATES, random);
+        found.radiance += weight * picked.unsampled;
+        picked.radiance *= weight;
         Surface surface = vertex.surface;
         direction = scatter(surface.normal, surface.geometricNormal, surface.foliage, random.next2());
         origin = surface.rayOrigin(direction);
         skyLight = surface.skyLight;
+        found.radiance += picked.radiance * picked.share(query);
+        if (bounce == frame.lightBounces)
+            break;
     }
     found.radiance = clampRadiance(found.radiance);
     return found;

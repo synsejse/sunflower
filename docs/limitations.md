@@ -406,6 +406,7 @@ fps (12 chunks). At normal sizes:
 | Whole frame: morning forest of the benchmark | 19.4 ms | 1920×1080 |
 | Whole frame: BetterEnd's shadow forest, BetterNether's jungle and upside-down forest | 18, 28 and 33 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
 | Whole frame: BetterNether's magma land over a lake of lava | 15.8 ms, against 22.4 ms if lava were lit by lamps | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
+| Indirect light, one path over two bounces | 6.6 ms on average over ten places in Mosslorn, 7.9 ms before slangc went from `-O2` to `-O1` (`2cb701c`). 8.0 against 8.5 ms for the paths of ReSTIR PT | 2560×1440 with FSR 4 Performance |
 | Every light bounce | 1.6 to 3.6 ms, and 0.1 to 0.5 ms each for reflections, layers and mirrors | 1331×749 traced |
 | Denoising of light and shadows | 3.9 ms | 1996×1124 traced, rain at night (`2167d11`) |
 | ReSTIR DI | 1.3 to 2.2 ms | 1331×749 traced |
