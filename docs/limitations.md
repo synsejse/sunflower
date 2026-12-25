@@ -259,8 +259,8 @@ Experimental and off by default.
 
 - **When it is first switched on**, the game stands still for 2.7 s while the driver compiles the shaders of FSR 4. It
   keeps them on disk, so this happens once per version of the driver. After that, a new window size takes 4 to 8 ms.
-- **Delay**. A traced frame shows half a frame later at 2x, two thirds at 3x and three quarters at 4x. The latency from
-  mouse to screen hasn't been measured.
+- **Delay**. A traced frame shows half a frame later at 2x, two thirds at 3x and three quarters at 4x. [Frame
+  warp](#frame-warp) has the delay between mouse and picture with and without it.
 - **Hands, HUD and outlines** keep the position of the traced frame in generated ones. Where their colors are close to
   those of the world, the generator can mix them up. Glowing outlines and full-screen effects can drift the same way.
 - **Low frame rates**. Thin vines broke up into dots in a fast flight at 11 traced frames per second. Areas that have
@@ -333,7 +333,11 @@ extension, feature and format that Sunflower asks for.
 
 - **Costs frames**. The CPU waits for the traced picture before it reads the mouse. In a forest at 2560×1440 that lowers
   55 fps to 51. The margin costs as much as so many more pixels: 27 fps without one by a lake, 26 with the default of 4
-  % and 24 with 8 % (all before `1babdee`). The latency that it saves hasn't been measured.
+  % and 24 with 8 % (all before `1babdee`).
+- **Measured delay**. From reading the mouse to handing the finished picture to the display, a street in a city takes
+  41 ms without the warp and less than 1 ms with it, at 42 to 49 fps. With frame generation at 2x these are 56 and 15 ms
+  (`88db0c5`, 2560×1440, FSR 4 Performance, HUD hidden). Movement and clicks take 24 and 38 ms with the warp. What the
+  mouse, the compositor and the display add hasn't been measured.
 - **Guessed edges**. If a turn shows more than the margin holds, the warp fills in the rest from the last picture and
   from what is next to it. That is most visible as a turn starts, stops or reverses.
 - **Only looking around** is brought up to date late. Walking and clicking aren't. It takes first person, a grabbed
