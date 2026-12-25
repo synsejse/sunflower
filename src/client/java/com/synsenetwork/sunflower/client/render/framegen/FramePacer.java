@@ -29,6 +29,11 @@ final class FramePacer implements AutoCloseable {
     private static final double MAX_FRAME_NS = 250_000_000;
     /** The share that each frame has in the averages. */
     private static final double AVERAGE_WEIGHT = 0.1;
+    /**
+     * A frame that takes less than this share of the average gets its pictures shown at its own pace. The next frame
+     * waits for them, and at the pace of slow frames, fast ones could hardly get faster.
+     */
+    private static final double CATCH_UP_SHARE = 0.8;
     private static final double NS_PER_MS = 1_000_000;
     private static final double NS_PER_SECOND = 1_000_000_000;
 
@@ -244,7 +249,8 @@ final class FramePacer implements AutoCloseable {
         this.lastFirstNs = firstNs;
         this.frameNs = this.frameNs == 0 ? interval : this.frameNs + (interval - this.frameNs) * AVERAGE_WEIGHT;
         this.averageShownNs = this.frameNs / pictureCount;
-        return (long) this.averageShownNs;
+        double paceNs = interval < this.frameNs * CATCH_UP_SHARE ? interval : this.frameNs;
+        return (long) (paceNs / pictureCount);
     }
 
     /** Time the queue call itself, including any wait for the queue lock in the measured lateness. */
