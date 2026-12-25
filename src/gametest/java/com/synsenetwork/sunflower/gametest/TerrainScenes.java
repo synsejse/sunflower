@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Checks the actual buffers behind the forest, including meshes outside the camera frustum. */
+/** Checks the actual buffers behind the forest, including meshes outside the camera frustum, and what goes there. */
 final class TerrainScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     private static final long MIB = 1L << 20;
@@ -34,6 +34,36 @@ final class TerrainScenes extends SceneGroup {
         this.context.runOnClient(client -> this.checkHeaps(client.levelRenderer));
         this.screenshot("terrain_forest");
         this.run("gamemode creative @a");
+    }
+
+    /** The only block of a section goes while the player looks elsewhere. It must not stay there as a ghost. */
+    void lastBlockOutOfView() {
+        BlockPos block = new BlockPos(14, 201, 70);
+        String place = "setblock " + block.getX() + " " + block.getY() + " " + block.getZ() + " ";
+        this.run("gamemode spectator @a");
+        this.visit("14.5 200 58.5 0 0");
+        this.run(place + "sea_lantern");
+        this.settle();
+        if (!this.hasMesh(block)) {
+            throw new AssertionError("A single block in the air has no mesh");
+        }
+
+        this.goTo(MORNING, "14.5 200 58.5 180 0");
+        this.settle();
+        this.run(place + "air");
+        this.goTo(MORNING, "14.5 200 40.5 180 0");
+        this.settle();
+        this.goTo(MORNING, "14.5 200 40.5 0 0");
+        this.screenshot("terrain_empty_section");
+        if (this.hasMesh(block)) {
+            throw new AssertionError("A block that was broken out of view is still there");
+        }
+        this.run("gamemode creative @a");
+    }
+
+    private boolean hasMesh(BlockPos block) {
+        return this.context.computeOnClient(client -> client.levelRenderer.viewArea().getRenderSectionAt(block)
+                .getSectionMesh() instanceof CompiledSectionMesh);
     }
 
     private void checkHeaps(LevelRenderer renderer) {

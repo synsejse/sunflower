@@ -13,7 +13,6 @@ import com.synsenetwork.sunflower.client.scene.material.FallingWater;
 import com.synsenetwork.sunflower.client.scene.section.SectionCompileScheduler;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -41,9 +40,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Shares section snapshots and the entity walk with vanilla before the frame reaches the renderer. */
 @Mixin(LevelExtractor.class)
 public abstract class LevelExtractorMixin {
-    @Shadow
-    @Final
-    private Minecraft minecraft;
     @Shadow
     @Final
     private LevelRenderer levelRenderer;
@@ -94,9 +90,9 @@ public abstract class LevelExtractorMixin {
             return;
         }
 
-        this.sunflower$scheduler.schedule(this.level, this.sectionUpdateTracker, SectionPos.of(camera.position()),
-                this.minecraft.options.getEffectiveRenderDistance(), dispatcher.getCompileQueueSize(),
-                this.levelRenderState, regions.get());
+        this.sunflower$scheduler.schedule(this.level, this.levelRenderer.viewArea(), this.sectionUpdateTracker,
+                SectionPos.of(camera.position()), dispatcher.getCompileQueueSize(), this.levelRenderState,
+                regions.get());
     }
 
     /** Water that falls or no longer does changes the foam around it, farther than vanilla looks for neighbours. */

@@ -101,7 +101,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
 
             if (SCENES.contains(Scene.TERRAIN)) {
-                new TerrainScenes(context, world).forest();
+                TerrainScenes group = new TerrainScenes(context, world);
+                group.forest();
+                group.lastBlockOutOfView();
             }
             if (SCENES.contains(Scene.DISTANT_TERRAIN)) {
                 new DistantTerrainScenes(context, world).terrain();

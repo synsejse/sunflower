@@ -3,7 +3,10 @@ package com.synsenetwork.sunflower.client.scene.section;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.ViewArea;
+import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SectionUpdateRenderState;
 import net.minecraft.core.SectionPos;
@@ -17,7 +20,8 @@ import java.util.stream.IntStream;
 
 /**
  * Compiles sections vanilla skips outside the camera frustum so behind-camera geometry still casts shadows into view.
- * Walks chunk columns around the camera nearest-first under a per-frame budget.
+ * Also those whose last block has gone: vanilla stops looking at them, and what they showed would stay forever. Walks
+ * chunk columns around the camera nearest-first under a per-frame budget.
  */
 public final class SectionCompileScheduler {
     private static final int COLUMNS_PER_FRAME = 128;
@@ -31,14 +35,9 @@ public final class SectionCompileScheduler {
     private SectionPos center;
 
     /** Runs after vanilla schedules visible sections, which are no longer dirty at this point. */
-    public void schedule(ClientLevel level, SectionUpdateTracker tracker, SectionPos camera, int renderDistance,
-                         int queued, LevelRenderState output, RenderRegionCache regions) {
-        int maxRadius = SunflowerConfig.HANDLER.instance().offscreenChunkRadius;
-        if (maxRadius <= 0) {
-            return;
-        }
-
-        this.setRadius(Math.min(renderDistance, maxRadius));
+    public void schedule(ClientLevel level, ViewArea area, SectionUpdateTracker tracker, SectionPos camera, int queued,
+                         LevelRenderState output, RenderRegionCache regions) {
+        this.setRadius(area.getViewDistance());
         if (!camera.equals(this.center)) {
             this.center = camera;
             this.next = 0;
@@ -49,13 +48,16 @@ public final class SectionCompileScheduler {
         for (int i = 0; i < columns && budget > 0; i++) {
             ChunkPos offset = this.offsets.get(this.next);
             this.next = (this.next + 1) % this.offsets.size();
-            budget -= this.scheduleColumn(
-                    level, tracker, camera.x() + offset.x(), camera.z() + offset.z(), regions, output, budget);
+            boolean isNear = Math.max(Math.abs(offset.x()), Math.abs(offset.z()))
+                    <= SunflowerConfig.HANDLER.instance().offscreenChunkRadius;
+            budget -= this.scheduleColumn(level, area, tracker, camera.x() + offset.x(), camera.z() + offset.z(),
+                    isNear, regions, output, budget);
         }
     }
 
-    private int scheduleColumn(ClientLevel level, SectionUpdateTracker tracker, int x, int z, RenderRegionCache regions,
-                               LevelRenderState output, int budget) {
+    /** @param withBlocks whether to compile all dirty sections and not only those that have become empty */
+    private int scheduleColumn(ClientLevel level, ViewArea area, SectionUpdateTracker tracker, int x, int z,
+                               boolean withBlocks, RenderRegionCache regions, LevelRenderState output, int budget) {
         ChunkAccess chunk = level.getChunk(x, z, ChunkStatus.FULL, false);
         if (chunk == null) {
             return 0;
@@ -65,8 +67,12 @@ public final class SectionCompileScheduler {
         for (int y = level.getMinSectionY(); y <= level.getMaxSectionY(); y++) {
             long node = SectionPos.asLong(x, y, z);
             SectionUpdateTracker.SectionDirtyState state = tracker.getDirtyState(node);
-            if (state == null || !state.isDirty()
-                    || chunk.getSection(level.getSectionIndexFromSectionY(y)).hasOnlyAir()) {
+            if (state == null || !state.isDirty()) {
+                continue;
+            }
+
+            boolean isEmpty = chunk.getSection(level.getSectionIndexFromSectionY(y)).hasOnlyAir();
+            if (isEmpty ? !this.hasMesh(area, node) : !withBlocks) {
                 continue;
             }
 
@@ -84,6 +90,11 @@ public final class SectionCompileScheduler {
         }
 
         return scheduled;
+    }
+
+    private boolean hasMesh(ViewArea area, long node) {
+        SectionRenderDispatcher.RenderSection section = area.getRenderSectionAt(SectionPos.of(node).origin());
+        return section != null && section.getSectionMesh() instanceof CompiledSectionMesh;
     }
 
     private void setRadius(int radius) {
