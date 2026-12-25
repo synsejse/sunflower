@@ -8,6 +8,10 @@ import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.awt.Color;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 
 /** Persistent client settings stored at {@code config/sunflower.json5}. */
@@ -23,11 +27,12 @@ public final class SunflowerConfig {
     /** Of {@link #frameWarpOverscan}. */
     public static final int MAX_FRAME_WARP_OVERSCAN = 20;
 
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
     public static final ConfigClassHandler<SunflowerConfig> HANDLER = ConfigClassHandler
             .createBuilder(SunflowerConfig.class)
             .id(Sunflower.id("config"))
             .serializer(config -> GsonConfigSerializerBuilder.create(config)
-                    .setPath(FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5"))
+                    .setPath(FILE)
                     .setJson5(true)
                     .build())
             .build();
@@ -37,9 +42,22 @@ public final class SunflowerConfig {
      * would be {@code null} and take their defaults instead.
      */
     public static void load() {
-        HANDLER.load();
+        if (!HANDLER.load()) {
+            keepBroken();
+        }
         for (ConfigField<?> field : HANDLER.fields()) {
             replaceNull(field);
+        }
+    }
+
+    /** The next save would replace a file that someone made a mistake in with the defaults. */
+    private static void keepBroken() {
+        Path copy = FILE.resolveSibling(FILE.getFileName() + ".broken");
+        try {
+            Files.copy(FILE, copy, StandardCopyOption.REPLACE_EXISTING);
+            Sunflower.LOGGER.error("{} can't be read and is ignored. A copy of it stays at {}", FILE, copy);
+        } catch (IOException failure) {
+            Sunflower.LOGGER.error("{} can't be read and is ignored, and can't be copied to {}", FILE, copy, failure);
         }
     }
 

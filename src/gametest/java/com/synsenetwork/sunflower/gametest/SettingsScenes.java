@@ -46,6 +46,7 @@ final class SettingsScenes extends SceneGroup {
     /** F9, its tabs, the device report, an upscaler that this device lacks, and profiles there and back. */
     void settings() {
         this.removedChoice();
+        this.brokenFile();
         this.context.getInput().pressKey(InputConstants.KEY_F9);
         this.context.waitTicks(6);
         this.screenshot("settings_general");
@@ -74,7 +75,7 @@ final class SettingsScenes extends SceneGroup {
 
     /** A choice that only another version has. As {@code null}, it would crash the settings screen. */
     private void removedChoice() {
-        Path file = FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
+        Path file = this.configFile();
         this.context.runOnClient(client -> {
             SunflowerConfig.HANDLER.save();
             try {
@@ -93,6 +94,63 @@ final class SettingsScenes extends SceneGroup {
                 throw new AssertionError("A removed debug view did not become the default");
             }
         });
+    }
+
+    /** A mistake in the file must not cost anyone the settings in it, which the next save would replace. */
+    private void brokenFile() {
+        Path file = this.configFile();
+        Path copy = file.resolveSibling(file.getFileName() + ".broken");
+        this.context.runOnClient(client -> {
+            try {
+                String saved = Files.readString(file);
+                String broken = saved.replaceFirst(",", "");
+                Files.writeString(file, broken);
+                SunflowerConfig.load();
+                if (!Files.readString(copy).equals(broken)) {
+                    throw new AssertionError("The copy of the broken file is another one");
+                }
+
+                Files.delete(copy);
+                Files.writeString(file, saved);
+                SunflowerConfig.load();
+                if (Files.exists(copy)) {
+                    throw new AssertionError("A file without mistakes counts as broken");
+                }
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private Path configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
+    }
+
+    /** What a control says it requires changes with other settings, also while it stays switched off. */
+    private void requirements(YACLScreen menu) {
+        this.context.runOnClient(client -> {
+            Option<Float> size = this.option(menu, "sun_diameter", Float.class);
+            Option<Boolean> soft = this.option(menu, "soft_sun_shadows", Boolean.class);
+            Option<Boolean> shadows = this.option(menu, "sun_shadows", Boolean.class);
+            soft.requestSet(false);
+            this.checkRequires(size, "soft_sun_shadows");
+            shadows.requestSet(false);
+            this.checkRequires(size, "sun_shadows");
+            shadows.requestSet(true);
+            this.checkRequires(size, "soft_sun_shadows");
+            soft.requestSet(true);
+            if (!size.available()) {
+                throw new AssertionError("Nothing is missing, but a control stays switched off");
+            }
+        });
+    }
+
+    private void checkRequires(Option<?> option, String name) {
+        String required = Component.translatable(
+                "sunflower.config.requires", Component.translatable("sunflower.config." + name)).getString();
+        if (option.available() || !option.description().text().getString().endsWith(required)) {
+            throw new AssertionError("Expected \"" + required + "\", got " + option.description().text().getString());
+        }
     }
 
     /** What has been saved is where Undo goes back to, and changing it back is another change to save. */

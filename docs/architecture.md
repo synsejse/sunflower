@@ -587,7 +587,7 @@ Each lies in the package of the class that it changes, without the leading `net.
 
 ### `config/` — Settings & Persistence
 
-- `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`.
+- `SunflowerConfig` — YACL `ConfigClassHandler` writing commented JSON5 to `config/sunflower.json5`. A file with a mistake in it is copied to `sunflower.json5.broken` before the next save replaces it.
 - `SunflowerConfigScreen` — groups the options into seven YACL tabs. Availability follows live settings. Changes apply at once, and Undo and Cancel go back to what was last saved (`LiveSetting`). `SettingsProfiles` checks profile values against the same controls before applying changes through their pending values. The renderer toggle takes effect at Save.
 - `ProblemNotices` — looks once per tick at whether what the settings ask for can run, by the same `whyNot` that the settings screen shows, and puts a toast up for each new problem.
 - `DebugView` — which internal image to show instead of the finished frame, mirrored by `DebugView` in `frame.slang`. The last one, `HDR_BRIGHTNESS`, shows the finished picture instead and has no place there (`bufferView`).
