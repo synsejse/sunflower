@@ -379,7 +379,6 @@ extension, feature and format that Sunflower asks for.
   before the terrain there counts as its sky.
 - **Dimensions of mods** are as bright as the Overworld at that time. What a mod changes in the color or strength of sky
   light and ambient light doesn't show.
-- **Fluids of mods** that are tagged as water keep their color, but the view from inside is fogged like water.
 - **Better Clouds** draws nothing, as Sunflower turns vanilla's clouds off and draws its own. It says so in the chat.
 - **Mods for dynamic lights** such as LambDynamicLights change nothing near the player, where light is traced, but still
   rebuild chunks when a light moves. The game is better off without them.

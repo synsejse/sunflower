@@ -255,7 +255,7 @@ float3 coloredLightFog(View view)
     return glow * (1 - blindnessOrDarkness()) / range;
 }
 
-// Lava and powder snow hide everything beyond a block or two.
+// Lava, powder snow and the fluids of mods hide everything beyond a few blocks.
 bool seesAir()
 {
     return frame.cameraMedium == Medium::Air || frame.cameraMedium == Medium::Water;

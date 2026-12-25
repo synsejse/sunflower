@@ -127,6 +127,11 @@ float waterOpacity(float distance)
     return 1 - exp(-pow2(distance / WATER_BLOCKS));
 }
 
+float vanillaFogOpacity(float distance)
+{
+    return saturate((distance - frame.environmentalFogStart) * frame.environmentalFogScale);
+}
+
 void addMediumFog(inout AirLayer fog, float distance)
 {
     switch (frame.cameraMedium)
@@ -141,6 +146,9 @@ void addMediumFog(inout AirLayer fog, float distance)
     case Medium::PowderSnow:
         fog.cover(frame.vanillaFogColor, 1 - exp(-distance * distance));
         break;
+    case Medium::OtherFluid:
+        fog.cover(frame.vanillaFogColor, vanillaFogOpacity(distance));
+        break;
     default:
         break;
     }
@@ -149,9 +157,7 @@ void addMediumFog(inout AirLayer fog, float distance)
 // Vanilla clamps the atmospheric fog range for boss encounters. Blindness and darkness take precedence.
 public float bossFogOpacity(float distance)
 {
-    if (frame.bossFog == 0)
-        return 0;
-    return saturate((distance - frame.environmentalFogStart) * frame.environmentalFogScale);
+    return frame.bossFog == 0 ? 0 : vanillaFogOpacity(distance);
 }
 
 // Vanilla's fog in the End is nearly black, and the faintest glow around a lamp would turn that brown.

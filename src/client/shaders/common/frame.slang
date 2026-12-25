@@ -91,6 +91,8 @@ public enum Medium : uint
     Water,
     Lava,
     PowderSnow,
+    // Of a mod, with the fog that it gives vanilla.
+    OtherFluid,
 };
 
 // In the order of DebugView.java.
@@ -124,7 +126,7 @@ public enum DebugView : uint
     ReconstructionGuides,
 };
 
-// FrameUniforms writes this member by member, 688 bytes. Positions and matrices are relative to the camera position, as
+// FrameUniforms writes this member by member, 704 bytes. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame

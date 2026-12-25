@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.environment;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
+import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -50,6 +51,7 @@ public final class Atmosphere {
     private static final int MEDIUM_WATER = 1;
     private static final int MEDIUM_LAVA = 2;
     private static final int MEDIUM_POWDER_SNOW = 3;
+    private static final int MEDIUM_OTHER_FLUID = 4;
 
     /** Leans the path of sun and moon to the south, so that they are never overhead. */
     private static final float ORBIT_TILT = (float) Math.toRadians(-40);
@@ -354,7 +356,7 @@ public final class Atmosphere {
         // Vanilla lets spectators see through lava and snow too.
         boolean seesThrough = viewer != null && viewer.isSpectator();
         out.put(skyColor).put(switch (camera.fogType) {
-            case WATER -> MEDIUM_WATER;
+            case WATER -> this.isInWater(level, camera.blockPos) ? MEDIUM_WATER : MEDIUM_OTHER_FLUID;
             case LAVA -> seesThrough ? MEDIUM_AIR : MEDIUM_LAVA;
             case POWDER_SNOW -> seesThrough ? MEDIUM_AIR : MEDIUM_POWDER_SNOW;
             case ATMOSPHERIC, NONE -> MEDIUM_AIR;
@@ -363,6 +365,11 @@ public final class Atmosphere {
         Vector4f fog = camera.fogData.color;
         float skyLight = level.getBrightness(LightLayer.SKY, camera.blockPos) / MAX_LIGHT_LEVEL;
         out.put(new Vector3f(fog.x, fog.y, fog.z)).put(this.skyLight.follow(skyLight, seconds));
+    }
+
+    /** Not in a fluid that a mod has tagged as water, such as blood. Such a mod also gives vanilla a fog for it. */
+    private boolean isInWater(ClientLevel level, BlockPos camera) {
+        return TranslucentBlock.of(level.getFluidState(camera)) == TranslucentBlock.WATER;
     }
 
     /** Rises at once and fades slowly, so that the beams keep glowing for a moment. */
