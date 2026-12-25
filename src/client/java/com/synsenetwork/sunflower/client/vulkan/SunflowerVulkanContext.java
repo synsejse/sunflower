@@ -283,7 +283,6 @@ public final class SunflowerVulkanContext implements AutoCloseable {
         long usageBytes = 0;
         long budgetBytes = 0;
         long vmaAllocatedBytes = 0;
-        long vmaBlockBytes = 0;
         boolean isFull;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -299,14 +298,13 @@ public final class SunflowerVulkanContext implements AutoCloseable {
                 usageBytes += heap.usage();
                 budgetBytes += heap.budget();
                 vmaAllocatedBytes += heap.statistics().allocationBytes();
-                vmaBlockBytes += heap.statistics().blockBytes();
             }
             VmaBudget main = budgets.get(this.mainHeap);
             isFull = this.hasMemoryBudget && main.usage() > main.budget();
         }
 
-        return new VramStats(usageBytes, budgetBytes, vmaAllocatedBytes, vmaBlockBytes,
-                this.totalDeviceLocalBytes, this.hasMemoryBudget, isFull);
+        return new VramStats(usageBytes, budgetBytes, vmaAllocatedBytes, this.totalDeviceLocalBytes,
+                this.hasMemoryBudget, isFull);
     }
 
     /** Names a Vulkan object for validation messages and GPU captures. */

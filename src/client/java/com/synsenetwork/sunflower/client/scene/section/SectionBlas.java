@@ -20,7 +20,6 @@ public record SectionBlas(
         Kind kind,
         @Nullable SectionMaterialBuffer materials,
         int triangleCount,
-        long uncompactedSizeBytes,
         boolean compacted) {
 
     public enum Kind {
@@ -36,12 +35,12 @@ public record SectionBlas(
 
     SectionBlas(AccelerationStructure structure, BlockPos origin, List<SectionGeometry.Layer> layers,
                 Kind kind, @Nullable SectionMaterialBuffer materials, int triangleCount) {
-        this(structure, origin, layers, kind, materials, triangleCount, structure.sizeBytes, false);
+        this(structure, origin, layers, kind, materials, triangleCount, false);
     }
 
     SectionBlas withCompacted(AccelerationStructure compactedStructure) {
         return new SectionBlas(compactedStructure, this.origin, this.layers, this.kind, this.materials,
-                this.triangleCount, this.uncompactedSizeBytes, true);
+                this.triangleCount, true);
     }
 
     /** Frees everything it has on the GPU. Compaction only replaces the structure. */

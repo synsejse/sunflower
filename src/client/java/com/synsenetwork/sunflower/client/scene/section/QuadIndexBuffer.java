@@ -83,10 +83,6 @@ public final class QuadIndexBuffer implements AutoCloseable {
         return created;
     }
 
-    long sizeBytes() {
-        return this.buffers.values().stream().mapToLong(buffer -> buffer.sizeBytes).sum();
-    }
-
     @Override
     public void close() {
         this.buffers.values().forEach(SunflowerBuffer::close);

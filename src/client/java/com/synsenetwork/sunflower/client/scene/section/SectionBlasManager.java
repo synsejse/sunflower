@@ -28,17 +28,14 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Tracks their coverage separately so distant terrain can follow arrivals and departures alone.
  */
 public final class SectionBlasManager implements AutoCloseable {
-    /** Snapshot of terrain BLAS counts, triangle count, compaction progress, and GPU buffer bytes. */
+    /** Snapshot of terrain BLAS counts, triangle count, compaction progress, and the bytes that only the GPU uses. */
     public record Stats(
             int blasCount,
-            int compactedCount,
             int pendingCompactCount,
             int waitingSections,
             long blasBytes,
-            long uncompactedBytes,
             long triangleCount,
             long scratchBytes,
-            long indexBytes,
             long materialBytes) {
     }
 
@@ -172,26 +169,19 @@ public final class SectionBlasManager implements AutoCloseable {
     }
 
     public Stats stats(SectionUpload upload) {
-        int compactedCount = 0;
         long blasBytes = 0;
-        long uncompactedBytes = 0;
         long triangleCount = 0;
         long materialBytes = 0;
 
         for (Entry entry : this.terrain) {
             SectionBlas blas = entry.blas;
-            if (blas.compacted()) {
-                compactedCount++;
-            }
             blasBytes += blas.structure().sizeBytes;
-            uncompactedBytes += blas.uncompactedSizeBytes();
             triangleCount += blas.triangleCount();
             materialBytes += blas.materials() != null ? blas.materials().sizeBytes() : 0;
         }
 
-        return new Stats(this.terrain.size(), compactedCount, this.compactor.pendingCount(), this.waiting.size(),
-                blasBytes, uncompactedBytes, triangleCount, upload.batch.scratchBytes(), this.indices.sizeBytes(),
-                materialBytes);
+        return new Stats(this.terrain.size(), this.compactor.pendingCount(), this.waiting.size(),
+                blasBytes, triangleCount, upload.batch.scratchBytes(), materialBytes);
     }
 
     /**

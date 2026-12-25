@@ -59,13 +59,8 @@ public final class TlasBuilder implements AutoCloseable {
     private static final long NO_MATERIAL_BUFFER = 0;
     private static final long NO_FACE_MAP = 0;
 
-    /** Snapshot of TLAS instance count and GPU buffer bytes across all in-flight slots. */
-    public record Stats(
-            int instanceCount,
-            long structureBytes,
-            long instanceBufferBytes,
-            long recordBufferBytes,
-            long scratchBytes) {
+    /** Snapshot of the TLAS instance count and the bytes that only the GPU uses, across all in-flight slots. */
+    public record Stats(int instanceCount, long structureBytes, long scratchBytes) {
     }
 
     private static final class Slot {
@@ -141,20 +136,10 @@ public final class TlasBuilder implements AutoCloseable {
 
     public Stats stats() {
         long structureBytes = 0;
-        long instanceBufferBytes = 0;
-        long recordBufferBytes = 0;
-
         for (Slot slot : this.slots) {
-            if (slot.structure == null) {
-                continue;
-            }
-            structureBytes += slot.structure.sizeBytes;
-            instanceBufferBytes += slot.instances.sizeBytes;
-            recordBufferBytes += slot.records.sizeBytes;
+            structureBytes += slot.structure != null ? slot.structure.sizeBytes : 0;
         }
-
-        return new Stats(this.lastInstanceCount, structureBytes, instanceBufferBytes, recordBufferBytes,
-                this.scratch.sizeBytes());
+        return new Stats(this.lastInstanceCount, structureBytes, this.scratch.sizeBytes());
     }
 
     /** All scenes must have recorded this frame's BLAS builds. */

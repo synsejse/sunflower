@@ -48,12 +48,8 @@ public final class DynamicScene implements AutoCloseable {
     /** The same for hands, which are so close and small that this much would open gaps between the sides of an item. */
     private static final float HAND_LAYER_SPACING = 1e-5f;
 
-    /** Snapshot of the last frame's dynamic geometry and the GPU bytes behind it. */
-    public record Stats(int objectCount, long triangleCount, long structureBytes, long geometryBytes,
-                        long scratchBytes) {
-        public long totalBytes() {
-            return this.structureBytes + this.geometryBytes + this.scratchBytes;
-        }
+    /** Snapshot of the last frame's dynamic geometry and the bytes behind it that only the GPU uses. */
+    public record Stats(int objectCount, long triangleCount, long structureBytes, long scratchBytes) {
     }
 
     /** An object's slice of a frame's mesh. {@code origin} is in world space. */
@@ -309,8 +305,7 @@ public final class DynamicScene implements AutoCloseable {
 
     public Stats stats() {
         DynamicBlasBuilder.Stats blas = this.blasBuilder.stats();
-        return new Stats(this.objects.size(), blas.triangleCount(), blas.structureBytes(), blas.geometryBytes(),
-                blas.scratchBytes());
+        return new Stats(this.objects.size(), blas.triangleCount(), blas.structureBytes(), blas.scratchBytes());
     }
 
     /** Forgets all objects, whose ids mean something else in the next world. */

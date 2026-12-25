@@ -10,7 +10,6 @@ public record VramStats(
         long usageBytes,
         long budgetBytes,
         long vmaAllocatedBytes,
-        long vmaBlockBytes,
         long totalBytes,
         boolean osBudget,
         boolean isFull) {

@@ -27,8 +27,8 @@ final class DynamicBlasBuilder implements AutoCloseable {
     private static final int BLAS_SLOTS = MASKS.length * CULL_MODES;
     private static final int MIN_VERTEX_CAPACITY = 1 << 14;
 
-    /** Snapshot of the last frame's triangles and the GPU bytes held across all in-flight slots. */
-    record Stats(long triangleCount, long structureBytes, long geometryBytes, long scratchBytes) {
+    /** Snapshot of the last frame's triangles and the bytes that only the GPU uses, across all in-flight slots. */
+    record Stats(long triangleCount, long structureBytes, long scratchBytes) {
     }
 
     private static final class Slot {
@@ -68,18 +68,12 @@ final class DynamicBlasBuilder implements AutoCloseable {
 
     Stats stats() {
         long structureBytes = 0;
-        long geometryBytes = 0;
-
         for (Slot slot : this.slots) {
             for (AccelerationStructure structure : slot.structures) {
                 structureBytes += structure != null ? structure.sizeBytes : 0;
             }
-            if (slot.vertices != null) {
-                geometryBytes += slot.vertices.sizeBytes + slot.previousPositions.sizeBytes;
-            }
         }
-
-        return new Stats(this.lastTriangleCount, structureBytes, geometryBytes, this.batch.scratchBytes());
+        return new Stats(this.lastTriangleCount, structureBytes, this.batch.scratchBytes());
     }
 
     /** Records the builds and returns the non-empty BLASes, valid for this frame. */
