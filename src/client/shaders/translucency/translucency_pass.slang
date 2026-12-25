@@ -280,7 +280,8 @@ void main(uint2 pixel : SV_DispatchThreadID)
                         * specularResponse(material.normal, -direction, frame.lightDirection, RIPPLE_ROUGHNESS);
                     reflection = linearToGamma(gammaToLinear(reflection) + sun);
                 }
-                reflection = reflectedLayers.over(reflection * (tracesReflection ? 1 : surface.skyLight));
+                bool isShaded = !tracesReflection && frame.dimension != Dimension::Nether;
+                reflection = reflectedLayers.over(reflection * (isShaded ? surface.skyLight : 1));
             }
             result.append(fog.over(reflection), material.reflectance);
         }
