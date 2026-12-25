@@ -12,6 +12,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Util;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -55,6 +57,8 @@ public final class LightGrid implements AutoCloseable {
     private static final long SCAN_BUDGET_NS = 1_000_000;
     private static final Vec3 HELD_OFFSET = new Vec3(0, -0.3, 0);
     private static final double HELD_FORWARD = 0.4;
+    /** To the side of the hand that holds the item, so that things cast shadows past themselves and not behind them. */
+    private static final double HELD_SIDEWAYS = 0.35;
     /** How far the light of a held item stays away from a wall that the player leans against, in blocks. */
     private static final double HELD_WALL_GAP = 0.2;
 
@@ -187,13 +191,16 @@ public final class LightGrid implements AutoCloseable {
     }
 
     private @Nullable HeldLight findHeldLight(LocalPlayer player, float partialTicks, float turnDegrees) {
-        EntityLights.Glow glow = player.isSpectator() ? null : this.entityLights.glowInHands(player);
+        InteractionHand hand = this.entityLights.brighterHand(player);
+        EntityLights.Glow glow = player.isSpectator() ? null : this.entityLights.glowOf(player.getItemInHand(hand));
         if (glow == null) {
             return null;
         }
 
-        Vec3 ahead = player.getViewVector(partialTicks).yRot((float) -Math.toRadians(turnDegrees));
-        Vec3 offset = ahead.scale(HELD_FORWARD).add(HELD_OFFSET);
+        boolean isOnTheRight = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
+        Vec3 aside = Vec3.directionFromRotation(0, player.getViewYRot(partialTicks) + (isOnTheRight ? 90 : -90));
+        Vec3 offset = player.getViewVector(partialTicks).scale(HELD_FORWARD).add(aside.scale(HELD_SIDEWAYS))
+                .yRot((float) -Math.toRadians(turnDegrees)).add(HELD_OFFSET);
         Vec3 way = offset.normalize();
         Vec3 eye = player.getEyePosition(partialTicks);
         // Behind the surface of a wall or the floor it would light nothing of what is in view.

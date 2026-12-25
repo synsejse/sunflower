@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.scene.light;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.ARGB;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
@@ -261,7 +262,8 @@ public final class EntityLights {
             case ItemEntity item -> this.glowOf(item.getItem());
             case ItemFrame frame -> this.glowOf(frame.getItem());
             // LightGrid takes care of the player's own hands.
-            case LivingEntity living when living != Minecraft.getInstance().player -> this.glowInHands(living);
+            case LivingEntity living when living != Minecraft.getInstance().player ->
+                    this.glowOf(living.getItemInHand(this.brighterHand(living)));
             default -> null;
         };
         if (own != null || !Minecraft.getInstance().shouldEntityAppearGlowing(entity)) {
@@ -280,14 +282,12 @@ public final class EntityLights {
         return new Glow(new Vector3f(1, 0.4f, 1).mul(brightness), DRAGON_DEATH_RANGE);
     }
 
-    /** That of the hand with the brighter item, {@code null} if neither gives light. */
-    @Nullable Glow glowInHands(LivingEntity entity) {
+    /** The one whose item gives more light. */
+    InteractionHand brighterHand(LivingEntity entity) {
         Glow main = this.glowOf(entity.getMainHandItem());
         Glow other = this.glowOf(entity.getOffhandItem());
-        if (main == null || other == null) {
-            return main != null ? main : other;
-        }
-        return main.brightness() >= other.brightness() ? main : other;
+        boolean otherIsBrighter = other != null && (main == null || other.brightness() > main.brightness());
+        return otherIsBrighter ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
     }
 
     /** {@code null} for items that don't glow. */

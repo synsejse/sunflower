@@ -192,7 +192,7 @@ Experimental and off by default.
 ### Hands and denoising
 
 - **Hands in the world**. Shadows and reflections show the model of the player instead of the hands in view. The light
-  of a held item comes from a point near the eye, not from the item.
+  of a held item comes from a point half a block from the eye, on the side of its hand, not from the item.
 - **Light on hands** is that at the camera and follows with a delay of about 0.15 s. No shadow crosses a single finger,
   and polished items mirror nothing sharply. Under water, hands get its tint but no fog.
 - **Lag**. The denoiser averages up to a second. Shadows of lamps can soften, and changes take a moment: 0.6 s after
