@@ -11,6 +11,8 @@ public static const uint COLUMN_PIXELS = 8;
 public static const uint SLICES = 64;
 // Grid range in blocks, derived from the shadow map distance in Complementary Shaders.
 public static const float GRID_RANGE = 188;
+// Of the glow of lamps.
+public static const float GLOW_RANGE = 128;
 
 public uint2 gridColumns()
 {

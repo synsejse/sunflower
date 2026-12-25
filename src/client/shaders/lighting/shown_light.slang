@@ -1,5 +1,6 @@
 // The light on what the camera sees, as the denoisers have smoothed it and composite_pass.slang shows it.
 module shown_light;
+import common.color;
 import common.frame;
 import common.visible_surface;
 import foliage.foliage;
@@ -13,13 +14,7 @@ public float3 shownDiffuseLight(float3 light)
     // DebugView.showsNoisyLight
     bool isNoisy = frame.debugView == DebugView::NoisySunShadow || frame.debugView == DebugView::NoisyDiffuse
         || frame.debugView == DebugView::NoisySpecular;
-    return frame.has(Feature::SmoothRelief) && !isNoisy ? fromYCoCg(light) : light;
-}
-
-float3 fromYCoCg(float3 light)
-{
-    float even = light.x - light.z;
-    return max(float3(even + light.y, light.x + light.z, even - light.y), 0);
+    return frame.has(Feature::SmoothRelief) && !isNoisy ? max(fromYCoCg(light), 0) : light;
 }
 
 // All light over pi that a surface can reflect evenly. `diffuse` and `sunShadow` are its texels of Target.DIFFUSE and

@@ -34,7 +34,6 @@ static const float END_FAR_EXPONENT = 2.5;
 static const float END_CURVE = 0.55;
 // Terrain that lets less than this through hides the beams behind it.
 static const float END_MIN_SHARE = 0.01;
-static const float GLOW_RANGE = 128;
 // How many blocks of the world one unit of the smoke's noise spans, and its three octaves.
 static const float SMOKE_SCALE = 0.0015;
 static const uint SMOKE_OCTAVES = 3;

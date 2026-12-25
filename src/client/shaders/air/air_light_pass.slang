@@ -34,7 +34,6 @@ static const uint REVEALED_SAMPLES = 4;
 // Keeps points off the surface that ends their column.
 static const float SURFACE_GAP = 0.05;
 
-static const float GLOW_RANGE = 128;
 // How many emitters compete for the shadow ray of a point.
 static const uint GLOW_CANDIDATES = 8;
 static const uint GLOW_POINTS = 3;

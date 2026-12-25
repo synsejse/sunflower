@@ -32,6 +32,19 @@ public float luma(float3 color)
     return dot(color, float3(0.299, 0.587, 0.114));
 }
 
+// Brightness and two differences of color, along which colors differ the least from each other.
+public float3 toYCoCg(float3 color)
+{
+    float brightness = dot(color, float3(0.25, 0.5, 0.25));
+    return float3(brightness, 0.5 * (color.r - color.b), dot(color, float3(-0.25, 0.5, -0.25)));
+}
+
+public float3 fromYCoCg(float3 color)
+{
+    float withoutGreen = color.x - color.z;
+    return float3(withoutGreen + color.y, color.x + color.z, withoutGreen - color.y);
+}
+
 // A color that a half-float image can hold. A single NaN or infinity would spread over the screen with the bloom.
 public float3 storableLight(float3 color)
 {

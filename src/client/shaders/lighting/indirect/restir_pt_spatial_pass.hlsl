@@ -116,7 +116,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     // The target function has the light as the surface reflects it both ways at once.
     float2 shares = reflectedShares(surface, direction);
     float3 light = reservoir.targetFunction * reservoir.weightSum
-        / max(shares.x + shares.y * SPECULAR_IMPORTANCE, 1e-6);
+        / max(combinedShare(shares), 1e-6);
     if (sharedSpecularShare(surface.seen.roughness) > 0)
     {
         float3 mirrored = light * shares.y;
