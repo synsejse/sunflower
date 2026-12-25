@@ -4,7 +4,7 @@
 # NGX to look.
 #
 # The library still needs the NGX core of the NVIDIA driver, libnvidia-ngx.so.1, which it finds with dlopen. On NixOS
-# that lives in /run/opengl-driver/lib, which this shell doesn't put on LD_LIBRARY_PATH (see docs/limitations.md).
+# that lives in /run/opengl-driver/lib, which shell.nix puts on LD_LIBRARY_PATH.
 #
 # NVIDIA's DLSS licence is not free: the SDK may only be passed on inside an application, never on its own.
 { lib

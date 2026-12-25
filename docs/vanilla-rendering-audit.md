@@ -32,8 +32,9 @@ For the resulting implementation, see [the frame flow](architecture.md) and
   request when the vanilla particle renderer has no groups to draw.
 
 The second pass ran in the main project using temporary game-test worlds. The comparison counters and
-reference implementations are removed. See [measurements](limitations.md#memory--performance) for the
-allocation counts, the forest benchmark and the limits of each check.
+reference implementations are removed. `docs/limitations.md` as of commit `6159c8f` has the allocation counts,
+the forest benchmark and the limits of each check, and [Memory & Performance](limitations.md#memory--performance)
+what it all takes.
 
 ## Findings at the audited revision
 
@@ -54,8 +55,8 @@ There are also a few places where Minecraft prepares a draw that Sunflower has a
 | 6 | Use mapped chunk staging when safe | The existing mapped path handled a full load under validation and removes one CPU copy | Ring capacity, worker stalls, memory footprint and frame times |
 
 The first four have narrow ownership boundaries. The last two change how the terrain allocator behaves.
-The trials below establish how much work can be removed. The short timing comparison in the limitations
-document covers the resulting implementation as a whole.
+The trials below establish how much work can be removed. `docs/limitations.md` as of commit `6159c8f` has a short
+timing comparison of the resulting implementation as a whole.
 
 ## From extraction to presentation
 
@@ -247,7 +248,7 @@ moon and dimension. Removing that state would change the lighting.
   current and previous positions. `DynamicBlasBuilder.upload` gathers runs into mapped buffers.
   All 2,880,402 dynamic vertices counted in the rainy trial came from quads. Four vertices with shared
   indices could remove one third of vertex records in that scene. An earlier combined shader experiment
-  regressed the G-buffer pass, as recorded in [limitations](limitations.md). Test indexing alone.
+  regressed the G-buffer pass from 2.23 to 3.03 ms. Test indexing alone.
   A smaller change would gather previous positions straight into the mapped destination once run offsets
   are known. Preserve particle identities, mixed primitives, hand transforms and motion history.
 - **Hands.** `SunflowerRenderer.captureHands` submits traced geometry. `GameRenderer.renderItemInHand`

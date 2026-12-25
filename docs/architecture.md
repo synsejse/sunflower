@@ -23,7 +23,7 @@ flowchart TD
     SP --> G
     L --> G
     G --> S["sun_shadow_pass.slang (1 tinted shadow ray to the sun's disc)"]
-    G --> TR["translucency_pass.slang (up to 8 layers, 3 reflected rays)"]
+    G --> TR["translucency_pass.slang (up to 8 layers, a reflected ray for each)"]
     G --> T["restir_di_temporal_pass.slang (a light from random ones or last frame, 1 ray)"]
     R["Previous frame's reservoirs"] -.-> T
     T --> U["restir_di_spatial_pass.slang (a light from 2 neighbours, 1 ray)"]

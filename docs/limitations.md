@@ -1,387 +1,480 @@
 # Current Limitations
 
+What looks wrong, doesn't work, costs a lot or hasn't been tested. [Features](features.md) lists what works and
+[Architecture](architecture.md) explains how.
+
+Unless a line says otherwise, measurements come from a Radeon RX 9060 XT with Mesa's RADV on Linux and a Ryzen 5 9600X.
+"Traced" is the size at which rays are traced, before upscaling. A PQ step is one of the 1023 steps of brightness of an
+HDR10 picture. A commit after a number says that the renderer has changed since.
+
+[Fix priorities](#fix-priorities) · [Verification gaps](#verification-gaps) · [Other mods](#other-mods) ·
+[Memory and performance](#memory--performance)
+
 ## Fix priorities
 
-Issues are sorted by impact on the affected player, then by estimated effort to fix and verify.
-**Easy** means a local change, **Moderate** spans several paths or scenes, and **Hard** involves GPU debugging,
-changes across the renderer or work with an external library.
+**Easy** means a local change, **Moderate** spans several paths or scenes, and **Hard** involves GPU debugging, changes
+across the renderer or an external library.
 
-[High](#high) · [Medium](#medium) · [Low](#low) · [Verification gaps](#verification-gaps) · [Measurements](#memory--performance)
-
-### High
-
-| Difficulty | What blocks a feature or disrupts play | First step |
+| Impact | Effort | What is left to fix |
 | --- | --- | --- |
-| Hard | [FSR frame generation](#fsr-frame-generation) rebuilds its context when the picture size changes. | Time context creation separately from swapchain recreation. |
-
-### Medium
-
-| Difficulty | Visible errors or recurring performance costs |
-| --- | --- |
-| Moderate | [Dimensions without a skybox](#world-geometry-and-atmosphere) inherit Nether lighting and fog. |
-| Moderate | [Material and glow guesses](#materials-and-emitters) can fail on some resource packs. |
-| Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines that leave alpha unchanged. |
-| Moderate | [FSR upscaling](#fsr-4-upscaling) can magnify noise and leave coarse edges around vanilla draws. |
-| Hard | [Modded models](#world-geometry-and-atmosphere) can disappear from the traced scene. |
-| Hard | [Underwater shadows](#materials-and-emitters) can stretch at low sun. |
-| Hard | [Thin layers and moving reflections](#motion-and-reprojection) can smear or break up with TAA, upscaling or frame generation. |
-| Hard | [Hand lighting](#hands-and-denoising) misses local shadows and sharp reflections. Hands and outlines can drift in [generated frames](#fsr-frame-generation). |
-| Hard | [Fast turns](#frame-warp) expose guessed edges. A wider margin traces more pixels. |
-| Hard | [Frame images](#dynamic-geometry-and-frame-costs), [fog](#fog--volumetrics) and [denoisers](#hands-and-denoising) consume substantial GPU memory. |
-| Hard | [Terrain, moving geometry and water](#dynamic-geometry-and-frame-costs) add work as scene complexity and water coverage grow. |
-
-### Low
-
-| Difficulty | Local artifacts and smaller gaps |
-| --- | --- |
-| Easy | [Bright colors can shift hue](#weather-and-color). The existing control affects the whole picture. |
-| Moderate | [Smoke and beams can jump](#fog--volumetrics) every 64,000 blocks. |
-| Moderate | [Fine details shimmer or soften](#anti-aliasing), especially stars, flames and [backlit foliage](#hands-and-denoising). |
-| Moderate | [Fog, shafts and clouds](#fog--volumetrics) lose detail or lag behind motion. |
-| Moderate | [Wind, puddles and foliage shadows](#weather-and-color) disagree about what moves or stays dry. |
-| Moderate | [Sky color](#world-geometry-and-atmosphere) and [exposure](#weather-and-color) miss differences between places and times of day. |
-| Moderate | [Sign text and name tags](#world-geometry-and-atmosphere) ignore traced lighting. |
-| Hard | [Moving entities and small emitters](#materials-and-emitters) have limited light and shadow coverage. |
-| Hard | [Dense smoke and stacked glass](#world-geometry-and-atmosphere) can exceed the translucent layer limit. |
+| High | Hard | A new picture size [rebuilds FSR's frame generator](#fsr-frame-generation), which can interrupt play. Time that apart from the swapchain first. |
+| Medium | Moderate | [Dimensions without a skybox](#world-geometry-and-atmosphere) look like the Nether. |
+| Medium | Moderate | [Guesses about materials and glow](#materials-and-emitters) fail with some resource packs. |
+| Medium | Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines. |
+| Medium | Moderate | [FSR upscaling](#fsr-4-upscaling) enlarges noise and leaves coarse edges around what vanilla draws. |
+| Medium | Hard | [Modded models](#world-geometry-and-atmosphere) can be missing from the traced picture. |
+| Medium | Hard | [Shadows in water](#water) stretch while the sun is low. |
+| Medium | Hard | [Thin layers and moving reflections](#motion-and-reprojection) smear or break up. |
+| Medium | Hard | [Hands](#hands-and-denoising) get no shadow across a single finger and no sharp reflections. |
+| Medium | Hard | [Fast turns](#frame-warp) show guessed edges. |
+| Medium | Hard | [GPU memory and frame time](#memory--performance) grow with resolution, plants, water and moving things. |
+| Low | Easy | [Bright colors](#weather-and-color) shift in hue. |
+| Low | Moderate | [Fine details](#anti-aliasing) shimmer, [light in the air and clouds](#fog--volumetrics) lag, and smoke and beams can show a seam every 64,000 blocks. |
+| Low | Moderate | [Wind, puddles and foliage shadows](#weather-and-color) disagree about what moves or stays dry. |
+| Low | Moderate | [The sky](#world-geometry-and-atmosphere) and [exposure](#weather-and-color) miss differences between places and times of day. Signs and name tags [ignore traced light](#world-geometry-and-atmosphere). |
+| Low | Hard | [Lights of entities](#materials-and-emitters) and [stacked translucent layers](#world-geometry-and-atmosphere) are limited in number. |
 
 ### Verification gaps
 
-These are estimates for **checking** a risk. A missing test does not establish a defect.
+A missing test doesn't mean that something is broken.
 
-| Impact if broken | Difficulty | What still needs checking |
+| Impact if broken | Effort | What still needs checking |
 | --- | --- | --- |
-| High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine, on a Linux driver. |
-| High | Moderate | [Peak memory and frame times](#distant-terrain) with a populated 256-chunk cache, including multiplayer and the Nether. |
-| High | Hard | [DLSS](#dlss-never-run) initialization, jitter, motion vectors and presentation on supported NVIDIA hardware. |
-| Medium | Moderate | [FSR 4](#fsr-4-upscaling) in difficult scenes, [FSR 3.1](#fsr-31) on other GPUs and [frame generation](#fsr-frame-generation) with particles and menus. |
-| Medium | Hard | [HDR and scRGB](#hdr-output-experimental) on real displays, [frame pacing](#fsr-frame-generation) with variable refresh and [mouse latency](#frame-warp). |
-| Low | Easy | [Light grid cost](#dynamic-geometry-and-frame-costs) over lava lakes. |
-
-[Redistribution restrictions](#jars-with-libraries), [hardware requirements](#device-support) and vendor support limits
-constrain where Sunflower can ship or run. The detailed notes below follow the frame, with past performance comparisons kept together.
+| High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine. |
+| High | Moderate | [Distant terrain](#distant-terrain) with a full cache at 256 chunks, on servers and in the Nether: peak memory and frame times. |
+| High | Hard | [DLSS](#dlss-never-run) on an NVIDIA GPU. |
+| Medium | Moderate | [FSR 4](#fsr-4-upscaling) in rain, caves and fast turns, [FSR 3.1](#fsr-31) on other GPUs, [frame generation](#fsr-frame-generation) with particles and menus. |
+| Medium | Hard | [HDR](#hdr-output-experimental), [frame pacing](#fsr-frame-generation) and [mouse latency](#frame-warp) on real displays. |
 
 ## Missing World Elements
 
 ### Distant terrain
 
-- **Storage and range**. Experimental distant terrain uses Voxy 0.2.21-beta. In the Nether the border fog reaches full opacity at the smaller of the render distance and 256 blocks, using the greater of horizontal distance and vertical offset. Terrain comes from chunks the client has received. Distant Terrain Radius stops at 256 chunks (the 4096-block ray limit). Larger populated areas require more memory and take longer to load. The platform jars omit Voxy. Players need the [locally built storage companion](development.md#distant-terrain).
+Experimental and off by default.
 
-  **Memory and loading**. Splitting tiles one chunk ahead of full detail puts more instances in the TLAS. The mesh buffer pool holds up to 24 MiB of idle 168 KiB pages per world. The smaller last page of a mesh is allocated at its size. Pending meshes can use more. Large tiles still need contiguous arrays for face maps and material references and a contiguous GPU upload slice. The TLAS caches three block coordinates and a layer count per reserved instance in each in-flight slot. Up to eight mesh jobs can wait for builds. Old GPU buffers can remain live until deferred destruction. Peak memory hasn't been measured, only what [settled meshes](#distant-terrain-and-frame-times) take. Neither [measured Mosslorn flight](#distant-terrain-and-frame-times) forces a split after `043d738`. A teleport or a fast enough flight can still force a split on the render thread when full detail reaches a whole tile. After a resource reload, distant tiles are missing until the worker reads and meshes them again and the render thread finishes their builds, nearest first.
-
-  **Geometry and coverage**. Unexplored areas stay empty. The mesher uses vertical bounds and face coverage, with one sprite per side. Stairs can become boxes, thin shapes can disappear, and connected textures and flowing fluids lose detail. Biome tints come from each block's own tint sources at its voxel's biome, without the blending between biomes that full detail has, and a block with several tints uses the first source that provides a color. Below the surface, dimensions with sky light keep only what the sky lights, and those without mesh every exposed face down to the bottom of the world, sealed caves included, which hasn't been timed. Gaps can appear before Voxy has saved or loaded an area. Changing voxel size can shift the silhouette. Linux singleplayer coverage on a Radeon RX 9060 XT includes the forest and [Mosslorn flights](#distant-terrain-and-frame-times). Multiplayer and Windows are untested. There is no full-cache timing at the largest radius.
+- **Needs a Voxy that you build yourself**. The jars don't include it. It takes the [storage
+  companion](development.md#distant-terrain) made from Voxy 0.2.21-beta.
+- **Only what you have explored**. The terrain comes from chunks that the client has received. Everything else stays
+  empty, and gaps show until Voxy has saved or loaded an area. After a resource reload, distant terrain is missing until
+  it is meshed again, nearest first.
+- **Reach**. It ends at 256 chunks, as far as a ray goes. In the Nether, fog hides everything from 256 blocks on.
+- **Simple shapes**. Stairs are whole blocks, and plants, torches, fences and chains are missing. Each side of a block
+  has one texture, so connected textures and flowing fluids lose detail. The colors of biomes don't blend into each
+  other. Silhouettes can shift where the size of the voxels changes.
+- **Memory**. With about 3000×3000 explored blocks of forests and hills and a radius of 128 chunks, the meshes take 298
+  MiB of graphics memory at a detail of 256 blocks, 830 MiB at the default of 512 and 1,775 MiB at 1024. The peak while
+  loading hasn't been measured.
+- **Frame time**. In those hills the detail doesn't change the GPU time. In a large city with a radius of 256, a detail
+  of 512 instead of 256 blocks costs about 7 % of the frame rate: 40.6 instead of 43.7 fps over the rooftops, at
+  2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`6159c8f`). In dimensions without sky light, caves that nobody
+  can see into are meshed too, which hasn't been timed.
+- **Teleports and fast flights** can make the render thread split many tiles in one frame, which can show as a hitch.
+  Neither of two measured flights in that city needed it.
+- **Untested** on servers and on Windows.
 
 ### World geometry and atmosphere
 
-- **Out of view**. Entities and block entities that vanilla culls count within 48 blocks of the camera. Farther away their shadows and reflections end, and their translucent parts never show in a reflection.
-- **Modded moving blocks**. Moving blocks use vanilla’s moving block geometry. A renderer that supplies extra geometry outside the captured submissions may lose those parts or draw them as overlays. Compatibility depends on the mod.
-- **Text overlays**. Vanilla draws submitted sign text and name tags after the traced world. They miss traced shadows and the tint of intervening traced glass.
-- **Overworld lighting**. The sky palette uses the sun’s height for both dawn and dusk. The direction of light still changes. Cloud lighting does not trace terrain shadows at each cloud sample.
-- **Sky and altitude**. The Overworld sky has no atmospheric model for changing elevation. Camera height still affects cave shading, haze and the view through clouds.
-- **Dimensions and camera effects**. A dimension with no skybox follows the Nether path. Sunflower does not darken the view as the camera falls into the void.
-- **Translucent layers**. `LayerStack` keeps the nearest eight hits. Only layers whose visible reflection exceeds a threshold get a reflection ray. The others show the sky as far as it lights them.
+- **What is out of view**. Entities and block entities that vanilla culls cast shadows and show in reflections only
+  within 48 blocks of the camera. Their translucent parts never show in a reflection.
+- **Modded models**. Sunflower traces what mods submit the way vanilla does. What a mod draws by other means can be
+  missing or lie over the picture.
+- **Sign text and name tags**. Vanilla draws them over the traced picture, so they get no traced shadows, and glass in
+  front of them doesn't tint them.
+- **Dimensions without a skybox** go the way of the Nether: its haze that lights surfaces, its storm and its nearby
+  border fog, in the fog color of their own biomes.
+- **Overworld sky**. Dawn has the colors of dusk in reverse. The sky doesn't change with the height of the camera, and
+  mountains cast no shadows onto clouds.
+- **The void**. The view doesn't darken as the camera falls into it.
+- **Translucent layers**. Only the nearest eight along a ray show, which dense smoke or stacked glass can exceed. Layers
+  that would reflect less than 2 % of the picture mirror the sky alone.
 
 ## Anti-Aliasing
 
-- **A softer picture**. TAA and FXAA can soften distant textures. Neither runs on an upscaled picture. If sharpening is enabled, its strength doubles for native TAA. Upscaled pictures still get the base sharpening.
-- **Motion and newly visible edges**. TAA tightens its history clamp as motion reaches eight pixels per frame, and starts over where an entity or a particle has moved away. What the camera reveals behind terrain and shadows that move only get the clamp, and can trail faintly on rough textures. Where it rejects history, only the current frame and any enabled FXAA remain.
-- **Tiny lights can shimmer**. At low traced resolutions a camera ray can miss a whole flame. Distant light bokeh widens the glow of the emissive texels the camera sees.
-- **Stars in motion**: Overworld stars have softer edges where a pixel straddles two star cells. The filter covers at most one cell in width, so stars can still shimmer near the horizon at low traced resolutions. The End and the specks inside nebulae still use point samples. The cost of the filter hasn't been timed.
-- **Water and glass**. The reflected distance models camera motion in a local mirror. Waves change the mirror between frames and a reflected mob can move independently. Those changes and reflections of the sky can still soften in motion.
-- **Overlays**. Vanilla text, outlines and HUD elements are drawn after Sunflower’s TAA and FXAA.
+- **A softer picture**. TAA and FXAA soften distant textures. Neither runs on an upscaled picture.
+- **Trails**. What the camera uncovers behind terrain, and shadows that move, can trail faintly on rough textures with
+  TAA.
+- **Tiny lights**. At low traced resolutions a ray can miss a whole flame, which then shimmers. Distant light bokeh only
+  widens what the rays have found.
+- **Stars** can shimmer near the horizon at low traced resolutions. Those of the End and inside nebulae aren't filtered
+  at all.
+- **Water and glass**. Motion of a reflection is worked out for a flat and still mirror. What waves, moving mobs or the
+  sky do in it softens in motion.
+- **Overlays**. Vanilla's text, outlines and HUD are drawn after TAA and FXAA, which don't smooth them.
 
 ## Fog & Volumetrics
 
-- **Light in the air lags**. The air grid averages up to 32 frames for glow and 16 for shafts. Newly revealed cells use four initial samples. A moving shadow or lamp can take time to settle.
-- **Soft shafts**. One column covers 8×8 traced pixels. The 64 slices span 188 blocks with quadratic spacing, so the farthest slice is nearly six blocks deep. Thin shafts can merge.
-- **Shafts through foliage**. Leaves let through the open share of a column's footprint, up to three texels across, and successive layers count as independent, so narrow beams soften and holes that line up in stacked leaves are missed. Moving silhouettes and gaps between whole quads still flicker. In the 1280×720 `canopy` test on a Radeon RX 9060 XT, the mean absolute change per color channel between successive pictures of the wall in the volumetrics debug view fell from 1.28 to 0.41 on a 0–255 scale when this came in, at the same mean brightness.
-- **Air grid memory**. `FrameTargets` keeps two RGBA16F sunlight volumes when the grid runs and two more for colored glow when enabled. That costs 16 or 32 bytes per cell respectively, excluding the two column images. The Nether storm alone needs no grid.
-- **Light in reflections**. Reflected rays include distance fog and storm haze but skip volumetric shafts and beams. What metal in a reflection mirrors has no clouds, water, glass or particles, and metal in that looks matte, as does metal in what water and glass reflect. Reflected translucent layers are in the sun wherever the sky reaches, without a shadow ray, and reflect nothing themselves. Vanilla's light levels stand in for lamps and bounced light on them, unless they are reflected in water or glass and in the picture as well. Motion and denoising follow the opaque hit behind those layers. Diffuse rays skip translucent surfaces and use separate distance haze in the Nether.
-- **One medium per view**. Fog uses the camera’s medium. It does not divide a ray at each water surface and integrate the air and water segments separately.
-- **Volumetrics know one depth per pixel**: They are marched for every other pixel of every other row, so thin things like distant grass may take the volumetrics of the nearest depth nearby.
-- **Cave fog**. `sky_palette_pass.slang` uses camera sky light and depth below Y = 61.9. A cave high in a mountain or a tunnel seen from outside can lack cave fog.
-- **Cloud history**. Each pixel keeps up to 16 samples. With valid history, one pixel per 2×2 block gets a new march per frame. Newly visible pixels get several marches at once. Motion, depth and lighting changes can shorten history, so there is no fixed settling time.
-- **Cloud shadows**. The shader samples density at the middle of the layer, ignores fine octaves and limits shadow strength to 70 %. Shadows fade out as the light drops to about 6° above the horizon. Alignment with visible clouds still needs a paired image check.
-- **Clouds drift as one**: The wind moves the finer octaves of their noise more slowly than the largest one, which the average over time follows. That smooths their finest wisps at low frame rates.
-- **Canopy detection**. `LightshaftSense` samples the motion-blocking heightmap. It does not evaluate how much light the material overhead transmits, so glass and opaque roofs can look alike to it.
-- **Smoke loses fine detail**. The shader fades each noise octave towards its mean as the sampled segment gets longer than the feature it represents. This limits flicker in flight at the expense of distant wisps.
-- **Colored light fog**. The air pass samples block emitters and traces shadows instead of propagating light around corners. It skips held and entity lights. Dense lava and moving shadows need comparison with a reference view.
-- **Coordinate wraps**. Horizontal world coordinates wrap every 64,000 blocks starting at ±32,000. Whether a seam is visible depends on the noise function and the scene.
+- **Light in the air lags**. It is averaged over up to 32 frames for the glow of lamps and 16 for shafts, so a moving
+  lamp or shadow takes a moment to settle.
+- **Coarse shafts**. A cell of the [air grid](architecture.md#the-grid-of-the-air) covers 8×8 traced pixels, and is
+  nearly six blocks deep at its far end 188 blocks away. Thin shafts merge. Narrow beams through leaves soften, and
+  shafts flicker at moving silhouettes and at gaps between leaves.
+- **Thin things in front of shafts**, such as distant grass, can take the light in the air of what is beside them, as it
+  is only found for one of every 2×2 pixels.
+- **Reflections leave things out**. They have no shafts and no beams. Translucent things in a reflection get no shadows
+  and reflect nothing, and lamps mostly light them by vanilla's light levels. What metal in a reflection mirrors has no
+  clouds, water, glass or particles, and metal in water and glass looks matte. Bounced light skips translucent surfaces.
+- **One medium per view**. Fog is that of whatever the camera is in. Rays that cross the surface of water don't change
+  it.
+- **Cave fog** depends on the camera's sky light and its depth below sea level. A cave high in a mountain has none, nor
+  does a tunnel that is seen from outside.
+- **Clouds** average up to 16 samples per pixel, fewer after motion or a change of light, so they can take a moment to
+  settle. At low frame rates their finest wisps blur, because these drift more slowly than the rest.
+- **Cloud shadows** (off by default) leave out the finest shapes, take at most 70 % of the light, and are gone once the
+  sun or moon is about 6° above the horizon.
+- **Shafts under a roof**. Shafts get stronger under a canopy, which is told by the height of the highest block. Glass
+  and opaque roofs look alike to it.
+- **Smoke** loses its fine detail with distance, which keeps it from flickering in flight.
+- **Colored light fog** doesn't go around corners. Held lights and lights of entities have none. Dense lava and moving
+  shadows haven't been compared with a reference.
+- **Every 64,000 blocks**, first at ±32,000, the coordinates that smoke and beams go by start over. They can show a seam
+  there.
 
 ## Lighting & Shading
 
 ### Indirect light and history
 
-- **Light balance**. Where traced light is unavailable, the renderer estimates sky and block light from vanilla light levels. The block light estimate uses a single warm tint, so it loses the color of individual lamps.
-- **Light ends after its last bounce**. Paths stop after `lightBounces` surfaces, and what would arrive over more is missing. With the default of 2, brightness on screen is 2 % below a reference with 8 bounces in a lantern room and 4 % below it in an overgrown corridor in Mosslorn, and with 3 bounces 1 % and 2 %. White rooms that the sun only reaches at one spot lose the most: they look darker, and less tinted by colored walls.
-- **Bounced light is matte**. Every surface that a path of diffuse light meets sends it on evenly in its color, so polished gold tints a wall but throws no bright patches onto it. In reflections, paths go on along what a surface mirrors where that is at least a tenth of what it reflects.
-- **Missed light changes**. The change pass checks a previously selected light and looks for newly picked emitters. Opening a door may expose a lamp that no pixel kept. `isNewEmitter` recognizes block and held lights but excludes entity keys, so a newly glowing entity can take longer to settle.
-- **Carried lights**. Motion changes the sampled contribution of a carried light, which can lower history confidence. The effect on visible noise depends on movement and frame rate.
+- **Fallback to vanilla's light**. Where no light is traced, vanilla's light levels stand in, and all lamps have the
+  same warm color.
+- **Light ends after its last bounce**. With the default of two bounces, a lantern room is 2 % darker than with eight,
+  and an overgrown corridor in Mosslorn 4 %. White rooms that the sun reaches at one spot lose the most brightness and
+  color.
+- **Bounced light is matte**. Polished gold tints a wall but throws no bright patches onto it. Only reflections follow
+  light from mirror to mirror.
+- **Missed light changes**. Old light fades quickly only where a pixel had already picked the lamp that has changed, or
+  where a lamp is new. A lamp behind a door that opens, or an entity that begins to glow, can take longer to show.
+- **Carried lights** change the light around them all the time, which can make it noisier.
 
 ### Materials and emitters
 
-- **Relief never catches light from behind its face**: Raised edges of a texture only turn towards lights that the block's own face can see, so a wall at a grazing angle to the sun loses the lit edges just as the sun passes behind it.
-- **Materials from texture colors**. Integrated PBR+ uses material IDs and color rules. Packs that change the colors can make unexpected texels shine or glow. Sunflower does not read LabPBR maps. Unrecognized materials use fallback shading.
-- **Which texels glow is a guess**: Bright texels of light-emitting blocks without a material glow, dark ones don't, which also lights up pale parts that shouldn't.
-- **Light on water and glass**. Rays look for light on one layer per pixel, at half resolution. Edges that are thinner than two traced pixels, and layers that another one outshines, can miss it and take vanilla's light, which has other colors near colored lamps. Water seen from the air also samples sunlight along the underwater segment. The sun ray starts there without bending at the surface, so low-angle shadows can stretch. On glass, ice and slime the shadows of the sun have hard edges. Held light follows a separate unshadowed path. Small changes in visibility can take time to settle.
-- **Shadow edges**. ReSTIR reuses samples from nearby pixels and frames whose lights may have different visibility. A final shadow ray tests the selected sample. Moving edges can still darken or trail.
-- **Vanilla light beyond the grid**. The grid spans 256×128×256 blocks around its build center. Grid coverage fades to vanilla block lighting over the last 16 blocks at each edge. The center follows the camera asynchronously, so the boundary is not a fixed distance from the player.
-- **Entity light budget**. Up to 31 candidates within 64 blocks share the available slots, including explosions. Selection favors stronger nearby lights. Many entity types have no dedicated light, but fire, held items and the glowing effect can still give them one.
+- **Materials are told by color**. [Integrated PBR+](features.md#ray-traced-rendering) goes by the block and the colors
+  of its texture, so resource packs with other colors can shine or glow in the wrong places. LabPBR maps aren't read,
+  and blocks that it doesn't know look matte.
+- **Glow is a guess** for light-emitting blocks without a material: their bright texels glow, pale parts that shouldn't
+  included.
+- **Light on water and glass** is found at half resolution for one layer per pixel. Edges thinner than two traced pixels
+  and layers that another one outshines can take vanilla's light instead, which has other colors near colored lamps.
+- **Shadows on glass, ice and slime** have hard edges in sunlight, and a held light casts none on them or on water.
+- **Reach of lamps**. Blocks light their surroundings within a grid of 256×128×256 blocks around the camera, and fade to
+  vanilla's block light over the last 16. The grid follows in steps and is built in the background, so its edge isn't
+  always equally far away, and a new lamp lights up a moment after its block appears.
+- **Lights of entities**. Up to 31 within 64 blocks count, nearby and strong ones first. Many kinds of entities give
+  none unless they burn, glow or hold a lamp.
+- **Shadows of what is see-through**. The see-through parts of mobs, particles and flames cast none, not even a tinted
+  one.
+- **Texture Relief** (off by default). Raised edges go dark once the sun is behind the face of their block. With Smooth
+  Texture Relief, slopes that face a lamp are too dark by 0.2 to 0.4 times the light of the flat face, and relief
+  between two lamps on opposite sides almost disappears.
+
+### Water
+
+- **Shadows in water**. Rays to the sun don't bend at the surface, so shadows stretch while the sun is low.
+- **Lamps under water** lose light on their way out through the surface. What they light under water is as bright as it
+  would be in air.
+- **Reflections**. The light on what water and glass mirror has half the resolution and no waves, so the shadow of a
+  lamp is softer there than in the picture.
+- **White water** is only a surface. It casts no shadow, lets as much light through as clear water does, and throws up
+  no spray. The foam where it lands ends after two blocks and doesn't drift with the current.
+- **Wakes** run over water of one height, that of what something has moved through last. Water 0.3 blocks higher or
+  lower stays still until the first has been calm for two seconds. Only entities within 32 blocks make waves, all waves
+  are equally fast, and they only shade the surface, which stays flat.
 
 ### Hands and denoising
 
-- **Hands in the world**. World shadow and reflection rays exclude the dedicated hand masks. They can see the player model instead. Held light originates from an offset near the eye rather than the emitting texel of the item.
-- **Hand lighting**. Each hand samples the same nine lighting coefficients per color at the camera. The result depends on the surface normal but cannot reproduce a shadow crossing just one finger or a sharp mirror reflection. The light follows changes over time (`FOLLOW_SECONDS` is 0.15).
-- **Hand edges and fog**. Traced hands use four samples per pixel and are composited after TAA, FXAA and sharpening. Under water they receive the water tint without the full fog path. Held-light glow uses a separate bloom pass when bloom is enabled.
-- **Emissive blocks need a section update**. `RenderSectionMixin` queues a light scan when vanilla replaces a mesh. The scan and grid rebuild are asynchronous, so a light can arrive after its block first appears.
-- **White water is only a surface**. The streaks of a waterfall cast no shadow and take as much light through the water as clear water does, and there is no spray in the air. The foam where water lands ends after two blocks and doesn't drift away with the current.
-- **Wakes**. They run over water of one height, that which something near the camera has moved through last. What moves through water 0.3 blocks or more above or below it makes none until the first has been calm for two seconds. Only entities count, not what flows or falls as water, and only within 32 blocks. All waves run equally fast, at 1.8 blocks per second, where long ones would overtake short ones on real water. They only tilt the surface, which stays flat.
-- **Reflections on water and glass**. The light on what they mirror is smooth, but it comes at half resolution and without waves, so the shadow of a lamp in it is softer than on the same surface in the picture.
-- **Foliage shadows**. Soft shadows smooth the holes in foliage textures, which cut the frame-to-frame change of brightness in a morning view of Mosslorn by 32 % below a tree and 68 % on stone steps, but only 4 % over the wider foreground. The shadow of a moving silhouette still sweeps across a surface, especially at grazing angles. The filter can soften fine leaf patterns and treats gaps in successive layers as independent. Thin leaves and grass give SIGMA little room to filter a single surface. The penumbra estimate uses the nearest blocker. Air, translucent surfaces and reflected hits do not receive the same screen-space shadow filtering.
-- **Denoiser history**. RELAX targets about a second of history, subject to frame caps and history rejection. Lamp shadows can soften and fast changes can lag: 0.6 s after someone places glowstone in the corridor below, the picture is 24 PQ steps away from its final brightness on average, against 16 with half a second. What a broken block uncovers keeps a trace of its light along edges for up to half a second. This history length does not predict the delay of an individual pixel.
-- **Denoiser availability.** The Linux and Windows jars include NRD. A missing or incompatible library leaves light noisy and sun shadows sharp. F3 reports that NRD is unavailable and System & Compatibility shows the loader error.
-- **Light change detection**. At 1920×1080 (1996×1124 traced, Radeon RX 9060 XT), the [forest comparison](#lighting-and-frame-targets) records median GPU times of 0.10 ms for light changes and 0.03 ms for confidence in the morning, and 0.13 ms and 0.03 ms in rain with a torch. These are individual pass timings at `2167d11`.
-- **Denoising cost**. The same comparison records 3.92 ms for denoising in rain, light and shadows together.
-- **Flicker at edges**. The jitter makes blades of grass and other edges narrower than a pixel flicker in light that single rays find, such as that of lamps or the sky in a dark corridor. `history_tolerance_pass.slang` and a second of history hold that back where little moves. In an overgrown corridor in Mosslorn (1331×749 traced, FSR 4 Performance, HDR10 at 2560×1440, about 50 frames per second, ticks frozen) 21 to 32 displayed pixels per frame stand out from their median by more than 20 of 1023 PQ steps. With half a second of history and a tolerance for foliage only it was 189 to 211. While the camera moves, nearby grass flickers as without the pass. The pass takes 0.03 ms.
-- **Flicker while walking**. Diffuse light has one path per pixel. In replays of the same walk through that corridor, blotches of 15 pixels vary by 0.27 of 255 between replays with one path and by 0.21 with two, and 0.43 and 0.34 in a street by day. The second path adds 7 ms of GPU time per frame in both (Radeon RX 9060 XT, 1331×749 traced), so there is none. What is left outdoors is mostly edges of leaves and grass, which even 32 rays per pixel don't change.
-- **Cost of smooth relief**. In that corridor `smoothRelief` adds 1.0 ms of GPU time per frame.
-- **ReSTIR PT costs more than it brings**. It takes the frame from 25.0 to 27.7 ms in that corridor and from 14.8 to 16.6 ms in a lantern room (Radeon RX 9060 XT, 1331×749 traced, 2 bounces). Standing still, both pictures are as calm and as bright as without it. It is made for light that a path rarely finds, and RELAX averages what noise is left.
-- **Rough reflections skip layers**. With `restirPt`, surfaces rougher than 0.4 take what they mirror from the paths of indirect light, which don't show water, glass, particles or clouds. They mirror too vaguely to make out more than its color.
-- **ReSTIR DI loses light at the edges of shadows**. A lamp that a pixel takes over from a neighbour, and that then turns out to be hidden, leaves it dark for a frame. The corridor is 5 PQ steps of 251 darker on average than with a last pass that took nothing back into the next frame. In exchange, 6,300 rather than 7,700 displayed pixels per frame stand out from their median by more than 20 steps on the walk. In a street at night neither changes. The two passes take 2.2 ms in the corridor and 1.3 ms in the street.
-- **Memory of ReSTIR**. The reservoirs and surfaces of both kinds take 208 bytes per traced pixel, which is 198 MiB at 1331×749. Without ReSTIR PT it is 80 bytes.
-- **Slopes of raised textures**. With `smoothRelief`, slopes that face a lamp get about 0.2 to 0.4 times the light of the flat face less than light traced for each of them would give them, and between two lamps on opposite sides the relief almost disappears.
-- **Edges against light**. Thin foliage can shimmer where it crosses a bright opening. The [separation checks](../src/gametest/java/com/synsenetwork/sunflower/gametest/LightDenoiserScenes.java) cover grass and stone with the current settings.
-  With diffuse GI off they check that the foreground stays dark. With it on they compare foreground brightness between denoisers.
+- **Hands in the world**. Shadows and reflections show the model of the player instead of the hands in view. The light
+  of a held item comes from a point near the eye, not from the item.
+- **Light on hands** is that at the camera and follows with a delay of about 0.15 s. No shadow crosses a single finger,
+  and polished items mirror nothing sharply. Under water, hands get its tint but no fog.
+- **Lag**. The denoiser averages up to a second. Shadows of lamps can soften, and changes take a moment: 0.6 s after
+  glowstone is placed in a dark corridor, the picture is 24 PQ steps off on average (`6f3897d`). What a broken block
+  uncovers keeps a trace of old light at its edges for up to half a second.
+- **Without NVIDIA's NRD library** light is noisy and sun shadows are sharp. The Linux and Windows jars include it. If
+  it doesn't load, **System & Compatibility** shows why.
+- **Flicker at edges**. Grass and other edges narrower than a pixel flicker in light that few rays find, such as that of
+  lamps in a dark corridor. There, 21 to 32 displayed pixels per frame stand out from their median by more than 20 PQ
+  steps while the camera is still (1331×749 traced, FSR 4 Performance, 2560×1440, `6f3897d`), and nearby grass flickers
+  more while it moves. Thin foliage can shimmer in front of a bright opening.
+- **Blotches while walking**. Each pixel follows one path of light per frame. A second one makes them about a fifth
+  weaker but adds 7 ms at 1331×749 traced, so there is none.
+- **Edges of lamp shadows**. A pixel can take over a lamp from its neighbour that turns out to be hidden from it, and is
+  dark for a frame then. Moving edges can darken or trail. An overgrown corridor is darker by 5 of 251 PQ steps on
+  average (`9c2b1d9`).
+- **ReSTIR PT** (**Shared Indirect Light**, off by default) adds 1.8 to 2.7 ms at 1331×749 traced, and still pictures
+  are neither calmer nor brighter with it. Rough reflections then show no water, glass, particles or clouds.
+- **Shadows of foliage**. The shadow of a moving plant still sweeps over the ground, most visibly at a grazing angle.
+  Fine leaf patterns blur, and holes that line up in several layers of leaves are missed. How soft a shadow is goes by
+  the nearest thing that casts it. Shadows in the air, on translucent surfaces and in reflections aren't smoothed the
+  same way.
 
 ### Weather and color
 
-- **Wind**. Foliage displacement fades out at 48 blocks. Waving geometry is capped at 262,144 quads. This path does not animate lava.
-- **Bending plants**. Only plants in the waving geometry bend, for whoever is within 32 blocks of the camera. Plants in pots, vines, bamboo, and those that are too stiff to wave don't. Dropped items and arrows leave plants alone. A plant leans away from the one stretch of someone's way that pushes it the most, so between two mobs it can snap from one side to the other. Plants without wind join the waving geometry for this. Over the `terrain`, `landscape`, `canopy`, and `foliage` scenes at 1280×720, the median time to move and refit foliage stays at 0.01 ms, and the longest is 0.09 ms, on a Radeon RX 9060 XT.
-- **Puddles**. Roof rays ignore dynamic geometry, so passing entities do not shelter the ground. Drop rings stop at 24 blocks. On water they show where vanilla's sky light is at its full 15, so under a glass roof too. Wet ground adds roof rays and noise sampling. A separate dry G-buffer pass skips this work, but only about four minutes after the rain. All ground is equally wet however sunny it is, and whoever comes back from another dimension finds it dry.
-- **Rain and snow**. Only the camera sees them, not reflections. The pass that draws them takes 0.21 ms (median) for 1332×748 pixels on a Radeon RX 9060 XT and works at the size of the picture, so with an upscaler it costs more than it did before the upscaler. Generated frames move streaks along with what is behind them.
-- **Eye adaptation**. One exposure value follows a brightness histogram for the picture. The reference level depends on the dimension, the biome in the End, rain, thunder, sun visibility and sky light. A dark room and a bright window in it share the same adjustment.
-- **Nebulae don't color the clouds**, only the aurora does.
-- **Lightning**. Its light comes from a single direction for all of the land, that from the camera to the bolt, so shadows right beside a strike all point the same way. Only the closest bolt casts light. Indirect light is averaged over more frames than a flash lasts, and barely shows it.
-- **Bright colors**. Grading the channels separately can shift the hue of bright surfaces. `Keep Hues` applies to the whole picture and defaults to zero. A setting that helps flames may also change sunlit leaves.
-- **Wind and self-shadowing**. Waving foliage shades itself as it moves. Where the light only grazes a plant or a vine, its shadow can come and go with the wind. The sides of leaf blocks keep theirs, but their rays start 0.1 blocks away from them, so they miss the shadow of anything closer.
-- **Translucent entities**. The shadow tint filter skips dynamic translucent hits and boat water masks. Translucent parts of mobs and particles in that path cannot cast tinted shadows.
+- **Wind** moves plants and leaves within 48 blocks, up to 262,144 quads. Lava has no waves.
+- **Shadows on waving foliage**. Where light grazes a plant or a vine, its own shadow can come and go with the wind. The
+  sides of leaf blocks miss the shadow of whatever is closer than 0.1 blocks.
+- **Bending plants**. Plants bend within 32 blocks of the camera. Those in pots, vines, bamboo and stiff ones don't, and
+  dropped items and arrows leave all of them alone. Between two mobs a plant can snap from one side to the other.
+- **Puddles** ignore entities as shelter and are the same in sun and shade. Whoever comes back from another dimension
+  after the rain finds the ground dry. Rings of drops end 24 blocks away, and on water they also show under a glass
+  roof. Wet ground costs extra rays until about four minutes after the rain.
+- **Rain and snow** don't show in reflections. Generated frames move the streaks along with what is behind them.
+- **Eye adaptation** has one exposure for the whole picture, so a dark room and its bright window share it.
+- **Lightning**. All shadows of a flash point the same way, also right beside the strike, and only the closest bolt
+  casts light. Indirect light barely shows a flash.
+- **Nebulae** don't color the clouds in front of them. The aurora does.
+- **Bright colors** shift in hue: orange turns yellow and blue turns cyan. **Keep Hues** corrects that but changes the
+  whole picture, sunlit leaves included, and is at 0 % by default.
 
 ## HDR Output (experimental)
 
-- **Headless HDR coverage**: The game test runs on gamescope's HDR10 surface, which is no display (`nix-shell --run 'RT_HDR=1 scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation -Psunflower.scenes=hdr'`). It checks the HDR10 swapchain, generated frames and the switch back to SDR. The night sky check counts pixels above paper white in the brightness view and checks the same highlights in SDR. Without HDR support, the test checks that the renderer reports why it stays in SDR. It cannot measure light from the display. There is no recorded validation of scRGB, Windows HDR or moving a window between displays.
-- **Paper white and peak**. These are user settings. Surface support determines which output formats are available, without measuring panel brightness.
-- **Paper white and screenshots**. Vanilla draws into an 8-bit target. The HDR pass restores the uncovered fraction of the world’s highlights from the FP16 picture. Ordinary screenshots capture the SDR composite and cannot verify the final HDR signal.
-- **Overlay coverage**. `hdr_present_pass.slang` restores highlights in proportion to one minus the main target’s alpha. An RGB-only draw that leaves alpha untouched can preserve an unwanted highlight. Whether a particular outline exhibits this still needs an HDR output check.
-- **Frame generation in HDR** has run with FSR 3.1 and with FSR 4 (`-Psunflower.hdrGenerator=FSR_4`, together with FSR 4 upscaling). DLSS has not, and NVIDIA's guide rules out scRGB for it, which only a surface without HDR10 gets. HDR takes two FP16 images instead of two of `RGBA8`, and one more pass that encodes the world picture.
-- **Brightness view**. The debug view maps brightness relative to paper white and the configured headroom into display colors. It is not a measurement of panel luminance.
+- **Tested without a display**. The `hdr` game test runs on gamescope's headless HDR10 surface:
+  `RT_HDR=1 scripts/headless.sh ./gradlew runClientGameTest -Psunflower.validation -Psunflower.scenes=hdr`.
+  There is no recorded check of scRGB, of HDR on Windows or of moving the window between displays.
+- **Paper white and peak brightness** are settings, as Sunflower can't measure the panel. The **HDR Brightness** view
+  goes by them too.
+- **Highlights through overlays**. What vanilla or a mod draws without writing alpha can let a highlight show through.
+  Whether outlines do so needs a look at an HDR display.
+- **Screenshots and photos** are SDR.
+- **Frame generation in HDR** has run with FSR 3.1 and FSR 4. With DLSS it stays off in scRGB, which NVIDIA's guide
+  rules out.
 
 ## FSR 4 Upscaling
 
-- **Device and library support**. `FsrVersion.checkDevice` checks cooperative matrices, float8 and compute shader derivatives. The library must also offer a matching version. The available hardware tests cover a Radeon RX 9060 XT. Linux uses the independent fsr4up-vk build, Windows the SDK DLL. Neither a product name nor an extension list guarantees that a context will run.
-- **FSR 4 test coverage**. Recorded runs include the daylight canal, nighttime torches in Faldokar, [Mosslorn flights](#distant-terrain-and-frame-times) and headless HDR10. Earlier still comparisons look softer at lower traced resolutions. Rain, caves, fast turns, hands and close views of water need more coverage.
-- **Noise is upscaled too**: The denoisers work on fewer pixels, so their grain and lag cover more of the screen.
-- **Leaves against a bright sky flicker**, also in a frozen world and with all indirect light off. In a view of Mosslorn by day at 2560×1440, about 1,000 pixels per frame stand out from their median by more than 20 of 1023 PQ steps in Performance mode, 750 without sharpening and 270 at native resolution.
-- **Depth stays small**: What vanilla draws on top is hidden by the traced depth stretched to the screen, whose edges are coarser than those of the picture and move with the jitter.
-- **Linux driver requirements**. The Linux FSR 4 builds also require `VK_EXT_cooperative_matrix_maintenance1`. Their shaders go through [SPIR-V adjustments](../nix/linux/fsr4_spirv.py). The Windows SDK DLLs do not. FSR 3.1 has separate requirements and must be selected independently.
-- **Mode and size changes**. The upscaler can need a new context after a mode or size change. Earlier 2560×1440 timings of about 1.5 ms for upscaling and 0.3 ms for TAA do not measure context creation or the total cost of rendering at different resolutions.
-- **Device features**. Vulkan device creation requests the optional FSR 4 feature sets independently of the player’s setting. Only supported sets are enabled.
+- **GPU support**. Only a Radeon RX 9060 XT has been tested. The settings screen says why FSR 4 stays off, but a context
+  can still fail on a GPU that has all the extensions. Linux also needs `VK_EXT_cooperative_matrix_maintenance1`.
+- **Tested scenes** are a canal by day, torches at night, flights over a city and headless HDR10. Rain, caves, fast
+  turns, hands and water up close need more.
+- **Noise is enlarged too**. The denoisers work on fewer pixels, so grain and lag cover more of the screen. Still
+  pictures look softer at lower traced resolutions.
+- **Leaves flicker against a bright sky**, also in a frozen world. At 2560×1440 about 1,000 pixels per frame stand out
+  from their median by more than 20 PQ steps in Performance mode, against 270 at native resolution (`6f3897d`).
+- **Coarse edges around vanilla's drawings**. What vanilla draws on top is hidden by the traced depth, which stays small
+  and moves with the jitter.
+- **A new mode or window size** needs a new context. How long that takes hasn't been measured.
 
 ## FSR Frame Generation
 
-- **Device and library support**. The [FSR 4 device checks](#fsr-4-upscaling) also apply to the FSR 4 generator, which additionally checks for 64-bit image atomics. Linux uses fsr4fg-vk and Windows uses the SDK DLL.
-- **Presentation delay**. The generated frames are presented before the corresponding traced frame. Even with frame warp, they all use information from the same pair of camera samples. The traced frame comes half a frame later at 2x, two thirds at 3x and three quarters at 4x, which is a pacing target. It does not measure input-to-display latency.
-- **Hands and HUD**. The generator receives both the world and the finished picture. It has no fresh hand or HUD sample between traced frames. Similar colors in the two inputs can make separation difficult.
-- **Outlines and post effects**. Vanilla adds glowing outlines and full-screen effects after the world picture is captured. These can enter the overlay difference, so generated frames may retain traced-frame positions.
-- **Warped edges**. Newly exposed areas have no matching traced motion. With warp enabled or a traced size different from the display size, `GenerationInputsPass` remaps depth and motion to display coordinates. Native unwarped generation uses the original images directly.
-- **Refresh limit**. With a generated frame ready and a reported refresh rate of at least 2 Hz, the optional limiter caps traced FPS at the refresh rate divided by the multiplier, rounded down. It cannot guarantee scanout.
-- **Display timing**. Headless tests measure calls to present. Physical scanout remains unmeasured. F3 tracks queue timing. Pacing on a real display with variable refresh, VSync, resizing and fullscreen changes still needs measurement.
-- **Daylight canal comparison**: Stills, a flight, strafing, and turning over a canal by day, with and without upscaling and the warp. Generated pictures were sharp, with the HUD and the hand in place, and one between two frames turned 2.8° apart differed from a frame traced halfway by 3.7 of 255 on average, against 21 for either frame. Thin vines broke up into dots in a fast flight at 11 traced frames a second, where the two pictures are far apart. Headless HDR10 and pacing checks also exercise generation. Those checks do not establish image quality in rain, caves, close water, particles or menus.
-- **Preparation and GPU cost**. An earlier Radeon RX 9060 XT run at 2560×1440 recorded about 2.2 ms per traced frame including input preparation and about 3 s to build 179 pipelines. That sample predates the native input bypass. Recreating the context on resize can still interrupt play. The current delay is unmeasured.
-- **Swapchain capacity**. `FramePresenter.imageCount` requests the larger of vanilla’s count and the surface minimum plus twice the multiplier, or the surface maximum if that is lower. If the maximum is below the minimum plus the multiplier plus one, frame generation stays off and reports why.
-- **A barrier after every pass**: The library for Linux lets passes that clear a tensor's border share the barrier of the pass before, which Vulkan's synchronization validation reports wherever both write the same words. Ours is built without that (`nix/linux/fsr4fg.nix`), with 177 barriers a picture instead of 89 at 2560×1440. The earlier comparison records a difference of 0.15 ms (2.09 ms instead of 1.94) and 0.02 of 75.8 traced frames per second.
-- **Device features**. The optional FSR 4 frame generation set requests shader int64 and 64-bit image atomics at device creation even when generation is disabled.
+- **Resizing the window** builds a new context, which can interrupt play. An early run took about 3 s to build 179
+  pipelines, and there is no newer measurement.
+- **Delay**. A traced frame shows half a frame later at 2x, two thirds at 3x and three quarters at 4x. The latency from
+  mouse to screen hasn't been measured.
+- **Hands, HUD and outlines** keep the position of the traced frame in generated ones. Where their colors are close to
+  those of the world, the generator can mix them up. Glowing outlines and full-screen effects can drift the same way.
+- **Low frame rates**. Thin vines broke up into dots in a fast flight at 11 traced frames per second. Areas that have
+  just come into view have no motion to go by.
+- **Pacing on a real display** hasn't been measured, neither with variable refresh rate or VSync nor through resizes and
+  switches to full screen. **Match Display Refresh Rate** caps the frame rate, but can't promise when a picture appears.
+- **Untested scenes** are rain, caves, water up close, particles and menus.
+- **Swapchain images**. If the display's surface allows too few, frame generation stays off and says why.
 
 ## FSR 3.1
 
-- **Linux test coverage**. The recorded daylight canal comparison uses an RX 9060 XT at 2560×1440, with upscaling at 67 %, 59 % and 50 %. Headless game tests also exercise pacing and HDR10 at 1280×720. Those runs do not establish performance or compatibility on other GPUs.
-- **Patched Linux backend**. The [Linux build](../nix/linux/fsr3.nix) uses FidelityFX SDK 1.1.4 with a [local Vulkan patch](../nix/linux/fsr3/linux.patch). AMD's DLLs for Windows lack those fixes. The one fault of theirs that validation shows with frame generation, image views destroyed while the GPU may still read them, is dealt with on both systems by `FfxDevice`.
-- **Everything said under FSR Frame Generation** about delay, hands, pacing, and swapchain images holds for FSR 3.1's too.
-- **Device features**. The optional FSR 3.1 feature set requests 16-bit floating-point shaders and subgroup size control at device creation even when FSR 3.1 is disabled.
+- **Tested on one GPU**, a Radeon RX 9060 XT, over a canal by day at 2560×1440 with upscaling from 67 %, 59 % and 50 %,
+  and in headless tests at 1280×720. Speed and compatibility on other GPUs are unknown.
+- **Its frame generation** has the same limits as [that of FSR 4](#fsr-frame-generation).
 
 ## Windows (only run in Wine)
 
-- **What has run**. The Windows jar, with a Java 25 for Windows, in Wine 11.23 on a Radeon RX 9060 XT with Mesa: every scene group of the game tests but `hdr` and `distant_terrain`. `NRD.dll` and AMD's DLLs load and pass the same checks as the Linux libraries. Windows itself, its window and display handling, and the drivers for it have never been part of a run, nor has HDR, which Wine offers no surface for.
-- **FSR 4 frame generation**. AMD's shaders for it crash Mesa's compiler, so the run in Wine used the same shaders with the changes of the [Linux build](../nix/linux/fsr4_spirv.py), put in by a Vulkan layer that isn't part of this repository. They also use `VK_NV_cooperative_matrix2`, which AMD's DLL doesn't check for. The game enables it where the driver has it. Whether AMD's driver for Windows lists it is unknown.
-- **Validation messages of AMD's DLLs**. Some of their shaders write images whose format differs from what they declare, or write three of four channels. That changed no picture on Mesa.
-- **Windows runtime dependencies**. Both packaged AMD DLLs import `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. The packaged `NRD.dll` and `nvsdk_ngx.dll` do not import those three libraries. Temurin 25 for Windows brings all three in the folder of `java.exe`, which Windows searches first. Other builds of Java haven’t been looked at.
-- **XeSS**. There is no XeSS integration on either platform.
+- **What has run**. In Wine 11.23 on Linux, the Windows jar went through all game tests but `hdr` and `distant_terrain`.
+  Windows itself, its window and display handling, its drivers and HDR on it haven't been part of any run.
+- **FSR 4 frame generation**. AMD's shaders for it crash Mesa's compiler, so the run in Wine used adjusted ones, as [on
+  Linux](../nix/linux/fsr4_spirv.py). They also use `VK_NV_cooperative_matrix2`, and it is unknown whether AMD's driver
+  for Windows has that.
+- **AMD's DLLs** lack the fixes of our [Linux build of FSR 3.1](../nix/linux/fsr3.nix). Validation reports image formats
+  in some of their shaders that don't match. That changed no picture on Mesa.
+- **Java**. AMD's DLLs need `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. Temurin 25 brings them. Other
+  builds of Java haven't been looked at.
+- **XeSS** isn't supported, neither on Windows nor on Linux.
 
 ## Jars with libraries
 
-- **Redistribution**. The [README restrictions](../README.md#license) on Complementary assets apply to builds that include them. The jars also contain vendor libraries and notices under `natives/<system>/licenses`. The [native packaging rules](../nix/natives.nix) list the inputs for each platform.
-- **Linux library dependencies**. The libraries need glibc 2.28 or newer, and the DLSS wrapper also the system’s libstdc++. All of them load on Debian 11 and Debian 13; that is a load test in a container without a GPU, not a run of the game there. Systems without glibc, such as Alpine, aren’t supported.
-- **Disk use**. The Linux and Windows jars built from `5f57a77` take about 74 and 84 MiB respectively. The game also extracts native files on first use and replaces matching files after a version change. Removing the mod does not clean up that folder.
-- **x86-64 only**, and nothing for macOS.
+- **Redistribution**. Builds that contain the Complementary assets must not be passed on, see the
+  [README](../README.md#license). The licences of the libraries are in each jar under `natives/<system>/licenses`.
+- **Systems**. Linux and Windows on x86-64. Linux needs glibc 2.28 or newer, which rules out Alpine, and DLSS also needs
+  the system's libstdc++. All libraries load on Debian 11 and 13, in a container without a GPU.
+- **Disk space**. The Linux jar takes 95 MiB and the Windows jar 105 MiB (built on 24 December 2026). The first start
+  unpacks another 219 or 186 MiB into `sunflower/natives`, which stay there when the mod is removed.
 
 ## DLSS (never run)
 
-- **No recorded DLSS dispatch**. The wrapper and feature libraries are packaged for both systems. The available AMD runs exercise the unsupported-device path. NGX initialization, rendering quality, resource lifetimes and frame generation need a supported NVIDIA device.
-- **Checked with a stand-in for NGX**. On a Radeon, a library with NGX's functions, written after NVIDIA's guides and headers and not part of this repository, took the place of `libnvsdk_ngx.so`. It upscaled, was given the noisy light and the guides of Ray Reconstruction, and made up to three pictures between two frames, each from what the game hands over and from nothing else. Jitter, motion, sizes, the order of the pictures and the lifetimes of features and parameter maps are what the guides ask for, without validation errors. So was a run of 1,300 random changes of settings, window sizes, places and dimensions, most of them with DLSS on. What NVIDIA's own libraries make of it is still open.
-- **What the card and its driver offer**. A public report of an RTX 5080 with driver 621.73 for Linux ([gpuinfo.org](https://vulkan.gpuinfo.org/displayreport.php?id=54303)) lists every extension and feature that `RayTracingFeatures` asks for, the optional ones for FSR included, and all formats that Sunflower's images need. Its limits, 32 push descriptors and at most eight swapchain images among them, leave room for what the game uses at 4x.
-- **NGX inputs to verify**. Check upscaling jitter (`-Dsunflower.dlssFlipJitter=true` reverses the sign), matrix orientation, layouts and synchronization. Motion is RGBA16F for upscaling and native unwarped generation, RG16F after remapping for warp or upscaling.
-- **Motion scale of frame generation**. NVIDIA's programming guide wants motion in pixels and its header in the range -1 to 1. Ours is scaled to pixels, as the guide has it. If generated pictures move too far or not at all, look here first.
-- **Ray Reconstruction**. Its picture, its cost and its guides on NVIDIA hardware are unknown. Fog, clouds and see-through layers are blended over the light before it is denoised, in the display's gamma, so noisy light behind them comes out a little darker than denoised light would. Layers and mirrors share one motion vector and one surface with what is behind them.
-- **Frame generation eligibility**. Upscaling and frame generation query NGX separately. Check the reported adapter and driver requirements for each feature. Successful upscaling does not establish that frame generation is available.
-- **Multi Frame Generation**. Making more than one picture per frame has never run. Showing them has, on a Radeon RX 9060 XT with validation and FSR's one picture in place of all: at 3x and 4x, unlimited, the display got 138 and 179 pictures per second, 1.3 and 2.2 ms off an even pace on average, and the same with no more swapchain images than it takes.
-- **Linux driver discovery**. The packaged NGX wrapper looks for `libnvidia-ngx.so.1`. The development shell has `/run/opengl-driver/lib` on `LD_LIBRARY_PATH` for it, which is where NixOS keeps the driver. If initialization fails elsewhere, check whether the loader can find that file.
-- **Diagnostics**. `Ngx` requests a log directory under `sunflower/ngx` and registers a callback for the game log. The available AMD runs cannot confirm the driver’s diagnostic output.
-- **Windows packaging**. The Windows jar includes `nvsdk_ngx.dll`, `nvngx_dlss.dll`, `nvngx_dlssd.dll` and `nvngx_dlssg.dll`. Loading these together on Windows remains unverified.
-- **Device extensions**. The optional DLSS extension set is requested when creating the device, independently of the current selection.
+Nothing here has run on an NVIDIA GPU. On the Radeon, a stand-in for NVIDIA's library upscaled, took the inputs of Ray
+Reconstruction and made up to three pictures between two frames, without validation errors and through 1,300 random
+changes of settings, window sizes and places. It was written after NVIDIA's guides and isn't part of this repository. It
+shows that the game hands over what the guides ask for, not what DLSS makes of it.
+
+What to check first on an NVIDIA GPU:
+
+- **Jitter**. If still pictures shimmer, `-Dsunflower.dlssFlipJitter=true` reverses its sign.
+- **Motion scale of frame generation**. NVIDIA's guide wants pixels and its header a range from -1 to 1. Ours is in
+  pixels. Look here if generated pictures move too far or not at all.
+- **Matrices, image layouts and synchronization** follow our reading of the guides.
+- **Ray Reconstruction**. Its picture and cost are unknown. Fog, clouds and see-through layers are blended over the
+  light before it is denoised, so noisy light behind them comes out slightly too dark. Layers and mirrors share one
+  motion vector with what is behind them.
+- **Frame generation** is asked for separately, so it can be missing where upscaling works. At 3x and 4x only the
+  presenting has run, with one picture of FSR in place of all: 138 and 179 pictures per second, on average 1.3 and 2.2
+  ms off an even pace.
+- **Finding the driver**. NVIDIA's library looks for `libnvidia-ngx.so.1`. If DLSS doesn't start on Linux, check whether
+  the loader finds that file. The development shell adds NixOS' `/run/opengl-driver/lib` for it.
+- **Logs** should end up in the game's log and in `sunflower/ngx`.
+- **Windows**. It is unverified that the four NVIDIA DLLs of the jar load together there.
+
+An RTX 5080 with driver 621.73 for Linux [reports](https://vulkan.gpuinfo.org/displayreport.php?id=54303) every
+extension, feature and format that Sunflower asks for.
 
 ## Frame Warp
 
-- **Frame time trade-off**: The CPU waits for the GPU to finish tracing before reading the mouse. Only the turned picture can overlap with recording the overlays. An earlier 2560×1440 forest comparison records 51 instead of 55 fps (RX 9060 XT), and 43 with a margin of 8 %, which adds 17 % more pixels and 2.8 ms of GPU time. The margin of 4 % adds half as many: by a lake at that size, 27 fps without a margin, 26 with 4 % and 24 with 8 %, and with FSR 4 at half the size and frame generation 65, 63 and 60 traced frames a second. The warp itself takes 0.12 ms. These figures predate the [earlier picture submission](#distant-terrain-and-frame-times). Input-to-display latency is unmeasured.
-- **Made-up edges**. If a turn exposes more than the overscan margin, the warp fills the missing strip using edge samples and any matching part of the previous picture. A wider margin traces more pixels. The amount of uncovered screen depends on the field of view, aspect ratio, actual turn and prediction error.
-- **Turn prediction**. The predictor estimates upcoming movement from recent turns. Starting, stopping or reversing a turn can expose more of the edge than a steady turn.
-- **Margin while inactive**. With a menu open or in third person, camera rays stop four traced pixels beyond the display. The targets keep their size to avoid reallocations. Denoising, upscaling and post-processing still cover the full images. The first turn after returning to first person cannot reuse skipped edges.
-- **Only camera rotation is updated late**. Walking and clicking still use the earlier game state. Late input requires an active window, captured mouse and first-person player camera. Screens, overlays, sleeping and smooth camera disable it.
-- **Detail in turns**. Warping resamples the exposed picture. The additional filter can soften fine detail, particularly near the reconstructed edges.
+- **Costs frames**. The CPU waits for the traced picture before it reads the mouse. In a forest at 2560×1440 that lowers
+  55 fps to 51. The margin costs as much as so many more pixels: 27 fps without one by a lake, 26 with the default of 4
+  % and 24 with 8 % (all before `1babdee`). The latency that it saves hasn't been measured.
+- **Guessed edges**. If a turn shows more than the margin holds, the warp fills in the rest from the last picture and
+  from what is next to it. That is most visible as a turn starts, stops or reverses.
+- **Only looking around** is brought up to date late. Walking and clicking aren't. It takes first person, a grabbed
+  mouse and an active window, and stays off with a screen open, asleep or with the cinematic camera.
+- **Softer turns**. The turned picture is resampled, which blurs fine detail a little, most of all near the edges.
+- **While it can't run**, in third person or with a screen open, the images keep their margin. Denoising, upscaling and
+  post-processing still work on it.
 
 ## Photo Mode
 
-- **Only a paused world gets better.** On a server and in a world that is open to others, time goes on, so the picture stays as in the game, and the lens has no effect.
-- **Time and weather only change in a paused world with the Overworld's sky.** What needs ticks doesn't follow: no lightning strikes, no drops splash, and mobs and plants stay as they were.
-- **Large photos need more frames.** Each traced pixel falls into one of four times as many, so what single frames have as noise takes four times as long to go. While the world goes on, and in the first frame after a change, the photo has the size of the window.
-- **Saved in SDR.** The photo has the colors of an SDR display also when the game runs in HDR.
-- **No lens while the camera moves.** The blur builds up once nothing changes, over the first 120 frames.
-- **The world ends where the client knows none.** The camera flies up to half the render distance from where it started, and the sections around the player stay the ones that are loaded.
-- **Light through fog and glass** is mixed in gamma space, so what noise single frames have behind it makes the average slightly too dark. In a lantern room with glass, pictures of 3000 raw frames with one and with four indirect rays differ by up to 5 of 255 there and by 0.5 on average. Raw frames always take four.
-- **Lamps clean up last.** Behind a corner with many lamps, fine grain is left after 2000 raw frames, about 17 s at 1331×749 traced on a Radeon RX 9060 XT. A raw frame takes about 8 ms there.
+- **Only a paused world gets better**. On a server or in a world that is open to others, time goes on. The picture then
+  stays as in the game, the lens has no effect, and photos have the size of the window, as they do in the first frame
+  after a change.
+- **Time and weather** can only be changed in a paused world with the Overworld's sky. No lightning strikes, no drops
+  splash, and mobs and plants stay as they were.
+- **Lens blur** is missing while the camera moves and builds up over 120 frames.
+- **Noise goes slowly**. Behind a corner with many lamps, fine grain is left after 2,000 frames, about 17 s at 1331×749
+  traced. Photos with twice as many pixels each way take four times as long.
+- **Behind fog and glass** the picture is slightly too dark: by up to 5 of 255 and 0.5 on average in a lantern room with
+  glass.
+- **Reach**. The camera flies up to half the render distance away, and only the chunks around the player are loaded.
+- **Poses** move the player's model and nothing else. Feet can hang over uneven ground, and mobs keep the pose that they
+  had.
 
 ## Other Mods
 
-- **Sodium and Distant Horizons are refused**. Fabric Loader names them when the game starts, instead of a crash or a wrong picture later. Sodium replaces the chunk meshes that Sunflower traces, so the game crashed on entering a world. Distant Horizons draws its terrain over the traced picture, without its light, shadows and fog. Mods that need Sodium, such as Iris, are out with it. The [Voxy adapter](development.md) brings distant terrain into the traced picture.
-- **What has run alongside**. About fifty mods for 26.3 from Modrinth, in groups, on a Radeon RX 9060 XT: among them Lithium, FerriteCore, Entity Culling, ImmediatelyFast, More Culling, C2ME, Continuity, Entity Texture Features, Entity Model Features, 3D Skin Layers, Not Enough Animations, Physics Mod, JEI, Jade, Xaero's maps, Litematica, Flashback and Replay Mod. The terrain, hand and entity scenes of the game tests gave the same pictures as without them, apart from what the mods add. Their own settings and effects were not gone through one by one. Essential only starts in a normal installation, so the game tests could not include it.
-- **Blocks, items and creatures of mods**. The blocks, items and creatures of thirteen content mods, among them Biomes O' Plenty, BetterNether, BetterEnd, Farmer's Delight, Macaw's Furniture and Tech Reborn, look like in vanilla. Their blocks shine as brightly as their light level says and in the color of their textures. For 45 of vanilla's blocks that guess is 13° off the hand-picked color on average, as an angle between linear RGB colors. They have no hand-made material of [Integrated PBR+](features.md). What sounds like a plant, gives way to pistons and lets everyone walk through it counts as [foliage](features.md). That finds 224 plants in Biomes O' Plenty, BetterNether, BetterEnd and three mods with dimensions of their own. A few with other sounds, such as agaves, water lilies and glowworm silk, stay stiff and opaque, and small mushrooms that sound like grass sway.
-- **Skies of mods**. In the End, what mods draw before the terrain counts as their sky, whatever it is. Reflections and the light on the land don't know of it. In all other dimensions Sunflower only shows its own sky.
-- **Light of mods' dimensions**. Sunflower goes by the kind of sky, the position of the sun and the fog color of a dimension. What a mod changes in the color or strength of sky light and ambient light doesn't show: such a world is as bright as the Overworld at that time.
-- **Better Clouds** says in the chat that it draws nothing, because Sunflower turns vanilla's clouds off and draws its own.
-- **Mods for dynamic lights** such as LambDynamicLights change nothing near the player, where light is traced. They still rebuild chunk meshes when a light moves, so the game is better off without them.
-- **Fluids that swim like water**. A fluid that a mod tags as water and gives a texture of its own keeps that texture and color. With the camera in it, the picture is still fogged like water.
+- **Sodium and Distant Horizons are refused**. Fabric Loader names them when the game starts. Sodium replaces the chunk
+  meshes that Sunflower traces, and Distant Horizons draws its terrain over the picture without light, shadows and fog.
+  Mods that need Sodium, such as Iris, don't work either. [Distant terrain](#distant-terrain) comes from Voxy instead.
+- **What has run alongside**. About fifty mods for 26.3 from Modrinth, in groups, with the terrain, hand and entity
+  scenes unchanged: among them Lithium, FerriteCore, Entity Culling, ImmediatelyFast, More Culling, C2ME, Continuity,
+  Entity Texture Features, Entity Model Features, 3D Skin Layers, Not Enough Animations, Physics Mod, JEI, Jade, Xaero's
+  maps, Litematica, Flashback and Replay Mod. Their own settings and effects weren't gone through one by one. Essential
+  only starts in a normal installation and hasn't been tried.
+- **Blocks of mods** have no hand-made material. Their lamps shine as brightly as their light level says, in the color
+  of their texture, which is a guess: for 45 of vanilla's blocks it is 13° off the hand-picked color on average. The
+  blocks, items and creatures of thirteen content mods, among them Biomes O' Plenty, BetterNether, BetterEnd, Farmer's
+  Delight, Macaw's Furniture and Tech Reborn, look like in vanilla.
+- **Plants of mods** are told by their sound and by what they let through. A few with other sounds, such as agaves,
+  water lilies and glowworm silk, stay stiff and opaque, and small mushrooms that sound like grass sway.
+- **Skies of mods** only show in the End. Reflections and the light on the land don't know of them. Whatever a mod draws
+  before the terrain there counts as its sky.
+- **Dimensions of mods** are as bright as the Overworld at that time. What a mod changes in the color or strength of sky
+  light and ambient light doesn't show.
+- **Fluids of mods** that are tagged as water keep their color, but the view from inside is fogged like water.
+- **Better Clouds** draws nothing, as Sunflower turns vanilla's clouds off and draws its own. It says so in the chat.
+- **Mods for dynamic lights** such as LambDynamicLights change nothing near the player, where light is traced, but still
+  rebuild chunks when a light moves. The game is better off without them.
 
 ## Memory & Performance
 
-The comparisons below are historical results from specific builds and workloads.
-In particular, all but the last of the Mosslorn flights ran with G1, where the launcher and now also the Gradle runs use ZGC, and predate light grid pooling in `8d1c18a`.
-See [current allocations and scaling](#dynamic-geometry-and-frame-costs) for the costs that still apply.
+### GPU time
 
-### Terrain and section builds
+The GPU is what limits the frame rate. At 640×360, where it has little to do, flights through a city reach 412 to 490
+fps (12 chunks). At normal sizes:
 
-- **Greedy meshing in the measured scenes.** It takes triangles out of the BLASes of full-detail and distant terrain, but no vertices: both keep the four of every face. A layer with joined faces has a face map on the GPU, with a word per BLAS quad and another per face in a rectangle, and full-detail sections keep a copy of it on the CPU for as long as their mesh. At Faldokar's castle (12 chunks, traced at 1996×1124, Radeon RX 9060 XT) the terrain BLASes have 39 % fewer triangles and take 62.8 MiB less together with their material buffers and face maps, and in a pine valley there 35 % and 50.8 MiB. One pair of runs showed no gain in GPU frame time. In the worlds of the game test (a forest with a river, the Nether, the End and flat test worlds, counted over every mesh built in one run) joining leaves 43 % of the solid quads of full-detail sections and 35 % of those of distant terrain. Cutout faces, among them all leaves, and waving foliage keep every quad, as do slopes and faces without a full edge on the block grid, including short fence rails. The tops of slabs and paths are joined in their planes between those of the block grid, which the forest of the benchmark has too few of to show: its terrain BLASes have 3.35 million triangles with and without (12 chunks, 1920×1080, Radeon RX 9060 XT). In the slab floor test at 1280×720 on the same GPU, joining the four rows of half-height sides brings the 32 slabs from 52 triangles to 12. The face map grows by 16 bytes. The effect on frame time has not been isolated. Joining water and glass brings them to 3.24 million and saves 4 MiB there, and 1.2 of 24 MiB in the BLASes of distant terrain in the game test. The GPU frame time stays within what runs differ by: 14.6 to 15.2 ms over four runs, 15.1 ms before. Leaves are left out on purpose. Joining the cutout layer too brought the forest to 2.67 million triangles and saved another 18 MiB, but every pass that traces rays got slower and the frame took 15.6 ms in both of two runs. The translucent layer has not been measured over an ocean, where it should save the most. `DistantGreedyMesher` took 25 µs per BLAS on average over 57,821 builds in that run (Ryzen 5 9600X), on the render thread and before it joined rows of partial faces. It hasn't been timed with rows or on the mesh worker. The sections that a tile splits into at the handoff are meshed on the render thread and built in one frame, outside the budget of four tiles. The scratch space of the two meshers, the mesh worker's and the render thread's, grows to the largest distant mesh each has made and stays until the world closes. Build indices and upload pages grow with the sections built in a frame. The peak memory use of distant terrain while travelling fast has not been measured.
-- **Trimmed cutouts.** Without the empty borders of plants, the GPU frame falls from 53 to 33 ms in BetterNether's upside-down forest, where hanging vines with glowing overlays fill the view, and with plain path tracing instead of ReSTIR PT from 40 to 25 ms at another place there. Its nether jungle goes from 32 to 28 ms and BetterEnd's shadow forest from 22 to 18 ms, both with ReSTIR PT. Eleven of 15 biomes of BetterNether, BetterEnd and Biomes O' Plenty gain less than 3 ms, and Minecraft's morning forest at 1920×1080 0.6 of 20.0 ms, as leaves fill their textures. All but that at 2560×1440 with FSR 4 in performance mode and frame generation, one run each on a Radeon RX 9060 XT. The mesh worker spends 0.1 µs per cutout quad on it.
-- **Greedy meshing scratch space** (`5cc74a3`). Through the morning forest screenshot at 12 chunks, 1280×720 on a Radeon RX 9060 XT, the pooled and per-section meshers made identical decisions and packed words for 17,510 layer builds. In that run the pooled mesher allocated 33.3 MiB of grid, quad and cell arrays against 711.5 MiB for fresh meshers. This counts cumulative array payloads, excluding row maps and finished meshes. Each borrowed pack retains scratch space between builds. Peak memory and frame time have no comparison here.
-- **Section compilation** (`05745bf`). Through the first 365 ticks at the morning forest viewpoint, 12 chunks, 1280×720 on a Radeon RX 9060 XT, 41.5 million of 45.6 million model and fluid calls produced no quads. They skip material and foliage classification. The recorded ranges covered all 7.96 million quads in the completed meshes, counting rebuilds. These are counts from an instrumented run, without a timing or memory comparison.
-- **Worker material IDs** (`8c684fe`). By the morning forest screenshot at 12 chunks, 1280×720 on a Radeon RX 9060 XT, the worker supplied 11,825 uniform ranges out of 25,375. Checking the shared IDs and mixed uploads against the previous representation covered 7.63 million quads. Layers with no ID array at upload account for 6.0 MiB of previous array capacity, cumulative across builds, excluding array headers. This measures neither peak heap use nor frame time.
-- **Single-material layers**. In the morning benchmark forest at 12 chunks, 1280×720 on a Radeon RX 9060 XT, 4,260 of 9,547 full-detail layers use the material in their geometry record. This omits 805 KiB of IDs and 1,480 buffer allocations, counted on the same meshes. Face maps remain. Frame time has not been isolated.
-- **Shared work with Minecraft** (`f23d229` to `976e97e`). In the 12-chunk morning forest at 1920×1080 on a Radeon RX 9060 XT (RADV, Ryzen 5 9600X), one short comparison measures 15.2 ms then 14.6 ms per GPU frame. Minecraft reports 58 then 63 fps at the end of the sample. The camera stands still in spectator mode with the benchmark defaults. After 400 ticks of warmup, the first report of the 160-tick sample is discarded, leaving two and three complete 120-frame reports respectively. The FPS reading is a snapshot. This short run cannot isolate individual changes or predict performance during movement. See the [rendering audit](vanilla-rendering-audit.md) for the original workload.
-- **Second rendering pass** (`f7dc2f1` to `08d3c00`). In the same stationary 12-chunk morning forest at 1920×1080 on a Radeon RX 9060 XT (RADV, Ryzen 5 9600X), the earlier sample averages 14.61 ms per GPU frame and the second pass averages 14.95 ms. The final FPS snapshots are 63 and 59. Each sample has three complete 120-frame reports after the same warmup and first-report exclusion. The dry G-buffer pass measures 1.32 ms then 1.50 ms and the wait for late latch 0.40 ms then 0.56 ms. The sample is slower. These two runs do not establish the cause. The spectator view does not exercise hands or sustained chunk loading.
-- **Terrain heaps** (`8103cc5`). In the morning forest at 12 chunks, 1280×720 on a Radeon RX 9060 XT, the vertex and index buffers backing installed mesh slices reserve 388 MiB with the smaller growth steps and 544 MiB with vanilla's. These are buffer capacities. The allocator searches more heaps and vanilla can defer other layers for a frame when a vertex heap grows. Loading time at large distances and oversized modded meshes have not been tested.
-- **Terrain uploads** (`999f9f2`). In the 12-chunk morning forest at 1280×720 on a Radeon RX 9060 XT, the load and first 365 ticks sent 842 MiB directly to mapped pages. The dispatcher recorded 29,805 regions in 5,727 copy commands across 847 batches. Each batch has a barrier before and after it. The usual pool holds up to three 32 MiB pages. Extra uploads in a submission and large individual layers can need temporary pages. Peak usage and frame time under sustained flight have not been measured.
-- **Terrain build indices**. In the morning benchmark forest at 12 chunks, 1280×720 on a Radeon RX 9060 XT, the shared index buffer takes 192 KiB instead of 384 KiB. One build of each joined layer in the snapshot takes 9.8 MiB of temporary indices, down from 19.6 MiB for those same layers at 32 bits. These are cumulative bytes, not peak memory. Larger layers also keep a separate shared 32-bit buffer when needed. Build time has not been isolated.
+| What | GPU time per frame | Measured at |
+| --- | --- | --- |
+| Whole frame: lantern room, street by day, overgrown corridor | 14.8, 21.8 and 25.0 ms | 1331×749 traced |
+| Whole frame: morning forest of the benchmark | 19.4 ms | 1920×1080 |
+| Whole frame: BetterEnd's shadow forest, BetterNether's jungle and upside-down forest | 18, 28 and 33 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
+| Every light bounce | 1.6 to 3.6 ms, and 0.1 to 0.5 ms each for reflections, layers and mirrors | 1331×749 traced |
+| Denoising of light and shadows | 3.9 ms | 1996×1124 traced, rain at night (`2167d11`) |
+| ReSTIR DI | 1.3 to 2.2 ms | 1331×749 traced |
+| Light on water and glass, denoised | 0.5 to 0.7 ms, more with more of them in view | 1331×749 traced |
+| Smooth Texture Relief | 1.0 ms | 1331×749 traced |
+| FSR 4 upscaling | about 1.5 ms | 2560×1440, an early run |
+| FSR 4 frame generation | about 2.2 ms per traced frame | 2560×1440, an early run |
+| Rain and snow | 0.21 ms, growing with the size of the finished picture | 1332×748 |
+| Caustics | 0.21 ms wherever there is a sun, also without water in view | any size |
 
-### Lighting and frame targets
+Of the scenes measured, those full of plants and vines cost the most, as rays look up a texture at each quad with holes
+that they meet. Passes overlap and vary by 20 % and more between runs, so compare shaders within one run. Vanilla's End,
+large mob farms and wide water with several layers haven't been timed.
 
-- **Lighting and post-processing**. At `2167d11` against `7389ad8` in the stationary 12-chunk forest at 1920×1080 (1996×1124 traced, Radeon RX 9060 XT, RADV), the median of the GPU reports over 12 s goes from 13.96 to 13.84 ms in the morning with REBLUR, which has been removed since, and from 15.79 to 15.72 ms in rain at night with a torch and RELAX. Each report covers 120 frames and the first mixed report is left out. Cache resolve takes 0.12 and 0.11 ms against 0.16 and 0.15 ms. Bloom takes about 0.07 ms against 0.14 ms in both. Overlapping passes can move time from one timestamp to another. The frame differences are small for one comparison. Process CPU time goes from 5.58 to 5.46 s and from 2.47 to 2.86 s. The runs show no consistent CPU saving. Of that commit only the per-slot cache resolve, the shared bloom downsample and the hand light alongside the sun shadows are kept. The split hand light, the shared-memory TAA and light confidence, the interleaved denoisers and the skipped barriers were taken out again, as none had a cost of its own measured.
-- **Light grid and frame targets**. At `8d1c18a` against `2167d11`, one 12.8 s pass per setting in the morning forest at 12 chunks, 1920×1080 on a Radeon RX 9060 XT and Ryzen 5 9600X, VSync off. With the default warp margin (1996×1124 traced) and 32 lantern edits, the median worker allocation per grid build falls from 1,227 to 105 KiB and build time from 0.42 to 0.39 ms. The two samples contain 210 and 221 builds with medians of 537 and 533 emitters. Render-thread allocation rises from 25.5 to 26.6 MiB/s. Process CPU time is 6.46 and 6.34 s. Frame targets use 547 and 500 MiB and tracked device-only allocations use 1,110 and 1,057 MiB. Median GPU time across complete reports after the first is 14.70 and 14.64 ms. The query pool cache, the skipped descriptor binds and the small mesh page sizes of that commit were taken out again, as none had a gain of its own measured.
-- **Fewer effects in the same forest**. At 1920×1080 on the same Radeon RX 9060 XT, with no lantern edits and frame warp, FXAA, soft sun shadows, bloom, volumetric light, colored light fog, diffuse GI, specular reflections and emissive lights off, frame targets fall from 374 to 268 MiB and tracked device-only allocations from 571 to 460 MiB. Median GPU time is 4.95 and 4.96 ms, process CPU time 3.85 and 4.07 s, render-thread allocation 21.9 and 23.1 MiB/s. These short runs establish memory savings. They do not measure GC pauses, resident heap at 256 chunks or a consistent frame time improvement.
-- **Hand images at startup**. In the lighting and post-processing comparison at `2167d11` the targets take 547.4 MiB against 532.4 MiB. The allocation log accounts for the difference with the hand picture, bloom and glow, which only one run allocates before spectator mode. There is no measured memory saving. With bloom on, the bloom and glow of the hands stay allocated whenever the hands are traced.
-- **Lighting trials**. In the morning and wet forest views of the lighting and post-processing comparison a build with a shared volumetric tile, earlier camera clouds, material lookup changes and foliage packed in albedo takes 14.24 and 16.20 ms. With only the packing and rain changes left of those trials it takes 14.16 and 16.18 ms. The G-buffer keeps foliage in the motion image and the composite pass reads the half-resolution images directly. The individual costs of the discarded changes have not been isolated.
-- **Sharp sun shadows**. At 1920×1080 on a Radeon RX 9060 XT in the morning forest at 12 chunks, the sharp shadow pass measures 0.65 ms with the first accepted blocker, down from 0.86 ms. The same short comparison includes the terrain and lighting changes. It does not isolate a frame-time gain from ending the ray early.
-- **Single water hits**. In the night pool with a lantern above the benchmark forest, 1920×1080 on a Radeon RX 9060 XT, the GPU frame measures 18.1 ms against 19.2 ms in the short comparison of terrain and lighting changes. The sparse lighting pass and translucency together measure 3.70 ms against 3.68 ms. Passes overlap differently with the changed order, so no separate time saving is established for the skipped layer searches.
-- **Cells with one light cluster**. In a snapshot of the morning forest at 12 chunks, 1920×1080 on a Radeon RX 9060 XT, 1,490 cells have one cluster and 970 of those have one emitter. Leaving out their alias tables saves 17.5 KiB in the same grid. The time of the lookup has not been isolated.
+### Memory
 
-### Distant terrain and frame times
-
-- **Distant terrain detail**. With about 3000×3000 blocks of Biomes O' Plenty's hills explored, 12 full-detail chunks and a radius of 128, distant meshes take 392 MiB of graphics memory at a detail of 256 blocks, 1,112 MiB at the default of 512, 1,878 MiB at 768 and 2,620 MiB at 1024. The GPU time stays the same there: 23.2, 23.5, 23.1 and 23.2 ms for one frame at 2560×1440 on a Radeon RX 9060 XT with FSR 4 Performance, frame generation and ReSTIR PT, one short sample each. The Java heap grows by less than 200 MiB from the lowest to the highest. In the Mosslorn city with a radius of 256, where many more rays end in distant buildings, a detail of 512 against 256 blocks costs frames: 40.6 instead of 43.7 fps standing over the rooftops and 39.0 instead of 41.1 flying there, and 36.6 against 36.3 standing in a street and 32.6 instead of 33.9 flying through it, one run each. The render thread takes 0.4 ms more per frame at most.
-- **Distant face storage**. A trial keeping opposite corners for solid and translucent faces takes 39.6 MiB for visible mesh buffers against 66.0 MiB for all four corners, including IDs and face maps in both counts. In the noon forest at four full-detail chunks and distant radius 256, 1920×1080 on a Radeon RX 9060 XT, the GPU frame takes 8.93 ms against 8.70 ms. In the morning forest at 12 chunks with distant terrain off, the same shader change measures 13.97 ms against 13.56 ms. These are short samples with different render target allocations and slightly different geometry (585,160 and 586,244 distant faces). The extra work in shared shaders and the risk to full-detail rendering keep this format out.
-- **Distant tile updates**. In the seeded forest at noon with four full-detail chunks and distant radius 256, 1920×1080 on a Radeon RX 9060 XT and Ryzen 5 9600X, the median CPU time of `DistantTiles.update` over the last 120 frames falls from 137 µs to 2 µs (256 and 257 visible meshes). This measures a settled camera. A move across a tile boundary or a change to which tiles hold faces still requires scanning the ordered tiles.
-- **Distant tile lookups** (`f50b06d`). In a copy of the Mosslorn city at noon, 12 full-detail chunks and distant radius 256, 2560×1440 with FSR 4 Performance and frame warp on a Radeon RX 9060 XT and Ryzen 5 9600X, the scan of coverage after each change to the section BLASes took 56 of 566 render-thread samples while sprint-flying for 10 s through a street and 38 of 551 with mixed tile hashes, and 63 of 515 against 21 of 500 over the rooftops. The render thread took 10.85 then 10.30 ms of CPU per frame in the street and 6.38 then 6.35 ms over the rooftops, one run each, with different chunks loading. In that run, scanning all 9,000 BLASes after each rebuild and compaction took about an eighth of the 2 ms per frame while standing.
-- **Distant meshes on a worker** (`9365dee`). In the same flights, meshing tiles took 56 and 55 % of the render thread's samples while it ran there. With the contents of the meshes made on their own worker, the update of distant terrain takes 18 and 22 %, mostly picking the visible meshes, uploading and the sections split at the handoff. The render thread takes 7.41 instead of 10.30 ms of CPU per frame in the street, with 25.5 instead of 29.3 ms per frame, and 4.74 instead of 6.35 ms over the rooftops, with 17.3 instead of 19.6 ms per frame, one run each. The worker was busy for about an eighth of each flight. Standing, the render thread takes 2.08 against 2.00 ms in the street and 1.19 against 0.91 ms over the rooftops, with no meshing among its samples. That run includes splitting tiles on the render thread as full detail reaches them.
-- **Distant terrain handoff** (`043d738`). The comparison with `9365dee` uses one 15 s sprint flight per build through the Mosslorn street and another over the rooftops at noon. Both use 12 full-detail chunks and distant radius 256, 2560×1440 with FSR 4 Performance and frame warp, VSync and frame generation off, on a Radeon RX 9060 XT and Ryzen 5 9600X. The render thread spends 5.71 instead of 7.12 ms of CPU per frame in the street and 2.63 instead of 3.11 ms over the rooftops. Applying full-detail coverage to distant tiles takes 4 and 1 µs per frame against 701 and 223 µs. Neither flight splits a tile on the render thread, against 29 and 24 frames with splits. Distant BLAS builds peak at 48 per frame against 524 and 436. The street takes 21.70 instead of 24.31 ms per frame, with 30 instead of 54 frames above 33.3 ms. The rooftops take 10.66 instead of 11.46 ms, with 3 instead of 6 such frames. The slowest frame in each flight overlaps a garbage collection pause of over 30 ms. Standing for 7 s before each flight, distant instances in the TLAS rise from 1,252 to 3,356 and from 1,690 to 3,649. Frame time rises from 16.04 to 16.73 ms and from 9.55 to 9.75 ms. The flights include chunk loading, whose timing varies between runs.
-- **Distant terrain allocations and TLAS preparation** (`35344e9`). Against `043d738`, one 15 s sprint flight per build through the Mosslorn street and one over the rooftops at noon on a Radeon RX 9060 XT and Ryzen 5 9600X, 2560×1440 with FSR 4 Performance and frame warp, VSync and frame generation off, 12 full-detail chunks and distant radius 256. Java Flight Recorder's thread counters over 14 s of each flight put the two distant workers together at 124 instead of 456 MiB/s in the street and 62 instead of 376 MiB/s over the rooftops. Large buffers remain expensive. With more whole tiles and power-of-two buffers, mesh allocations of at least 512 KiB outside thread-local allocation buffers total 1,228 against 581 MiB across the flights. G1 pauses total 257 against 466 ms, with 5 against 12 pauses over 20 ms. The longest pauses rise from 28.5 to 39.8 ms and from 35.5 to 43.1 ms. Both are mixed collections and overlap the slowest frames, 72.2 against 54.6 ms and 48.9 against 46.7 ms.
-- **Frame times in the same flights**. TLAS preparation on the render thread averages 0.77 against 0.82 ms in the street and 0.36 against 0.56 ms over the rooftops. The GPU build takes 0.20 against 0.22 ms and 0.19 against 0.20 ms. Neither flight forces a split on the render thread. The street averages 45.8 against 46.7 FPS, the rooftops 96.2 against 94.0 FPS. Standing for 7 s before each flight gives 61.9 against 62.6 FPS and 82.9 against 104.2 FPS. In the stationary rooftop view the GPU gap at frame warp's late latch grows from 0.16 to 2.66 ms per frame with no GC pauses in either run. The reason for the longer gap is unverified.
-- **Distant mesh pages and earlier frame warp submission**. At `1babdee` against `35344e9`, one 15 s sprint flight per build through the Mosslorn street and one over the rooftops at noon on a Radeon RX 9060 XT and Ryzen 5 9600X, 2560×1440 with FSR 4 Performance, frame warp with a 4 % margin, VSync and frame generation off, 12 full-detail chunks and distant radius 256. The mesh worker allocates 28 instead of 81 MiB/s in the street and 20 instead of 45 MiB/s over the rooftops over 14 s of each flight. Java Flight Recorder counts no byte arrays of at least 512 KiB from `DistantMeshBuffers` outside thread-local allocation buffers, against 367 totaling 1,259 MiB. Across both flights at that revision the largest sources in that size range are vanilla's sky and block light storage copies (760 MiB) and `LightGridBuilder` (318 MiB). G1 pauses total 263 against 310 ms, with 7 against 6 longer than 20 ms. The slowest frames still overlap collections.
-- **Late latch in those flights**. The GPU gap between tracing and display mapping averages 0.24 instead of 0.66 ms in the street and 0.19 instead of 0.36 ms over the rooftops. The extra queue submission takes 30 and 23 µs of CPU time per frame. The gap excludes any wait for vanilla's overlays after display mapping. The flights average 50.3 against 49.3 FPS and 100.2 against 97.8 FPS. The 99th percentile frame times are 36.8 against 35.4 ms and 21.8 against 23.8 ms. The worst frames take 48.2 against 53.5 ms and 43.2 against 49.5 ms. Standing for 7 s before each flight gives 60.7 against 62.1 FPS and 104.7 against 100.8 FPS. The 2.66 ms stationary rooftop gap doesn't recur even on the earlier build. Chunk loading varies between runs and the two changes haven't been timed separately.
-- **Garbage collectors and what limits the flights now**. At `905516d`, the same 15 s flights with 12 chunks and no distant terrain on a Radeon RX 9060 XT and Ryzen 5 9600X, one per setup. At 640×360 without upscaling, frame warp and frame generation, where the GPU holds up little, both collectors reach 412 to 416 FPS in the street and 487 to 490 FPS over the rooftops. The render thread takes 1.1 and 0.7 ms of CPU per frame. G1 pauses for up to 14 and 18 ms and the longest frames take 18.1 and 21.2 ms. ZGC never pauses for longer than 0.1 ms and the longest frames take 8.7 and 6.9 ms. At 2560×1440 with FSR 4 Performance, FSR 4 frame generation, frame warp, two indirect rays and ReSTIR PT, the flights reach 40 and 59 traced FPS with either. The slowest frames take 49 and 45 ms with G1, and 38 to 45 and 32 to 37 ms in two flights with ZGC. In those of the street the render thread waits for the GPU.
-
-### Other scene measurements
-
-- **Inactive frame warp and reflected layers**. One short comparison against `85b01ac` on a Radeon RX 9060 XT at 1920×1080 with TAA and 12 chunks includes both changes. Over the forest in third person, median GPU time goes from 14.41 to 14.16 ms at the default 4 % margin and from 17.98 to 15.30 ms at 20 %. Over the river with frame warp active at 4 %, it goes from 16.92 to 17.42 ms. The river's translucency pass takes 2.52 and 2.94 ms, specular GI 0.34 and 0.43 ms. Each figure uses one or two complete 120-frame reports after dropping the first report of each view. The small differences need longer runs to distinguish them from run-to-run variation. The targets keep their size.
-- **Storm without colored fog**. In the Nether wastes at 1920×1080 on a Radeon RX 9060 XT, the render targets take 328.1 MiB instead of 400.4 MiB. The three grid passes are absent. The storm pass takes 0.13 ms in both runs.
-- **Short terrain and lighting comparison**. The comparison recorded at `f23d229` uses one pass before and after the terrain, light grid, shadow, water and storm changes at 1920×1080 on a Radeon RX 9060 XT, with TAA and without frame warp. Median GPU times of the complete profiler reports after skipping the first one in each scene are 14.1 to 13.6 ms in the morning forest at 12 chunks, 13.3 to 12.6 ms with sharp shadows, 19.2 to 18.1 ms above its night pool, 8.9 to 8.7 ms at noon with four chunks and distant radius 256, and 11.5 to 10.7 ms in the Nether wastes without colored fog. One to five reports per scene and small differences in loaded geometry limit the precision. The passes overlap, so their times do not isolate the cost of each change.
-- **Particle transforms** (`08d3c00`). The hands checks with a campfire at 1280×720 on a Radeon RX 9060 XT skipped 2,949 model-view copies and transform requests for empty particle groups. Minecraft can reuse its last transform, so this count does not measure GPU uploads. The time saved is unmeasured.
-- **Particle motion** (`f2169ac`). The hands checks with a campfire at 1280×720 on a Radeon RX 9060 XT recorded 88,920 particle vertices with history and 1,032 needing the camera offset. The first group skips a redundant write of the previous position. No custom layer with unmatched identities occurred. This counts writes without measuring time.
-- **Hand projection** (`ad41278`). Through the 12-chunk forest and hands checks at 1280×720 on a Radeon RX 9060 XT, 869 hidden-hand frames skipped setup. All 1,190 visible-hand matrices matched a fresh projection. Setup changed the cached matrix version once. This counts work without measuring frame time.
-- **Hand bounds** (`bb60eb8`). In the 1280×720 hands checks on a Radeon RX 9060 XT, the rectangle and gap matched the triangle scan in all 1,269 captures. The check covered the shield, enchanted sword, glass, map and torch by day and night. It projected 124,784 corners before triangulation and 187,176 after. This is a correctness check. Frame time and memory savings are unmeasured.
-- **Texture descriptors** (`f21d827`). At 1280×720 on a Radeon RX 9060 XT the filtering, portals and entities, and hands scenes need 86 texture array writes over 5,604 traced frames, including a resource reload. The time saved has not been isolated.
+- **Total**. In the morning forest at 12 chunks and 1920×1080 (1996×1124 traced), frame images took 500 MiB and
+  everything in device-only memory 1,057 MiB. Without frame warp, FXAA, soft shadows, bloom, light in the air, indirect
+  light, reflections and light of lamps it was 268 and 460 MiB (`8d1c18a`, before ReSTIR came from RTXDI).
+- **Reservoirs of ReSTIR** take 80 bytes per traced pixel, and 208 with ReSTIR PT: 76 and 198 MiB at 1331×749.
+- **Distant terrain** has [figures of its own](#distant-terrain).
 
 ### Dynamic geometry and frame costs
 
-- **Dynamic geometry**. The renderer captures and uploads dynamic triangles and rebuilds their BLASes each frame. A triangulated quad contributes six vertices. `TextureTable` holds 4096 textures, or fewer on a device with a lower limit. What exceeds that is white.
-- **Screen-sized memory**. The picture motion target takes eight bytes per traced pixel. TAA adds two RGBA16F images. The exposed picture is RGBA16F, but the shared scratch image drops to 1×1 without FXAA, a hand area or HDR. Frame warp keeps a previous exposed picture and display-sized color and depth. Native unwarped frame generation skips the extra depth and motion pair. `FrameTargets` releases full-sized optional images when their effects are inactive. F7 defers destruction of frame images and denoiser pools. Pipelines and constant buffers can remain resident.
-- **CPU cost of the TLAS** still scales with loaded terrain when the camera moves or the scene changes. Stable slots skip the terrain scan. Fixed geometry ranges reserve some unused 64-byte records per instance. Dynamic geometry and the GPU TLAS still rebuild each frame.
-- **Light grid in lava lands**. The grid rebuilds asynchronously after emitters in its reach change or when the camera drifts more than eight blocks along any axis from the build center. Completed builds still need a device-local upload. Among BetterNether's glowing plants and lava, 76,000 emitters take 35 ms on a worker and make an upload of 25 MiB, and lava that still flows in new terrain causes up to 16 of them per second. Over a 12 s flight there, leaving out changes beyond the grid's reach takes the builds from 212 to 128, and the frame rate from 34.3 to 35.9 fps (means of two runs each, 2560×1440 on a Radeon RX 9060 XT with upscaling and frame generation). Merging the clusters of far cells makes the grid a third smaller, with the same GPU times and no less flicker. The [pooled builder comparison](#lighting-and-frame-targets) measures forest lantern edits, not large lava lakes.
-- **Quality controls**. Players can save settings profiles, change resolution and toggle individual effects. There is no general ray-budget preset. Apart from the light bounces, many sample counts are shader constants, and some passes vary their work with the scene.
-
-### Earlier rendering comparisons
-
-- **Geometry bandwidth and shader cost.** With 20 zombies and a held torch, indexed dynamic quads reduced uploads from about 420 to 276 KiB per frame. But with both indexed quads and packed terrain materials, the dry G-buffer took 3.03 ms in a native 1440p forest view on a Radeon RX 9060 XT. Restoring triangle lists and separate material buffers brought it back to 2.23 ms. These short tests did not cover large mob farms or isolate the air visibility pass.
-- **Historical GPU cost with ReSTIR GI**: At 1920×1080 a frame over a forest took about 16–17 ms by day and at night (RX 9060 XT, with the frame warp's margin) while it still had a ReSTIR GI of our own, which took 1.4–2.0 ms of that, 3.9 ms of it for the denoisers and 0.2 ms each for TAA and for color grading with FXAA. The light in the air takes about 2.1 ms in a village at night at 2560×1440, where the rays per pixel that came before it took 4 ms. Before the denoisers came, the frame took 12.7 and 11.5 ms: 2.5 ms for the rays of diffuse indirect light and 1.4 ms for the spatial pass of that ReSTIR GI, 0.6 ms for the radiance cache and 0.3 ms for reflections, 1.8 ms for translucent surfaces, 1.5 ms for the G-buffer, 1.2 ms for ReSTIR DI, 0.6 ms each for sun shadows and the volumetrics, 0.5 ms for the composite pass, 0.1 ms for the clouds (0.2 ms with half of the picture full of them, 0.3 ms in their midst), and 0.4 ms for the acceleration structures. The passes that trace rays vary by 20 % and more between runs and even within one, so only compare shaders that take turns within a run. Caves, the Nether, and the End haven't been measured at that size. These figures include passes and schedules that differ from the current renderer.
-- **Water that fills the screen**. On a Radeon RX 9060 XT at 1920×1080 with TAA, looking down at a pool in Faldokar, the camera and translucency passes together took 6.3 ms with reuse of a single water hit and 7.5 ms without it. Looking across the pool at reflected pillars they took 3.9 ms and 4.7 ms. These are individual 120-frame reports from one short comparison during development, including the reflection changes. Reuse costs more in the camera pass. Scenes with several layers still need the search and have not been timed.
-- **Light bounces**. Every surface that light goes on over adds 1.6 ms of GPU time per frame to `gi_diffuse` in a lantern room and 3.6 ms in an overgrown corridor and a street by day in Mosslorn (Radeon RX 9060 XT, RADV, 1331×749 traced), and 0.1 to 0.5 ms each to reflections, `layer_light` and `mirror_light`. Up to `a187012` a radiance cache remembered light by place (NVIDIA's SHaRC, 40 MiB) and stood for all bounces after the first. With it and two rays per pixel the same frames took 13.1 instead of 14.8 ms, 20.0 instead of 25.0 ms and 19.4 instead of 21.8 ms, and blotches varied by 0.16 instead of 0.27 of 255 on the walk through the corridor. In exchange, light that has changed lingered in its cells, and their edges and rare samples showed as flicker on metal, glass and hands.
-- **Caustics**. `caustics_pass.slang` takes 0.21 ms of GPU time per frame in every dimension with a sun, also without water in view (Radeon RX 9060 XT, RADV), whatever the size of the picture.
-- **Wakes**. Up to six steps and one more pass over 512×512 cells per frame take less than 0.01 ms of GPU time next to the caustics, which they overlap (Radeon RX 9060 XT, RADV, about 200 frames per second). Their images take 6 MiB.
-- **Light on water and glass**. In a room of glass under water in the Shader Test World, `layer_light` takes 0.29 ms, `mirror_light` 0.15 ms and their two denoisers 0.28 ms of the 15.6 ms of GPU time per frame (Radeon RX 9060 XT, RADV, 2560×1440, FSR 4 Performance with 1331×749 traced, frame generation, frame warp). Behind the window of a house it is 0.21 ms, 0.06 ms and 0.19 ms. The cost depends on how much water and glass is in view.
+- **Everything that moves** is captured, uploaded and built into acceleration structures again in every frame. Its cost
+  grows with the number of entities and particles.
+- **Textures**. A frame holds up to 4096 different ones, fewer if the GPU allows less. Whatever exceeds that is white.
+- **Loaded terrain** costs CPU time whenever the camera moves: 0.77 ms per frame in a sprint flight through a city with
+  12 chunks and distant terrain at a radius of 256 (`35344e9`).
+- **Crowds of lamps**. The light grid is built again when a lamp in its reach changes or the camera has moved eight
+  blocks. Among BetterNether's glowing plants and lava, 76,000 lamps take 35 ms on a worker and an upload of 25 MiB, up
+  to 16 times per second while lava flows into new terrain.
+- **Garbage collection**. With Java's G1 collector the longest frames of the flights at 640×360 took 18 and 21 ms, with
+  ZGC, which Minecraft's launcher uses, 9 and 7 ms. Arguments of your own that choose G1 bring those hitches back.
+- **No presets**. Effects can be turned off one by one and saved as profiles, but there are no quality levels to pick
+  from.
 
 ## Edge Cases & Platform Limits
 
 ### Device loss
 
-One automated Stonehill Castle capture at 2560×1440 on a Radeon RX 9060 XT (Linux, RADV, Vulkan validation enabled)
-ends with `VK_ERROR_DEVICE_LOST` while Minecraft waits for a semaphore. The kernel reports a graphics ring timeout
-for the Java render thread and a successful ring reset. The client crashes while preparing the eleventh view.
-The log contains no preceding VUID or synchronization hazard. The cause and frequency are unknown.
-An earlier log entry concerns an unknown Axiom game rule in the save. No evidence connects it to the reset.
+**Development builds of Mesa** from 14 December 2026 on can hang the GPU while they build the acceleration structures of
+moving geometry. The game then ends with `VK_ERROR_DEVICE_LOST`. Mesa's commit `b2778ccb` took out a barrier in its
+builder. A small program that repeats such builds hangs after some hundred to some thousand of them with that commit,
+and not within 400,000 on Mesa 26.3.2. Sunflower has no workaround, so use a release of Mesa.
 
-Development builds of Mesa from 14 December 2026 on can hang the graphics ring while RADV builds the acceleration
-structures of moving geometry, with the same messages. Mesa's commit `b2778ccb` took out a barrier between two steps of
-its builder. A small program that only repeats such builds hangs after some hundred to some thousand calls with that
-commit and not within 474 thousand calls without it, nor within 400 thousand on the release 26.3.2. The capture above
-may have met the same fault. Sunflower has no workaround, so use a release of Mesa until this is fixed there.
+One capture of Stonehill Castle at 2560×1440 ended the same way with validation on and no error before it. That may have
+been the same fault. [Development](development.md#lost-devices) says how to find the pass that hung.
 
 ### Debug views and shader reload
 
-- **Wireframe** shows the nearest visible triangle, including the clear parts of glass and water. Hidden geometry and the internal bounding boxes of acceleration structures are outside this view. Lines fade on triangles too small to separate their edges.
-- **`F10` keeps layouts**: A reloaded shader has to have the bindings and push constants of the one it replaces. Any other change needs a restart.
+- **Wireframe** shows the nearest triangle, also where glass and water are clear. Nothing behind it shows, and lines
+  fade on triangles too small to tell their edges apart.
+- **Reprojection Error** can mark the edges of textures although the motion is right. Only wide areas of error are worth
+  a look.
+- **`F10`** can't take a shader with other bindings or push constants. That needs a restart.
 
 ### Window and pipeline lifetime
 
-- **Window resize in game tests**. When the window grows, Fabric's game test library copies one frame that is larger than the swapchain, which validation reports, with and without Sunflower. Vanilla and Sunflower keep to the size of the swapchain, so it can't happen in the game itself.
-- **First-use pipelines**. Wireframe, generation input remapping and the standalone presentation passes can compile when first used. The native unwarped frame-generation path skips input remapping. The first-use stall has no isolated timing.
-- **Startup pipeline errors**. By design (`ced74fe`), `ShaderPreparation` waits for the worker tasks without propagating their errors. A failed Vulkan pipeline compilation can surface only when `ShaderPipelines.Pipeline.handle` first needs its result. Missing shader files fail earlier, during registration.
+- **First use**. The pipelines of the wireframe, of Ray Reconstruction's guides, of the inputs of frame generation and
+  of HDR presentation compile when they are first needed. How long the game stops for that hasn't been timed.
+- **Errors at startup**. The loading screen doesn't report a pipeline that fails to compile. The error comes up when the
+  renderer first uses it. Missing shader files fail right away.
 
 ### Device support
 
-- **Device reports**. Library and device checks can succeed before a context is created. Only rendering exercises dispatch and presentation. `Choices` caches failures for the life of that selector. The packaged DLSS SDK version can differ from the driver implementation.
-- **Hardware requirements**. Sunflower requires Vulkan 1.4 and the [ray tracing feature set](../src/client/java/com/synsenetwork/sunflower/client/vulkan/RayTracingFeatures.java), including host image copy, ray queries, acceleration structures, buffer device addresses and descriptor indexing. Driver version alone does not establish support.
+- **Requirements**. Vulkan 1.4 and the [ray tracing
+  features](../src/client/java/com/synsenetwork/sunflower/client/vulkan/RayTracingFeatures.java), among them ray
+  queries, acceleration structures, buffer device addresses, descriptor indexing and host image copies. A recent driver
+  alone doesn't guarantee them.
+- **Upscalers and frame generators** that have failed once stay off until the game restarts. Passing the checks of
+  **System & Compatibility** doesn't prove that one runs.
 
 ### Motion and reprojection
 
-- **Motion vector gaps**. One picture vector follows the layer with the greatest visible share. Faint layers, animated textures and scenery behind moving water can have different motion. Upscaling and frame generation still use opaque depth. The remapping pass changes coordinates, not layer ownership. Unmatched particle history falls back to camera motion.
-- **Reprojection view**. The debug view samples the previous color with a linear sampler. Its difference image can highlight texture edges even with correct motion. A broad region of high error warrants investigation.
+- **One motion per pixel**. It follows the layer that shows most. Faint layers, animated textures and what is behind
+  moving water can move differently and smear or break up. Upscaling and frame generation also get the depth of the
+  opaque surface behind the layers. In reflections, motion and denoising go by the opaque surface as well.
+- **Particles** that weren't there a frame ago take the motion of the camera.
 
 ### Validation and test coverage
 
-- **Coverage gaps**. The worlds of Heaven, Deep Dark Dimension, The Dreaming Realm and Void Dimension, every biome of BetterEnd and BetterNether, and all but three rare ones of Biomes O' Plenty were each looked at in one picture next to vanilla's, on a Radeon RX 9060 XT. What a player does in survival isn't part of the game tests either. It was played through once by a script on a Radeon RX 9060 XT, with validation and view bobbing: through Nether and End portals and back, death and respawn, flying with elytra, a boat, a minecart, a horse, swimming, sleeping and the spyglass.
-- **Reading validation output**: The layer reports "WRITE_AFTER_READ hazard detected" and the like, without `SYNC-HAZARD` and often without `VUID`. Look for `/ERROR]` lines in the log instead.
-- **Synchronization validation coverage**. The layer doesn't see what `terrain.slang` reads through buffer addresses, so a clean log says nothing about vertex memory that vanilla has freed. That was checked in another way: a changed copy of the mod filled every slice with NaN as soon as vanilla could reuse it, 778 MB over the scenes `terrain`, `landscape`, `foliage`, `greedy_meshing` and `motion`. No picture had a hole or a broken triangle. Repeat this after changes to how `SectionBlasManager` learns of released meshes.
-- **CI workflow**: [The GitHub Actions build](../.github/workflows/build.yml) runs `./gradlew build` in the Nix development shell on Linux. It does not launch Minecraft or exercise Vulkan validation.
+- **Survival** isn't part of the game tests. A script played through it once, with validation: portals to the Nether and
+  the End, death, elytra, a boat, a minecart, a horse, swimming, sleeping and the spyglass.
+- **Worlds of mods** were looked at in one picture per biome next to vanilla's: BetterEnd, BetterNether, Biomes O'
+  Plenty but for three rare biomes, Heaven, Deep Dark Dimension, The Dreaming Realm and Void Dimension.
+- **Synchronization validation** doesn't see what shaders read through buffer addresses, such as vanilla's vertices. A
+  changed copy of the mod that filled freed vertices with NaN showed no hole in five scenes. Repeat that after changes
+  to how `SectionBlasManager` learns of released meshes.
+- **Growing the window in a game test** makes validation report a copy that is larger than the swapchain. It comes from
+  Fabric's test library, with and without Sunflower.
+- **[CI](../.github/workflows/build.yml)** builds the mod on Linux. It doesn't start Minecraft.
