@@ -16,8 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Uploads a frame's {@link DynamicMesh}, sorted by bucket, and rebuilds one BLAS per instance mask from it. Buffers
- * and structures only grow, and each frame in flight has its own.
+ * Uploads a frame's {@link DynamicMesh}, sorted by bucket, and rebuilds up to two BLASes per instance mask from it, one
+ * of one-sided and one of two-sided triangles. Buffers and structures only grow, and each frame in flight has its own.
  */
 final class DynamicBlasBuilder implements AutoCloseable {
     private static final int[] MASKS = {

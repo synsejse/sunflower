@@ -52,7 +52,7 @@ static const float EDGE_FADE_BLOCKS = 16;
 
 // How bright the brightest texels of a block at light level 15 are.
 static const float GLOW_RADIANCE = 4;
-// The range of light level 15, LightGridBuilder.RANGE_PER_LEVEL.
+// The range of light level 15, BlockEmitters.RANGE_PER_LEVEL.
 static const float EMITTER_MAX_RANGE = 18.75;
 
 public struct Emitter

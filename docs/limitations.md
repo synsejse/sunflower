@@ -426,7 +426,8 @@ large mob farms and wide water with several layers haven't been timed.
 ### Dynamic geometry and frame costs
 
 - **Everything that moves** is captured, uploaded and built into acceleration structures again in every frame. Its cost
-  grows with the number of entities and particles.
+  grows with the number of entities and particles. Chests and other block entities within 48 blocks count too, even
+  behind walls: 1,000 chests take 1.3 ms of the CPU's time (`2be4093`).
 - **Textures**. A frame holds up to 4096 different ones, fewer if the GPU allows less. Whatever exceeds that is white.
 - **Loaded terrain** costs CPU time whenever the camera moves: 0.77 ms per frame in a sprint flight through a city with
   12 chunks and distant terrain at a radius of 256 (`35344e9`).
@@ -471,8 +472,9 @@ been the same fault. [Development](development.md#lost-devices) says how to find
   features](../src/client/java/com/synsenetwork/sunflower/client/vulkan/RayTracingFeatures.java), among them ray
   queries, acceleration structures, buffer device addresses, descriptor indexing and host image copies. A recent driver
   alone doesn't guarantee them.
-- **Upscalers and frame generators** that have failed once stay off until the game restarts. Passing the checks of
-  **System & Compatibility** doesn't prove that one runs.
+- **Upscalers and frame generators** that the machine can't load stay off until the game restarts. One that fails while
+  it works is tried again once its settings or the size of the picture change. Passing the checks of **System &
+  Compatibility** doesn't prove that one runs.
 
 ### Motion and reprojection
 

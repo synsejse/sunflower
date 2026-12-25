@@ -33,7 +33,7 @@ public enum Feature : uint
     WaterCaustics,
     WaterFoam,
     FancyGlass,
-    // See translucent_light_pass.slang.
+    // See layer_light_pass.slang.
     TranslucentLight,
     // Light shines through foliage, see foliage.slang.
     FoliageSubsurface,

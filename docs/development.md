@@ -1,6 +1,7 @@
 # Running Sunflower
 
-Enter the development shell with `nix-shell` or `nix develop`. It provides Java 25 and `slangc` and builds the NRD denoiser.
+Enter the development shell with `nix-shell` or `nix develop`. It provides Java 25 and `slangc`, builds the libraries for
+denoising, upscaling and frame generation, and fetches NVIDIA's shader headers.
 
 | Command | Purpose |
 | --- | --- |
@@ -28,6 +29,7 @@ camera moves, and generated pictures the traced frame halfway. Run these two fir
 | `-Psunflower.voxy` | Load the Voxy storage companion |
 | `-Psunflower.profile` | Log GPU time per pass |
 | `-Psunflower.scenes=<a,b>` | Limit game tests to the named scene groups |
+| `-Psunflower.hdrGenerator=<generator>` | Choose the frame generator of the `hdr` game test (`FSR_3` by default) |
 | `-Psunflower.references` | Have game tests take a long exposure of every picture too, and log how far the two are apart. Takes several seconds per picture. |
 | `-Psunflower.benchmark` | Measure GPU times at 1920×1080 in game tests. Omit `-Psunflower.validation` for timings. |
 
