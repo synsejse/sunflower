@@ -33,6 +33,8 @@
 	"sunflower.problem.frame_generator": "No frame generation with %s",
 	"sunflower.problem.distant_terrain": "No distant terrain",
 	"sunflower.problem.denoiser": "Light stays noisy",
+	"sunflower.problem.memory": "Graphics memory is full",
+	"sunflower.problem.memory.advice": "The game uses %s of %s GB, which slows it down.\nA lower render distance needs less, and so does distant terrain with a lower radius or detail.",
 	"sunflower.problem.reason": "Reason: %s.\nSunflower's settings show what can run here, under System & Compatibility.",
 	"sunflower.profiles.manage": "Manage...",
 	"sunflower.profiles.name": "Profile name",

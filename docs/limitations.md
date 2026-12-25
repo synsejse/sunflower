@@ -58,7 +58,7 @@ Experimental and off by default.
   singleplayer it comes from the whole save, in which places that the world generator hasn't finished stay empty.
 - **Gaps** show until Voxy has saved or loaded an area. After entering a dimension or a resource reload, distant
   terrain is missing until it is meshed, nearest first. In a large city with a radius of 256 chunks and a detail of 512
-  blocks that takes 7 to 8 s, and 26 s before `VoxyBlocks` and the larger limits per frame.
+  blocks that takes 7 to 8 s, and 26 s before `81a9851`.
 - **Reading the save** takes 7 to 20 s for the 15,000 to 25,000 chunks of three downloaded maps, without a hitch, and
   Voxy's copy then takes 200 to 250 MB on the drive. In chunks that a map editor saved without light, no light crosses
   the borders of the 128 blocks that are lit together.
@@ -441,6 +441,10 @@ large mob farms and wide water with several layers haven't been timed.
 - **Total**. In the morning forest at 12 chunks and 1920×1080 (1996×1124 traced), frame images took 500 MiB and
   everything in device-only memory 1,057 MiB. Without frame warp, FXAA, soft shadows, bloom, light in the air, indirect
   light, reflections and light of lamps it was 268 and 460 MiB (`8d1c18a`, before ReSTIR came from RTXDI).
+- **High render distances**. Vanilla's vertices and their acceleration structures grow with the area, and distant terrain
+  comes on top. In a large city at 2560×1440 with a radius of 256 chunks, the game used 6.5 GB at 12 chunks and a detail
+  of 512 blocks, 11 to 12.5 GB at 32 chunks and a detail of 256, and 15.5 to 18.5 GB at 32 chunks and a detail of 1024.
+  On a card with 16 GB, the GPU then took 15 to 50 % longer for the same view than with a detail of 256.
 - **Reservoirs of ReSTIR** take 80 bytes per traced pixel, and 208 with ReSTIR PT: 76 and 198 MiB at 1331×749.
 - **Distant terrain** has [figures of its own](#distant-terrain).
 

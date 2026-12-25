@@ -8,4 +8,8 @@ public record VramStats(
         long vmaBlockBytes,
         long totalBytes,
         boolean osBudget) {
+    /** Whether the game uses more than it may, for which the driver has to move memory out of the way all the time. */
+    public boolean isFull() {
+        return this.osBudget && this.usageBytes > this.budgetBytes;
+    }
 }
