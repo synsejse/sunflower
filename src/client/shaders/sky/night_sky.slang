@@ -121,7 +121,8 @@ float nebulaCloud(float2 position, float minimum)
     for (uint i = 0; i < NEBULA_OCTAVES; i++)
     {
         value += nebulaNoise(position) * share;
-        position *= 2;
+        // Twice as fine, and turned: the edges of cells would add up to straight lines.
+        position = float2(1.6 * position.x - 1.2 * position.y, 1.2 * position.x + 1.6 * position.y);
         share *= 0.5;
     }
     return (smoothstep(minimum, 1, value) - minimum) / (1 - minimum);
