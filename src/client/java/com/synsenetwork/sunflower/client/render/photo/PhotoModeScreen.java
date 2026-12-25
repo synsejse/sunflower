@@ -409,7 +409,9 @@ final class PhotoModeScreen extends Screen {
             double sensitivity = Math.pow(this.minecraft.options.sensitivity().get() * 0.6 + 0.2, 3);
             double zoom = this.photoMode.settings().fieldOfView / USUAL_FIELD_OF_VIEW;
             double degrees = sensitivity * DEGREES_PER_PIXEL * zoom * this.minecraft.getWindow().getGuiScale();
-            this.photoMode.camera().turn((float) (dx * degrees), (float) (dy * degrees));
+            double yaw = this.minecraft.options.invertMouseX().get() ? -dx : dx;
+            double pitch = this.minecraft.options.invertMouseY().get() ? -dy : dy;
+            this.photoMode.camera().turn((float) (yaw * degrees), (float) (pitch * degrees));
         }
         return true;
     }

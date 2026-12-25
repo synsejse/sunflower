@@ -144,7 +144,7 @@ public final class PhotoMode implements AutoCloseable {
         Minecraft minecraft = Minecraft.getInstance();
         // The game takes a player who only looks for one who has left, and slows down.
         minecraft.getFramerateLimitTracker().onInputReceived();
-        this.camera.beginFrame();
+        this.camera.beginFrame(minecraft.player.getEyePosition());
         if (this.isWorldFrozen(minecraft)) {
             this.world.show(this.settings.sky, minecraft.gameRenderer.mainCamera(), this.camera.position());
         }
