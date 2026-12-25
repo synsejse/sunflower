@@ -8,6 +8,7 @@ import common.noise_texture;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
+import geometry.vertex_light_word;
 import material.drop_rings;
 import material.ipbr.ipbr;
 import material.relief;
@@ -108,6 +109,9 @@ public void addPuddle(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, floa
                       inout IpbrMaterial material, inout float3 normal)
 {
     if (!frame.has(Feature::RainPuddles) || frame.dimension != Dimension::Overworld)
+        return;
+    // Water runs off them.
+    if (surface.foliage == Foliage::Leaves)
         return;
 
     // Away from lamps, level, and not deep inside, which the rays make sure of.
