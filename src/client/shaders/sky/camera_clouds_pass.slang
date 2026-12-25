@@ -2,8 +2,8 @@
 // keeps the surfaces in front of it sharp.
 //
 // A thread has a block of 2x2 pixels. All of them take over what was there last frame, moved along with the clouds, and
-// one after the other adds a march to it. Threads of their own for each pixel would leave three quarters of the GPU's
-// lanes waiting for the rest. Traces nothing.
+// one after the other adds a march to it. Where too little of the past still holds, they all march. Threads of their own
+// for each pixel would leave three quarters of the GPU's lanes waiting for the rest. Traces nothing.
 import air.air_layer;
 import air.fog;
 import common.color;
@@ -26,15 +26,20 @@ static const uint BLOCK_PIXELS = BLOCK_SIZE * BLOCK_SIZE;
 static const uint TURNS[BLOCK_PIXELS] = { 0, 3, 1, 2 };
 // Marches that the past may count for. More would be smoother, but slower to notice changes.
 static const uint MAX_SAMPLES = 16;
-// For single pixels that have just come into view.
-static const uint REVEALED_MARCHES = 4;
+// What a pixel shows is at least the average of so many. One that hasn't as many from the past marches in every frame.
+static const uint MIN_SAMPLES = 4;
 // If more of the world's time has passed within a frame, someone has set the clock. The sun may only follow later.
 static const float MAX_SECONDS_PASSED = 1;
 // Neighbours count for this much at least, as they are all there is where a leaf has just moved out of the way.
 static const float MIN_TAP_WEIGHT = 1e-3;
-// For how many pixels of PreviousPlace.spread all marches of the past may count together. Flying through the clouds
-// would otherwise draw them out into streaks.
+// For how many pixels of PreviousPlace.spread all marches of the past may count together. Flying past the clouds would
+// otherwise draw them out into streaks.
 static const float MAX_SPREAD = 8;
+// The past is averaged over up to so many pixels of it, as no single one is the right one.
+static const float MAX_BLUR = 8;
+// The same as MAX_SPREAD for the blocks that the camera has moved within the clouds. What it leaves behind no longer
+// covers the rest.
+static const float MAX_BLOCKS_INSIDE = 2.5;
 // The same for Frame.cloudLightChange. The light of a whole day passes unnoticed, while a shower leaves 4 to 12
 // marches.
 static const float MAX_LIGHT_CHANGE = 0.025;
@@ -93,6 +98,8 @@ struct PreviousPlace
     // By how many pixels the camera's way has moved them against those a step further along the ray. Both show in the
     // same pixel, so that the place is right for neither.
     float spread;
+    // How far the camera has moved within the clouds, in blocks.
+    float blocksInside;
 
     __init(View view, float along)
     {
@@ -110,6 +117,16 @@ struct PreviousPlace
         approach = length(prevOffset) - distance;
         spread = length(cross(way, view.ray.direction)) * (1 / distance - 1 / (distance + CLOUD_STEP_BLOCKS))
             / frame.pixelSpread;
+        blocksInside = view.span.start > 0 ? 0 : length(way);
+    }
+
+    // How many marches of the past may count.
+    uint maxSamples()
+    {
+        float samples = min(MAX_SPREAD / max(spread, 1e-3), MAX_BLOCKS_INSIDE / max(blocksInside, 1e-3));
+        // The same light for all pixels.
+        samples = min(samples, MAX_LIGHT_CHANGE / max(frame.cloudLightChange, 1e-6));
+        return uint(min(samples, MAX_SAMPLES));
     }
 };
 
@@ -131,16 +148,14 @@ PixelClouds previousClouds(View view)
             return PixelClouds.none();
     }
 
-    float maxSpreadSamples = MAX_SPREAD / max(place.spread, 1e-3);
-    float maxLightSamples = MAX_LIGHT_CHANGE / max(frame.cloudLightChange, 1e-6);
-    uint maxSamples = uint(min3(maxSpreadSamples, maxLightSamples, MAX_SAMPLES));
+    uint maxSamples = place.maxSamples();
     if (maxSamples == 0)
         return PixelClouds.none();
 
     CloudView cloudView = view.cloudView();
     float2 position = place.uv * frame.size - 0.5;
-    int2 corner = int2(floor(position));
-    float2 toNext = position - corner;
+    // 1 weighs the four nearest as a linear filter does.
+    float width = clamp(place.spread, 1, MAX_BLUR);
     float4 cloudsSum = 0;
     float samplesSum = 0;
     float weightSum = 0;
@@ -148,13 +163,14 @@ PixelClouds previousClouds(View view)
     float distanceWeight = 0;
     for (uint i = 0; i < 4; i++)
     {
-        int2 offset = int2(i & 1, i >> 1);
-        int2 texel = clamp(corner + offset, 0, int2(frame.size) - 1);
+        float2 toTap = width * (float2(i & 1, i >> 1) - 0.5);
+        int2 tap = int2(floor(position + 0.5 + toTap));
+        int2 texel = clamp(tap, 0, int2(frame.size) - 1);
         CloudRecord record = CloudRecord(prevRecordImage[texel]);
         if (record.samples == 0 || !record.view.isLike(cloudView))
             continue;
 
-        float2 weights = select(offset == 1, toNext, 1 - toNext);
+        float2 weights = 1 - abs(tap - position) / width;
         float weight = max(weights.x * weights.y, MIN_TAP_WEIGHT);
         cloudsSum += prevCloudsImage[texel] * weight;
         samplesSum += record.samples * weight;
@@ -176,18 +192,18 @@ PixelClouds previousClouds(View view)
     return { { AirLayer(clouds.rgb, clouds.a), distance }, samples };
 }
 
-// Adds a march to what is known already, or takes several where nothing is.
-PixelClouds addMarches(View view, PixelClouds previous, uint maxMarches)
+// Adds a march to what is known already, or more where that is little.
+PixelClouds addMarches(View view, PixelClouds previous, uint minSamples)
 {
-    uint marches = previous.samples > 0 ? 1 : min(view.span.marches(), maxMarches);
+    uint marches = clamp(int(minSamples) - int(previous.samples), 1, int(view.span.marches()));
     float noise = spatiotemporalNoise(view.pixel, frame.frameIndex).x;
     CloudLayer current = marchClouds(view.ray, marches, noise);
     if (previous.samples == 0)
         return { current, marches };
 
     PixelClouds result;
-    result.samples = min(previous.samples + 1, MAX_SAMPLES);
-    float share = 1.0 / result.samples;
+    result.samples = min(previous.samples + marches, MAX_SAMPLES);
+    float share = float(marches) / result.samples;
     result.layer.air.light = lerp(previous.layer.air.light, current.air.light, share);
     result.layer.air.transmittance = lerp(previous.layer.air.transmittance, current.air.transmittance, share);
 
@@ -214,7 +230,6 @@ void main(uint2 block : SV_DispatchThreadID)
 
     // Which pixels have to march, one bit for each. Marching only afterwards lets all threads do so at once.
     uint pending = 0;
-    PixelClouds turnClouds = PixelClouds.none();
     for (uint i = 0; i < BLOCK_PIXELS; i++)
     {
         uint2 pixel = block * BLOCK_SIZE + uint2(i % BLOCK_SIZE, i / BLOCK_SIZE);
@@ -232,9 +247,7 @@ void main(uint2 block : SV_DispatchThreadID)
         PixelClouds previous = PixelClouds.none();
         if (hasHistory)
             previous = previousClouds(view);
-        if (i == turn)
-            turnClouds = previous;
-        if (i == turn || previous.samples == 0)
+        if (i == turn || previous.samples < MIN_SAMPLES)
             pending |= 1 << i;
         else
             previous.store(pixel, view.cloudView());
@@ -247,8 +260,8 @@ void main(uint2 block : SV_DispatchThreadID)
 
         View view = View(block * BLOCK_SIZE + uint2(i % BLOCK_SIZE, i / BLOCK_SIZE));
         PixelClouds previous = PixelClouds.none();
-        if (i == turn)
-            previous = turnClouds;
-        addMarches(view, previous, hasHistory ? REVEALED_MARCHES : MAX_MARCHES).store(view.pixel, view.cloudView());
+        if (hasHistory)
+            previous = previousClouds(view);
+        addMarches(view, previous, hasHistory ? MIN_SAMPLES : MAX_MARCHES).store(view.pixel, view.cloudView());
     }
 }

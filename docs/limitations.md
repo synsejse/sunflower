@@ -417,6 +417,7 @@ fps (12 chunks). At normal sizes:
 | FSR 4 frame generation | about 2.2 ms per traced frame | 2560×1440, an early run |
 | Rain and snow | 0.21 ms, growing with the size of the finished picture | 1332×748 |
 | Caustics | 0.21 ms wherever there is a sun, also without water in view | any size |
+| Clouds, while flying through them | 0.2 to 0.4 ms, against 0.1 ms and less for those overhead | 1331×749 traced |
 | Several marches through the clouds that water mirrors | 0.15 to 0.2 ms more than a single one, with water filling the picture | 1996×1124 traced |
 
 Of the scenes measured, those full of plants and vines cost the most, as rays look up a texture at each quad with holes
