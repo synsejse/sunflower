@@ -241,7 +241,7 @@ CloudLayer cloudsIn(Pixel pixel, bool hasTranslucent, float3 aurora)
     AirLayer haze = AirLayer();
     if (frame.has(Feature::Fog))
         addSkyHaze(haze, pixel.direction, pixel.distance, pixel.isSky());
-    haze.cover(frame.vanillaFogColor, bossFogOpacity(clouds.distance));
+    haze.cover(bossFogColor(), bossFogOpacity(clouds.distance));
     clouds.air.light = clouds.air.light * haze.transmittance + haze.light * (1 - clouds.air.transmittance);
     return clouds;
 }

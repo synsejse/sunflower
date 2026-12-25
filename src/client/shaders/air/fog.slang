@@ -149,6 +149,12 @@ public float bossFogOpacity(float distance)
     return saturate((distance - frame.environmentalFogStart) * frame.environmentalFogScale);
 }
 
+// Vanilla's fog in the End is nearly black, and the faintest glow around a lamp would turn that brown.
+public float3 bossFogColor()
+{
+    return frame.dimension == Dimension::End ? endSky() * skyInStorm() : frame.vanillaFogColor;
+}
+
 // Only the leg beyond the mirror. The camera leg already accounts for immersion and impaired vision.
 public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bool isSky)
 {
@@ -163,7 +169,7 @@ public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bo
     // Boss fog is linear in the whole distance from the camera, so the camera leg's layer doesn't split it off.
     float cameraLeg = length(origin - frame.eye);
     float beforeMirror = bossFogOpacity(cameraLeg);
-    fog.cover(frame.vanillaFogColor,
+    fog.cover(bossFogColor(),
         saturate((bossFogOpacity(cameraLeg + distance) - beforeMirror) / max(1 - beforeMirror, 1e-4)));
     return fog;
 }
@@ -186,7 +192,7 @@ public AirLayer fogAlong(float3 direction, float distance, Optional<float3> sky 
     }
 
     // Effects of the game rather than a matter of looks, so no setting turns them off.
-    fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
+    fog.cover(bossFogColor(), bossFogOpacity(distance));
     fog.cover(0, 1 - sightAt(distance));
     return fog;
 }
@@ -202,7 +208,7 @@ public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurfa
             addMediumFog(fog, distance);
         addSkyHaze(fog, direction, distance, true);
     }
-    fog.cover(frame.vanillaFogColor, bossFogOpacity(distance));
+    fog.cover(bossFogColor(), bossFogOpacity(distance));
     fog.cover(0, blindnessOrDarkness());
     return fog;
 }
