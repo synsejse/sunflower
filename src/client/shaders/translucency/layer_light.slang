@@ -55,8 +55,9 @@ public struct LightImage
         this.depths = depths;
     }
 
-    // The light around a place that seems to be at `position`, or `unknown` where the image shows no such surface.
-    public float3 around(float3 position, float3 normal, float3 unknown)
+    // The light around a place that seems to be at `position`. Where the image shows no such surface, that of others up
+    // to `nearbyBlocks` away has to do, or else `unknown`.
+    public float3 around(float3 position, float3 normal, float3 unknown, float nearbyBlocks = 0)
     {
         float2 uv = clipUv(mul(frame.worldToClip, float4(position, 1))) - frame.jitter;
         float2 place = (uv * frame.size - 0.5) / DIVISOR;
@@ -64,7 +65,8 @@ public struct LightImage
         float2 share = place - first;
         int2 last = int2((frame.size - 1) / DIVISOR);
 
-        float4 sum = float4(unknown, 1) * UNKNOWN_WEIGHT;
+        float4 sum = 0;
+        float4 nearby = float4(unknown, 1) * UNKNOWN_WEIGHT;
         for (uint i = 0; i < 4; i++)
         {
             int2 step = int2(i & 1, i >> 1);
@@ -74,13 +76,14 @@ public struct LightImage
 
             float3 seen = reconstructPosition(cameraRay(pixelOfLight(texel)), depths[texel]);
             float distance = abs(dot(seen - position, normal));
-            if (distance > SAME_PLANE || dot(normals[texel].xyz, normal) < SAME_NORMAL)
-                continue;
-
-            float2 weight = select(step == 1, share, 1 - share);
-            sum += float4(light[texel].rgb, 1)
-                * ((weight.x * weight.y + DISTANT_WEIGHT) * (1 - distance / SAME_PLANE));
+            float2 weights = select(step == 1, share, 1 - share);
+            float4 found = float4(light[texel].rgb, 1) * (weights.x * weights.y + DISTANT_WEIGHT);
+            if (distance <= SAME_PLANE && dot(normals[texel].xyz, normal) >= SAME_NORMAL)
+                sum += found * (1 - distance / SAME_PLANE);
+            else if (nearbyBlocks > 0)
+                nearby += found * saturate(1 - length(seen - position) / nearbyBlocks);
         }
+        sum += nearby / nearby.a * UNKNOWN_WEIGHT;
         return sum.rgb / sum.a;
     }
 };

@@ -47,6 +47,8 @@ import translucency.water_glass;
 // Less than this of a pixel isn't worth a ray.
 static const float MIN_RAY_SHARE = 0.02;
 static const float MIN_TRANSMITTANCE = 0.01;
+// The sides of a waterfall that are closer to each other are lit about the same.
+static const float WATER_BODY_BLOCKS = 4;
 // How far from the edge of the picture reflections start to take their light from it, as a share of its size.
 static const float PICTURE_FADE = 0.05;
 // What counts as the same surface there: the cosine between normals, and blocks between the planes.
@@ -85,7 +87,8 @@ struct TracedLayerLight : ILayerLight
             return vanilla;
 
         return LightImage(layerLightImage, layerNormalImage, layerDepthImage)
-            .around(surface.position, surface.geometricNormal, vanilla) + heldLightThrough(surface);
+            .around(surface.position, surface.geometricNormal, vanilla,
+                isWater(surface.translucentBlock) ? WATER_BODY_BLOCKS : 0) + heldLightThrough(surface);
     }
 };
 
