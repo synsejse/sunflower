@@ -7,8 +7,8 @@ import java.util.EnumMap;
 import java.util.function.Function;
 
 /**
- * The vendors' ways of doing one thing that a setting chooses between. Each is loaded when it is first chosen, and
- * given up until the game exits once it has turned the machine down or failed on it.
+ * The vendors' ways of doing one thing that a setting chooses between. Each is loaded when it is first chosen. One that
+ * has turned the machine down is given up until the game exits, and one that has failed at its work until {@link #retry}.
  *
  * @param <K> what the setting names them by
  * @param <T> what does the work
@@ -80,8 +80,14 @@ public final class Choices<K extends Enum<K>, T> {
     /** For one that has failed while it ran. */
     public void giveUp(K kind, IllegalStateException failure) {
         Sunflower.LOGGER.error("No more {} with {}", this.purpose, kind, failure);
-        this.loaded.remove(kind);
         this.reasons.put(kind, this.reason(failure));
+    }
+
+    /** Lets one that has failed while it ran try again, as its work has changed. */
+    public void retry(K kind) {
+        if (this.loaded.containsKey(kind)) {
+            this.reasons.remove(kind);
+        }
     }
 
     private String reason(IllegalStateException failure) {

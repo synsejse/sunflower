@@ -38,12 +38,15 @@ public final class FrameGenerator implements AutoCloseable {
     private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view, float frameMs) {
     }
 
+    /** @param colorSpace of the swapchain */
+    private record Request(FrameGeneratorKind kind, int pictureWidth, int pictureHeight, int colorSpace) {
+    }
+
     private final SunflowerVulkanContext ctx;
     private final HdrOutput hdr;
     private final Choices<FrameGeneratorKind, FrameGeneration> generations;
-    /** Whose {@link #context} it is, and for which color space of the swapchain. */
-    private @Nullable FrameGeneratorKind kind;
-    private int colorSpace;
+    /** What the last frame asked for, which {@link #context} is for if there is one. */
+    private @Nullable Request request;
     private @Nullable FrameGeneratorKind lastGenerated;
     /** {@code null} while off, together with the images. */
     private FrameGeneration.@Nullable Context context;
@@ -119,30 +122,34 @@ public final class FrameGenerator implements AutoCloseable {
      */
     public void beginFrame(FrameGeneratorKind kind, SunflowerImage depth, SunflowerImage motion,
                               CameraView view, float frameMs) {
-        int colorSpace = this.hdr.display.colorSpace();
         this.scene = null;
         this.keptWorldPicture = false;
         this.hasWorldPicture = false;
+        Request request = new Request(kind, depth.width, depth.height, this.hdr.display.colorSpace());
+        boolean isSame = request.equals(this.request);
+        this.request = request;
+        if (!isSame) {
+            this.generations.retry(kind);
+        }
+
         FrameGeneration generation = this.generations.get(kind);
         if (generation == null) {
             this.release();
             return;
         }
 
-        boolean fits = this.kind == kind && this.colorSpace == colorSpace && this.between != null
-                && this.between.width == depth.width && this.between.height == depth.height;
-        if (fits || this.create(kind, generation, depth.width, depth.height, colorSpace)) {
+        if (isSame && this.context != null || this.create(generation, request)) {
             this.scene = new Scene(depth, motion, view, frameMs);
         }
     }
 
     /** @return whether it worked */
-    private boolean create(FrameGeneratorKind kind, FrameGeneration generation, int pictureWidth,
-                           int pictureHeight, int colorSpace) {
+    private boolean create(FrameGeneration generation, Request request) {
         this.release();
-        this.colorSpace = colorSpace;
+        int pictureWidth = request.pictureWidth;
+        int pictureHeight = request.pictureHeight;
         // As vanilla's main target, or as HdrOutput encodes it for the display.
-        boolean hdr = colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        boolean hdr = request.colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         int format = hdr ? VK12.VK_FORMAT_R16G16B16A16_SFLOAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
         this.between = new SunflowerImage(this.ctx, "generated frame", format, pictureWidth, pictureHeight,
                 VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
@@ -155,14 +162,13 @@ public final class FrameGenerator implements AutoCloseable {
         try {
             this.context = generation.createContext(pictureWidth, pictureHeight, this.worldPicture);
         } catch (IllegalStateException e) {
-            this.generations.giveUp(kind, e);
+            this.generations.giveUp(request.kind, e);
             this.release();
             return false;
         }
 
-        this.kind = kind;
         this.restarts = true;
-        Sunflower.LOGGER.info("{} generates frames of {}x{}", kind, pictureWidth, pictureHeight);
+        Sunflower.LOGGER.info("{} generates frames of {}x{}", request.kind, pictureWidth, pictureHeight);
         return true;
     }
 
@@ -237,7 +243,7 @@ public final class FrameGenerator implements AutoCloseable {
 
     /** Whether {@link #record} has pictures to make for this frame, whose finished picture has this size. */
     public boolean isReady(int pictureWidth, int pictureHeight) {
-        return this.scene != null && this.colorSpace == this.hdr.display.colorSpace() && this.hasWorldPicture
+        return this.scene != null && this.request.colorSpace == this.hdr.display.colorSpace() && this.hasWorldPicture
                 && this.between.width == pictureWidth && this.between.height == pictureHeight;
     }
 
@@ -275,14 +281,14 @@ public final class FrameGenerator implements AutoCloseable {
         try {
             this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, index, count, traced.depth(),
                     traced.motion(), traced.view(), this.anchor, traced.frameMs(), finishedPicture, this.between,
-                    this.colorSpace, this.hdr.display.peakNits(), this.restarts));
+                    this.request.colorSpace, this.hdr.display.peakNits(), this.restarts));
         } catch (IllegalStateException e) {
             this.skipFrame();
-            this.generations.giveUp(this.kind, e);
+            this.generations.giveUp(this.request.kind, e);
             return null;
         }
 
-        this.lastGenerated = this.kind;
+        this.lastGenerated = this.request.kind;
         if (index == count) {
             this.scene = null;
             this.restarts = false;
@@ -312,7 +318,6 @@ public final class FrameGenerator implements AutoCloseable {
         this.context = null;
         this.between = null;
         this.worldPicture = null;
-        this.kind = null;
     }
 
     @Override
