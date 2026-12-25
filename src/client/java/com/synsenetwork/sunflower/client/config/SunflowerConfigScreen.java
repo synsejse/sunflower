@@ -10,7 +10,6 @@ import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.api.OptionDescription;
 import dev.isxander.yacl3.api.OptionEventListener;
 import dev.isxander.yacl3.api.OptionGroup;
-import dev.isxander.yacl3.api.StateManager;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
 import dev.isxander.yacl3.api.controller.ColorControllerBuilder;
@@ -400,15 +399,14 @@ public final class SunflowerConfigScreen {
                 .build();
     }
 
-    /** Changes show at once, so that players can judge them behind the screen. */
     private <T> Option.Builder<T> option(String name, Function<SunflowerConfig, T> getter,
                                          BiConsumer<SunflowerConfig, T> setter) {
         return Option.<T>createBuilder()
                 .name(Component.translatable("sunflower.config." + name))
                 .description(value -> this.description(name))
                 .addListener((option, event) -> this.changed(name, option, event))
-                .stateManager(StateManager.createInstant(getter.apply(this.defaults),
-                        () -> getter.apply(this.config), value -> setter.accept(this.config, value)));
+                .stateManager(new LiveSetting<>(getter.apply(this.defaults), getter.apply(this.config),
+                        value -> setter.accept(this.config, value)));
     }
 
     private void changed(String name, Option<?> option, OptionEventListener.Event event) {

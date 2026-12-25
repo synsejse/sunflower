@@ -68,6 +68,7 @@ final class SettingsScenes extends SceneGroup {
         this.context.runOnClient(client -> menu.tabNavigationBar.selectTab(LIGHTING_TAB, false));
         this.context.waitTicks(4);
         this.screenshot("settings_lighting");
+        this.savedSetting(menu);
         this.profiles(menu);
     }
 
@@ -91,6 +92,28 @@ final class SettingsScenes extends SceneGroup {
             if (SunflowerConfig.HANDLER.instance().debugView != DebugView.NONE) {
                 throw new AssertionError("A removed debug view did not become the default");
             }
+        });
+    }
+
+    /** What has been saved is where Undo goes back to, and changing it back is another change to save. */
+    private void savedSetting(YACLScreen menu) {
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        this.context.runOnClient(client -> {
+            boolean bloom = config.bloom;
+            Option<Boolean> option = this.option(menu, "bloom", Boolean.class);
+            option.requestSet(!bloom);
+            menu.finishOrSave();
+            option.requestSet(bloom);
+            if (!option.changed()) {
+                throw new AssertionError("Changing a saved setting back is not a change");
+            }
+
+            menu.undo();
+            if (config.bloom == bloom) {
+                throw new AssertionError("Undo went back further than what was saved");
+            }
+            option.requestSet(bloom);
+            menu.finishOrSave();
         });
     }
 
