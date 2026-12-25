@@ -29,10 +29,11 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
     public static final long VERTEX_HEAP_BYTES = 32L << 20;
     public static final long INDEX_HEAP_BYTES = 4L << 20;
     public static final int VERTEX_BYTES = DefaultVertexFormat.BLOCK.getVertexSize();
+    public static final int VERTICES_PER_QUAD = 4;
+    public static final int QUAD_BYTES = VERTICES_PER_QUAD * VERTEX_BYTES;
 
     private static final int INDICES_PER_QUAD = 6;
     private static final int TRIANGLES_PER_QUAD = 2;
-    private static final int VERTICES_PER_QUAD = 4;
 
     /**
      * Quads of one chunk layer.

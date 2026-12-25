@@ -1,6 +1,6 @@
 // The last word of a vertex in DefaultVertexFormat.BLOCK. Vanilla keeps block and sky light in its lower bytes and
 // leaves the upper ones at 0, where the mod puts what it knows of the quad. Those mean something else for each kind of
-// geometry.
+// geometry. Mirrored in LightWord.java, which writes it.
 module vertex_light_word;
 
 // How foliage takes light, in the order of FoliageType.Shading.

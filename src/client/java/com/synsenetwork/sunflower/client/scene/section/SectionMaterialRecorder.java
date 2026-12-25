@@ -22,13 +22,14 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * Follows a mesh worker through one section to find out what each quad is made of, which vanilla's vertices don't say.
  * While the section is meshed it only ever looks at how far the builders have come, since Fabric's renderers replace
  * vanilla's way of filling them. Its meshers then work on the finished vertices.
  */
 public final class SectionMaterialRecorder {
-    private static final int VERTICES_PER_QUAD = 4;
 
     private final RenderSectionRegion region;
     private final SectionPos section;

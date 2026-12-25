@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;
@@ -12,7 +13,7 @@ import java.util.ArrayDeque;
 final class DistantMeshBuffers {
     /** Whole quads of vertices and of either width of indices must fit without crossing a page boundary. */
     private static final int QUADS_PER_PAGE = 1536;
-    static final int PAGE_BYTES = QUADS_PER_PAGE * DistantGeometry.QUAD_BYTES;
+    static final int PAGE_BYTES = QUADS_PER_PAGE * SectionGeometry.QUAD_BYTES;
     private static final int POOLED_PAGES = 24 * 1024 * 1024 / PAGE_BYTES;
     private static final ByteBuffer[] EMPTY = new ByteBuffer[0];
 

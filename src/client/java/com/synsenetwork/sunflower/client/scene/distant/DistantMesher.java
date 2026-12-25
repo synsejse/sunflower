@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -29,8 +30,6 @@ import java.util.List;
 final class DistantMesher {
     /** A {@code SurfaceMaterial} ordinal per quad, as in {@code SectionMaterialBuffer}. */
     private static final int MATERIAL_ID_BYTES = Character.BYTES;
-    /** Where the connections of glass begin in the light word, as in {@code vertex_light_word.slang}. */
-    private static final int CONNECTIONS_SHIFT = 24;
     /** The same split as {@code SectionBlas.Kind}: what rays stop at, and what they look through. */
     private static final List<List<ChunkSectionLayer>> KINDS = List.of(
             List.of(ChunkSectionLayer.SOLID, ChunkSectionLayer.CUTOUT), List.of(ChunkSectionLayer.TRANSLUCENT));
@@ -126,7 +125,7 @@ final class DistantMesher {
                 }
             }
 
-            int vertexBytes = quadCount * DistantGeometry.QUAD_BYTES;
+            int vertexBytes = quadCount * SectionGeometry.QUAD_BYTES;
             int faceMapOffset = vertexBytes + materialBytes;
             int uploadBytes = faceMapOffset + (greedy != null ? greedy.sizeBytes() : 0);
             ByteBuffer[] pages = this.buffers.take(faceMapOffset);
@@ -148,7 +147,7 @@ final class DistantMesher {
                     }
                     int index = faces == null ? i : faces.getInt(i);
                     this.write(pages[vertexOffset / DistantMeshBuffers.PAGE_BYTES], surface, index, looks[i]);
-                    vertexOffset += DistantGeometry.QUAD_BYTES;
+                    vertexOffset += SectionGeometry.QUAD_BYTES;
                     pages[id / DistantMeshBuffers.PAGE_BYTES].putChar(id % DistantMeshBuffers.PAGE_BYTES,
                             (char) looks[i].surface().ordinal());
                     id += MATERIAL_ID_BYTES;
@@ -175,11 +174,10 @@ final class DistantMesher {
     private void write(ByteBuffer out, DistantSurface surface, int index, DistantMaterials.Material material) {
         TextureAtlasSprite sprite = material.sprite();
         int color = material.tinted() ? Integer.reverseBytes(surface.tint(index) << 8 | 0xFF) : -1;
-        // Block light in bits 4–7 and sky light in bits 20–23 as vanilla has them, then the tags that
-        // vertex_light_word.slang reads.
+        // Block light in bits 4–7 and sky light in bits 20–23 as vanilla has them, then our own.
         int word = (surface.light(index) & 0xF0) | (surface.light(index) & 0xF) << 20 | material.lightTags();
         if (material.joinsGlass()) {
-            word |= surface.connections(index) << CONNECTIONS_SHIFT;
+            word |= surface.connections(index) << LightWord.CONNECTIONS_SHIFT;
         }
 
         int x = surface.x(index);

@@ -6,6 +6,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * Joins matching rectangular faces in one layer of a section, plane by plane and winding by winding. The tops of slabs,
  * paths and still water are as wide as a block too. Their sides only join along one axis. On the mesh worker,
@@ -19,7 +22,6 @@ public final class GreedyMesher {
     }
 
     private static final int AXES = 3;
-    private static final int VERTICES = GreedyMesh.VERTICES_PER_QUAD;
     /** A section is as wide as a grid, so each of its planes is one. */
     private static final int SIDE = GreedyMesh.MAX_SIDE;
     private static final int PLANES_PER_WINDING = SIDE + 1;
@@ -31,7 +33,7 @@ public final class GreedyMesher {
 
     private final GreedyMeshBuilder builder = new GreedyMeshBuilder();
     /** Of the four corners, in blocks relative to the section. */
-    private final float[] position = new float[VERTICES * AXES];
+    private final float[] position = new float[VERTICES_PER_QUAD * AXES];
     /** The number of the grid for each winding and plane between those of the block grid, behind all of theirs. */
     private final Long2IntOpenHashMap gridsBetween = new Long2IntOpenHashMap();
 
@@ -50,7 +52,7 @@ public final class GreedyMesher {
 
     /** @param wavingCount how many quads at the end of the layer move in the wind, and are left out */
     @Nullable GreedyMesh build(MeshData layer, int wavingCount) {
-        int count = layer.drawState().vertexCount() / VERTICES - wavingCount;
+        int count = layer.drawState().vertexCount() / VERTICES_PER_QUAD - wavingCount;
         if (!this.builder.begin(count)) {
             return null;
         }
@@ -68,8 +70,8 @@ public final class GreedyMesher {
     /** Require an exact rectangle, with at least one edge spanning a block on the grid. */
     private boolean place(ByteBuffer vertices, int quad) {
         float[] p = this.position;
-        for (int corner = 0; corner < VERTICES; corner++) {
-            int offset = (quad * VERTICES + corner) * SectionGeometry.VERTEX_BYTES;
+        for (int corner = 0; corner < VERTICES_PER_QUAD; corner++) {
+            int offset = (quad * VERTICES_PER_QUAD + corner) * VERTEX_BYTES;
             for (int axis = 0; axis < AXES; axis++) {
                 p[corner * AXES + axis] = vertices.getFloat(offset + axis * Float.BYTES);
             }
@@ -98,7 +100,7 @@ public final class GreedyMesher {
             boolean forward = p[THIRD + along] > p[along];
             int corner = fullFirst ? (forward ? 0 : 2) : (forward ? 1 : 3);
             int start = corner * AXES;
-            int end = ((corner + 3) % VERTICES) * AXES;
+            int end = ((corner + 3) % VERTICES_PER_QUAD) * AXES;
             GreedyMeshBuilder.Row row = new GreedyMeshBuilder.Row(
                     along, normal, p[normal], p[start + across], p[end + across], 1, 0);
             this.builder.place(row, (int) p[start + along], quad, corner);

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.feature.FlameFeatureRendererInvoker;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.feature.LeashFeatureRendererInvoker;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
+import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.MeshView;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
@@ -72,7 +73,6 @@ import java.util.function.Function;
 public final class DynamicCaptureCollector implements SubmitNodeCollector {
     private static final int UNTINTED = -1;
     private static final int OPAQUE_ALPHA = 255;
-    private static final int VERTICES_PER_QUAD = 4;
     private static final int LEASH_STEPS = 24;
     private static final float LEASH_WIDTH = 0.05f;
 
@@ -314,7 +314,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             }
 
             int tint = tintIndex >= 0 && tintIndex < tintLayers.length ? tintLayers[tintIndex] : UNTINTED;
-            for (int i = 0; i < VERTICES_PER_QUAD; i++) {
+            for (int i = 0; i < SectionGeometry.VERTICES_PER_QUAD; i++) {
                 Vector3fc normal = quad.hasNormal(i) ? quad.copyNormal(i, null) : quad.faceNormal();
                 consumer.addVertex(pose, quad.x(i), quad.y(i), quad.z(i))
                         .setColor(ARGB.multiply(quad.color(i), tint))

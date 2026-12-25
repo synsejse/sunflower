@@ -31,9 +31,6 @@ public enum TranslucentBlock {
     SLIME,
     HONEY;
 
-    /** Above the ordinal: the upper or lower end of a pane that the next one covers, or of water where more falls in. */
-    static final int COVERED_BIT = 1 << 4;
-
     /**
      * What a block's own quads are made of, from the conventional tags that mods put their glass and ice in, and from
      * vanilla's blocks where a server sends no such tags. The caller knows whether a quad belongs to the block or to

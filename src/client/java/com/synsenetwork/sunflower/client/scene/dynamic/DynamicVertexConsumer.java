@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.util.ARGB;
@@ -18,9 +19,7 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     private static final int MAX_PRIMITIVE_VERTICES = 4;
     private static final float SNORM8_MAX = 127;
-    // The light word of vertex_light_word.slang. Particles bring its last byte along, see SingleQuadParticleMixin.
-    private static final int LIGHT_LEVELS = 0xFFFF00FF;
-    private static final int EFFECTS_SHIFT = 8;
+    // In the effects of LightWord, see entity_effects.slang.
     private static final int EFFECT_HURT = 1 << 4;
     private static final int EFFECT_GLINT_SHIFT = 5;
     private static final int GLINT_MASK = 3;
@@ -159,7 +158,8 @@ final class DynamicVertexConsumer implements VertexConsumer {
         this.primitive[offset + UV] = Float.floatToRawIntBits(this.u);
         this.primitive[offset + UV + 1] = Float.floatToRawIntBits(this.v);
         int effects = this.overlay | this.material.glint() << EFFECT_GLINT_SHIFT;
-        this.primitive[offset + LIGHT] = this.light & LIGHT_LEVELS | effects << EFFECTS_SHIFT;
+        // Particles bring their own light along in the last byte, see SingleQuadParticleMixin.
+        this.primitive[offset + LIGHT] = this.light & ~LightWord.EFFECTS_MASK | effects << LightWord.EFFECTS_SHIFT;
         this.primitive[offset + NORMAL] = this.packedNormal();
         this.pendingVertices++;
 
@@ -170,12 +170,11 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     /** Gives vertices that were already written the enchantment glint, in place of any they have. */
     void addGlint(DynamicMesh target, int firstVertex, int endVertex, int glint) {
-        int glintBits = glint << EFFECT_GLINT_SHIFT + EFFECTS_SHIFT;
+        int shift = LightWord.EFFECTS_SHIFT + EFFECT_GLINT_SHIFT;
         int[] vertices = target.vertices();
         for (int vertex = firstVertex; vertex < endVertex; vertex++) {
             int light = vertex * DynamicMesh.VERTEX_INTS + LIGHT;
-            vertices[light] = vertices[light] & ~(GLINT_MASK << EFFECT_GLINT_SHIFT + EFFECTS_SHIFT)
-                    | glintBits;
+            vertices[light] = vertices[light] & ~(GLINT_MASK << shift) | glint << shift;
         }
     }
 

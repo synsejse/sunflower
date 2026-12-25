@@ -9,13 +9,14 @@ import java.nio.ByteBuffer;
 import java.util.EnumMap;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * The indices 0, 1, 2, 2, 3, 0 of vanilla's quads, shared by the builds of all layers but those with a
  * {@link GreedyMesh}: one buffer for each {@link Format}, made when a layer first needs it. terrain.slang mirrors the
  * order.
  */
 public final class QuadIndexBuffer implements AutoCloseable {
-    private static final int VERTICES_PER_QUAD = 4;
     private static final int INDICES_PER_QUAD = 6;
     private static final int SHORT_QUADS = (1 << Short.SIZE) / VERTICES_PER_QUAD;
 

@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -149,6 +150,6 @@ public final class FoliageClassifier {
      */
     public int stillShading(BlockState state) {
         FoliageType type = this.classify(state);
-        return type != null ? type.shading.ordinal() << FoliageMesher.SHADING_SHIFT : 0;
+        return type != null ? type.shading.ordinal() << LightWord.SHADING_SHIFT : 0;
     }
 }

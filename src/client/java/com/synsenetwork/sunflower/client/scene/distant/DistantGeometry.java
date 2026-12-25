@@ -26,8 +26,6 @@ import java.util.List;
  */
 record DistantGeometry(@Nullable SectionPos section, List<Part> parts, ByteBuffer[] pages, ByteBuffer[] indices,
                        int uploadBytes, int faceMapOffset, @Nullable GreedyMesh greedy) {
-    private static final int VERTICES_PER_QUAD = 4;
-    static final int QUAD_BYTES = SectionGeometry.VERTEX_BYTES * VERTICES_PER_QUAD;
 
     /** Includes the face map copied straight from the greedy mesh and the build-only indices. */
     int stagingBytes() {

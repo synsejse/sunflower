@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.dynamic.ParticleMotion;
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
@@ -73,8 +74,7 @@ public abstract class SingleQuadParticleMixin extends Particle {
         }
 
         int around = Math.min(LightCoordsUtil.smoothBlock(super.getLightCoords(partialTick)), block);
-        // The last byte is LightWord.ownLight in vertex_light_word.slang.
         return LightCoordsUtil.smoothPack(Math.min(around, MAX_LIGHT_AROUND), LightCoordsUtil.smoothSky(light))
-                | block - around << 24;
+                | block - around << LightWord.OWN_LIGHT_SHIFT;
     }
 }

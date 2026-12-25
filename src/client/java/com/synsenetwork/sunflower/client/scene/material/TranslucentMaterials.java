@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.material;
 
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -16,6 +16,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
+
 /**
  * Writes what each translucent quad of a section is made of into its vertices, which blocks around glass are the same
  * glass, and how much air there is in water, so that shaders can tell water from glass, leave out the frames in between
@@ -24,12 +27,6 @@ import java.util.List;
  */
 public final class TranslucentMaterials {
     // DefaultVertexFormat.BLOCK, as in terrain.slang.
-    private static final int VERTEX_BYTES = SectionGeometry.VERTEX_BYTES;
-    private static final int QUAD_VERTICES = 4;
-    private static final int QUAD_BYTES = QUAD_VERTICES * VERTEX_BYTES;
-    private static final int MATERIAL_OFFSET = 25;
-    /** The connections of glass, the air in water. */
-    private static final int DETAIL_OFFSET = 27;
     private static final int AXES = 3;
     private static final int UNKNOWN_CONNECTIONS = -1;
     /** The surface of water lies above this, its lower side below it, in blocks. */
@@ -94,19 +91,19 @@ public final class TranslucentMaterials {
         for (int i = run.firstQuad; i < run.endQuad; i++) {
             int quad = i * QUAD_BYTES;
             boolean isBack = i > run.firstQuad && this.isBackOf(vertices, quad, quad - QUAD_BYTES);
-            int material = (isBack ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER).ordinal();
+            int marks = (isBack ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER).ordinal()
+                    << LightWord.TRANSLUCENT_BLOCK_SHIFT;
             if (this.fallingWater.fallsIn() && this.mainAxis(vertices, quad) == 1
                     && vertices.getFloat(quad + Float.BYTES) - blockY > MIDDLE_OF_BLOCK) {
-                material |= TranslucentBlock.COVERED_BIT;
+                marks |= LightWord.COVERED_BIT;
             }
 
             for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
-                byte air = this.fallingWater.air(
+                int air = this.fallingWater.air(
                         vertices.getFloat(vertex) - blockX,
                         vertices.getFloat(vertex + Float.BYTES) - blockY,
                         vertices.getFloat(vertex + 2 * Float.BYTES) - blockZ);
-                vertices.put(vertex + MATERIAL_OFFSET, (byte) material);
-                vertices.put(vertex + DETAIL_OFFSET, air);
+                this.mark(vertices, vertex, marks | air << LightWord.AIR_SHIFT);
             }
         }
     }
@@ -115,24 +112,27 @@ public final class TranslucentMaterials {
         Arrays.fill(this.connections, UNKNOWN_CONNECTIONS);
         for (int i = run.firstQuad; i < run.endQuad; i++) {
             int quad = i * QUAD_BYTES;
-            int material = run.kind.ordinal();
-            int connected = 0;
+            int marks = run.kind.ordinal() << LightWord.TRANSLUCENT_BLOCK_SHIFT;
             if (run.kind.isGlass()) {
                 int axis = this.mainAxis(vertices, quad);
                 if (this.connections[axis] == UNKNOWN_CONNECTIONS) {
                     this.connections[axis] = this.connections(run.block, axis);
                 }
-                connected = this.connections[axis];
+                marks |= this.connections[axis] << LightWord.CONNECTIONS_SHIFT;
                 if (axis == 1 && this.isSame(run.block, 0, this.normal[1] > 0 ? 1 : -1, 0)) {
-                    material |= TranslucentBlock.COVERED_BIT;
+                    marks |= LightWord.COVERED_BIT;
                 }
             }
 
             for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
-                vertices.put(vertex + MATERIAL_OFFSET, (byte) material);
-                vertices.put(vertex + DETAIL_OFFSET, (byte) connected);
+                this.mark(vertices, vertex, marks);
             }
         }
+    }
+
+    private void mark(ByteBuffer vertices, int vertex, int marks) {
+        int offset = vertex + LightWord.OFFSET;
+        vertices.putInt(offset, vertices.getInt(offset) & LightWord.VANILLA_MASK | marks);
     }
 
     /** Whether a quad is the second one of {@code FluidRenderer.addFace}: the same corners the other way round. */

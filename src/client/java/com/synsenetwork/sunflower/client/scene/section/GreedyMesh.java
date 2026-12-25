@@ -5,6 +5,8 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import java.nio.ByteBuffer;
 import java.util.Set;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * The quads that a layer's BLAS is built of once greedy meshing has joined faces into rectangles, as the face map
  * that tells a ray which of vanilla's faces it has hit. {@code greedy_mesh.slang} mirrors the words.
@@ -30,7 +32,6 @@ public final class GreedyMesh {
     static final int FIRST_SHIFT = 2 * SIDE_BITS;
     /** How many words a face map can have, as the word of a BLAS quad has 24 bits for a quad or a place in it. */
     static final int MAX_WORDS = 1 << Integer.SIZE - FIRST_SHIFT;
-    static final int VERTICES_PER_QUAD = 4;
 
     private static final int SIDE_MASK = MAX_SIDE - 1;
     private static final int SIZE_MASK = (1 << FIRST_SHIFT) - 1;

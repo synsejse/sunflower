@@ -7,24 +7,25 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 import java.nio.ByteBuffer;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * Cuts the empty borders off the quads of the cutout layer. A ray has to look up the texture of every quad that it
  * meets, which among plants takes most of its time, and few of them fill theirs. The picture stays the same.
  */
 final class CutoutTrimmer {
-    private static final int CORNERS = 4;
-    private static final int QUAD_BYTES = CORNERS * SectionGeometry.VERTEX_BYTES;
+    private static final int CORNERS = VERTICES_PER_QUAD;
 
     // Within DefaultVertexFormat.BLOCK.
     private static final int OFFSET_COLOR = 12;
     private static final int OFFSET_U = 16;
     private static final int OFFSET_V = 20;
-    private static final int OFFSET_LIGHT = 24;
 
-    // The marks of FoliageMesher in the light.
-    private static final int WEIGHT_SHIFT = 8;
-    private static final int WEIGHT_MASK = 0x3F;
-    private static final int FLAGS_MASK = 0xFF00C000;
+    /** What a quad has as a whole in the light word, unlike the light and how far wind moves each corner. */
+    private static final int FLAGS_MASK = ~(LightWord.VANILLA_MASK
+            | LightWord.MAX_WAVE_STRENGTH << LightWord.WAVE_STRENGTH_SHIFT);
 
     /** In blocks. The two triangles of a more crooked quad each stretch the texture in their own way. */
     private static final float MAX_SKEW = 1e-3F;
@@ -51,7 +52,7 @@ final class CutoutTrimmer {
     /** Moves the vertices of a compiled section, after everything that looks at where they are. */
     void finish(MeshData cutout) {
         ByteBuffer vertices = cutout.vertexBuffer();
-        int end = cutout.drawState().vertexCount() * SectionGeometry.VERTEX_BYTES;
+        int end = cutout.drawState().vertexCount() * VERTEX_BYTES;
         for (int offset = 0; offset < end; offset += QUAD_BYTES) {
             this.trim(vertices, offset);
         }
@@ -63,7 +64,7 @@ final class CutoutTrimmer {
         float maxU = Float.NEGATIVE_INFINITY;
         float maxV = Float.NEGATIVE_INFINITY;
         for (int corner = 0; corner < CORNERS; corner++) {
-            int offset = quadOffset + corner * SectionGeometry.VERTEX_BYTES;
+            int offset = quadOffset + corner * VERTEX_BYTES;
             this.u[corner] = vertices.getFloat(offset + OFFSET_U);
             this.v[corner] = vertices.getFloat(offset + OFFSET_V);
             minU = Math.min(minU, this.u[corner]);
@@ -121,18 +122,18 @@ final class CutoutTrimmer {
             this.shares[across] = x * (1 - y);
             this.shares[across ^ 2] = (1 - x) * y;
             this.shares[corner ^ 2] = x * y;
-            this.write(vertices, quadOffset + corner * SectionGeometry.VERTEX_BYTES);
+            this.write(vertices, quadOffset + corner * VERTEX_BYTES);
         }
     }
 
     private void read(ByteBuffer vertices, int quadOffset) {
         for (int corner = 0; corner < CORNERS; corner++) {
-            int offset = quadOffset + corner * SectionGeometry.VERTEX_BYTES;
+            int offset = quadOffset + corner * VERTEX_BYTES;
             for (int axis = 0; axis < this.positions.length; axis++) {
                 this.positions[axis][corner] = vertices.getFloat(offset + axis * Float.BYTES);
             }
             this.colors[corner] = vertices.getInt(offset + OFFSET_COLOR);
-            this.lights[corner] = vertices.getInt(offset + OFFSET_LIGHT);
+            this.lights[corner] = vertices.getInt(offset + LightWord.OFFSET);
         }
     }
 
@@ -160,12 +161,13 @@ final class CutoutTrimmer {
         vertices.putInt(offset + OFFSET_COLOR, color);
 
         int light = this.blend(this.lights, 0, 0xFF) | this.blend(this.lights, Short.SIZE, 0xFF) << Short.SIZE
-                | this.blend(this.lights, WEIGHT_SHIFT, WEIGHT_MASK) << WEIGHT_SHIFT;
+                | this.blend(this.lights, LightWord.WAVE_STRENGTH_SHIFT, LightWord.MAX_WAVE_STRENGTH)
+                        << LightWord.WAVE_STRENGTH_SHIFT;
         // Roots stand still and don't have them, but what is right above them moves a little.
         for (int corner = 0; corner < CORNERS; corner++) {
             light |= this.shares[corner] > 0 ? this.lights[corner] & FLAGS_MASK : 0;
         }
-        vertices.putInt(offset + OFFSET_LIGHT, light);
+        vertices.putInt(offset + LightWord.OFFSET, light);
     }
 
     private float blend(float[] corners) {
@@ -188,7 +190,7 @@ final class CutoutTrimmer {
     private void collapse(ByteBuffer vertices, int quadOffset) {
         for (int corner = 1; corner < CORNERS; corner++) {
             for (int axis = 0; axis < this.positions.length; axis++) {
-                vertices.putFloat(quadOffset + corner * SectionGeometry.VERTEX_BYTES + axis * Float.BYTES,
+                vertices.putFloat(quadOffset + corner * VERTEX_BYTES + axis * Float.BYTES,
                         vertices.getFloat(quadOffset + axis * Float.BYTES));
             }
         }

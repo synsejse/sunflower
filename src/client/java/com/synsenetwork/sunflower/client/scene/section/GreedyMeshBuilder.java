@@ -7,6 +7,8 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * Joins faces into the rectangles of a {@link GreedyMesh}. The caller sorts them into grids of up to 16 by 16 cells,
  * each of one plane, winding and cell size. Any thread with its own builder, whose scratch space serves one layer
@@ -14,7 +16,6 @@ import java.util.Map;
  */
 public final class GreedyMeshBuilder {
     private static final int SIDE = GreedyMesh.MAX_SIDE;
-    private static final int VERTICES_PER_QUAD = GreedyMesh.VERTICES_PER_QUAD;
     /** In a cell that more than one face lies in. */
     private static final int DUPLICATE = -1;
     /** The face map costs at least a word per quad of the layer, so a layer that saves fewer keeps its quads. */

@@ -9,14 +9,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * Lifts quads that a block has right on top of others, such as the tinted grass on the sides of a grass block. Vanilla
  * draws them later in the same place, but rays would hit an arbitrary one of them.
  */
 final class OverlayMesher {
-    private static final int VERTICES_PER_QUAD = 4;
-    private static final int QUAD_BYTES = VERTICES_PER_QUAD * SectionGeometry.VERTEX_BYTES;
-
     /** In blocks: too little to see, and less than rays keep away from the surface that they start on. */
     private static final float LAYER_SPACING = 5e-4F;
     /** In blocks, well below the spacing. */
@@ -92,7 +93,7 @@ final class OverlayMesher {
         Vector3f offset = this.normal(vertices, quad).mul(distance);
         for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
             Vector3f position = this.position(vertices, quad, vertex).add(offset);
-            position.get(quad * QUAD_BYTES + vertex * SectionGeometry.VERTEX_BYTES, vertices);
+            position.get(quad * QUAD_BYTES + vertex * VERTEX_BYTES, vertices);
         }
     }
 
@@ -103,6 +104,6 @@ final class OverlayMesher {
     }
 
     private Vector3f position(ByteBuffer vertices, int quad, int vertex) {
-        return new Vector3f(quad * QUAD_BYTES + vertex * SectionGeometry.VERTEX_BYTES, vertices);
+        return new Vector3f(quad * QUAD_BYTES + vertex * VERTEX_BYTES, vertices);
     }
 }

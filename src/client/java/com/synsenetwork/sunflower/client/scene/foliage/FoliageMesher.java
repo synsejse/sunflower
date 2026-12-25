@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import com.synsenetwork.sunflower.client.scene.section.SectionMaterials;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -23,28 +23,19 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
+import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+
 /**
  * Marks the foliage in a section's vertices while a mesh worker compiles it, and puts what can move at the end of each
  * layer. Works on the finished vertices because Fabric's renderers replace vanilla's way of making them.
  *
- * <p>The marks take up bits that are always 0 in vanilla's light, mirrored in {@code vertex_light_word.slang}: 8 to 13
- * how far wind moves the vertex, 14 and 15 a {@link FoliageType.Wave}, 24 to 26 a {@link FoliageType.Shading}, and 27
- * whether it gives way to whoever walks through it.
+ * <p>The marks take up bits that are always 0 in vanilla's light, see {@link LightWord}.
  */
 public final class FoliageMesher {
-    private static final int VERTICES_PER_QUAD = 4;
-    private static final int QUAD_BYTES = VERTICES_PER_QUAD * SectionGeometry.VERTEX_BYTES;
-
-    // Within DefaultVertexFormat.BLOCK.
+    /** Within DefaultVertexFormat.BLOCK. */
     private static final int OFFSET_V = 20;
-    private static final int OFFSET_LIGHT = 24;
-
-    private static final int LIGHT_MASK = 0x00FF00FF;
-    private static final int WEIGHT_SHIFT = 8;
-    private static final int MAX_WEIGHT = 63;
-    private static final int WAVE_SHIFT = 14;
-    static final int SHADING_SHIFT = 24;
-    private static final int BENDS_SHIFT = 27;
 
     /** Wind only reaches places where the sky light is nearly full. */
     private static final float SHELTERED_SKY_LIGHT = 0.87F;
@@ -132,18 +123,18 @@ public final class FoliageMesher {
                 : this.windWeight(this.skyLight(run.pos.getX(), run.pos.getY(), run.pos.getZ()));
 
         for (int first = run.firstVertex; first < run.endVertex; first += VERTICES_PER_QUAD) {
-            int quadOffset = first * SectionGeometry.VERTEX_BYTES;
+            int quadOffset = first * VERTEX_BYTES;
             this.alignSplit(vertices, quadOffset);
 
             int shading = this.takesFoliageLight(vertices, type, quadOffset) ? type.shading.ordinal() : 0;
             float middleV = 0;
             for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
-                middleV += vertices.getFloat(quadOffset + vertex * SectionGeometry.VERTEX_BYTES + OFFSET_V)
+                middleV += vertices.getFloat(quadOffset + vertex * VERTEX_BYTES + OFFSET_V)
                         / VERTICES_PER_QUAD;
             }
 
             for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
-                int offset = quadOffset + vertex * SectionGeometry.VERTEX_BYTES;
+                int offset = quadOffset + vertex * VERTEX_BYTES;
                 Vector3f position = this.position(vertices, offset);
                 boolean isTop = vertices.getFloat(offset + OFFSET_V) < middleV;
                 boolean isRooted = switch (type) {
@@ -161,9 +152,10 @@ public final class FoliageMesher {
 
                 int wave = weight > 0 ? type.wave.ordinal() : 0;
                 int bends = type.bends && !isRooted ? 1 : 0;
-                vertices.putInt(offset + OFFSET_LIGHT, vertices.getInt(offset + OFFSET_LIGHT) & LIGHT_MASK
-                        | weight << WEIGHT_SHIFT | wave << WAVE_SHIFT | shading << SHADING_SHIFT
-                        | bends << BENDS_SHIFT);
+                vertices.putInt(offset + LightWord.OFFSET,
+                        vertices.getInt(offset + LightWord.OFFSET) & LightWord.VANILLA_MASK
+                                | weight << LightWord.WAVE_STRENGTH_SHIFT | wave << LightWord.WAVE_SHIFT
+                                | shading << LightWord.SHADING_SHIFT | bends << LightWord.BENDS_SHIFT);
                 if (weight > 0 || bends > 0) {
                     waving.set(first / VERTICES_PER_QUAD);
                 }
@@ -180,7 +172,7 @@ public final class FoliageMesher {
         int lowest = 0;
         float lowestHeight = Float.POSITIVE_INFINITY;
         for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
-            float height = this.position(vertices, quadOffset + vertex * SectionGeometry.VERTEX_BYTES)
+            float height = this.position(vertices, quadOffset + vertex * VERTEX_BYTES)
                     .dot(SPLIT_DIRECTION);
             if (height < lowestHeight) {
                 lowest = vertex;
@@ -194,8 +186,8 @@ public final class FoliageMesher {
 
         byte[] quad = new byte[QUAD_BYTES];
         vertices.get(quadOffset, quad);
-        vertices.put(quadOffset, quad, SectionGeometry.VERTEX_BYTES, QUAD_BYTES - SectionGeometry.VERTEX_BYTES);
-        vertices.put(quadOffset + QUAD_BYTES - SectionGeometry.VERTEX_BYTES, quad, 0, SectionGeometry.VERTEX_BYTES);
+        vertices.put(quadOffset, quad, VERTEX_BYTES, QUAD_BYTES - VERTEX_BYTES);
+        vertices.put(quadOffset + QUAD_BYTES - VERTEX_BYTES, quad, 0, VERTEX_BYTES);
     }
 
     /** Whether a quad belongs to the plant, where a block has other parts too. */
@@ -205,12 +197,12 @@ public final class FoliageMesher {
         }
 
         Vector3f corner = this.position(vertices, quadOffset);
-        Vector3f diagonal = this.position(vertices, quadOffset + 2 * SectionGeometry.VERTEX_BYTES).sub(corner);
+        Vector3f diagonal = this.position(vertices, quadOffset + 2 * VERTEX_BYTES).sub(corner);
         if (type == FoliageType.BAMBOO) {
             return Math.max(Math.abs(diagonal.x), Math.abs(diagonal.z)) > BAMBOO_STALK_WIDTH;
         }
 
-        Vector3f side = this.position(vertices, quadOffset + SectionGeometry.VERTEX_BYTES).sub(corner);
+        Vector3f side = this.position(vertices, quadOffset + VERTEX_BYTES).sub(corner);
         float eastward = Math.abs(side.cross(diagonal).normalize().x);
         return Math.abs(eastward - 0.5F) < 0.4F;
     }
@@ -300,11 +292,11 @@ public final class FoliageMesher {
     /** There is no shelter where there is no sky, as in the Nether. */
     private int windWeight(float skyLight) {
         if (!this.hasSkyLight) {
-            return MAX_WEIGHT;
+            return LightWord.MAX_WAVE_STRENGTH;
         }
 
         float exposure = (skyLight / MAX_LIGHT_LEVEL - SHELTERED_SKY_LIGHT) / SKY_LIGHT_TO_FULL_WIND;
-        return Math.round(Math.clamp(exposure, 0, 1) * MAX_WEIGHT);
+        return Math.round(Math.clamp(exposure, 0, 1) * LightWord.MAX_WAVE_STRENGTH);
     }
 
     private void moveToEnd(ByteBuffer vertices, BitSet waving, int quadCount) {

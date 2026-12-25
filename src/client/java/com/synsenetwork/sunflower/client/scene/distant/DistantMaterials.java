@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.FluidModel;
@@ -43,8 +44,6 @@ final class DistantMaterials {
     }
 
     private static final Direction[] DIRECTIONS = Direction.values();
-    /** Where {@link TranslucentBlock} begins in the light word, as in {@code vertex_light_word.slang}. */
-    private static final int TRANSLUCENT_BLOCK_SHIFT = 8;
 
     private final MaterialClassifier classifier;
     private final FoliageClassifier foliage;
@@ -76,7 +75,7 @@ final class DistantMaterials {
             FluidModel fluid =
                     Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state.getFluidState());
             TranslucentBlock block = TranslucentBlock.of(state.getFluidState());
-            int tags = fluid.layer().translucent() ? block.ordinal() << TRANSLUCENT_BLOCK_SHIFT : 0;
+            int tags = fluid.layer().translucent() ? block.ordinal() << LightWord.TRANSLUCENT_BLOCK_SHIFT : 0;
             Arrays.fill(faces, new Material(fluid.stillMaterial().sprite(), fluid.tintSource() != null, fluid.layer(),
                     tags, false, surface));
             return faces;
@@ -116,7 +115,7 @@ final class DistantMaterials {
                     ? ChunkSectionLayer.SOLID : info.layer();
             boolean translucent = layer.translucent();
             faces[direction.ordinal()] = new Material(info.sprite(), info.isTinted(), layer,
-                    translucent ? block.ordinal() << TRANSLUCENT_BLOCK_SHIFT : shading,
+                    translucent ? block.ordinal() << LightWord.TRANSLUCENT_BLOCK_SHIFT : shading,
                     translucent && block.isGlass(), surface);
         }
         // Voxels of more than one block leave out the snow on top, below which grass has no color.
