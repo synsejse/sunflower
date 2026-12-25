@@ -11,7 +11,7 @@ extension IpbrMaterial
     bool isCauldronContent()
     {
         float2 fromAxis = abs(placeInBlock.xz - 0.5);
-        return normal.y > 0.9 && placeInBlock.y > 0.3 && max(fromAxis.x, fromAxis.y) < 0.375;
+        return !isMoving && normal.y > 0.9 && placeInBlock.y > 0.3 && max(fromAxis.x, fromAxis.y) < 0.375;
     }
 
     [mutating] void redstoneTorch()
@@ -493,7 +493,7 @@ extension IpbrMaterial
             {
                 float2 fromCenter = abs(placeInBlock.xz - 0.5);
                 emission = sculkGlow() * 2;
-                if (max(fromCenter.x, fromCenter.y) < 0.43)
+                if (!isMoving && max(fromCenter.x, fromCenter.y) < 0.43)
                     emission += color.g * 7;
             }
             break;

@@ -34,8 +34,10 @@ IpbrMaterial materialOf(SceneHit hit, Surface surface, float3 direction, RayFoot
     material.uv = surface.uv;
     material.fromMiddle = (surface.uv - surface.mapping.uvMiddle) / max(surface.mapping.uvExtent, 1e-6);
     material.halfTexels = max(surface.mapping.uvExtent.x * width, 0.5);
-    material.worldPosition = surface.position + frame.cameraWorldPosition;
-    material.placeInBlock = hit.hasFlag(FLAG_DYNAMIC) ? PLACE_IN_MOVING_BLOCK : frac(material.worldPosition);
+    material.isMoving = hit.hasFlag(FLAG_DYNAMIC);
+    material.worldPosition = material.isMoving
+        ? PLACE_IN_MOVING_BLOCK : surface.position + frame.cameraWorldPosition;
+    material.placeInBlock = frac(material.worldPosition);
     // A pot has straight sides and the plant diagonal ones, even when both take light from above.
     material.normal = surface.foliage == Foliage::Plant ? surface.geometricNormal : surface.normal;
     material.distance = hit.distance;

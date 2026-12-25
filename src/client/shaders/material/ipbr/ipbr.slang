@@ -53,6 +53,8 @@ public struct IpbrMaterial
     public float2 fromMiddle;
     // How many texels of it lie on either side of the middle.
     public float halfTexels;
+    // Whether it is an item or something else that can be anywhere, rather than part of the terrain.
+    public bool isMoving;
     public float3 worldPosition;
     // From 0 to 1 along each axis.
     public float3 placeInBlock;
