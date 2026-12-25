@@ -139,8 +139,11 @@ final class PhotoModeScenes extends SceneGroup {
         this.context.getInput().pressKey(InputConstants.KEY_H);
         this.context.waitTicks(2);
         int before = this.photos().size();
+        // The second one is taken before the file of the first is there.
         this.context.getInput().pressKey(InputConstants.KEY_F2);
-        this.context.waitFor(client -> this.photos().size() == before + 1);
+        this.context.waitTick();
+        this.context.getInput().pressKey(InputConstants.KEY_F2);
+        this.context.waitFor(client -> this.photos().size() == before + 2);
         this.screenshot("photo_taken");
 
         BufferedImage usual = this.photo();

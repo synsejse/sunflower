@@ -31,8 +31,11 @@ import java.awt.image.DataBufferUShort;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Consumer;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -41,13 +44,13 @@ import javax.imageio.ImageWriter;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.metadata.IIOMetadataNode;
 import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /**
  * Writes the pictures of the photo mode into vanilla's folder for screenshots: for SDR as vanilla does, and in HDR10
  * next to that if the player wants it. Render thread only.
  */
 public final class PhotoFiles {
-    private static final int COLORS = 3;
     /** Of the image that is read back, with alpha. */
     private static final int CHANNELS = 4;
     private static final int MAX_SAMPLE = 0xFFFF;
@@ -58,6 +61,8 @@ public final class PhotoFiles {
 
     private final SunflowerVulkanContext ctx;
     private final HdrOutput hdr;
+    /** Those of this session. A file only appears a while after its name was picked. */
+    private final Set<String> names = new HashSet<>();
 
     public PhotoFiles(SunflowerVulkanContext ctx, HdrOutput hdr) {
         this.ctx = ctx;
@@ -73,7 +78,7 @@ public final class PhotoFiles {
         Path folder = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots");
         String time = Util.getFilenameFormattedDateTime();
         String name = time;
-        for (int count = 2; Files.exists(folder.resolve(name + ".png")); count++) {
+        for (int count = 2; Files.exists(folder.resolve(name + ".png")) || !this.names.add(name); count++) {
             name = time + "_" + count;
         }
 
@@ -133,9 +138,15 @@ public final class PhotoFiles {
         this.ctx.barriers.copyToHost(cb);
     }
 
-    /** @return what has become of it, in vanilla's words */
+    /**
+     * On vanilla's pool for files.
+     *
+     * @return what has become of it, in vanilla's words
+     */
     private Component writeHdr(short[] halfFloats, int width, int height, Path file) {
         try {
+            this.encode(halfFloats);
+            this.flip(halfFloats, width * CHANNELS);
             this.writePng(this.picture(halfFloats, width, height), file);
         } catch (IOException e) {
             Sunflower.LOGGER.warn("An HDR photo couldn't be saved", e);
@@ -148,24 +159,30 @@ public final class PhotoFiles {
         return Component.translatable("screenshot.success", link);
     }
 
-    /** @param halfFloats from 0 to 1 with alpha, bottom row first, as in vanilla's main target */
-    private BufferedImage picture(short[] halfFloats, int width, int height) {
-        short[] samples = new short[width * height * COLORS];
-        int next = 0;
-        for (int y = height - 1; y >= 0; y--) {
-            for (int x = 0; x < width; x++) {
-                for (int color = 0; color < COLORS; color++) {
-                    float sample = Float.float16ToFloat(halfFloats[(y * width + x) * CHANNELS + color]);
-                    samples[next++] = (short) Math.round(Math.clamp(sample, 0, 1) * MAX_SAMPLE);
-                }
-            }
+    /** From half floats between 0 and 1. In place, as large photos take hundreds of megabytes. */
+    private void encode(short[] samples) {
+        for (int i = 0; i < samples.length; i++) {
+            samples[i] = (short) Math.round(Math.clamp(Float.float16ToFloat(samples[i]), 0, 1) * MAX_SAMPLE);
         }
+    }
 
+    /** Vanilla's main target starts with the bottom row, and files with the top one. */
+    private void flip(short[] samples, int rowLength) {
+        short[] top = new short[rowLength];
+        for (int low = 0, high = samples.length - rowLength; low < high; low += rowLength, high -= rowLength) {
+            System.arraycopy(samples, low, top, 0, rowLength);
+            System.arraycopy(samples, high, samples, low, rowLength);
+            System.arraycopy(top, 0, samples, high, rowLength);
+        }
+    }
+
+    /** Leaves out the alpha of the samples. */
+    private BufferedImage picture(short[] samples, int width, int height) {
         // Java has no color space for this. It writes the numbers as they are, and the chunk says what they mean.
         ColorModel model = new ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_sRGB), false, false,
                 Transparency.OPAQUE, DataBuffer.TYPE_USHORT);
         WritableRaster raster = Raster.createInterleavedRaster(new DataBufferUShort(samples, samples.length),
-                width, height, width * COLORS, COLORS, new int[]{0, 1, 2}, null);
+                width, height, width * CHANNELS, CHANNELS, new int[]{0, 1, 2}, null);
         return new BufferedImage(model, raster, false, null);
     }
 
@@ -183,7 +200,8 @@ public final class PhotoFiles {
         metadata.mergeTree(PNG_METADATA, root);
 
         Files.createDirectories(file.getParent());
-        try (ImageOutputStream out = ImageIO.createImageOutputStream(file.toFile())) {
+        try (OutputStream opened = Files.newOutputStream(file);
+             ImageOutputStream out = new MemoryCacheImageOutputStream(opened)) {
             writer.setOutput(out);
             writer.write(new IIOImage(picture, null, metadata));
         } finally {
