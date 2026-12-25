@@ -22,6 +22,7 @@
 		"client.renderer.LevelRendererMixin",
 		"client.renderer.SectionBufferBuilderPackMixin",
 		"client.renderer.SkyRendererInvoker",
+		"client.renderer.block.FluidRendererMixin",
 		"client.renderer.blockentity.BannerRendererMixin",
 		"client.renderer.blockentity.state.BlockEntityRenderStateAccessor",
 		"client.renderer.blockentity.state.BlockEntityRenderStateMixin",

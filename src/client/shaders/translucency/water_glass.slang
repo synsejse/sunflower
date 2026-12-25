@@ -35,6 +35,8 @@ static const float WATER_DENSITY = 0.075;
 // What smooth surfaces reflect straight on, gamma-encoded. It is 0.02 of the light for water and 0.04 for glass.
 static const float STRAIGHT_REFLECTANCE = 0.15;
 static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
+// How bright the hollows in foam are, against its crests.
+static const float FOAM_HOLLOWS = 0.6;
 // In blocks per second. The distance of an hour is a multiple of what the patterns below repeat after.
 static const float FALL_SPEED = 6;
 // The patterns on falling water are drawn out along its way, which is how the eye sees them at that speed. Blocks
@@ -108,10 +110,11 @@ public float2 connectedUv(Surface surface)
 // Whether the camera sees anything of a translucent surface whose texture has this alpha there.
 public bool isLayerVisible(Surface surface, float alpha, float minAlpha)
 {
+    if (isWater(surface.translucentBlock))
+        return true;
     if (surface.isCovered && frame.has(Feature::FancyGlass))
         return false;
-    return alpha >= minAlpha || isWater(surface.translucentBlock)
-        || surface.translucentBlock == TranslucentBlock::Glass && frame.has(Feature::FancyGlass);
+    return alpha >= minAlpha || surface.translucentBlock == TranslucentBlock::Glass && frame.has(Feature::FancyGlass);
 }
 
 // `footprint` is the width of a pixel in the same units as `position`.
@@ -282,37 +285,55 @@ float foamOf(float air, float clouds)
     return air > 0 ? smoothstep(lerp(0.8, 0.35, air), lerp(1, 0.7, air), clouds) : 0;
 }
 
+struct Foam
+{
+    // The share of the water that it covers.
+    float cover;
+    // How bright it is, gamma-encoded. Without that, water that is white all over would look like a wall.
+    float shade;
+
+    __init()
+    {
+        cover = 0;
+        shade = 1;
+    }
+
+    __init(float cover, float clouds)
+    {
+        this.cover = cover;
+        shade = lerp(FOAM_HOLLOWS, 1, smoothstep(MEAN_CLOUDS - 0.2, MEAN_CLOUDS + 0.2, clouds));
+    }
+};
+
 // White water, from the air that it takes in as it falls or as waves break: streaks that run down with it, and patches
 // where it lies. `groundHeight` is that of airAtShore.
-float whiteWaterOn(Surface surface, float groundHeight, float footprint)
+Foam whiteWaterOn(Surface surface, float groundHeight, float footprint)
 {
     if (!frame.has(Feature::WaterFoam))
-        return 0;
+        return Foam();
 
     if (isFalling(surface))
     {
         float2 position = fallPosition(surface);
         float clouds = 0.6 * cloudsAt(position / WIDE_STREAKS, WIDE_STREAKS.x, footprint)
             + 0.4 * cloudsAt(position / NARROW_STREAKS * float2(1, NARROW_SPEED), NARROW_STREAKS.x, footprint);
-        // Water covers itself where one falls into the other, so there would be a hole to look into.
-        float landed = 2 * max(surface.air - 1, 0);
-        float threads = 0.6 + landed + 0.5 * sampleNoise(position / THREADS).r;
-        return saturate(foamOf(surface.air, clouds) * threads);
+        float threads = 0.6 + 0.5 * sampleNoise(position / THREADS).r;
+        return Foam(saturate(foamOf(surface.air, clouds) * threads), clouds);
     }
 
     if (abs(surface.geometricNormal.y) < 0.5)
-        return 0;
+        return Foam();
     float air = max(surface.air, wakeAt(surface.position).foam);
     float shore = surface.geometricNormal.y > 0.99 ? airAtShore(surface, groundHeight) : 0;
     if (max(air, shore) <= 0)
-        return 0;
+        return Foam();
 
     float2 position = groundPosition(surface.position);
     float drift = CHURN_SPEED * frame.seconds;
     float clouds = 0.3 * cloudsAt((position + drift) / WIDE_PATCHES, WIDE_PATCHES, footprint)
         + 0.3 * cloudsAt((position - drift) / NARROW_PATCHES, NARROW_PATCHES, footprint)
         + 0.4 * cloudsAt(position / BUBBLES, BUBBLES, footprint);
-    return max(foamOf(air, clouds), SHORE_FOAM * foamOf(shore, clouds));
+    return Foam(max(foamOf(air, clouds), SHORE_FOAM * foamOf(shore, clouds)), clouds);
 }
 
 // What a translucent surface is made of. `texel` is its texture times its tint, `depth` how much water there is behind
@@ -329,13 +350,13 @@ public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 directi
     }
 
     bool isInside = surface.translucentBlock == TranslucentBlock::WaterInside;
-    float foam = whiteWaterOn(surface, groundHeight, footprintOn(surface, direction, distance));
+    Foam foam = whiteWaterOn(surface, groundHeight, footprintOn(surface, direction, distance));
     float3 tint = saturate(surface.tint.rgb);
-    material.color = lerp(0.375 * tint * (2 - tint) * float3(1, 0.85, 0.8), FOAM_COLOR, foam);
+    material.color = lerp(0.375 * tint * (2 - tint) * float3(1, 0.85, 0.8), FOAM_COLOR * foam.shade, foam.cover);
     // From within, all of the water is in front of the surface.
-    material.opacity = lerp(isInside ? 0 : waterOpacity(depth), 1, foam);
+    material.opacity = lerp(isInside ? 0 : waterOpacity(depth), 1, foam.cover);
     material.normal = waveNormal(surface, direction, distance, ringsOn(surface, distance, true));
-    material.reflectance = reflectanceOf(material.normal, direction, isInside) * (1 - foam);
+    material.reflectance = reflectanceOf(material.normal, direction, isInside) * (1 - foam.cover);
     return material;
 }
 

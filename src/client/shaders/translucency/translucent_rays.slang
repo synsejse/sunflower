@@ -158,6 +158,9 @@ struct TintFilter : IHitFilter
         }
         if (isWater(surface.translucentBlock))
         {
+            // More water falls in here, so the light has further to go through it.
+            if (surface.isCovered)
+                return false;
             bool leaves = surface.translucentBlock == TranslucentBlock::WaterInside;
             waterDepth += leaves ? hit.distance : -hit.distance;
             waterTint += float4(surface.tint.rgb, 1);

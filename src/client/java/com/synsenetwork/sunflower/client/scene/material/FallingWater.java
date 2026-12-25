@@ -43,6 +43,8 @@ public final class FallingWater {
     private int fallen;
     /** Whether that is the end of its fall. */
     private boolean lands;
+    /** Whether it falls into the block from above. */
+    private boolean fallsIn;
     private boolean isStill;
 
     FallingWater(RenderSectionRegion region, SectionPos section) {
@@ -54,6 +56,7 @@ public final class FallingWater {
     /** Goes on with another block of the section, whose place in it this takes. */
     void moveTo(int blockX, int blockY, int blockZ) {
         this.fallen = this.blocksFallen(blockX, blockY, blockZ);
+        this.fallsIn = this.fallen == 0 && this.isFalling(blockX, blockY + 1, blockZ);
         this.isStill = this.fallen == 0;
         if (this.fallen > 0) {
             this.lands = !this.isFalling(blockX, blockY - 1, blockZ);
@@ -68,6 +71,11 @@ public final class FallingWater {
             this.landing[column] = beside > 0 ? beside : this.blocksFallen(x, blockY + 1, z);
             this.isStill &= this.landing[column] == 0;
         }
+    }
+
+    /** Whether the block is where water falls into other water, whose surface {@code FluidRendererMixin} adds. */
+    boolean fallsIn() {
+        return this.fallsIn;
     }
 
     /**

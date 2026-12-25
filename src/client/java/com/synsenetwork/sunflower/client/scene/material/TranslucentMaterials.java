@@ -32,6 +32,8 @@ public final class TranslucentMaterials {
     private static final int DETAIL_OFFSET = 27;
     private static final int AXES = 3;
     private static final int UNKNOWN_CONNECTIONS = -1;
+    /** The surface of water lies above this, its lower side below it, in blocks. */
+    private static final float MIDDLE_OF_BLOCK = 0.5F;
 
     /** A fluid or model's own quads, before vanilla sorts the indices. */
     private record Run(int firstQuad, int endQuad, TranslucentBlock kind, Block block, long position) {
@@ -92,13 +94,18 @@ public final class TranslucentMaterials {
         for (int i = run.firstQuad; i < run.endQuad; i++) {
             int quad = i * QUAD_BYTES;
             boolean isBack = i > run.firstQuad && this.isBackOf(vertices, quad, quad - QUAD_BYTES);
-            TranslucentBlock kind = isBack ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER;
+            int material = (isBack ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER).ordinal();
+            if (this.fallingWater.fallsIn() && this.mainAxis(vertices, quad) == 1
+                    && vertices.getFloat(quad + Float.BYTES) - blockY > MIDDLE_OF_BLOCK) {
+                material |= TranslucentBlock.COVERED_BIT;
+            }
+
             for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
                 byte air = this.fallingWater.air(
                         vertices.getFloat(vertex) - blockX,
                         vertices.getFloat(vertex + Float.BYTES) - blockY,
                         vertices.getFloat(vertex + 2 * Float.BYTES) - blockZ);
-                vertices.put(vertex + MATERIAL_OFFSET, (byte) kind.ordinal());
+                vertices.put(vertex + MATERIAL_OFFSET, (byte) material);
                 vertices.put(vertex + DETAIL_OFFSET, air);
             }
         }

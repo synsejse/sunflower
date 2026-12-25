@@ -31,7 +31,7 @@ public enum TranslucentBlock {
     SLIME,
     HONEY;
 
-    /** Above the ordinal: the upper or lower end of a pane that the next one covers. */
+    /** Above the ordinal: the upper or lower end of a pane that the next one covers, or of water where more falls in. */
     static final int COVERED_BIT = 1 << 4;
 
     /**

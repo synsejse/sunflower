@@ -108,7 +108,7 @@ public struct LightWord
         get { return TranslucentBlock(field(8, 4)); }
     }
 
-    // The end of a glass pane that another pane continues.
+    // The end of a glass pane that another pane continues, or the surface of water that more water falls into.
     public property bool isCovered
     {
         get { return field(12, 1) != 0; }
