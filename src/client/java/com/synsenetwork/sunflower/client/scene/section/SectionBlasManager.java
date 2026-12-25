@@ -297,10 +297,9 @@ public final class SectionBlasManager implements AutoCloseable {
         GreedyMesh greedy = source != null ? source.greedyMesh(kind) : null;
         List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
         int triangleCount = 0;
+        long greedyIndices = greedy != null ? upload.indices(greedy) : 0;
         for (SectionGeometry.Layer layer : layers) {
-            BlasBatch.Geometry part = greedy != null && GreedyMesh.LAYERS.contains(layer.layer())
-                    ? layer.triangles(greedy, upload.indices(greedy))
-                    : layer.triangles(this.indices);
+            BlasBatch.Geometry part = layer.triangles(greedy, greedyIndices, this.indices);
             triangles.add(part);
             triangleCount += part.triangleCount();
         }

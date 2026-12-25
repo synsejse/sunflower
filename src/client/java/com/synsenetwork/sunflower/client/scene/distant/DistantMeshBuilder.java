@@ -69,9 +69,7 @@ final class DistantMeshBuilder implements AutoCloseable {
         int triangleCount = 0;
         List<BlasBatch.Geometry> triangles = new ArrayList<>(layers.size());
         for (SectionGeometry.Layer layer : layers) {
-            BlasBatch.Geometry part = greedy != null && GreedyMesh.LAYERS.contains(layer.layer())
-                    ? layer.triangles(greedy, indexAddress)
-                    : layer.triangles(indices);
+            BlasBatch.Geometry part = layer.triangles(greedy, indexAddress, indices);
             triangles.add(part);
             triangleCount += part.triangleCount();
         }

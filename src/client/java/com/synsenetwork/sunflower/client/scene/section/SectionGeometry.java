@@ -54,13 +54,18 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
         }
 
         /**
-         * With joined faces: two triangles per rectangle, whose corners are among all of the layer's vertices.
+         * With joined faces if the layer can have some: two triangles per rectangle, whose corners are among all of
+         * the layer's vertices.
          *
-         * @param indexAddress where {@code mesh} has written its indices
+         * @param greedy        {@code null} if every quad has its own triangles
+         * @param greedyIndices where {@code greedy} has written its indices
          */
-        public BlasBatch.Geometry triangles(GreedyMesh mesh, long indexAddress) {
+        public BlasBatch.Geometry triangles(@Nullable GreedyMesh greedy, long greedyIndices, QuadIndexBuffer indices) {
+            if (greedy == null || !GreedyMesh.LAYERS.contains(this.layer)) {
+                return this.triangles(indices);
+            }
             return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(),
-                    mesh.quadCount * TRIANGLES_PER_QUAD, indexAddress, mesh.format.indexType);
+                    greedy.quadCount * TRIANGLES_PER_QUAD, greedyIndices, greedy.format.indexType);
         }
 
         public BlasBatch.Geometry triangles(QuadIndexBuffer indices) {
