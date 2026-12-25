@@ -122,12 +122,17 @@ public void addSkyHaze(inout AirLayer fog, float3 direction, float distance, boo
     }
 }
 
+float waterOpacity(float distance)
+{
+    return 1 - exp(-pow2(distance / WATER_BLOCKS));
+}
+
 void addMediumFog(inout AirLayer fog, float distance)
 {
     switch (frame.cameraMedium)
     {
     case Medium::Water:
-        fog.cover(skyPalette.waterFog, 1 - exp(-pow2(distance / WATER_BLOCKS)));
+        fog.cover(skyPalette.waterFog, waterOpacity(distance));
         break;
     case Medium::Lava:
         fog.cover(frame.vanillaFogColor * 5,
@@ -155,22 +160,29 @@ public float3 bossFogColor()
     return frame.dimension == Dimension::End ? endSky() * skyInStorm() : frame.vanillaFogColor;
 }
 
-// Only the leg beyond the mirror. The camera leg already accounts for immersion and impaired vision.
+// How much more the whole way hides than its first part does, of what that part lets through.
+float opacityBeyond(float first, float whole)
+{
+    return saturate((whole - first) / max(1 - first, 1e-4));
+}
+
+// Only the leg beyond the mirror. The camera leg already accounts for impaired vision. Water and boss fog get denser
+// with the whole distance from the camera, so that leg's layer doesn't split them off.
 public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bool isSky)
 {
+    float cameraLeg = length(origin - frame.eye);
     AirLayer fog = AirLayer();
     if (frame.has(Feature::Fog))
     {
         float3 start = origin - frame.eye;
         if (!isSky)
             addWorldFog(fog, direction, distance, start + direction * distance);
+        // A way up to the sky leaves the water.
+        if (frame.cameraMedium == Medium::Water && (!isSky || direction.y < 0))
+            fog.cover(skyPalette.waterFog, opacityBeyond(waterOpacity(cameraLeg), waterOpacity(cameraLeg + distance)));
         addSkyHaze(fog, direction, distance, isSky, start);
     }
-    // Boss fog is linear in the whole distance from the camera, so the camera leg's layer doesn't split it off.
-    float cameraLeg = length(origin - frame.eye);
-    float beforeMirror = bossFogOpacity(cameraLeg);
-    fog.cover(bossFogColor(),
-        saturate((bossFogOpacity(cameraLeg + distance) - beforeMirror) / max(1 - beforeMirror, 1e-4)));
+    fog.cover(bossFogColor(), opacityBeyond(bossFogOpacity(cameraLeg), bossFogOpacity(cameraLeg + distance)));
     return fog;
 }
 
