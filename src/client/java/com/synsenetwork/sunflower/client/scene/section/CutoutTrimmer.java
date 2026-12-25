@@ -49,16 +49,21 @@ final class CutoutTrimmer {
         this.sprites = sprites;
     }
 
-    /** Moves the vertices of a compiled section, after everything that looks at where they are. */
-    void finish(MeshData cutout) {
+    /**
+     * Moves the vertices of a compiled section, after everything that looks at where they are.
+     *
+     * @param wavingCount how many quads at the end move with the wind
+     */
+    void finish(MeshData cutout, int wavingCount) {
         ByteBuffer vertices = cutout.vertexBuffer();
         int end = cutout.drawState().vertexCount() * VERTEX_BYTES;
+        int firstWaving = end - wavingCount * QUAD_BYTES;
         for (int offset = 0; offset < end; offset += QUAD_BYTES) {
-            this.trim(vertices, offset);
+            this.trim(vertices, offset, offset >= firstWaving);
         }
     }
 
-    private void trim(ByteBuffer vertices, int quadOffset) {
+    private void trim(ByteBuffer vertices, int quadOffset, boolean isWaving) {
         float minU = Float.POSITIVE_INFINITY;
         float minV = Float.POSITIVE_INFINITY;
         float maxU = Float.NEGATIVE_INFINITY;
@@ -85,6 +90,12 @@ final class CutoutTrimmer {
         float top = Math.max((sprite.getV(bounds.minY()) - minV) / height, 0);
         float right = Math.max((maxU - sprite.getU(bounds.maxX())) / width, 0);
         float bottom = Math.max((maxV - sprite.getV(bounds.maxY())) / height, 0);
+        if (isWaving) {
+            // The back of a plant shows its texture the other way around. Cut to another width than the front, it would
+            // bend a little differently in the wind, and one side would keep all light from the other.
+            left = Math.min(left, right);
+            right = left;
+        }
         if (left + right + top + bottom < SAME_UV) {
             return;
         }

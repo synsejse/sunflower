@@ -17,6 +17,9 @@ final class FoliageScenes extends SceneGroup {
     private static final int BLOCK_PIXELS = 40;
     /** Of 255, by how much bent plants change the meadow at least, and everything else at most. */
     private static final double MIN_CHANGE = 3;
+    /** Of 255, by how much the light on a small part of a sapling may change as it bends in the wind. */
+    private static final double MAX_WIND_CHANGE = 22;
+    private static final int SAPLING_PIXELS = 24;
 
     FoliageScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -228,6 +231,39 @@ final class FoliageScenes extends SceneGroup {
         this.checkBending(calm, this.picture("foliage_meadow_after"), false);
 
         this.configure(config -> config.wavingFoliage = true);
+        this.toggleHud();
+    }
+
+    /**
+     * Saplings in the wind, whose texture is closer to one edge of their block than to the other. Both sides of a plant
+     * have to bend alike all the same, or one of them keeps all light from parts of the other, which come and go.
+     */
+    void saplingsInWind() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.visit("1864 -56 0");
+        this.run("fill 1866 -60 -3 1868 -60 3 cherry_sapling");
+        this.configure(config -> {
+            config.wavingFoliage = false;
+            config.debugView = DebugView.DIFFUSE_GI;
+        });
+        this.goTo(MORNING, "1864.5 -58.5 0.5 -90 35");
+        BufferedImage calm = this.picture("foliage_saplings_calm");
+
+        this.configure(config -> config.wavingFoliage = true);
+        this.settle();
+        double largest = 0;
+        for (int step = 0; step < 8; step++) {
+            this.context.waitTicks(8);
+            BufferedImage picture = this.picture(this.screenshotNow("foliage_saplings_wind_" + step));
+            largest = Math.max(largest, this.difference(calm, picture, SAPLING_PIXELS).largest());
+        }
+        LOGGER.info("Wind changes the light on saplings by up to {} of 255", largest);
+        if (largest > MAX_WIND_CHANGE) {
+            throw new AssertionError("The sides of a sapling shade each other: " + largest);
+        }
+
+        this.configure(config -> config.debugView = DebugView.NONE);
         this.toggleHud();
     }
 

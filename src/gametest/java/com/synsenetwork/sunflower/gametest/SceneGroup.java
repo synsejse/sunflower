@@ -103,8 +103,9 @@ abstract class SceneGroup {
      *
      * @param absolute of the average colors of small blocks, whichever is brighter
      * @param brighter how much more light the first one has as a whole
+     * @param largest  that of a single block in one of the three colors
      */
-    record Difference(double absolute, double brighter) {
+    record Difference(double absolute, double brighter, double largest) {
     }
 
     final ClientGameTestContext context;
@@ -405,6 +406,7 @@ abstract class SceneGroup {
     final Difference difference(BufferedImage first, BufferedImage second, int blockPixels) {
         double absolute = 0;
         double brighter = 0;
+        double largest = 0;
         int samples = 0;
         for (int y = 0; y + blockPixels <= first.getHeight(); y += blockPixels) {
             for (int x = 0; x + blockPixels <= first.getWidth(); x += blockPixels) {
@@ -413,11 +415,12 @@ abstract class SceneGroup {
                             - this.blockMean(second, x, y, shift, blockPixels);
                     absolute += Math.abs(difference);
                     brighter += difference;
+                    largest = Math.max(largest, Math.abs(difference));
                     samples++;
                 }
             }
         }
-        return new Difference(absolute / samples, brighter / samples);
+        return new Difference(absolute / samples, brighter / samples, largest);
     }
 
     final double blockMean(BufferedImage picture, int left, int top, int shift, int blockPixels) {

@@ -301,6 +301,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 group.grassSides();
                 group.foliageField();
                 group.meadowPath();
+                group.saplingsInWind();
             }
         }
     }

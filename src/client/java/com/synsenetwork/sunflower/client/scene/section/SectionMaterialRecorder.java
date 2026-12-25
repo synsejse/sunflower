@@ -107,7 +107,8 @@ public final class SectionMaterialRecorder {
         selfLit.mark(cutout);
         if (cutout != null) {
             TextureAtlas atlas = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
-            new CutoutTrimmer(atlas.spriteFinder()).finish(cutout);
+            new CutoutTrimmer(atlas.spriteFinder())
+                    .finish(cutout, this.materials.wavingCount(ChunkSectionLayer.CUTOUT));
         }
 
         // After the foliage, whose waving quads stay as they are behind the still ones.
