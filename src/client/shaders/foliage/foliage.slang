@@ -1,12 +1,16 @@
 // Plants and leaves are so thin that light shines through them.
 module foliage;
 import common.frame;
+import common.math;
 import geometry.terrain;
 import geometry.vertex_light_word;
 import lighting.surface_lighting;
 
 // The share of light on the back of a leaf that comes out in front.
 static const float TRANSMITTANCE = 0.45;
+// Blades of a plant stand upright and face every way around. This is the cosine to a light at their height, with what
+// comes through from behind, as the average over all of them.
+static const float BLADE_COSINE = (1 + TRANSMITTANCE) / PI;
 // How much of it goes on straight: the asymmetry of Henyey and Greenstein's phase function.
 static const float FORWARD_SCATTER = 0.5;
 static const float MAX_GLOW = 4;
@@ -57,8 +61,11 @@ float transmittedCosine(Foliage foliage, float3 geometricNormal, float3 light)
     return foliage == Foliage::Plant ? TRANSMITTANCE * max(-dot(geometricNormal, light), 0) : 0;
 }
 
+// Lamps are often beside plants or below them, where the ground's normal would leave them dark next to a bright wall.
 public float emitterCosine(Foliage foliage, float3 normal, float3 geometricNormal, float3 light)
 {
+    if (foliage == Foliage::Plant)
+        return max(light.y, -TRANSMITTANCE * light.y) + BLADE_COSINE * length(light.xz);
     return max(dot(normal, light), 0) + transmittedCosine(foliage, geometricNormal, light);
 }
 
