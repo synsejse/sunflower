@@ -81,15 +81,16 @@ float4 lightInPicture(Surface surface)
 // What layer_light_pass.slang has found, wherever the camera sees it.
 struct TracedLayerLight : ILayerLight
 {
-    float3 on(Surface surface, float3 normal)
+    float4 on(Surface surface, float3 normal)
     {
-        float3 vanilla = VanillaLayerLight().on(surface, normal);
+        float4 vanilla = VanillaLayerLight().on(surface, normal);
         if (!frame.has(Feature::TranslucentLight))
             return vanilla;
 
         float nearbyBlocks = isWater(surface.translucentBlock) ? WATER_BODY_BLOCKS : surface.isRound ? CLOUD_BLOCKS : 0;
-        return LightImage(layerLightImage, layerNormalImage, layerDepthImage)
-            .around(surface.position, surface.geometricNormal, vanilla, nearbyBlocks) + heldLightThrough(surface);
+        float4 traced = LightImage(layerLightImage, layerNormalImage, layerDepthImage)
+            .around(surface.position, surface.geometricNormal, vanilla, nearbyBlocks);
+        return float4(traced.rgb + heldLightThrough(surface), traced.a);
     }
 };
 
@@ -112,7 +113,8 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
             if (frame.has(Feature::TranslucentLight))
             {
                 unseen = LightImage(mirrorLightImage, mirrorNormalImage, mirrorDepthImage).around(
-                    mirror.imageOf(surface.position), reflect(surface.geometricNormal, mirror.normal), unseen);
+                    mirror.imageOf(surface.position), reflect(surface.geometricNormal, mirror.normal),
+                    float4(unseen, 0)).rgb;
             }
             float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
             if (any(sun > 0))
@@ -224,16 +226,14 @@ void main(uint2 pixel : SV_DispatchThreadID)
         float3 color = material.color;
         if (!hit.hasFlag(FLAG_UNLIT) && material.opacity > 0)
         {
-            float3 light = layerLight.on(surface, material.normal);
-            float sunlitShare = takesSunInDepth(surface)
-                ? 0
-                : shareFrom(surface, material.normal, frame.lightDirection);
-            if (sunlitShare > 0)
+            float4 light = layerLight.on(surface, material.normal);
+            float sunlitShare = (1 - light.a) * shareFrom(surface, material.normal, frame.lightDirection);
+            if (sunlitShare > MIN_RAY_SHARE)
             {
-                light += directRadiance() * sunlitShare * sunRay(query, surface.rayOrigin(frame.lightDirection),
+                light.rgb += directRadiance() * sunlitShare * sunRay(query, surface.rayOrigin(frame.lightDirection),
                     frame.lightDirection, frame.pixelSpread * hit.distance, false).share;
             }
-            color *= linearToGamma(lightWithOwn(surface, material.normal, light));
+            color *= linearToGamma(lightWithOwn(surface, material.normal, light.rgb));
         }
 
         float share = result.transmittance.x * material.shownShare();

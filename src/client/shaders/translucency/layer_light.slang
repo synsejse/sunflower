@@ -15,6 +15,12 @@ static const float SAME_NORMAL = 0.9;
 static const float DISTANT_WEIGHT = 0.02;
 static const float UNKNOWN_WEIGHT = 1e-3;
 
+// What the normals of the layers have in their alpha: whether the layer mirrors anything, and whether the light on it
+// has the sun's in it already, see takesSunInDepth.
+public static const float NO_MIRROR = 0;
+public static const float MIRROR = 0.5;
+public static const float MIRROR_WITH_SUN = 1;
+
 public uint2 pixelOfLight(uint2 texel)
 {
     return texel * DIVISOR;
@@ -55,9 +61,9 @@ public struct LightImage
         this.depths = depths;
     }
 
-    // The light around a place that seems to be at `position`. Where the image shows no such surface, that of others up
-    // to `nearbyBlocks` away has to do, or else `unknown`.
-    public float3 around(float3 position, float3 normal, float3 unknown, float nearbyBlocks = 0)
+    // The light around a place that seems to be at `position`, and in alpha how much of that has the sun's in it. Where
+    // the image shows no such surface, that of others up to `nearbyBlocks` away has to do, or else `unknown`.
+    public float4 around(float3 position, float3 normal, float4 unknown, float nearbyBlocks = 0)
     {
         float2 uv = clipUv(mul(frame.worldToClip, float4(position, 1))) - frame.jitter;
         float2 place = (uv * frame.size - 0.5) / DIVISOR;
@@ -66,7 +72,9 @@ public struct LightImage
         int2 last = int2((frame.size - 1) / DIVISOR);
 
         float4 sum = 0;
-        float4 nearby = float4(unknown, 1) * UNKNOWN_WEIGHT;
+        float weightSum = 0;
+        float4 nearbySum = unknown * UNKNOWN_WEIGHT;
+        float nearbyWeightSum = UNKNOWN_WEIGHT;
         for (uint i = 0; i < 4; i++)
         {
             int2 step = int2(i & 1, i >> 1);
@@ -76,14 +84,24 @@ public struct LightImage
 
             float3 seen = reconstructPosition(cameraRay(pixelOfLight(texel)), depths[texel]);
             float distance = abs(dot(seen - position, normal));
-            float2 weights = select(step == 1, share, 1 - share);
-            float4 found = float4(light[texel].rgb, 1) * (weights.x * weights.y + DISTANT_WEIGHT);
-            if (distance <= SAME_PLANE && dot(normals[texel].xyz, normal) >= SAME_NORMAL)
-                sum += found * (1 - distance / SAME_PLANE);
+            float4 seenNormal = normals[texel];
+            float4 found = float4(light[texel].rgb, seenNormal.w == MIRROR_WITH_SUN ? 1 : 0);
+            float2 shares = select(step == 1, share, 1 - share);
+            float weight = shares.x * shares.y + DISTANT_WEIGHT;
+            if (distance <= SAME_PLANE && dot(seenNormal.xyz, normal) >= SAME_NORMAL)
+            {
+                weight *= 1 - distance / SAME_PLANE;
+                sum += found * weight;
+                weightSum += weight;
+            }
             else if (nearbyBlocks > 0)
-                nearby += found * saturate(1 - length(seen - position) / nearbyBlocks);
+            {
+                weight *= saturate(1 - length(seen - position) / nearbyBlocks);
+                nearbySum += found * weight;
+                nearbyWeightSum += weight;
+            }
         }
-        sum += nearby / nearby.a * UNKNOWN_WEIGHT;
-        return sum.rgb / sum.a;
+        sum += nearbySum / nearbyWeightSum * UNKNOWN_WEIGHT;
+        return sum / (weightSum + UNKNOWN_WEIGHT);
     }
 };

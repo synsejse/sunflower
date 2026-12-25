@@ -36,7 +36,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     motionOutput[texel] = 0;
     float layerDepth = layerDepthImage[texel];
     float4 layerNormal = layerNormalImage[texel];
-    if (layerDepth == SKY_VIEW_Z || layerNormal.w == 0)
+    if (layerDepth == SKY_VIEW_Z || layerNormal.w == NO_MIRROR)
         return;
 
     float3 direction = cameraRay(pixel);
@@ -59,7 +59,7 @@ void main(uint2 texel : SV_DispatchThreadID)
     Mirror previousMirror = { mirror.position + frame.cameraDelta, mirror.normal };
     float3 image = mirror.imageOf(vertex.position);
     lightOutput[texel] = float4(denoisableLight(light.radiance), light.distance);
-    normalOutput[texel] = float4(reflect(vertex.surface.geometricNormal, mirror.normal), 1);
+    normalOutput[texel] = float4(reflect(vertex.surface.geometricNormal, mirror.normal), MIRROR);
     depthOutput[texel] = viewDepth(image);
     motionOutput[texel] = motionBetween(image, previousMirror.imageOf(previous));
 }

@@ -402,7 +402,8 @@ fps (12 chunks). At normal sizes:
 | Every light bounce | 1.6 to 3.6 ms, and 0.1 to 0.5 ms each for reflections, layers and mirrors | 1331×749 traced |
 | Denoising of light and shadows | 3.9 ms | 1996×1124 traced, rain at night (`2167d11`) |
 | ReSTIR DI | 1.3 to 2.2 ms | 1331×749 traced |
-| Light on water and glass, denoised | 0.5 to 0.7 ms, more with more of them in view | 1331×749 traced |
+| Light on water, glass and smoke, denoised | 0.5 to 0.7 ms, more with more of them in view | 1331×749 traced |
+| Light on smoke that fills the picture, from 55 campfires | 3.4 ms on top of vanilla's light levels | 2560×1440 with FSR 4 Performance (`3c7a99d`) |
 | Smooth Texture Relief | 1.0 ms | 1331×749 traced |
 | FSR 4 upscaling | about 1.5 ms | 2560×1440, an early run |
 | FSR 4 frame generation | about 2.2 ms per traced frame | 2560×1440, an early run |

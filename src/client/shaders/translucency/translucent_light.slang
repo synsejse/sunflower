@@ -53,11 +53,11 @@ float sourcelessShareOn(Surface surface, float3 normal)
     return surface.translucentBlock == TranslucentBlock::None ? 1 : sourcelessShare(normal);
 }
 
-// The light on translucent surfaces. It only has the sun's where takesSunInDepth.
+// The light on translucent surfaces.
 public interface ILayerLight
 {
-    // `normal` may have the waves.
-    float3 on(Surface surface, float3 normal);
+    // In alpha is how much of it has the sun's in it already. `normal` may have the waves.
+    float4 on(Surface surface, float3 normal);
 };
 
 // Vanilla's, for what no ray has looked at. The sun is wherever the sky reaches.
@@ -65,14 +65,14 @@ public struct VanillaLayerLight : ILayerLight
 {
     public __init() {}
 
-    public float3 on(Surface surface, float3 normal)
+    public float4 on(Surface surface, float3 normal)
     {
         float3 light = ambientIllumination(normal, surface.skyLight)
             + minLight(surface.skyLight) * sourcelessShareOn(surface, normal) + blockIllumination(surface.blockLight)
             + transmittedShareOf(surface) * ambientIllumination(-normal, surface.skyLight);
-        if (takesSunInDepth(surface))
-            light += directRadiance() * directCosine(normal) * surface.skyLight;
-        return light;
+        if (!takesSunInDepth(surface))
+            return float4(light, 0);
+        return float4(light + directRadiance() * directCosine(normal) * surface.skyLight, 1);
     }
 };
 

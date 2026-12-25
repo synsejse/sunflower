@@ -1,5 +1,5 @@
-// Finds the light on the water, glass, ice, smoke or the like that shows most in each square of pixels: that of lamps, that
-// which comes by way of other surfaces, and the sun's inside of water. FrameDenoisers makes it smooth for
+// Finds the light on the water, glass, ice, smoke or the like that shows most in each square of pixels: that of lamps,
+// that which comes by way of other surfaces, and the sun's inside of water. FrameDenoisers makes it smooth for
 // translucency_pass.slang, and mirror_light_pass.slang finds the light on what the same layer mirrors.
 import common.color;
 import common.frame;
@@ -169,8 +169,9 @@ void main(uint2 texel : SV_DispatchThreadID)
     float3 previous = loadPrevPosition(geometryRecords[hit.record], hit.triangle, hit.barycentrics,
         surface.position, frame.cameraDelta);
     lightOutput[texel] = float4(denoisableLight(light + bounce.radiance), bounce.distance);
-    bool isMirror = surface.translucentBlock != TranslucentBlock::None;
-    normalOutput[texel] = float4(surface.geometricNormal, isMirror ? 1 : 0);
+    normalOutput[texel] = float4(surface.geometricNormal, surface.translucentBlock == TranslucentBlock::None
+        ? NO_MIRROR
+        : takesSunInDepth(surface) ? MIRROR_WITH_SUN : MIRROR);
     depthOutput[texel] = viewDepth(surface.position);
     motionOutput[texel] = motionBetween(surface.position, previous);
 }

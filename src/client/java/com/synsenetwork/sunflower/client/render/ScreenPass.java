@@ -43,7 +43,7 @@ final class ScreenPass implements AutoCloseable {
         /** Traces a shadow ray from each surface to the sun. */
         SUN_SHADOW("lighting/sun/sun_shadow_pass", FrameTargets.SURFACE,
                 List.of(Target.SUN_SHADOW, Target.SUN_PENUMBRA), Reservoirs.NONE),
-        /** Finds the light on the water or glass that shows most in each square of pixels. */
+        /** Finds the light on the water, glass or smoke that shows most in each square of pixels. */
         LAYER_LIGHT("translucency/layer_light_pass", concat(FrameTargets.SURFACE, List.of(Target.TRANSLUCENT_ADD)),
                 List.of(Target.LAYER_LIGHT, Target.LAYER_NORMAL, Target.LAYER_DEPTH, Target.LAYER_MOTION),
                 Reservoirs.NONE),

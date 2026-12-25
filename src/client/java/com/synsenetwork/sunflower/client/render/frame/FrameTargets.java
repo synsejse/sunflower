@@ -52,13 +52,13 @@ public final class FrameTargets implements AutoCloseable {
          */
         TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
         /**
-         * Light on the water or glass that shows most in each square of pixels, before its color, and how far away it
-         * comes from in blocks. See layer_light.slang.
+         * Light on the water, glass or smoke that shows most in each square of pixels, before its color, and how far
+         * away it comes from in blocks. See layer_light.slang.
          */
         LAYER_LIGHT("light on water, glass and smoke", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         /**
-         * Its geometric normal and 1, or 0 if it mirrors nothing. NRD reads that as roughness, which diffuse light has
-         * no use for. The next two are as VIEW_Z and MOTION_VECTORS.
+         * Its geometric normal, and in alpha one of the constants of layer_light.slang. NRD reads that as roughness,
+         * which diffuse light has no use for. The next two are as VIEW_Z and MOTION_VECTORS.
          */
         LAYER_NORMAL("normal of water and glass", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
         LAYER_DEPTH("depth of water and glass", VK12.VK_FORMAT_R32_SFLOAT, 2),
