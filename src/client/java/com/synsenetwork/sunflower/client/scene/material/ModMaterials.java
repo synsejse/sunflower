@@ -67,7 +67,7 @@ final class ModMaterials {
     private static final Set<String> METAL_ITEM_WORDS = Set.of("sword", "axe", "pickaxe", "shovel", "hoe", "spear",
             "hammer", "shears", "helmet", "chestplate", "leggings", "boots", "ingot", "nugget");
     private static final Set<String> OTHER_ITEM_WORDS =
-            Set.of("wood", "wooden", "stone", "flint", "bone", "leather", "elytra", "smithing");
+            Set.of("wood", "wooden", "stone", "flint", "bone", "leather", "wool", "cloth", "elytra", "smithing");
 
     /** {@link SurfaceMaterial#UNKNOWN} for vanilla's own, and for lamps, as nothing else glows by its light level. */
     SurfaceMaterial ofBlock(BlockState state) {

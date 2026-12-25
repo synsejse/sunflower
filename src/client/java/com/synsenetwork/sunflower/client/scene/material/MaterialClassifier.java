@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.regex.Pattern;
 
 /**
  * Knows which {@link SurfaceMaterial} blocks, entities and items are made of, from {@code block.properties}, {@code
@@ -29,6 +30,9 @@ import java.util.function.BiConsumer;
 public final class MaterialClassifier {
     private static final String RESOURCES = "/assets/sunflower/materials/";
     private static final String EQUIPMENT_TEXTURES = "textures/entity/equipment/";
+    /** Of those, the folders of what may be armour of metal, rather than wings, saddles, harnesses or carpets. */
+    private static final Pattern ARMOUR_TEXTURES =
+            Pattern.compile(EQUIPMENT_TEXTURES + "(humanoid|horse_body|nautilus_body).*");
     /** Armour is only listed as items, so its textures go by one piece of each set. */
     private static final Map<String, String> EQUIPMENT_ITEMS = Map.of(
             "iron", "iron_chestplate",
@@ -177,7 +181,9 @@ public final class MaterialClassifier {
         String file = texture.getPath().substring(texture.getPath().lastIndexOf('/') + 1);
         String name = file.replace(".png", "");
         String item = EQUIPMENT_ITEMS.getOrDefault(name, name);
-        return this.items.getOrDefault(Identifier.withDefaultNamespace(item),
-                this.ofMods.ofItem(texture.withPath(name + "_chestplate")));
+        SurfaceMaterial guess = ARMOUR_TEXTURES.matcher(texture.getPath()).matches()
+                ? this.ofMods.ofItem(texture.withPath(name + "_chestplate"))
+                : SurfaceMaterial.UNKNOWN;
+        return this.items.getOrDefault(Identifier.withDefaultNamespace(item), guess);
     }
 }
