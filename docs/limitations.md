@@ -162,6 +162,8 @@ Experimental and off by default.
   none unless they burn, glow or hold a lamp.
 - **Shadows of what is see-through**. The see-through parts of mobs, particles and flames cast none, not even a tinted
   one.
+- **Plants** let some sunlight through, but none of the light of lamps, because rays to lamps would take 0.6 ms longer
+  through a field of grass (`0d92460`). Leaves of trees let nothing through their texels.
 - **Texture Relief** (off by default). Raised edges go dark once the sun is behind the face of their block. With Smooth
   Texture Relief, slopes that face a lamp are too dark by 0.2 to 0.4 times the light of the flat face, and relief
   between two lamps on opposite sides almost disappears.
