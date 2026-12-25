@@ -16,9 +16,12 @@ extension IpbrMaterial
 
     [mutating] void redstoneTorch()
     {
+        // More would turn the pure red around the head white where the eyes are used to the dark.
+        static const float MAX_EMISSION = 2;
+
         if (color.r > 0.65 && abs(color.g - color.b) < 0.1)
         {
-            emission = (3.5 - 2.25 * color.g) * 0.97;
+            emission = min(3.4 - 2.2 * color.g, MAX_EMISSION);
             color *= color;
             color.gb = max(color.gb * float2(0.75, 0.5), color.gb * color.gb);
         }
