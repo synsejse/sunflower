@@ -419,6 +419,7 @@ fps (12 chunks). At normal sizes:
 | Whole frame: lantern room, street by day, overgrown corridor | 14.8, 21.8 and 25.0 ms | 1331×749 traced |
 | Whole frame: morning forest of the benchmark | 19.4 ms | 1920×1080 |
 | Whole frame: BetterEnd's shadow forest, BetterNether's jungle and upside-down forest | 18, 28 and 33 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
+| Whole frame: vanilla's End, on the main island and next to the exit portal | 9.1 and 10.2 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
 | Whole frame: BetterNether's magma land over a lake of lava | 15.8 ms, against 22.4 ms if lava were lit by lamps | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
 | Indirect light, one path over two bounces | 6.6 ms on average over ten places in Mosslorn, 7.9 ms before slangc went from `-O2` to `-O1` (`2cb701c`). 8.0 against 8.5 ms for the paths of ReSTIR PT | 2560×1440 with FSR 4 Performance |
 | Every light bounce | 1.6 to 3.6 ms, and 0.1 to 0.5 ms each for reflections, layers and mirrors | 1331×749 traced |
@@ -435,8 +436,8 @@ fps (12 chunks). At normal sizes:
 | Several marches through the clouds that water mirrors | 0.15 to 0.2 ms more than a single one, with water filling the picture | 1996×1124 traced |
 
 Of the scenes measured, those full of plants and vines cost the most, as rays look up a texture at each quad with holes
-that they meet. Passes overlap and vary by 20 % and more between runs, so compare shaders within one run. Vanilla's End,
-large mob farms and wide water with several layers haven't been timed.
+that they meet. Passes overlap and vary by 20 % and more between runs, so compare shaders within one run. Wide water
+with several layers hasn't been timed.
 
 ### Memory
 
@@ -455,6 +456,10 @@ large mob farms and wide water with several layers haven't been timed.
 - **Everything that moves** is captured, uploaded and built into acceleration structures again in every frame. Its cost
   grows with the number of entities and particles. Chests and other block entities within 48 blocks count too, even
   behind walls: 1,000 chests take 1.3 ms of the CPU's time (`2be4093`).
+- **Crowds of mobs**. 300 zombies in view add 1.5 ms on the render thread and 2.7 ms on the GPU, 300 sheep 2.7 and 1.4
+  ms. Villagers are the worst, as they wear four models on top of each other, whose holes every ray looks through: 300
+  of them add 7.3 and 8.0 ms. Vanilla's render thread takes 0.9 ms for those zombies and 4.0 ms for the villagers.
+  Measured at 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`0ccccfd`).
 - **Textures**. A frame holds up to 4096 different ones, fewer if the GPU allows less. Whatever exceeds that is white.
 - **The render thread** takes 1.3 to 2.1 ms per frame while the camera stands still in a city, and 3.8 to 4.7 ms in a
   sprint flight through it, with 12 chunks and distant terrain at a radius of 256 (`7ed0be6`). Loaded terrain is 0.77 ms
