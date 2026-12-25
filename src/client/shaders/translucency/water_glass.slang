@@ -51,6 +51,8 @@ static const float WIDE_PATCHES = 8;
 static const float NARROW_PATCHES = 5;
 static const float CHURN_SPEED = 0.4;
 static const float BUBBLES = 2;
+// Of the surface of water that doesn't flow, within its block.
+static const float FULL_WATER_HEIGHT = 8.0 / 9;
 // How deep the ground is, in blocks, where waves no longer break on the shore, and how thick their foam is at most.
 static const float SHORE_DEPTH = 0.8;
 static const float SHORE_FOAM = 0.75;
@@ -260,9 +262,11 @@ public float waterDepthAt(float share, float length)
 // to the camera.
 float airAtShore(Surface surface, float groundHeight)
 {
-    float air = saturate(1 - (surface.position.y - groundHeight) / SHORE_DEPTH);
-    // Only on the surface of full blocks of water, not on what flows away.
-    return air * saturate((frac(frame.cameraWorldPosition.y + surface.position.y) - 0.7) * 10);
+    // Only on the surface of full blocks of water, not on what flows away or stands in a cauldron.
+    float height = frac(frame.cameraWorldPosition.y + surface.position.y);
+    if (abs(height - FULL_WATER_HEIGHT) > 0.01)
+        return 0;
+    return saturate(1 - (surface.position.y - groundHeight) / SHORE_DEPTH);
 }
 
 // The green of the noise image, evened out where its shapes are narrower than a pixel. `width` is that of the image.
