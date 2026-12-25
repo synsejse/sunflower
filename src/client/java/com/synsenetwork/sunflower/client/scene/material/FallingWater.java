@@ -128,8 +128,9 @@ public final class FallingWater {
         return isFalling(this.region.getFluidState(this.position.setWithOffset(this.origin, x, y, z)));
     }
 
+    /** The water in copper grates claims to fall as well, but it is a source. */
     public static boolean isFalling(FluidState fluid) {
-        return fluid.getValueOrElse(FlowingFluid.FALLING, false)
+        return fluid.getValueOrElse(FlowingFluid.FALLING, false) && !fluid.isSource()
                 && TranslucentBlock.of(fluid) == TranslucentBlock.WATER;
     }
 }
