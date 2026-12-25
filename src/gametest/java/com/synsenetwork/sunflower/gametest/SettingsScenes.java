@@ -69,6 +69,7 @@ final class SettingsScenes extends SceneGroup {
         this.context.runOnClient(client -> menu.tabNavigationBar.selectTab(LIGHTING_TAB, false));
         this.context.waitTicks(4);
         this.screenshot("settings_lighting");
+        this.requirements(menu);
         this.savedSetting(menu);
         this.profiles(menu);
     }

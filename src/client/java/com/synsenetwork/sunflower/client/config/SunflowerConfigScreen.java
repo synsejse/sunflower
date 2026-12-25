@@ -25,10 +25,12 @@ import net.minecraft.network.chat.Component;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
@@ -44,6 +46,8 @@ public final class SunflowerConfigScreen {
     private final SunflowerConfig defaults;
     private final SunflowerConfig config;
     private final Map<String, Option<?>> options = new LinkedHashMap<>();
+    /** What {@link #requires} said last. */
+    private final Map<String, String> required = new HashMap<>();
     private boolean refreshing;
 
     private SunflowerConfigScreen(SunflowerConfig defaults, SunflowerConfig config) {
@@ -420,18 +424,24 @@ public final class SunflowerConfigScreen {
     private void refreshAvailability() {
         this.refreshing = true;
         try {
-            this.options.forEach((name, option) -> this.updateAvailability(option, this.requires(name) == null));
+            this.options.forEach(this::updateAvailability);
         } finally {
             this.refreshing = false;
         }
     }
 
-    private <T> void updateAvailability(Option<T> option, boolean available) {
-        if (option.available() == available) {
+    private <T> void updateAvailability(String name, Option<T> option) {
+        String required = this.requires(name);
+        boolean isSame = Objects.equals(required, this.required.put(name, required));
+        boolean available = required == null;
+        if (option.available() == available && isSame) {
             return;
         }
+
         // YACL rolls back pending values when disabling a control. Preserve the player's choice for later.
         T pending = option.pendingValue();
+        // Only a switch between the two makes it ask for the description again, which tells what is required.
+        option.setAvailable(true);
         option.setAvailable(available);
         if (!option.pendingValue().equals(pending)) {
             option.requestSet(pending);
@@ -453,6 +463,7 @@ public final class SunflowerConfigScreen {
             case "denoise_specular" ->
                     !c.specularReflections && !c.emissiveLights ? "specular_light" : this.otherDenoiser();
             case "glowing_ores", "lava_crust", "texture_relief" -> c.integratedPbr ? null : "integrated_pbr";
+            case "default_roughness" -> c.integratedPbr ? "plain_materials" : null;
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";
             case "denoise_volumetrics", "volumetric_intensity" ->
