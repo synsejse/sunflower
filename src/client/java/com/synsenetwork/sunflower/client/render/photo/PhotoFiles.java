@@ -150,6 +150,7 @@ public final class PhotoFiles {
             this.writePng(this.picture(halfFloats, width, height), file);
         } catch (IOException e) {
             Sunflower.LOGGER.warn("An HDR photo couldn't be saved", e);
+            this.deleteUnfinished(file);
             return Component.translatable("screenshot.failure", e.getMessage());
         }
 
@@ -157,6 +158,14 @@ public final class PhotoFiles {
                 .withStyle(ChatFormatting.UNDERLINE)
                 .withStyle(style -> style.withClickEvent(new ClickEvent.OpenFile(file.toAbsolutePath())));
         return Component.translatable("screenshot.success", link);
+    }
+
+    private void deleteUnfinished(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            Sunflower.LOGGER.warn("What there is of the photo {} can't be deleted", file, e);
+        }
     }
 
     /** From half floats between 0 and 1. In place, as large photos take hundreds of megabytes. */
