@@ -158,6 +158,7 @@ final class DistantTerrainScenes extends SceneGroup {
         });
         this.screenshot("distant_reloaded");
         this.joinedWall();
+        this.clearedSection();
 
         this.arrive("64 255 52 180 59");
         this.screenshot("distant_pool");
@@ -297,6 +298,21 @@ final class DistantTerrainScenes extends SceneGroup {
             throw new AssertionError("Expected one cyan diagonal through the distant wall, got " + edges);
         }
         this.configure(config -> config.debugView = DebugView.NONE);
+    }
+
+    /** Voxy only hears of changed blocks when their chunk goes, but what the player has taken away must not come back. */
+    private void clearedSection() {
+        SectionPos wall = SectionPos.of(0, 10, -7);
+        this.arrive("8 166.38 -80 180 0");
+        this.run("fill 0 160 -112 15 175 -112 air");
+        this.settle();
+        this.screenshot("distant_cleared");
+        this.context.runOnClient(client -> {
+            DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+            if (terrain.meshes().stream().anyMatch(mesh -> wall.equals(mesh.section()))) {
+                throw new AssertionError("Distant terrain shows a wall that has been taken away");
+            }
+        });
     }
 
     /**

@@ -71,8 +71,21 @@ public final class SectionBlasManager implements AutoCloseable {
         }
     }
 
-    /** A mesh vanilla started using, or with {@code geometry == null}, one it released. */
-    private record Event(SectionMesh mesh, SectionGeometry geometry) {
+    /** What vanilla has done with a section since the last frame. */
+    private sealed interface Event {
+        record MeshSet(SectionMesh mesh, SectionGeometry geometry) implements Event {
+        }
+
+        record MeshReleased(SectionMesh mesh) implements Event {
+        }
+
+        /** Its last visible block is gone. */
+        record Emptied(long section) implements Event {
+        }
+
+        /** It moves on to another place, or away with its world. */
+        record Left(long section) implements Event {
+        }
     }
 
     private final SunflowerVulkanContext ctx;
@@ -105,13 +118,16 @@ public final class SectionBlasManager implements AutoCloseable {
     public void meshSet(SectionRenderDispatcher dispatcher, SectionRenderDispatcher.RenderSection section,
                         SectionMesh mesh, SectionMesh previous) {
         if (!(mesh instanceof CompiledSectionMesh compiled) || !compiled.hasRenderableLayers()) {
+            if (previous instanceof CompiledSectionMesh before && before.hasRenderableLayers()) {
+                this.events.add(new Event.Emptied(section.getSectionNode()));
+            }
             return;
         }
 
         boolean replacement = previous instanceof CompiledSectionMesh;
         SectionGeometry geometry = SectionGeometry.of(
                 this.ctx, dispatcher, compiled, section.getRenderOrigin(), replacement);
-        this.events.add(new Event(mesh, geometry));
+        this.events.add(new Event.MeshSet(mesh, geometry));
     }
 
     public void meshReleased(SectionMesh mesh) {
@@ -120,7 +136,12 @@ public final class SectionBlasManager implements AutoCloseable {
             return;
         }
 
-        this.events.add(new Event(mesh, null));
+        this.events.add(new Event.MeshReleased(mesh));
+    }
+
+    /** Records that a section which has been compiled leaves its place. */
+    public void sectionLeft(long section) {
+        this.events.add(new Event.Left(section));
     }
 
     /** Changes whenever the order of the instances or any of their BLASes does. */
@@ -176,14 +197,14 @@ public final class SectionBlasManager implements AutoCloseable {
         this.coverage.beginFrame();
         Event event;
         while ((event = this.events.poll()) != null) {
-            this.waiting.remove(event.mesh);
-            List<Entry> previous = this.built.remove(event.mesh);
-            if (previous != null) {
-                this.coverage.remove(previous.getFirst().blas.origin());
-                previous.forEach(this::remove);
-            }
-            if (event.geometry != null) {
-                this.waiting.put(event.mesh, event.geometry);
+            switch (event) {
+                case Event.MeshSet(SectionMesh mesh, SectionGeometry geometry) -> {
+                    this.forget(mesh);
+                    this.waiting.put(mesh, geometry);
+                }
+                case Event.MeshReleased(SectionMesh mesh) -> this.forget(mesh);
+                case Event.Emptied(long section) -> this.coverage.emptied(section);
+                case Event.Left(long section) -> this.coverage.left(section);
             }
         }
 
@@ -211,6 +232,15 @@ public final class SectionBlasManager implements AutoCloseable {
         upload.batch.record(cb);
         this.ctx.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, builds);
+    }
+
+    private void forget(SectionMesh mesh) {
+        this.waiting.remove(mesh);
+        List<Entry> previous = this.built.remove(mesh);
+        if (previous != null) {
+            this.coverage.remove(previous.getFirst().blas.origin());
+            previous.forEach(this::remove);
+        }
     }
 
     private void prepareSections(List<Map.Entry<SectionMesh, SectionGeometry>> order, List<Entry> builds,

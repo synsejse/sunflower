@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.mixin.client.renderer.chunk;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.section.StagedSectionMesh;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -36,6 +37,9 @@ public abstract class RenderSectionMixin implements StagedSectionMesh.Holder {
     @Shadow
     protected abstract void releaseSectionMesh(SectionMesh mesh);
 
+    @Shadow
+    public abstract long getSectionNode();
+
     @Override
     public boolean sunflower$outdateMeshes(long startedNs) {
         this.this$0.lock();
@@ -60,8 +64,13 @@ public abstract class RenderSectionMixin implements StagedSectionMesh.Holder {
     /** The section moves. */
     @Inject(method = "reset", at = @At(value = "INVOKE",
             target = "Ljava/util/concurrent/locks/ReentrantLock;lock()V", shift = At.Shift.AFTER))
-    private void sunflower$dropStagedMesh(CallbackInfo ci) {
+    private void sunflower$dropStagedMesh(CallbackInfo ci, @Local SectionMesh mesh) {
         this.sunflower$staged.outdate(Util.getNanos());
+
+        SunflowerRenderer renderer = SunflowerRenderer.instance();
+        if (mesh != CompiledSectionMesh.UNCOMPILED && renderer != null && renderer.isEnabled()) {
+            renderer.sections().sectionLeft(this.getSectionNode());
+        }
     }
 
     @Inject(method = "setSectionMesh", at = @At("RETURN"))
