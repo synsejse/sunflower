@@ -24,11 +24,12 @@ public struct Disc
     public float opacity;
 };
 
-// Both discs sink into the haze before they reach the horizon.
-float horizonFade(float height)
+// Both discs sink into the haze on the horizon, bottom first. There may be no ground that hides them.
+float horizonFade(float3 direction)
 {
-    float share = pow2(saturate((height + 0.1) * 10));
-    return smoothstep(0, 1, share);
+    static const float GONE = -0.03;
+    static const float CLEAR = 0.05;
+    return smoothstep(GONE, CLEAR, direction.y);
 }
 
 // Lighter and darker spots that stay on the moon while it moves.
@@ -44,7 +45,7 @@ float moonSurface(float3 direction)
 Disc moonDisc(float3 direction, float middleness)
 {
     float3 color = MOON_COLOR * (1.2 - (0.2 + 0.2 * easeOut(frame.nightFactor, 2)) * moonSurface(direction));
-    float opacity = max(middleness - 0.25, 0) / 0.75 * horizonFade(-frame.sunDirection.y);
+    float opacity = max(middleness - 0.25, 0) / 0.75 * horizonFade(direction);
     if (frame.moonPhase == FULL_MOON)
         return { color * 4, opacity * (1 - 0.5 * skyPalette.caveShare) };
 
@@ -64,7 +65,7 @@ public Disc celestialDisc(float3 direction)
     float middleness = easeOut((abs(cosSun) - DISC_EDGE) / (1 - DISC_EDGE), 2) * (1 - 0.4 * pow2(frame.rainFactor));
     if (cosSun < 0)
         return moonDisc(direction, middleness);
-    return { SUN_COLOR, pow2(middleness) * horizonFade(frame.sunDirection.y) * (1 - 0.65 * skyPalette.caveShare) };
+    return { SUN_COLOR, pow2(middleness) * horizonFade(direction) * (1 - 0.65 * skyPalette.caveShare) };
 }
 
 public float starNoise(float2 position)
