@@ -43,7 +43,7 @@ A missing test doesn't mean that something is broken.
 | High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine. |
 | High | Moderate | [Distant terrain](#distant-terrain) on servers, and its peak memory while it loads. |
 | High | Hard | [DLSS](#dlss-never-run) on an NVIDIA GPU. |
-| Medium | Moderate | [FSR 4](#fsr-4-upscaling) and [FSR 3.1](#fsr-31) on other GPUs, [frame generation](#fsr-frame-generation) in caves and menus. |
+| Medium | Moderate | [FSR 4](#fsr-4-upscaling) and [FSR 3.1](#fsr-31) on other GPUs. |
 | Medium | Hard | [HDR](#hdr-output-experimental), [frame pacing](#fsr-frame-generation) and [mouse latency](#frame-warp) on real displays. |
 
 ## Missing World Elements
@@ -275,7 +275,6 @@ Experimental and off by default.
   just come into view have no motion to go by.
 - **Pacing on a real display** hasn't been measured, neither with variable refresh rate or VSync nor through resizes and
   switches to full screen. **Match Display Refresh Rate** caps the frame rate, but can't promise when a picture appears.
-- **Untested scenes** are caves and menus.
 - **Swapchain images**. If the display's surface allows too few, frame generation stays off and says why.
 
 ## FSR 3.1
