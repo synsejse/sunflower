@@ -29,7 +29,7 @@ public final class LongExposure implements AutoCloseable {
      * @param sceneRevision changes with everything that a frozen world still loads
      * @param photoScale    {@link PhotoSettings#photoScale}
      */
-    public record Scene(CameraView view, PictureSettings picture, long sceneRevision, boolean showsPlayer,
+    public record Scene(CameraView view, PictureSettings picture, long sceneRevision, PhotoPlayer player,
                         PhotoSky sky, int photoScale) {
     }
 

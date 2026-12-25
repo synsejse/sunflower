@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.gametest;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
+import com.synsenetwork.sunflower.client.render.photo.PhotoPose;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSettings;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSky;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -22,6 +23,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -72,6 +74,7 @@ final class PhotoModeScenes extends SceneGroup {
                 "The photo mode has moved the player");
         this.screenshot("photo_closed");
         this.changeSky();
+        this.posePlayer();
     }
 
     private void buildRoom() {
@@ -97,7 +100,7 @@ final class PhotoModeScenes extends SceneGroup {
     /** The more frames there are, the less there is left to change, and the game's picture is about as bright. */
     private void compareWithGame(BufferedImage game) {
         this.context.getInput().pressKey(InputConstants.KEY_H);
-        this.settings(settings -> settings.showsPlayer = false);
+        this.settings(settings -> settings.player = settings.player.shown(false));
         this.waitForFrames(FEW_FRAMES);
         BufferedImage early = this.picture("photo_early");
         this.waitForFrames(MANY_FRAMES);
@@ -178,7 +181,7 @@ final class PhotoModeScenes extends SceneGroup {
     }
 
     private void flyThroughWall() {
-        this.settings(settings -> settings.showsPlayer = true);
+        this.settings(settings -> settings.player = settings.player.shown(true));
         this.context.getInput().holdKey(InputConstants.KEY_S);
         this.context.waitTicks(40);
         this.context.getInput().releaseKey(InputConstants.KEY_S);
@@ -222,6 +225,29 @@ final class PhotoModeScenes extends SceneGroup {
                         && Math.abs(client.level.getOverworldClockTime() - MORNING) < MAX_PASSED_TICKS),
                 "The sky of the photo stays");
         this.screenshotNow("photo_sky_closed");
+    }
+
+    /** At the same place, seen from behind until the player turns around. */
+    private void posePlayer() {
+        this.context.getInput().pressKey(InputConstants.KEY_F2);
+        this.context.waitTicks(5);
+        this.context.clickScreenButton("sunflower.photo.tab.player");
+        this.context.getInput().holdKey(InputConstants.KEY_S);
+        this.context.waitTicks(12);
+        this.context.getInput().releaseKey(InputConstants.KEY_S);
+
+        this.screenshotNow("photo_player_tab");
+        // The panel would cover the player.
+        this.context.getInput().pressKey(InputConstants.KEY_H);
+        this.settings(settings -> settings.player = settings.player.turned(150).lookingAtCamera(true));
+        for (PhotoPose pose : PhotoPose.values()) {
+            this.settings(settings -> settings.player = settings.player.inPose(pose));
+            this.context.waitTicks(5);
+            this.screenshotNow("photo_pose_" + pose.name().toLowerCase(Locale.ROOT));
+        }
+        this.context.getInput().pressKey(InputConstants.KEY_H);
+        this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        this.context.waitTicks(5);
     }
 
     private void sky(String name, UnaryOperator<PhotoSky> change) {

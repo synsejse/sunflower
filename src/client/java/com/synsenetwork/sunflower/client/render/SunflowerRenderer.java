@@ -551,7 +551,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         CameraRenderState camera = state.cameraRenderState;
         this.lights.update(minecraft.player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false),
-                this.photoMode.hiddenPlayer() == null);
+                this.photoMode.hiddenPlayer() == null, this.photoMode.playerTurnDegrees());
         this.distantTerrain.beginFrame(
                 minecraft.level, camera.pos, minecraft.options.getEffectiveRenderDistance());
         this.effects.write(this.frame, camera.pos, this.photoMode.timeMs());

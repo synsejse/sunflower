@@ -29,7 +29,7 @@ import java.util.function.DoubleSupplier;
 /** The controls of the {@link PhotoMode}: a panel over the picture, the camera's keys and the mouse. */
 final class PhotoModeScreen extends Screen {
     private enum Tab {
-        CAMERA, FOCUS, WORLD, PICTURE;
+        CAMERA, PLAYER, WORLD, PICTURE;
 
         private Component title() {
             return Component.translatable("sunflower.photo.tab." + this.name().toLowerCase(Locale.ROOT));
@@ -83,6 +83,7 @@ final class PhotoModeScreen extends Screen {
     private static final Range APERTURE = new Range(0, 100, 0.5, 2);
     private static final Range FOCUS_DISTANCE =
             new Range(PhotoMode.MIN_FOCUS_DISTANCE, PhotoMode.MAX_FOCUS_DISTANCE, 0.05, 3);
+    private static final Range TURN = new Range(-180, 180, 1, 1);
     private static final Range MINUTES = new Range(0, PhotoSky.DAY_MINUTES - 5, 5, 1);
     private static final Range MOON = new Range(0, MoonPhase.COUNT - 1, 1, 1);
     private static final Range WEATHER = new Range(0, PhotoSky.MAX_WEATHER, 0.01, 1);
@@ -144,7 +145,7 @@ final class PhotoModeScreen extends Screen {
 
         switch (this.tab) {
             case CAMERA -> this.addCameraRows(left, top + ROWS_Y);
-            case FOCUS -> this.addFocusRows(left, top + ROWS_Y);
+            case PLAYER -> this.addPlayerRows(left, top + ROWS_Y);
             case WORLD -> this.addWorldRows(left, top + ROWS_Y);
             case PICTURE -> this.addPictureRows(left, top + ROWS_Y);
         }
@@ -167,13 +168,14 @@ final class PhotoModeScreen extends Screen {
                 value -> settings.fieldOfView = (float) value, value -> this.format("%.0f°", value));
         this.addSlider(x, y + ROW_STEP, "roll", ROLL, () -> settings.roll,
                 value -> settings.roll = (float) value, value -> this.format("%.0f°", value));
-        this.addRenderableWidget(CycleButton.onOffBuilder(settings.showsPlayer)
-                .create(x, y + 2 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
-                        Component.translatable("sunflower.photo.show_player"),
-                        (button, value) -> settings.showsPlayer = value));
+        this.addSlider(x, y + 2 * ROW_STEP, "aperture", APERTURE, () -> settings.apertureCm,
+                value -> settings.apertureCm = (float) value, value -> value == 0
+                        ? Component.translatable("options.off") : this.format("%.1f cm", value));
+        this.addSlider(x, y + 3 * ROW_STEP, "focus_distance", FOCUS_DISTANCE, () -> settings.focusDistance,
+                value -> settings.focusDistance = (float) value, value -> this.format("%.1f m", value));
         CycleButton<Integer> size = CycleButton.builder(this::photoSize, settings.photoScale)
                 .withValues(PHOTO_SCALES)
-                .create(x, y + 3 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
+                .create(x, y + 4 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
                         Component.translatable("sunflower.photo.size"),
                         (button, value) -> settings.photoScale = value);
         // More pixels only come from many frames of the same world.
@@ -186,13 +188,25 @@ final class PhotoModeScreen extends Screen {
         return Component.literal(window.getWidth() * scale + "×" + window.getHeight() * scale);
     }
 
-    private void addFocusRows(int x, int y) {
+    private void addPlayerRows(int x, int y) {
         PhotoSettings settings = this.photoMode.settings();
-        this.addSlider(x, y, "aperture", APERTURE, () -> settings.apertureCm,
-                value -> settings.apertureCm = (float) value, value -> value == 0
-                        ? Component.translatable("options.off") : this.format("%.1f cm", value));
-        this.addSlider(x, y + ROW_STEP, "focus_distance", FOCUS_DISTANCE, () -> settings.focusDistance,
-                value -> settings.focusDistance = (float) value, value -> this.format("%.1f m", value));
+        this.addRenderableWidget(CycleButton.onOffBuilder(settings.player.isShown())
+                .create(x, y, CONTENT_WIDTH, WIDGET_HEIGHT, Component.translatable("sunflower.photo.show_player"),
+                        (button, value) -> settings.player = settings.player.shown(value)));
+        this.addRenderableWidget(CycleButton.builder(this::poseName, settings.player.pose())
+                .withValues(PhotoPose.values())
+                .create(x, y + ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT, Component.translatable("sunflower.photo.pose"),
+                        (button, value) -> settings.player = settings.player.inPose(value)));
+        this.addSlider(x, y + 2 * ROW_STEP, "turn", TURN, () -> settings.player.turnDegrees(),
+                value -> settings.player = settings.player.turned((float) value), value -> this.format("%.0f°", value));
+        this.addRenderableWidget(CycleButton.onOffBuilder(settings.player.looksAtCamera())
+                .create(x, y + 3 * ROW_STEP, CONTENT_WIDTH, WIDGET_HEIGHT,
+                        Component.translatable("sunflower.photo.look_at_camera"),
+                        (button, value) -> settings.player = settings.player.lookingAtCamera(value)));
+    }
+
+    private Component poseName(PhotoPose pose) {
+        return Component.translatable("sunflower.photo.pose." + pose.name().toLowerCase(Locale.ROOT));
     }
 
     private void addWorldRows(int x, int y) {

@@ -130,15 +130,16 @@ public final class LightGrid implements AutoCloseable {
      * Catches up with changed sections and the camera. The grid itself is built in the background.
      *
      * @param showsPlayer whether what the player holds may light anything
+     * @param turnDegrees {@code PhotoPlayer.turnDegrees}
      */
-    public void update(LocalPlayer player, float partialTicks, boolean showsPlayer) {
+    public void update(LocalPlayer player, float partialTicks, boolean showsPlayer, float turnDegrees) {
         if (player.level() != this.level) {
             this.clear();
             this.level = player.level();
         }
 
         boolean heldLightBefore = this.heldLight != null;
-        this.heldLight = showsPlayer ? this.findHeldLight(player, partialTicks) : null;
+        this.heldLight = showsPlayer ? this.findHeldLight(player, partialTicks, turnDegrees) : null;
 
         Long changed;
         while ((changed = this.changes.poll()) != null) {
@@ -182,7 +183,7 @@ public final class LightGrid implements AutoCloseable {
         }
     }
 
-    private @Nullable HeldLight findHeldLight(LocalPlayer player, float partialTicks) {
+    private @Nullable HeldLight findHeldLight(LocalPlayer player, float partialTicks, float turnDegrees) {
         if (player.isSpectator()) {
             return null;
         }
@@ -193,8 +194,8 @@ public final class LightGrid implements AutoCloseable {
                 continue;
             }
 
-            Vec3 position = player.getEyePosition(partialTicks)
-                    .add(player.getViewVector(partialTicks).scale(HELD_FORWARD)).add(HELD_OFFSET);
+            Vec3 ahead = player.getViewVector(partialTicks).yRot((float) -Math.toRadians(turnDegrees));
+            Vec3 position = player.getEyePosition(partialTicks).add(ahead.scale(HELD_FORWARD)).add(HELD_OFFSET);
             return new HeldLight(position, glow.radiance(), glow.range());
         }
         return null;

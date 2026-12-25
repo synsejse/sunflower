@@ -443,7 +443,7 @@ The Nether storm uses noise alone. Without colored light fog it keeps the half-r
 - **Photo**: `SunflowerRenderer.savePhoto` draws the picture once more into a target of its own, tonemapped for SDR on any display, and vanilla writes the file in the background.
 - **Large photos** (`PhotoSettings.photoScale`): The same frames add up in a second average with four times the pixels, 225 MiB in a window of 2560×1440. Only the frame that takes the photo goes through post-processing at that size (`FrameView.pictureScale`), and the window shows every other pixel of it. Textures are filtered for the pixels of the photo from the start.
 - **Without hands, generated frames and the frame warp.** The first belong to the player's eyes, and the others make up for time that a still picture has.
-- **The player** is an entity like any other from outside. As long as the camera is inside of them, they only cast a shadow, as in the game.
+- **The player** is an entity like any other from outside. As long as the camera is inside of them, they only cast a shadow, as in the game. `PhotoPlayer` and `PhotoPose` change the render state that vanilla has extracted for them (`AvatarRendererMixin`), so poses are made up of what vanilla's model can do, and armor, capes and held items follow. What they hold turns with them, but lights the scene from the height of their hands when they stand.
 
 ### Frame Generation
 
@@ -547,6 +547,7 @@ Each lies in the package of the class that it changes, without the leading `net.
   - `RenderSectionMixin` / `SectionRenderDispatcherMixin` — notify `SectionBlasManager` when section meshes are uploaded, replaced, or released, and `LightGrid` when a section may have changed.
   - `RenderSectionMixin` / `CompileTaskMixin` — keep a `StagedSectionMesh` for each section, which drops a finished mesh that waits for its upload when the section moves to another place or gets a newer mesh. Vanilla puts it to use regardless, which left pieces of a landscape floating in the sky after a teleport. This goes on with Sunflower off, so that none are left when it is switched on.
   - `LevelExtractorMixin` — invokes `SectionCompileScheduler` with the same `RenderRegionCache` after vanilla schedules visible sections so the two sets of jobs share neighbor snapshots, tags each entity render state with its entity id (`EntityRenderStateMixin` / `DynamicEntityTag`), extracts the entities and block entities out of view that vanilla culls (`BlockEntityRenderStateMixin` marks the latter for the light budget), and rebuilds the sections that the foam of a waterfall reaches when it starts or stops falling. It skips precipitation column extraction when the traced picture has no weather pass or weather effects are off.
+  - `AvatarRendererMixin` — lets the player pose in the [photo mode](#photo-mode).
   - `EntityRendererMixin` — while traced world entities are extracted, skips projected ground shadows and keeps the light level around an entity below the 15 that stands for its own glow. Fire and renderers with a light level of their own keep it.
   - `SectionBufferBuilderPackMixin` — lends the worker a `GreedyMesher` with Minecraft's section buffers. Completed face maps own their words. The next section visits only the grids it touches and replaces oversized or unfinished scratch space.
   - `SectionCompilerMixin` — disables vanilla AO while ray tracing is enabled and takes a `SectionMaterialRecorder` along through each section, see [Materials](#materials). It only watches calls, because Fabric's renderer API redirects them.
@@ -715,7 +716,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `FrameGenerator`, `FrameGeneration`, `FsrFrameGeneration`, `DlssFrameGeneration`, `GenerationInputsPass`, `FramePresenter`, `FramePacer` (`framegen/`) — see [Frame Generation](#frame-generation).
 - `HdrDisplay`, `HdrOutput` (`hdr/`) — see [HDR Output](#hdr-output-experimental).
 - `HandLayerPass` (`hand/`) — see [Hands](#hands).
-- `PhotoMode`, `PhotoModeScreen`, `PhotoCamera`, `PhotoWorld`, `PhotoSky`, `PhotoSettings`, `PhotoLens`, `LongExposure`, `PhotoSample` (`photo/`) — see [Photo Mode](#photo-mode).
+- `PhotoMode`, `PhotoModeScreen`, `PhotoCamera`, `PhotoWorld`, `PhotoSky`, `PhotoPlayer`, `PhotoPose`, `PhotoSettings`, `PhotoLens`, `LongExposure`, `PhotoSample` (`photo/`) — see [Photo Mode](#photo-mode).
 - `SelectionOutlinePass` — draws the outline of the targeted block in the styles that vanilla's lines can't show.
 - `RenderPasses` — all passes, made once. `F10` leaves them and their descriptors and images as they are, and only replaces pipelines (`ShaderPipelines`).
 - `DeviceReport` takes an explicit render-thread snapshot from `FrameStatus`, `RendererStats` and the vendor loaders. NRD and FSR versions come from their libraries. The platform package records its DLSS SDK release in `dlss-sdk-version`. Frame generation is reported after a successful dispatch, separately from swapchain support and measured presents.

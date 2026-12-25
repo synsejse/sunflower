@@ -11,7 +11,6 @@ public final class PhotoSettings {
     public float fieldOfView;
     /** In degrees, clockwise. */
     public float roll;
-    public boolean showsPlayer;
     /** How many pixels the photo has for one of the window, each way. */
     public int photoScale;
 
@@ -19,6 +18,7 @@ public final class PhotoSettings {
     public float apertureCm;
     public float focusDistance;
 
+    public PhotoPlayer player;
     public PhotoSky sky;
 
     /** Each stop doubles the light. */
@@ -38,10 +38,10 @@ public final class PhotoSettings {
     void reset(SunflowerConfig config, float fieldOfView, PhotoSky sky) {
         this.fieldOfView = fieldOfView;
         this.roll = 0;
-        this.showsPlayer = true;
         this.photoScale = 1;
         this.apertureCm = 0;
         this.focusDistance = DEFAULT_FOCUS_DISTANCE;
+        this.player = PhotoPlayer.IN_GAME;
         this.sky = sky;
 
         PictureLook look = PictureLook.of(config);

@@ -10,9 +10,11 @@ import com.synsenetwork.sunflower.client.render.post.PictureLook;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
+import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
@@ -152,12 +154,24 @@ public final class PhotoMode implements AutoCloseable {
     /** Not while the camera is still inside of the player, who then only casts a shadow, as in the game. */
     public boolean seesPlayer() {
         AABB body = Minecraft.getInstance().player.getBoundingBox().inflate(ARM_THICKNESS);
-        return this.settings.showsPlayer && !body.contains(this.camera.position());
+        return this.settings.player.isShown() && !body.contains(this.camera.position());
     }
 
     /** Who is left out of the photo, shadow and all. {@code null} for no one. */
     public @Nullable Entity hiddenPlayer() {
-        return this.isOpen() && !this.settings.showsPlayer ? Minecraft.getInstance().player : null;
+        return this.isOpen() && !this.settings.player.isShown() ? Minecraft.getInstance().player : null;
+    }
+
+    /** See {@link PhotoPlayer#turnDegrees}. */
+    public float playerTurnDegrees() {
+        return this.isOpen() ? this.settings.player.turnDegrees() : 0;
+    }
+
+    /** Changes how the player is drawn. Leaves everyone else alone. */
+    public void pose(Avatar avatar, AvatarRenderState state) {
+        if (this.isOpen() && avatar == Minecraft.getInstance().player) {
+            this.settings.player.apply(state, this.camera.position());
+        }
     }
 
     /** Makes vanilla draw as from a camera that is no one's eyes. */
@@ -200,7 +214,7 @@ public final class PhotoMode implements AutoCloseable {
 
         boolean canStay = this.isWorldFrozen(Minecraft.getInstance()) && picture.isFinished();
         Scene scene = canStay
-                ? new Scene(view, picture, sceneRevision, this.settings.showsPlayer, this.settings.sky,
+                ? new Scene(view, picture, sceneRevision, this.settings.player, this.settings.sky,
                         this.settings.photoScale)
                 : null;
         return this.exposure.beginFrame(scene, this.settings.lens(), this.photoRequest != null);
