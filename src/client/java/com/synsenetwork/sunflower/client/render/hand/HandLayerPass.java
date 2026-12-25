@@ -157,9 +157,8 @@ public final class HandLayerPass implements AutoCloseable {
 
     /** For a frame without hands. The next ones are then in light that nothing is known of. */
     public void skipFrame() {
-        this.hands = null;
         this.lastLightNs = 0;
-        this.releaseGlow();
+        this.release();
     }
 
     private void releaseGlow() {
