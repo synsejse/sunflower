@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.FluidModel;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -108,8 +109,12 @@ final class DistantMaterials {
                 continue;
             }
             BakedQuad.MaterialInfo info = largest.materialInfo();
-            boolean translucent = info.layer().translucent();
-            faces[direction.ordinal()] = new Material(info.sprite(), info.isTinted(), info.layer(),
+            // Canopies are hollow here, so the sky behind them would show through the holes of leaves. Without holes, the
+            // textures are dark there, as for vanilla's setting without cutout leaves.
+            ChunkSectionLayer layer = ModelBlockRenderer.forceOpaque(false, state)
+                    ? ChunkSectionLayer.SOLID : info.layer();
+            boolean translucent = layer.translucent();
+            faces[direction.ordinal()] = new Material(info.sprite(), info.isTinted(), layer,
                     translucent ? block.ordinal() << TRANSLUCENT_BLOCK_SHIFT : shading,
                     translucent && block.isGlass(), surface);
         }

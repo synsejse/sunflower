@@ -8,6 +8,7 @@ import me.cortex.voxy.common.world.other.Mapper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -235,7 +236,8 @@ final class VoxyMesher {
     /**
      * Vanilla's own culling between two blocks, which also keeps the riverbed below water: a shared water face would
      * refract a ray inside the river. Between two of the same block that fill their voxels, the face is too far away
-     * to see from inside either, as in a canopy or a wall of glass.
+     * to see from inside either, as in a canopy or a wall of glass. Leaves have no holes here, see
+     * {@link DistantMaterials}.
      */
     private boolean occluded(BlockState state, DistantShape shape, long neighbor, Direction direction) {
         if (Mapper.isAir(neighbor)) {
@@ -246,7 +248,8 @@ final class VoxyMesher {
         if (otherShape.isEmpty()) {
             return false;
         }
-        if (shape.isFull() && otherShape.isFull() && other.getBlock() == state.getBlock()) {
+        if (otherShape.isFull() && (ModelBlockRenderer.forceOpaque(false, other)
+                || shape.isFull() && other.getBlock() == state.getBlock())) {
             return true;
         }
         return !Block.shouldRenderFace(state, other, direction);
