@@ -275,16 +275,23 @@ public final class FramePresenter implements AutoCloseable {
         }
         this.pending = pictures;
 
-        // Vanilla reads this after presenting and refreshes it from the player's options before each extraction.
         if (this.generator.lastGenerated() != null && SunflowerConfig.HANDLER.instance().limitGeneratedFrames) {
-            Minecraft client = Minecraft.getInstance();
-            VideoMode mode = client.getWindow().getActiveVideoMode();
-            int multiplier = this.picturesPerFrame + 1;
-            if (mode != null && mode.getRefreshRate() >= multiplier) {
-                GameRenderState state = client.gameRenderer.gameRenderState();
-                state.framerateLimit = Math.min(state.framerateLimit, (int) (mode.getRefreshRate() / multiplier));
-            }
+            this.limitToDisplay(this.picturesPerFrame + 1);
         }
+    }
+
+    /**
+     * Has vanilla trace no more frames than the display can show with {@code multiplier} pictures each. Vanilla reads
+     * its limit after presenting and refreshes it from the player's options before each extraction.
+     */
+    private void limitToDisplay(int multiplier) {
+        Minecraft client = Minecraft.getInstance();
+        VideoMode mode = client.getWindow().getActiveVideoMode();
+        if (mode == null || mode.getRefreshRate() < multiplier) {
+            return;
+        }
+        GameRenderState state = client.gameRenderer.gameRenderState();
+        state.framerateLimit = Math.min(state.framerateLimit, (int) (mode.getRefreshRate() / multiplier));
     }
 
     /** @return {@link #NO_IMAGE} if there is something wrong with the swapchain, as vanilla is about to find out */

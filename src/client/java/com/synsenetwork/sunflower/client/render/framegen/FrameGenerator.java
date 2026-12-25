@@ -247,10 +247,7 @@ public final class FrameGenerator implements AutoCloseable {
         this.hasWorldPicture = this.keptWorldPicture;
         this.keptWorldPicture = false;
         if (!this.hasWorldPicture) {
-            this.lastGenerated = null;
-            this.scene = null;
-            // The next picture has no frame before it that it could lie between.
-            this.restarts = true;
+            this.skipFrame();
         }
     }
 
