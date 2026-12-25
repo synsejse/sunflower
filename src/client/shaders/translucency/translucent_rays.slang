@@ -4,6 +4,7 @@ module translucent_rays;
 import air.weather;
 import common.frame;
 import common.noise;
+import foliage.foliage;
 import geometry.ray_traversal;
 import geometry.terrain;
 import geometry.texture_filter;
@@ -149,7 +150,7 @@ struct TintFilter : IHitFilter
         if (surface.foliage != Foliage::None && beamWidth > 0)
         {
             float open = foliageTransmission(hit, surface, direction, beamWidth);
-            tint *= open;
+            tint *= lerp(shareBehind(surface.foliage), 1, open);
             // What foliage leaves partly open casts a penumbra like what is opaque.
             if (open < 1)
                 tintDistance = min(tintDistance, hit.distance);

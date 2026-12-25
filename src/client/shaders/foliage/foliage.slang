@@ -11,6 +11,8 @@ static const float TRANSMITTANCE = 0.45;
 // Blades of a plant stand upright and face every way around. This is the cosine to a light at their height, with what
 // comes through from behind, as the average over all of them.
 static const float BLADE_COSINE = (1 + TRANSMITTANCE) / PI;
+// How much sunlight goes on behind one quad of a plant: less than comes out of it, as its color takes a share too.
+static const float SHARE_BEHIND_PLANTS = 0.25;
 // How much of it goes on straight: the asymmetry of Henyey and Greenstein's phase function.
 static const float FORWARD_SCATTER = 0.5;
 static const float MAX_GLOW = 4;
@@ -50,6 +52,13 @@ public Surface foliageSurface(Surface surface)
     if (surface.foliage == Foliage::Plant)
         surface.normal = float3(0, 1, 0);
     return surface;
+}
+
+// How much sunlight goes on behind foliage. Plants would otherwise throw black shadows onto themselves, where one of
+// their quads crosses the other. Trees have enough leaves to stop it.
+public float shareBehind(Foliage foliage)
+{
+    return foliage == Foliage::Plant && frame.has(Feature::FoliageSubsurface) ? SHARE_BEHIND_PLANTS : 0;
 }
 
 // What a leaf adds to the cosine to a light by letting it through from behind.
