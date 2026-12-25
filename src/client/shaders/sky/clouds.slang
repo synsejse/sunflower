@@ -196,14 +196,14 @@ public CloudLayer marchClouds(CloudRay ray, uint marches, float noise)
     float skyFade = lerp(skyShare, 1, 0.4 * max(aboveClouds, pow2(frame.rainFactor)));
     float shade = 1 - 0.2 * (1 - skyFade) * max(pow2(frame.sunVisibility), frame.nightFactor);
 
-    // Clouds are brightest and thinnest around the sun or the moon.
+    // Clouds are brightest around the sun or the moon, whichever gives more light, and thinnest around both.
     float cosSun = dot(direction, frame.sunDirection);
     float towardsLight = max(frame.sunVisibility > 0.5 ? cosSun : -cosSun, 0);
     float clearTowardsLight = towardsLight * (1 - frame.rainFactor);
     float silverLining = pow2(towardsLight) * abs(frame.sunVisibility - 0.5) * 2 * (2.5 + frame.rainFactor)
         + 1.5 * frame.rainFactor;
     float glare = pow(clearTowardsLight, 100) * frame.sunVisibility;
-    float thinning = 0.5 + 10 * pow(clearTowardsLight, 90);
+    float thinning = 0.5 + 10 * pow(abs(cosSun) * (1 - frame.rainFactor), 90);
 
     float end = ray.isHidden() ? min(span.end, ray.surfaceDistance) : span.end;
     float horizontalShare = length(direction.xz);
