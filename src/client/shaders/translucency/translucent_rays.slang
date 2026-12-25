@@ -132,6 +132,9 @@ struct TintFilter : IHitFilter
     // That of causticsAt, or NO_CAUSTICS.
     float causticsFootprint;
     float causticsContrast;
+    // Whether a ray without a width goes on behind plants, see shareBehind. Only for shadows that are looked at, as light
+    // paths would take 1 ms longer for a picture that looks the same.
+    bool passesPlants = false;
     float3 tint = 1;
     // The nearest of what tints it, MAX_DISTANCE without anything.
     float tintDistance = MAX_DISTANCE;
@@ -178,7 +181,13 @@ struct TintFilter : IHitFilter
             surface.uv = surface.mapping.uvMiddle;
         float4 texel = sampleSurface(hit, surface);
         if (!hit.isTranslucent())
-            return hit.isSolid(texel.a) && !hit.isFlame(direction);
+        {
+            if (!hit.isSolid(texel.a) || hit.isFlame(direction))
+                return false;
+            tint *= passesPlants ? shareBehind(surface.foliage) : 0;
+            tintDistance = min(tintDistance, hit.distance);
+            return all(tint < MIN_TRANSMISSION);
+        }
         if (surface.isCovered && frame.has(Feature::FancyGlass))
             return false;
 
@@ -263,7 +272,7 @@ public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
         return { throughClouds, MAX_DISTANCE };
 
     RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
-    TintFilter filter = { direction, frame.sunRadius > 0 ? footprint : 0, footprint, 1 };
+    TintFilter filter = { direction, frame.sunRadius > 0 ? footprint : 0, footprint, 1, true };
     uint flags = RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
     if (!needsDistance || frame.sunRadius == 0)
         flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
