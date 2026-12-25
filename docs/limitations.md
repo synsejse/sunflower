@@ -244,8 +244,8 @@ Experimental and off by default.
 
 - **GPU support**. Only a Radeon RX 9060 XT has been tested. The settings screen says why FSR 4 stays off, but a context
   can still fail on a GPU that has all the extensions. Linux also needs `VK_EXT_cooperative_matrix_maintenance1`.
-- **Tested scenes** are a canal by day, torches at night, flights over a city and headless HDR10. Rain, caves, fast
-  turns, hands and water up close need more.
+- **Tested scenes** are a canal by day, torches at night, rain, caves, water up close, smoke, hands, fast turns, flights
+  over a city and headless HDR10.
 - **Noise is enlarged too**. The denoisers work on fewer pixels, so grain and lag cover more of the screen. Still
   pictures look softer at lower traced resolutions.
 - **Leaves flicker against a bright sky**, also in a frozen world. At 2560×1440 about 1,000 pixels per frame stand out
@@ -267,7 +267,7 @@ Experimental and off by default.
   just come into view have no motion to go by.
 - **Pacing on a real display** hasn't been measured, neither with variable refresh rate or VSync nor through resizes and
   switches to full screen. **Match Display Refresh Rate** caps the frame rate, but can't promise when a picture appears.
-- **Untested scenes** are rain, caves, water up close, particles and menus.
+- **Untested scenes** are caves and menus.
 - **Swapchain images**. If the display's surface allows too few, frame generation stays off and says why.
 
 ## FSR 3.1
