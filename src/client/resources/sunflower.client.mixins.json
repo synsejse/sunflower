@@ -17,6 +17,7 @@
 		"client.multiplayer.ClientPacketListenerMixin",
 		"client.particle.DripParticleMixin",
 		"client.particle.SingleQuadParticleMixin",
+		"client.particle.UnderwaterParticleMixin",
 		"client.particle.WaterDropParticleMixin",
 		"client.renderer.GameRendererMixin",
 		"client.renderer.LevelRendererMixin",
