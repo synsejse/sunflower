@@ -273,6 +273,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             if (SCENES.contains(Scene.MATERIALS)) {
                 MaterialScenes group = new MaterialScenes(context, world);
                 group.materials();
+                group.litByModel();
                 group.puddles();
             }
             if (SCENES.contains(Scene.LAVA)) {

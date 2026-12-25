@@ -59,8 +59,8 @@ public struct ShadedHit
     public IpbrMaterial material;
     // How much the block or the entity glows by itself, as opposed to its material, from 0 to 1.
     public float glow;
-    // Of the enchantment glint, only on hands.
-    public float3 glint;
+    // On top of that, linear: of the enchantment glint on hands, and of what a model lights up itself.
+    public float3 addedLight;
 
     public __init(SceneHit hit, float3 direction, RayFootprint footprint)
     {
@@ -70,18 +70,26 @@ public struct ShadedHit
         material.color = withEntityEffects(surface, material.color);
         // Hands are fully lit by vanilla when the player stands in a torch, and don't glow for that.
         bool isHand = hit.hasFlag(FLAG_HAND);
-        glint = isHand ? glintLight(surface) : 0;
+        addedLight = 0;
         if (isHand)
+        {
             glow = 0;
+            addedLight = glintLight(surface);
+        }
         else if (hit.hasFlag(FLAG_DYNAMIC))
             glow = selfLitGlow(surface);
         else
+        {
             glow = blockGlow(surface.position, surface.geometricNormal, surface.blockLight);
+            // Integrated PBR+ knows better how much vanilla's own plants and ores glow.
+            if (surface.ownLight > 0 && material.emission <= 0)
+                addedLight = fullGlow(material.color, SELF_LIT_GLOW * surface.ownLight);
+        }
     }
 
     // Light that it gives off, linear.
     public float3 emission()
     {
-        return emittedRadiance(material, glow) + glint;
+        return emittedRadiance(material, glow) + addedLight;
     }
 };

@@ -30,8 +30,8 @@ static const float2 GLINT_ROTATION = float2(0.17364818, 0.98480775);
 // Enough to see it in daylight's shade.
 static const float GLINT_LIGHT = 3;
 
-// How much an entity glows that is all lit by itself. Like glow in emittedLight.
-static const float SELF_LIT_GLOW = 0.7;
+// How much something glows that vanilla lights up all by itself. Like glow in emittedLight.
+public static const float SELF_LIT_GLOW = 0.7;
 // More than SingleQuadParticleMixin gives to particles.
 static const float FULL_BLOCK_LIGHT = 0.999;
 

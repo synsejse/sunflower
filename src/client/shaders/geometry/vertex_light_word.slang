@@ -96,6 +96,12 @@ public struct LightWord
         get { return field(27, 1) != 0; }
     }
 
+    // How much the model lights it up by itself, 1 at level 15, from SelfLitQuads.
+    public property float modelLight
+    {
+        get { return field(28, 4) / 15.0; }
+    }
+
     // Of translucent terrain, from TranslucentMaterials and DistantMeshBuilder.
     public property TranslucentBlock translucentBlock
     {

@@ -325,12 +325,17 @@ public float blockGlow(float3 position, float3 geometricNormal, float blockLight
     return saturate(emitter.range / EMITTER_MAX_RANGE);
 }
 
-// What a surface with this texture color gives off itself. Only bright texels do: those of the flame, not of the torch.
+// What a surface with this texture color gives off if all of it glows.
+public float3 fullGlow(float3 srgbAlbedo, float glow)
+{
+    return srgbToLinear(srgbAlbedo) * glow * glow * GLOW_RADIANCE * frame.blockLightIntensity;
+}
+
+// The same where only bright texels do: those of the flame, not of the torch.
 public float3 emittedLight(float3 srgbAlbedo, float glow)
 {
     float brightness = max3(srgbAlbedo.r, srgbAlbedo.g, srgbAlbedo.b);
-    return srgbToLinear(srgbAlbedo) * smoothstep(0.45, 0.85, brightness) * glow * glow * GLOW_RADIANCE
-        * frame.blockLightIntensity;
+    return fullGlow(srgbAlbedo, glow) * smoothstep(0.45, 0.85, brightness);
 }
 
 // The player's own body would hide what its hand holds, and the light of everything else from the camera inside of it.

@@ -101,6 +101,9 @@ public final class SectionMaterialRecorder {
         this.foliage.finish(results.renderedLayers, this.materials);
 
         MeshData cutout = results.renderedLayers.get(ChunkSectionLayer.CUTOUT);
+        SelfLitQuads selfLit = new SelfLitQuads(this.region, this.section);
+        selfLit.mark(results.renderedLayers.get(ChunkSectionLayer.SOLID));
+        selfLit.mark(cutout);
         if (cutout != null) {
             TextureAtlas atlas = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
             new CutoutTrimmer(atlas.spriteFinder()).finish(cutout);

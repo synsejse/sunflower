@@ -134,7 +134,7 @@ public struct Surface
     public TextureMapping mapping;
     // What vanilla draws over the texture, see entity_effects.slang. Terrain has none.
     public uint effects;
-    // How much light a particle brings along, on top of blockLight.
+    // How much light a particle or the model of a block brings along, on top of blockLight.
     public float ownLight;
     // These are for translucent terrain only, see LightWord.
     public TranslucentBlock translucentBlock;
@@ -274,9 +274,9 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
     surface.skyLight = light.y;
     surface.mapping = TextureMapping(ab, ac, a.uv, b.uv, c.uv);
     surface.effects = isDynamic ? a.word.effects : 0;
-    surface.ownLight = isDynamic ? a.word.ownLight : 0;
     surface.sectionPosition = surface.position - record.origin;
     bool isTranslucentTerrain = !isDynamic && record.layer == LAYER_TRANSLUCENT;
+    surface.ownLight = isDynamic ? a.word.ownLight : isTranslucentTerrain ? 0 : a.word.modelLight;
     surface.translucentBlock = isTranslucentTerrain ? a.word.translucentBlock : TranslucentBlock::None;
     surface.connections = isTranslucentTerrain ? a.word.connections : 0;
     surface.isCovered = isTranslucentTerrain && a.word.isCovered;

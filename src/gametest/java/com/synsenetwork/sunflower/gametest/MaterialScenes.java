@@ -4,10 +4,15 @@ import com.synsenetwork.sunflower.client.config.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
+import java.awt.image.BufferedImage;
 import java.util.List;
 
 /** What blocks, items and mobs are made of, and how they get wet. */
 final class MaterialScenes extends SceneGroup {
+    private static final int RED_SHIFT = 16;
+    private static final int EYE_PIXELS = 40;
+    private static final double MIN_EYE_RED = 100;
+
     MaterialScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -83,6 +88,27 @@ final class MaterialScenes extends SceneGroup {
         this.screenshot("materials_night_lichen");
         this.goTo(MORNING, "831.5 -60 -0.5 0 5");
         this.screenshot("materials_entities");
+    }
+
+    /** An eyeblossom in a dark room, whose model lights up its eye. It gives off no light that any block would know of. */
+    void litByModel() {
+        this.visit("845.5 -59 -18 180 0");
+        this.run("fill 841 -61 -25 850 -55 -16 black_concrete hollow");
+        this.run("setblock 845 -61 -20 grass_block");
+        this.run("setblock 845 -60 -20 open_eyeblossom");
+
+        // Vanilla moves flowers a little out of the middle of their blocks.
+        this.goTo(NIGHT, "845.5 -60 -17.9 186 27.5");
+        this.configure(config -> config.integratedPbr = false);
+        BufferedImage picture = this.picture("lit_by_model");
+        this.configure(config -> config.integratedPbr = true);
+
+        int left = (picture.getWidth() - EYE_PIXELS) / 2;
+        int top = (picture.getHeight() - EYE_PIXELS) / 2;
+        double red = this.blockMean(picture, left, top, RED_SHIFT, EYE_PIXELS);
+        if (red < MIN_EYE_RED) {
+            throw new AssertionError("An eye that its model lights up only has a red of " + red);
+        }
     }
 
     /** A paved yard in the rain: open in the middle, with a stone roof on one side and a glass one on the other. */
