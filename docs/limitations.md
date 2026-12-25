@@ -17,7 +17,6 @@ across the renderer or an external library.
 
 | Impact | Effort | What is left to fix |
 | --- | --- | --- |
-| High | Hard | A new picture size [rebuilds FSR's frame generator](#fsr-frame-generation), which can interrupt play. Time that apart from the swapchain first. |
 | Medium | Moderate | [Dimensions without a skybox](#world-geometry-and-atmosphere) look like the Nether. |
 | Medium | Moderate | [Guesses about materials and glow](#materials-and-emitters) fail with some resource packs. |
 | Medium | Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines. |
@@ -29,6 +28,7 @@ across the renderer or an external library.
 | Medium | Hard | [Fast turns](#frame-warp) show guessed edges. |
 | Medium | Hard | [GPU memory and frame time](#memory--performance) grow with resolution, plants, water and moving things. |
 | Low | Easy | [Bright colors](#weather-and-color) shift in hue. |
+| Low | Moderate | FSR 4 [freezes the game once](#fsr-frame-generation) when it is first switched on. |
 | Low | Moderate | [Fine details](#anti-aliasing) shimmer, [light in the air and clouds](#fog--volumetrics) lag, and smoke and beams can show a seam every 64,000 blocks. |
 | Low | Moderate | [Wind, puddles and foliage shadows](#weather-and-color) disagree about what moves or stays dry. |
 | Low | Moderate | [The sky](#world-geometry-and-atmosphere) and [exposure](#weather-and-color) miss differences between places and times of day. Signs and name tags [ignore traced light](#world-geometry-and-atmosphere). |
@@ -66,8 +66,8 @@ Experimental and off by default.
   loading hasn't been measured.
 - **Frame time**. In those hills the detail doesn't change the GPU time. In a large city with a radius of 256, a detail
   of 512 instead of 256 blocks costs about 7 % of the frame rate: 40.6 instead of 43.7 fps over the rooftops, at
-  2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`6159c8f`). In dimensions without sky light, caves that nobody
-  can see into are meshed too, which hasn't been timed.
+  2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`6159c8f`). In dimensions without sky light, caves
+  that nobody can see into are meshed too, which hasn't been timed.
 - **Teleports and fast flights** can make the render thread split many tiles in one frame, which can show as a hitch.
   Neither of two measured flights in that city needed it.
 - **Untested** on servers and on Windows.
@@ -248,12 +248,13 @@ Experimental and off by default.
   from their median by more than 20 PQ steps in Performance mode, against 270 at native resolution (`6f3897d`).
 - **Coarse edges around vanilla's drawings**. What vanilla draws on top is hidden by the traced depth, which stays small
   and moves with the jitter.
-- **A new mode or window size** needs a new context. How long that takes hasn't been measured.
+- **When it is first switched on**, the game stands still for 0.6 s. After that, a new mode or window size takes 1 to 6
+  ms.
 
 ## FSR Frame Generation
 
-- **Resizing the window** builds a new context, which can interrupt play. An early run took about 3 s to build 179
-  pipelines, and there is no newer measurement.
+- **When it is first switched on**, the game stands still for 2.7 s while the driver compiles the shaders of FSR 4. It
+  keeps them on disk, so this happens once per version of the driver. After that, a new window size takes 4 to 8 ms.
 - **Delay**. A traced frame shows half a frame later at 2x, two thirds at 3x and three quarters at 4x. The latency from
   mouse to screen hasn't been measured.
 - **Hands, HUD and outlines** keep the position of the traced frame in generated ones. Where their colors are close to
