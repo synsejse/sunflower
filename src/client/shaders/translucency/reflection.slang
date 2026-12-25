@@ -40,7 +40,10 @@ public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> q
             {
                 float3 light = layerLight.on(surface, material.normal);
                 if (!takesSunInDepth(surface))
-                    light += directRadiance() * directCosine(material.normal) * surface.skyLight;
+                {
+                    light += directRadiance() * surface.skyLight
+                        * shareFrom(surface, material.normal, frame.lightDirection);
+                }
                 color *= linearToGamma(light + nightVisionOn(surface, material.normal));
             }
 

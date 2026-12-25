@@ -1,6 +1,5 @@
 // How water, glass, ice and the like take light. They scatter it, so some of what falls on one side shows on the
-// other: a lamp makes the stained glass before it glow, and the lake above it too. Only water that is seen from the
-// air takes the sun's that way, the rest get it at their surface.
+// other: the sun or a lamp makes the stained glass before it glow, and a lamp the lake above it too.
 module translucent_light;
 import common.frame;
 import common.math;
@@ -34,6 +33,13 @@ public float transmittedShareOf(Surface surface)
     bool isOpen = surface.translucentBlock != TranslucentBlock::None
         && surface.translucentBlock != TranslucentBlock::TintedGlass;
     return isOpen ? TRANSMITTED_SHARE : 0;
+}
+
+// How much of the light from a direction shows on a surface with this normal, whichever side of it that is on.
+public float shareFrom(Surface surface, float3 normal, float3 direction)
+{
+    float cosLight = dot(normal, direction);
+    return cosLight >= 0 ? cosLight : -cosLight * transmittedShareOf(surface);
 }
 
 // See sourcelessShare. Vanilla doesn't shade particles by the way that they face.
@@ -75,9 +81,8 @@ public float3 nightVisionOn(Surface surface, float3 normal)
 // Light over pi on the surface from a point of an emitter, on whichever side that is.
 public float3 emitterLightThrough(Surface surface, Emitter emitter, float3 point)
 {
-    float cosLight = dot(lightNormalOf(surface), directionOrZero(point - surface.position));
-    float share = cosLight >= 0 ? cosLight : -cosLight * transmittedShareOf(surface);
-    return emitter.radianceAt(surface.position, point) * share;
+    return emitter.radianceAt(surface.position, point)
+        * shareFrom(surface, lightNormalOf(surface), directionOrZero(point - surface.position));
 }
 
 // The light in the player's hand moves too fast for the denoiser, and shades next to nothing that the player sees, so

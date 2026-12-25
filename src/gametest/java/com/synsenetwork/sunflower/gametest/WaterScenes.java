@@ -22,6 +22,9 @@ final class WaterScenes extends SceneGroup {
     private static final double MIN_CAUSTICS = 3;
     /** How much of 255 they may change the average, which the display's gamma also does. */
     private static final double MAX_CAUSTICS_LIGHT = 6;
+    private static final int RED_SHIFT = 16;
+    private static final int WINDOW_PIXELS = 12;
+    private static final double MIN_GLOW = 30;
 
     WaterScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -246,5 +249,30 @@ final class WaterScenes extends SceneGroup {
         this.screenshot("clear_blocks_vanilla_light");
         this.configure(config -> config.translucentLight = true);
         this.run("gamemode creative @a");
+    }
+
+    /** Two windows of the same glass from inside, with a wall behind both. Only one is in the sun, which it glows in. */
+    void sunThroughWindows() {
+        this.run("gamemode spectator @a");
+        this.visit("560.5 -59.6 6.5 -90 0");
+        this.run("fill 556 -61 0 570 -55 13 white_concrete hollow");
+        this.run("fill 570 -59 2 570 -57 4 red_stained_glass");
+        this.run("fill 570 -59 9 570 -57 11 red_stained_glass");
+        this.run("fill 570 -59 6 570 -57 7 ice");
+        this.run("fill 580 -60 -8 580 -54 21 stone");
+        // The sun is in the south-east.
+        this.run("fill 582 -60 13 582 -30 40 stone");
+        this.goTo(MORNING, "560.5 -59.6 6.5 -90 0");
+        BufferedImage picture = this.picture("windows_sun");
+        this.run("gamemode creative @a");
+
+        int width = picture.getWidth();
+        int top = 23 * picture.getHeight() / 50;
+        double sunny = this.blockMean(picture, 37 * width / 100, top, RED_SHIFT, WINDOW_PIXELS);
+        double shaded = this.blockMean(picture, 62 * width / 100, top, RED_SHIFT, WINDOW_PIXELS);
+        LOGGER.info("Stained glass is {} of 255 red with the sun behind it and {} in shadow", sunny, shaded);
+        if (sunny < shaded + MIN_GLOW) {
+            throw new AssertionError("The sun doesn't shine through stained glass: " + sunny + " and " + shaded);
+        }
     }
 }

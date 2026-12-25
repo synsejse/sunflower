@@ -227,7 +227,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
                     ? surface.skyLight
                     : sunRay(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection,
                         frame.pixelSpread * hit.distance, false).share;
-                light += directRadiance() * sun * directCosine(material.normal);
+                light += directRadiance() * sun * shareFrom(surface, material.normal, frame.lightDirection);
             }
             color *= linearToGamma(light + nightVisionOn(surface, material.normal));
         }
