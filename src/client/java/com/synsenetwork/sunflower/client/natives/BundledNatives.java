@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,7 +53,7 @@ public final class BundledNatives {
             String version = Files.readString(bundled.get().resolve(VERSION_FILE));
             Map<String, Path> libraries = this.libraries(bundled.get());
             if (Files.isRegularFile(unpackedVersion) && Files.readString(unpackedVersion).equals(version)
-                    && this.isComplete(folder, libraries)) {
+                    && this.isComplete(folder, libraries.keySet())) {
                 return;
             }
 
@@ -86,11 +87,14 @@ public final class BundledNatives {
         }
     }
 
-    /** Virus scanners take files away, and a full disk leaves them cut off. */
-    private boolean isComplete(Path folder, Map<String, Path> libraries) throws IOException {
-        for (Map.Entry<String, Path> library : libraries.entrySet()) {
-            Path unpacked = folder.resolve(library.getKey());
-            if (!Files.isRegularFile(unpacked) || Files.size(unpacked) != Files.size(library.getValue())) {
+    /**
+     * Virus scanners take files away, and a crash can leave them empty. Any other size is fine: players put newer
+     * versions of NVIDIA's libraries there.
+     */
+    private boolean isComplete(Path folder, Set<String> libraries) throws IOException {
+        for (String library : libraries) {
+            Path unpacked = folder.resolve(library);
+            if (!Files.isRegularFile(unpacked) || Files.size(unpacked) == 0) {
                 return false;
             }
         }
