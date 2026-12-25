@@ -390,8 +390,8 @@ extension, feature and format that Sunflower asks for.
   O' Plenty, BetterNether, BetterEnd, Farmer's Delight, Macaw's Furniture and Tech Reborn, look like in vanilla.
 - **Plants of mods** are told by their sound and by what they let through. A few with other sounds, such as agaves,
   water lilies and glowworm silk, stay stiff and opaque, and small mushrooms that sound like grass sway.
-- **Skies of mods** only show in the End. Reflections and the light on the land don't know of them. Whatever a mod draws
-  before the terrain there counts as its sky.
+- **Skies of mods** only show in the End. Rough reflections and the light on the land don't know of them, and mirrored
+  stars are blurred. Whatever a mod draws before the terrain there counts as its sky.
 - **Dimensions of mods** are as bright as the Overworld at that time. What a mod changes in the color or strength of sky
   light and ambient light doesn't show.
 - **Better Clouds** draws nothing, as Sunflower turns vanilla's clouds off and draws its own. It says so in the chat.

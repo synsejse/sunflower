@@ -74,6 +74,8 @@ public enum Kept : uint
     LightGrid,
     // The light in the player's hand, or there is none.
     HeldLight,
+    // What mods drew of the sky around the camera, see mod_sky.slang.
+    ModSky,
 };
 
 // Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.

@@ -23,6 +23,8 @@ final class DimensionScenes extends SceneGroup {
     private static final int MIN_GLASS_CONTRAST = 15;
     /** By how much the wall of {@link TestSky} is more green than red at least. */
     private static final int MIN_GREEN = 40;
+    /** The mirrored sky has wider pixels than the picture. */
+    private static final int MAX_MIRRORED_OFFSET_COLUMNS = 6;
     private static final int MAX_EDGE_COLUMNS = 3;
     /** Of 255, for the green of glass behind thick fog. It is 6, and 70 with fog in the color of Sunflower's sky. */
     private static final int MAX_HIDDEN_GLASS_CONTRAST = 30;
@@ -207,6 +209,7 @@ final class DimensionScenes extends SceneGroup {
             throw new AssertionError("The mod's sky begins at column " + wallStart + " instead of in the middle");
         }
         this.checkGlassBeforeModSky();
+        this.checkMirroredModSky();
 
         this.configure(config -> config.modSkies = false);
         if (this.firstGreenColumn(this.picture("end_mod_sky_off")) < picture.getWidth()) {
@@ -234,10 +237,30 @@ final class DimensionScenes extends SceneGroup {
         }
     }
 
-    /** The first column of the row in the middle that is much more green than red, or the picture's width. */
+    /** Still water mirrors the mod's sky to the left and right as it is behind it. */
+    private void checkMirroredModSky() {
+        this.run("execute in the_end run fill 300 72 -20 340 73 20 black_concrete");
+        this.run("execute in the_end run fill 301 73 -19 339 73 19 water");
+        this.goToDimension("the_end", "302 75 0.0 -90 10");
+        this.configure(config -> config.waterWaves = false);
+        BufferedImage picture = this.picture("end_mod_sky_mirrored");
+        this.configure(config -> config.waterWaves = true);
+        this.run("execute in the_end run fill 300 72 -20 340 73 20 air");
+        this.goToDimension("the_end", "300 75 0.0 -90 0");
+
+        int start = this.firstGreenColumn(picture, picture.getHeight() / 2);
+        if (Math.abs(start - picture.getWidth() / 2) > MAX_MIRRORED_OFFSET_COLUMNS) {
+            throw new AssertionError("The mirrored sky of a mod begins at column " + start);
+        }
+    }
+
+    /** The same above the brightest part of the End's beams. */
     private int firstGreenColumn(BufferedImage picture) {
-        // Above the brightest part of the End's beams.
-        int row = picture.getHeight() / 8;
+        return this.firstGreenColumn(picture, picture.getHeight() / 8);
+    }
+
+    /** The first column of the row that is much more green than red, or the picture's width. */
+    private int firstGreenColumn(BufferedImage picture, int row) {
         for (int x = 0; x < picture.getWidth(); x++) {
             int color = picture.getRGB(x, row);
             if (ARGB.green(color) > ARGB.red(color) + MIN_GREEN) {

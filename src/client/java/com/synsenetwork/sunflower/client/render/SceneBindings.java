@@ -1,6 +1,8 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.render.environment.Caustics;
+import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
 import com.synsenetwork.sunflower.client.render.environment.Wakes;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
@@ -21,8 +23,8 @@ import org.lwjgl.vulkan.VK12;
 /**
  * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code ray_traversal.slang},
  * {@code light_grid.slang}, {@code noise_texture.slang}, {@code water_glass.slang}, {@code gbuffer_surface.slang},
- * {@code scene_effects.slang}, {@code atmosphere.slang} and {@code wakes.slang}. It outlives the pipelines, which
- * reloading the shaders replaces.
+ * {@code scene_effects.slang}, {@code atmosphere.slang}, {@code wakes.slang} and {@code mod_sky.slang}. It outlives
+ * the pipelines, which reloading the shaders replaces.
  */
 public final class SceneBindings implements AutoCloseable {
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
@@ -33,6 +35,7 @@ public final class SceneBindings implements AutoCloseable {
         SunflowerBuffer records;
         SunflowerBuffer grid;
         SunflowerImage refraction;
+        VulkanGpuTextureView modSky;
         long textureRevision;
     }
 
@@ -46,13 +49,15 @@ public final class SceneBindings implements AutoCloseable {
     private final Caustics caustics;
     private final Wakes wakes;
     private final SceneEffects effects;
+    private final ModSky modSky;
+    private final long linearSampler;
     /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
     final SunflowerBuffer skyPalette;
     public final DescriptorSets descriptors;
 
     SceneBindings(SunflowerVulkanContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
                   LightGrid lights, NoiseTexture noise, NoiseTexture waves, Caustics caustics, Wakes wakes,
-                  SceneEffects effects) {
+                  SceneEffects effects, ModSky modSky) {
         this.uniforms = uniforms;
         this.tlas = tlas;
         this.textures = textures;
@@ -62,6 +67,8 @@ public final class SceneBindings implements AutoCloseable {
         this.caustics = caustics;
         this.wakes = wakes;
         this.effects = effects;
+        this.modSky = modSky;
+        this.linearSampler = ctx.linearSampler;
         this.skyPalette = SunflowerBuffer.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
@@ -75,6 +82,7 @@ public final class SceneBindings implements AutoCloseable {
                 Binding.IMAGE,
                 Binding.UNIFORMS,
                 Binding.UNIFORMS,
+                Binding.SAMPLED,
                 Binding.SAMPLED,
                 Binding.SAMPLED);
     }
@@ -92,6 +100,7 @@ public final class SceneBindings implements AutoCloseable {
             this.descriptors.buffer(frame, 9, this.skyPalette);
             this.caustics.write(this.descriptors, frame, 10);
             this.wakes.write(this.descriptors, frame, 11);
+            this.noise.write(this.descriptors, frame, 12);
         }
 
         // TlasBuilder.grow replaces the structure and records together.
@@ -107,6 +116,15 @@ public final class SceneBindings implements AutoCloseable {
         if (slot.refraction != targets.image(Target.REFRACTION)) {
             slot.refraction = targets.image(Target.REFRACTION);
             this.descriptors.image(frame, 7, slot.refraction.view, 0);
+        }
+        if (slot.modSky != this.modSky.aroundCamera()) {
+            slot.modSky = this.modSky.aroundCamera();
+            if (slot.modSky != null) {
+                this.descriptors.image(frame, 12, slot.modSky.vkImageView(), this.linearSampler);
+            } else {
+                // No shader reads it then, but it has to be an image that exists.
+                this.noise.write(this.descriptors, frame, 12);
+            }
         }
         if (slot.textureRevision != this.textures.revision()) {
             this.textures.write(this.descriptors, frame, 3);

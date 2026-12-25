@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
+import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.environment.Wakes;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
@@ -45,7 +46,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** {@code Kept} in {@code frame.slang}, in the same order. */
     private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, PT_RESERVOIRS, LIGHT_GRID, HELD_LIGHT;
+        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, PT_RESERVOIRS, LIGHT_GRID, HELD_LIGHT, MOD_SKY;
 
         int bitIf(boolean isKept) {
             return isKept ? 1 << this.ordinal() : 0;
@@ -94,6 +95,7 @@ public final class FrameUniforms implements AutoCloseable {
 
     private final LightGrid lights;
     private final Wakes wakes;
+    private final ModSky modSky;
     private final Atmosphere atmosphere = new Atmosphere();
     private final FrameBuffers buffers;
     /** {@code null} until a frame has been written since the last reset. */
@@ -103,9 +105,10 @@ public final class FrameUniforms implements AutoCloseable {
     private float smoothedFrameMs = INITIAL_FRAME_MS;
     private boolean closed;
 
-    public FrameUniforms(SunflowerVulkanContext ctx, LightGrid lights, Wakes wakes) {
+    public FrameUniforms(SunflowerVulkanContext ctx, LightGrid lights, Wakes wakes, ModSky modSky) {
         this.lights = lights;
         this.wakes = wakes;
+        this.modSky = modSky;
         this.buffers = new FrameBuffers(ctx, "frame uniforms", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
@@ -318,7 +321,8 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights() && !view.isRaw())
                 | Kept.PT_RESERVOIRS.bitIf(view.restirPt() && last.restirPt())
                 | Kept.LIGHT_GRID.bitIf(!this.lights.replaced())
-                | Kept.HELD_LIGHT.bitIf(!this.lights.newHeldLight());
+                | Kept.HELD_LIGHT.bitIf(!this.lights.newHeldLight())
+                | Kept.MOD_SKY.bitIf(this.modSky.aroundCamera() != null);
     }
 
     /** From {@code lightGridOrigin} to {@code heldLightRadiance}. */

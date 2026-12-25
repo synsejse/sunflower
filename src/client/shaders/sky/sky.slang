@@ -6,6 +6,7 @@ import common.math;
 import common.noise;
 import sky.atmosphere;
 import sky.celestial;
+import sky.mod_sky;
 import sky.night_sky;
 
 // Brighter discs than this would leave sparks in reflections that nothing smooths out.
@@ -120,7 +121,10 @@ public float3 reflectedSky(float3 direction, float discShare, float spread, floa
     if (discShare <= 0 || frame.dimension == Dimension::Nether)
         return gammaToLinear(sky);
     if (frame.dimension == Dimension::End)
-        return gammaToLinear(sky + (endStars(direction, spread) + endFlash(direction)) * discShare);
+    {
+        float3 seen = frame.has(Kept::ModSky) ? modSkyAroundCamera(direction) : sky + endStars(direction, spread);
+        return gammaToLinear(lerp(sky, seen, discShare) + endFlash(direction) * discShare);
+    }
 
     sky += (nightStars(direction, spread) + auroraBorealis(direction, noise, AURORA_STEPS_REFLECTED)
         + nightNebula(direction, spread)) * discShare;

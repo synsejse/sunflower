@@ -114,17 +114,17 @@ public final class SunflowerRenderer implements AutoCloseable {
     private final NoiseTexture noise = new NoiseTexture(this.ctx, NoiseTexture.NOISE);
     private final NoiseTexture waves = new NoiseTexture(this.ctx, NoiseTexture.WAVES);
     private final Wakes wakes = new Wakes(this.ctx);
-    private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights, this.wakes);
+    private final ModSky modSky = new ModSky();
+    private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights, this.wakes, this.modSky);
     private final Caustics caustics = new Caustics(this.ctx, this.uniforms, this.waves);
     private final FrameTargets targets = new FrameTargets(this.ctx);
     private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
-    private final ModSky modSky = new ModSky();
     private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
     private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
     private final Ngx ngx = new Ngx(this.ctx);
     private final Upscaler upscaler = new Upscaler(this.ctx, this.ngx);
     private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
-            this.lights, this.noise, this.waves, this.caustics, this.wakes, this.effects);
+            this.lights, this.noise, this.waves, this.caustics, this.wakes, this.effects, this.modSky);
     private final HdrOutput hdr = new HdrOutput(this.ctx);
     private final PhotoFiles photoFiles = new PhotoFiles(this.ctx, this.hdr);
     private final FrameWarp frameWarp = new FrameWarp(this.ctx);
