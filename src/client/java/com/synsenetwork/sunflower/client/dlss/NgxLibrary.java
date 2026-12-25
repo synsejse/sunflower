@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.dlss;
 
+import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.lwjgl.system.Platform;
 
@@ -44,6 +45,8 @@ public final class NgxLibrary {
     static final int SUCCESS = 1;
     private static final int FAILURE = 0xBAD00000;
     private static final int FAILURE_MASK = 0xFFF00000;
+    /** {@code NVSDK_NGX_Result_FAIL_FeatureNotSupported} */
+    private static final int FEATURE_NOT_SUPPORTED = FAILURE | 1;
     /** {@code NVSDK_NGX_ENGINE_TYPE_CUSTOM} */
     private static final int ENGINE_CUSTOM = 0;
     /** {@code NVSDK_NGX_Application_Identifier_Type_Project_Id} */
@@ -167,9 +170,13 @@ public final class NgxLibrary {
         this.getPointer = this.bind(symbols, "NVSDK_NGX_Parameter_GetVoidPointer", ADDRESS, ADDRESS, ADDRESS);
     }
 
-    /** @throws IllegalStateException if the library is missing or lacks a function */
+    /** @throws IllegalStateException if the library is missing, lacks a function, or is where NGX can't load from */
     static NgxLibrary load() {
         Path folder = LIBRARY.path().toAbsolutePath().getParent();
+        // It then looks for its features nowhere and says that they aren't implemented.
+        if (Platform.get() == Platform.LINUX && !StandardCharsets.US_ASCII.newEncoder().canEncode(folder.toString())) {
+            throw new IllegalStateException("NGX for Linux only loads from paths in ASCII, which this isn't: " + folder);
+        }
         return LIBRARY.bind(symbols -> new NgxLibrary(folder, symbols));
     }
 
@@ -324,12 +331,17 @@ public final class NgxLibrary {
     void init(String projectId, String engineVersion, String dataPath, long instance, long physicalDevice,
               long device, long getInstanceProcAddr, long getDeviceProcAddr, MemorySegment commonInfo) {
         try (Arena arena = Arena.ofConfined()) {
-            this.check((int) this.initWithProjectId.invokeExact(arena.allocateFrom(projectId), ENGINE_CUSTOM,
+            int result = (int) this.initWithProjectId.invokeExact(arena.allocateFrom(projectId), ENGINE_CUSTOM,
                     arena.allocateFrom(engineVersion), this.wideString(arena, dataPath),
                     MemorySegment.ofAddress(instance), MemorySegment.ofAddress(physicalDevice),
                     MemorySegment.ofAddress(device), MemorySegment.ofAddress(getInstanceProcAddr),
-                    MemorySegment.ofAddress(getDeviceProcAddr), commonInfo, SDK_VERSION),
-                    "NVSDK_NGX_VULKAN_Init_with_ProjectID");
+                    MemorySegment.ofAddress(getDeviceProcAddr), commonInfo, SDK_VERSION);
+            if (result == FEATURE_NOT_SUPPORTED && Platform.get() == Platform.LINUX) {
+                // It says so of any GPU when it can't load what the driver brings.
+                throw new IllegalStateException("the GPU can't run it, or the driver's libnvidia-ngx.so.1 or "
+                        + "libnvidia-ml.so.1 isn't where libraries are looked for (LD_LIBRARY_PATH)");
+            }
+            this.check(result, "NVSDK_NGX_VULKAN_Init_with_ProjectID");
         } catch (Throwable e) {
             throw failure("NVSDK_NGX_VULKAN_Init_with_ProjectID", e);
         }
@@ -396,12 +408,15 @@ public final class NgxLibrary {
         }
     }
 
-    /** Doesn't wait for the GPU, so everything recorded with the feature has to be finished. */
+    /**
+     * Doesn't wait for the GPU, so everything recorded with the feature has to be finished. A failure is only logged,
+     * as what frees things between two frames can't do anything about it.
+     */
     void releaseFeature(MemorySegment handle) {
         try {
             this.check((int) this.releaseFeature.invokeExact(handle), "NVSDK_NGX_VULKAN_ReleaseFeature");
         } catch (Throwable e) {
-            throw failure("NVSDK_NGX_VULKAN_ReleaseFeature", e);
+            Sunflower.LOGGER.warn("Releasing a feature of NGX failed", e);
         }
     }
 

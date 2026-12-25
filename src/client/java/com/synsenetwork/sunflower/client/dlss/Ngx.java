@@ -44,6 +44,11 @@ public final class Ngx implements AutoCloseable {
     /** Written next to the library by {@code nix/natives.nix}. */
     private static final String SDK_VERSION_FILE = "dlss-sdk-version";
     private static final String UNKNOWN_SDK_VERSION = "Unknown";
+    /**
+     * What NGX calls errors while all is well: it looks for a file with settings, and for a program that updates it,
+     * over and over.
+     */
+    private static final List<String> USUAL_ERRORS = List.of("Invalid configuration file", "nvidia-ngx-updater");
     /** {@code NVSDK_NGX_LOGGING_LEVEL_VERBOSE} */
     private static final int LOG_LEVEL_VERBOSE = 2;
 
@@ -140,7 +145,8 @@ public final class Ngx implements AutoCloseable {
             VkPhysicalDeviceProperties properties = VkPhysicalDeviceProperties.malloc(stack);
             VK12.vkGetPhysicalDeviceProperties(device.getPhysicalDevice(), properties);
             if (properties.vendorID() != NVIDIA_VENDOR_ID) {
-                throw new IllegalStateException("requires an NVIDIA GPU");
+                throw new IllegalStateException(
+                        "requires an NVIDIA GPU, and the game runs on " + properties.deviceNameString());
             }
         }
 
@@ -223,7 +229,7 @@ public final class Ngx implements AutoCloseable {
     private void log(MemorySegment message, int level, int feature) {
         try {
             String text = message.reinterpret(Long.MAX_VALUE).getString(0).strip();
-            if (level >= LOG_LEVEL_VERBOSE) {
+            if (level >= LOG_LEVEL_VERBOSE || USUAL_ERRORS.stream().anyMatch(text::contains)) {
                 Sunflower.LOGGER.debug("NGX: {}", text);
             } else if (text.toLowerCase(Locale.ROOT).contains("error")) {
                 Sunflower.LOGGER.warn("NGX: {}", text);

@@ -316,8 +316,11 @@ What to check first on an NVIDIA GPU:
 - **Frame generation** is asked for separately, so it can be missing where upscaling works. At 3x and 4x only the
   presenting has run, with one picture of FSR in place of all: 138 and 179 pictures per second, on average 1.3 and 2.2
   ms off an even pace.
-- **Finding the driver**. NVIDIA's library looks for `libnvidia-ngx.so.1`. If DLSS doesn't start on Linux, check whether
-  the loader finds that file. The development shell adds NixOS' `/run/opengl-driver/lib` for it.
+- **Finding the driver**. NVIDIA's library looks for `libnvidia-ngx.so.1` and `libnvidia-ml.so.1`. If DLSS doesn't start
+  on Linux, check whether the loader finds these files. The development shell adds NixOS' `/run/opengl-driver/lib` for
+  them.
+- **Paths**. On Linux, NVIDIA's library only finds its features in a folder whose path is ASCII.
+  `-Dsunflower.natives=<folder>` names another folder than that of the game.
 - **Logs** should end up in the game's log and in `sunflower/ngx`.
 - **Windows**. It is unverified that the four NVIDIA DLLs of the jar load together there.
 
