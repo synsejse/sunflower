@@ -27,6 +27,16 @@ final class DynamicVertexConsumer implements VertexConsumer {
     private static final int MAX_WHITE = 15;
     /** The rows of vanilla's overlay texture below this one are red, all others go from clear to white. */
     private static final int FIRST_WHITE_ROW = 8;
+    /**
+     * The front of a held item and its sides only meet up to rounding, and so close to the camera many rays would slip
+     * through. So all of them lie this much deeper, in blocks.
+     */
+    private static final float HAND_DEPTH = 1 / 16384F;
+    /**
+     * How far they reach beyond their edges. Less would open inner corners. More would stretch the texture of the front
+     * so far that it no longer covers the sides.
+     */
+    private static final float HAND_OVERLAP = 1.25F * HAND_DEPTH;
 
     private final int[] primitive = new int[MAX_PRIMITIVE_VERTICES * DynamicMesh.VERTEX_INTS];
 
@@ -138,7 +148,7 @@ final class DynamicVertexConsumer implements VertexConsumer {
             this.hand.position.transformPosition(this.position);
             this.hand.rotation.transformDirection(this.normal);
         }
-        this.position.fma(this.normalOffset, this.normal);
+        this.position.fma(this.hand == null ? this.normalOffset : this.normalOffset - HAND_DEPTH, this.normal);
         if (this.hand != null) {
             this.hand.projection.transformPosition(this.position);
         }
@@ -182,8 +192,9 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     private void emitPrimitive() {
         PrimitiveTopology topology = this.material.topology();
-        if (this.normalOffset != 0 && topology == PrimitiveTopology.QUADS) {
-            this.expandQuadEdges(this.normalOffset);
+        float overlap = this.hand == null ? this.normalOffset : this.normalOffset + HAND_OVERLAP;
+        if (overlap != 0 && topology == PrimitiveTopology.QUADS) {
+            this.expandQuadEdges(overlap);
         }
         if (this.hand != null) {
             this.hand.includePrimitive(this.primitive, this.pendingVertices);
