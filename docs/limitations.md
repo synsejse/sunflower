@@ -375,6 +375,15 @@ extension, feature and format that Sunflower asks for.
 - **Mods for dynamic lights** such as LambDynamicLights change nothing near the player, where light is traced, but still
   rebuild chunks when a light moves. The game is better off without them.
 
+## Resource Packs
+
+- **What has been compared with vanilla's picture**: every block with Patrix 32x, Faithful 64x and Default HD 128x,
+  forests and caves with packs that change models, such as Better Leaves and Fancy Crops, and the glowing parts of New
+  Glowing Ores and RAY's 3D Rails. Shine and glow go by [the colors of the texture](#materials-and-emitters), so
+  another pack can still surprise.
+- **Packs for sky, light or shaders** such as Dramatic Skys and Fullbright change nothing in the world, as Sunflower
+  draws its own sky and light.
+
 ## Memory & Performance
 
 ### GPU time
