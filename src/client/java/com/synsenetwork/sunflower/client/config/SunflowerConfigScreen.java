@@ -443,8 +443,10 @@ public final class SunflowerConfigScreen {
         return switch (name) {
             case "paper_white", "peak_brightness" ->
                     c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
-            case "distant_terrain_radius" -> c.distantTerrain ? null : "distant_terrain";
-            case "soft_sun_shadows" -> c.sunShadows ? null : "sun_shadows";
+            case "distant_terrain_radius", "distant_terrain_detail" -> c.distantTerrain ? null : "distant_terrain";
+            case "soft_sun_shadows", "water_caustics" -> c.sunShadows ? null : "sun_shadows";
+            case "sun_diameter" -> !c.sunShadows ? "sun_shadows" : c.softSunShadows ? null : "soft_sun_shadows";
+            case "water_wakes" -> c.waterWaves ? null : "water_waves";
             case "light_bounces", "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
             case "smooth_relief" -> !c.textureRelief ? "texture_relief" : !c.denoiseDiffuse ? "denoise_diffuse" : null;
             case "denoise_diffuse" -> !c.diffuseGi && !c.emissiveLights ? "diffuse_light" : this.otherDenoiser();
