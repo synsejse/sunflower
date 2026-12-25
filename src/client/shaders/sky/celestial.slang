@@ -85,30 +85,61 @@ public float3 nightHighlight(float3 color, float strength)
 
 public static const float STAR_HIGHLIGHT = 0.55;
 
-// What a pixel as wide as so many stars shows of one. Without it, they would flicker in ripples.
-public float starShare(float width)
+// Of the stars that light up a whole cell of the projected sky, before any color. Most cells have none.
+public float starBrightness(float2 cell)
 {
-    return 1 / max(pow2(width), 1);
+    float2 position = cell / STARS_PER_UNIT;
+    return pow2(max(starNoise(position) * starNoise(position + 0.1) * starNoise(position + 0.23) - 0.7, 0));
 }
 
-// To add to the End's sky. `spread` is how wide a pixel is at distance 1.
+// The light of a cell, gamma-encoded.
+public interface IStars
+{
+    float3 inCell(float2 cell);
+};
+
+// What a pixel shows of them that sees a part of the sky `spread` wide, with cells of 1 / `scale`. Weighs the four
+// nearest cells by how much of the pixel they cover, in the same gamma space as the sky, so that no star comes and goes
+// as the camera turns. Where that part is wider than a cell, as on rippled water, each star is as much fainter, except
+// for the width of the pixel itself: the jitter of the camera already spreads them over that.
+public float3 starsAround<S : IStars>(S stars, float2 position, float scale, float spread)
+{
+    float pixel = frame.pixelSpread * scale;
+    float width = max(spread * scale, pixel);
+    float2 cell = floor(position - 0.5);
+    float2 share = saturate((position - cell - 1) / min(width, 1) + 0.5);
+    float3 upper = lerp(stars.inCell(cell), stars.inCell(cell + float2(1, 0)), share.x);
+    float3 lower = lerp(stars.inCell(cell + float2(0, 1)), stars.inCell(cell + 1), share.x);
+    return lerp(upper, lower, share.y) * pow2(max(pixel, 1) / max(width, 1));
+}
+
+struct EndStars : IStars
+{
+    float3 color;
+
+    float3 inCell(float2 cell)
+    {
+        return nightHighlight(starBrightness(cell) * color, STAR_HIGHLIGHT);
+    }
+};
+
+// To add to the End's sky. `spread` as for starsAround.
 public float3 endStars(float3 direction, float spread)
 {
-    static const float SCALE = 0.325;
-    float length = abs(direction.y) + length(direction.xz);
-    float2 position = SCALE * direction.xz / length;
+    static const float SCALE = 0.325 * STARS_PER_UNIT;
+    static const float UNDERSIDE_OFFSET = 100 * STARS_PER_UNIT;
+    float scale = SCALE / (abs(direction.y) + length(direction.xz));
+    float2 position = direction.xz * scale;
     if (direction.y < 0)
-        position += 100;
-    position = floor(position * STARS_PER_UNIT) / STARS_PER_UNIT;
-    float star = starNoise(position) * starNoise(position + 0.1) * starNoise(position + 0.23);
-    float3 color = pow2(max(star - 0.7, 0)) * endSky() * 3000;
+        position += UNDERSIDE_OFFSET;
 
+    float3 color = endSky() * 3000;
     float height = abs(direction.y);
     color *= min(pow2(1 - height) + 0.015, 0.05) + 0.015;
     // Only as far as there are beams before them.
     float beams = max(200 - abs(68 - frame.cameraWorldPosition.y), 0) / 200;
     color *= pow(smoothstep(0, 0.25, height), min(beams + 0.001, 1));
-    return nightHighlight(color, STAR_HIGHLIGHT) * starShare(spread * SCALE * STARS_PER_UNIT / length);
+    return starsAround(EndStars(color), position, scale, spread);
 }
 
 // Vanilla's flash sprite is this wide from its middle to its edge at distance 1, and fades like a bell curve.

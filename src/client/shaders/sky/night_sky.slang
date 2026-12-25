@@ -59,16 +59,27 @@ float2 starPosition(float3 direction, float sphereness)
     return position;
 }
 
-// A star occupies one square on the projected sky. Apply the brightness threshold before filtering or an
-// isolated star disappears between samples.
-float3 starLight(float2 cell, float visibility)
+struct NightStars : IStars
 {
-    float2 position = cell / STARS_PER_UNIT;
-    float star = starNoise(position) * starNoise(position + 0.1) * starNoise(position + 0.23);
-    return nightHighlight(pow2(max(star - 0.7, 0)) * visibility * STAR_COLOR, STAR_HIGHLIGHT);
-}
+    float visibility;
 
-// `spread` is how wide a pixel is at distance 1.
+    float3 inCell(float2 cell)
+    {
+        return nightHighlight(starBrightness(cell) * visibility * STAR_COLOR, STAR_HIGHLIGHT);
+    }
+};
+
+// Those within the nebulae, as how much brighter they make the gas.
+struct NebulaStars : IStars
+{
+    float3 inCell(float2 cell)
+    {
+        float2 position = cell / STARS_PER_UNIT;
+        return pow2(max(starNoise(position) * starNoise(position + 0.1) - 0.6, 0));
+    }
+};
+
+// `spread` as for starsAround.
 public float3 nightStars(float3 direction, float spread)
 {
     if (!frame.has(Feature::Stars) || direction.y <= 0)
@@ -82,18 +93,9 @@ public float3 nightStars(float3 direction, float spread)
         return 0;
 
     static const float SCALE = 0.2 * STARS_PER_UNIT;
-    float2 position = starPosition(direction, 0.5) * SCALE;
-
-    // A traced pixel spans more of the sky when upscaling. Weigh the four nearest cells by how much
-    // of the pixel they cover, in the same gamma space as the sky. Limit the footprint to one cell.
-    float width = spread * SCALE / (direction.y + 0.5 * length(direction.xz));
-    visibility *= starShare(width);
-    width = min(1, width);
-    float2 cell = floor(position - 0.5);
-    float2 share = saturate((position - cell - 1) / width + 0.5);
-    float3 upper = lerp(starLight(cell, visibility), starLight(cell + float2(1, 0), visibility), share.x);
-    float3 lower = lerp(starLight(cell + float2(0, 1), visibility), starLight(cell + 1, visibility), share.x);
-    return lerp(upper, lower, share.y);
+    static const float SPHERENESS = 0.5;
+    float scale = SCALE / (direction.y + SPHERENESS * length(direction.xz));
+    return starsAround(NightStars(visibility), starPosition(direction, SPHERENESS) * SCALE, scale, spread);
 }
 
 float nebulaHash(float2 position)
@@ -138,7 +140,8 @@ public float3 nightNebula(float3 direction, float spread)
     if (visibility < MIN_VISIBILITY)
         return 0;
 
-    float2 position = starPosition(direction, 0.75);
+    static const float SPHERENESS = 0.75;
+    float2 position = starPosition(direction, SPHERENESS);
     float time = frame.nightSkySeconds * 0.003 + 15;
     float drift = time * 5;
     float2 swirl = float2(wrappedSin(0.07 * drift), wrappedCos(0.06 * drift)) * drift;
@@ -159,9 +162,8 @@ public float3 nightNebula(float3 direction, float spread)
 
     // It has stars of its own.
     static const float SCALE = 0.25 * STARS_PER_UNIT;
-    float2 cell = floor(position * SCALE) / STARS_PER_UNIT;
-    float width = spread * SCALE / (direction.y + 0.75 * length(direction.xz));
-    nebula.rgb *= 1.5 + 10 * pow2(max(starNoise(cell) * starNoise(cell + 0.1) - 0.6, 0)) * starShare(width);
+    float scale = SCALE / (direction.y + SPHERENESS * length(direction.xz));
+    nebula.rgb *= 1.5 + 10 * starsAround(NebulaStars(), position * SCALE, scale, spread);
 
     // Measure the gas before it fades towards the horizon and the moon. A faint wisp gains little, and
     // the extra light levels off in the densest knots so their stars still stand out.

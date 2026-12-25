@@ -96,8 +96,7 @@ Experimental and off by default.
   TAA.
 - **Tiny lights**. At low traced resolutions a ray can miss a whole flame, which then shimmers. Distant light bokeh only
   widens what the rays have found.
-- **Stars** can shimmer near the horizon at low traced resolutions. Those of the End and inside nebulae aren't filtered
-  at all.
+- **Stars** can shimmer near the horizon at low traced resolutions.
 - **Water and glass**. Motion of a reflection is worked out for a flat and still mirror. What waves, moving mobs or the
   sky do in it softens in motion.
 - **Overlays**. Vanilla's text, outlines and HUD are drawn after TAA and FXAA, which don't smooth them.
