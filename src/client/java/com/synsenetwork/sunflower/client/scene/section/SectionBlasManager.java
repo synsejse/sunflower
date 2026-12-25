@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -86,6 +87,10 @@ public final class SectionBlasManager implements AutoCloseable {
         /** It moves on to another place, or away with its world. */
         record Left(long section) implements Event {
         }
+    }
+
+    /** A mesh without a BLAS, and the square of its distance from the camera. */
+    private record Waiting(SectionMesh mesh, SectionGeometry geometry, double distance) {
     }
 
     private final SunflowerVulkanContext ctx;
@@ -216,12 +221,8 @@ public final class SectionBlasManager implements AutoCloseable {
             return;
         }
 
-        List<Map.Entry<SectionMesh, SectionGeometry>> order = new ArrayList<>(this.waiting.entrySet());
-        order.sort(Comparator.comparing((Map.Entry<SectionMesh, SectionGeometry> e) -> !e.getValue().replacement())
-                .thenComparingDouble(e -> e.getValue().origin().distToCenterSqr(camera)));
-
         List<Entry> builds = new ArrayList<>();
-        this.prepareSections(order, builds, upload);
+        this.prepareSections(this.nextSections(camera), builds, upload);
         if (builds.isEmpty()) {
             return;
         }
@@ -243,17 +244,34 @@ public final class SectionBlasManager implements AutoCloseable {
         }
     }
 
-    private void prepareSections(List<Map.Entry<SectionMesh, SectionGeometry>> order, List<Entry> builds,
-                                 SectionUpload upload) {
+    /**
+     * All sections that replace others, whose blocks would be missing for a frame, and of the new ones the nearest.
+     * Thousands of those wait while a world loads.
+     */
+    private List<Waiting> nextSections(Vec3 camera) {
         int maxNewSections = Math.max(1, SunflowerConfig.HANDLER.instance().blasBuildsPerFrame);
-        int newSections = 0;
-
-        for (Map.Entry<SectionMesh, SectionGeometry> entry : order) {
-            SectionGeometry geometry = entry.getValue();
-            if (!geometry.replacement() && ++newSections > maxNewSections) {
-                break;
+        List<Waiting> next = new ArrayList<>();
+        PriorityQueue<Waiting> nearest =
+                new PriorityQueue<>(Comparator.comparingDouble(Waiting::distance).reversed());
+        this.waiting.forEach((mesh, geometry) -> {
+            Waiting section = new Waiting(mesh, geometry, geometry.origin().distToCenterSqr(camera));
+            if (geometry.replacement()) {
+                next.add(section);
+                return;
             }
 
+            nearest.add(section);
+            if (nearest.size() > maxNewSections) {
+                nearest.remove();
+            }
+        });
+        next.addAll(nearest);
+        return next;
+    }
+
+    private void prepareSections(List<Waiting> next, List<Entry> builds, SectionUpload upload) {
+        for (Waiting waiting : next) {
+            SectionGeometry geometry = waiting.geometry;
             List<Entry> section = new ArrayList<>(Kind.values().length);
             geometry.layers().forEach((kind, layers) -> {
                 SectionBlas blas = this.prepare(geometry, kind, layers, upload);
@@ -264,9 +282,9 @@ public final class SectionBlasManager implements AutoCloseable {
             });
             if (!section.isEmpty()) {
                 this.coverage.add(geometry.origin());
-                this.built.put(entry.getKey(), section);
+                this.built.put(waiting.mesh, section);
             }
-            this.waiting.remove(entry.getKey());
+            this.waiting.remove(waiting.mesh);
         }
     }
 
