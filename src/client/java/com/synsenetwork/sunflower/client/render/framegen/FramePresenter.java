@@ -127,6 +127,11 @@ public final class FramePresenter implements AutoCloseable {
         return this.picturesPerFrame > 0 ? this.skippedFrame : "waiting for swapchain recreation";
     }
 
+    /** Why the display can't take generated frames, for the player, or {@code null} if it can. */
+    public @Nullable String whyNot() {
+        return this.spareImageFailure;
+    }
+
     /** Runs something that uses vanilla's queue or swapchain. Safe to call from any thread. */
     public void exclusively(Runnable work) {
         this.pacer.exclusively(() -> {

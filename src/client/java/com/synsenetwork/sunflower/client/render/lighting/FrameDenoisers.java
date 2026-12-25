@@ -115,6 +115,11 @@ public final class FrameDenoisers implements AutoCloseable {
         return this.library.version + (active.isEmpty() ? " (idle)" : " (" + String.join(" + ", active) + ")");
     }
 
+    /** Why there is nothing to denoise with, for the player, or {@code null} if there is. */
+    public @Nullable String whyNot() {
+        return this.failure;
+    }
+
     /** Whether there is anything to denoise with. */
     public boolean isAvailable() {
         return this.library != null;

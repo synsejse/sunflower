@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.config.ProblemNotices;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
@@ -30,6 +31,7 @@ public final class SunflowerClient implements ClientModInitializer {
     private KeyMapping toggleKey;
     private KeyMapping frameWarpKey;
     private KeyMapping reloadShadersKey;
+    private final ProblemNotices problems = new ProblemNotices();
 
     @Override
     public void onInitializeClient() {
@@ -124,5 +126,6 @@ public final class SunflowerClient implements ClientModInitializer {
             });
         }
         renderer.pollShaderReload();
+        this.problems.tick(client, renderer);
     }
 }

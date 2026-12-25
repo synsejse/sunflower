@@ -1,0 +1,55 @@
+package com.synsenetwork.sunflower.client.config;
+
+import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Tells the player in the corner of the screen when something that the settings ask for can't run or has failed, such
+ * as the upscaler of another vendor after a change of graphics cards. Otherwise only the settings and the log say so.
+ */
+public final class ProblemNotices {
+    private static final long DISPLAY_MS = 12_000;
+    public static final SystemToast.SystemToastId TOAST = new SystemToast.SystemToastId(DISPLAY_MS);
+
+    /** One notice for each problem is enough until the game exits. */
+    private final Set<Component> told = new HashSet<>();
+
+    /** Render thread only. */
+    public void tick(Minecraft minecraft, SunflowerRenderer renderer) {
+        // Before the first traced frame, nothing has been loaded that could have failed.
+        if (renderer.currentFrame() == null) {
+            return;
+        }
+
+        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
+        if (config.upscaling != UpscalingMode.OFF) {
+            this.tell(minecraft, Component.translatable("sunflower.problem.upscaler", config.upscaler.getDisplayName()),
+                    renderer.upscaler().whyNot(config.upscaler));
+        }
+        if (config.frameGeneration) {
+            String reason = renderer.frameGenerator().whyNot(config.frameGenerator);
+            this.tell(minecraft,
+                    Component.translatable("sunflower.problem.frame_generator", config.frameGenerator.getDisplayName()),
+                    reason != null ? reason : renderer.framePresenter().whyNot());
+        }
+        if (config.distantTerrain) {
+            this.tell(minecraft, Component.translatable("sunflower.problem.distant_terrain"),
+                    renderer.distantTerrain().whyNot());
+        }
+        this.tell(minecraft, Component.translatable("sunflower.problem.denoiser"), renderer.denoisers().whyNot());
+    }
+
+    /** @param reason {@code null} if there is no problem */
+    private void tell(Minecraft minecraft, Component problem, @Nullable String reason) {
+        if (reason != null && this.told.add(problem)) {
+            SystemToast.add(minecraft.gui.toastManager(), TOAST, problem,
+                    Component.translatable("sunflower.problem.reason", reason));
+        }
+    }
+}

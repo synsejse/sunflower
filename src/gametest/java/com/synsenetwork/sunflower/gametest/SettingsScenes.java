@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.synsenetwork.sunflower.client.config.ProblemNotices;
 import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
@@ -15,6 +16,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -23,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.UUID;
 
 /** The settings screen and the screens behind its buttons, driven the way a player's clicks drive them. */
@@ -94,6 +97,7 @@ final class SettingsScenes extends SceneGroup {
             }
         });
         this.context.waitTicks(10);
+        this.screenshotNow("settings_unsupported_" + kind.name().toLowerCase(Locale.ROOT));
 
         this.context.runOnClient(client -> {
             if (config.upscaling == UpscalingMode.PERFORMANCE && config.upscaler == kind) {
@@ -103,6 +107,9 @@ final class SettingsScenes extends SceneGroup {
                         || !this.option(menu, "taa", Boolean.class).available()
                         || !this.option(menu, "denoise_diffuse", Boolean.class).available()) {
                     throw new AssertionError("Unsupported " + kind + " was not reported as not running");
+                }
+                if (client.gui.toastManager().getToast(SystemToast.class, ProblemNotices.TOAST) == null) {
+                    throw new AssertionError("No notice says that " + kind + " can't run");
                 }
             }
             menu.undo();

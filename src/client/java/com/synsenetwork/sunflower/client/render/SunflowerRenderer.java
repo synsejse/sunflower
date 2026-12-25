@@ -238,6 +238,11 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     /** Render thread only. */
+    public FrameDenoisers denoisers() {
+        return this.denoiser;
+    }
+
+    /** Render thread only. */
     public Upscaler upscaler() {
         return this.upscaler;
     }
