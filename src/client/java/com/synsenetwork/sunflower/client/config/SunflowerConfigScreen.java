@@ -167,11 +167,8 @@ public final class SunflowerConfigScreen {
                         this.toggle("frame_warp_debug", c -> c.frameWarpDebug,
                                 (c, value) -> c.frameWarpDebug = value)),
                 this.group("scene",
-                        this.option("distant_terrain", c -> c.distantTerrain, (c, value) -> c.distantTerrain = value)
-                                .description(value -> this.description("distant_terrain",
-                                        this.unavailable(renderer -> renderer.distantTerrain().whyNot())))
-                                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
-                                .build(),
+                        this.toggle("distant_terrain", c -> c.distantTerrain, (c, value) -> c.distantTerrain = value,
+                                renderer -> renderer.distantTerrain().whyNot()),
                         this.option("distant_terrain_radius", c -> c.distantTerrainRadius,
                                         (c, value) -> c.distantTerrainRadius = value)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
@@ -205,7 +202,7 @@ public final class SunflowerConfigScreen {
                 this.group("lighting",
                         this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
                         this.toggle("soft_sun_shadows", c -> c.softSunShadows,
-                                (c, value) -> c.softSunShadows = value),
+                                (c, value) -> c.softSunShadows = value, renderer -> renderer.denoisers().whyNot()),
                         this.slider("sun_diameter", c -> c.sunDiameter, (c, value) -> c.sunDiameter = value,
                                 0.5f, 5, SUN_DIAMETER_STEP, value -> Component.literal(
                                         String.format(Locale.ROOT, "%.1f°", value))),
@@ -223,9 +220,9 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.specularReflections = value),
                         this.toggle("emissive_lights", c -> c.emissiveLights, (c, value) -> c.emissiveLights = value),
                         this.toggle("denoise_diffuse", c -> c.denoiseDiffuse,
-                                (c, value) -> c.denoiseDiffuse = value),
+                                (c, value) -> c.denoiseDiffuse = value, renderer -> renderer.denoisers().whyNot()),
                         this.toggle("denoise_specular", c -> c.denoiseSpecular,
-                                (c, value) -> c.denoiseSpecular = value)),
+                                (c, value) -> c.denoiseSpecular = value, renderer -> renderer.denoisers().whyNot())),
                 this.group("intensities",
                         this.slider("sun_intensity", c -> c.sunIntensity, (c, value) -> c.sunIntensity = value,
                                 0.2f, 2.5f, SLIDER_STEP, this::percent),
@@ -399,6 +396,16 @@ public final class SunflowerConfigScreen {
                 .build();
     }
 
+    /** One that can only do something while {@code whyNot} returns {@code null}, see {@link #unavailable}. */
+    private Option<Boolean> toggle(String name, Function<SunflowerConfig, Boolean> getter,
+                                   BiConsumer<SunflowerConfig, Boolean> setter,
+                                   Function<SunflowerRenderer, String> whyNot) {
+        return this.option(name, getter, setter)
+                .description(value -> this.description(name, this.unavailable(whyNot)))
+                .controller(opt -> BooleanControllerBuilder.create(opt).onOffFormatter().coloured(true))
+                .build();
+    }
+
     private Option<Float> slider(String name, Function<SunflowerConfig, Float> getter,
                                  BiConsumer<SunflowerConfig, Float> setter, float min, float max, float step,
                                  Function<Float, Component> format) {
@@ -457,13 +464,16 @@ public final class SunflowerConfigScreen {
         SunflowerConfig c = this.config;
         return switch (name) {
             case "paper_white", "peak_brightness" ->
-                    c.hdr || c.hdrPhotos || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
+                    c.hdr || c.hdrPhotos || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr_output";
+            case "hdr_photos" -> c.photoMode ? null : "photo_mode";
             case "distant_terrain_radius", "distant_terrain_detail" -> c.distantTerrain ? null : "distant_terrain";
             case "soft_sun_shadows", "water_caustics" -> c.sunShadows ? null : "sun_shadows";
             case "sun_diameter" -> !c.sunShadows ? "sun_shadows" : c.softSunShadows ? null : "soft_sun_shadows";
             case "water_wakes" -> c.waterWaves ? null : "water_waves";
-            case "light_paths", "light_bounces", "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
-            case "smooth_relief" -> !c.textureRelief ? "texture_relief" : !c.denoiseDiffuse ? "denoise_diffuse" : null;
+            case "light_paths", "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
+            case "light_bounces" -> c.diffuseGi || c.specularReflections || c.translucentLight ? null : "diffuse_gi";
+            case "smooth_relief" -> !c.integratedPbr ? "integrated_pbr" : !c.textureRelief ? "texture_relief"
+                    : !c.denoiseDiffuse ? "denoise_diffuse" : this.requires("denoise_diffuse");
             case "denoise_diffuse" -> !c.diffuseGi && !c.emissiveLights ? "diffuse_light" : this.otherDenoiser();
             case "denoise_specular" ->
                     !c.specularReflections && !c.emissiveLights ? "specular_light" : this.otherDenoiser();
