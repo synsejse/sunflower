@@ -284,6 +284,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             if (SCENES.contains(Scene.WATER)) {
                 WaterScenes group = new WaterScenes(context, world);
                 group.waterAndGlass();
+                group.brokenWindow();
                 group.caustics();
                 group.lampsOnWaterAndGlass();
                 group.sunThroughWindows();

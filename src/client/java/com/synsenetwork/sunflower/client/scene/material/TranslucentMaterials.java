@@ -5,9 +5,10 @@ import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
 
@@ -33,7 +34,7 @@ public final class TranslucentMaterials {
     private static final float MIDDLE_OF_BLOCK = 0.5F;
 
     /** A fluid or model's own quads, before vanilla sorts the indices. */
-    private record Run(int firstQuad, int endQuad, TranslucentBlock kind, Block block, long position) {
+    private record Run(int firstQuad, int endQuad, TranslucentBlock kind, BlockState state, long position) {
     }
 
     private final RenderSectionRegion region;
@@ -62,7 +63,7 @@ public final class TranslucentMaterials {
             kind = state.is(Blocks.WATER_CAULDRON) ? TranslucentBlock.WATER : TranslucentBlock.of(state);
         }
         if (kind != TranslucentBlock.NONE) {
-            this.runs.add(new Run(firstQuad, endQuad, kind, state.getBlock(), pos.asLong()));
+            this.runs.add(new Run(firstQuad, endQuad, kind, state, pos.asLong()));
         }
     }
 
@@ -116,10 +117,11 @@ public final class TranslucentMaterials {
             if (run.kind.isGlass()) {
                 int axis = this.mainAxis(vertices, quad);
                 if (this.connections[axis] == UNKNOWN_CONNECTIONS) {
-                    this.connections[axis] = this.connections(run.block, axis);
+                    this.connections[axis] = this.connections(run.state, axis);
                 }
                 marks |= this.connections[axis] << LightWord.CONNECTIONS_SHIFT;
-                if (axis == 1 && this.isSame(run.block, 0, this.normal[1] > 0 ? 1 : -1, 0)) {
+                this.neighbor.setWithOffset(this.block, 0, this.normal[1] > 0 ? 1 : -1, 0);
+                if (axis == 1 && this.region.getBlockState(this.neighbor).is(run.state.getBlock())) {
                     marks |= LightWord.COVERED_BIT;
                 }
             }
@@ -173,7 +175,7 @@ public final class TranslucentMaterials {
      * One bit for each of the eight blocks around this one in the plane of the face, row by row. Columns follow the
      * axis after {@code axis}, rows the one after that, as {@code isConnected} in {@code water_glass.slang} expects.
      */
-    private int connections(Block glass, int axis) {
+    private int connections(BlockState glass, int axis) {
         int connections = 0;
         int bit = 1;
         for (int row = -1; row <= 1; row++) {
@@ -182,12 +184,12 @@ public final class TranslucentMaterials {
                     continue;
                 }
 
-                boolean same = switch (axis) {
-                    case 0 -> this.isSame(glass, 0, column, row);
-                    case 1 -> this.isSame(glass, row, 0, column);
-                    default -> this.isSame(glass, column, row, 0);
+                boolean goesOn = switch (axis) {
+                    case 0 -> this.goesOn(glass, axis, 0, column, row);
+                    case 1 -> this.goesOn(glass, axis, row, 0, column);
+                    default -> this.goesOn(glass, axis, column, row, 0);
                 };
-                if (same) {
+                if (goesOn) {
                     connections |= bit;
                 }
                 bit <<= 1;
@@ -196,8 +198,25 @@ public final class TranslucentMaterials {
         return connections;
     }
 
-    private boolean isSame(Block glass, int x, int y, int z) {
+    /** Whether the glass in the plane of a face goes on that far from this block. Panes end where they have no arm. */
+    private boolean goesOn(BlockState glass, int axis, int x, int y, int z) {
         this.neighbor.setWithOffset(this.block, x, y, z);
-        return this.region.getBlockState(this.neighbor).is(glass);
+        BlockState other = this.region.getBlockState(this.neighbor);
+        if (!other.is(glass.getBlock())) {
+            return false;
+        }
+        if (!(glass.getBlock() instanceof CrossCollisionBlock)) {
+            return true;
+        }
+
+        if (x != 0 || z != 0) {
+            return (x == 0 || other.getValue(x > 0 ? CrossCollisionBlock.WEST : CrossCollisionBlock.EAST))
+                    && (z == 0 || other.getValue(z > 0 ? CrossCollisionBlock.NORTH : CrossCollisionBlock.SOUTH));
+        }
+
+        BooleanProperty oneArm = axis == 0 ? CrossCollisionBlock.NORTH : CrossCollisionBlock.WEST;
+        BooleanProperty otherArm = axis == 0 ? CrossCollisionBlock.SOUTH : CrossCollisionBlock.EAST;
+        return (!glass.getValue(oneArm) || other.getValue(oneArm))
+                && (!glass.getValue(otherArm) || other.getValue(otherArm));
     }
 }

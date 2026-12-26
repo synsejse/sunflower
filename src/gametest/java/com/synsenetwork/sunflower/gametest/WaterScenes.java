@@ -25,6 +25,8 @@ final class WaterScenes extends SceneGroup {
     private static final int RED_SHIFT = 16;
     private static final int WINDOW_PIXELS = 12;
     private static final double MIN_GLOW = 30;
+    /** How much of 255 the frame of a pane is at least brighter than its middle before a black wall. */
+    private static final int MIN_FRAME_CONTRAST = 40;
 
     WaterScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -118,6 +120,35 @@ final class WaterScenes extends SceneGroup {
         this.goTo(NOON, "405.5 -53 8.5 0 25");
         this.screenshot("waterlogged_panes");
         this.run("gamemode creative @a");
+    }
+
+    /** Two panes with one in between that is connected to neither. Each of them keeps its whole frame. */
+    void brokenWindow() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.visit("440.5 -58.5 0.5 0 0");
+        this.run("fill 432 -60 6 448 -54 6 black_concrete");
+        this.run("setblock 439 -57 3 glass_pane[east=true,west=true] strict");
+        this.run("setblock 440 -57 3 glass_pane strict");
+        this.run("setblock 441 -57 3 glass_pane[east=true,west=true] strict");
+        this.goTo(NOON, "440.5 -58.12 0.5 0 0");
+        BufferedImage picture = this.picture("glass_broken_window");
+        this.toggleHud();
+        this.run("gamemode creative @a");
+
+        // Both the panes and the eyes are at half the height of the picture, and the wall is wider than it.
+        int row = picture.getHeight() / 2;
+        int middle = ARGB.green(picture.getRGB(picture.getWidth() * 38 / 100, row));
+        int frames = 0;
+        boolean inFrame = false;
+        for (int x = 0; x < picture.getWidth(); x++) {
+            boolean isBright = ARGB.green(picture.getRGB(x, row)) - middle > MIN_FRAME_CONTRAST;
+            frames += isBright && !inFrame ? 1 : 0;
+            inFrame = isBright;
+        }
+        if (frames != 4) {
+            throw new AssertionError(frames + " frames across two panes that aren't connected");
+        }
     }
 
     /** The frames of the glass and the water should move ahead of what shows through them as the camera strafes. */
