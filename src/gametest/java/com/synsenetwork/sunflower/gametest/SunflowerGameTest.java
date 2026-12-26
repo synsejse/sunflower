@@ -229,6 +229,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 LightBounceScenes group = new LightBounceScenes(context, world);
                 group.passage();
                 group.sunlitCorner();
+                group.shadedSides();
             }
             if (SCENES.contains(Scene.RESTIR_PT)) {
                 new RestirPtScenes(context, world).sunlitHall();

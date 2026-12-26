@@ -13,10 +13,10 @@ import sky.night_sky;
 static const float MAX_REFLECTED_DISC = 12;
 // Fraction of sky light that depends on direction. The ambient split comes from Complementary Shaders.
 static const float DIRECTIONALITY = 0.5;
-// How much more of the light of the End's sky and the Nether's haze comes from north and south than from east and west.
-// If they were as bright all around, one couldn't see the steps of a cliff. Vanilla shades the sides of blocks like
-// that.
-static const float SIDE_CONTRAST = 0.7;
+// How much more of the sky's light comes from north and south than from east and west. If it were as bright all around,
+// one couldn't see the steps of a cliff in the shade. Vanilla shades the sides of blocks like that. Close to 1, hardly
+// any would come from due east and west, and mirroredSkyRatio would raise the noise there.
+static const float SIDE_CONTRAST = 0.8;
 
 // The Overworld's sky without any light source or fog in it. Darker below the horizon if there is `ground`.
 float3 clearSky(float3 direction, bool ground)
@@ -133,30 +133,44 @@ public float3 reflectedSky(float3 direction, float discShare, float spread, floa
     return lerp(gammaToLinear(sky), min(gammaToLinear(disc.color), MAX_REFLECTED_DISC), disc.opacity * discShare);
 }
 
-// Light over pi from one direction of the sky, linear. On average it is ambientColor, but each part of the sky lends it
+// How much more than on average comes from a direction, over SIDE_CONTRAST.
+float sideShare(float3 direction)
+{
+    return pow2(direction.z) - pow2(direction.x);
+}
+
+// Light over pi from one direction, linear. On average it is ambientColor, but each part of the Overworld's sky lends it
 // its own color.
-public float3 skyLightFrom(float3 direction)
+float3 skyGlowFrom(float3 direction)
 {
     float3 ambient = gammaToLinear(ambientColorFrom(direction));
     if (frame.dimension != Dimension::Overworld)
-        return ambient * (1 + SIDE_CONTRAST * (pow2(direction.z) - pow2(direction.x)));
+        return ambient;
 
     float3 directional = gammaToLinear(clearSky(direction, true)) * luminance(ambient)
         / max(skyPalette.averageLuminance, 1e-4);
     return lerp(ambient, directional, DIRECTIONALITY);
 }
 
-// Light from the half of the sky that a surface faces, without tracing what hides it. Two directions 45 degrees to
-// either side of its normal stand for all of them.
+// As above, for rays that leave the world.
+public float3 skyLightFrom(float3 direction)
+{
+    return skyGlowFrom(direction) * (1 + SIDE_CONTRAST * sideShare(direction));
+}
+
+// Light from the half of the sky that a surface faces, without tracing what hides it. In the Overworld, two directions
+// 45 degrees to either side of its normal stand for all of them.
 public float3 skyAmbient(float3 normal)
 {
-    if (frame.dimension != Dimension::Overworld)
+    float3 light;
+    if (frame.dimension == Dimension::Overworld)
     {
-        // A side gets light from so many directions that it takes a quarter of the difference between them.
-        float contrast = 0.25 * SIDE_CONTRAST;
-        return gammaToLinear(ambientColorFrom(normal)) * (1 + contrast * (pow2(normal.z) - pow2(normal.x)));
+        float3 tangent = mul(basisAround(normal), float3(1, 0, 0));
+        light = 0.5 * (skyGlowFrom(normalize(normal + tangent)) + skyGlowFrom(normalize(normal - tangent)));
     }
+    else
+        light = skyGlowFrom(normal);
 
-    float3 tangent = mul(basisAround(normal), float3(1, 0, 0));
-    return 0.5 * (skyLightFrom(normalize(normal + tangent)) + skyLightFrom(normalize(normal - tangent)));
+    // A side gets light from so many directions that it takes a quarter of the difference between them.
+    return light * (1 + 0.25 * SIDE_CONTRAST * sideShare(normal));
 }

@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
 
-/** Places that daylight only gets into by way of other surfaces, or that none may get into. */
+/** Places that daylight only gets into by way of other surfaces, or that none may get into, and sides in the shade. */
 final class LightBounceScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
 
@@ -28,6 +28,8 @@ final class LightBounceScenes extends SceneGroup {
     private static final int MAX_SEALED_DIFFERENCE = 3;
     /** How much brighter the floor should be beside the sunlit strip than a short way away. */
     private static final double MIN_STRIP_RATIO = 1.4;
+    /** How much brighter the north side of a cube should be than its west side under clouds. */
+    private static final double MIN_SIDE_RATIO = 1.05;
 
     LightBounceScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -210,6 +212,37 @@ final class LightBounceScenes extends SceneGroup {
             throw new AssertionError(String.format(Locale.ROOT,
                     "Light beside the sunlit strip is only %.2f times as bright as farther away",
                     (double) besideWall / fartherAway));
+        }
+    }
+
+    /** A corner in the shade, whose two sides must not look like one. */
+    void shadedSides() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.visit("1226.5 -58.5 16.5 -45 0");
+        this.run("fill 1230 -60 20 1235 -53 25 white_concrete");
+        this.run("time set " + NOON);
+        this.setWeather(Weather.RAIN);
+        BufferedImage diffuse = this.diffuseLight("bounces_shaded_sides");
+        this.setWeather(Weather.CLEAR);
+        this.toggleHud();
+        this.run("gamemode creative @a");
+
+        int width = diffuse.getWidth();
+        int height = diffuse.getHeight();
+        long north = 0;
+        long west = 0;
+        for (int y = height * 2 / 5; y < height * 3 / 5; y++) {
+            for (int x = width / 50; x < width / 10; x++) {
+                north += ARGB.green(diffuse.getRGB(width / 2 - x, y));
+                west += ARGB.green(diffuse.getRGB(width / 2 + x, y));
+            }
+        }
+        LOGGER.info("The north side in the shade is {} times as bright as the west side", (double) north / west);
+        if (north <= MIN_SIDE_RATIO * west) {
+            throw new AssertionError(String.format(Locale.ROOT,
+                    "The north side in the shade is only %.2f times as bright as the west side",
+                    (double) north / west));
         }
     }
 }
