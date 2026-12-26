@@ -191,7 +191,9 @@ public final class FramePresenter implements AutoCloseable {
         while (true) {
             int result = this.pacer.exclusively(() -> KHRSwapchain.vkAcquireNextImageKHR(
                     device, swapchain, 0, semaphore, fence, pImageIndex));
-            if (result != VK12.VK_NOT_READY || timeoutNs == 0) {
+            // Some drivers call it a timeout even if they weren't to wait at all.
+            boolean noneFree = result == VK12.VK_NOT_READY || result == VK12.VK_TIMEOUT;
+            if (!noneFree || timeoutNs == 0) {
                 return result;
             }
             if (Long.compareUnsigned(System.nanoTime() - startNs, timeoutNs) >= 0) {

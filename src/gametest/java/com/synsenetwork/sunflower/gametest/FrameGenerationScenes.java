@@ -71,8 +71,9 @@ final class FrameGenerationScenes extends SceneGroup {
                 throw new AssertionError(kind + " doesn't put its picture halfway between two frames");
             }
 
-            int most = this.context.computeOnClient(client ->
-                    SunflowerRenderer.instance().frameGenerator().maxPictures(kind)) + 1;
+            // The GPU may be able to make more than the settings offer.
+            int most = Math.min(SunflowerConfig.MAX_FRAME_MULTIPLIER, this.context.computeOnClient(client ->
+                    SunflowerRenderer.instance().frameGenerator().maxPictures(kind)) + 1);
             for (int multiplier = SunflowerConfig.MIN_FRAME_MULTIPLIER + 1; multiplier <= most; multiplier++) {
                 this.checkLastPicture(kind, multiplier, halfway, frame);
             }
@@ -127,7 +128,9 @@ final class FrameGenerationScenes extends SceneGroup {
         SunflowerImage image = this.context.computeOnClient(client ->
                 SunflowerRenderer.instance().frameGenerator().generatedPicture());
         if (image == null) {
-            throw new AssertionError(kind + " could be loaded but generates nothing");
+            throw new AssertionError(kind + " could be loaded but generates nothing: "
+                    + this.context.computeOnClient(client ->
+                    SunflowerRenderer.instance().framePresenter().presentationIssue()));
         }
         SunflowerBuffer buffer = this.context.computeOnClient(client -> SunflowerBuffer.hostReadable(ctx,
                 "generated frame of a test", (long) image.width * image.height * PIXEL_BYTES,
