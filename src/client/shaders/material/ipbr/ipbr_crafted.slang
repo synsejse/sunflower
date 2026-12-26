@@ -190,7 +190,7 @@ extension IpbrMaterial
             break;
         case SurfaceMaterial::Spawner:
             smoothness = color.b + 0.2;
-            emission = 7 * float(isColor(color, 110, 4, 83));
+            emission = 2 * float(isColor(color, 110, 4, 83));
             break;
         case SurfaceMaterial::TrialSpawner:
             smoothness = positive(color.b - color.r * 0.5);
