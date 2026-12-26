@@ -273,11 +273,16 @@ final class WaterScenes extends SceneGroup {
         this.run("fill 447 -54 21 457 -53 29 air");
         this.run("fill 447 -54 21 457 -54 29 water strict");
         this.run("fill 458 -60 21 458 -54 29 water strict");
+        // Waves would show other parts of the cave in either picture.
+        this.configure(config -> config.waterWaves = false);
         this.goTo(EARLY_MORNING, "458.5 -60 25.5 90 20");
         BufferedImage bent = this.picture("caustics_cave_behind_fall");
         this.configure(config -> config.waterCaustics = false);
         BufferedImage straight = this.picture("caustics_cave_behind_fall_off");
-        this.configure(config -> config.waterCaustics = true);
+        this.configure(config -> {
+            config.waterCaustics = true;
+            config.waterWaves = true;
+        });
 
         Difference difference = this.difference(bent, straight, BLOCK_PIXELS);
         LOGGER.info("Sun behind a waterfall: {} of 255 brighter", difference.brighter());
