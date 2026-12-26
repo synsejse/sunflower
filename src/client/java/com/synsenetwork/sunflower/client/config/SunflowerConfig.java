@@ -105,7 +105,7 @@ public final class SunflowerConfig {
     public boolean frameWarp = true;
 
     @SerialEntry(comment = "How much wider and higher than the screen to trace for the frame warp, in percent (0 to "
-            + "20). More keeps its edges intact in faster turns, but costs as much as that many more pixels.")
+            + "20). More keeps its edges intact in faster turns, but costs as much as a resolution that much higher.")
     public int frameWarpOverscan = 4;
 
     @SerialEntry(comment = "How far ahead of the camera to trace while it turns, for the frame warp (0.0 for not at "
@@ -164,10 +164,10 @@ public final class SunflowerConfig {
     public boolean lavaCrust = true;
 
     @SerialEntry(comment = "Let puddles form under the open sky while it rains, and drops leave rings on them and on "
-            + "water.")
+            + "water. Rings on water need waterWaves.")
     public boolean rainPuddles = true;
 
-    @SerialEntry(comment = "Add fine noise and raised edges to block textures. Needs integratedPbr.")
+    @SerialEntry(comment = "Shade block textures as if their bright parts stood out. Needs integratedPbr.")
     public boolean textureRelief = false;
 
     @SerialEntry(comment = "Shade raised edges after the light has been smoothed, so that they don't flicker. Needs "
@@ -192,7 +192,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let the exposure follow the brightness of the picture, as eyes get used to light and dark.")
     public boolean eyeAdaptation = true;
 
-    @SerialEntry(comment = "How far it does so (0.0 for not at all, to 1.0 for making everything equally bright).")
+    @SerialEntry(comment = "How far it does so (0.0 for not at all, to 1.0 for as far as it can). Night and caves stay "
+            + "darker than day.")
     public float eyeAdaptationStrength = 0.6f;
 
     @SerialEntry(comment = "Let distant terrain fade into haze, caves into darkness, and the world's edge into the "
@@ -344,7 +345,7 @@ public final class SunflowerConfig {
             + "waterWaves.")
     public boolean waterWakes = true;
 
-    @SerialEntry(comment = "Let waves bundle the light of sun and moon on what is under water.")
+    @SerialEntry(comment = "Let waves bundle the light of sun and moon on what is under water. Needs sunShadows.")
     public boolean waterCaustics = true;
 
     @SerialEntry(comment = "Show foam where water meets the shore and lands after a fall, and let waterfalls turn "
@@ -358,17 +359,17 @@ public final class SunflowerConfig {
             + "smoke, and on what they reflect, instead of vanilla's light.")
     public boolean translucentLight = true;
 
-    @SerialEntry(comment = "Let the light of sun and moon shine through grass, flowers, crops, vines and leaves.")
+    @SerialEntry(comment = "Let light shine through grass, flowers, crops, vines and leaves.")
     public boolean foliageSubsurface = true;
 
-    @SerialEntry(comment = "Let grass, flowers and crops near the camera wave in the wind.")
+    @SerialEntry(comment = "Let grass, flowers, crops and the Nether's vines near the camera wave in the wind.")
     public boolean wavingFoliage = true;
 
     @SerialEntry(comment = "Let leaves and vines near the camera wave in the wind.")
     public boolean wavingLeaves = true;
 
-    @SerialEntry(comment = "Let grass, flowers and crops near the camera bend aside for players and mobs that walk "
-            + "through them.")
+    @SerialEntry(comment = "Let grass, flowers and crops near the camera bend aside for players, mobs, boats and "
+            + "minecarts that move through them.")
     public boolean bendingPlants = true;
 
     @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped "
