@@ -115,17 +115,33 @@ public final class FoliageClassifier {
             case FlowerPotBlock _ -> FoliageType.POTTED;
             case FlowerBedBlock _ -> FoliageType.STILL;
             case BaseCoralPlantTypeBlock _, MushroomBlock _, MultifaceBlock _ -> null;
-            default -> this.isPlant(block) ? FoliageType.WILD : null;
+            default -> this.typeBySound(block);
         };
     }
 
-    /** Whether it sounds like a plant, gives way to a piston and lets everyone walk through it. */
-    private boolean isPlant(Block block) {
+    /** Whatever gives way to a piston may be a plant, unless it hides what is behind it. */
+    private @Nullable FoliageType typeBySound(Block block) {
         BlockState state = block.defaultBlockState();
-        return PLANT_SOUNDS.contains(state.getSoundType()) && state.getPistonPushReaction() == PushReaction.POPPED
-                // Vanilla asks blocks with a fixed shape for it in the same way. Others may need a real world.
-                && (block.hasDynamicShape()
-                || state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty());
+        if (state.getPistonPushReaction() != PushReaction.POPPED || state.canOcclude()) {
+            return null;
+        }
+
+        SoundType sound = state.getSoundType();
+        if (sound == SoundType.COBWEB) {
+            return FoliageType.STILL;
+        }
+        if (sound == SoundType.LILY_PAD) {
+            return FoliageType.STILL_LEAVES;
+        }
+        if (!PLANT_SOUNDS.contains(sound)) {
+            return null;
+        }
+
+        // Vanilla asks blocks with a fixed shape for it in the same way. Others may need a real world.
+        boolean isWalkable = block.hasDynamicShape()
+                || state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
+        // Bushes, brambles and leaves on water carry whoever steps on them, so they don't sway either.
+        return isWalkable ? FoliageType.WILD : FoliageType.STILL_LEAVES;
     }
 
     /** {@code null} for everything that isn't foliage. */
