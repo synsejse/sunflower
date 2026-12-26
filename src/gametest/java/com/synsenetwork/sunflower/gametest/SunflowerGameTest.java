@@ -93,6 +93,8 @@ public class SunflowerGameTest implements FabricClientGameTest {
             this.setRenderDistance(context);
             world.getServer().runCommand("gamerule advance_time false");
             world.getServer().runCommand("gamerule spawn_mobs false");
+            // Vines would grow, ice melt and grass spread while the scenes stand.
+            world.getServer().runCommand("gamerule random_tick_speed 0");
             world.getServer().runCommand("gamerule send_command_feedback false");
             world.getServer().runCommand("weather clear 1000000");
             if (BENCHMARK) {
@@ -188,6 +190,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
     private void flatWorld(ClientGameTestContext context) {
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             this.setRenderDistance(context);
+            world.getServer().runCommand("gamerule random_tick_speed 0");
             world.getServer().runCommand("gamerule send_command_feedback false");
             new YardScenes(context, world).screenshot("second_world");
             if (SCENES.contains(Scene.YARD)) {
