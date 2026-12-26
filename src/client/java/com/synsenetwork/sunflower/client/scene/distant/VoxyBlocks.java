@@ -56,7 +56,7 @@ final class VoxyBlocks {
         DistantShape shape = DistantShape.of(state, this.models.get(state));
         // Seagrass, kelp and fences under water leave the water that they stand in.
         BlockState fluid = state.getFluidState().createLegacyBlock();
-        if (shape.isEmpty() && fluid != state) {
+        if (shape.isEmpty() && !fluid.isAir() && fluid != state) {
             return this.measure(fluid);
         }
         return new Block(state, shape, shape.isFull() && ModelBlockRenderer.forceOpaque(false, state),

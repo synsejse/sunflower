@@ -79,6 +79,11 @@ final class DistantTerrainScenes extends SceneGroup {
         this.run("fill 66 139 -50 69 139 -50 farmland");
         this.run("fill 66 140 -50 67 140 -50 wheat[age=7]");
         this.run("setblock 71 139 -50 grass_block");
+        this.run("setblock 75 139 -50 grass_block");
+        this.run("setblock 75 140 -50 pink_petals[flower_amount=4]");
+        this.run("setblock 77 140 -50 oak_pressure_plate");
+        this.run("setblock 73 140 -55 glass_pane[east=true,west=true]");
+        this.run("setblock 74 140 -55 glass_pane[south=true,west=true]");
         this.run("setblock 71 140 -50 short_grass");
         this.run("setblock 73 140 -50 stone");
         this.run("setblock 73 141 -49 stone");

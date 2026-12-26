@@ -74,10 +74,19 @@ public final class VoxyBuildings {
         if (faces.stream().anyMatch(face -> face.state().is(Blocks.VINE) && face.direction() != Direction.SOUTH)) {
             throw new AssertionError("A vine has more than the side that looks away from its wall");
         }
+        DistantFace petals = this.face(faces, Blocks.PINK_PETALS, 11, CROP_ROW, Direction.UP);
+        if (Math.abs(petals.top() - FLOOR - 0.1875F) > 0.01F) {
+            throw new AssertionError("Petals aren't as low as they are: " + petals);
+        }
         if (faces.stream().anyMatch(face -> face.state().is(Blocks.WATER) && face.top() < POOL_SURFACE)) {
             throw new AssertionError("Plants under water cut holes into it");
         }
-        for (Block thin : new Block[]{Blocks.OAK_FENCE, Blocks.IRON_CHAIN, Blocks.COBWEB, Blocks.SHORT_GRASS}) {
+        // The corner of two panes isn't drawn, but the pane beside it has no frame there.
+        if ((this.face(faces, Blocks.GLASS_PANE, 9, PANE_ROW, Direction.NORTH).connections() & EAST_NEIGHBOUR) == 0) {
+            throw new AssertionError("A pane isn't joined to the corner beside it");
+        }
+        for (Block thin : new Block[]{Blocks.OAK_FENCE, Blocks.IRON_CHAIN, Blocks.COBWEB, Blocks.SHORT_GRASS,
+                Blocks.OAK_PRESSURE_PLATE}) {
             if (faces.stream().anyMatch(face -> face.state().is(thin))) {
                 throw new AssertionError("Drawn though it covers too little: " + thin);
             }

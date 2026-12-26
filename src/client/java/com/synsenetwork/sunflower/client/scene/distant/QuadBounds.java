@@ -8,6 +8,8 @@ import org.joml.Vector3fc;
 record QuadBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
     /** Rounding aside, flat ones have none. */
     private static final float MAX_THICKNESS = 1e-4F;
+    /** From any side, in square blocks. The stems of petals have a hundredth, the quads of grass more than half. */
+    private static final float MAX_SMALL_AREA = 1 / 16F;
 
     static QuadBounds of(BakedQuad quad) {
         float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
@@ -36,6 +38,11 @@ record QuadBounds(float minX, float minY, float minZ, float maxX, float maxY, fl
     boolean isFlat() {
         float thickness = Math.min(this.maxX - this.minX, Math.min(this.maxY - this.minY, this.maxZ - this.minZ));
         return thickness < MAX_THICKNESS;
+    }
+
+    boolean isLarge() {
+        return Math.max(this.area(Direction.Axis.X), Math.max(this.area(Direction.Axis.Y), this.area(Direction.Axis.Z)))
+                > MAX_SMALL_AREA;
     }
 
     /** How far it is from the side of the block that {@code direction} points to. */

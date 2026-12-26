@@ -21,7 +21,7 @@ import java.util.List;
  * mostly covers when looked at from that side. Taken from the model and the collision shape that every block has, so
  * that modded blocks need no list: stairs are cubes, slabs half of one, glass, a row of panes or a wall is a wall, and
  * what covers too little (fences, chains) stays out. So do most things without collision, such as grass, torches and
- * cobwebs. Crops, vines and petals are in, which hide the color of what they grow on.
+ * cobwebs. Crops, vines and petals are in, whose pictures cover a whole side and hide the color of what they grow on.
  *
  * @param bottom lower edge in voxels from the voxel's floor, 0 to 1
  * @param top    upper edge in the same, above {@code bottom}
@@ -72,9 +72,13 @@ record DistantShape(float bottom, float top, int sides, int insets, boolean isGl
             for (Direction culling : CULLINGS) {
                 for (BakedQuad quad : part.getQuads(culling)) {
                     QuadBounds bounds = QuadBounds.of(quad);
-                    // The crossed quads of grass and flowers would cost more than they show from afar.
                     if (isThin && !bounds.isFlat()) {
-                        return NONE;
+                        // The crossed quads of grass and flowers would cost more than they show from afar.
+                        if (bounds.isLarge()) {
+                            return NONE;
+                        }
+                        // The stems below petals.
+                        continue;
                     }
                     quads.add(bounds);
                     int side = quad.direction().ordinal();
@@ -100,8 +104,11 @@ record DistantShape(float bottom, float top, int sides, int insets, boolean isGl
             float depth = depths[direction.ordinal()];
             boolean isUpright = direction.getAxis() != Direction.Axis.Y;
             // The quads of a vine at the ceiling lie close to it, but the lower end of its box is at the floor.
-            boolean isInside = isThin && !isUpright && depth > (direction == Direction.UP ? 1 - top : bottom);
-            if (isInside || coverage(quads, direction.getAxis(), bottom, top) < MIN_COVERAGE) {
+            boolean isInside = isThin && !isUpright && depth > (direction == Direction.UP ? 1 - top : 0);
+            // The low sides of a pressure plate and the board of a sign don't stand for a whole side as a crop does.
+            float coverage = isThin ? coverage(quads, direction.getAxis(), 0, 1)
+                    : coverage(quads, direction.getAxis(), bottom, top);
+            if (isInside || coverage < MIN_COVERAGE) {
                 continue;
             }
 
