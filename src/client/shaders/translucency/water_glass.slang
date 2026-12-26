@@ -41,6 +41,8 @@ static const float RAIN_RINGS = 3;
 static const float WATER_DENSITY = 0.075;
 // What smooth surfaces reflect straight on, gamma-encoded. It is 0.02 of the light for water and 0.04 for glass.
 static const float STRAIGHT_REFLECTANCE = 0.15;
+// The same of water as a share of light.
+static const float WATER_REFLECTANCE = 0.02;
 static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
 // How bright the hollows in foam are, against its crests.
 static const float FOAM_HOLLOWS = 0.6;
@@ -258,6 +260,21 @@ public float3 refractedDirection(Surface surface, float3 direction, float distan
     turn *= min(1, MAX_REFRACTION / max(length(turn), 1e-6));
     float3 turned = normalize(direction + turn);
     return dot(turned, flat) < 0 ? turned : direction;
+}
+
+// Where the light that comes from a direction in the air comes from below still water, after Snell's law. However low
+// the sun is, that is at least 41° above the horizon.
+public float3 lightDirectionInWater(float3 direction)
+{
+    float2 across = direction.xz / WATER_IOR;
+    return float3(across.x, sqrt(1 - dot(across, across)), across.y);
+}
+
+// The share of that light that gets through the surface, after Schlick. The rest is what the water mirrors.
+public float shareIntoWater(float3 direction)
+{
+    float grazing = 1 - saturate(direction.y);
+    return (1 - WATER_REFLECTANCE) * (1 - pow4(grazing) * grazing);
 }
 
 // One translucent surface as the camera sees it, before any light falls on it.

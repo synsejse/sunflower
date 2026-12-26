@@ -345,7 +345,8 @@ public final class SunflowerConfig {
             + "waterWaves.")
     public boolean waterWakes = true;
 
-    @SerialEntry(comment = "Let waves bundle the light of sun and moon on what is under water. Needs sunShadows.")
+    @SerialEntry(comment = "Let the surface of water bend the light of sun and moon, and waves bundle it on what is "
+            + "under water. Needs sunShadows.")
     public boolean waterCaustics = true;
 
     @SerialEntry(comment = "Show foam where water meets the shore and lands after a fall, and let waterfalls turn "

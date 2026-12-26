@@ -800,6 +800,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.ctx.barriers.computeToCompute(cb);
 
         // Nor do these.
+        if (view.waterCaustics()) {
+            screen.get(Shader.SUN_SHADOW_IN_WATER).record(cb, this.frame, this.targets);
+        }
         if (view.airGrid()) {
             screen.get(Shader.AIR_LIGHT).record(cb, this.frame, this.targets);
         }

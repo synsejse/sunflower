@@ -22,7 +22,6 @@ across the renderer or an external library.
 | Medium | Moderate | [HDR highlights](#hdr-output-experimental) may show through outlines. |
 | Medium | Moderate | [FSR upscaling](#fsr-4-upscaling) enlarges noise and leaves coarse edges around what vanilla draws. |
 | Medium | Hard | [Modded models](#world-geometry-and-atmosphere) can be missing from the traced picture. |
-| Medium | Hard | [Shadows in water](#water) stretch while the sun is low. |
 | Medium | Hard | [Thin layers and moving reflections](#motion-and-reprojection) smear or break up. |
 | Medium | Hard | [Hands](#hands-and-denoising) get no shadow across a single finger and no sharp reflections. |
 | Medium | Hard | [Fast turns](#frame-warp) show guessed edges. |
@@ -181,7 +180,9 @@ Experimental and off by default.
 
 ### Water
 
-- **Shadows in water**. Rays to the sun don't bend at the surface, so shadows stretch while the sun is low.
+- **Sunlight in water** bends at the surface only for what the camera sees directly. Bounced light, mirror images and
+  see-through things under water take it as if it went straight on, and without **Water Waves** so does everything that is
+  seen from above. The sides of blocks in water get as much light as in air, though it comes from higher up.
 - **Lamps under water** lose light on their way out through the surface. What they light under water is as bright as it
   would be in air.
 - **Reflections**. The light on what water and glass mirror has half the resolution and no waves, so the shadow of a
@@ -435,6 +436,7 @@ fps (12 chunks). At normal sizes:
 | FSR 4 frame generation | about 2.2 ms per traced frame | 2560×1440, an early run |
 | Rain and snow | 0.21 ms, growing with the size of the finished picture | 1332×748 |
 | Caustics | 0.21 ms wherever there is a sun, also without water in view | any size |
+| Sunlight that bends at the surface of water | 0.3 ms with water in much of the picture, seen from above or below | 1920×1080 traced |
 | Clouds, while flying through them | 0.2 to 0.4 ms, against 0.1 ms and less for those overhead | 1331×749 traced |
 | Several marches through the clouds that water mirrors | 0.15 to 0.2 ms more than a single one, with water filling the picture | 1996×1124 traced |
 

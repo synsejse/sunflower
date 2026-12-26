@@ -128,10 +128,10 @@ struct TintFilter : IHitFilter
 {
     float3 direction;
     // See foliageTransmission. 0 tests the alpha of foliage instead, as for sharp shadows and rays of no width.
-    float beamWidth;
+    float beamWidth = 0;
     // That of causticsAt, or NO_CAUSTICS.
-    float causticsFootprint;
-    float causticsContrast;
+    float causticsFootprint = NO_CAUSTICS;
+    float causticsContrast = 1;
     // Whether a ray without a width goes on behind plants, see shareBehind. Only for shadows that are looked at, as light
     // paths would take 1 ms longer for a picture that looks the same.
     bool passesPlants = false;
@@ -202,17 +202,66 @@ struct TintFilter : IHitFilter
     }
 };
 
+// Finds the nearest surface of water.
+struct WaterSurfaceFilter : IHitFilter
+{
+    float3 direction;
+
+    [mutating]
+    bool stopsAt(SceneHit hit)
+    {
+        return isWater(hit.translucentBlock()) && !hit.surface(direction).isCovered;
+    }
+};
+
+// How far it is from a point in water to the surface, 0 if the point isn't in water.
+float distanceToWaterSurface(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 direction)
+{
+    RayDesc ray = { position, 0, direction, MAX_DISTANCE };
+    WaterSurfaceFilter filter = { direction };
+    SceneHit surface = originalFace(
+        traverse(query, ray, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, MASK_TRANSLUCENT, filter));
+    bool isInWater = surface.exists() && surface.translucentBlock() == TranslucentBlock::WaterInside;
+    return isInWater ? surface.distance : 0;
+}
+
+// Follows light back to the sun or the moon and returns how far away what stops it is, MAX_DISTANCE if nothing does.
+// With Medium::Water, the origin may be in water: then the light comes down from the surface more steeply than it got
+// there.
+float distanceToBlocker(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, Medium medium, uint flags,
+                        uint mask, inout TintFilter filter)
+{
+    float3 bent = lightDirectionInWater(direction);
+    float depth = 0;
+    if (medium == Medium::Water && frame.has(Feature::WaterCaustics))
+        depth = distanceToWaterSurface(query, origin, bent);
+    if (depth > 0)
+    {
+        filter.direction = bent;
+        RayDesc ray = { origin, 0, bent, depth + ORIGIN_BIAS };
+        SceneHit blocker = traverse(query, ray, flags, mask, filter);
+        if (blocker.exists())
+            return blocker.distance;
+        filter.direction = direction;
+        filter.tint *= shareIntoWater(direction);
+    }
+
+    float nearest = filter.tintDistance;
+    RayDesc ray = { origin + bent * depth, depth > 0 ? ORIGIN_BIAS : 0, direction, MAX_DISTANCE };
+    SceneHit blocker = traverse(query, ray, flags, mask, filter);
+    filter.tintDistance = min(nearest, depth + filter.tintDistance);
+    return blocker.exists() ? depth + blocker.distance : MAX_DISTANCE;
+}
+
 // The share of light that gets through all blocks on a way back to its source, linear. 0 if any is opaque.
-// `beamWidth` is that of TintFilter. Only rays with one see caustics, all of their detail: whoever takes rays that wide
-// starts them all over the beam.
 public float3 lightShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float distance,
-                         uint mask, float beamWidth = 0)
+                         uint mask)
 {
     if (distance <= 0)
         return 1;
 
     RayDesc ray = { origin, 0, direction, distance };
-    TintFilter filter = { direction, beamWidth, beamWidth > 0 ? 0 : NO_CAUSTICS, BEAM_CONTRAST };
+    TintFilter filter = { direction };
     SceneHit blocker = traverse(query, ray,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, mask, filter);
     // A ray to a lamp in water goes in, but not out again.
@@ -236,9 +285,10 @@ public float3 sampleLightDirection(float2 noise)
 }
 
 // How much of directRadiance gets to a point past clouds and blocks, in a direction from sampleLightDirection or from
-// the middle of the light.
-public float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, uint mask = SUN_MASK,
-                       float beamWidth = 0)
+// the middle of the light. `medium` is that of distanceToBlocker and `beamWidth` that of TintFilter. Only rays with a
+// width see caustics, all of their detail: whoever takes rays that wide starts them all over the beam.
+public float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, Medium medium,
+                       uint mask = SUN_MASK, float beamWidth = 0)
 {
     if (frame.lightStrength <= 0)
         return 0;
@@ -246,7 +296,10 @@ public float3 sunShare(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float
     float throughClouds = cloudShadow(origin);
     if (!frame.has(Feature::SunShadows))
         return throughClouds;
-    return throughClouds * lightShare(query, origin, direction, MAX_DISTANCE, mask, beamWidth);
+    TintFilter filter = { direction, beamWidth, beamWidth > 0 ? 0 : NO_CAUSTICS, BEAM_CONTRAST };
+    uint flags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
+    float blocker = distanceToBlocker(query, origin, direction, medium, flags, mask, filter);
+    return blocker < MAX_DISTANCE ? 0 : throughClouds * filter.share();
 }
 
 public struct SunRay
@@ -261,8 +314,8 @@ public struct SunRay
 // The same with the distance that a soft shadow depends on, for a pixel that is `footprint` blocks wide at the origin.
 // A soft shadow covers all of it, through which foliage lets the open share of the light. A sharp one tests alpha.
 // Without `needsDistance`, the first blocker that the ray finds will do.
-public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, float footprint,
-                     bool needsDistance = true)
+public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction, Medium medium,
+                     float footprint, bool needsDistance = true)
 {
     if (frame.lightStrength <= 0)
         return { 0, MAX_DISTANCE };
@@ -271,13 +324,12 @@ public SunRay sunRay(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 
     if (!frame.has(Feature::SunShadows))
         return { throughClouds, MAX_DISTANCE };
 
-    RayDesc ray = { origin, 0, direction, MAX_DISTANCE };
     TintFilter filter = { direction, frame.sunRadius > 0 ? footprint : 0, footprint, 1, true };
     uint flags = RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
     if (!needsDistance || frame.sunRadius == 0)
         flags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
-    SceneHit blocker = traverse(query, ray, flags, SUN_MASK, filter);
-    if (blocker.exists())
-        return { 0, blocker.distance };
+    float blocker = distanceToBlocker(query, origin, direction, medium, flags, SUN_MASK, filter);
+    if (blocker < MAX_DISTANCE)
+        return { 0, blocker };
     return { throughClouds * filter.share(), filter.tintDistance };
 }

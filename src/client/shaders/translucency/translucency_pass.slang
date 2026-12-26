@@ -119,7 +119,10 @@ float3 reflectedSurface(inout RayQuery<RAY_FLAG_NONE> query, SceneHit hit, float
             }
             float3 sun = sunlightOn(surface.foliage, surface.normal, surface.geometricNormal);
             if (any(sun > 0))
-                unseen += sun * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection);
+            {
+                unseen += sun * sunShare(query, surface.rayOrigin(frame.lightDirection), frame.lightDirection,
+                    Medium::Air);
+            }
             light = lerp(unseen, light, seen.a);
         }
         light += nightVisionLift(surface.skyLight) * sourcelessShare(surface.normal);
@@ -232,7 +235,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             if (sunlitShare > MIN_RAY_SHARE)
             {
                 light.rgb += directRadiance() * sunlitShare * sunRay(query, surface.rayOrigin(frame.lightDirection),
-                    frame.lightDirection, frame.pixelSpread * hit.distance, false).share;
+                    frame.lightDirection, Medium::Air, frame.pixelSpread * hit.distance, false).share;
             }
             color *= linearToGamma(lightWithOwn(surface, material.normal, light.rgb));
         }

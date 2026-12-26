@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * @param lightChanges     whether {@code Target.LIGHT_CONFIDENCE} tells the denoiser where to forget the past
  * @param softSunShadow    whether {@code Target.SUN_SHADOW} needs it to, as each ray goes to another part of the sun
  * @param waterWaves       whether a ray can turn at water and needs a refraction image
- * @param waterCaustics    whether shadow rays look up the light that waves bundle, which {@code Caustics} draws
+ * @param waterCaustics    whether shadow rays bend at the surface of water and look up the light that waves bundle,
+ *                         which {@code Caustics} draws
  * @param coloredLightFog  whether emissive light needs its own air grid
  * @param airGrid          whether the air samples light from the grid
  * @param volumetrics      whether anything in the air gives or scatters light

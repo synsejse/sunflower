@@ -22,6 +22,8 @@ final class WaterScenes extends SceneGroup {
     private static final double MIN_CAUSTICS = 3;
     /** How much of 255 they may change the average, which the display's gamma also does. */
     private static final double MAX_CAUSTICS_LIGHT = 6;
+    /** How much of 255 the floor of a narrow pool is at least brighter where the low sun reaches it. */
+    private static final double MIN_LOW_SUNLIGHT = 5;
     private static final int RED_SHIFT = 16;
     private static final int WINDOW_PIXELS = 12;
     private static final double MIN_GLOW = 30;
@@ -213,10 +215,13 @@ final class WaterScenes extends SceneGroup {
         this.screenshot("caustics_pool");
         this.goTo(NOON, "448.5 -51.5 3.5 -20 45");
         this.screenshot("caustics_under_water");
+        this.goTo(EARLY_MORNING, "459.5 -57.5 7 90 10");
+        this.screenshot("caustics_low_sun");
 
         this.configure(config -> config.eyeAdaptation = false);
         this.checkCaustics("shallow", "443.5 -50.6 7.5 0 90");
         this.checkCaustics("deep", "457.5 -55.5 4 0 90");
+        this.checkLowSun();
         this.configure(config -> config.eyeAdaptation = new SunflowerConfig().eyeAdaptation);
         this.toggleHud();
         this.run("gamemode creative @a");
@@ -238,6 +243,23 @@ final class WaterScenes extends SceneGroup {
                 difference.brighter());
         if (difference.absolute() < MIN_CAUSTICS || Math.abs(difference.brighter()) > MAX_CAUSTICS_LIGHT) {
             throw new AssertionError("Caustics in " + depth + " water change the light by " + difference);
+        }
+    }
+
+    /** A low sun reaches the floor of a narrow pool only because the surface bends its light. */
+    private void checkLowSun() {
+        this.run("fill 463 -54 0 470 -50 14 sandstone");
+        this.run("fill 464 -53 1 469 -50 13 water");
+        this.goTo(EARLY_MORNING, "464.8 -52.9 7.5 90 85");
+        BufferedImage bent = this.picture("caustics_narrow_pool");
+        this.configure(config -> config.waterCaustics = false);
+        BufferedImage straight = this.picture("caustics_narrow_pool_off");
+        this.configure(config -> config.waterCaustics = true);
+
+        Difference difference = this.difference(bent, straight, BLOCK_PIXELS);
+        LOGGER.info("Low sun in a narrow pool: {} of 255 brighter", difference.brighter());
+        if (difference.brighter() < MIN_LOW_SUNLIGHT) {
+            throw new AssertionError("A low sun changes the floor of a narrow pool by " + difference);
         }
     }
 

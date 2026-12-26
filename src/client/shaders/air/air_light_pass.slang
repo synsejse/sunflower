@@ -240,7 +240,8 @@ void main(uint3 cell : SV_DispatchThreadID)
         Segment segment = segmentIn(cell, float2(noise.y, random.next()));
         float along = frac(noise.x + float(i) / samples);
         if (hasSunlight)
-            sunlight += sunShare(query, segment.at(along), shaftDirection, SUN_MASK, beamWidth) / samples;
+            sunlight += sunShare(query, segment.at(along), shaftDirection, frame.cameraMedium, SUN_MASK,
+                beamWidth) / samples;
         if (hasGlow)
             glow += glowAlong(query, segment, random.next2(), random) / samples;
     }

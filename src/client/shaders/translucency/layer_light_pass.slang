@@ -109,7 +109,7 @@ float3 sunInWater(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float3 d
     float depth = min(waterDepthAt(random.next(), length), max(length - WATER_END_GAP, 0));
     float3 toLight = sampleLightDirection(random.next2());
     return directRadiance() * directCosine(surface.geometricNormal)
-        * sunShare(query, surface.position + direction * depth, toLight);
+        * sunShare(query, surface.position + direction * depth, toLight, Medium::Water);
 }
 
 // The light that comes by way of other surfaces and from the sky, in front or behind, as some of that shines through.

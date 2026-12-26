@@ -78,7 +78,7 @@ void addLamp(inout RayQuery<RAY_FLAG_NONE> query, inout Random random, inout Eye
 // The share of the sun's light that gets to the camera from one point of its disc.
 float3 sunShareAtEye(inout RayQuery<RAY_FLAG_NONE> query, float2 noise)
 {
-    return sunShare(query, frame.eye, sampleLightDirection(noise), CAMERA_SUN_MASK);
+    return sunShare(query, frame.eye, sampleLightDirection(noise), frame.cameraMedium, CAMERA_SUN_MASK);
 }
 
 [shader("compute")]

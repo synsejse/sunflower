@@ -38,7 +38,7 @@ public static const uint FLAG_LIGHTNING = 1 << 19;
 public static const uint FLAG_SHADOWLESS = 1 << 20;
 
 // Off the surface, for rays that start on it.
-static const float ORIGIN_BIAS = 1e-3;
+public static const float ORIGIN_BIAS = 1e-3;
 
 // DefaultVertexFormat.BLOCK: float3 position, RGBA8 tint, float2 uv, and what vertex_light_word.slang describes.
 public static const uint TERRAIN_VERTEX_WORDS = 7;
