@@ -16,11 +16,17 @@ import translucency.translucent_rays;
 import translucency.water_glass;
 
 // `layerLight` is that on the layers. None of them sends a ray to the sun, so they are in it wherever the sky reaches.
+// `discShare` as for reflectedSky.
 public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, float3 direction,
-                                                 RayFootprint footprint, L layerLight, out AirLayer result)
+                                                 RayFootprint footprint, float discShare, L layerLight,
+                                                 out AirLayer result)
 {
     bool clearBehind;
     SceneHit end = traceBeyondTurn(query, origin, direction, footprint, clearBehind, MASK_OUT_OF_VIEW);
+    // The End's edge vanishes in what mods and the beams make of its sky, or islands would stand out from it.
+    Optional<float3> sky = none;
+    if (frame.dimension == Dimension::End)
+        sky = linearToGamma(reflectedSky(direction, discShare, frame.pixelSpread, 0));
     result = AirLayer();
     if (!clearBehind)
     {
@@ -44,7 +50,7 @@ public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> q
                 color *= linearToGamma(lightWithOwn(surface, material.normal, light.rgb));
             }
 
-            AirLayer fog = reflectedFog(origin, direction, hit.distance, false);
+            AirLayer fog = reflectedFog(origin, direction, hit.distance, false, sky);
             if (hit.hasFlag(FLAG_ADDITIVE))
                 result.light += result.transmittance * material.opacity * color * fog.transmittance;
             else
@@ -52,7 +58,7 @@ public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> q
         }
     }
 
-    AirLayer fog = reflectedFog(origin, direction, end.distance, !end.exists());
+    AirLayer fog = reflectedFog(origin, direction, end.distance, !end.exists(), sky);
     result.light = result.over(fog.light);
     result.transmittance *= fog.transmittance;
     return end;

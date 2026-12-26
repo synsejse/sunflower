@@ -39,7 +39,7 @@ float4 traceSpecular(uint2 pixel, VisibleSurface surface)
     RayQuery<RAY_FLAG_NONE> query;
     AirLayer layers;
     SceneHit hit = traceReflection(query, surface.rayOrigin(direction), direction, footprint,
-        VanillaLayerLight(), layers);
+        mirrorShare(surface.roughness), VanillaLayerLight(), layers);
     float3 color = 0;
     if (hit.exists())
     {

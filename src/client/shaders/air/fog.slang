@@ -179,7 +179,8 @@ float opacityBeyond(float first, float whole)
 
 // Only the leg beyond the mirror. The camera leg already accounts for impaired vision. The fog of what the camera is in
 // and that of bosses get denser with the whole distance from the camera, so that leg's layer doesn't split them off.
-public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bool isSky)
+// See addWorldFog for `sky`.
+public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bool isSky, Optional<float3> sky = none)
 {
     float cameraLeg = length(origin - frame.eye);
     AirLayer fog = AirLayer();
@@ -187,12 +188,12 @@ public AirLayer reflectedFog(float3 origin, float3 direction, float distance, bo
     {
         float3 start = origin - frame.eye;
         if (!isSky)
-            addWorldFog(fog, direction, distance, start + direction * distance);
+            addWorldFog(fog, direction, distance, start + direction * distance, sky);
         // A way up to the sky leaves the water.
         if (!isSky || direction.y < 0)
             fog.cover(mediumFogColor(),
                 opacityBeyond(mediumOpacity(cameraLeg), mediumOpacity(cameraLeg + distance)));
-        addSkyHaze(fog, direction, distance, isSky, start);
+        addSkyHaze(fog, direction, distance, isSky, start, sky);
     }
     fog.cover(bossFogColor(), opacityBeyond(bossFogOpacity(cameraLeg), bossFogOpacity(cameraLeg + distance)));
     return fog;

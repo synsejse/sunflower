@@ -29,7 +29,7 @@ final class DimensionScenes extends SceneGroup {
     private static final int MAX_MIRRORED_OFFSET_COLUMNS = 6;
     private static final int MAX_EDGE_COLUMNS = 3;
     /** Of 255, for the green of glass behind thick fog. It is 6, and 70 with fog in the color of Sunflower's sky. */
-    private static final int MAX_HIDDEN_GLASS_CONTRAST = 30;
+    private static final int MAX_HIDDEN_CONTRAST = 30;
 
     DimensionScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -234,15 +234,19 @@ final class DimensionScenes extends SceneGroup {
         int row = picture.getHeight() / 8;
         int glass = ARGB.green(picture.getRGB(picture.getWidth() * 11 / 16, row));
         int sky = ARGB.green(picture.getRGB(picture.getWidth() * 13 / 16, row));
-        if (Math.abs(glass - sky) > MAX_HIDDEN_GLASS_CONTRAST) {
+        if (Math.abs(glass - sky) > MAX_HIDDEN_CONTRAST) {
             throw new AssertionError("Fog shows glass before the mod's sky as " + glass + " instead of " + sky);
         }
     }
 
-    /** Still water mirrors the mod's sky just below where it is, and the beams before it. */
+    /**
+     * Still water mirrors the mod's sky just below where it is, and the beams before it. What stands at the end of the
+     * loaded world fades into both.
+     */
     private void checkMirrors() {
         this.run("execute in the_end run fill 300 72 -20 340 73 20 black_concrete");
         this.run("execute in the_end run fill 301 73 -19 339 73 19 water");
+        this.run("execute in the_end run fill 484 90 60 484 130 100 black_concrete");
         this.goToDimension("the_end", "302 75 0.0 -90 10");
         this.configure(config -> config.waterWaves = false);
         BufferedImage picture = this.picture("end_mod_sky_mirrored");
@@ -253,6 +257,7 @@ final class DimensionScenes extends SceneGroup {
             config.volumetricLight = true;
         });
         this.run("execute in the_end run fill 300 72 -20 340 73 20 air");
+        this.run("execute in the_end run fill 484 90 60 484 130 100 air");
         this.goToDimension("the_end", "300 75 0.0 -90 0");
 
         int start = this.firstGreenColumn(picture, picture.getHeight() / 2);
@@ -264,6 +269,12 @@ final class DimensionScenes extends SceneGroup {
         int beams = ARGB.red(picture.getRGB(column, row)) - ARGB.red(withoutBeams.getRGB(column, row));
         if (beams < MIN_MIRRORED_BEAMS) {
             throw new AssertionError("The End's beams only add " + beams + " to the red of water");
+        }
+
+        int wall = ARGB.green(picture.getRGB(picture.getWidth() * 21 / 32, row));
+        int sky = ARGB.green(picture.getRGB(picture.getWidth() * 23 / 32, row));
+        if (Math.abs(wall - sky) > MAX_HIDDEN_CONTRAST) {
+            throw new AssertionError("Fog mirrors a wall before the mod's sky as " + wall + " instead of " + sky);
         }
     }
 

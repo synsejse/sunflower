@@ -252,7 +252,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
             if (tracesReflection)
             {
                 mirrored = traceReflection(query, surface.rayOrigin(reflected), reflected,
-                    reflectedFootprint, layerLight, reflectedLayers);
+                    reflectedFootprint, 1, layerLight, reflectedLayers);
             }
 
             float3 reflection;
