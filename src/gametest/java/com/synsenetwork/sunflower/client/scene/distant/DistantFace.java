@@ -15,15 +15,16 @@ import net.minecraft.world.level.block.state.BlockState;
  * @param top         upper edge of a side, and the height of a top face
  * @param connections which of the eight voxels around this one in the plane of the face are the same block, as
  *                    {@code TranslucentMaterials.connections} has them for glass
+ * @param inset       how deep inside the voxel a side stands, see {@link DistantShape#inset}
  */
 record DistantFace(int x, float bottom, int z, int size, Direction direction, BlockState state, int tint, int light,
-                   float top, int connections) {
+                   float top, int connections, int inset) {
     static DistantFace[] of(DistantSurface surface) {
         DistantFace[] faces = new DistantFace[surface.count()];
         for (int i = 0; i < faces.length; i++) {
             faces[i] = new DistantFace(surface.x(i), surface.bottom(i), surface.z(i), surface.size(i),
                     surface.direction(i), surface.state(i), surface.tint(i), surface.light(i), surface.top(i),
-                    surface.connections(i));
+                    surface.connections(i), surface.inset(i));
         }
         return faces;
     }

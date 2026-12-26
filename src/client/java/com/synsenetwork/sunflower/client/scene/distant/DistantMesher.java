@@ -184,32 +184,34 @@ final class DistantMesher {
         int z = surface.z(index);
         int right = x + surface.size(index);
         int back = z + surface.size(index);
-        int x0 = x, x1 = right, z0 = z, z1 = z;
+        float plane = surface.plane(index);
+        float x0 = x, x1 = right, z0 = z, z1 = z;
         float y0 = surface.top(index), y1 = surface.bottom(index);
         int dz = 0;
         switch (surface.direction(index)) {
             case UP -> {
-                y1 = surface.top(index);
+                y1 = plane;
                 dz = surface.size(index);
             }
             case DOWN -> {
-                y0 = surface.bottom(index);
+                y0 = plane;
                 z0 = z1 = back;
                 dz = -surface.size(index);
             }
             case WEST -> {
-                x1 = x;
+                x0 = x1 = plane;
                 z1 = back;
             }
             case EAST -> {
-                x0 = right;
+                x0 = x1 = plane;
                 z0 = back;
             }
             case NORTH -> {
                 x0 = right;
                 x1 = x;
+                z0 = z1 = plane;
             }
-            case SOUTH -> z0 = z1 = back;
+            case SOUTH -> z0 = z1 = plane;
         }
 
         out.putFloat(x0).putFloat(y0).putFloat(z0).putInt(color);

@@ -14,13 +14,16 @@ import java.util.stream.IntStream;
  */
 final class DistantSurface {
     private static final Direction[] DIRECTIONS = Direction.values();
-    // Two offsets within DistantTile.SIZE, the voxel width in blocks, the side and eight glass connections.
+    // Two offsets within DistantTile.SIZE, the voxel width in blocks, the side, eight glass connections and the inset.
     private static final int OFFSET_BITS = Integer.numberOfTrailingZeros(DistantTile.SIZE);
     private static final int OFFSET_MASK = DistantTile.SIZE - 1;
     private static final int SIZE_SHIFT = 2 * OFFSET_BITS;
     private static final int DIRECTION_SHIFT = SIZE_SHIFT + OFFSET_BITS;
     private static final int DIRECTION_MASK = 7;
     private static final int CONNECTIONS_SHIFT = DIRECTION_SHIFT + 3;
+    private static final int CONNECTIONS_MASK = 0xFF;
+    /** The topmost {@link DistantShape#INSET_BITS}. */
+    private static final int INSET_SHIFT = CONNECTIONS_SHIFT + 8;
     private static final int LIGHT_SHIFT = 24;
     private static final int TINT_MASK = 0xFFFFFF;
 
@@ -63,7 +66,7 @@ final class DistantSurface {
         }
 
         void add(int x, float bottom, int z, int size, Direction direction, BlockState state, int tint, int light,
-                 float top, int connections) {
+                 float top, int connections, int inset) {
             if (this.count == this.layout.length) {
                 int capacity = Math.max(DistantTile.SIZE, this.count * 2);
                 this.layout = Arrays.copyOf(this.layout, capacity);
@@ -74,7 +77,8 @@ final class DistantSurface {
             }
 
             this.layout[this.count] = x | z << OFFSET_BITS | (size - 1) << SIZE_SHIFT
-                    | direction.ordinal() << DIRECTION_SHIFT | connections << CONNECTIONS_SHIFT;
+                    | direction.ordinal() << DIRECTION_SHIFT | connections << CONNECTIONS_SHIFT
+                    | inset << INSET_SHIFT;
             this.colors[this.count] = (tint & TINT_MASK) | light << LIGHT_SHIFT;
             this.bottoms[this.count] = bottom;
             this.tops[this.count] = top;
@@ -140,7 +144,25 @@ final class DistantSurface {
     }
 
     int connections(int i) {
-        return this.layout[i] >>> CONNECTIONS_SHIFT;
+        return this.layout[i] >>> CONNECTIONS_SHIFT & CONNECTIONS_MASK;
+    }
+
+    /** See {@link DistantShape#inset}. */
+    int inset(int i) {
+        return this.layout[i] >>> INSET_SHIFT;
+    }
+
+    /** The plane that a side lies in, in blocks from the tile along the axis that it faces. */
+    float plane(int i) {
+        float inset = (float) this.inset(i) * this.step / DistantShape.INSET_STEPS;
+        return switch (this.direction(i)) {
+            case WEST -> this.x(i) + inset;
+            case EAST -> this.x(i) + this.size(i) - inset;
+            case NORTH -> this.z(i) + inset;
+            case SOUTH -> this.z(i) + this.size(i) - inset;
+            case DOWN -> this.bottom(i);
+            case UP -> this.top(i);
+        };
     }
 
     int tint(int i) {

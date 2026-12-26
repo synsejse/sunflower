@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.scene.distant;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -12,28 +13,36 @@ import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * How distant terrain draws a block state: as a box across the whole voxel, as high as the block's model reaches, with
- * the sides that the model mostly covers when looked at from that side. Taken from the model and the collision shape
- * that every block has, so that modded blocks need no list: stairs are cubes, slabs half of one, glass, a row of panes
- * or a wall is a wall, and what has no collision (plants, torches, cobwebs) or covers too little (fences, chains) stays
- * out.
+ * How distant terrain draws a block state: as a box as high as the block's model reaches, with the sides that the model
+ * mostly covers when looked at from that side. Taken from the model and the collision shape that every block has, so
+ * that modded blocks need no list: stairs are cubes, slabs half of one, glass, a row of panes or a wall is a wall, and
+ * what covers too little (fences, chains) stays out. So do most things without collision, such as grass, torches and
+ * cobwebs. Crops, vines and petals are in, which hide the color of what they grow on.
  *
  * @param bottom lower edge in voxels from the voxel's floor, 0 to 1
  * @param top    upper edge in the same, above {@code bottom}
  * @param sides  one bit per {@link Direction#ordinal()} of the sides that are drawn
+ * @param insets {@link #INSET_BITS} for each of them: how deep inside the voxel it stands, see {@link #inset}
  */
-record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean isWater) {
+record DistantShape(float bottom, float top, int sides, int insets, boolean isGlass, boolean isWater) {
+    /** Steps in which a side can stand inside its voxel: vines are close to the block behind, panes in the middle. */
+    static final int INSET_BITS = 3;
+    static final int INSET_STEPS = 1 << INSET_BITS;
+
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final int ALL_SIDES = (1 << DIRECTIONS.length) - 1;
 
-    static final DistantShape NONE = new DistantShape(0, 0, 0, false, false);
+    static final DistantShape NONE = new DistantShape(0, 0, 0, 0, false, false);
     /** Fluids, whose surface the mesher takes from the fluid around them. */
-    private static final DistantShape FLUID = new DistantShape(0, 1, ALL_SIDES, false, false);
-    private static final DistantShape WATER = new DistantShape(0, 1, ALL_SIDES, false, true);
+    private static final DistantShape FLUID = new DistantShape(0, 1, ALL_SIDES, 0, false, false);
+    private static final DistantShape WATER = new DistantShape(0, 1, ALL_SIDES, 0, false, true);
 
+    /** Under which a model has its quads: a neighbour that hides them, or none. */
+    private static final Direction[] CULLINGS = Arrays.copyOf(DIRECTIONS, DIRECTIONS.length + 1);
     /** Share of a side that the model has to cover to be drawn: a stair's side has 3/4, a fence's about half. */
     private static final float MIN_COVERAGE = 0.75F;
     /** Points per edge at which a side's coverage is sampled, fine enough for the 1/16 steps of models. */
@@ -47,20 +56,31 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
         if (state.getRenderShape() != RenderShape.MODEL) {
             return NONE;
         }
-        // Plants, torches and the like. Things sink into thin and powder snow too, but it hides the ground.
-        if (!state.is(BlockTags.SNOW)
-                && state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty()) {
+        // Plants, torches and the like. Things sink into thin and powder snow too, but it is a box.
+        boolean isThin = !state.is(BlockTags.SNOW)
+                && state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
+        if (isThin && !state.getFluidState().isEmpty()) {
             return NONE;
         }
 
         List<BlockStateModelPart> parts = new ArrayList<>();
         model.collectParts(RandomSource.create(0), parts);
         List<QuadBounds> quads = new ArrayList<>();
+        float[] depths = new float[DIRECTIONS.length];
+        Arrays.fill(depths, 1);
         for (BlockStateModelPart part : parts) {
-            for (Direction direction : DIRECTIONS) {
-                part.getQuads(direction).forEach(quad -> quads.add(QuadBounds.of(quad)));
+            for (Direction culling : CULLINGS) {
+                for (BakedQuad quad : part.getQuads(culling)) {
+                    QuadBounds bounds = QuadBounds.of(quad);
+                    // The crossed quads of grass and flowers would cost more than they show from afar.
+                    if (isThin && !bounds.isFlat()) {
+                        return NONE;
+                    }
+                    quads.add(bounds);
+                    int side = quad.direction().ordinal();
+                    depths[side] = Math.min(depths[side], bounds.depth(quad.direction()));
+                }
             }
-            part.getQuads(null).forEach(quad -> quads.add(QuadBounds.of(quad)));
         }
         float bottom = 1;
         float top = 0;
@@ -75,13 +95,24 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
         }
 
         int sides = 0;
+        int insets = 0;
         for (Direction direction : DIRECTIONS) {
-            if (coverage(quads, direction.getAxis(), bottom, top) >= MIN_COVERAGE) {
-                sides |= 1 << direction.ordinal();
+            float depth = depths[direction.ordinal()];
+            boolean isUpright = direction.getAxis() != Direction.Axis.Y;
+            // The quads of a vine at the ceiling lie close to it, but the lower end of its box is at the floor.
+            boolean isInside = isThin && !isUpright && depth > (direction == Direction.UP ? 1 - top : bottom);
+            if (isInside || coverage(quads, direction.getAxis(), bottom, top) < MIN_COVERAGE) {
+                continue;
+            }
+
+            sides |= 1 << direction.ordinal();
+            if (isUpright) {
+                int inset = Math.clamp((int) (depth * INSET_STEPS), 0, INSET_STEPS - 1);
+                insets |= inset << direction.ordinal() * INSET_BITS;
             }
         }
         return sides == 0 ? NONE
-                : new DistantShape(bottom, top, sides, TranslucentBlock.of(state).isGlass(), false);
+                : new DistantShape(bottom, top, sides, insets, TranslucentBlock.of(state).isGlass(), false);
     }
 
     /** Whether the block is drawn as its fluid: water, lava, bubble columns, and the fluids of mods. */
@@ -120,6 +151,14 @@ record DistantShape(float bottom, float top, int sides, boolean isGlass, boolean
 
     boolean has(Direction direction) {
         return (this.sides & 1 << direction.ordinal()) != 0;
+    }
+
+    /**
+     * How deep a side stands in the voxel, in voxels / {@link #INSET_STEPS}. 0 for the top and the bottom, whose
+     * height says it.
+     */
+    int inset(Direction direction) {
+        return this.insets >>> direction.ordinal() * INSET_BITS & INSET_STEPS - 1;
     }
 
     /** Whether it fills the voxel, so that the same block beside it hides the side between them. */

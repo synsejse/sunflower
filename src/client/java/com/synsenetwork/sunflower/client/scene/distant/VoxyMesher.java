@@ -222,7 +222,7 @@ final class VoxyMesher {
                     int light = Mapper.getLightId(next);
                     int connections = joins ? this.connections(block.state(), x, y, z, direction.getAxis()) : 0;
                     this.faces.add(side.x, pieceBottom, side.z, side.size, direction, block.state(), tint, light,
-                            pieceTop, connections);
+                            pieceTop, connections, shape.inset(direction));
                 }
             }
         }

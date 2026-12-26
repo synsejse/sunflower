@@ -6,6 +6,9 @@ import org.joml.Vector3fc;
 
 /** The box around a quad of a block's model, in blocks from the block's corner. Most quads lie along its axes. */
 record QuadBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+    /** Rounding aside, flat ones have none. */
+    private static final float MAX_THICKNESS = 1e-4F;
+
     static QuadBounds of(BakedQuad quad) {
         float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
         for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
@@ -26,6 +29,24 @@ record QuadBounds(float minX, float minY, float minZ, float maxX, float maxY, fl
             case X -> (this.maxY - this.minY) * (this.maxZ - this.minZ);
             case Y -> (this.maxX - this.minX) * (this.maxZ - this.minZ);
             case Z -> (this.maxX - this.minX) * (this.maxY - this.minY);
+        };
+    }
+
+    /** Whether the quad lies in a plane along the block's axes. */
+    boolean isFlat() {
+        float thickness = Math.min(this.maxX - this.minX, Math.min(this.maxY - this.minY, this.maxZ - this.minZ));
+        return thickness < MAX_THICKNESS;
+    }
+
+    /** How far it is from the side of the block that {@code direction} points to. */
+    float depth(Direction direction) {
+        return switch (direction) {
+            case DOWN -> this.minY;
+            case UP -> 1 - this.maxY;
+            case NORTH -> this.minZ;
+            case SOUTH -> 1 - this.maxZ;
+            case WEST -> this.minX;
+            case EAST -> 1 - this.maxX;
         };
     }
 

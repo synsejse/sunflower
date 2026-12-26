@@ -21,6 +21,7 @@ public final class VoxyBuildings {
     private static final int ROW = 6;
     private static final int PANE_ROW = 9;
     private static final int FENCE_ROW = 12;
+    private static final int CROP_ROW = 14;
     private static final int FLOOR = 140;
     /** The bottom of the topmost blocks of water in the pool. */
     private static final int POOL_SURFACE = 62;
@@ -62,12 +63,21 @@ public final class VoxyBuildings {
             throw new AssertionError("Snow isn't as thin as it is: " + snow);
         }
         for (int x = 3; x <= 5; x++) {
-            this.face(faces, Blocks.GLASS_PANE, x, PANE_ROW, Direction.NORTH);
+            this.checkDepth(this.face(faces, Blocks.GLASS_PANE, x, PANE_ROW, Direction.NORTH), 0.375F);
+        }
+
+        // Crops hide the brown of their farmland, and vines cling to their wall.
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            this.checkDepth(this.face(faces, Blocks.WHEAT, 2, CROP_ROW, side), 0.25F);
+        }
+        this.checkDepth(this.face(faces, Blocks.VINE, 9, CROP_ROW + 1, Direction.SOUTH), 0.875F);
+        if (faces.stream().anyMatch(face -> face.state().is(Blocks.VINE) && face.direction() != Direction.SOUTH)) {
+            throw new AssertionError("A vine has more than the side that looks away from its wall");
         }
         if (faces.stream().anyMatch(face -> face.state().is(Blocks.WATER) && face.top() < POOL_SURFACE)) {
             throw new AssertionError("Plants under water cut holes into it");
         }
-        for (Block thin : new Block[]{Blocks.OAK_FENCE, Blocks.IRON_CHAIN, Blocks.COBWEB}) {
+        for (Block thin : new Block[]{Blocks.OAK_FENCE, Blocks.IRON_CHAIN, Blocks.COBWEB, Blocks.SHORT_GRASS}) {
             if (faces.stream().anyMatch(face -> face.state().is(thin))) {
                 throw new AssertionError("Drawn though it covers too little: " + thin);
             }
@@ -87,6 +97,13 @@ public final class VoxyBuildings {
                 Blocks.GRASS_BLOCK.defaultBlockState().setValue(BlockStateProperties.SNOWY, true), Direction.UP);
         if (snowy.surface() != renderer.materials().block(Blocks.SNOW.defaultBlockState())) {
             throw new AssertionError("Snowy grass isn't white from afar: " + snowy);
+        }
+    }
+
+    /** @param depth how far inside the block the side has to stand, in blocks */
+    private void checkDepth(DistantFace face, float depth) {
+        if (face.inset() != depth * DistantShape.INSET_STEPS) {
+            throw new AssertionError("Not " + depth + " blocks deep: " + face);
         }
     }
 

@@ -63,7 +63,7 @@ Experimental and off by default.
   Voxy's copy then takes 200 to 250 MB on the drive. In chunks that a map editor saved without light, no light crosses
   the borders of the 128 blocks that are lit together.
 - **Reach**. It ends at 256 chunks, as far as a ray goes. In the Nether, fog hides everything from 256 blocks on.
-- **Simple shapes**. Stairs are whole blocks, and plants, torches, fences and chains are missing. Each side of a block
+- **Simple shapes**. Stairs are whole blocks, and grass, flowers, torches, fences and chains are missing. Each side of a block
   has one texture, so connected textures and flowing fluids lose detail. The colors of biomes don't blend into each
   other. Silhouettes can shift where the size of the voxels changes.
 - **Memory**. With about 3000×3000 explored blocks of forests and hills and a radius of 128 chunks, the meshes take 298

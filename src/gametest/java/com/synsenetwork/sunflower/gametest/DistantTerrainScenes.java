@@ -76,6 +76,13 @@ final class DistantTerrainScenes extends SceneGroup {
         this.run("setblock 78 140 -58 cobweb");
         this.run("setblock 78 139 -55 grass_block[snowy=true]");
         this.run("setblock 78 140 -55 snow");
+        this.run("fill 66 139 -50 69 139 -50 farmland");
+        this.run("fill 66 140 -50 67 140 -50 wheat[age=7]");
+        this.run("setblock 71 139 -50 grass_block");
+        this.run("setblock 71 140 -50 short_grass");
+        this.run("setblock 73 140 -50 stone");
+        this.run("setblock 73 141 -49 stone");
+        this.run("setblock 73 140 -49 vine[north=true,up=true]");
 
         // A two-material wall, later seen beyond vanilla's render distance from the south.
         this.run("fill 0 160 -112 15 167 -112 red_concrete");

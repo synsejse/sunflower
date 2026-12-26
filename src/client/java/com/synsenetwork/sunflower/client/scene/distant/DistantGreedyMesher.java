@@ -57,16 +57,12 @@ final class DistantGreedyMesher {
             boolean alongX = direction.getAxis() == Direction.Axis.Z;
             int along = (alongX ? surface.x(index) : surface.z(index)) / size;
             boolean forward = direction == Direction.SOUTH || direction == Direction.WEST;
-            int plane = alongX ? surface.z(index) : surface.x(index);
-            if (direction == Direction.SOUTH || direction == Direction.EAST) {
-                plane += size;
-            }
             Direction.Axis rowAxis = alongX ? Direction.Axis.X : Direction.Axis.Z;
             Direction.Axis normalAxis = alongX ? Direction.Axis.Z : Direction.Axis.X;
             // The edge from corner 1 to 2 runs across the side. On the other winding use 3 to 0.
-            GreedyMeshBuilder.Row row = new GreedyMeshBuilder.Row(rowAxis.ordinal(), normalAxis.ordinal(), plane,
-                    forward ? low : high, forward ? high : low,
-                    size, along / GreedyMesh.MAX_SIDE);
+            GreedyMeshBuilder.Row row = new GreedyMeshBuilder.Row(rowAxis.ordinal(), normalAxis.ordinal(),
+                    surface.plane(index), forward ? low : high, forward ? high : low, size,
+                    along / GreedyMesh.MAX_SIDE);
             this.builder.place(row, along % GreedyMesh.MAX_SIDE, quad, forward ? 1 : 3);
             return;
         }
@@ -103,9 +99,10 @@ final class DistantGreedyMesher {
         }
 
         // X and Z are within a 64-block tile. Keep all of signed Y, which is the height of a top or bottom to the
-        // bit, six bits per horizontal axis, five for the voxel width (1 to 16) and three for the side. Border pieces
-        // can be finer than the rest of the tile.
-        long key = ((long) y << 20) | (x << 14) | (z << 8) | (size << 3) | direction.ordinal();
+        // bit, three bits for the inset, six per horizontal axis, five for the voxel width (1 to 16) and three for the
+        // side. Border pieces can be finer than the rest of the tile.
+        long key = ((long) y << 23) | (surface.inset(index) << 20) | (x << 14) | (z << 8) | (size << 3)
+                | direction.ordinal();
         int next = this.grids.size();
         int grid = this.grids.putIfAbsent(key, next);
         int mask = GreedyMesh.MAX_SIDE - 1;
