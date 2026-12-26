@@ -2,7 +2,6 @@ package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
-import com.synsenetwork.sunflower.client.scene.material.SpriteBounds;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import com.synsenetwork.sunflower.client.scene.section.LightWord;
@@ -13,7 +12,6 @@ import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
@@ -49,8 +47,6 @@ final class DistantMaterials {
     }
 
     private static final Direction[] DIRECTIONS = Direction.values();
-    /** How far down a side what hangs over from the top may reach. */
-    private static final float MAX_FRINGE_HEIGHT = 0.5F;
 
     private final MaterialClassifier classifier;
     private final FoliageClassifier foliage;
@@ -75,6 +71,14 @@ final class DistantMaterials {
         return faces[direction.ordinal()];
     }
 
+    /** The top of a block with a {@link DistantCover} on it, whose color is all in the tint. */
+    Material covered(BlockState state) {
+        Material top = this.get(state, Direction.UP);
+        // Tints can only darken, so this needs the whitest texture there is.
+        TextureAtlasSprite white = this.get(Blocks.SNOW_BLOCK.defaultBlockState(), Direction.UP).sprite();
+        return new Material(white, true, top.layer(), top.lightTags(), top.joinsGlass(), top.surface(), null);
+    }
+
     private Material[] resolve(BlockState state) {
         DistantMaterials.Material[] faces = new Material[DIRECTIONS.length];
         if (DistantShape.isFluid(state)) {
@@ -95,36 +99,13 @@ final class DistantMaterials {
         TranslucentBlock block = TranslucentBlock.of(state);
         int shading = this.foliage.stillShading(state);
         for (Direction direction : DIRECTIONS) {
-            // A side's own quads come first, then those inside the block that face the same way, as panes have. The
-            // cones that some mods lay over leaves have a quad as large as that of the leaves, but it is mostly empty.
-            BakedQuad largest = null;
-            float largestArea = 0;
-            boolean hasFringe = false;
-            for (BlockStateModelPart part : parts) {
-                for (Direction culling : new Direction[]{direction, null}) {
-                    for (BakedQuad quad : part.getQuads(culling)) {
-                        if (quad.direction() != direction) {
-                            continue;
-                        }
-                        SpriteContents texture = quad.materialInfo().sprite().contents();
-                        SpriteBounds bounds = ((SpriteBounds.Holder) texture).sunflower$bounds();
-                        float area = QuadBounds.of(quad).area(direction.getAxis()) * bounds.coverage();
-                        if (area > largestArea) {
-                            largest = quad;
-                            largestArea = area;
-                        }
-                        hasFringe |= quad.materialInfo().isTinted() && bounds.minY() == 0
-                                && bounds.maxY() <= MAX_FRINGE_HEIGHT;
-                    }
-                }
-            }
-
-            if (largest == null) {
+            DistantSide side = DistantSide.of(parts, direction);
+            if (side == null) {
                 faces[direction.ordinal()] = new Material(model.particleMaterial().sprite(), false,
                         ChunkSectionLayer.SOLID, shading, false, surface, null);
                 continue;
             }
-            BakedQuad.MaterialInfo info = largest.materialInfo();
+            BakedQuad.MaterialInfo info = side.quad().materialInfo();
             // Canopies are hollow here, so the sky behind them would show through the holes of leaves. Without holes,
             // the textures are dark there, as for vanilla's setting without cutout leaves.
             ChunkSectionLayer layer = ModelBlockRenderer.forceOpaque(false, state)
@@ -132,8 +113,8 @@ final class DistantMaterials {
             boolean translucent = layer.translucent();
             // The texture of a grass block's side has grass of one color, which vanilla covers with that of the biome.
             DistantMaterials.Material top = faces[Direction.UP.ordinal()];
-            boolean isFringed = hasFringe && direction.getAxis().isHorizontal() && !info.isTinted()
-                    && layer == ChunkSectionLayer.SOLID && top.tinted();
+            boolean isFringed = side.hasFringe() && !info.isTinted() && layer == ChunkSectionLayer.SOLID
+                    && top.tinted();
             int tags = translucent ? block.ordinal() << LightWord.TRANSLUCENT_BLOCK_SHIFT
                     : isFringed ? shading | LightWord.FRINGE_BIT : shading;
             faces[direction.ordinal()] = new Material(info.sprite(), info.isTinted() || isFringed, layer, tags,

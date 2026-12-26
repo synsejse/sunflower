@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.scene.material.SpriteBounds;
+import com.synsenetwork.sunflower.client.scene.material.SpriteSummary;
 import net.fabricmc.fabric.api.client.renderer.v1.sprite.SpriteFinder;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
@@ -84,7 +84,7 @@ final class CutoutTrimmer {
         }
 
         TextureAtlasSprite sprite = this.sprites.find((minU + maxU) / 2, (minV + maxV) / 2);
-        SpriteBounds bounds = ((SpriteBounds.Holder) sprite.contents()).sunflower$bounds();
+        SpriteSummary bounds = ((SpriteSummary.Holder) sprite.contents()).sunflower$summary();
         // What to cut off each side, as shares of the quad.
         float left = Math.max((sprite.getU(bounds.minX()) - minU) / width, 0);
         float top = Math.max((sprite.getV(bounds.minY()) - minV) / height, 0);

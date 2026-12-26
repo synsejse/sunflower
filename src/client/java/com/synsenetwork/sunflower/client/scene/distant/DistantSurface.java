@@ -14,16 +14,18 @@ import java.util.stream.IntStream;
  */
 final class DistantSurface {
     private static final Direction[] DIRECTIONS = Direction.values();
-    // Two offsets within DistantTile.SIZE, the voxel width in blocks, the side, eight glass connections and the inset.
+    // Two offsets within DistantTile.SIZE, the power of two that is the voxel width in blocks, the side, eight glass
+    // connections, the inset, and whether something grows on it.
     private static final int OFFSET_BITS = Integer.numberOfTrailingZeros(DistantTile.SIZE);
     private static final int OFFSET_MASK = DistantTile.SIZE - 1;
     private static final int SIZE_SHIFT = 2 * OFFSET_BITS;
-    private static final int DIRECTION_SHIFT = SIZE_SHIFT + OFFSET_BITS;
+    private static final int SIZE_MASK = 7;
+    private static final int DIRECTION_SHIFT = SIZE_SHIFT + 3;
     private static final int DIRECTION_MASK = 7;
     private static final int CONNECTIONS_SHIFT = DIRECTION_SHIFT + 3;
     private static final int CONNECTIONS_MASK = 0xFF;
-    /** The topmost {@link DistantShape#INSET_BITS}. */
     private static final int INSET_SHIFT = CONNECTIONS_SHIFT + 8;
+    private static final int COVERED_BIT = 1 << INSET_SHIFT + DistantShape.INSET_BITS;
     private static final int LIGHT_SHIFT = 24;
     private static final int TINT_MASK = 0xFFFFFF;
 
@@ -65,8 +67,8 @@ final class DistantSurface {
             this.count = 0;
         }
 
-        void add(int x, float bottom, int z, int size, Direction direction, BlockState state, int tint, int light,
-                 float top, int connections, int inset) {
+        void add(int x, float bottom, int z, int size, Direction direction, BlockState state, int tint,
+                 boolean isCovered, int light, float top, int connections, int inset) {
             if (this.count == this.layout.length) {
                 int capacity = Math.max(DistantTile.SIZE, this.count * 2);
                 this.layout = Arrays.copyOf(this.layout, capacity);
@@ -76,9 +78,9 @@ final class DistantSurface {
                 this.states = Arrays.copyOf(this.states, capacity);
             }
 
-            this.layout[this.count] = x | z << OFFSET_BITS | (size - 1) << SIZE_SHIFT
+            this.layout[this.count] = x | z << OFFSET_BITS | Integer.numberOfTrailingZeros(size) << SIZE_SHIFT
                     | direction.ordinal() << DIRECTION_SHIFT | connections << CONNECTIONS_SHIFT
-                    | inset << INSET_SHIFT;
+                    | inset << INSET_SHIFT | (isCovered ? COVERED_BIT : 0);
             this.colors[this.count] = (tint & TINT_MASK) | light << LIGHT_SHIFT;
             this.bottoms[this.count] = bottom;
             this.tops[this.count] = top;
@@ -136,7 +138,7 @@ final class DistantSurface {
     }
 
     int size(int i) {
-        return (this.layout[i] >>> SIZE_SHIFT & OFFSET_MASK) + 1;
+        return 1 << (this.layout[i] >>> SIZE_SHIFT & SIZE_MASK);
     }
 
     Direction direction(int i) {
@@ -149,7 +151,12 @@ final class DistantSurface {
 
     /** See {@link DistantShape#inset}. */
     int inset(int i) {
-        return this.layout[i] >>> INSET_SHIFT;
+        return this.layout[i] >>> INSET_SHIFT & DistantShape.INSET_STEPS - 1;
+    }
+
+    /** Whether a {@link DistantCover} lies on it. The tint is the whole color then. */
+    boolean isCovered(int i) {
+        return (this.layout[i] & COVERED_BIT) != 0;
     }
 
     /** The plane that a side lies in, in blocks from the tile along the axis that it faces. */

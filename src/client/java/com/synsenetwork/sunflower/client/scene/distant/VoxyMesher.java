@@ -11,6 +11,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -221,8 +222,12 @@ final class VoxyMesher {
                     }
                     int light = Mapper.getLightId(next);
                     int connections = joins ? this.connections(block.state(), x, y, z, direction.getAxis()) : 0;
-                    this.faces.add(side.x, pieceBottom, side.z, side.size, direction, block.state(), tint, light,
-                            pieceTop, connections, shape.inset(direction));
+                    long plant = direction == Direction.UP && block.top() != null ? this.plantAt(x, ny, z) : Mapper.AIR;
+                    boolean isCovered = !Mapper.isAir(plant);
+                    int color = isCovered ? this.coverColor(block.top(), tint, plant, tile.x() + x, tile.z() + z)
+                            : tint;
+                    this.faces.add(side.x, pieceBottom, side.z, side.size, direction, block.state(), color,
+                            isCovered, light, pieceTop, connections, shape.inset(direction));
                 }
             }
         }
@@ -298,6 +303,23 @@ final class VoxyMesher {
             }
         }
         return false;
+    }
+
+    /** What has a {@link DistantCover} in a voxel, or air. Of tall plants, the upper half. */
+    private long plantAt(int x, int y, int z) {
+        long voxel = this.grid.voxel(x, y, z);
+        if (Mapper.isAir(voxel) || this.blocks.of(voxel).cover() == null) {
+            return Mapper.AIR;
+        }
+        long above = this.grid.voxel(x, y + this.grid.step(), z);
+        return Mapper.isAir(above) || this.blocks.of(above).cover() == null ? voxel : above;
+    }
+
+    /** Of ground on which a plant grows. */
+    private int coverColor(VoxyBlocks.Top ground, int groundTint, long plant, int x, int z) {
+        VoxyBlocks.Block block = this.blocks.of(plant);
+        return block.cover().over(ground.isTinted() ? ARGB.multiply(ground.color(), groundTint) : ground.color(),
+                this.tint(block.state(), plant, x, z));
     }
 
     /** As 0xRRGGBB at world position {@code x}, {@code z}; the map colour where Voxy doesn't know the biome. */

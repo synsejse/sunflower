@@ -100,7 +100,8 @@ final class DistantMesher {
         int[] quads = new int[ChunkSectionLayer.values().length];
         for (int i = 0; i < looks.length; i++) {
             int index = faces == null ? i : faces.getInt(i);
-            looks[i] = materials.get(surface.state(index), surface.direction(index));
+            looks[i] = surface.isCovered(index) ? materials.covered(surface.state(index))
+                    : materials.get(surface.state(index), surface.direction(index));
             quads[looks[i].layer().ordinal()]++;
         }
 

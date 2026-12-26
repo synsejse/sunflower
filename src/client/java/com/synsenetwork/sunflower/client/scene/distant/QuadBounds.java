@@ -34,6 +34,15 @@ record QuadBounds(float minX, float minY, float minZ, float maxX, float maxY, fl
         };
     }
 
+    /** Of the quad itself, level or upright, in square blocks. Upright ones may stand diagonally in the box. */
+    float quadArea() {
+        float height = this.maxY - this.minY;
+        if (height < MAX_THICKNESS) {
+            return this.area(Direction.Axis.Y);
+        }
+        return (float) Math.hypot(this.maxX - this.minX, this.maxZ - this.minZ) * height;
+    }
+
     /** Whether the quad lies in a plane along the block's axes. */
     boolean isFlat() {
         float thickness = Math.min(this.maxX - this.minX, Math.min(this.maxY - this.minY, this.maxZ - this.minZ));

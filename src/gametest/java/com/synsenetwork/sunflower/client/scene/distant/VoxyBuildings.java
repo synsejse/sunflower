@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.Direction;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -91,6 +92,15 @@ public final class VoxyBuildings {
             if (faces.stream().anyMatch(face -> face.state().is(thin))) {
                 throw new AssertionError("Drawn though it covers too little: " + thin);
             }
+        }
+
+        // Flowers are left out, but the ground below takes on some of their color.
+        DistantFace flowerBed = faces.stream()
+                .filter(face -> face.state().is(Blocks.DIRT) && face.x() == 14 && face.z() == CROP_ROW
+                        && face.direction() == Direction.UP)
+                .findFirst().orElseThrow(() -> new AssertionError("No ground below the flower"));
+        if (!flowerBed.isCovered() || ARGB.blue(flowerBed.tint()) <= ARGB.red(flowerBed.tint())) {
+            throw new AssertionError("The ground below a blue flower isn't bluer from afar: " + flowerBed);
         }
 
         // Tinted glass takes the layer of its model and the shaders' glass, like the full-detail sections.
