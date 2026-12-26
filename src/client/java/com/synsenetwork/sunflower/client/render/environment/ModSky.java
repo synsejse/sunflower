@@ -55,12 +55,18 @@ public final class ModSky implements AutoCloseable {
         this.exists = hasDrawn;
     }
 
-    /** Draws it as the camera rays of a frame see it. Outside of any render pass. */
-    public void draw(Source source, LevelRenderState state, FrameView view) {
+    /** Settles whether this frame shows it. Before the frame's uniforms are written, which tell shaders. */
+    public void beginFrame(LevelRenderState state) {
         this.isShown = this.exists && SunflowerConfig.HANDLER.instance().modSkies
                 && state.skyRenderState.skybox == Skybox.END;
         if (!this.isShown) {
             this.release();
+        }
+    }
+
+    /** Draws it as the camera rays of a frame see it, if the frame shows it. Outside of any render pass. */
+    public void draw(Source source, LevelRenderState state, FrameView view) {
+        if (!this.isShown) {
             return;
         }
 
@@ -135,6 +141,10 @@ public final class ModSky implements AutoCloseable {
     /** Whether what mods draw right now goes into the image, and not into vanilla's main target. */
     public boolean isDrawing() {
         return this.isDrawing;
+    }
+
+    public boolean isShown() {
+        return this.isShown;
     }
 
     /** The image of this frame, as large as the traced picture, or 0 if Sunflower's own sky shows. */

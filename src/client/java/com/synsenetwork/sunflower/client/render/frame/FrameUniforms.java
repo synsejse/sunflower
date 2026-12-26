@@ -302,9 +302,11 @@ public final class FrameUniforms implements AutoCloseable {
 
     /** What of the previous frame still holds: what both have, and have made the same way. */
     private int kept(PastFrame now, PastFrame before) {
+        // Drawn all around the camera again whenever it was gone, so it doesn't depend on the last frame.
+        int modSky = Kept.MOD_SKY.bitIf(this.modSky.isShown());
         FrameView view = now.view();
         if (!view.hasHistory()) {
-            return 0;
+            return modSky;
         }
 
         FrameView last = before.view();
@@ -322,7 +324,7 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.PT_RESERVOIRS.bitIf(view.restirPt() && last.restirPt())
                 | Kept.LIGHT_GRID.bitIf(!this.lights.replaced())
                 | Kept.HELD_LIGHT.bitIf(!this.lights.newHeldLight())
-                | Kept.MOD_SKY.bitIf(this.modSky.aroundCamera() != null);
+                | modSky;
     }
 
     /** From {@code lightGridOrigin} to {@code heldLightRadiance}. */

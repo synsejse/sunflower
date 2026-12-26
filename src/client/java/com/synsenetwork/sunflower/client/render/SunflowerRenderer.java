@@ -486,6 +486,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
         float pixelSpread = 2F * settings.height()
                 / (this.projection.m11() * target.height * settings.tracedHeight());
+        this.modSky.beginFrame(state);
         FrameView view = this.uniforms.write(this.frame, tracedFrom, pixelSpread, state, settings, look.exposure(),
                 photo, unusedX, unusedY, this.distantTerrain.renderDistanceBlocks(), this.denoiser.isAvailable());
         if (!view.hasHistory()) {
@@ -758,6 +759,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.sceneBindings.write(this.frame, this.targets);
         this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
         this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
+        this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
         if (view.endBeams()) {
             SunflowerImage beams = this.sceneBindings.endBeams;
             this.passes.endBeams.descriptors.image(0, beams);
@@ -769,7 +771,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.wakes.record(cb, this.frame, this.passes.wakeStep, this.passes.wakeSlope);
         this.ctx.barriers.sceneToTracing(cb);
-        this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
+        this.ctx.profiler.mark(cb, Section.LIGHTING, "caustics and wakes");
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them. */
