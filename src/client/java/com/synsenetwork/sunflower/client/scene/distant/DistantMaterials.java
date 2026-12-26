@@ -112,9 +112,11 @@ final class DistantMaterials {
                     ? ChunkSectionLayer.SOLID : info.layer();
             boolean translucent = layer.translucent();
             // The texture of a grass block's side has grass of one color, which vanilla covers with that of the biome.
+            // The shader finds the texels of the top by an offset, for which both textures need one size.
             DistantMaterials.Material top = faces[Direction.UP.ordinal()];
             boolean isFringed = side.hasFringe() && !info.isTinted() && layer == ChunkSectionLayer.SOLID
-                    && top.tinted();
+                    && top.tinted() && top.sprite().contents().width() == info.sprite().contents().width()
+                    && top.sprite().contents().height() == info.sprite().contents().height();
             int tags = translucent ? block.ordinal() << LightWord.TRANSLUCENT_BLOCK_SHIFT
                     : isFringed ? shading | LightWord.FRINGE_BIT : shading;
             faces[direction.ordinal()] = new Material(info.sprite(), info.isTinted() || isFringed, layer, tags,

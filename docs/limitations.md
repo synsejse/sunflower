@@ -64,9 +64,10 @@ Experimental and off by default.
   the borders of the 128 blocks that are lit together.
 - **Reach**. It ends at 256 chunks, as far as a ray goes. In the Nether, fog hides everything from 256 blocks on.
 - **Simple shapes**. Stairs are whole blocks. Of grass, flowers, torches, fences and chains only the color is left, on
-  the ground below, and no color where the voxels are larger than a block. Each side of a block has one texture, so
-  connected textures and flowing fluids lose detail. The colors of biomes don't blend into each other. Silhouettes can
-  shift where the size of the voxels changes.
+  the ground below. Beyond the detail distance, only every second height of the ground or fewer have it, as voxels keep
+  the ground rather than what grows on it. Each side of a block has one texture, so connected textures and flowing
+  fluids lose detail. The colors of biomes don't blend into each other. Silhouettes can shift where the size of the
+  voxels changes.
 - **Memory**. With about 3000×3000 explored blocks of forests and hills and a radius of 128 chunks, the meshes take 298
   MiB of graphics memory at a detail of 256 blocks, 830 MiB at the default of 512 and 1,775 MiB at 1024. The peak while
   loading hasn't been measured.
