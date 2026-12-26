@@ -162,16 +162,16 @@ final class SkyScenes extends SceneGroup {
 
         this.setWeather(Weather.RAIN);
         this.goTo(NOON, inTheOpen);
-        this.screenshot("weather_snow");
+        this.screenshot("precipitation_snow");
         this.goTo(NIGHT, inTheOpen);
-        this.screenshot("weather_snow_night");
+        this.screenshot("precipitation_snow_night");
         this.run("fillbiome 184 148 184 220 164 220 desert");
         this.goTo(NOON, inTheOpen);
-        this.screenshot("weather_sandstorm");
+        this.screenshot("precipitation_sandstorm");
 
         this.run("fillbiome 184 148 184 220 164 220 plains");
         this.goTo(NOON, inTheOpen);
-        this.screenshot("weather_rain");
+        this.screenshot("precipitation_rain");
         this.configure(config -> config.weatherEffects = false);
         this.settle();
         this.context.runOnClient(client -> {
@@ -180,7 +180,7 @@ final class SkyScenes extends SceneGroup {
                 throw new AssertionError("Minecraft still extracts precipitation with weather effects off");
             }
         });
-        this.screenshot("weather_rain_off");
+        this.screenshot("precipitation_rain_off");
         this.configure(config -> config.weatherEffects = true);
         this.goTo(NOON, "202 152 192 0 -60");
         this.settle();
@@ -189,15 +189,15 @@ final class SkyScenes extends SceneGroup {
                 throw new AssertionError("Missing rain columns after enabling weather effects");
             }
         });
-        this.screenshot("weather_rain_upwards");
+        this.screenshot("precipitation_rain_upwards");
         this.goTo(NOON, underRoof);
-        this.screenshot("weather_rain_from_under_roof");
+        this.screenshot("precipitation_rain_from_under_roof");
         this.goTo(NOON, "214 152 206 90 0");
-        this.screenshot("weather_rain_from_under_leaves");
+        this.screenshot("precipitation_rain_from_under_leaves");
         this.goTo(NOON, "192 152 210 -90 0");
-        this.screenshot("weather_rain_through_glass");
+        this.screenshot("precipitation_rain_through_glass");
         this.goTo(NIGHT, inTheOpen);
-        this.screenshot("weather_rain_night");
+        this.screenshot("precipitation_rain_night");
 
         // The ground is still wet after the rain, unless the history of the world starts over.
         this.setWeather(Weather.CLEAR);
