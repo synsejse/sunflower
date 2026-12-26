@@ -342,6 +342,8 @@ extension IpbrMaterial
             if (color.r > 0.95)
             {
                 emission = luma(color) * 3.5;
+                // The tone curve lets green catch up with red in light this bright, which turned orange lemon yellow.
+                color.g *= color.g;
                 color.r *= 1.3;
                 color.b *= 0.5;
             }
