@@ -56,6 +56,9 @@ final class DistantTerrainScenes extends SceneGroup {
         }
         this.run("fill 48 48 -80 79 62 -49 water");
 
+        this.run("setblock 70 48 -60 seagrass");
+        this.run("setblock 72 48 -60 kelp");
+
         // Tall trees on Faldokar left holes below the canopy. Both leaves and solid branches stand above the pool.
         this.run("fill 48 104 -80 63 111 -65 spruce_leaves[persistent=true]");
         this.run("fill 48 96 -76 63 99 -73 spruce_log[axis=x]");

@@ -22,6 +22,8 @@ public final class VoxyBuildings {
     private static final int PANE_ROW = 9;
     private static final int FENCE_ROW = 12;
     private static final int FLOOR = 140;
+    /** The bottom of the topmost blocks of water in the pool. */
+    private static final int POOL_SURFACE = 62;
     /** The bit of the neighbour one column further along +X, in the plane of a face along Z. */
     private static final int EAST_NEIGHBOUR = 1 << 4;
 
@@ -61,6 +63,9 @@ public final class VoxyBuildings {
         }
         for (int x = 3; x <= 5; x++) {
             this.face(faces, Blocks.GLASS_PANE, x, PANE_ROW, Direction.NORTH);
+        }
+        if (faces.stream().anyMatch(face -> face.state().is(Blocks.WATER) && face.top() < POOL_SURFACE)) {
+            throw new AssertionError("Plants under water cut holes into it");
         }
         for (Block thin : new Block[]{Blocks.OAK_FENCE, Blocks.IRON_CHAIN, Blocks.COBWEB}) {
             if (faces.stream().anyMatch(face -> face.state().is(thin))) {
