@@ -24,6 +24,8 @@ final class WaterScenes extends SceneGroup {
     private static final double MAX_CAUSTICS_LIGHT = 6;
     /** How much of 255 the floor of a narrow pool is at least brighter where the low sun reaches it. */
     private static final double MIN_LOW_SUNLIGHT = 5;
+    /** How much of 255 a cave below a river may be darker because light bends in water. */
+    private static final double MAX_CAVE_SHADE = 3;
     private static final int RED_SHIFT = 16;
     private static final int WINDOW_PIXELS = 12;
     private static final double MIN_GLOW = 30;
@@ -222,6 +224,7 @@ final class WaterScenes extends SceneGroup {
         this.checkCaustics("shallow", "443.5 -50.6 7.5 0 90");
         this.checkCaustics("deep", "457.5 -55.5 4 0 90");
         this.checkLowSun();
+        this.checkCaveBehindFall();
         this.configure(config -> config.eyeAdaptation = new SunflowerConfig().eyeAdaptation);
         this.toggleHud();
         this.run("gamemode creative @a");
@@ -260,6 +263,26 @@ final class WaterScenes extends SceneGroup {
         LOGGER.info("Low sun in a narrow pool: {} of 255 brighter", difference.brighter());
         if (difference.brighter() < MIN_LOW_SUNLIGHT) {
             throw new AssertionError("A low sun changes the floor of a narrow pool by " + difference);
+        }
+    }
+
+    /** A cave below a river isn't in water. Whoever stands in the waterfall before it sees as much sun on its floor. */
+    private void checkCaveBehindFall() {
+        this.run("fill 446 -61 20 457 -53 30 stone_bricks");
+        this.run("fill 447 -60 21 457 -56 29 air");
+        this.run("fill 447 -54 21 457 -53 29 air");
+        this.run("fill 447 -54 21 457 -54 29 water strict");
+        this.run("fill 458 -60 21 458 -54 29 water strict");
+        this.goTo(EARLY_MORNING, "458.5 -60 25.5 90 20");
+        BufferedImage bent = this.picture("caustics_cave_behind_fall");
+        this.configure(config -> config.waterCaustics = false);
+        BufferedImage straight = this.picture("caustics_cave_behind_fall_off");
+        this.configure(config -> config.waterCaustics = true);
+
+        Difference difference = this.difference(bent, straight, BLOCK_PIXELS);
+        LOGGER.info("Sun behind a waterfall: {} of 255 brighter", difference.brighter());
+        if (difference.brighter() < -MAX_CAVE_SHADE) {
+            throw new AssertionError("The bend of light in water changes a cave without water by " + difference);
         }
     }
 

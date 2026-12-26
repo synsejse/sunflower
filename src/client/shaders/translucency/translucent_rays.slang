@@ -123,6 +123,15 @@ static const float NO_CAUSTICS = -1;
 // view.
 static const float BEAM_CONTRAST = 2;
 
+// Vanilla draws water a millimeter away from the slabs, grates and other blocks that it touches. Rays from these start
+// there too, and would meet that surface or miss it by chance. They all count as starting in water.
+static const float WATER_GAP = 0.002;
+
+bool isTouchingWater(SceneHit hit)
+{
+    return hit.translucentBlock() == TranslucentBlock::Water && hit.distance < WATER_GAP;
+}
+
 // Multiplies what all blocks on the way leave of a light, linear.
 struct TintFilter : IHitFilter
 {
@@ -162,7 +171,7 @@ struct TintFilter : IHitFilter
         if (isWater(surface.translucentBlock))
         {
             // More water falls in here, so the light has further to go through it.
-            if (surface.isCovered)
+            if (surface.isCovered || isTouchingWater(hit))
                 return false;
             bool leaves = surface.translucentBlock == TranslucentBlock::WaterInside;
             waterDepth += leaves ? hit.distance : -hit.distance;
@@ -196,6 +205,16 @@ struct TintFilter : IHitFilter
         return all(tint == 0);
     }
 
+    // Forgets what it has met.
+    [mutating]
+    void clear()
+    {
+        tint = 1;
+        tintDistance = MAX_DISTANCE;
+        waterDepth = 0;
+        waterTint = 0;
+    }
+
     float3 share()
     {
         return waterDepth > 0 ? tint * waterTransmittance(waterDepth, waterTint.rgb / waterTint.a) : tint;
@@ -210,11 +229,11 @@ struct WaterSurfaceFilter : IHitFilter
     [mutating]
     bool stopsAt(SceneHit hit)
     {
-        return isWater(hit.translucentBlock()) && !hit.surface(direction).isCovered;
+        return isWater(hit.translucentBlock()) && !isTouchingWater(hit) && !hit.surface(direction).isCovered;
     }
 };
 
-// How far it is from a point in water to the surface, 0 if the point isn't in water.
+// How far it is from a point in water to the surface, 0 if the point isn't in water. It looks through solid blocks.
 float distanceToWaterSurface(inout RayQuery<RAY_FLAG_NONE> query, float3 position, float3 direction)
 {
     RayDesc ray = { position, 0, direction, MAX_DISTANCE };
@@ -240,10 +259,16 @@ float distanceToBlocker(inout RayQuery<RAY_FLAG_NONE> query, float3 origin, floa
         filter.direction = bent;
         RayDesc ray = { origin, 0, bent, depth + ORIGIN_BIAS };
         SceneHit blocker = traverse(query, ray, flags, mask, filter);
-        if (blocker.exists())
-            return blocker.distance;
         filter.direction = direction;
         filter.tint *= shareIntoWater(direction);
+        if (blocker.exists())
+        {
+            if (distanceToWaterSurface(query, origin, direction) > 0)
+                return blocker.distance;
+            // This may be a cave below a river, and light can still come in from the side.
+            filter.clear();
+            depth = 0;
+        }
     }
 
     float nearest = filter.tintDistance;
