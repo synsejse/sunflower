@@ -309,7 +309,7 @@ Experimental and off by default.
   [README](../README.md#license). The licences of the libraries are in each jar under `natives/<system>/licenses`.
 - **Systems**. Linux and Windows on x86-64. Linux needs glibc 2.28 or newer, which rules out Alpine, and DLSS also needs
   the system's libstdc++. All libraries load on Debian 11 and 13, in a container without a GPU.
-- **Disk space**. The Linux jar takes 95 MiB and the Windows jar 105 MiB (built on 24 December 2026). The first start
+- **Disk space**. The Linux jar takes 96 MiB and the Windows jar 106 MiB (built on 26 December 2026). The first start
   unpacks another 219 or 186 MiB into `sunflower/natives`, which stay there when the mod is removed. A library that
   the player replaces there lasts until a jar with another set of libraries is installed.
 
