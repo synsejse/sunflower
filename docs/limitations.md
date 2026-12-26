@@ -255,8 +255,9 @@ Experimental and off by default.
 
 ## FSR 4 Upscaling
 
-- **GPU support**. Only a Radeon RX 9060 XT has been tested. The settings screen says why FSR 4 stays off, but a context
-  can still fail on a GPU that has all the extensions. Linux also needs `VK_EXT_cooperative_matrix_maintenance1`.
+- **GPU support**. Only a Radeon RX 9060 XT has been tested. FSR 4 multiplies by matrices of 16x16 8-bit floats, which
+  NVIDIA's driver doesn't offer, so it stays off there. The settings screen says so. Linux also needs
+  `VK_EXT_cooperative_matrix_maintenance1`.
 - **Tested scenes** are a canal by day, torches at night, rain, caves, water up close, smoke, hands, fast turns, flights
   over a city and headless HDR10.
 - **Noise is enlarged too**. The denoisers work on fewer pixels, so grain and lag cover more of the screen. Still

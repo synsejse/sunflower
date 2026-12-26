@@ -22,7 +22,7 @@ final class FsrUpscaling implements Upscaling {
 
     /** @throws IllegalStateException if the device or the library is missing something */
     static FsrUpscaling load(SunflowerVulkanContext ctx, FsrVersion version) {
-        version.checkDevice(ctx.vkDevice().getCapabilities());
+        version.checkDevice(ctx.vkDevice());
         return new FsrUpscaling(FsrLibrary.load(version, ctx));
     }
 

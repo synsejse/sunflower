@@ -8,7 +8,6 @@ import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import org.lwjgl.vulkan.VKCapabilitiesDevice;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.MemorySegment;
@@ -27,9 +26,8 @@ final class FsrFrameGeneration implements FrameGeneration {
 
     /** @throws IllegalStateException if the device or the library is missing something */
     static FsrFrameGeneration load(SunflowerVulkanContext ctx, FsrVersion version) {
-        VKCapabilitiesDevice capabilities = ctx.vkDevice().getCapabilities();
-        version.checkDevice(capabilities);
-        if (version == FsrVersion.FSR_4 && !capabilities.VK_EXT_shader_image_atomic_int64) {
+        version.checkDevice(ctx.vkDevice());
+        if (version == FsrVersion.FSR_4 && !ctx.vkDevice().getCapabilities().VK_EXT_shader_image_atomic_int64) {
             throw new IllegalStateException("device lacks VK_EXT_shader_image_atomic_int64");
         }
         return new FsrFrameGeneration(FsrFrameGenerationLibrary.load(version, ctx));
