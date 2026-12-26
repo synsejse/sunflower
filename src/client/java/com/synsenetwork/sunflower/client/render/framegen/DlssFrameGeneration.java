@@ -20,8 +20,7 @@ import java.nio.LongBuffer;
 /**
  * NVIDIA's DLSS Frame Generation, on devices that were created with {@code RayTracingFeatures.DLSS}, driven through NGX
  * as the DLSS-FG guide describes for applications that present the pictures themselves. It needs an RTX 40 or newer.
- * Pictures at more than one point between two frames take an RTX 50. This implementation has never run. See
- * {@code DlssFrameGenerationLibrary} and {@code docs/limitations.md}.
+ * Pictures at more than one point between two frames take an RTX 50.
  */
 final class DlssFrameGeneration implements FrameGeneration {
     /** Flips the y axis of clip space, as NGX takes row 0 of an image for the top one and ours is the bottom one. */

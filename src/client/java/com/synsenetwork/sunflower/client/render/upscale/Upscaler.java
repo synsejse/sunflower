@@ -25,7 +25,9 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * <p>Takes no memory while it is off.
  */
 public final class Upscaler implements AutoCloseable {
-    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
+    /** DLSS clears the picture before it writes to it, which the last flag is for. */
+    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
+            | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
     private final SunflowerVulkanContext ctx;
     private final Choices<UpscalerKind, Upscaling> upscalings;

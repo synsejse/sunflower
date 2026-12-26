@@ -12,13 +12,6 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * {@code docs/limitations.md}.
  */
 final class DlssUpscaling implements Upscaling {
-    /**
-     * DLSS takes the jitter as how far the picture moved, like FSR: the other way from where the rays went, by our
-     * reading of its guide. {@code -Dsunflower.dlssFlipJitter=true} hands it where the rays went instead, for a tester
-     * whose still pictures shimmer.
-     */
-    private static final float JITTER_SIGN = Boolean.getBoolean("sunflower.dlssFlipJitter") ? 1 : -1;
-
     private final SunflowerVulkanContext ctx;
     private final DlssLibrary library;
 
@@ -75,9 +68,10 @@ final class DlssUpscaling implements Upscaling {
         return new Context() {
             @Override
             public void record(VkCommandBuffer cb, Frame frame) {
+                // Like FSR, DLSS counts the jitter as what moves the picture, which is the other way from the rays.
                 DlssUpscaling.this.library.evaluate(feature, cb, frame.color(), frame.depth(), frame.motion(),
-                        frame.guides(), frame.picture(), JITTER_SIGN * frame.jitter().x(),
-                        JITTER_SIGN * frame.jitter().y(), frame.frameMs(), frame.resets());
+                        frame.guides(), frame.picture(), -frame.jitter().x(), -frame.jitter().y(), frame.frameMs(),
+                        frame.resets());
             }
 
             @Override

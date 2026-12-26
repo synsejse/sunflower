@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.client.dlss;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.lwjgl.system.Platform;
+import org.lwjgl.system.libffi.FFIType;
+import org.lwjgl.system.libffi.LibFFI;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -60,6 +62,7 @@ public final class NgxLibrary {
     private static final long COMMON_INFO_PATH_COUNT = 8;
     private static final long COMMON_INFO_LOG_CALLBACK = 24;
     private static final long COMMON_INFO_LOG_LEVEL = 32;
+    private static final long COMMON_INFO_LOG_NOWHERE_ELSE = 36;
 
     /** {@code NVSDK_NGX_FeatureDiscoveryInfo}, with its {@code NVSDK_NGX_ProjectIdDescription} inline. */
     private static final long DISCOVERY_BYTES = 56;
@@ -108,13 +111,13 @@ public final class NgxLibrary {
     private final Path folder;
     private final Charset wideCharset;
     private final int wideCharBytes;
-    private final MethodHandle initWithProjectId;
+    private final NgxSetupCall initWithProjectId;
     private final MethodHandle shutdown;
     private final MethodHandle getCapabilityParameters;
     private final MethodHandle destroyParameters;
-    private final MethodHandle getFeatureRequirements;
-    private final MethodHandle getDeviceExtensionRequirements;
-    private final MethodHandle createFeature;
+    private final NgxSetupCall getFeatureRequirements;
+    private final NgxSetupCall getDeviceExtensionRequirements;
+    private final NgxSetupCall createFeature;
     private final MethodHandle evaluateFeature;
     private final MethodHandle releaseFeature;
     final MethodHandle setInt;
@@ -137,17 +140,21 @@ public final class NgxLibrary {
             this.wideCharBytes = 4;
         }
 
-        this.initWithProjectId = this.bind(symbols, "NVSDK_NGX_VULKAN_Init_with_ProjectID", ADDRESS, JAVA_INT, ADDRESS,
-                ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT);
+        FFIType pointer = LibFFI.ffi_type_pointer;
+        FFIType integer = LibFFI.ffi_type_sint32;
+        this.initWithProjectId = new NgxSetupCall(symbols.findOrThrow("NVSDK_NGX_VULKAN_Init_with_ProjectID"),
+                pointer, integer, pointer, pointer, pointer, pointer, pointer, pointer, pointer, pointer, integer);
+        this.getFeatureRequirements = new NgxSetupCall(
+                symbols.findOrThrow("NVSDK_NGX_VULKAN_GetFeatureRequirements"), pointer, pointer, pointer, pointer);
+        this.getDeviceExtensionRequirements = new NgxSetupCall(
+                symbols.findOrThrow("NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements"),
+                pointer, pointer, pointer, pointer, pointer);
+        this.createFeature = new NgxSetupCall(symbols.findOrThrow("NVSDK_NGX_VULKAN_CreateFeature1"),
+                pointer, pointer, integer, pointer, pointer);
+
         this.shutdown = this.bind(symbols, "NVSDK_NGX_VULKAN_Shutdown1", ADDRESS);
         this.getCapabilityParameters = this.bind(symbols, "NVSDK_NGX_VULKAN_GetCapabilityParameters", ADDRESS);
         this.destroyParameters = this.bind(symbols, "NVSDK_NGX_VULKAN_DestroyParameters", ADDRESS);
-        this.getFeatureRequirements = this.bind(symbols, "NVSDK_NGX_VULKAN_GetFeatureRequirements",
-                ADDRESS, ADDRESS, ADDRESS, ADDRESS);
-        this.getDeviceExtensionRequirements = this.bind(symbols,
-                "NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
-        this.createFeature = this.bind(symbols, "NVSDK_NGX_VULKAN_CreateFeature1",
-                ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
         this.evaluateFeature = this.bind(symbols, "NVSDK_NGX_VULKAN_EvaluateFeature_C",
                 ADDRESS, ADDRESS, ADDRESS, ADDRESS);
         this.releaseFeature = this.bind(symbols, "NVSDK_NGX_VULKAN_ReleaseFeature", ADDRESS);
@@ -229,7 +236,8 @@ public final class NgxLibrary {
     }
 
     /**
-     * {@code NVSDK_NGX_FeatureCommonInfo}: the folder of the feature libraries, and where NGX logs to besides its file.
+     * {@code NVSDK_NGX_FeatureCommonInfo}: the folder of the feature libraries, and what NGX logs to in place of
+     * the terminal and files of its own.
      *
      * @param logCallback {@code void(const char *message, NVSDK_NGX_Logging_Level, NVSDK_NGX_Feature)}, called from
      *                    any thread
@@ -243,6 +251,7 @@ public final class NgxLibrary {
         info.set(JAVA_INT, COMMON_INFO_PATH_COUNT, 1);
         info.set(ADDRESS, COMMON_INFO_LOG_CALLBACK, logCallback);
         info.set(JAVA_INT, COMMON_INFO_LOG_LEVEL, LOGGING_ON);
+        info.set(JAVA_BOOLEAN, COMMON_INFO_LOG_NOWHERE_ELSE, true);
         return info;
     }
 
@@ -265,8 +274,8 @@ public final class NgxLibrary {
     Requirement requirement(long instance, long physicalDevice, MemorySegment discoveryInfo) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment requirement = arena.allocate(REQUIREMENT_BYTES, Integer.BYTES);
-            int result = (int) this.getFeatureRequirements.invokeExact(MemorySegment.ofAddress(instance),
-                    MemorySegment.ofAddress(physicalDevice), discoveryInfo, requirement);
+            int result = this.getFeatureRequirements.invoke(instance, physicalDevice, discoveryInfo.address(),
+                    requirement.address());
             if (failed(result)) {
                 return new Requirement(false, "driver requirement query failed: " + describe(result));
             }
@@ -294,8 +303,6 @@ public final class NgxLibrary {
                 reasons.add("driver requirement unknown (0x" + Integer.toHexString(unsupported) + ")");
             }
             return new Requirement(false, String.join(", ", reasons));
-        } catch (Throwable e) {
-            throw failure("NVSDK_NGX_VULKAN_GetFeatureRequirements", e);
         }
     }
 
@@ -304,8 +311,8 @@ public final class NgxLibrary {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment count = arena.allocate(JAVA_INT);
             MemorySegment pProperties = arena.allocate(ADDRESS);
-            this.check((int) this.getDeviceExtensionRequirements.invokeExact(MemorySegment.ofAddress(instance),
-                    MemorySegment.ofAddress(physicalDevice), discoveryInfo, count, pProperties),
+            this.check(this.getDeviceExtensionRequirements.invoke(instance, physicalDevice, discoveryInfo.address(),
+                    count.address(), pProperties.address()),
                     "NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements");
 
             // NGX keeps the array.
@@ -317,8 +324,6 @@ public final class NgxLibrary {
                 names.add(properties.getString(i * EXTENSION_PROPERTIES_BYTES));
             }
             return names;
-        } catch (Throwable e) {
-            throw failure("NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements", e);
         }
     }
 
@@ -326,25 +331,22 @@ public final class NgxLibrary {
      * Readies NGX for the game's device. Once per device, before anything but {@link #requirement} and
      * {@link #deviceExtensions}.
      *
-     * @param dataPath a folder that NGX can write its logs to, which has to exist
+     * @param dataPath a folder that NGX can write to, which has to exist
      * @throws IllegalStateException with what NGX returned, if the GPU, driver or system can't run it
      */
     void init(String projectId, String engineVersion, String dataPath, long instance, long physicalDevice,
               long device, long getInstanceProcAddr, long getDeviceProcAddr, MemorySegment commonInfo) {
         try (Arena arena = Arena.ofConfined()) {
-            int result = (int) this.initWithProjectId.invokeExact(arena.allocateFrom(projectId), ENGINE_CUSTOM,
-                    arena.allocateFrom(engineVersion), this.wideString(arena, dataPath),
-                    MemorySegment.ofAddress(instance), MemorySegment.ofAddress(physicalDevice),
-                    MemorySegment.ofAddress(device), MemorySegment.ofAddress(getInstanceProcAddr),
-                    MemorySegment.ofAddress(getDeviceProcAddr), commonInfo, SDK_VERSION);
+            int result = this.initWithProjectId.invoke(arena.allocateFrom(projectId).address(), ENGINE_CUSTOM,
+                    arena.allocateFrom(engineVersion).address(), this.wideString(arena, dataPath).address(),
+                    instance, physicalDevice, device, getInstanceProcAddr, getDeviceProcAddr, commonInfo.address(),
+                    SDK_VERSION);
             if (result == FEATURE_NOT_SUPPORTED && Platform.get() == Platform.LINUX) {
                 // It says so of any GPU when it can't load what the driver brings.
                 throw new IllegalStateException("the GPU can't run it, or the driver's libnvidia-ngx.so.1 or "
                         + "libnvidia-ml.so.1 isn't where libraries are looked for (LD_LIBRARY_PATH)");
             }
             this.check(result, "NVSDK_NGX_VULKAN_Init_with_ProjectID");
-        } catch (Throwable e) {
-            throw failure("NVSDK_NGX_VULKAN_Init_with_ProjectID", e);
         }
     }
 
@@ -390,12 +392,9 @@ public final class NgxLibrary {
     MemorySegment createFeature(long device, long commandBuffer, int feature, NgxParameters parameters) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment pHandle = arena.allocate(ADDRESS);
-            this.check((int) this.createFeature.invokeExact(MemorySegment.ofAddress(device),
-                    MemorySegment.ofAddress(commandBuffer), feature, parameters.segment, pHandle),
-                    "NVSDK_NGX_VULKAN_CreateFeature1");
+            this.check(this.createFeature.invoke(device, commandBuffer, feature, parameters.segment.address(),
+                    pHandle.address()), "NVSDK_NGX_VULKAN_CreateFeature1");
             return pHandle.get(ADDRESS, 0);
-        } catch (Throwable e) {
-            throw failure("NVSDK_NGX_VULKAN_CreateFeature1", e);
         }
     }
 

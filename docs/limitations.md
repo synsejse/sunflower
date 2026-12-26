@@ -41,7 +41,7 @@ A missing test doesn't mean that something is broken.
 | --- | --- | --- |
 | High | Moderate | [Windows itself](#windows-only-run-in-wine). The jar for it has only run in Wine. |
 | High | Moderate | [Distant terrain](#distant-terrain) on servers, and its peak memory while it loads. |
-| High | Hard | [DLSS](#dlss-never-run) on an NVIDIA GPU. |
+| High | Moderate | [DLSS](#dlss) in play, and on other NVIDIA GPUs. |
 | Medium | Moderate | [FSR 4](#fsr-4-upscaling) and [FSR 3.1](#fsr-31) on other GPUs. |
 | Medium | Hard | [HDR](#hdr-output-experimental), [frame pacing](#fsr-frame-generation) and [mouse latency](#frame-warp) on real displays. |
 
@@ -315,35 +315,22 @@ Experimental and off by default.
   unpacks another 219 or 186 MiB into `sunflower/natives`, which stay there when the mod is removed. A library that
   the player replaces there lasts until a jar with another set of libraries is installed.
 
-## DLSS (never run)
+## DLSS
 
-Nothing here has run on an NVIDIA GPU. On the Radeon, a stand-in for NVIDIA's library upscaled, took the inputs of Ray
-Reconstruction and made up to three pictures between two frames, without validation errors and through 1,300 random
-changes of settings, window sizes and places. It was written after NVIDIA's guides and isn't part of this repository. It
-shows that the game hands over what the guides ask for, not what DLSS makes of it.
-
-What to check first on an NVIDIA GPU:
-
-- **Jitter**. If still pictures shimmer, `-Dsunflower.dlssFlipJitter=true` reverses its sign.
-- **Motion scale of frame generation**. NVIDIA's guide wants pixels and its header a range from -1 to 1. Ours is in
-  pixels. Look here if generated pictures move too far or not at all.
-- **Matrices, image layouts and synchronization** follow our reading of the guides.
-- **Ray Reconstruction**. Its picture and cost are unknown. Fog, clouds and see-through layers are blended over the
-  light before it is denoised, so noisy light behind them comes out slightly too dark. Layers and mirrors share one
-  motion vector with what is behind them.
-- **Frame generation** is asked for separately, so it can be missing where upscaling works. At 3x and 4x only the
-  presenting has run, with one picture of FSR in place of all: 138 and 179 pictures per second, on average 1.3 and 2.2
-  ms off an even pace.
+- **GPU support**. Only an RTX 5080 with driver 620.85.02 for Linux has been tested. Upscaling, Ray Reconstruction and
+  frame generation at 2x, 3x and 4x pass their game tests on it, and frame generation also on headless HDR10. Nobody has
+  judged them in play yet.
+- **Validation** reports missing synchronization between commands of DLSS itself, on its own images and buffers
+  (`nv.ngx.dlssd.resource`, `nv.ngx.dlssg.resource`). It reports nothing about ours.
+- **Ray Reconstruction**. Fog, clouds and see-through layers are blended over the light before it is denoised, so noisy
+  light behind them comes out slightly too dark. Layers and mirrors share one motion vector with what is behind them.
+- **More than 4x**. The driver reports up to 6x for the RTX 5080, which the settings don't offer.
 - **Finding the driver**. NVIDIA's library looks for `libnvidia-ngx.so.1` and `libnvidia-ml.so.1`. If DLSS doesn't start
   on Linux, check whether the loader finds these files. The development shell adds NixOS' `/run/opengl-driver/lib` for
   them.
 - **Paths**. On Linux, NVIDIA's library only finds its features in a folder whose path is ASCII.
   `-Dsunflower.natives=<folder>` names another folder than that of the game.
-- **Logs** should end up in the game's log and in `sunflower/ngx`.
 - **Windows**. It is unverified that the four NVIDIA DLLs of the jar load together there.
-
-An RTX 5080 with driver 621.73 for Linux [reports](https://vulkan.gpuinfo.org/displayreport.php?id=54303) every
-extension, feature and format that Sunflower asks for.
 
 ## Frame Warp
 

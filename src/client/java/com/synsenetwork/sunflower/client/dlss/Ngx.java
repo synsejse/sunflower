@@ -32,8 +32,8 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /**
  * NVIDIA's NGX on the game's device, which DLSS, Ray Reconstruction and frame generation share. It is readied when a
- * feature is first asked for, and only on NVIDIA GPUs, so that it costs nothing elsewhere. Its log goes to the game's
- * log and to {@code sunflower/ngx} in the game's folder. Render thread only, as NGX isn't thread-safe.
+ * feature is first asked for, and only on NVIDIA GPUs, so that it costs nothing elsewhere. Render thread only, as NGX
+ * isn't thread-safe.
  */
 public final class Ngx implements AutoCloseable {
     private static final int NVIDIA_VENDOR_ID = 0x10DE;
@@ -45,12 +45,11 @@ public final class Ngx implements AutoCloseable {
     private static final String SDK_VERSION_FILE = "dlss-sdk-version";
     private static final String UNKNOWN_SDK_VERSION = "Unknown";
     /**
-     * What NGX calls errors while all is well: it looks for a file with settings, and for a program that updates it,
-     * over and over.
+     * What NGX calls errors while all is well: it looks for a file with settings, for a program that updates it, for
+     * a folder with newer features, and at features that came with the driver, over and over.
      */
-    private static final List<String> USUAL_ERRORS = List.of("Invalid configuration file", "nvidia-ngx-updater");
-    /** {@code NVSDK_NGX_LOGGING_LEVEL_VERBOSE} */
-    private static final int LOG_LEVEL_VERBOSE = 2;
+    private static final List<String> USUAL_ERRORS = List.of("Invalid configuration file", "nvidia-ngx-updater",
+            "could not create model folder", "libnvidia-ngx-builtin");
 
     private final SunflowerVulkanContext ctx;
     private @Nullable NgxLibrary library;
@@ -162,7 +161,7 @@ public final class Ngx implements AutoCloseable {
         try {
             Files.createDirectories(data);
         } catch (IOException e) {
-            throw new IllegalStateException("cannot create NGX log folder " + data, e);
+            throw new IllegalStateException("cannot create a folder for NGX: " + data, e);
         }
 
         // The upcall lives as long as the game, as NGX may log from its own threads until it is shut down.
@@ -190,7 +189,7 @@ public final class Ngx implements AutoCloseable {
             throw e;
         }
 
-        Sunflower.LOGGER.info("NGX is ready, loading features from {} and logging to {}", loaded.folder(), data);
+        Sunflower.LOGGER.info("NGX is ready, loading features from {}", loaded.folder());
         return loaded;
     }
 
@@ -225,16 +224,19 @@ public final class Ngx implements AutoCloseable {
         }
     }
 
-    /** Called by NGX from any of its threads. Nothing may be thrown back into it. */
+    /**
+     * Called by NGX from any of its threads. Nothing may be thrown back into it. Its many lines about each feature that
+     * it makes are only for {@code debug.log}.
+     */
     private void log(MemorySegment message, int level, int feature) {
         try {
             String text = message.reinterpret(Long.MAX_VALUE).getString(0).strip();
-            if (level >= LOG_LEVEL_VERBOSE || USUAL_ERRORS.stream().anyMatch(text::contains)) {
-                Sunflower.LOGGER.debug("NGX: {}", text);
-            } else if (text.toLowerCase(Locale.ROOT).contains("error")) {
+            boolean isError = text.toLowerCase(Locale.ROOT).contains("error")
+                    && USUAL_ERRORS.stream().noneMatch(text::contains);
+            if (isError) {
                 Sunflower.LOGGER.warn("NGX: {}", text);
             } else {
-                Sunflower.LOGGER.info("NGX: {}", text);
+                Sunflower.LOGGER.debug("NGX: {}", text);
             }
         } catch (Throwable ignored) {
             // A message lost is better than a crash inside the driver.
