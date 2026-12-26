@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
+import com.synsenetwork.sunflower.client.scene.material.SpriteBounds;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import com.synsenetwork.sunflower.client.scene.section.LightWord;
@@ -12,6 +13,7 @@ import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
@@ -28,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What each side of a block state looks like from afar, from the models of one resource reload: the sprite, layer and
- * material of the largest quad that faces that way, as vanilla's sections would have them. Meshes keep the atlas
+ * material of the quad that shows most of itself that way, as vanilla's sections would have them. Meshes keep the atlas
  * coordinates that these give, so a reload has to rebuild them: see {@link #isCurrent}. Any thread: the mesh worker and
  * the render thread both mesh with it.
  */
@@ -88,13 +90,16 @@ final class DistantMaterials {
         TranslucentBlock block = TranslucentBlock.of(state);
         int shading = this.foliage.stillShading(state);
         for (Direction direction : DIRECTIONS) {
-            // A side's own quads come first, then those inside the block that face the same way, as panes have.
+            // A side's own quads come first, then those inside the block that face the same way, as panes have. The
+            // cones that some mods lay over leaves have a quad as large as that of the leaves, but it is mostly empty.
             BakedQuad largest = null;
             float largestArea = 0;
             for (BlockStateModelPart part : parts) {
                 for (Direction culling : new Direction[]{direction, null}) {
                     for (BakedQuad quad : part.getQuads(culling)) {
-                        float area = QuadBounds.of(quad).area(quad.direction().getAxis());
+                        SpriteContents texture = quad.materialInfo().sprite().contents();
+                        float area = QuadBounds.of(quad).area(quad.direction().getAxis())
+                                * ((SpriteBounds.Holder) texture).sunflower$bounds().coverage();
                         if (quad.direction() == direction && area > largestArea) {
                             largest = quad;
                             largestArea = area;
