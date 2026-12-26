@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
+import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.Direction;
@@ -106,6 +107,14 @@ public final class VoxyBuildings {
                 Blocks.GRASS_BLOCK.defaultBlockState().setValue(BlockStateProperties.SNOWY, true), Direction.UP);
         if (snowy.surface() != renderer.materials().block(Blocks.SNOW.defaultBlockState())) {
             throw new AssertionError("Snowy grass isn't white from afar: " + snowy);
+        }
+
+        // The grass on the sides of a grass block has the color of the biome too.
+        DistantMaterials.Material grass = materials.get(Blocks.GRASS_BLOCK.defaultBlockState(), Direction.UP);
+        DistantMaterials.Material grassSide = materials.get(Blocks.GRASS_BLOCK.defaultBlockState(), Direction.NORTH);
+        if (!grassSide.tinted() || grassSide.fringe() != grass.sprite()
+                || (grassSide.lightTags() & LightWord.FRINGE_BIT) == 0) {
+            throw new AssertionError("Grass doesn't hang over the side of its block from afar: " + grassSide);
         }
     }
 

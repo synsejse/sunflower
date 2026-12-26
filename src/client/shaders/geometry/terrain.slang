@@ -49,6 +49,8 @@ static const uint DYNAMIC_NORMAL_WORD = 7;
 static const uint TINT_WORD = 3;
 static const uint UV_WORD = 4;
 static const uint LIGHT_WORD = 6;
+// How far the grass of a grass block hangs down its sides in vanilla's texture.
+static const float FRINGE_HEIGHT = 3 / 16.0;
 
 // One per BLAS geometry, 64 bytes, written by TlasBuilder.putRecord.
 public struct GeometryRecord
@@ -274,6 +276,9 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
         ? a.word.air * weights.x + b.word.air * weights.y + c.word.air * weights.z
         : 0;
     surface.foliage = isDynamic || isTranslucentTerrain ? Foliage::None : a.word.foliage;
+    // The color is for the fringe alone, see addFringe.
+    if (!isDynamic && !isTranslucentTerrain && a.word.hasFringe)
+        surface.tint = 1;
     if (!isDynamic)
         return surface;
 
@@ -293,6 +298,28 @@ public Surface loadSurface(GeometryRecord record, uint triangle, float2 barycent
             surface.normal = -surface.normal;
     }
     return surface;
+}
+
+// The upper edge of a distant grass block's side shows the top of the block, whose grass has the color of the biome.
+// loadSurface leaves that out, as it takes registers that bounces of light and reflections would pay for: 1 ms of
+// indirect light on a Radeon RX 9060 XT.
+public void addFringe(GeometryRecord record, uint triangle, float2 barycentrics, inout Surface surface)
+{
+    if (record.hasFlag(FLAG_DYNAMIC) || record.layer == LAYER_TRANSLUCENT)
+        return;
+
+    uint3 offsets = vertexIndices(record, triangle) * TERRAIN_VERTEX_WORDS;
+    uint* words = bit_cast<uint*>(record.vertexBuffer);
+    // The first corner is an upper one in the first triangle of a quad and a lower one in the second.
+    float depth = (triangle & 1) == 0 ? barycentrics.x + barycentrics.y : 1 - barycentrics.x - barycentrics.y;
+    if (!LightWord(words[offsets.x + LIGHT_WORD]).hasFringe || depth >= FRINGE_HEIGHT)
+        return;
+
+    surface.tint = loadTint(words + offsets.x);
+    // In place of a color, the second corner has the way from the side's texture to that of the top.
+    float2 toTop = unpackSnorm2x16ToFloat(words[offsets.y + TINT_WORD]);
+    surface.uv += toTop;
+    surface.mapping.uvMiddle += toTop;
 }
 
 // What MaterialClassifier takes the surface that was hit for.

@@ -139,8 +139,8 @@ float sideShare(float3 direction)
     return pow2(direction.z) - pow2(direction.x);
 }
 
-// Light over pi from one direction, linear. On average it is ambientColor, but each part of the Overworld's sky lends it
-// its own color.
+// Light over pi from one direction, linear. On average it is ambientColor, but each part of the Overworld's sky lends
+// it its own color.
 float3 skyGlowFrom(float3 direction)
 {
     float3 ambient = gammaToLinear(ambientColorFrom(direction));

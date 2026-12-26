@@ -51,6 +51,14 @@ public struct SceneHit
         return loadSurface(geometryRecords[record], triangle, barycentrics, rayDirection);
     }
 
+    // For what is looked at, with the details that no other ray needs.
+    public Surface viewedSurface(float3 rayDirection)
+    {
+        Surface surface = surface(rayDirection);
+        addFringe(geometryRecords[record], triangle, barycentrics, surface);
+        return surface;
+    }
+
     public TranslucentBlock translucentBlock()
     {
         return loadTranslucentBlock(geometryRecords[record], triangle);

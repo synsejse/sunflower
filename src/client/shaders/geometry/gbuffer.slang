@@ -100,7 +100,7 @@ void writeNormals(uint2 pixel, Surface surface, float3 normal, float roughness, 
 void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit hit,
                                        float3 direction, RayFootprint footprint, float waterDistance)
 {
-    ShadedHit shaded = ShadedHit(hit, direction, footprint);
+    ShadedHit shaded = ShadedHit(hit, hit.viewedSurface(direction), direction, footprint);
     Surface surface = shaded.surface;
     writeGeometry(pixel, hit, surface, waterDistance);
 

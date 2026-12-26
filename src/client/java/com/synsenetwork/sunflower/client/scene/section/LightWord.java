@@ -19,6 +19,8 @@ public final class LightWord {
     public static final int WAVE_SHIFT = 14;
     /** A {@code FoliageType.Shading}. */
     public static final int SHADING_SHIFT = 24;
+    /** The upper edge of a distant block's side looks like its top, as with grass. See {@code DistantMaterials}. */
+    public static final int FRINGE_BIT = 1 << 26;
     /** Whether the plant gives way to whoever walks through it. */
     public static final int BENDS_SHIFT = 27;
     /** The light level that the model gives the quad by itself. */

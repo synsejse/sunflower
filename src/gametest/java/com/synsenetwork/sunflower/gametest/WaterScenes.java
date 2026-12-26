@@ -282,7 +282,7 @@ final class WaterScenes extends SceneGroup {
         this.run("gamemode creative @a");
     }
 
-    /** Two windows of the same glass from inside, with a wall behind both. Only one is in the sun, which it glows in. */
+    /** Two windows of the same glass from inside, with a wall behind both. Only one is in the sun and glows. */
     void sunThroughWindows() {
         this.run("gamemode spectator @a");
         this.visit("560.5 -59.6 6.5 -90 0");

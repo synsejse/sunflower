@@ -71,7 +71,12 @@ public struct ShadedHit
 
     public __init(SceneHit hit, float3 direction, RayFootprint footprint)
     {
-        surface = hit.surface(direction);
+        this = ShadedHit(hit, hit.surface(direction), direction, footprint);
+    }
+
+    public __init(SceneHit hit, Surface hitSurface, float3 direction, RayFootprint footprint)
+    {
+        surface = hitSurface;
         bool isLeaf = surface.foliage == Foliage::Leaves;
         surface = foliageSurface(surface);
         material = materialOf(hit, surface, direction, footprint);

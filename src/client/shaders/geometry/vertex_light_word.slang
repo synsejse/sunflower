@@ -89,7 +89,13 @@ public struct LightWord
 
     public property Foliage foliage
     {
-        get { return Foliage(field(24, 3)); }
+        get { return Foliage(field(24, 2)); }
+    }
+
+    // Whether the upper edge of a distant block's side looks like its top, from DistantMesher.
+    public property bool hasFringe
+    {
+        get { return field(26, 1) != 0; }
     }
 
     // Whether it gives way to whoever walks through it.

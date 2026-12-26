@@ -174,6 +174,11 @@ final class DistantMesher {
     private void write(ByteBuffer out, DistantSurface surface, int index, DistantMaterials.Material material) {
         TextureAtlasSprite sprite = material.sprite();
         int color = material.tinted() ? Integer.reverseBytes(surface.tint(index) << 8 | 0xFF) : -1;
+        // Every triangle has the color in its first and last corner, which leaves the other for the way to the texture
+        // of the fringe. See addFringe in terrain.slang.
+        TextureAtlasSprite fringe = material.fringe();
+        int middleColor = fringe == null ? color
+                : snorm16(fringe.getU0() - sprite.getU0()) | snorm16(fringe.getV0() - sprite.getV0()) << 16;
         // Block light in bits 4–7 and sky light in bits 20–23 as vanilla has them, then our own.
         int word = (surface.light(index) & 0xF0) | (surface.light(index) & 0xF) << 20 | material.lightTags();
         if (material.joinsGlass()) {
@@ -216,11 +221,16 @@ final class DistantMesher {
 
         out.putFloat(x0).putFloat(y0).putFloat(z0).putInt(color);
         out.putFloat(sprite.getU0()).putFloat(sprite.getV0()).putInt(word);
-        out.putFloat(x0).putFloat(y1).putFloat(z0 + dz).putInt(color);
+        out.putFloat(x0).putFloat(y1).putFloat(z0 + dz).putInt(middleColor);
         out.putFloat(sprite.getU0()).putFloat(sprite.getV1()).putInt(word);
         out.putFloat(x1).putFloat(y1).putFloat(z1 + dz).putInt(color);
         out.putFloat(sprite.getU1()).putFloat(sprite.getV1()).putInt(word);
-        out.putFloat(x1).putFloat(y0).putFloat(z1).putInt(color);
+        out.putFloat(x1).putFloat(y0).putFloat(z1).putInt(middleColor);
         out.putFloat(sprite.getU1()).putFloat(sprite.getV0()).putInt(word);
+    }
+
+    /** The lower half of a word, as {@code unpackSnorm2x16ToFloat} reads it. */
+    private static int snorm16(float value) {
+        return Math.round(value * Short.MAX_VALUE) & 0xFFFF;
     }
 }
