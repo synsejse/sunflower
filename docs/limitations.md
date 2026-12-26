@@ -64,7 +64,8 @@ Experimental and off by default.
 - **Reach**. It ends at 256 chunks, as far as a ray goes. In the Nether, fog hides everything from 256 blocks on.
 - **Simple shapes**. Stairs are whole blocks. Of grass, flowers, torches, fences and chains only the color is left, on
   the ground below. Beyond the detail distance, only every second height of the ground or fewer have it, as voxels keep
-  the ground rather than what grows on it. Each side of a block has one texture, so connected textures and flowing
+  the ground rather than what grows on it. A single fence post or flower then colors its whole voxel, up to 16×16 blocks
+  in the far distance. Each side of a block has one texture, so connected textures and flowing
   fluids lose detail. The colors of biomes don't blend into each other. Silhouettes can shift where the size of the
   voxels changes.
 - **Memory**. With about 3000×3000 explored blocks of forests and hills and a radius of 128 chunks, the meshes take 298
