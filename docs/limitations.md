@@ -317,9 +317,9 @@ Experimental and off by default.
 
 ## DLSS
 
-- **GPU support**. Only an RTX 5080 with driver 620.85.02 for Linux has been tested. Upscaling, Ray Reconstruction and
-  frame generation at 2x, 3x and 4x pass their game tests on it, and frame generation also on headless HDR10. Nobody has
-  judged them in play yet.
+- **GPU support**. Only an RTX 5080 with driver 620.85.02 for Linux has been tested. It passes all game tests, among
+  them those of upscaling, Ray Reconstruction and frame generation at 2x, 3x and 4x, the last also on headless HDR10.
+  Nobody has judged the picture in play yet.
 - **Validation** reports missing synchronization between commands of DLSS itself, on its own images and buffers
   (`nv.ngx.dlssd.resource`, `nv.ngx.dlssg.resource`). It reports nothing about ours.
 - **Ray Reconstruction**. Fog, clouds and see-through layers are blended over the light before it is denoised, so noisy
@@ -410,11 +410,12 @@ fps (12 chunks). At normal sizes:
 | What | GPU time per frame | Measured at |
 | --- | --- | --- |
 | Whole frame: lantern room, street by day, overgrown corridor | 14.8, 21.8 and 25.0 ms | 1331×749 traced |
+| Whole frame on an RTX 5080: six places in two saves | 9.6 to 25.1 ms, 15.1 ms on average, and 10.2 ms with Performance | 2560×1440 with Ray Reconstruction Quality (1775×999 traced), frame generation and ReSTIR PT |
 | Whole frame: morning forest of the benchmark | 19.4 ms | 1920×1080 |
 | Whole frame: BetterEnd's shadow forest, BetterNether's jungle and upside-down forest | 18, 28 and 33 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
 | Whole frame: vanilla's End, on the main island and next to the exit portal | 9.1 and 10.2 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
 | Whole frame: BetterNether's magma land over a lake of lava | 15.8 ms, against 22.4 ms if lava were lit by lamps | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
-| Indirect light, one path over two bounces | 6.6 ms on average over ten places in Mosslorn, 7.9 ms before slangc went from `-O2` to `-O1` (`2cb701c`). 8.0 against 8.5 ms for the paths of ReSTIR PT | 2560×1440 with FSR 4 Performance |
+| Indirect light, one path over two bounces | 6.6 ms on average over ten places in Mosslorn, 8.0 ms for the paths of ReSTIR PT | 2560×1440 with FSR 4 Performance |
 | Every light bounce | 1.6 to 3.6 ms, and 0.1 to 0.5 ms each for reflections, layers and mirrors | 1331×749 traced |
 | Denoising of light and shadows | 3.9 ms | 1996×1124 traced, rain at night (`2167d11`) |
 | ReSTIR DI | 1.3 to 2.2 ms | 1331×749 traced |

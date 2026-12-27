@@ -51,6 +51,9 @@ XT, `gi_diffuse_pass.slang` went from 7.0 to 5.4 ms with the same picture when t
 
 - **Read them**: `RADV_DEBUG=shaderstats,nocache` makes RADV print the statistics of every shader that it compiles.
   `Pre-Sched VGPRs` is the worst point, and `Subgroups per SIMD` how many groups of 32 threads fit.
+- **On NVIDIA**, `VK_KHR_pipeline_executable_properties` has them. A `Shared Memory Size` in a shader that declares no
+  `groupshared` memory is what didn't fit into registers. An RTX 5080 took 10.2 ms instead of 2.7 ms for
+  `restir_pt_initial_pass.hlsl` with 6 kB of it, which came from slangc inlining all functions.
 - **Find the worst point**: Take out one part of the shader at a time and see when the number falls.
 - **Lower them**: Whatever is needed after a ray stays in registers while the ray is traced. Work out what comes next
   first, and keep only that.
