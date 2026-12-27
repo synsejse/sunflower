@@ -17,12 +17,10 @@ public struct Wake
     public float2 slope;
     // How much that changes per block, in both directions together. Less than 0 on top of a wave.
     public float bend;
-    // How much air the waves have beaten into the water, from 0 to 1.
-    public float foam;
 
     public static Wake none()
     {
-        return { 0, 0, 0 };
+        return { 0, 0 };
     }
 };
 
@@ -38,5 +36,5 @@ public Wake wakeAt(float3 position)
         return Wake.none();
 
     float4 texel = wakeImage.SampleLevel(place, 0);
-    return { texel.xy, texel.z, texel.w };
+    return { texel.xy, texel.z };
 }

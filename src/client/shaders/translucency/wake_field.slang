@@ -48,11 +48,9 @@ public struct Water
     // In blocks above where it rests, and per second.
     public float height;
     public float rise;
-    // From 0 to 1.
-    public float foam;
 
     public static Water calm()
     {
-        return { 0, 0, 0 };
+        return { 0, 0 };
     }
 };

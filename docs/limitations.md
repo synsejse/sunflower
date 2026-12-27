@@ -188,8 +188,7 @@ Experimental and off by default.
   would be in air.
 - **Reflections**. The light on what water and glass mirror has half the resolution and no waves, so the shadow of a
   lamp is softer there than in the picture.
-- **White water** is only a surface. It casts no shadow, lets as much light through as clear water does, and throws up
-  no spray. The foam where it lands ends after two blocks and doesn't drift with the current.
+- **Waterfalls** end at the water below without foam or spray, and let as much light through as still water does.
 - **Wakes** run over water of one height, that of what something has moved through last. Water 0.3 blocks higher or
   lower stays still until the first has been calm for two seconds. Only entities within 32 blocks make waves, all waves
   are equally fast, and they only shade the surface, which stays flat.

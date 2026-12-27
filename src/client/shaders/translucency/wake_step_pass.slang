@@ -25,12 +25,6 @@ static const float SMOOTHING = 0.03;
 // Waves die down over so many cells at the edge of the square, which nothing may be thrown back from.
 static const float EDGE_CELLS = 40;
 static const float EDGE_DRAG = 8;
-// Waves that are steeper than this break.
-static const float BREAKING_SLOPE = 0.35;
-// What moves faster than this into or out of the water, in blocks per second, beats air into it.
-static const float BEATING_SPEED = 0.4;
-static const float FOAM_PER_SECOND = 6;
-static const float FOAM_SECONDS = 2;
 
 Water waterAt(int2 cell)
 {
@@ -40,7 +34,7 @@ Water waterAt(int2 cell)
     if (any(cell < 0) || any(cell >= int(WAKE_CELLS)))
         return Water.calm();
     float4 texel = waterImage[cell];
-    return { texel.x, texel.y, texel.z };
+    return { texel.x, texel.y };
 }
 
 // That of a neighbour, or `here` where there is no water: a wave rises there as it does at a wall.
@@ -100,13 +94,6 @@ void main(uint2 cell : SV_DispatchThreadID)
     next.rise = here.rise + STEP_SECONDS * (WAVE_SPEED * WAVE_SPEED * heightBend + SMOOTHING * riseBend);
     next.rise *= exp(-drag * STEP_SECONDS);
     next.height = (here.height + STEP_SECONDS * next.rise) * exp(-SINKING * STEP_SECONDS);
-    float push = pushedUp((float2(cell) + 0.5) * CELL_BLOCKS);
-    next.height += push;
-
-    float2 slope = float2(east.height - west.height, south.height - north.height) / (2 * CELL_BLOCKS);
-    float breaking = saturate(length(slope) / BREAKING_SLOPE - 1)
-        + saturate(abs(push) / STEP_SECONDS / BEATING_SPEED - 1);
-    float foam = 0.8 * here.foam + 0.05 * (west.foam + east.foam + north.foam + south.foam);
-    next.foam = saturate(foam * exp(-STEP_SECONDS / FOAM_SECONDS) + STEP_SECONDS * FOAM_PER_SECOND * breaking);
-    nextWater[cell] = float4(next.height, next.rise, next.foam, 0);
+    next.height += pushedUp((float2(cell) + 0.5) * CELL_BLOCKS);
+    nextWater[cell] = float4(next.height, next.rise, 0, 0);
 }

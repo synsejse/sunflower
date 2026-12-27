@@ -9,7 +9,6 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.dynamic.BlockEntityExtraction;
-import com.synsenetwork.sunflower.client.scene.material.FallingWater;
 import com.synsenetwork.sunflower.client.scene.section.SectionCompileScheduler;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -50,9 +49,6 @@ public abstract class LevelExtractorMixin {
     private ClientLevel level;
     @Shadow
     private SectionUpdateTracker sectionUpdateTracker;
-
-    @Shadow
-    public abstract void setBlocksDirty(int x0, int y0, int z0, int x1, int y1, int z1);
 
     @Unique
     private final SectionCompileScheduler sunflower$scheduler = new SectionCompileScheduler();
@@ -95,29 +91,15 @@ public abstract class LevelExtractorMixin {
                 regions.get());
     }
 
-    /**
-     * Distant terrain keeps copies of chunks. Water that falls or no longer does changes the foam around it, farther
-     * than vanilla looks for neighbours.
-     */
+    /** Distant terrain keeps copies of chunks. */
     @Inject(method = "setBlockDirty(Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/level/block/state/BlockState;"
             + "Lnet/minecraft/world/level/block/state/BlockState;)V", at = @At("TAIL"))
     private void sunflower$blockChanged(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        if (renderer == null) {
-            return;
+        if (renderer != null) {
+            renderer.distantTerrain().blockChanged(this.level, pos);
         }
-
-        renderer.distantTerrain().blockChanged(this.level, pos);
-        if (!renderer.isEnabled()
-                || FallingWater.isFalling(oldState.getFluidState()) == FallingWater.isFalling(newState.getFluidState())) {
-            return;
-        }
-
-        // Vanilla adds a block on every side itself.
-        int reach = FallingWater.REACH - 1;
-        this.setBlocksDirty(pos.getX() - reach, pos.getY(), pos.getZ() - reach,
-                pos.getX() + reach, pos.getY(), pos.getZ() + reach);
     }
 
     /** Entity lights and entities out of view come from vanilla's own walk, see {@code EntityExtraction}. */

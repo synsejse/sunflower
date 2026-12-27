@@ -22,8 +22,8 @@ import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VE
 
 /**
  * Writes what each translucent quad of a section is made of into its vertices, which blocks around glass are the same
- * glass, and how much air there is in water, so that shaders can tell water from glass, leave out the frames in between
- * and show white water. Block and sky light fill only the lower byte of their 16 bits each; {@code loadSurface} in
+ * glass, and which water has fallen, so that shaders can tell water from glass, leave out the frames in between and
+ * show waterfalls. Block and sky light fill only the lower byte of their 16 bits each; {@code loadSurface} in
  * {@code terrain.slang} reads the upper ones. Used by one mesh worker at a time.
  */
 public final class TranslucentMaterials {
@@ -38,7 +38,6 @@ public final class TranslucentMaterials {
     }
 
     private final RenderSectionRegion region;
-    private final SectionPos section;
     private final List<Run> runs = new ArrayList<>();
     private final BlockPos.MutableBlockPos block = new BlockPos.MutableBlockPos();
     private final BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
@@ -46,12 +45,9 @@ public final class TranslucentMaterials {
     private final float[] second = new float[AXES];
     private final float[] normal = new float[AXES];
     private final int[] connections = new int[AXES];
-    /** Once there is water. */
-    private @Nullable FallingWater fallingWater;
 
-    public TranslucentMaterials(RenderSectionRegion region, SectionPos section) {
+    public TranslucentMaterials(RenderSectionRegion region) {
         this.region = region;
-        this.section = section;
     }
 
     /** A waterlogged model and its fluid can have the same tint. The emitting call tells them apart. */
@@ -81,30 +77,25 @@ public final class TranslucentMaterials {
     }
 
     private void markWater(ByteBuffer vertices, Run run) {
-        int blockX = SectionPos.sectionRelative(this.block.getX());
-        int blockY = SectionPos.sectionRelative(this.block.getY());
-        int blockZ = SectionPos.sectionRelative(this.block.getZ());
-        if (this.fallingWater == null) {
-            this.fallingWater = new FallingWater(this.region, this.section);
-        }
-        this.fallingWater.moveTo(blockX, blockY, blockZ);
+        float middle = SectionPos.sectionRelative(this.block.getY()) + MIDDLE_OF_BLOCK;
+        boolean falls = TranslucentBlock.isFallingWater(this.region.getFluidState(this.block));
+        this.neighbor.setWithOffset(this.block, 0, 1, 0);
+        boolean fallsAbove = TranslucentBlock.isFallingWater(this.region.getFluidState(this.neighbor));
 
         for (int i = run.firstQuad; i < run.endQuad; i++) {
             int quad = i * QUAD_BYTES;
             boolean isBack = i > run.firstQuad && this.isBackOf(vertices, quad, quad - QUAD_BYTES);
             int marks = (isBack ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER).ordinal()
                     << LightWord.TRANSLUCENT_BLOCK_SHIFT;
-            if (this.fallingWater.fallsIn() && this.mainAxis(vertices, quad) == 1
-                    && vertices.getFloat(quad + Float.BYTES) - blockY > MIDDLE_OF_BLOCK) {
+            if (!falls && fallsAbove && this.mainAxis(vertices, quad) == 1
+                    && vertices.getFloat(quad + Float.BYTES) > middle) {
                 marks |= LightWord.COVERED_BIT;
             }
 
             for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
-                int air = this.fallingWater.air(
-                        vertices.getFloat(vertex) - blockX,
-                        vertices.getFloat(vertex + Float.BYTES) - blockY,
-                        vertices.getFloat(vertex + 2 * Float.BYTES) - blockZ);
-                this.mark(vertices, vertex, marks | air << LightWord.AIR_SHIFT);
+                // Where the fall begins, its upper edge still looks like the water that it comes from.
+                boolean hasFallen = falls && (fallsAbove || vertices.getFloat(vertex + Float.BYTES) < middle);
+                this.mark(vertices, vertex, hasFallen ? marks | LightWord.FALLEN_BIT : marks);
             }
         }
     }

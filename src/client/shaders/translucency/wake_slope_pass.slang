@@ -44,5 +44,5 @@ void main(uint2 cell : SV_DispatchThreadID)
     float2 slope = float2(east - west, south - north) / (2 * CELL_BLOCKS) * EMPHASIS;
     slope /= sqrt(1 + dot(slope, slope) / (MAX_SLOPE * MAX_SLOPE));
     float bend = (west + east + north + south - 4 * here) / (CELL_BLOCKS * CELL_BLOCKS);
-    wakeOutput[cell] = float4(slope, bend, waterImage[cell].z);
+    wakeOutput[cell] = float4(slope, bend, 0);
 }

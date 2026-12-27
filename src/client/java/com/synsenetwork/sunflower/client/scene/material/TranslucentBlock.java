@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.StainedGlassBlock;
 import net.minecraft.world.level.block.StainedGlassPaneBlock;
 import net.minecraft.world.level.block.TintedGlassBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 
@@ -74,6 +75,11 @@ public enum TranslucentBlock {
         boolean looksLikeWater = models.get(fluid).stillMaterial().sprite()
                 == models.get(Fluids.WATER.defaultFluidState()).stillMaterial().sprite();
         return looksLikeWater ? WATER : NONE;
+    }
+
+    /** Whether it is water that falls. The water in copper grates claims to do so as well, but it is a source. */
+    public static boolean isFallingWater(FluidState fluid) {
+        return fluid.getValueOrElse(FlowingFluid.FALLING, false) && !fluid.isSource() && of(fluid) == WATER;
     }
 
     /** Whether shaders join it with the same block around it, see {@code connectedUv} in {@code water_glass.slang}. */

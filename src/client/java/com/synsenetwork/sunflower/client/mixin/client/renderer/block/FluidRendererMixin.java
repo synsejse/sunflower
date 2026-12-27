@@ -3,7 +3,7 @@ package com.synsenetwork.sunflower.client.mixin.client.renderer.block;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.scene.material.FallingWater;
+import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,7 +21,7 @@ public abstract class FluidRendererMixin {
                     + "Lnet/minecraft/world/level/material/FluidState;)Z"))
     private boolean sunflower$endFall(FluidState fluid, FluidState above, Operation<Boolean> isSame) {
         boolean isCovered = isSame.call(fluid, above);
-        if (!isCovered || !FallingWater.isFalling(above) || FallingWater.isFalling(fluid)) {
+        if (!isCovered || !TranslucentBlock.isFallingWater(above) || TranslucentBlock.isFallingWater(fluid)) {
             return isCovered;
         }
 

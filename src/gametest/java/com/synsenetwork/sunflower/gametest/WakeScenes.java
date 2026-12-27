@@ -18,10 +18,8 @@ final class WakeScenes extends SceneGroup {
     /** The pig falls for a third of them. */
     private static final int SPLASH_TICKS = 30;
     private static final int BLOCK_PIXELS = 8;
-    /** How much brighter of 255 the foam behind the boat is than calm water, even where its patches are thin. */
-    private static final double MIN_FOAM = 10;
-    /** By how much of 255 the water next to its wake may differ from calm water. */
-    private static final double MAX_CHANGE = 25;
+    /** By how much more of 255 the water behind the boat changes than that beside its wake, whose waves drift on. */
+    private static final double MIN_WAVES = 5;
 
     WakeScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -41,7 +39,7 @@ final class WakeScenes extends SceneGroup {
         BufferedImage calm = this.picture("wakes_calm");
         this.driveBoat();
         BufferedImage waves = this.picture(this.screenshotNow("wakes_behind"));
-        this.checkFoam(calm, waves);
+        this.checkWaves(calm, waves);
 
         this.goTo(MORNING, "2113 -57 10 200 25");
         this.driveBoat();
@@ -78,26 +76,25 @@ final class WakeScenes extends SceneGroup {
         }
     }
 
-    private void checkFoam(BufferedImage calm, BufferedImage waves) {
-        // Close to the boat: foam fades by the clock, and ticks can take long here.
-        double foam = this.brighter(waves, calm, 39, 62);
-        double beside = this.brighter(waves, calm, 82, 65);
-        LOGGER.info("The water behind a boat is {} of 255 brighter than calm water, and {} beside it", foam, beside);
-        if (foam < MIN_FOAM) {
-            throw new AssertionError("There is no foam behind a boat, only a difference of " + foam);
-        }
-        if (Math.abs(beside) > MAX_CHANGE) {
-            throw new AssertionError("Calm water changed by " + beside);
+    private void checkWaves(BufferedImage calm, BufferedImage waves) {
+        // Close to the boat: waves die down by the clock, and ticks can take long here.
+        double behind = this.change(waves, calm, 39, 62);
+        double beside = this.change(waves, calm, 82, 65);
+        LOGGER.info("The water behind a boat differs by {} of 255 from calm water, and by {} beside it",
+                behind, beside);
+        if (behind < beside + MIN_WAVES) {
+            throw new AssertionError("There are no waves behind a boat: the water changed by " + behind
+                    + ", and by " + beside + " beside it");
         }
     }
 
-    /** By how much of 255 one picture is brighter in a part of it, from its left and top edge in percent. */
-    private double brighter(BufferedImage picture, BufferedImage other, int leftPercent, int topPercent) {
+    /** By how much of 255 two pictures differ in a part of them, from their left and top edge in percent. */
+    private double change(BufferedImage picture, BufferedImage other, int leftPercent, int topPercent) {
         int left = picture.getWidth() * leftPercent / 100;
         int top = picture.getHeight() * topPercent / 100;
         int width = picture.getWidth() * 12 / 100;
         int height = picture.getHeight() * 25 / 100;
         return this.difference(picture.getSubimage(left, top, width, height),
-                other.getSubimage(left, top, width, height), BLOCK_PIXELS).brighter();
+                other.getSubimage(left, top, width, height), BLOCK_PIXELS).absolute();
     }
 }

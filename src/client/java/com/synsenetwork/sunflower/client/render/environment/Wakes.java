@@ -58,7 +58,7 @@ public final class Wakes implements AutoCloseable {
     private final WaterContacts contacts = new WaterContacts();
     private final WaterMap water = new WaterMap();
     private final FrameBuffers buffers;
-    /** The height of the water, how fast it rises, and its foam, before and after a step. They swap roles. */
+    /** The height of the water and how fast it rises, before and after a step. They swap roles. */
     private SunflowerImage state;
     private SunflowerImage nextState;
     private final SunflowerImage slopes;

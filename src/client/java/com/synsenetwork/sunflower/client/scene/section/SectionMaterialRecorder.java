@@ -72,7 +72,7 @@ public final class SectionMaterialRecorder {
         if (endTranslucent > firstTranslucent) {
             this.materials.assign(ChunkSectionLayer.TRANSLUCENT, endTranslucent, material);
             if (this.translucent == null) {
-                this.translucent = new TranslucentMaterials(this.region, this.section);
+                this.translucent = new TranslucentMaterials(this.region);
             }
             this.translucent.addBlock(pos, state, fluid, firstTranslucent, endTranslucent);
         }

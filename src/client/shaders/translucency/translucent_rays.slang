@@ -178,7 +178,7 @@ struct TintFilter : IHitFilter
             waterTint += float4(surface.tint.rgb, 1);
             if (leaves && causticsFootprint >= 0)
             {
-                float caustics = causticsAt(surface.position, hit.distance, causticsFootprint);
+                float caustics = causticsAt(surface, hit.distance, causticsFootprint);
                 tint *= max(lerp(1, caustics, causticsContrast), 0);
             }
             tintDistance = min(tintDistance, hit.distance);
