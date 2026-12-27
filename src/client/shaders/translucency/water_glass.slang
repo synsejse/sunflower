@@ -44,31 +44,12 @@ static const float STRAIGHT_REFLECTANCE = 0.15;
 // The same of water as a share of light.
 static const float WATER_REFLECTANCE = 0.02;
 static const float3 FOAM_COLOR = float3(0.9, 0.95, 1.05);
-// In blocks per second. The distance of an hour is a multiple of what the patterns below repeat after.
-static const float FALL_SPEED = 6;
-// The patterns on falling water are drawn out along its way, which is how the eye sees them at that speed. Blocks
-// across it and along it after which each repeats, the former a divisor of the 1000 of groundPosition.
-static const float2 RIBS = float2(5, 50);
-static const float2 WIDE_STREAKS = float2(8, 120);
-static const float2 NARROW_STREAKS = float2(4, 40);
-// How much faster the narrow streaks fall than the wide ones, so that both change each other's shape.
-static const float NARROW_SPEED = 1.25;
-// The air in falling water makes it lighter than still water, by this power of its color, and hides this share of what
-// is behind it. Picked to look like Complementary's, where blue light on the wall behind makes it that light.
-static const float FALL_LIGHTNESS = 0.4;
-static const float3 FALL_TINT = float3(1, 1.1, 1.05);
-static const float FALL_OPACITY = 0.5;
-// How bright falling water is between its streaks and in them.
-static const float2 STREAK_SHADES = float2(0.75, 1.1);
-// It is too rough for a clear mirror image.
-static const float FALL_MIRROR = 0.5;
+// How much of its mirror image upright water keeps, as in Complementary. What falls is too rough for a clear one.
+static const float UPRIGHT_MIRROR = 0.5;
 // Of the surface of water that doesn't flow, within its block.
 static const float FULL_WATER_HEIGHT = 8.0 / 9;
 // Foam ends where water is so many blocks higher or lower than that.
 static const float FOAM_HEIGHTS = 0.05;
-// Of the green in the noise image, and how many texels wide what it shows is.
-static const float MEAN_CLOUDS = 0.57;
-static const float CLOUD_TEXELS = 4;
 // After this many blocks of water, white light has the biome's water color. From there on it only gets darker, or
 // nothing but blue would be left of it.
 public static const float WATER_TINT_BLOCKS = 8;
@@ -174,33 +155,12 @@ public float2 ringsOn(Surface surface, float distance, bool mayRain)
     return mayRain ? rings + rainRings(surface, distance) : rings;
 }
 
-bool isFalling(Surface surface)
-{
-    return surface.fallen > 0 && abs(surface.geometricNormal.y) < 0.5;
-}
-
-// Blocks across falling water and along its way, which patterns on it move with.
-float2 fallPosition(Surface surface)
-{
-    float2 ground = groundPosition(surface.position);
-    float across = abs(surface.geometricNormal.x) > abs(surface.geometricNormal.z) ? ground.y : ground.x;
-    return float2(across, frame.cameraWorldPosition.y + surface.position.y + FALL_SPEED * frame.seconds);
-}
-
 // `rings` are those of ringsOn.
 float3 waveNormal(Surface surface, float3 direction, float distance, float2 rings)
 {
     float3 flat = surface.geometricNormal;
     if (!frame.has(Feature::WaterWaves))
         return flat;
-
-    if (isFalling(surface))
-    {
-        float2 rib = waveSlope(fallPosition(surface) / RIBS, footprintOn(surface, direction, distance) / RIBS.x);
-        // Drawn out like that, they are as much flatter along the way.
-        rib.y *= RIBS.x / RIBS.y;
-        return mul(normalize(float3(rib * WAVE_SLOPE * SWELL_SHARE, 1)), waterBasis(flat));
-    }
 
     float2 position = wavePosition(surface.position) * WAVES_PER_POSITION;
     float2 wind = waveWind() * WAVES_PER_POSITION;
@@ -232,7 +192,7 @@ public float mirrorSpread(Surface surface, float3 direction, float distance)
 public float glitter(Surface surface, float3 normal, float3 direction, float distance)
 {
     float contrast = 0;
-    if (frame.has(Feature::WaterWaves) && !isFalling(surface))
+    if (frame.has(Feature::WaterWaves))
     {
         float2 position = (wavePosition(surface.position) * 16 + 4 * waveWind()) * WAVES_PER_POSITION;
         float footprint = footprintOn(surface, direction, distance) / TILE_BLOCKS * 16;
@@ -335,22 +295,6 @@ float foamOn(Surface surface, float groundHeight)
     return isFull * foam * (frame.dimension == Dimension::End ? 0.6 : 0.4 + 0.25 * surface.skyLight);
 }
 
-// The green of the noise image, evened out where its shapes are narrower than a pixel. `width` is that of the image.
-float cloudsAt(float2 position, float width, float footprint)
-{
-    float shape = width * NOISE_FEATURE_WIDTH * CLOUD_TEXELS;
-    return MEAN_CLOUDS + (sampleNoise(position).g - MEAN_CLOUDS) / (1 + pow2(footprint / shape));
-}
-
-// How bright the streaks make falling water, and what is behind it in the sun.
-float streakShade(Surface surface, float footprint)
-{
-    float2 position = fallPosition(surface);
-    float clouds = 0.6 * cloudsAt(position / WIDE_STREAKS, WIDE_STREAKS.x, footprint)
-        + 0.4 * cloudsAt(position / NARROW_STREAKS * float2(1, NARROW_SPEED), NARROW_STREAKS.x, footprint);
-    return lerp(STREAK_SHADES.x, STREAK_SHADES.y, smoothstep(MEAN_CLOUDS - 0.2, MEAN_CLOUDS + 0.2, clouds));
-}
-
 // What a translucent surface is made of. `texel` is its texture times its tint, `depth` how much water there is behind
 // the surface along the ray, and `groundHeight` as for foamOn.
 public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 direction, float distance, float depth,
@@ -370,15 +314,8 @@ public LayerMaterial layerMaterial(Surface surface, float4 texel, float3 directi
     // From within, all of the water is in front of the surface.
     material.opacity = isInside ? 0 : waterOpacity(depth);
     material.normal = waveNormal(surface, direction, distance, ringsOn(surface, distance, true));
-    material.reflectance = reflectanceOf(material.normal, direction, isInside);
-    if (isFalling(surface))
-    {
-        float streaks = streakShade(surface, footprintOn(surface, direction, distance));
-        material.color = lerp(material.color, pow(tint, FALL_LIGHTNESS) * FALL_TINT * streaks, surface.fallen);
-        material.opacity = isInside ? 0 : max(material.opacity, FALL_OPACITY * surface.fallen);
-        material.reflectance *= lerp(1, FALL_MIRROR, surface.fallen);
-        return material;
-    }
+    material.reflectance = reflectanceOf(material.normal, direction, isInside)
+        * lerp(UPRIGHT_MIRROR, 1, abs(surface.geometricNormal.y));
 
     float foam = foamOn(surface, groundHeight);
     material.color = lerp(material.color, FOAM_COLOR, foam);
@@ -417,16 +354,14 @@ float wakeLight(float3 surfacePosition, float depth)
     return 1 / max(area, 1 / MAX_SWELL_LIGHT);
 }
 
-// The light that waves bundle, about 1 on average, `depth` blocks behind where it goes through a surface of water, for
-// a pattern that is seen in dots as wide as `footprint`.
-public float causticsAt(Surface surface, float depth, float footprint)
+// The light that waves bundle, 1 on average, `depth` blocks below where it goes through the surface of water, for a
+// pattern that is seen in dots as wide as `footprint`.
+public float causticsAt(float3 surfacePosition, float depth, float footprint)
 {
     if (!frame.has(Feature::WaterCaustics))
         return 1;
-    if (isFalling(surface))
-        return streakShade(surface, footprint);
 
-    float2 position = wavePosition(surface.position) * WAVES_PER_POSITION;
+    float2 position = wavePosition(surfacePosition) * WAVES_PER_POSITION;
     float2 place = frac(position);
     float tile = clamp(log2(max(depth, 1)), 0, TILES - 1);
     uint above = min(uint(tile), TILES - 2);
@@ -436,7 +371,7 @@ public float causticsAt(Surface surface, float depth, float footprint)
     float contrast = min(depth, 1) * min(MAX_CAUSTICS_DEPTH / depth, 1);
     return lerp(1, light, contrast / (1 + pow2(footprint / CAUSTICS_WIDTH)))
         * lerp(1, swellLight(position, depth), contrast / (1 + pow2(footprint / SWELL_LINE_WIDTH)))
-        * lerp(1, wakeLight(surface.position, depth), contrast / (1 + pow2(footprint / WAKE_LINE_WIDTH)));
+        * lerp(1, wakeLight(surfacePosition, depth), contrast / (1 + pow2(footprint / WAKE_LINE_WIDTH)));
 }
 
 // Light that a face of anything but water lets through, linear.

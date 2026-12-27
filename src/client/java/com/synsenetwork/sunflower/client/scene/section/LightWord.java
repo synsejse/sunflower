@@ -33,8 +33,6 @@ public final class LightWord {
     public static final int COVERED_BIT = 1 << 12;
     /** Which blocks around glass are the same glass, one bit each. */
     public static final int CONNECTIONS_SHIFT = 24;
-    /** Whether water has fallen down to here. */
-    public static final int FALLEN_BIT = 1 << 24;
 
     // Of what moves.
     /** What vanilla draws over the texture. */

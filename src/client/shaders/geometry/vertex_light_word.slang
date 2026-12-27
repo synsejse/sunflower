@@ -125,12 +125,6 @@ public struct LightWord
     // Which neighbours of a glass block are the same glass, see connectedUv in water_glass.slang.
     public property uint connections
     {
-        get { return isWater(translucentBlock) ? 0 : field(24, 8); }
-    }
-
-    // Whether water has fallen down to here.
-    public property bool hasFallen
-    {
-        get { return isWater(translucentBlock) && field(24, 1) != 0; }
+        get { return field(24, 8); }
     }
 };

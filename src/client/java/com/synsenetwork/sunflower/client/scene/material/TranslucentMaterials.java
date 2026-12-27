@@ -21,10 +21,10 @@ import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QU
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
 
 /**
- * Writes what each translucent quad of a section is made of into its vertices, which blocks around glass are the same
- * glass, and which water has fallen, so that shaders can tell water from glass, leave out the frames in between and
- * show waterfalls. Block and sky light fill only the lower byte of their 16 bits each; {@code loadSurface} in
- * {@code terrain.slang} reads the upper ones. Used by one mesh worker at a time.
+ * Writes what each translucent quad of a section is made of into its vertices, and which blocks around glass are the
+ * same glass, so that shaders can tell water from glass and leave out the frames in between. Block and sky light fill
+ * only the lower byte of their 16 bits each; {@code loadSurface} in {@code terrain.slang} reads the upper ones.
+ * Used by one mesh worker at a time.
  */
 public final class TranslucentMaterials {
     // DefaultVertexFormat.BLOCK, as in terrain.slang.
@@ -78,24 +78,22 @@ public final class TranslucentMaterials {
 
     private void markWater(ByteBuffer vertices, Run run) {
         float middle = SectionPos.sectionRelative(this.block.getY()) + MIDDLE_OF_BLOCK;
-        boolean falls = TranslucentBlock.isFallingWater(this.region.getFluidState(this.block));
         this.neighbor.setWithOffset(this.block, 0, 1, 0);
-        boolean fallsAbove = TranslucentBlock.isFallingWater(this.region.getFluidState(this.neighbor));
+        boolean takesFall = !TranslucentBlock.isFallingWater(this.region.getFluidState(this.block))
+                && TranslucentBlock.isFallingWater(this.region.getFluidState(this.neighbor));
 
         for (int i = run.firstQuad; i < run.endQuad; i++) {
             int quad = i * QUAD_BYTES;
             boolean isBack = i > run.firstQuad && this.isBackOf(vertices, quad, quad - QUAD_BYTES);
             int marks = (isBack ? TranslucentBlock.WATER_INSIDE : TranslucentBlock.WATER).ordinal()
                     << LightWord.TRANSLUCENT_BLOCK_SHIFT;
-            if (!falls && fallsAbove && this.mainAxis(vertices, quad) == 1
+            if (takesFall && this.mainAxis(vertices, quad) == 1
                     && vertices.getFloat(quad + Float.BYTES) > middle) {
                 marks |= LightWord.COVERED_BIT;
             }
 
             for (int vertex = quad; vertex < quad + QUAD_BYTES; vertex += VERTEX_BYTES) {
-                // Where the fall begins, its upper edge still looks like the water that it comes from.
-                boolean hasFallen = falls && (fallsAbove || vertices.getFloat(vertex + Float.BYTES) < middle);
-                this.mark(vertices, vertex, hasFallen ? marks | LightWord.FALLEN_BIT : marks);
+                this.mark(vertices, vertex, marks);
             }
         }
     }
