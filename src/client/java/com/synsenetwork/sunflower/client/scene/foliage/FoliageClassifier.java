@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
+import com.synsenetwork.sunflower.client.data.LightWord;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;

@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.material;
 
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.SoundType;

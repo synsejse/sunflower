@@ -1,7 +1,7 @@
-package com.synsenetwork.sunflower.client.scene.material;
+package com.synsenetwork.sunflower.client.data;
 
 /**
- * What things are made of, as far as it matters to {@code ipbr.slang}. {@link MaterialClassifier} reads what belongs to
+ * What things are made of, as far as it matters to {@code ipbr.slang}. {@code MaterialClassifier} reads what belongs to
  * which of them from files that go by their names.
  *
  * <p>Mirrored in {@code surface_material.slang}, which has to name them in the same order. At most 16 bits' worth.
@@ -63,7 +63,7 @@ public enum SurfaceMaterial {
     CHORUS_FRUIT, CLOCK, COMPASS, TOTEM, TRIAL_KEY, GHAST_HARNESS;
 
     /** Whether it is for blocks in the terrain, rather than for block entities, entities and items. */
-    boolean isBlock() {
+    public boolean isBlock() {
         return this != UNKNOWN && this.compareTo(PLAIN_OBJECT) < 0;
     }
 }

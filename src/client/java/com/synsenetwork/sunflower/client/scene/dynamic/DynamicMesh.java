@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
-import com.synsenetwork.sunflower.client.scene.GeometryFlags;
-import com.synsenetwork.sunflower.client.scene.TlasBuilder;
-import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
+import com.synsenetwork.sunflower.client.data.GeometryFlags;
+import com.synsenetwork.sunflower.client.data.InstanceMask;
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -29,7 +29,7 @@ public final class DynamicMesh {
     /** Triangles that share one BLAS geometry and one {@code GeometryRecord}. */
     public record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, SurfaceMaterial material) {
         public boolean needsMotion() {
-            return this.mask != TlasBuilder.MASK_OUT_OF_VIEW && this.keepsPositions();
+            return this.mask != InstanceMask.OUT_OF_VIEW && this.keepsPositions();
         }
 
         private boolean keepsPositions() {

@@ -1,10 +1,10 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.data.LightWord;
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
+import com.synsenetwork.sunflower.client.data.TranslucentBlock;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
-import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
-import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.FluidModel;

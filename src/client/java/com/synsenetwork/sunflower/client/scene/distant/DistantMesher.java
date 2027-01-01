@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.data.LightWord;
 import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;

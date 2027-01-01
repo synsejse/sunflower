@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;

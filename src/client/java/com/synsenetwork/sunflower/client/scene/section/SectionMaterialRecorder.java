@@ -2,11 +2,11 @@ package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageMesher;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
-import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentMaterials;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;

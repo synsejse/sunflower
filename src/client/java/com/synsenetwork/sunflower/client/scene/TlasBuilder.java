@@ -1,11 +1,15 @@
 package com.synsenetwork.sunflower.client.scene;
 
+import com.synsenetwork.sunflower.client.data.GeometryFlags;
+import com.synsenetwork.sunflower.client.data.GeometryRecord;
+import com.synsenetwork.sunflower.client.data.GeometryRecords;
+import com.synsenetwork.sunflower.client.data.InstanceMask;
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationScratchBuffer;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.InstancedStructure;
-import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
@@ -13,7 +17,6 @@ import com.synsenetwork.sunflower.client.scene.dynamic.DynamicBlas;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicMesh;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicScene;
 import com.synsenetwork.sunflower.client.scene.foliage.WavingFoliage;
-import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
@@ -22,31 +25,18 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 
 /**
  * Builds the camera-relative TLAS for each frame (preserving float precision far from world origin) and the
- * {@code GeometryRecord} table through which {@code terrain.slang} decodes hit vertices. Each in-flight slot
+ * {@link GeometryRecords} through which {@code terrain.slang} decodes hit vertices. Each in-flight slot
  * keeps the block origins and layer counts together so moving the eye needn't walk the meshes again.
  */
 public final class TlasBuilder implements AutoCloseable {
-    // Instance masks, mirrored in terrain.slang.
-    public static final int MASK_OPAQUE = 1;
-    public static final int MASK_TRANSLUCENT = 2;
-    /** What is there but not in view: the camera's own player and what is behind it. Its rays pass through these. */
-    public static final int MASK_OUT_OF_VIEW = 4;
-    /** The player's own hands, which only the rays of their pass see: they are smaller and closer than they look. */
-    public static final int MASK_HAND = 8;
-    public static final int MASK_HAND_TRANSLUCENT = 16;
-
     // A BLAS contains at most one geometry per chunk layer. Fixed ranges keep other instances in place on edits.
     private static final int TERRAIN_STRIDE = ChunkSectionLayer.values().length;
     private static final int MIN_CAPACITY = 1024;
-    /** Of a {@code GeometryRecord} in terrain.slang, whose origin is a {@code float3}. */
-    private static final int RECORD_BYTES = 64;
-    private static final int RECORD_ORIGIN = 16;
     private static final long NO_PREVIOUS_POSITIONS = 0;
     private static final long NO_MATERIAL_BUFFER = 0;
     private static final long NO_FACE_MAP = 0;
@@ -57,9 +47,8 @@ public final class TlasBuilder implements AutoCloseable {
 
     /** What one frame in flight builds from. A scene that no longer fits gets a new one. */
     private static final class Slot {
-        private final int recordCapacity;
         private final InstancedStructure instances;
-        private final SunflowerBuffer records;
+        private final GeometryRecords records;
 
         // What the buffers hold from this slot's last frame, which the next one only patches.
         private @Nullable Vec3 camera;
@@ -78,10 +67,8 @@ public final class TlasBuilder implements AutoCloseable {
         private int previousCount;
 
         private Slot(Gpu gpu, int instanceCapacity, int recordCapacity) {
-            this.recordCapacity = recordCapacity;
             this.instances = new InstancedStructure(gpu, instanceCapacity);
-            this.records = SunflowerBuffer.hostVisible(gpu, "geometry records", (long) recordCapacity * RECORD_BYTES,
-                    BufferUse.STORAGE);
+            this.records = new GeometryRecords(gpu, recordCapacity);
 
             this.previous = new SectionBlas[instanceCapacity];
             this.wasMoving = new boolean[instanceCapacity];
@@ -113,9 +100,9 @@ public final class TlasBuilder implements AutoCloseable {
         return this.slots[this.gpu.frameSlot()].instances.structure;
     }
 
-    /** Geometry records indexed by a hit's {@code instanceCustomIndex + geometryIndex}. */
+    /** The {@link GeometryRecords} of this frame. */
     public SunflowerBuffer records() {
-        return this.slots[this.gpu.frameSlot()].records;
+        return this.slots[this.gpu.frameSlot()].records.buffer;
     }
 
     public Stats stats() {
@@ -142,7 +129,7 @@ public final class TlasBuilder implements AutoCloseable {
         this.lastInstanceCount = instanceCount;
 
         Slot slot = this.slots[this.gpu.frameSlot()];
-        if (slot == null || slot.instances.capacity < instanceCount || slot.recordCapacity < recordCount) {
+        if (slot == null || slot.instances.capacity < instanceCount || slot.records.capacity < recordCount) {
             if (slot != null) {
                 slot.close();
             }
@@ -162,10 +149,9 @@ public final class TlasBuilder implements AutoCloseable {
         }
 
         int first = slot.terrainStart - distantMeshes.size();
-        ByteBuffer records = slot.records.mapped();
-        this.writeDistant(slot, distant, first, camera, records);
-        this.writeTerrain(slot, sections, foliage, camera, records);
-        this.writeDynamic(slot, dynamicBlases, slot.terrainStart + terrainInstances, terrainRecords, records);
+        this.writeDistant(slot, distant, first, camera);
+        this.writeTerrain(slot, sections, foliage, camera);
+        this.writeDynamic(slot, dynamicBlases, slot.terrainStart + terrainInstances, terrainRecords);
         slot.instances.build(commands, this.scratch, first, instanceCount);
     }
 
@@ -173,8 +159,7 @@ public final class TlasBuilder implements AutoCloseable {
      * Writes only what changed since this slot's last frame. A section that is the same only gets its new place
      * relative to the camera, and nothing is written while the camera and the scene stand.
      */
-    private void writeTerrain(Slot slot, SectionBlasManager sections, WavingFoliage foliage, Vec3 camera,
-                              ByteBuffer records) {
+    private void writeTerrain(Slot slot, SectionBlasManager sections, WavingFoliage foliage, Vec3 camera) {
         boolean cameraMoved = !camera.equals(slot.camera);
         boolean terrainChanged = slot.camera == null || slot.terrainRevision != sections.revision();
         boolean foliageChanged = slot.camera == null || slot.foliageRevision != foliage.revision();
@@ -213,27 +198,26 @@ public final class TlasBuilder implements AutoCloseable {
 
             if (changed) {
                 int mask = switch (blas.kind()) {
-                    case STILL -> MASK_OPAQUE;
+                    case STILL -> InstanceMask.OPAQUE;
                     // Foliage that moves has an instance of its own below.
-                    case WAVING -> moving != null ? 0 : MASK_OPAQUE;
-                    case TRANSLUCENT -> MASK_TRANSLUCENT;
+                    case WAVING -> moving != null ? InstanceMask.NONE : InstanceMask.OPAQUE;
+                    case TRANSLUCENT -> InstanceMask.TRANSLUCENT;
                 };
                 slot.instances.write(
                         slot.terrainStart + i, x, y, z, firstRecord, mask, false, blas.structure());
-                records.position(firstRecord * RECORD_BYTES);
                 for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
                     SectionGeometry.Layer layer = blas.layers().get(layerIndex);
-                    this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
-                            layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS, 0,
-                            blas.material(layerIndex), blas.materialAddress(layerIndex),
-                            blas.faceMapAddress(layerIndex));
+                    slot.records.write(firstRecord + layerIndex, new GeometryRecord(
+                            layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z, layer.firstVertex(), layer.layer(),
+                            TextureTable.BLOCK_ATLAS, 0, blas.material(layerIndex), blas.materialAddress(layerIndex),
+                            blas.faceMapAddress(layerIndex)));
                 }
 
                 slot.previous[i] = blas;
                 slot.wasMoving[i] = moving != null;
             } else if (cameraMoved) {
                 slot.instances.move(slot.terrainStart + i, x, y, z);
-                this.moveRecords(records, firstRecord, layerCount, x, y, z);
+                slot.records.move(firstRecord, layerCount, x, y, z);
             }
 
             if (moving == null) {
@@ -242,15 +226,14 @@ public final class TlasBuilder implements AutoCloseable {
 
             // What moves is refitted every frame, so it comes after the terrain, whose places stay.
             int firstMovingRecord = nextMoving * TERRAIN_STRIDE;
-            slot.instances.write(slot.terrainStart + nextMoving, x, y, z, firstMovingRecord, MASK_OPAQUE, false,
+            slot.instances.write(slot.terrainStart + nextMoving, x, y, z, firstMovingRecord, InstanceMask.OPAQUE, false,
                     moving.structure());
-            records.position(firstMovingRecord * RECORD_BYTES);
             for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
                 SectionGeometry.Layer layer = moving.layers().get(layerIndex);
-                this.putRecord(records, layer.bufferAddress(), moving.lastPositions().address, x, y, z,
-                        layer.firstVertex(), layer.layer(), TextureTable.BLOCK_ATLAS,
-                        GeometryFlags.WAVING, blas.material(layerIndex), blas.materialAddress(layerIndex),
-                        NO_FACE_MAP);
+                slot.records.write(firstMovingRecord + layerIndex, new GeometryRecord(
+                        layer.bufferAddress(), moving.lastPositions().address, x, y, z, layer.firstVertex(),
+                        layer.layer(), TextureTable.BLOCK_ATLAS, GeometryFlags.WAVING, blas.material(layerIndex),
+                        blas.materialAddress(layerIndex), NO_FACE_MAP));
             }
             nextMoving++;
         }
@@ -280,16 +263,14 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** Distant records occupy the far end of the table, independent of both terrain and dynamic counts. */
-    private void writeDistant(Slot slot, DistantTerrain distant, int instance, Vec3 camera,
-                              ByteBuffer records) {
+    private void writeDistant(Slot slot, DistantTerrain distant, int instance, Vec3 camera) {
         boolean unchanged = slot.camera != null && slot.distantRevision == distant.revision();
         if (unchanged && camera.equals(slot.camera)) {
             return;
         }
 
         slot.distantRevision = distant.revision();
-        int record = slot.recordCapacity - distant.recordCount();
-        records.position(record * RECORD_BYTES);
+        int record = slot.records.capacity - distant.recordCount();
         for (DistantMesh mesh : distant.meshes()) {
             float x = (float) (mesh.tile().x() - camera.x);
             float y = (float) -camera.y;
@@ -297,55 +278,34 @@ public final class TlasBuilder implements AutoCloseable {
             if (unchanged) {
                 int layers = mesh.layers().size();
                 slot.instances.move(instance++, x, y, z);
-                this.moveRecords(records, record, layers, x, y, z);
+                slot.records.move(record, layers, x, y, z);
                 record += layers;
                 continue;
             }
 
-            int mask = mesh.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE;
+            int mask = mesh.translucent() ? InstanceMask.TRANSLUCENT : InstanceMask.OPAQUE;
             slot.instances.write(instance++, x, y, z, record, mask, false, mesh.structure());
             for (int layerIndex = 0; layerIndex < mesh.layers().size(); layerIndex++) {
                 SectionGeometry.Layer layer = mesh.layers().get(layerIndex);
-                this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z, layer.firstVertex(),
-                        layer.layer(), TextureTable.BLOCK_ATLAS, 0, SurfaceMaterial.UNKNOWN,
-                        mesh.materialAddress(layerIndex), mesh.faceMapAddress(layerIndex));
-                record++;
+                slot.records.write(record++, new GeometryRecord(
+                        layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z, layer.firstVertex(), layer.layer(),
+                        TextureTable.BLOCK_ATLAS, 0, SurfaceMaterial.UNKNOWN, mesh.materialAddress(layerIndex),
+                        mesh.faceMapAddress(layerIndex)));
             }
         }
     }
 
-    /** Camera motion changes only the origin of each geometry. */
-    private void moveRecords(ByteBuffer records, int firstRecord, int layers, float x, float y, float z) {
-        for (int layer = 0; layer < layers; layer++) {
-            int origin = (firstRecord + layer) * RECORD_BYTES + RECORD_ORIGIN;
-            records.putFloat(origin, x).putFloat(origin + Float.BYTES, y).putFloat(origin + 2 * Float.BYTES, z);
-        }
-    }
-
-    private void writeDynamic(Slot slot, List<DynamicBlas> dynamicBlases, int instance, int recordIndex,
-                              ByteBuffer records) {
-        records.position(recordIndex * RECORD_BYTES);
+    private void writeDynamic(Slot slot, List<DynamicBlas> dynamicBlases, int instance, int record) {
         for (DynamicBlas blas : dynamicBlases) {
-            slot.instances.write(instance++, 0, 0, 0, recordIndex, blas.mask(), blas.twoSided(), blas.structure());
+            slot.instances.write(instance++, 0, 0, 0, record, blas.mask(), blas.twoSided(), blas.structure());
             for (DynamicBlas.Geometry geometry : blas.geometries()) {
                 DynamicMesh.Bucket bucket = geometry.bucket();
-                this.putRecord(records, blas.vertexAddress(),
+                slot.records.write(record++, new GeometryRecord(blas.vertexAddress(),
                         bucket.needsMotion() ? blas.previousPositionAddress() : NO_PREVIOUS_POSITIONS, 0, 0, 0,
                         geometry.firstVertex(), bucket.layer(), bucket.textureIndex(), bucket.flags(),
-                        bucket.material(), NO_MATERIAL_BUFFER, NO_FACE_MAP);
-                recordIndex++;
+                        bucket.material(), NO_MATERIAL_BUFFER, NO_FACE_MAP));
             }
         }
-    }
-
-    /** Writes a {@code GeometryRecord}, mirrored in {@code terrain.slang}. */
-    private void putRecord(ByteBuffer records, long vertexAddress, long previousPositionAddress, float x, float y,
-                           float z, int firstVertex, ChunkSectionLayer layer, int textureIndex, int flags,
-                           SurfaceMaterial material, long materialAddress, long faceMapAddress) {
-        records.putLong(vertexAddress).putLong(previousPositionAddress);
-        records.putFloat(x).putFloat(y).putFloat(z).putInt(firstVertex);
-        records.putInt(layer.ordinal()).putInt(textureIndex).putInt(flags).putInt(material.ordinal());
-        records.putLong(materialAddress).putLong(faceMapAddress);
     }
 
     @Override

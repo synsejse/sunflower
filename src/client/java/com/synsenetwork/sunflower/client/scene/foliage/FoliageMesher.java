@@ -1,7 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
+import com.synsenetwork.sunflower.client.data.FoliageWave;
+import com.synsenetwork.sunflower.client.data.LightWord;
 import com.synsenetwork.sunflower.client.scene.section.SectionMaterials;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -118,7 +119,7 @@ public final class FoliageMesher {
     private void mark(ByteBuffer vertices, Run run, BitSet waving) {
         FoliageType type = run.type;
         // Plants move as a whole. Each corner of leaves moves on its own, or gaps would open between blocks.
-        int blockWeight = type.wave == FoliageType.Wave.NONE || type.wave == FoliageType.Wave.LEAVES
+        int blockWeight = type.wave == FoliageWave.NONE || type.wave == FoliageWave.LEAVES
                 ? 0
                 : this.windWeight(this.skyLight(run.pos.getX(), run.pos.getY(), run.pos.getZ()));
 

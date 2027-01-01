@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.MeshData;
+import com.synsenetwork.sunflower.client.data.LightWord;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

@@ -17,7 +17,13 @@ public final class Std140Writer {
     private int position;
 
     public Std140Writer(ByteBuffer out) {
+        this(out, 0);
+    }
+
+    /** @param position where to begin, in bytes */
+    public Std140Writer(ByteBuffer out, int position) {
         this.out = out;
+        this.position = position;
     }
 
     public Std140Writer put(float value) {

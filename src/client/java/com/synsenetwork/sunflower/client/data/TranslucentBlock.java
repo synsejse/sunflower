@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.scene.material;
+package com.synsenetwork.sunflower.client.data;
 
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 import net.minecraft.client.Minecraft;

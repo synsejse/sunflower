@@ -2,7 +2,7 @@ package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
+import com.synsenetwork.sunflower.client.data.LightWord;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import org.joml.Vector3f;

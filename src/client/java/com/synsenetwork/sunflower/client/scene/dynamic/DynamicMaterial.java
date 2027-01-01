@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.synsenetwork.sunflower.client.scene.GeometryFlags;
-import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
+import com.synsenetwork.sunflower.client.data.GeometryFlags;
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 
 /**

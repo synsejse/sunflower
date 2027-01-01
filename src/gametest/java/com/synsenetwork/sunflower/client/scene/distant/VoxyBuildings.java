@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.data.LightWord;
+import com.synsenetwork.sunflower.client.data.TranslucentBlock;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.Direction;

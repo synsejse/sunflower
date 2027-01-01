@@ -2,9 +2,9 @@ package com.synsenetwork.sunflower.client.mixin.client.particle;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.synsenetwork.sunflower.client.data.LightWord;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.dynamic.ParticleMotion;
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;

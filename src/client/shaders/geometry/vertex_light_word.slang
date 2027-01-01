@@ -3,7 +3,7 @@
 // geometry. Mirrored in LightWord.java, which writes it.
 module vertex_light_word;
 
-// How foliage takes light, in the order of FoliageType.Shading.
+// How foliage takes light, in the order of Foliage.java.
 public enum Foliage : uint
 {
     None,
@@ -14,7 +14,7 @@ public enum Foliage : uint
     Particle,
 };
 
-// How wind moves it, in the order of FoliageType.Wave.
+// How wind moves it, in the order of FoliageWave.java.
 public enum FoliageWave : uint
 {
     None,
@@ -23,7 +23,7 @@ public enum FoliageWave : uint
     FireflyBush,
 };
 
-// Mirrored in TranslucentBlock. Entities, particles and all other blocks have none.
+// Mirrored in TranslucentBlock.java. Entities, particles and all other blocks have none.
 public enum TranslucentBlock : uint
 {
     None,

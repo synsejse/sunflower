@@ -7,7 +7,7 @@ import material.surface_material;
 // In the order of ChunkSectionLayer, whose others are opaque.
 public static const uint LAYER_TRANSLUCENT = 2;
 
-// Instance masks, mirrored in TlasBuilder.
+// Instance masks, mirrored in InstanceMask.java.
 public static const uint MASK_OPAQUE = 1;
 public static const uint MASK_TRANSLUCENT = 2;
 // What is there but not in view: the player whose eyes the camera looks through, and what is behind the camera.
@@ -52,7 +52,7 @@ static const uint LIGHT_WORD = 6;
 // How far the grass of a grass block hangs down its sides in vanilla's texture.
 static const float FRINGE_HEIGHT = 3 / 16.0;
 
-// One per BLAS geometry, 64 bytes, written by TlasBuilder.putRecord.
+// One per BLAS geometry, 64 bytes. Mirrored in GeometryRecord.java.
 public struct GeometryRecord
 {
     public uint2 vertexBuffer;

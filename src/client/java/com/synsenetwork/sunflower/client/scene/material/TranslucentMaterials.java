@@ -1,7 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.material;
 
 import com.mojang.blaze3d.vertex.MeshData;
-import com.synsenetwork.sunflower.client.scene.section.LightWord;
+import com.synsenetwork.sunflower.client.data.LightWord;
+import com.synsenetwork.sunflower.client.data.TranslucentBlock;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;

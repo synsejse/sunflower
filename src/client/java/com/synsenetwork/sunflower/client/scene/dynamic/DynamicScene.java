@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.synsenetwork.sunflower.client.data.GeometryFlags;
+import com.synsenetwork.sunflower.client.data.InstanceMask;
+import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.blockentity.state.BlockEntityRenderStateAccessor;
-import com.synsenetwork.sunflower.client.scene.GeometryFlags;
-import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
-import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -278,13 +278,13 @@ public final class DynamicScene implements AutoCloseable {
         float height = Math.max(layer, 0) + (material.layer() == ChunkSectionLayer.TRANSLUCENT ? 0.5f : 0);
         this.consumer.begin(this.mesh, material, height * spacing, this.handPlacement);
 
-        int mask = material.castsShadow() ? TlasBuilder.MASK_OPAQUE : TlasBuilder.MASK_TRANSLUCENT;
+        int mask = material.castsShadow() ? InstanceMask.OPAQUE : InstanceMask.TRANSLUCENT;
         int flags = material.castsShadow() ? material.flags() : material.flags() | GeometryFlags.SHADOWLESS;
         if (this.outOfView) {
-            mask = TlasBuilder.MASK_OUT_OF_VIEW;
+            mask = InstanceMask.OUT_OF_VIEW;
         } else if (this.isHand()) {
             mask = material.layer() == ChunkSectionLayer.TRANSLUCENT
-                    ? TlasBuilder.MASK_HAND_TRANSLUCENT : TlasBuilder.MASK_HAND;
+                    ? InstanceMask.HAND_TRANSLUCENT : InstanceMask.HAND;
             flags |= GeometryFlags.HAND;
         }
         this.mesh.selectBucket(new DynamicMesh.Bucket(mask, material.textureIndex(), material.layer(), flags,

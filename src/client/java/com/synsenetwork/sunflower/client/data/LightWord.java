@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.scene.section;
+package com.synsenetwork.sunflower.client.data;
 
 /**
  * What lies where in the last word of a vertex in {@code DefaultVertexFormat.BLOCK}. Vanilla keeps the light of the
@@ -15,9 +15,9 @@ public final class LightWord {
     /** How far wind moves the vertex, up to {@link #MAX_WAVE_STRENGTH}. */
     public static final int WAVE_STRENGTH_SHIFT = 8;
     public static final int MAX_WAVE_STRENGTH = 63;
-    /** A {@code FoliageType.Wave}. */
+    /** A {@link FoliageWave}. */
     public static final int WAVE_SHIFT = 14;
-    /** A {@code FoliageType.Shading}. */
+    /** A {@link Foliage}. */
     public static final int SHADING_SHIFT = 24;
     /** The upper edge of a distant block's side looks like its top, as with grass. See {@code DistantMaterials}. */
     public static final int FRINGE_BIT = 1 << 26;
@@ -27,7 +27,7 @@ public final class LightWord {
     public static final int MODEL_LIGHT_SHIFT = 28;
 
     // Of translucent terrain.
-    /** A {@code TranslucentBlock}. */
+    /** A {@link TranslucentBlock}. */
     public static final int TRANSLUCENT_BLOCK_SHIFT = 8;
     /** The end of a pane that the next one covers, or the surface of water where more falls in. */
     public static final int COVERED_BIT = 1 << 12;

@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
-import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
+import com.synsenetwork.sunflower.client.data.TranslucentBlock;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;

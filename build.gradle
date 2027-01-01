@@ -257,7 +257,7 @@ abstract class CompileShaders extends DefaultTask {
 
 // Shaders get a material as its ordinal, so both enums have to name the same ones in the same order.
 def checkMaterials = tasks.register("checkMaterials") {
-	def enums = files("src/client/java/com/synsenetwork/sunflower/client/scene/material/SurfaceMaterial.java",
+	def enums = files("src/client/java/com/synsenetwork/sunflower/client/data/SurfaceMaterial.java",
 		"src/client/shaders/material/surface_material.slang")
 	inputs.files(enums)
 

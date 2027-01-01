@@ -1,12 +1,13 @@
-package com.synsenetwork.sunflower.client.scene;
+package com.synsenetwork.sunflower.client.data;
 
-/** The bits of {@code GeometryRecord.flags}, mirrored by {@code FLAG_*} in {@code terrain.slang}. */
+/** The bits of {@link GeometryRecord#flags}, mirrored by {@code FLAG_*} in {@code terrain.slang}. */
 public final class GeometryFlags {
     public static final int DYNAMIC = 1;
     public static final int TWO_SIDED = 2;
     public static final int UNLIT = 4;
     public static final int ADDITIVE = 8;
-    static final int WAVING = 16;
+    /** Foliage that moves in the wind, see {@code waving_update_pass.slang}. */
+    public static final int WAVING = 16;
     /** The player's own hands and what they hold, see {@code CameraView.fromOverlay}. */
     public static final int HAND = 32;
     public static final int END_PORTAL = 1 << 16;

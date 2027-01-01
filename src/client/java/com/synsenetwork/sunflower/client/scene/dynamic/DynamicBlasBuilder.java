@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
+import com.synsenetwork.sunflower.client.data.GeometryFlags;
+import com.synsenetwork.sunflower.client.data.InstanceMask;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.scene.GeometryFlags;
-import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -20,8 +20,8 @@ import java.util.List;
  */
 final class DynamicBlasBuilder implements AutoCloseable {
     private static final int[] MASKS = {
-            TlasBuilder.MASK_OPAQUE, TlasBuilder.MASK_TRANSLUCENT, TlasBuilder.MASK_OUT_OF_VIEW,
-            TlasBuilder.MASK_HAND, TlasBuilder.MASK_HAND_TRANSLUCENT};
+            InstanceMask.OPAQUE, InstanceMask.TRANSLUCENT, InstanceMask.OUT_OF_VIEW,
+            InstanceMask.HAND, InstanceMask.HAND_TRANSLUCENT};
     private static final int CULL_MODES = 2;
     private static final int BLAS_SLOTS = MASKS.length * CULL_MODES;
     private static final int MIN_VERTEX_CAPACITY = 1 << 14;
