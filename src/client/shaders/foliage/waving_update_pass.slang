@@ -4,7 +4,7 @@ import foliage.bending;
 import foliage.waving;
 import geometry.vertex_light_word;
 
-// Mirrored in WavingUpdate.java, 88 bytes.
+// Mirrored in WavingUpdate.java, 92 bytes.
 struct WavingUpdate
 {
     FoliageWind wind;
@@ -19,6 +19,7 @@ struct WavingUpdate
     uint2 stretches;
     uint stretchCount;
     bool starts;
+    float bendResponse;
 };
 
 [[vk::push_constant]] ConstantBuffer<WavingUpdate> push;
@@ -64,6 +65,10 @@ void main(uint vertex : SV_DispatchThreadID)
     position += offset;
 
     float3 last = push.starts ? position : asfloat(uint3(target[0], target[1], target[2]));
+    // Use the last displaced vertex even when the last footprint has just gone out of the section.
+    if (word.bends && !push.starts)
+        position = lerp(last, position, push.bendResponse);
+
     float* lastPositions = bit_cast<float*>(push.lastPositions) + vertex * 3;
     lastPositions[0] = last.x;
     lastPositions[1] = last.y;

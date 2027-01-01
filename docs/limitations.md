@@ -223,7 +223,7 @@ Experimental and off by default.
 - **Shadows on waving foliage**. Where light grazes a plant or a vine, its own shadow can come and go with the wind. The
   sides of leaf blocks miss the shadow of whatever is closer than 0.1 blocks.
 - **Bending plants**. Plants bend within 32 blocks of the camera. Those in pots, vines, bamboo and stiff ones don't, and
-  dropped items and arrows leave all of them alone. Between two mobs a plant can snap from one side to the other.
+  dropped items and arrows leave all of them alone.
 - **Puddles** ignore entities as shelter and are the same in sun and shade. Whoever comes back from another dimension
   after the rain finds the ground dry. Rings of drops end 24 blocks away, and on water they also show under a glass
   roof. Wet ground costs extra rays until about four minutes after the rain.

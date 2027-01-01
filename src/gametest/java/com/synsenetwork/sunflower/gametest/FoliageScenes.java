@@ -13,8 +13,8 @@ import java.util.Locale;
 final class FoliageScenes extends SceneGroup {
     private static final Logger LOGGER = LoggerFactory.getLogger("sunflower-gametest");
     private static final double PIG_BLOCKS_PER_TICK = 0.2;
-    /** About one plant. */
-    private static final int BLOCK_PIXELS = 40;
+    /** A few blades. Averaging a whole plant hides a small bend across the background. */
+    private static final int BLOCK_PIXELS = 8;
     /** Of 255, by how much bent plants change the meadow at least, and everything else at most. */
     private static final double MIN_CHANGE = 3;
     /** Of 255, by how much the light on a small part of a sapling may change as it bends in the wind. */
@@ -262,10 +262,11 @@ final class FoliageScenes extends SceneGroup {
 
     /** Holds the place that the pig has just left against the meadow without it. */
     private void checkBending(BufferedImage calm, BufferedImage picture, boolean bends) {
+        // The tall grass just left of the pig, clear of the pig itself.
         int left = calm.getWidth() * 30 / 100;
-        int top = calm.getHeight() * 35 / 100;
-        int width = calm.getWidth() * 12 / 100;
-        int height = calm.getHeight() * 25 / 100;
+        int top = calm.getHeight() * 40 / 100;
+        int width = calm.getWidth() * 8 / 100;
+        int height = calm.getHeight() * 18 / 100;
         Difference change = this.difference(picture.getSubimage(left, top, width, height),
                 calm.getSubimage(left, top, width, height), BLOCK_PIXELS);
         LOGGER.info("Where a pig has walked, the meadow differs by {} of 255", change.absolute());

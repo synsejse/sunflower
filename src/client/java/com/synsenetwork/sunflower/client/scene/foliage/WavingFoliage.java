@@ -53,6 +53,8 @@ public final class WavingFoliage implements AutoCloseable {
     private static final int MAX_STARTS_PER_FRAME = 24;
     /** In all sections together. Those farthest from the camera go without if there are more. */
     private static final int MAX_STRETCHES = 1024;
+    /** Time constant of a plant leaning into a step, in world ticks. */
+    private static final double BEND_TICKS = 1.5;
 
     /** Snapshot of how much moves and the GPU bytes held for it. */
     public record Stats(int sectionCount, long triangleCount, long bytes) {
@@ -92,6 +94,8 @@ public final class WavingFoliage implements AutoCloseable {
     private final FrameBuffers stretchBuffers;
     /** Of this frame. */
     private List<Stretch> stretches = List.of();
+    private double lastTicks;
+    private float bendResponse;
     /** By {@link SectionBlas#layers()}, the one part of it that compaction doesn't replace. */
     private Map<List<SectionGeometry.Layer>, Moving> moving = new IdentityHashMap<>();
     private long revision;
@@ -113,14 +117,20 @@ public final class WavingFoliage implements AutoCloseable {
 
     /** Finds out who walks through plants, before {@link #update} of the same frame. */
     public void beginFrame(LevelRenderState state) {
+        double ticks = state.gameTime + (double) state.worldPartialTicks;
+        double elapsed = ticks - this.lastTicks;
+        this.lastTicks = ticks;
         if (!SunflowerConfig.HANDLER.instance().bendingPlants) {
+            this.bendResponse = 1;
             this.footprints.clear();
             this.stretches = List.of();
             return;
         }
 
+        // A pause stops the motion too. The same step takes the same time at every frame rate.
+        this.bendResponse = elapsed < 0 ? 1 : (float) -Math.expm1(-elapsed / BEND_TICKS);
         this.stretches = this.footprints.follow(Minecraft.getInstance().level, state.cameraRenderState.pos,
-                state.gameTime + (double) state.worldPartialTicks, state.worldPartialTicks);
+                ticks, state.worldPartialTicks);
     }
 
     /** What to trace in place of a section's BLAS this frame, or {@code null} if it is at rest. */
@@ -302,7 +312,7 @@ public final class WavingFoliage implements AutoCloseable {
                 long lastPositions = update.moving.lastPositions.address + (long) target.firstVertex() * POSITION_BYTES;
                 this.pipeline.dispatch(commands, new WavingUpdate(wind, origin, target.vertexCount(),
                                 update.rest.layers().get(i).vertexAddress(), target.vertexAddress(), lastPositions,
-                                stretches, endStretch - firstStretch, update.starts),
+                                stretches, endStretch - firstStretch, update.starts, this.bendResponse),
                         Math.ceilDiv(target.vertexCount(), VERTICES_PER_GROUP));
             }
             firstStretch = endStretch;

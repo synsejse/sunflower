@@ -18,19 +18,20 @@ public struct Stretch
 
 // How far from someone's side plants lean, in blocks. Stretch.REACH_BLOCKS follows from it.
 static const float REACH = 0.6;
-// Right beside someone, in radians.
-static const float MAX_LEAN = 1.1;
-// Someone's middle passes over a plant without tossing it from one side to the other: closer than this, it lies down.
-static const float LIE_DOWN_DISTANCE = 0.25;
+// Maximum lean in radians. Tall grass should brush against a passing mob and stay upright.
+static const float MAX_LEAN = 0.55;
+// Near the center of a step the plant sinks slightly instead of flipping from one side to the other.
+static const float LIE_DOWN_DISTANCE = 0.4;
 // Tall plants have two blocks.
 static const float MAX_STEM = 2;
 
-// How far a vertex above the roots of a plant moves, for the way that pushes it the most. `middle` is that of its block
-// in x and z: if all of the plant goes the same way, leaves keep their width and stay together.
+// All quads use the middle of the block so the leaves keep their width. Blend the pushes from nearby steps
+// so a change of direction or a second mob can't flip the plant from one side to the other.
 public float3 bendOffset(Stretch* stretches, uint count, float height, float2 middle)
 {
     float strongest = 0;
-    float3 offset = 0;
+    float weight = 0;
+    float3 tilt = 0;
     for (uint i = 0; i < count; i++)
     {
         Stretch stretch = stretches[i];
@@ -46,14 +47,20 @@ public float3 bendOffset(Stretch* stretches, uint count, float height, float2 mi
         push *= 1 - smoothstep(0, 1, lerp(stretch.fromAge, stretch.toAge, share));
         // Neither for whoever jumps over it nor for whoever is below the ground.
         push *= smoothstep(-0.25, 0.25, stem) * (1 - smoothstep(0, 1, stem - stretch.height));
-        if (push <= strongest)
+        if (push <= 0)
             continue;
 
-        strongest = push;
-        float lean = MAX_LEAN * push;
-        stem = clamp(stem, 0, MAX_STEM);
-        float2 sideways = away / max(distance, LIE_DOWN_DISTANCE) * sin(lean);
-        offset = stem * float3(sideways.x, cos(lean) - 1, sideways.y);
+        // A grazing step has little say in the direction of a plant already pressed down.
+        float influence = push * push;
+        float2 sideways = away / max(distance, LIE_DOWN_DISTANCE);
+        tilt += influence * clamp(stem, 0, MAX_STEM) * float3(sideways.x, 1, sideways.y);
+        weight += influence;
+        strongest = max(strongest, push);
     }
-    return offset;
+    if (weight == 0)
+        return 0;
+
+    float lean = MAX_LEAN * strongest;
+    float sideways = sin(lean);
+    return tilt / weight * float3(sideways, cos(lean) - 1, sideways);
 }

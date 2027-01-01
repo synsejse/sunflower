@@ -12,11 +12,12 @@ import net.minecraft.world.phys.Vec3;
  * @param lastPositions where {@code target} had them in the last frame
  * @param stretches     {@link Stretch}es of whoever walks through the section
  * @param starts        whether there was no last frame
+ * @param bendResponse  how far a plant moves toward its target this frame, from 0 to 1
  */
 public record WavingUpdate(FoliageWind wind, Vec3 origin, int vertexCount, long source, long target,
-                           long lastPositions, long stretches, int stretchCount, boolean starts)
+                           long lastPositions, long stretches, int stretchCount, boolean starts, float bendResponse)
         implements ShaderStruct {
-    public static final int SIZE_BYTES = FoliageWind.SIZE_BYTES + 56;
+    public static final int SIZE_BYTES = FoliageWind.SIZE_BYTES + 60;
 
     @Override
     public void write(Std140Writer out) {
@@ -28,6 +29,7 @@ public record WavingUpdate(FoliageWind wind, Vec3 origin, int vertexCount, long 
                 .put(this.lastPositions)
                 .put(this.stretches)
                 .put(this.stretchCount)
-                .put(this.starts ? 1 : 0);
+                .put(this.starts ? 1 : 0)
+                .put(this.bendResponse);
     }
 }
