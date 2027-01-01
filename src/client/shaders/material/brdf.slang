@@ -10,6 +10,8 @@ public static const float MAX_TRACED_ROUGHNESS = 0.7;
 // Below this a highlight would be too small to hit and too bright to show.
 static const float MIN_ALPHA = 0.002;
 static const float MAX_HIGHLIGHT = 300;
+// Of dry surfaces without Integrated PBR+, where only puddles are smooth.
+static const float PLAIN_ROUGHNESS = 0.85;
 
 // What a surface reflects, besides its color and how rough it is.
 public struct Gloss
@@ -25,10 +27,9 @@ public struct Gloss
     }
 };
 
-// Without Integrated PBR+ only puddles are smooth.
 public float roughnessOf(float smoothness)
 {
-    return (frame.has(Feature::IntegratedPbr) ? 1 : frame.defaultRoughness) * (1 - smoothness);
+    return (frame.has(Feature::IntegratedPbr) ? 1 : PLAIN_ROUGHNESS) * (1 - smoothness);
 }
 
 // The share of light from all around that the highlight reflects to the viewer. Multiplies the specular image, while

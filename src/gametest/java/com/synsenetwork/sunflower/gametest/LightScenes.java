@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
-import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
@@ -95,15 +94,6 @@ final class LightScenes extends SceneGroup {
         });
         this.screenshot("lights_denoised_specular_only");
         this.configure(config -> config.denoiseDiffuse = true);
-
-        this.configure(config -> config.defaultRoughness = 0.15f);
-        this.screenshot("lights_glossy");
-        this.configure(config -> config.debugView = DebugView.SPECULAR_GI);
-        this.screenshot("lights_glossy_specular");
-        this.configure(config -> {
-            config.debugView = DebugView.NONE;
-            config.defaultRoughness = new SunflowerConfig().defaultRoughness;
-        });
 
         this.goTo(NOON, "194.5 -59 1.5 0 30");
         this.screenshot("lights_torch_closeup");
@@ -201,8 +191,5 @@ final class LightScenes extends SceneGroup {
         this.screenshot("lights_night_camp");
         this.goTo(MORNING, "240.5 -59 -2.5 0 8");
         this.screenshot("lights_morning_camp");
-        this.configure(config -> config.defaultRoughness = 0.15f);
-        this.screenshot("lights_morning_camp_glossy");
-        this.configure(config -> config.defaultRoughness = new SunflowerConfig().defaultRoughness);
     }
 }

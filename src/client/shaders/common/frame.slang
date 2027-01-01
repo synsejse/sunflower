@@ -149,8 +149,6 @@ public struct Frame
     // Of the images that the frame is traced into.
     public uint2 size;
     public float exposure;
-    // Linear roughness of everything without Feature.IntegratedPbr.
-    public float defaultRoughness;
     public float sunIntensity;
     public float ambientIntensity;
     public float blockLightIntensity;

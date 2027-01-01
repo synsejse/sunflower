@@ -9,11 +9,10 @@ import org.slf4j.LoggerFactory;
 
 import java.awt.image.BufferedImage;
 
-/** Light in reflections of a pool, a polished floor and of metal. */
+/** Light in reflections of a pool and of metal. */
 final class ReflectionScenes extends SceneGroup {
     /** Minimum increase in the reflected wall's blue channel, in steps of the screenshot. */
     private static final int MIN_BLUE_GAIN = 4;
-    private static final float POLISHED_ROUGHNESS = 0.05F;
     /**
      * How much brighter lamps in a mirror's mirror must be than the wall beside them. They are 1.4 times as bright, and
      * 1.1 times if gold in a reflection counts as matte.
@@ -27,18 +26,16 @@ final class ReflectionScenes extends SceneGroup {
         super(context, world);
     }
 
-    /** A window over a polished floor and a still pool. The wall behind it lies near the edge of the loaded world. */
+    /** A window over a floor of iron and a still pool. The wall behind it lies near the edge of the loaded world. */
     void acrossPool() {
         this.run("gamemode spectator @a");
         this.toggleHud();
         this.visit("0.5 142.5 56.5 0 11");
         this.run("time set " + MORNING);
-        this.run("fill -50 138 55 50 140 92 black_concrete");
+        this.run("fill -50 138 55 50 140 92 iron_block");
         this.run("fill 1 139 56 49 140 91 water");
         this.run("fill -88 141 213 88 250 213 black_concrete");
         this.configure(config -> {
-            config.integratedPbr = false;
-            config.defaultRoughness = POLISHED_ROUGHNESS;
             config.waterWaves = false;
             config.eyeAdaptation = false;
             config.clouds = false;
@@ -57,8 +54,6 @@ final class ReflectionScenes extends SceneGroup {
         this.toggleHud();
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
-            config.integratedPbr = defaults.integratedPbr;
-            config.defaultRoughness = defaults.defaultRoughness;
             config.waterWaves = defaults.waterWaves;
             config.eyeAdaptation = defaults.eyeAdaptation;
             config.clouds = defaults.clouds;
@@ -70,7 +65,7 @@ final class ReflectionScenes extends SceneGroup {
     }
 
     private void checkReflectedWall(BufferedImage before, BufferedImage after, String effect) {
-        // The middle of the reflected wall lies over water on the left and polished concrete on the right.
+        // The middle of the reflected wall lies over water on the left and iron on the right.
         int width = before.getWidth();
         int height = before.getHeight();
         for (int center : new int[]{width * 2 / 5, width * 3 / 5}) {
@@ -83,7 +78,7 @@ final class ReflectionScenes extends SceneGroup {
                 }
             }
             if (gain < MIN_BLUE_GAIN * samples) {
-                String surface = center < width / 2 ? "water" : "polished concrete";
+                String surface = center < width / 2 ? "water" : "iron";
                 throw new AssertionError(effect + " missing from the reflection in " + surface);
             }
         }

@@ -1,6 +1,5 @@
 package com.synsenetwork.sunflower.gametest;
 
-import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
@@ -144,10 +143,6 @@ final class SkyScenes extends SceneGroup {
         });
         this.goTo(NIGHT + DAY_TICKS, overPool);
         this.screenshot("night_sky_pool");
-        float roughness = SunflowerConfig.HANDLER.instance().defaultRoughness;
-        this.configure(config -> config.defaultRoughness = 0.15F);
-        this.screenshot("night_sky_glossy");
-        this.configure(config -> config.defaultRoughness = roughness);
 
         this.run("fillbiome 184 148 184 220 164 220 snowy_plains");
         this.goTo(NIGHT, "202 152 190 180 -35");

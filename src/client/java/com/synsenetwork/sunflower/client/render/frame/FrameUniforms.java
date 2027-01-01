@@ -163,7 +163,6 @@ public final class FrameUniforms implements AutoCloseable {
         out.put(previousCamera.forward());
         out.put(picture.tracedWidth(), picture.tracedHeight())
                 .put(exposure)
-                .put(config.defaultRoughness)
                 .put(config.sunIntensity)
                 .put(config.ambientIntensity)
                 .put(config.blockLightIntensity)

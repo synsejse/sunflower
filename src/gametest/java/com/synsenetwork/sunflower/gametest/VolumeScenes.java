@@ -152,14 +152,12 @@ final class VolumeScenes extends SceneGroup {
         this.screenshot("clouds_above_golden_hour");
         this.run("fill 60 100 80 67 240 87 air");
 
-        this.configure(config -> config.defaultRoughness = 0.05f);
         this.goTo(NOON, "14.823 87 58.499 -72.3 23");
         this.screenshot("clouds_reflected");
         this.configure(config -> config.debugView = DebugView.SPECULAR_GI);
         this.screenshot("clouds_reflected_debug");
         this.configure(config -> {
             config.debugView = DebugView.NONE;
-            config.defaultRoughness = new SunflowerConfig().defaultRoughness;
             config.cloudShadows = true;
         });
         this.goTo(NOON, "14.823 150 58.499 -72.3 35");
