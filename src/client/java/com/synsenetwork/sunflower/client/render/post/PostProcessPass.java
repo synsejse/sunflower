@@ -10,8 +10,8 @@ import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
@@ -22,11 +22,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.BUFFER;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.IMAGE;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.OUTPUT;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.SAMPLED;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.UNIFORMS;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.BUFFER;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.IMAGE;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.OUTPUT;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.SAMPLED;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.UNIFORMS;
 
 /**
  * Exposes the scene and adds bloom. Owns the FP16 pictures that the frame warp can turn, and the scratch image that the

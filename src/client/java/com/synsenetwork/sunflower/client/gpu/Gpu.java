@@ -8,7 +8,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
 import com.mojang.renderpearl.backend.vulkan.checkpoints.CheckpointExtension;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.gpu.memory.MappedBuffers;
-import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.PipelineCache;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderCode;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderPipelines;
@@ -57,7 +57,10 @@ public final class Gpu implements AutoCloseable {
     public final ShaderPipelines pipelines = new ShaderPipelines(this);
     public final GpuProfiler profiler;
     public final MappedBuffers mappedBuffers;
-    /** Filters linearly, also between mip levels, and repeats the edges. */
+    /**
+     * {@code VkSampler}, for this package: filters linearly, also between mip levels, and repeats the edges. Vanilla's
+     * don't do that in the depth of 3D images.
+     */
     public final long linearSampler;
     public final String apiVersion;
     private int frameSlot;
@@ -181,7 +184,7 @@ public final class Gpu implements AutoCloseable {
     }
 
     /** Binding {@code i} is the {@code i}th of the given ones. The caller destroys the layout. */
-    public long createDescriptorSetLayout(int flags, int stages, DescriptorSets.Binding... bindings) {
+    public long createDescriptorSetLayout(int flags, int stages, Binding... bindings) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDescriptorSetLayoutBinding.Buffer layoutBindings =
                     VkDescriptorSetLayoutBinding.calloc(bindings.length, stack);

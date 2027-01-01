@@ -13,8 +13,8 @@ import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.GraphicsPipeline;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.post.Bloom;
@@ -27,11 +27,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.BUFFER;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.IMAGE;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.OUTPUT;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.SAMPLED;
-import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.UNIFORMS;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.BUFFER;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.IMAGE;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.OUTPUT;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.SAMPLED;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.UNIFORMS;
 
 /**
  * Draws the player's hands and what they hold as a layer over the finished picture, where vanilla draws its own. The

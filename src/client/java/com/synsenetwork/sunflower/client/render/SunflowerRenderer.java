@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
@@ -316,7 +315,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
     public void beginCapture(LevelRenderState state) {
         AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        this.textures.beginFrame((VulkanGpuTextureView) atlas.getTextureView());
+        this.textures.beginFrame(atlas.getTextureView());
 
         this.dynamic.beginFrame(state.cameraRenderState.pos);
     }

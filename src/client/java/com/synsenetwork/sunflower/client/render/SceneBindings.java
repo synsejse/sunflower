@@ -8,8 +8,8 @@ import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
-import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.render.environment.Caustics;
 import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
@@ -22,8 +22,6 @@ import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * Descriptor set 0 of all passes, declared in {@code frame.slang}, {@code ray_traversal.slang},
@@ -32,6 +30,22 @@ import org.lwjgl.vulkan.VK12;
  * the pipelines, which reloading the shaders replaces.
  */
 public final class SceneBindings implements AutoCloseable {
+    // The places in the set, in the order of the constructor.
+    private static final int FRAME = 0;
+    private static final int SCENE = 1;
+    private static final int GEOMETRY_RECORDS = 2;
+    private static final int TEXTURES = 3;
+    private static final int LIGHT_GRID = 4;
+    private static final int NOISE = 5;
+    private static final int WAVES = 6;
+    private static final int REFRACTION = 7;
+    private static final int EFFECTS = 8;
+    private static final int SKY_PALETTE = 9;
+    private static final int CAUSTICS = 10;
+    private static final int WAKES = 11;
+    private static final int MOD_SKY = 12;
+    private static final int END_BEAMS = 13;
+
     /** Of {@code SkyPalette} in {@code atmosphere.slang}. */
     private static final int SKY_PALETTE_BYTES = 256;
     /** Of {@code end_mirrors.slang}: how wide a side of the cube is, of which three lie side by side in two rows. */
@@ -82,11 +96,11 @@ public final class SceneBindings implements AutoCloseable {
                 BufferUse.STORAGE, BufferUse.UNIFORMS);
         this.endBeams = new SunflowerImage(gpu, "End beams", PixelFormat.R11G11B10F,
                 3 * BEAMS_SIDE_PIXELS, 2 * BEAMS_SIDE_PIXELS, ImageUse.OUTPUT);
-        this.descriptors = new DescriptorSets(gpu, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
+        this.descriptors = new DescriptorSets(gpu,
                 Binding.UNIFORMS,
-                Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
+                Binding.ACCELERATION_STRUCTURE,
                 Binding.BUFFER,
-                Binding.array(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, textures.capacity()),
+                Binding.textures(textures.capacity()),
                 Binding.BUFFER,
                 Binding.SAMPLED,
                 Binding.SAMPLED,
@@ -105,42 +119,42 @@ public final class SceneBindings implements AutoCloseable {
         if (slot == null) {
             slot = new Bound();
             this.bound[this.gpu.frameSlot()] = slot;
-            this.descriptors.buffer(0, this.uniforms.buffer());
-            this.noise.write(this.descriptors, 5);
-            this.waves.write(this.descriptors, 6);
-            this.descriptors.buffer(8, this.effects.buffer());
-            this.descriptors.buffer(9, this.skyPalette);
-            this.caustics.write(this.descriptors, 10);
-            this.wakes.write(this.descriptors, 11);
-            this.noise.write(this.descriptors, 12);
-            this.descriptors.image(13, this.endBeams.view, this.gpu.linearSampler);
+            this.descriptors.buffer(FRAME, this.uniforms.buffer());
+            this.noise.write(this.descriptors, NOISE);
+            this.waves.write(this.descriptors, WAVES);
+            this.descriptors.buffer(EFFECTS, this.effects.buffer());
+            this.descriptors.buffer(SKY_PALETTE, this.skyPalette);
+            this.caustics.write(this.descriptors, CAUSTICS);
+            this.wakes.write(this.descriptors, WAKES);
+            this.noise.write(this.descriptors, MOD_SKY);
+            this.descriptors.image(END_BEAMS, this.endBeams.view);
         }
 
-        // TlasBuilder.grow replaces the structure and records together.
+        // TlasBuilder replaces the structure and the records together.
         if (slot.records != this.tlas.records()) {
             slot.records = this.tlas.records();
-            this.descriptors.accelerationStructure(1, this.tlas.structure());
-            this.descriptors.buffer(2, slot.records);
+            this.descriptors.accelerationStructure(SCENE, this.tlas.structure());
+            this.descriptors.buffer(GEOMETRY_RECORDS, slot.records);
         }
         if (slot.grid != this.lights.buffer()) {
             slot.grid = this.lights.buffer();
-            this.descriptors.buffer(4, slot.grid);
+            this.descriptors.buffer(LIGHT_GRID, slot.grid);
         }
         if (slot.refraction != targets.image(Target.REFRACTION)) {
             slot.refraction = targets.image(Target.REFRACTION);
-            this.descriptors.image(7, slot.refraction.view, 0);
+            this.descriptors.image(REFRACTION, slot.refraction.view);
         }
         if (slot.modSky != this.modSky.aroundCamera()) {
             slot.modSky = this.modSky.aroundCamera();
             if (slot.modSky != null) {
-                this.descriptors.image(12, ImageView.of(slot.modSky), this.gpu.linearSampler);
+                this.descriptors.image(MOD_SKY, ImageView.of(slot.modSky));
             } else {
                 // No shader reads it then, but it has to be an image that exists.
-                this.noise.write(this.descriptors, 12);
+                this.noise.write(this.descriptors, MOD_SKY);
             }
         }
         if (slot.textureRevision != this.textures.revision()) {
-            this.textures.write(this.descriptors, 3);
+            this.textures.write(this.descriptors, TEXTURES);
             slot.textureRevision = this.textures.revision();
         }
     }

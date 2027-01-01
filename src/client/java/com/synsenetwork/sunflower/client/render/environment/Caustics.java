@@ -6,8 +6,8 @@ import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
-import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.GraphicsPipeline;
 import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
 
@@ -40,7 +40,7 @@ public final class Caustics implements AutoCloseable {
     }
 
     public void write(DescriptorSets descriptors, int binding) {
-        descriptors.image(binding, this.image.view, this.gpu.linearSampler);
+        descriptors.image(binding, this.image.view);
     }
 
     /** After {@link FrameUniforms} has written the frame. {@code Barriers.sceneToTracing} orders it before its use. */

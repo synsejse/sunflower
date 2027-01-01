@@ -21,19 +21,19 @@ public final class ComputePipeline implements AutoCloseable {
 
     /** @param shared set 0, which has to outlive this pipeline */
     public ComputePipeline(Gpu gpu, String shader, DescriptorSets shared,
-                           DescriptorSets.Binding... bindings) {
+                           Binding... bindings) {
         this(gpu, shader, shared, 0, false, bindings);
     }
 
     /** One that also takes push constants, for what differs between dispatches of the same frame. */
     public static ComputePipeline withPushConstants(Gpu gpu, String shader, DescriptorSets shared,
-                                                    int pushConstantBytes, DescriptorSets.Binding... bindings) {
+                                                    int pushConstantBytes, Binding... bindings) {
         return new ComputePipeline(gpu, shader, shared, pushConstantBytes, false, bindings);
     }
 
     /** One that few frames need. It is compiled when the first of them dispatches it, which then waits for it. */
     public static ComputePipeline onFirstUse(Gpu gpu, String shader, DescriptorSets shared,
-                                             DescriptorSets.Binding... bindings) {
+                                             Binding... bindings) {
         return new ComputePipeline(gpu, shader, shared, 0, true, bindings);
     }
 
@@ -42,12 +42,12 @@ public final class ComputePipeline implements AutoCloseable {
      * place, and is compiled on first use.
      */
     public static ComputePipeline standalone(Gpu gpu, String shader, int pushConstantBytes,
-                                             DescriptorSets.Binding... bindings) {
+                                             Binding... bindings) {
         return new ComputePipeline(gpu, shader, null, pushConstantBytes, true, bindings);
     }
 
     private ComputePipeline(Gpu gpu, String shader, @Nullable DescriptorSets shared,
-                            int pushConstantBytes, boolean onFirstUse, DescriptorSets.Binding[] bindings) {
+                            int pushConstantBytes, boolean onFirstUse, Binding[] bindings) {
         this.shared = shared;
         this.descriptors = new PassDescriptors(gpu, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
         try {

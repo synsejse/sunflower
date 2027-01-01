@@ -1,11 +1,12 @@
 package com.synsenetwork.sunflower.client.gpu.pipeline;
 
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
@@ -63,8 +64,8 @@ public final class PassDescriptors implements AutoCloseable {
     }
 
     /** For {@link Binding#SAMPLED} ones that need another sampler. */
-    public void image(int binding, ImageView view, long sampler) {
-        this.images.position(binding).imageView(view.handle()).sampler(sampler);
+    public void image(int binding, ImageView view, GpuSampler sampler) {
+        this.images.position(binding).imageView(view.handle()).sampler(((VulkanGpuSampler) sampler).vkSampler());
     }
 
     /** Pushes what each binding was last set to. All of them must have been set. */

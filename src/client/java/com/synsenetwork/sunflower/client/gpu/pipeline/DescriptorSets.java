@@ -1,5 +1,7 @@
 package com.synsenetwork.sunflower.client.gpu.pipeline;
 
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
@@ -17,28 +19,8 @@ import org.lwjgl.vulkan.VkWriteDescriptorSetAccelerationStructureKHR;
 
 import java.nio.LongBuffer;
 
-/** One descriptor set per frame in flight; binding {@code i} is the {@code i}th of the given bindings. */
+/** One set of descriptors per frame in flight, for what many compute shaders read. */
 public final class DescriptorSets implements AutoCloseable {
-    /** An array ({@code count > 1}) is partially bound: the shader may only index descriptors that were written. */
-    public record Binding(int type, int count) {
-        public static final Binding UNIFORMS = single(VK12.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
-        public static final Binding BUFFER = single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-        /** Read texel by texel. */
-        public static final Binding IMAGE = single(VK12.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
-        /** Read between its texels, with a sampler. */
-        public static final Binding SAMPLED = single(VK12.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
-        /** Written, and read if the shader declares it so. */
-        public static final Binding OUTPUT = single(VK12.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
-
-        public static Binding single(int type) {
-            return new Binding(type, 1);
-        }
-
-        public static Binding array(int type, int count) {
-            return new Binding(type, count);
-        }
-    }
-
     private final Gpu gpu;
     private final Binding[] bindings;
     private final long pool;
@@ -46,16 +28,16 @@ public final class DescriptorSets implements AutoCloseable {
     final long layout;
     private boolean closed;
 
-    public DescriptorSets(Gpu gpu, int stages, Binding... bindings) {
+    public DescriptorSets(Gpu gpu, Binding... bindings) {
         this.gpu = gpu;
         this.bindings = bindings;
-        this.layout = gpu.createDescriptorSetLayout(0, stages, bindings);
+        this.layout = gpu.createDescriptorSetLayout(0, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDescriptorPoolSize.Buffer poolSizes = VkDescriptorPoolSize.calloc(bindings.length, stack);
             for (int i = 0; i < bindings.length; i++) {
                 Binding binding = bindings[i];
-                poolSizes.get(i).type(binding.type).descriptorCount(binding.count * this.sets.length);
+                poolSizes.get(i).type(binding.type()).descriptorCount(binding.count() * this.sets.length);
             }
 
             LongBuffer pLong = stack.mallocLong(1);
@@ -99,8 +81,17 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    /** {@code sampler} is 0 for storage and sampled images without a combined sampler. */
-    public void image(int binding, ImageView view, long sampler) {
+    /** {@link Binding#SAMPLED} ones are read with {@link Gpu#linearSampler}. */
+    public void image(int binding, ImageView view) {
+        this.image(binding, view, this.gpu.linearSampler);
+    }
+
+    /** For {@link Binding#SAMPLED} ones that need another sampler. */
+    public void image(int binding, ImageView view, GpuSampler sampler) {
+        this.image(binding, view, ((VulkanGpuSampler) sampler).vkSampler());
+    }
+
+    private void image(int binding, ImageView view, long sampler) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkWriteDescriptorSet.Buffer write = this.write(stack, binding);
             write.pImageInfo(VkDescriptorImageInfo.calloc(1, stack)
@@ -111,11 +102,11 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    /** Writes the occupied prefix of a combined image sampler array. */
-    public void images(int binding, VkDescriptorImageInfo.Buffer images) {
+    /** The first {@code count} of them, the only ones that shaders may index then. */
+    public void textures(int binding, TextureArray textures, int count) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkWriteDescriptorSet.Buffer write = this.write(stack, binding);
-            write.descriptorCount(images.remaining()).pImageInfo(images);
+            write.descriptorCount(count).pImageInfo(textures.first(count));
             VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(), write, null);
         }
     }
@@ -136,7 +127,7 @@ public final class DescriptorSets implements AutoCloseable {
         return VkWriteDescriptorSet.calloc(1, stack).sType$Default()
                 .dstSet(this.sets[this.gpu.frameSlot()])
                 .dstBinding(binding)
-                .descriptorType(this.bindings[binding].type)
+                .descriptorType(this.bindings[binding].type())
                 .descriptorCount(1);
     }
 

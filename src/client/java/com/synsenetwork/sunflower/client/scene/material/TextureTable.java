@@ -6,24 +6,19 @@ import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.gpu.pipeline.TextureArray;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkDescriptorImageInfo;
-import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
-import java.nio.LongBuffer;
 import java.util.Arrays;
 import java.util.OptionalDouble;
 
@@ -47,18 +42,15 @@ public final class TextureTable implements AutoCloseable {
     private record Source(GpuTextureView view, GpuSampler sampler) {
     }
 
-    private final Gpu gpu;
     private final SunflowerImage white;
-    private final long whiteSampler;
     /** What each slot holds, compared by identity. {@code null} for {@link #WHITE} and for unused slots. */
-    private final VulkanGpuTextureView[] views;
-    private final VulkanGpuSampler[] samplers;
+    private final @Nullable GpuTextureView[] views;
+    private final @Nullable GpuSampler[] samplers;
     /** The slots of this frame's textures after {@link #WHITE}. */
     private final Object2IntOpenHashMap<Source> slots = new Object2IntOpenHashMap<>();
     /** Vanilla's own for terrain, but anisotropic. {@code null} before the first frame. */
     private @Nullable GpuSampler blockAtlasSampler;
-    /** The descriptors of all slots, kept between frames, as the array is too long for the stack. */
-    private final VkDescriptorImageInfo.Buffer images;
+    private final TextureArray textures;
     /** Changes with any descriptor of the occupied slots, see {@link #revision()}. */
     private long revision;
     /** The slots of the frame before last, whose surplus over last frame's {@link #beginFrame} lets go. */
@@ -67,25 +59,17 @@ public final class TextureTable implements AutoCloseable {
     private boolean closed;
 
     public TextureTable(Gpu gpu) {
-        this.gpu = gpu;
         int capacity = Math.min(MAX_TEXTURES, gpu.maxSampledTextures());
         this.slots.defaultReturnValue(-1);
-        this.views = new VulkanGpuTextureView[capacity];
-        this.samplers = new VulkanGpuSampler[capacity];
+        this.views = new GpuTextureView[capacity];
+        this.samplers = new GpuSampler[capacity];
 
         this.white = new SunflowerImage(gpu, "white texture", PixelFormat.RGBA8, 1, 1, ImageUse.COPY_TARGET);
         gpu.record(commands -> commands.clear(this.white, 1, 1, 1, 1));
 
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer pSampler = stack.mallocLong(1);
-            gpu.check(VK12.vkCreateSampler(gpu.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
-                    .magFilter(VK12.VK_FILTER_NEAREST)
-                    .minFilter(VK12.VK_FILTER_NEAREST), null, pSampler), "Failed to create white texture sampler");
-            this.whiteSampler = pSampler.get(0);
-        }
-        this.images = VkDescriptorImageInfo.calloc(capacity);
-        this.images.get(WHITE).imageView(this.white.view.handle()).sampler(this.whiteSampler)
-                .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
+        this.textures = new TextureArray(capacity);
+        this.textures.set(
+                WHITE, this.white.view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
     }
 
     public int capacity() {
@@ -93,7 +77,7 @@ public final class TextureTable implements AutoCloseable {
     }
 
     /** The frame builds a fresh list in draw order. Only changed slots need a new descriptor. */
-    public void beginFrame(VulkanGpuTextureView blockAtlasView) {
+    public void beginFrame(GpuTextureView blockAtlasView) {
         if (this.count < this.previousCount) {
             Arrays.fill(this.views, this.count, this.previousCount, null);
             Arrays.fill(this.samplers, this.count, this.previousCount, null);
@@ -102,7 +86,7 @@ public final class TextureTable implements AutoCloseable {
         if (this.blockAtlasSampler == null) {
             this.blockAtlasSampler = this.createBlockAtlasSampler();
         }
-        this.set(BLOCK_ATLAS, blockAtlasView, (VulkanGpuSampler) this.blockAtlasSampler);
+        this.set(BLOCK_ATLAS, blockAtlasView, this.blockAtlasSampler);
         this.slots.clear();
         this.count = WHITE + 1;
     }
@@ -114,21 +98,19 @@ public final class TextureTable implements AutoCloseable {
                 FilterMode.LINEAR, anisotropy, OptionalDouble.empty());
     }
 
-    private void set(int index, VulkanGpuTextureView view, VulkanGpuSampler sampler) {
+    private void set(int index, GpuTextureView view, GpuSampler sampler) {
         if (this.views[index] == view && this.samplers[index] == sampler) {
             return;
         }
         this.views[index] = view;
         this.samplers[index] = sampler;
-        this.images.get(index).imageView(view.vkImageView()).sampler(sampler.vkSampler())
-                .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
+        this.textures.set(index, ImageView.of(view), sampler);
         this.revision++;
     }
 
     /** Returns the slot of a texture for this frame, or {@link #WHITE} if there is no texture or no slot left. */
-    public int register(GpuTextureView view, GpuSampler sampler) {
-        if (!(view instanceof VulkanGpuTextureView vulkanView) || vulkanView.vkImageView() == VK12.VK_NULL_HANDLE
-                || !(sampler instanceof VulkanGpuSampler vulkanSampler)) {
+    public int register(@Nullable GpuTextureView view, @Nullable GpuSampler sampler) {
+        if (view == null || sampler == null) {
             return WHITE;
         }
 
@@ -147,7 +129,7 @@ public final class TextureTable implements AutoCloseable {
             return WHITE;
         }
 
-        this.set(this.count, vulkanView, vulkanSampler);
+        this.set(this.count, view, sampler);
         this.slots.put(source, this.count);
         return this.count++;
     }
@@ -164,7 +146,7 @@ public final class TextureTable implements AutoCloseable {
     }
 
     public void write(DescriptorSets descriptors, int binding) {
-        descriptors.images(binding, this.images.slice(0, this.count));
+        descriptors.textures(binding, this.textures, this.count);
     }
 
     @Override
@@ -174,11 +156,10 @@ public final class TextureTable implements AutoCloseable {
         }
 
         this.closed = true;
-        this.images.free();
+        this.textures.close();
         this.white.close();
         if (this.blockAtlasSampler != null) {
             this.blockAtlasSampler.close();
         }
-        this.gpu.queueForDestroy(() -> VK12.vkDestroySampler(this.gpu.vkDevice(), this.whiteSampler, null));
     }
 }

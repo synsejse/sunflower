@@ -1,23 +1,20 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
 import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCopyMemoryToImageInfo;
-import org.lwjgl.vulkan.VkMemoryToImageCopy;
-import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.LongBuffer;
 
 /**
  * The repeating noise that Complementary Shaders' sky, smoke, storm and beams are made of, for {@code
@@ -30,28 +27,16 @@ public final class NoiseTexture implements AutoCloseable {
 
     private static final String DIRECTORY = "/assets/sunflower/textures/";
 
-    private final Gpu gpu;
     private final SunflowerImage image;
-    private final long sampler;
-    private boolean closed;
+    private final GpuSampler sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);
 
     /** @param file {@link #NOISE} or {@link #WAVES} */
     public NoiseTexture(Gpu gpu, String file) {
-        this.gpu = gpu;
         try (NativeImage pixels = this.read(DIRECTORY + file)) {
             // NativeImage holds its pixels in this order.
             this.image = new SunflowerImage(gpu, file, PixelFormat.RGBA8,
                     pixels.getWidth(), pixels.getHeight(), ImageUse.CPU_TARGET);
-            this.upload(pixels);
-        }
-
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            // Addresses repeat by default.
-            LongBuffer pSampler = stack.mallocLong(1);
-            gpu.check(VK14.vkCreateSampler(gpu.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
-                    .magFilter(VK14.VK_FILTER_LINEAR)
-                    .minFilter(VK14.VK_FILTER_LINEAR), null, pSampler), "Failed to create noise sampler");
-            this.sampler = pSampler.get(0);
+            this.image.write(pixels.getPointer());
         }
     }
 
@@ -66,22 +51,6 @@ public final class NoiseTexture implements AutoCloseable {
         }
     }
 
-    private void upload(NativeImage pixels) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkMemoryToImageCopy.Buffer region = VkMemoryToImageCopy.calloc(1, stack)
-                    .sType$Default().pHostPointer(pixels.getPointer());
-            region.imageSubresource().aspectMask(VK14.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.imageExtent().set(this.image.width, this.image.height, 1);
-
-            VkCopyMemoryToImageInfo info = VkCopyMemoryToImageInfo.calloc(stack).sType$Default()
-                    .dstImage(this.image.handle)
-                    .dstImageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL)
-                    .pRegions(region);
-            this.gpu.check(VK14.vkCopyMemoryToImage(this.gpu.vkDevice(), info),
-                    "Failed to copy noise into its image");
-        }
-    }
-
     public void write(DescriptorSets descriptors, int binding) {
         descriptors.image(binding, this.image.view, this.sampler);
     }
@@ -92,12 +61,6 @@ public final class NoiseTexture implements AutoCloseable {
 
     @Override
     public void close() {
-        if (this.closed) {
-            return;
-        }
-
-        this.closed = true;
         this.image.close();
-        this.gpu.queueForDestroy(() -> VK14.vkDestroySampler(this.gpu.vkDevice(), this.sampler, null));
     }
 }

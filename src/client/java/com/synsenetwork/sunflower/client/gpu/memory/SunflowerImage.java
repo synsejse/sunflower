@@ -8,11 +8,13 @@ import org.lwjgl.util.vma.Vma;
 import org.lwjgl.util.vma.VmaAllocationCreateInfo;
 import org.lwjgl.util.vma.VmaAllocationInfo;
 import org.lwjgl.vulkan.VK14;
+import org.lwjgl.vulkan.VkCopyMemoryToImageInfo;
 import org.lwjgl.vulkan.VkDependencyInfo;
 import org.lwjgl.vulkan.VkHostImageLayoutTransitionInfo;
 import org.lwjgl.vulkan.VkImageCreateInfo;
 import org.lwjgl.vulkan.VkImageMemoryBarrier2;
 import org.lwjgl.vulkan.VkImageViewCreateInfo;
+import org.lwjgl.vulkan.VkMemoryToImageCopy;
 
 import java.nio.LongBuffer;
 import java.util.List;
@@ -98,6 +100,26 @@ public final class SunflowerImage implements AutoCloseable {
             this.enterGeneralLayoutOnHost();
         } else {
             this.enterGeneralLayout();
+        }
+    }
+
+    /**
+     * From the CPU right away, which needs {@link ImageUse#CPU_TARGET}.
+     *
+     * @param pixelsAddress of all pixels in this image's format, row by row without gaps
+     */
+    public void write(long pixelsAddress) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkMemoryToImageCopy.Buffer region = VkMemoryToImageCopy.calloc(1, stack)
+                    .sType$Default().pHostPointer(pixelsAddress);
+            region.imageSubresource().aspectMask(VK14.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            region.imageExtent().set(this.width, this.height, this.depth);
+
+            VkCopyMemoryToImageInfo info = VkCopyMemoryToImageInfo.calloc(stack).sType$Default()
+                    .dstImage(this.handle)
+                    .dstImageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL)
+                    .pRegions(region);
+            this.gpu.check(VK14.vkCopyMemoryToImage(this.gpu.vkDevice(), info), "Failed to write an image");
         }
     }
 

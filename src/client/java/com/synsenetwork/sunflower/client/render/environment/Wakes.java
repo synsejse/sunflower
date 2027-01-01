@@ -92,7 +92,7 @@ public final class Wakes implements AutoCloseable {
     }
 
     public void write(DescriptorSets descriptors, int binding) {
-        descriptors.image(binding, this.slopes.view, this.gpu.linearSampler);
+        descriptors.image(binding, this.slopes.view);
     }
 
     /** Lets all water be calm, as after a change of world. */

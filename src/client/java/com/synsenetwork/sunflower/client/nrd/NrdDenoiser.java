@@ -1,5 +1,9 @@
 package com.synsenetwork.sunflower.client.nrd;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
@@ -15,7 +19,6 @@ import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
 import org.lwjgl.vulkan.VkDevice;
-import org.lwjgl.vulkan.VkSamplerCreateInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 
 import java.lang.foreign.MemorySegment;
@@ -61,9 +64,9 @@ public final class NrdDenoiser implements AutoCloseable {
 
         this.samplers = new long[this.instance.samplers.length];
         for (int i = 0; i < this.samplers.length; i++) {
-            this.samplers[i] = this.createSampler(this.instance.samplers[i] == SAMPLER_NEAREST
-                    ? VK14.VK_FILTER_NEAREST
-                    : VK14.VK_FILTER_LINEAR);
+            GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(
+                    this.instance.samplers[i] == SAMPLER_NEAREST ? FilterMode.NEAREST : FilterMode.LINEAR);
+            this.samplers[i] = ((VulkanGpuSampler) sampler).vkSampler();
         }
         this.setLayout = this.createSetLayout();
         this.pipelineLayout = gpu.createPipelineLayout(
@@ -182,22 +185,6 @@ public final class NrdDenoiser implements AutoCloseable {
         }
     }
 
-    private long createSampler(int filter) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkSamplerCreateInfo info = VkSamplerCreateInfo.calloc(stack).sType$Default()
-                    .magFilter(filter)
-                    .minFilter(filter)
-                    .addressModeU(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .addressModeV(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                    .addressModeW(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-
-            LongBuffer pSampler = stack.mallocLong(1);
-            this.gpu.check(VK14.vkCreateSampler(this.gpu.vkDevice(), info, null, pSampler),
-                    "Failed to create NRD's sampler");
-            return pSampler.get(0);
-        }
-    }
-
     private long createSetLayout() {
         int textureCount = this.instance.maxTextures;
         int storageCount = this.instance.maxStorageTextures;
@@ -289,9 +276,6 @@ public final class NrdDenoiser implements AutoCloseable {
             }
             VK14.vkDestroyPipelineLayout(device, this.pipelineLayout, null);
             VK14.vkDestroyDescriptorSetLayout(device, this.setLayout, null);
-            for (long sampler : this.samplers) {
-                VK14.vkDestroySampler(device, sampler, null);
-            }
         });
         this.instance.close();
     }

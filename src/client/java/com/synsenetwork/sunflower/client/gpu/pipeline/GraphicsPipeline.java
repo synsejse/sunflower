@@ -55,7 +55,7 @@ public final class GraphicsPipeline implements AutoCloseable {
 
     /** @param pushConstantBytes 0 for none */
     public GraphicsPipeline(Gpu gpu, String shader, Output output, int pushConstantBytes,
-                            DescriptorSets.Binding... bindings) {
+                            Binding... bindings) {
         this.gpu = gpu;
         this.output = output;
         this.descriptors = new PassDescriptors(gpu, STAGES, bindings);
