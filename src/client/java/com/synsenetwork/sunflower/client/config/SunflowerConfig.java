@@ -261,15 +261,9 @@ public final class SunflowerConfig {
             + "minecarts that move through them.")
     public boolean bendingPlants = true;
 
-    @SerialEntry(comment = "Show active rendering and presentation settings under System Specs in F3.")
-    public boolean debugOverview = true;
-
-    @SerialEntry(comment = "Show GPU timings under System Specs in F3. They are measured all the time, so that F3 "
-            + "has them the moment it opens.")
-    public boolean debugPerformance = true;
-
-    @SerialEntry(comment = "Show detailed scene memory in F3.")
-    public boolean debugMemory = true;
+    @SerialEntry(comment = "Show under System Specs in F3 what actually runs, GPU timings, the scene and its memory. "
+            + "Timings are measured all the time, so that F3 has them the moment it opens.")
+    public boolean debugInfo = true;
 
     @SerialEntry(comment = "Show one of the renderer's internal images instead of the finished frame (NONE, ALBEDO, "
             + "NORMALS, GEOMETRIC_NORMALS, WIREFRAME, ROUGHNESS, MATERIAL, EMISSION, LIGHT_LEVELS, VIEW_Z, "

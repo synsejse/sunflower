@@ -242,10 +242,7 @@ public final class SunflowerConfigScreen {
         return this.category("diagnostics",
                 this.group("debug",
                         this.reportButton(),
-                        this.toggle("debug_overview", c -> c.debugOverview, (c, value) -> c.debugOverview = value),
-                        this.toggle("debug_performance", c -> c.debugPerformance,
-                                (c, value) -> c.debugPerformance = value),
-                        this.toggle("debug_memory", c -> c.debugMemory, (c, value) -> c.debugMemory = value),
+                        this.toggle("debug_info", c -> c.debugInfo, (c, value) -> c.debugInfo = value),
                         this.option("debug_view", c -> c.debugView, (c, value) -> c.debugView = value)
                                 .description(view -> this.description("debug_view", view.description()))
                                 // Too many to click through one by one.

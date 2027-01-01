@@ -27,10 +27,7 @@ final class PostScenes extends SceneGroup {
     /** F3 has its numbers before it opens, and turning the setting off stops the measuring. */
     void diagnostics() {
         this.goTo(MORNING, "14.823 64 58.499 -72.3 4.2");
-        this.configure(config -> {
-            config.debugPerformance = true;
-            config.debugMemory = true;
-        });
+        this.configure(config -> config.debugInfo = true);
         this.settle();
         this.context.waitFor(client -> SunflowerRenderer.instance().stats().timings() != null);
         RendererStats stats = this.stats();
@@ -43,11 +40,11 @@ final class PostScenes extends SceneGroup {
         this.screenshot("diagnostics");
         this.context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
 
-        this.configure(config -> config.debugPerformance = false);
+        this.configure(config -> config.debugInfo = false);
         if (this.stats().timings() != null) {
             throw new AssertionError("GPU timings are still measured with their setting off");
         }
-        this.configure(config -> config.debugPerformance = true);
+        this.configure(config -> config.debugInfo = true);
     }
 
     /** Every debug view once, so that each one's bindings meet the validation layers. */

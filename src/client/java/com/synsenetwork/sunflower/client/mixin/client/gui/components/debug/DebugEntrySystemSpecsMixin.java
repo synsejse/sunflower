@@ -28,7 +28,7 @@ public abstract class DebugEntrySystemSpecsMixin {
                                            CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        if (renderer == null || !(config.debugOverview || config.debugPerformance || config.debugMemory)) {
+        if (renderer == null || !config.debugInfo) {
             return;
         }
 

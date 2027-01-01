@@ -483,7 +483,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             this.beginGeneratedFrame(target, shown, view.frameMs());
         }
         this.ctx.runTransient(cb -> {
-            this.ctx.profiler.begin(cb, this.frame, config.debugPerformance);
+            this.ctx.profiler.begin(cb, this.frame, config.debugInfo);
             this.recordScene(cb, view, camera.pos);
             if (debugView == DebugView.WIREFRAME) {
                 this.passes.screen.get(Shader.WIREFRAME).record(cb, this.frame, this.targets);

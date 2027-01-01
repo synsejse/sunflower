@@ -63,23 +63,17 @@ public record RendererStats(
         return this.gpuOnlyBytes() + this.mapped.totalBytes();
     }
 
-    /** The sections of F3 that are on in {@code config}, each group of lines after an empty one. */
+    /** For F3, each group of lines after an empty one. */
     public List<String> formatDebugLines(SunflowerConfig config) {
         if (!this.enabled) {
             return List.of("", "Sunflower: Off");
         }
 
         List<String> lines = new ArrayList<>();
-        if (config.debugOverview) {
-            this.appendOverview(lines, config);
-        }
-        if (config.debugPerformance) {
-            this.appendTimings(lines);
-        }
-        if (config.debugMemory) {
-            this.appendScene(lines);
-            this.appendMemory(lines);
-        }
+        this.appendOverview(lines, config);
+        this.appendTimings(lines);
+        this.appendScene(lines);
+        this.appendMemory(lines);
         return lines;
     }
 
