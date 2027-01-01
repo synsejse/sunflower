@@ -167,9 +167,9 @@ final class PhotoModeScenes extends SceneGroup {
 
     /** Next to the SDR one, with the same shadows and brighter lamps. */
     private void takeHdrPhoto() {
-        this.configure(config -> config.hdrPhotos = true);
+        this.configure(config -> config.hdr = true);
         List<Path> files = this.savePhoto(2);
-        this.configure(config -> config.hdrPhotos = false);
+        this.configure(config -> config.hdr = false);
         Path hdrFile = files.getLast();
         this.check(hdrFile.toString().equals(files.getFirst().toString().replace(".png", "_hdr.png")),
                 "The two photos are called " + files);

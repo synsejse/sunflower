@@ -73,11 +73,9 @@ public final class SunflowerConfig {
             + "Beyond, they double in size whenever the distance does.")
     public int distantTerrainDetail = 512;
 
-    @SerialEntry(comment = "Display the HDR scene in SDR (false) or HDR10 / scRGB (true, experimental).")
+    @SerialEntry(comment = "Display the HDR scene in SDR (false) or HDR10 / scRGB (true, experimental). The photo "
+            + "mode then saves each photo as an HDR10 picture too, on any display.")
     public boolean hdr = false;
-
-    @SerialEntry(comment = "Save each photo of the photo mode as an HDR10 picture too, on any display.")
-    public boolean hdrPhotos = false;
 
     @SerialEntry(comment = "With HDR, how bright white text, menus and white surfaces in daylight are (80 to "
             + "400 nits).")

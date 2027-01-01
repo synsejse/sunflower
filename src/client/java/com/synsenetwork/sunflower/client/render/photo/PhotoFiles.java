@@ -84,7 +84,7 @@ public final class PhotoFiles {
 
         this.saveSdr(picture, width, height, name + ".png", whenSaved);
         // The views of a buffer have no highlights.
-        if (SunflowerConfig.HANDLER.instance().hdrPhotos && this.hdr.isHdr(picture)) {
+        if (SunflowerConfig.HANDLER.instance().hdr && this.hdr.isHdr(picture)) {
             this.saveHdr(picture, width, height, folder.resolve(name + "_hdr.png"), whenSaved);
         }
     }

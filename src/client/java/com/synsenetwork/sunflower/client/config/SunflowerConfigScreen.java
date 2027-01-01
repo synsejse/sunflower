@@ -113,7 +113,6 @@ public final class SunflowerConfigScreen {
                                         Component.translatable(hdr ? "sunflower.config.hdr.auto"
                                                 : "sunflower.config.hdr.sdr")))
                                 .build(),
-                        this.toggle("hdr_photos", c -> c.hdrPhotos, (c, value) -> c.hdrPhotos = value),
                         this.wholeSlider("paper_white", c -> c.paperWhite, (c, value) -> c.paperWhite = value,
                                 HdrDisplay.MIN_PAPER_WHITE_NITS, HdrDisplay.MAX_PAPER_WHITE_NITS, 10, this::nits),
                         this.wholeSlider("peak_brightness", c -> c.peakBrightness,
@@ -376,8 +375,7 @@ public final class SunflowerConfigScreen {
         SunflowerConfig c = this.config;
         return switch (name) {
             case "paper_white", "peak_brightness" ->
-                    c.hdr || c.hdrPhotos || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr_output";
-            case "hdr_photos" -> c.photoMode ? null : "photo_mode";
+                    c.hdr || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr.auto";
             case "distant_terrain_radius", "distant_terrain_detail" ->
                     c.distantTerrain ? null : "distant_terrain";
             case "water_caustics" -> c.sunShadows ? null : "sun_shadows";
