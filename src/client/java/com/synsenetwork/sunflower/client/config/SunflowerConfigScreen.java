@@ -184,8 +184,6 @@ public final class SunflowerConfigScreen {
                                 0.5f, 5, SUN_DIAMETER_STEP, value -> Component.literal(
                                         String.format(Locale.ROOT, "%.1f°", value))),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
-                        this.wholeSlider("light_paths", c -> c.lightPaths, (c, value) -> c.lightPaths = value,
-                                1, SunflowerConfig.MAX_LIGHT_PATHS, 1, this::number),
                         this.wholeSlider("light_bounces", c -> c.lightBounces, (c, value) -> c.lightBounces = value,
                                 1, SunflowerConfig.MAX_LIGHT_BOUNCES, 1, this::number),
                         this.toggle("restir_pt", c -> c.restirPt, (c, value) -> c.restirPt = value),
@@ -434,7 +432,7 @@ public final class SunflowerConfigScreen {
             case "sun_diameter" ->
                     c.sunShadows && !c.softSunShadows ? "soft_sun_shadows" : this.requires("soft_sun_shadows");
             case "water_wakes" -> c.waterWaves ? null : "water_waves";
-            case "light_paths", "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
+            case "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
             case "light_bounces" -> c.diffuseGi || c.specularReflections || c.translucentLight ? null : "diffuse_gi";
             case "denoise_diffuse" -> !c.diffuseGi && !c.emissiveLights ? "diffuse_light" : this.otherDenoiser();
             case "denoise_specular" ->

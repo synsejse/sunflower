@@ -68,8 +68,8 @@ public final class FrameUniforms implements AutoCloseable {
      */
     private static final float DRY_WETNESS = 1 / 256F;
     /**
-     * How many paths look for the diffuse light of each pixel in raw frames, whatever the setting says. Fog and glass
-     * are not mixed with light in linear terms, so what is noisy behind them gets too dark.
+     * How many paths look for the diffuse light of each pixel in raw frames. Fog and glass are not mixed with light in
+     * linear terms, so what is noisy behind them gets too dark. One is enough for the denoiser.
      */
     private static final int RAW_LIGHT_PATHS = 4;
     /** Over how many surfaces they follow it at least. Hardly any light goes on over more. */
@@ -206,8 +206,7 @@ public final class FrameUniforms implements AutoCloseable {
         boolean reconstructed = picture.reconstructed() && photo == null;
         boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse && !isRaw && !reconstructed;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw && !reconstructed;
-        int lightPaths = !config.diffuseGi ? 1
-                : isRaw ? RAW_LIGHT_PATHS : Math.clamp(config.lightPaths, 1, SunflowerConfig.MAX_LIGHT_PATHS);
+        int lightPaths = config.diffuseGi && isRaw ? RAW_LIGHT_PATHS : 1;
         int lightBounces = Math.clamp(
                 config.lightBounces, isRaw ? MIN_RAW_LIGHT_BOUNCES : 1, SunflowerConfig.MAX_LIGHT_BOUNCES);
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
