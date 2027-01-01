@@ -1,13 +1,16 @@
 package com.synsenetwork.sunflower.client.gpu;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.backend.vulkan.Destroyable;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
 import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
 import com.mojang.renderpearl.backend.vulkan.checkpoints.CheckpointExtension;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.gpu.memory.MappedBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.PipelineCache;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderCode;
@@ -173,6 +176,11 @@ public final class Gpu implements AutoCloseable {
     public long alignScratch(long value) {
         long alignment = this.scratchAlignment;
         return (value + alignment - 1) & -alignment;
+    }
+
+    /** Where shaders find a buffer of vanilla's, as {@link SunflowerBuffer#address}. */
+    public long bufferAddress(GpuBuffer buffer) {
+        return this.bufferAddress(((VulkanGpuBuffer) buffer).vkBuffer());
     }
 
     /** An unsigned 64-bit address; it may read as negative in signed Java longs. */

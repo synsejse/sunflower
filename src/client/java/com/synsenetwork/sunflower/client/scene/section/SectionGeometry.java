@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
@@ -89,7 +88,7 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
                 continue;
             }
 
-            long bufferAddress = gpu.bufferAddress(((VulkanGpuBuffer) slice.vertexBuffer()).vkBuffer());
+            long bufferAddress = gpu.bufferAddress(slice.vertexBuffer());
             int firstVertex = Math.toIntExact(slice.vertexBufferOffset() / VERTEX_BYTES);
             int quadCount = draw.indexCount() / INDICES_PER_QUAD;
 
