@@ -4,6 +4,7 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -111,14 +112,14 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    public void accelerationStructure(int binding, long accelerationStructure) {
+    public void accelerationStructure(int binding, AccelerationStructure structure) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkWriteDescriptorSetAccelerationStructureKHR structure = VkWriteDescriptorSetAccelerationStructureKHR
+            VkWriteDescriptorSetAccelerationStructureKHR handles = VkWriteDescriptorSetAccelerationStructureKHR
                     .calloc(stack)
                     .sType(KHRAccelerationStructure.VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR)
-                    .pAccelerationStructures(stack.longs(accelerationStructure));
+                    .pAccelerationStructures(stack.longs(structure.handle));
             VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(),
-                    this.write(stack, binding).pNext(structure.address()), null);
+                    this.write(stack, binding).pNext(handles.address()), null);
         }
     }
 

@@ -10,18 +10,32 @@ import org.lwjgl.vulkan.VkAccelerationStructureDeviceAddressInfoKHR;
 
 import java.nio.LongBuffer;
 
-/** A bottom or top level acceleration structure and its backing storage. The caller records its build. */
+/**
+ * What rays find triangles with, and the memory it lives in. It is empty until a {@link BlasBatch} or an
+ * {@link InstancedStructure} builds it.
+ */
 public final class AccelerationStructure implements AutoCloseable {
     private final Gpu gpu;
     private final SunflowerBuffer storage;
     public final long handle;
-    /** Device address referenced by TLAS instances for BLAS lookups. */
+    /** By which the instances of an {@link InstancedStructure} refer to it. */
     public final long address;
     public final long sizeBytes;
     private boolean closed;
 
-    /** @param sizeBytes from {@code vkGetAccelerationStructureBuildSizesKHR} */
-    public AccelerationStructure(Gpu gpu, String label, int type, long sizeBytes) {
+    /** A BLAS, which holds triangles, of a size from {@link BlasBatch#measure} or larger. */
+    public static AccelerationStructure ofTriangles(Gpu gpu, String label, long sizeBytes) {
+        return new AccelerationStructure(
+                gpu, label, KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizeBytes);
+    }
+
+    /** A TLAS, which holds instances of others. */
+    static AccelerationStructure ofInstances(Gpu gpu, String label, long sizeBytes) {
+        return new AccelerationStructure(
+                gpu, label, KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, sizeBytes);
+    }
+
+    private AccelerationStructure(Gpu gpu, String label, int type, long sizeBytes) {
         this.gpu = gpu;
         this.sizeBytes = sizeBytes;
         this.storage = SunflowerBuffer.deviceLocal(gpu, label, sizeBytes, BufferUse.ACCELERATION_STRUCTURE);

@@ -22,16 +22,46 @@ import java.util.List;
  * Collects one frame's BLAS builds of one kind to record them in a single call, so the GPU can run them side by side.
  */
 public final class BlasBatch implements AutoCloseable {
+    /** What becomes of the structures of a batch, which decides how the GPU builds them. */
+    public enum Purpose {
+        /** They stay, and a {@link BlasCompactor} can make them smaller. */
+        STILL(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
+                | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR),
+        /** They stay, and {@link #refit} moves their vertices. */
+        MOVING(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
+                | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR),
+        /** They are built anew every frame. */
+        ONE_FRAME(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR);
+
+        private final int flags;
+
+        Purpose(int flags) {
+            this.flags = flags;
+        }
+    }
+
+    /** How a geometry names the corners of its triangles. */
+    public enum Indices {
+        /** Every three vertices are a triangle. */
+        NONE(KHRAccelerationStructure.VK_INDEX_TYPE_NONE_KHR),
+        SHORT(VK12.VK_INDEX_TYPE_UINT16),
+        INT(VK12.VK_INDEX_TYPE_UINT32);
+
+        private final int vulkan;
+
+        Indices(int vulkan) {
+            this.vulkan = vulkan;
+        }
+    }
+
     /**
-     * Triangles that start with a float3 position.
+     * Triangles whose vertices start with a {@code float3} position.
      *
      * @param layer        decides whether rays have to look at the texture
-     * @param indexAddress 16- or 32-bit indices, or 0 for a triangle list
-     * @param indexType    {@code VK_INDEX_TYPE_UINT16} or {@code UINT32} for those, {@code VK_INDEX_TYPE_NONE_KHR}
-     *                     for a triangle list
+     * @param indexAddress 0 with {@link Indices#NONE}
      */
     public record Geometry(ChunkSectionLayer layer, long vertexAddress, int vertexCount, int triangleCount,
-                           long indexAddress, int indexType) {
+                           long indexAddress, Indices indices) {
     }
 
     /** What a BLAS needs at most. The scratch sizes are aligned. */
@@ -43,15 +73,14 @@ public final class BlasBatch implements AutoCloseable {
     }
 
     private final Gpu gpu;
-    private final int buildFlags;
+    private final Purpose purpose;
     private final int vertexStrideBytes;
     private final AccelerationScratchBuffer scratch;
     private final List<Build> builds = new ArrayList<>();
 
-    /** @param buildFlags {@code VK_BUILD_ACCELERATION_STRUCTURE_*}, the same for all builds */
-    public BlasBatch(Gpu gpu, int buildFlags, int vertexStrideBytes) {
+    public BlasBatch(Gpu gpu, Purpose purpose, int vertexStrideBytes) {
         this.gpu = gpu;
-        this.buildFlags = buildFlags;
+        this.purpose = purpose;
         this.vertexStrideBytes = vertexStrideBytes;
         this.scratch = new AccelerationScratchBuffer(gpu);
     }
@@ -82,7 +111,7 @@ public final class BlasBatch implements AutoCloseable {
         this.builds.add(new Build(structure, geometries, sizes.buildScratchBytes, false));
     }
 
-    /** Only moves the vertices of a structure that was built from geometries like these, with {@code ALLOW_UPDATE}. */
+    /** Only moves the vertices of a structure that was built from geometries like these, for {@link Purpose#MOVING}. */
     public void refit(AccelerationStructure structure, List<Geometry> geometries, Sizes sizes) {
         this.builds.add(new Build(structure, geometries, sizes.updateScratchBytes, true));
     }
@@ -134,7 +163,7 @@ public final class BlasBatch implements AutoCloseable {
                           VkAccelerationStructureGeometryKHR.Buffer descriptions, boolean refits) {
         info.sType$Default()
                 .type(KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR)
-                .flags(this.buildFlags)
+                .flags(this.purpose.flags)
                 .mode(refits
                         ? KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
                         : KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR)
@@ -156,7 +185,7 @@ public final class BlasBatch implements AutoCloseable {
                 .vertexFormat(VK12.VK_FORMAT_R32G32B32_SFLOAT)
                 .vertexStride(this.vertexStrideBytes)
                 .maxVertex(geometry.vertexCount - 1)
-                .indexType(geometry.indexType);
+                .indexType(geometry.indices.vulkan);
         triangles.vertexData().deviceAddress(geometry.vertexAddress);
         triangles.indexData().deviceAddress(geometry.indexAddress);
     }

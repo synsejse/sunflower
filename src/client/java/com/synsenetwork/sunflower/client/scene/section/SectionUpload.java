@@ -6,7 +6,6 @@ import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
 
 import java.nio.ByteBuffer;
 
@@ -24,9 +23,6 @@ public final class SectionUpload implements AutoCloseable {
 
     /** Keep two ordinary pages per frame slot. A burst of terrain builds must not set the idle memory cost. */
     private static final int CACHED_PAGES = 2;
-    private static final int BUILD_FLAGS =
-            KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
-                    | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
 
     private final Gpu gpu;
     /** Sections and distant meshes record separate batches with the same scratch, ordered by buildToBuild. */
@@ -41,7 +37,7 @@ public final class SectionUpload implements AutoCloseable {
 
     public SectionUpload(Gpu gpu) {
         this.gpu = gpu;
-        this.batch = new BlasBatch(gpu, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
+        this.batch = new BlasBatch(gpu, BlasBatch.Purpose.STILL, SectionGeometry.VERTEX_BYTES);
     }
 
     /** Vanilla has finished reading this frame slot's previous pages. */

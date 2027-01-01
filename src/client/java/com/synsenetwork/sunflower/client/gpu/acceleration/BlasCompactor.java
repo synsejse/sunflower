@@ -23,7 +23,7 @@ public final class BlasCompactor implements AutoCloseable {
     private static final int LONGS_PER_QUERY_RESULT = 2;
     private static final long QUERY_RESULT_STRIDE_BYTES = LONGS_PER_QUERY_RESULT * Long.BYTES;
 
-    /** A BLAS built with {@code ALLOW_COMPACTION}, whose owner takes the compacted copy in its place. */
+    /** A BLAS for {@link BlasBatch.Purpose#STILL} geometry, whose owner takes the compacted copy in its place. */
     public interface Target {
         AccelerationStructure structure();
 
@@ -144,8 +144,8 @@ public final class BlasCompactor implements AutoCloseable {
                     continue;
                 }
 
-                AccelerationStructure compacted = new AccelerationStructure(this.gpu, this.label,
-                        KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, compactedSizeBytes);
+                AccelerationStructure compacted = AccelerationStructure.ofTriangles(
+                        this.gpu, this.label, compactedSizeBytes);
                 copyInfo.src(original.handle).dst(compacted.handle);
                 KHRAccelerationStructure.vkCmdCopyAccelerationStructureKHR(commands.buffer, copyInfo);
 

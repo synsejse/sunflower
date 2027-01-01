@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
-import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 import java.util.EnumMap;
@@ -22,14 +22,14 @@ public final class QuadIndexBuffer implements AutoCloseable {
 
     /** Chosen by the number of source quads. Joining faces can still leave the last vertex in use. */
     enum Format {
-        SHORT(VK12.VK_INDEX_TYPE_UINT16, Short.BYTES),
-        INT(VK12.VK_INDEX_TYPE_UINT32, Integer.BYTES);
+        SHORT(BlasBatch.Indices.SHORT, Short.BYTES),
+        INT(BlasBatch.Indices.INT, Integer.BYTES);
 
-        final int indexType;
+        final BlasBatch.Indices indices;
         final int quadBytes;
 
-        Format(int indexType, int indexBytes) {
-            this.indexType = indexType;
+        Format(BlasBatch.Indices indices, int indexBytes) {
+            this.indices = indices;
             this.quadBytes = INDICES_PER_QUAD * indexBytes;
         }
 

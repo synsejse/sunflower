@@ -8,7 +8,6 @@ import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.GeometryFlags;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -58,9 +57,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
 
     DynamicBlasBuilder(Gpu gpu) {
         this.gpu = gpu;
-        this.batch = new BlasBatch(gpu,
-                KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR,
-                DynamicMesh.VERTEX_BYTES);
+        this.batch = new BlasBatch(gpu, BlasBatch.Purpose.ONE_FRAME, DynamicMesh.VERTEX_BYTES);
         for (int i = 0; i < this.slots.length; i++) {
             this.slots[i] = new Slot();
         }
@@ -169,8 +166,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
         List<BlasBatch.Geometry> triangles = geometries.stream()
                 .map(geometry -> new BlasBatch.Geometry(geometry.bucket().layer(),
                         slot.vertices.address + (long) geometry.firstVertex() * DynamicMesh.VERTEX_BYTES,
-                        geometry.vertexCount(), geometry.triangleCount(), 0,
-                        KHRAccelerationStructure.VK_INDEX_TYPE_NONE_KHR))
+                        geometry.vertexCount(), geometry.triangleCount(), 0, BlasBatch.Indices.NONE))
                 .toList();
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
 
@@ -180,9 +176,8 @@ final class DynamicBlasBuilder implements AutoCloseable {
             if (structure != null) {
                 structure.close();
             }
-            structure = new AccelerationStructure(this.gpu, "dynamic BLAS",
-                    KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
-                    neededBytes + neededBytes / 2);
+            structure = AccelerationStructure.ofTriangles(
+                    this.gpu, "dynamic BLAS", neededBytes + neededBytes / 2);
             slot.structures[slotIndex] = structure;
         }
 

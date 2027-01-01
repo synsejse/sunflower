@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationScratchBuffer;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.acceleration.InstancedStructure;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
@@ -20,12 +21,6 @@ import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VkAccelerationStructureBuildGeometryInfoKHR;
-import org.lwjgl.vulkan.VkAccelerationStructureBuildRangeInfoKHR;
-import org.lwjgl.vulkan.VkAccelerationStructureBuildSizesInfoKHR;
-import org.lwjgl.vulkan.VkAccelerationStructureGeometryKHR;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -49,13 +44,9 @@ public final class TlasBuilder implements AutoCloseable {
     // A BLAS contains at most one geometry per chunk layer. Fixed ranges keep other instances in place on edits.
     private static final int TERRAIN_STRIDE = ChunkSectionLayer.values().length;
     private static final int MIN_CAPACITY = 1024;
-    private static final int INSTANCE_BYTES = 64;
-    // Last column of VkTransformMatrixKHR (three float4 rows), then the float3 in terrain.slang's GeometryRecord.
-    private static final int TRANSLATION_X = 12;
-    private static final int TRANSLATION_Y = 28;
-    private static final int TRANSLATION_Z = 44;
-    private static final int RECORD_ORIGIN = 16;
+    /** Of a {@code GeometryRecord} in terrain.slang, whose origin is a {@code float3}. */
     private static final int RECORD_BYTES = 64;
+    private static final int RECORD_ORIGIN = 16;
     private static final long NO_PREVIOUS_POSITIONS = 0;
     private static final long NO_MATERIAL_BUFFER = 0;
     private static final long NO_FACE_MAP = 0;
@@ -66,12 +57,9 @@ public final class TlasBuilder implements AutoCloseable {
 
     /** What one frame in flight builds from. A scene that no longer fits gets a new one. */
     private static final class Slot {
-        private final int instanceCapacity;
         private final int recordCapacity;
-        private final SunflowerBuffer instances;
+        private final InstancedStructure instances;
         private final SunflowerBuffer records;
-        private final AccelerationStructure structure;
-        private final long scratchBytes;
 
         // What the buffers hold from this slot's last frame, which the next one only patches.
         private @Nullable Vec3 camera;
@@ -89,19 +77,11 @@ public final class TlasBuilder implements AutoCloseable {
         private final int[] layerCounts;
         private int previousCount;
 
-        /** @param sizes of a structure with {@code instanceCapacity} instances */
-        private Slot(Gpu gpu, int instanceCapacity, int recordCapacity,
-                     VkAccelerationStructureBuildSizesInfoKHR sizes) {
-            this.instanceCapacity = instanceCapacity;
+        private Slot(Gpu gpu, int instanceCapacity, int recordCapacity) {
             this.recordCapacity = recordCapacity;
-            this.instances = SunflowerBuffer.hostVisible(gpu, "TLAS instances",
-                    (long) instanceCapacity * INSTANCE_BYTES, BufferUse.BUILD_INPUT);
+            this.instances = new InstancedStructure(gpu, instanceCapacity);
             this.records = SunflowerBuffer.hostVisible(gpu, "geometry records", (long) recordCapacity * RECORD_BYTES,
                     BufferUse.STORAGE);
-            this.structure = new AccelerationStructure(gpu, "TLAS",
-                    KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
-                    sizes.accelerationStructureSize());
-            this.scratchBytes = sizes.buildScratchSize();
 
             this.previous = new SectionBlas[instanceCapacity];
             this.wasMoving = new boolean[instanceCapacity];
@@ -114,7 +94,6 @@ public final class TlasBuilder implements AutoCloseable {
         private void close() {
             this.instances.close();
             this.records.close();
-            this.structure.close();
         }
     }
 
@@ -130,8 +109,8 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** Valid for this frame after {@link #build}. */
-    public long structure() {
-        return this.slots[this.gpu.frameSlot()].structure.handle;
+    public AccelerationStructure structure() {
+        return this.slots[this.gpu.frameSlot()].instances.structure;
     }
 
     /** Geometry records indexed by a hit's {@code instanceCustomIndex + geometryIndex}. */
@@ -142,7 +121,7 @@ public final class TlasBuilder implements AutoCloseable {
     public Stats stats() {
         long structureBytes = 0;
         for (Slot slot : this.slots) {
-            structureBytes += slot != null ? slot.structure.sizeBytes : 0;
+            structureBytes += slot != null ? slot.instances.structure.sizeBytes : 0;
         }
         return new Stats(this.lastInstanceCount, structureBytes, this.scratch.sizeBytes());
     }
@@ -161,70 +140,33 @@ public final class TlasBuilder implements AutoCloseable {
             recordCount += blas.geometries().size();
         }
         this.lastInstanceCount = instanceCount;
+
         Slot slot = this.slots[this.gpu.frameSlot()];
-
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkAccelerationStructureGeometryKHR.Buffer geometry = VkAccelerationStructureGeometryKHR.calloc(1, stack)
-                    .sType$Default()
-                    .geometryType(KHRAccelerationStructure.VK_GEOMETRY_TYPE_INSTANCES_KHR);
-            geometry.geometry().instances().sType$Default();
-
-            VkAccelerationStructureBuildGeometryInfoKHR.Buffer info = VkAccelerationStructureBuildGeometryInfoKHR
-                    .calloc(1, stack)
-                    .sType$Default()
-                    .type(KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR)
-                    .flags(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR)
-                    .mode(KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR)
-                    .geometryCount(1)
-                    .pGeometries(geometry);
-
-            if (slot == null || slot.instanceCapacity < instanceCount || slot.recordCapacity < recordCount) {
-                if (slot != null) {
-                    slot.close();
-                }
-                int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
-                // Terrain reserves fixed ranges. Dynamic records are packed after them.
-                int recordCapacity = Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2);
-                slot = new Slot(this.gpu, instanceCapacity, recordCapacity,
-                        this.querySizes(stack, info.get(0), instanceCapacity));
-                this.slots[this.gpu.frameSlot()] = slot;
+        if (slot == null || slot.instances.capacity < instanceCount || slot.recordCapacity < recordCount) {
+            if (slot != null) {
+                slot.close();
             }
-            ByteBuffer instances = slot.instances.mapped();
-            ByteBuffer records = slot.records.mapped();
-            // Leave room on both sides. Rebase only when one side has used up all its space.
-            if (slot.camera == null || slot.terrainStart < distantMeshes.size()
-                    || slot.terrainStart + terrainInstances + dynamicBlases.size() > slot.instanceCapacity) {
-                slot.terrainStart = distantMeshes.size() + (slot.instanceCapacity - instanceCount) / 2;
-                Arrays.fill(slot.previous, 0, slot.previousCount, null);
-                slot.camera = null;
-            }
-
-            int first = slot.terrainStart - distantMeshes.size();
-            this.writeDistant(slot, distant, first, camera, instances, records);
-            this.writeTerrain(slot, sections, foliage, camera, instances, records);
-            instances.position((slot.terrainStart + terrainInstances) * INSTANCE_BYTES);
-            records.position(terrainRecords * RECORD_BYTES);
-            this.writeDynamic(dynamicBlases, terrainRecords, instances, records);
-
-            geometry.geometry().instances().data()
-                    .deviceAddress(slot.instances.address + (long) first * INSTANCE_BYTES);
-            info.dstAccelerationStructure(slot.structure.handle);
-            info.scratchData().deviceAddress(this.scratch.address(slot.scratchBytes));
-
-            VkAccelerationStructureBuildRangeInfoKHR.Buffer range =
-                    VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(instanceCount);
-            KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(commands.buffer, info, stack.pointers(range));
+            int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
+            // Terrain reserves fixed ranges. Dynamic records are packed after them.
+            int recordCapacity = Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2);
+            slot = new Slot(this.gpu, instanceCapacity, recordCapacity);
+            this.slots[this.gpu.frameSlot()] = slot;
         }
-    }
 
-    private VkAccelerationStructureBuildSizesInfoKHR querySizes(
-            MemoryStack stack, VkAccelerationStructureBuildGeometryInfoKHR info, int instanceCount) {
-        VkAccelerationStructureBuildSizesInfoKHR sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack)
-                .sType$Default();
-        KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.gpu.vkDevice(),
-                KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info,
-                stack.ints(instanceCount), sizes);
-        return sizes;
+        // Leave room on both sides. Rebase only when one side has used up all its space.
+        if (slot.camera == null || slot.terrainStart < distantMeshes.size()
+                || slot.terrainStart + terrainInstances + dynamicBlases.size() > slot.instances.capacity) {
+            slot.terrainStart = distantMeshes.size() + (slot.instances.capacity - instanceCount) / 2;
+            Arrays.fill(slot.previous, 0, slot.previousCount, null);
+            slot.camera = null;
+        }
+
+        int first = slot.terrainStart - distantMeshes.size();
+        ByteBuffer records = slot.records.mapped();
+        this.writeDistant(slot, distant, first, camera, records);
+        this.writeTerrain(slot, sections, foliage, camera, records);
+        this.writeDynamic(slot, dynamicBlases, slot.terrainStart + terrainInstances, terrainRecords, records);
+        slot.instances.build(commands, this.scratch, first, instanceCount);
     }
 
     /**
@@ -232,7 +174,7 @@ public final class TlasBuilder implements AutoCloseable {
      * relative to the camera, and nothing is written while the camera and the scene stand.
      */
     private void writeTerrain(Slot slot, SectionBlasManager sections, WavingFoliage foliage, Vec3 camera,
-                              ByteBuffer instances, ByteBuffer records) {
+                              ByteBuffer records) {
         boolean cameraMoved = !camera.equals(slot.camera);
         boolean terrainChanged = slot.camera == null || slot.terrainRevision != sections.revision();
         boolean foliageChanged = slot.camera == null || slot.foliageRevision != foliage.revision();
@@ -276,9 +218,9 @@ public final class TlasBuilder implements AutoCloseable {
                     case WAVING -> moving != null ? 0 : MASK_OPAQUE;
                     case TRANSLUCENT -> MASK_TRANSLUCENT;
                 };
-                instances.position((slot.terrainStart + i) * INSTANCE_BYTES);
+                slot.instances.write(
+                        slot.terrainStart + i, x, y, z, firstRecord, mask, false, blas.structure());
                 records.position(firstRecord * RECORD_BYTES);
-                this.putInstance(instances, x, y, z, firstRecord, mask, 0, blas.structure());
                 for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
                     SectionGeometry.Layer layer = blas.layers().get(layerIndex);
                     this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z,
@@ -290,8 +232,8 @@ public final class TlasBuilder implements AutoCloseable {
                 slot.previous[i] = blas;
                 slot.wasMoving[i] = moving != null;
             } else if (cameraMoved) {
-                this.translate(instances, (slot.terrainStart + i) * INSTANCE_BYTES, records, firstRecord,
-                        layerCount, x, y, z);
+                slot.instances.move(slot.terrainStart + i, x, y, z);
+                this.moveRecords(records, firstRecord, layerCount, x, y, z);
             }
 
             if (moving == null) {
@@ -300,9 +242,9 @@ public final class TlasBuilder implements AutoCloseable {
 
             // What moves is refitted every frame, so it comes after the terrain, whose places stay.
             int firstMovingRecord = nextMoving * TERRAIN_STRIDE;
-            instances.position((slot.terrainStart + nextMoving) * INSTANCE_BYTES);
+            slot.instances.write(slot.terrainStart + nextMoving, x, y, z, firstMovingRecord, MASK_OPAQUE, false,
+                    moving.structure());
             records.position(firstMovingRecord * RECORD_BYTES);
-            this.putInstance(instances, x, y, z, firstMovingRecord, MASK_OPAQUE, 0, moving.structure());
             for (int layerIndex = 0; layerIndex < layerCount; layerIndex++) {
                 SectionGeometry.Layer layer = moving.layers().get(layerIndex);
                 this.putRecord(records, layer.bufferAddress(), moving.lastPositions().address, x, y, z,
@@ -338,15 +280,14 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** Distant records occupy the far end of the table, independent of both terrain and dynamic counts. */
-    private void writeDistant(Slot slot, DistantTerrain distant, int first, Vec3 camera,
-                              ByteBuffer instances, ByteBuffer records) {
+    private void writeDistant(Slot slot, DistantTerrain distant, int instance, Vec3 camera,
+                              ByteBuffer records) {
         boolean unchanged = slot.camera != null && slot.distantRevision == distant.revision();
         if (unchanged && camera.equals(slot.camera)) {
             return;
         }
 
         slot.distantRevision = distant.revision();
-        instances.position(first * INSTANCE_BYTES);
         int record = slot.recordCapacity - distant.recordCount();
         records.position(record * RECORD_BYTES);
         for (DistantMesh mesh : distant.meshes()) {
@@ -355,14 +296,14 @@ public final class TlasBuilder implements AutoCloseable {
             float z = (float) (mesh.tile().z() - camera.z);
             if (unchanged) {
                 int layers = mesh.layers().size();
-                this.translate(instances, instances.position(), records, record, layers, x, y, z);
-                instances.position(instances.position() + INSTANCE_BYTES);
+                slot.instances.move(instance++, x, y, z);
+                this.moveRecords(records, record, layers, x, y, z);
                 record += layers;
                 continue;
             }
 
             int mask = mesh.translucent() ? MASK_TRANSLUCENT : MASK_OPAQUE;
-            this.putInstance(instances, x, y, z, record, mask, 0, mesh.structure());
+            slot.instances.write(instance++, x, y, z, record, mask, false, mesh.structure());
             for (int layerIndex = 0; layerIndex < mesh.layers().size(); layerIndex++) {
                 SectionGeometry.Layer layer = mesh.layers().get(layerIndex);
                 this.putRecord(records, layer.bufferAddress(), NO_PREVIOUS_POSITIONS, x, y, z, layer.firstVertex(),
@@ -373,25 +314,19 @@ public final class TlasBuilder implements AutoCloseable {
         }
     }
 
-    /** Camera motion changes only the translation column and the origin of each geometry. */
-    private void translate(ByteBuffer instances, int translation, ByteBuffer records, int firstRecord, int layers,
-                           float x, float y, float z) {
-        instances.putFloat(translation + TRANSLATION_X, x)
-                .putFloat(translation + TRANSLATION_Y, y)
-                .putFloat(translation + TRANSLATION_Z, z);
+    /** Camera motion changes only the origin of each geometry. */
+    private void moveRecords(ByteBuffer records, int firstRecord, int layers, float x, float y, float z) {
         for (int layer = 0; layer < layers; layer++) {
             int origin = (firstRecord + layer) * RECORD_BYTES + RECORD_ORIGIN;
             records.putFloat(origin, x).putFloat(origin + Float.BYTES, y).putFloat(origin + 2 * Float.BYTES, z);
         }
     }
 
-    private void writeDynamic(List<DynamicBlas> dynamicBlases, int recordIndex, ByteBuffer instances,
+    private void writeDynamic(Slot slot, List<DynamicBlas> dynamicBlases, int instance, int recordIndex,
                               ByteBuffer records) {
+        records.position(recordIndex * RECORD_BYTES);
         for (DynamicBlas blas : dynamicBlases) {
-            int instanceFlags = blas.twoSided()
-                    ? KHRAccelerationStructure.VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR
-                    : 0;
-            this.putInstance(instances, 0, 0, 0, recordIndex, blas.mask(), instanceFlags, blas.structure());
+            slot.instances.write(instance++, 0, 0, 0, recordIndex, blas.mask(), blas.twoSided(), blas.structure());
             for (DynamicBlas.Geometry geometry : blas.geometries()) {
                 DynamicMesh.Bucket bucket = geometry.bucket();
                 this.putRecord(records, blas.vertexAddress(),
@@ -401,17 +336,6 @@ public final class TlasBuilder implements AutoCloseable {
                 recordIndex++;
             }
         }
-    }
-
-    /** Writes a {@code VkAccelerationStructureInstanceKHR}. */
-    private void putInstance(ByteBuffer instances, float x, float y, float z, int firstRecord, int mask, int flags,
-                             AccelerationStructure structure) {
-        instances.putFloat(1).putFloat(0).putFloat(0).putFloat(x);
-        instances.putFloat(0).putFloat(1).putFloat(0).putFloat(y);
-        instances.putFloat(0).putFloat(0).putFloat(1).putFloat(z);
-        instances.putInt(firstRecord | mask << 24);
-        instances.putInt(flags << 24);
-        instances.putLong(structure.address);
     }
 
     /** Writes a {@code GeometryRecord}, mirrored in {@code terrain.slang}. */

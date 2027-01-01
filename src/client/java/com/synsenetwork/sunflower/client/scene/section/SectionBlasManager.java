@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -306,8 +305,8 @@ public final class SectionBlasManager implements AutoCloseable {
         }
 
         BlasBatch.Sizes sizes = upload.batch.measure(triangles);
-        AccelerationStructure structure = new AccelerationStructure(this.gpu, "section BLAS",
-                KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
+        AccelerationStructure structure = AccelerationStructure.ofTriangles(
+                this.gpu, "section BLAS", sizes.structureBytes());
         upload.batch.build(structure, triangles, sizes);
 
         SectionMaterialBuffer materials = source != null

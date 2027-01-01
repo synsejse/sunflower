@@ -23,7 +23,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -55,10 +54,6 @@ public final class WavingFoliage implements AutoCloseable {
     private static final int MAX_STARTS_PER_FRAME = 24;
     /** In all sections together. Those farthest from the camera go without if there are more. */
     private static final int MAX_STRETCHES = 1024;
-
-    private static final int BUILD_FLAGS =
-            KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
-                    | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
 
     /** Snapshot of how much moves and the GPU bytes held for it. */
     public record Stats(int sectionCount, long triangleCount, long bytes) {
@@ -112,7 +107,7 @@ public final class WavingFoliage implements AutoCloseable {
     public WavingFoliage(Gpu gpu) {
         this.gpu = gpu;
         this.pipeline = new AddressComputePipeline(gpu, SHADER, PUSH_CONSTANT_BYTES);
-        this.batch = new BlasBatch(gpu, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
+        this.batch = new BlasBatch(gpu, BlasBatch.Purpose.MOVING, SectionGeometry.VERTEX_BYTES);
         this.stretchBuffers = new FrameBuffers(gpu, "footprints", MAX_STRETCHES * Footprints.Stretch.SIZE_BYTES,
                 BufferUse.ADDRESS);
     }
@@ -280,8 +275,8 @@ public final class WavingFoliage implements AutoCloseable {
         List<BlasBatch.Geometry> triangles =
                 layers.stream().map(layer -> layer.triangles(sections.indices())).toList();
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
-        AccelerationStructure structure = new AccelerationStructure(this.gpu, "waving BLAS",
-                KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
+        AccelerationStructure structure = AccelerationStructure.ofTriangles(
+                this.gpu, "waving BLAS", sizes.structureBytes());
         return new Moving(structure, vertices, lastPositions, layers, sizes);
     }
 

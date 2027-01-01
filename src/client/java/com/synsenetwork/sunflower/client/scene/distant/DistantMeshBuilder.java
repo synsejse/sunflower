@@ -11,7 +11,6 @@ import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.QuadIndexBuffer;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -79,8 +78,8 @@ final class DistantMeshBuilder implements AutoCloseable {
     /** Adds a BLAS of these layers to the batch. */
     private AccelerationStructure buildStructure(List<BlasBatch.Geometry> triangles, BlasBatch batch) {
         BlasBatch.Sizes sizes = batch.measure(triangles);
-        AccelerationStructure structure = new AccelerationStructure(this.gpu, "distant BLAS",
-                KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
+        AccelerationStructure structure = AccelerationStructure.ofTriangles(
+                this.gpu, "distant BLAS", sizes.structureBytes());
         batch.build(structure, triangles, sizes);
         return structure;
     }
