@@ -104,6 +104,7 @@ client/
 - **Releases**: vanilla frees vertices that a BLAS still points to. `SectionBlasManager` hears of it before, and handles all releases before the TLAS of a frame is built.
 - **Stale meshes**: vanilla puts a finished mesh to use even if its section has moved on meanwhile, which left pieces of a landscape in the sky after a teleport. `StagedSectionMesh` drops those, also while Sunflower is off.
 - **Out of view**: reflections and shadows need what vanilla doesn't look at. `SectionCompileScheduler` has vanilla compile sections behind the camera, and `LevelExtractorMixin` adds entities and block entities that vanilla culls.
+- **First-person shadows** use a separate instance mask for the body the camera looks through. Direct light and reflections need the body. Diffuse paths skip it because the soles would cut off nearly all the light on a patch of floor the camera can still see. ReSTIR PT uses the same mask when tracing a path and when reconnecting it.
 - **Resource reloads** make new models and only mark sections for recompiling. Whatever keeps sprites has to check for it (`DistantMaterials.isCurrent`).
 
 ### Distant Terrain

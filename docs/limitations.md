@@ -85,7 +85,8 @@ Experimental and off by default.
 ### World geometry and atmosphere
 
 - **What is out of view**. Entities and block entities that vanilla culls cast shadows and show in reflections only
-  within 48 blocks of the camera. Their translucent parts never show in a reflection.
+  within 48 blocks of the camera. Their translucent parts never show in a reflection. In first person the hidden
+  body contributes no color to diffuse bounces.
 - **Modded models**. Sunflower traces what mods submit the way vanilla does. What a mod draws by other means can be
   missing or lie over the picture.
 - **Sign text and name tags**. Vanilla draws them over the traced picture, so they get no traced shadows, and glass in

@@ -22,7 +22,8 @@ public SceneHit traceReflection<L : ILayerLight>(inout RayQuery<RAY_FLAG_NONE> q
                                                  out AirLayer result)
 {
     bool clearBehind;
-    SceneHit end = traceBeyondTurn(query, origin, direction, footprint, clearBehind, MASK_OUT_OF_VIEW);
+    SceneHit end = traceBeyondTurn(query, origin, direction, footprint, clearBehind,
+        MASK_OUT_OF_VIEW | MASK_FIRST_PERSON);
     // The End's edge vanishes in what mods and the beams make of its sky, or islands would stand out from it.
     Optional<float3> sky = none;
     if (frame.dimension == Dimension::End)

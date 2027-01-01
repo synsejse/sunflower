@@ -195,6 +195,7 @@ public class SunflowerGameTest implements FabricClientGameTest {
             if (SCENES.contains(Scene.YARD)) {
                 YardScenes group = new YardScenes(context, world);
                 group.yard();
+                group.underfoot();
                 group.dynamicYard();
             }
             if (SCENES.contains(Scene.MOTION)) {

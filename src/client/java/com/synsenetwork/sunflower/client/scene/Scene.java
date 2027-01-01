@@ -64,10 +64,12 @@ public final class Scene implements AutoCloseable {
      */
     @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
     public void beginCapture(LevelRenderState state) {
-        AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        Minecraft minecraft = Minecraft.getInstance();
+        AbstractTexture atlas = minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
         this.textures.beginFrame(atlas.getTextureView());
 
-        this.dynamic.beginFrame(state.cameraRenderState.pos);
+        this.dynamic.beginFrame(state.cameraRenderState.pos,
+                state.cameraRenderState.isFirstPerson ? minecraft.getCameraEntity() : null);
     }
 
     /**

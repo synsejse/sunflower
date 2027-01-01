@@ -10,13 +10,16 @@ public static const uint LAYER_TRANSLUCENT = 2;
 // Instance masks, mirrored in InstanceMask.java.
 public static const uint MASK_OPAQUE = 1;
 public static const uint MASK_TRANSLUCENT = 2;
-// What is there but not in view: the player whose eyes the camera looks through, and what is behind the camera.
+// Entities and block entities outside the camera's view.
 public static const uint MASK_OUT_OF_VIEW = 4;
 // The player's own hands, which are smaller and closer to the eye than they look. Only for hand_pass.slang.
 public static const uint MASK_HAND = 8;
 public static const uint MASK_HAND_TRANSLUCENT = 16;
-// All that stops light, for every ray but those from the camera.
-public static const uint MASK_SOLID = MASK_OPAQUE | MASK_OUT_OF_VIEW;
+// The camera passes through its own body. If diffuse rays hit it, the soles leave black rectangles on the floor
+// even in shade. Direct light and reflections still need the whole body.
+public static const uint MASK_FIRST_PERSON = 32;
+public static const uint MASK_INDIRECT = MASK_OPAQUE | MASK_OUT_OF_VIEW;
+public static const uint MASK_SOLID = MASK_INDIRECT | MASK_FIRST_PERSON;
 
 // GeometryRecord.flags, mirrored in GeometryFlags.java. Terrain has none but FLAG_WAVING.
 public static const uint FLAG_DYNAMIC = 1;

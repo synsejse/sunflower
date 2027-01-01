@@ -29,7 +29,7 @@ public final class DynamicMesh {
     /** Triangles that share one BLAS geometry and one {@code GeometryRecord}. */
     public record Bucket(int mask, int textureIndex, ChunkSectionLayer layer, int flags, SurfaceMaterial material) {
         public boolean needsMotion() {
-            return this.mask != InstanceMask.OUT_OF_VIEW && this.keepsPositions();
+            return this.mask == InstanceMask.OPAQUE || this.mask == InstanceMask.TRANSLUCENT;
         }
 
         private boolean keepsPositions() {

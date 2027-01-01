@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
@@ -81,6 +82,7 @@ public final class DynamicScene implements AutoCloseable {
 
     private Object particleFrame = new Object();
     private @Nullable Object previousParticleFrame;
+    private long firstPersonKey;
     private long objectKey = UNTRACKED;
     private Vec3 objectOrigin = Vec3.ZERO;
     private int objectFirstVertex;
@@ -99,8 +101,13 @@ public final class DynamicScene implements AutoCloseable {
         this.blasBuilder = new DynamicBlasBuilder(gpu);
     }
 
-    /** Starts over with a frame that is seen from {@code camera}. The texture table must have begun its frame. */
-    public void beginFrame(Vec3 camera) {
+    /**
+     * Starts over with a frame that is seen from {@code camera}. The texture table must have begun its frame.
+     *
+     * @param viewer the entity whose eyes the camera looks through, or {@code null} outside first person
+     */
+    public void beginFrame(Vec3 camera, @Nullable Entity viewer) {
+        this.firstPersonKey = viewer != null ? Integer.toUnsignedLong(viewer.getId()) : UNTRACKED;
         this.mesh.beginFrame();
         this.previousParticleFrame = this.particleFrame;
         this.particleFrame = new Object();
@@ -282,7 +289,7 @@ public final class DynamicScene implements AutoCloseable {
         int mask = material.castsShadow() ? InstanceMask.OPAQUE : InstanceMask.TRANSLUCENT;
         int flags = material.castsShadow() ? material.flags() : material.flags() | GeometryFlags.SHADOWLESS;
         if (this.outOfView) {
-            mask = InstanceMask.OUT_OF_VIEW;
+            mask = this.objectKey == this.firstPersonKey ? InstanceMask.FIRST_PERSON : InstanceMask.OUT_OF_VIEW;
         } else if (this.isHand()) {
             mask = material.layer() == ChunkSectionLayer.TRANSLUCENT
                     ? InstanceMask.HAND_TRANSLUCENT : InstanceMask.HAND;

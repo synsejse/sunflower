@@ -19,6 +19,8 @@ final class YardScenes extends SceneGroup {
     private static final int BEACON_TICKS = 80;
     /** Of 255, for the whole picture. */
     private static final double MIN_BANNER_SHADOW = 1.5;
+    /** Of 255, the most any patch of shaded concrete may darken under the hidden player's feet. */
+    private static final double MAX_FOOT_SHADOW = 20;
 
     YardScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -62,6 +64,31 @@ final class YardScenes extends SceneGroup {
         this.screenshot("leaf_shadows");
         this.goTo(NIGHT, "1.5 -60 0.5 0 12");
         this.screenshot("yard_night");
+    }
+
+    /** A low sun casts the player's shadow. Under a roof, the hidden feet must leave no black imprint. */
+    void underfoot() {
+        this.visit("-30.5 -60 -4.5");
+        this.run("fill -38 -61 -12 -24 -61 2 white_concrete");
+        this.toggleHud();
+        this.goTo(MORNING, "-30.5 -60 -4.5 90 83");
+        this.screenshot("feet_day");
+
+        this.run("fill -36 -57 -10 -26 -57 0 stone");
+        BufferedImage shade = this.picture("feet_shade");
+        this.configure(config -> config.restirPt = true);
+        BufferedImage shared = this.picture("feet_shade_shared");
+        this.configure(config -> config.restirPt = false);
+        this.run("gamemode spectator @a");
+        BufferedImage empty = this.picture("feet_absent");
+        this.run("gamemode creative @a");
+        this.toggleHud();
+
+        double deepest = Math.max(this.difference(shade, empty, REFERENCE_BLOCK_PIXELS).largest(),
+                this.difference(shared, empty, REFERENCE_BLOCK_PIXELS).largest());
+        if (deepest > MAX_FOOT_SHADOW) {
+            throw new AssertionError("Hidden feet change shaded ground by " + deepest + " of 255");
+        }
     }
 
     /** Block entities, mobs, an item and the player's own shadow, next to the plain yard. */

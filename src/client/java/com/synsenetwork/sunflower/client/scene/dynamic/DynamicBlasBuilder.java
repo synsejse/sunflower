@@ -21,7 +21,7 @@ import java.util.List;
 final class DynamicBlasBuilder implements AutoCloseable {
     private static final int[] MASKS = {
             InstanceMask.OPAQUE, InstanceMask.TRANSLUCENT, InstanceMask.OUT_OF_VIEW,
-            InstanceMask.HAND, InstanceMask.HAND_TRANSLUCENT};
+            InstanceMask.HAND, InstanceMask.HAND_TRANSLUCENT, InstanceMask.FIRST_PERSON};
     private static final int CULL_MODES = 2;
     private static final int BLAS_SLOTS = MASKS.length * CULL_MODES;
     private static final int MIN_VERTEX_CAPACITY = 1 << 14;
