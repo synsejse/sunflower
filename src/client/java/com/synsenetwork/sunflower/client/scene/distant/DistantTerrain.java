@@ -187,9 +187,7 @@ public final class DistantTerrain implements AutoCloseable {
                 Sunflower.LOGGER.warn(this.problem, failure);
                 return;
             }
-            if (config.distantTerrainWholeSave) {
-                this.world.readSave(center);
-            }
+            this.world.readSave(center);
         }
 
         this.world.capture();

@@ -73,7 +73,7 @@ Experimental and off by default.
   loading hasn't been measured.
 - **The whole save** fills land that would stay empty, which costs what land costs: in a city at the sea with a radius of
   256 chunks, 1 to 5 ms of GPU time where new land comes into view, and 2.9 to 3.9 GB of graphics memory for the meshes
-  instead of 1.7 to 2.7 GB. It can be switched off.
+  instead of 1.7 to 2.7 GB.
 - **Frame time**. In those hills the detail doesn't change the GPU time. In a large city with a radius of 256, a detail
   of 512 instead of 256 blocks costs about 7 % of the frame rate: 40.6 instead of 43.7 fps over the rooftops, at
   2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`6159c8f`). In dimensions without sky light, caves

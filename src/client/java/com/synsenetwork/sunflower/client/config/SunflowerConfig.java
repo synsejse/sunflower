@@ -73,10 +73,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace terrain beyond the render distance from the Voxy database. Experimental.")
     public boolean distantTerrain = false;
 
-    @SerialEntry(comment = "In singleplayer, fill distant terrain with all finished chunks of the save. Otherwise it "
-            + "only gets what you explore while it is on.")
-    public boolean distantTerrainWholeSave = true;
-
     @SerialEntry(comment = "How far to trace distant terrain from the camera, in chunks (8 to 256).")
     public int distantTerrainRadius = 64;
 
@@ -311,13 +307,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let grass, flowers and crops near the camera bend aside for players, mobs, boats and "
             + "minecarts that move through them.")
     public boolean bendingPlants = true;
-
-    @SerialEntry(comment = "Maximum chunk radius for compiling off-screen shadow casters (0 to 32; clamped "
-            + "to render distance).")
-    public int offscreenChunkRadius = 16;
-
-    @SerialEntry(comment = "Maximum new terrain section BLAS builds per frame (8 to 256).")
-    public int blasBuildsPerFrame = 64;
 
     @SerialEntry(comment = "Show active rendering and presentation settings under System Specs in F3.")
     public boolean debugOverview = true;

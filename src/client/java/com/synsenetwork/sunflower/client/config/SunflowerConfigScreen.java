@@ -39,7 +39,6 @@ public final class SunflowerConfigScreen {
     private static final float SLIDER_STEP = 0.05f;
     private static final float BLOOM_STEP = 0.01f;
     private static final float SUN_DIAMETER_STEP = 0.1f;
-    private static final int BLAS_BUILD_STEP = 8;
     private static final int CLOUD_ALTITUDE_STEP = 4;
 
     private final SunflowerConfig defaults;
@@ -155,8 +154,6 @@ public final class SunflowerConfigScreen {
                 this.group("scene",
                         this.toggle("distant_terrain", c -> c.distantTerrain, (c, value) -> c.distantTerrain = value,
                                 renderer -> renderer.distantTerrain().whyNot()),
-                        this.toggle("distant_terrain_whole_save", c -> c.distantTerrainWholeSave,
-                                (c, value) -> c.distantTerrainWholeSave = value),
                         this.wholeSlider("distant_terrain_radius", c -> c.distantTerrainRadius,
                                 (c, value) -> c.distantTerrainRadius = value,
                                 DistantTerrain.MIN_CHUNKS, DistantTerrain.MAX_CHUNKS, 4,
@@ -165,13 +162,7 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.distantTerrainDetail = value,
                                 DistantTerrain.MIN_DETAIL_BLOCKS, DistantTerrain.MAX_DETAIL_BLOCKS,
                                 DistantTerrain.MIN_DETAIL_BLOCKS,
-                                value -> Component.translatable("sunflower.config.blocks", value)),
-                        this.wholeSlider("offscreen_chunk_radius", c -> c.offscreenChunkRadius,
-                                (c, value) -> c.offscreenChunkRadius = value, 0, 32, 1,
-                                value -> value == 0 ? Component.translatable("options.off")
-                                        : Component.translatable("sunflower.config.chunks", value)),
-                        this.wholeSlider("blas_builds_per_frame", c -> c.blasBuildsPerFrame,
-                                (c, value) -> c.blasBuildsPerFrame = value, 8, 256, BLAS_BUILD_STEP, this::number)));
+                                value -> Component.translatable("sunflower.config.blocks", value))));
     }
 
     private ConfigCategory lighting() {
@@ -414,7 +405,7 @@ public final class SunflowerConfigScreen {
             case "paper_white", "peak_brightness" ->
                     c.hdr || c.hdrPhotos || c.debugView == DebugView.HDR_BRIGHTNESS ? null : "hdr_output";
             case "hdr_photos" -> c.photoMode ? null : "photo_mode";
-            case "distant_terrain_whole_save", "distant_terrain_radius", "distant_terrain_detail" ->
+            case "distant_terrain_radius", "distant_terrain_detail" ->
                     c.distantTerrain ? null : "distant_terrain";
             case "water_caustics" -> c.sunShadows ? null : "sun_shadows";
             case "soft_sun_shadows" -> !c.sunShadows ? "sun_shadows" : this.denoiserLibrary();

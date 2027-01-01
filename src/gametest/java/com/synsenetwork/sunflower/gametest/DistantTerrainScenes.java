@@ -99,7 +99,6 @@ final class DistantTerrainScenes extends SceneGroup {
         // Start after the initial loads so the cache has to include the ring that vanilla never compiles.
         this.configure(config -> {
             config.distantTerrain = true;
-            config.distantTerrainWholeSave = false;
             config.distantTerrainDetail = DistantTerrain.MIN_DETAIL_BLOCKS;
         });
         this.context.waitTicks(2 * DISTANT_TICKS);
@@ -357,7 +356,6 @@ final class DistantTerrainScenes extends SceneGroup {
             throw new AssertionError("The client has received the tower");
         }
 
-        this.configure(config -> config.distantTerrainWholeSave = true);
         this.close();
         this.open();
         this.context.waitFor(client -> this.isReadingSave());

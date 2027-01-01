@@ -1,6 +1,5 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
-import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ViewArea;
@@ -26,6 +25,8 @@ import java.util.stream.IntStream;
 public final class SectionCompileScheduler {
     private static final int COLUMNS_PER_FRAME = 128;
     private static final int SECTIONS_PER_FRAME = 32;
+    /** Up to where blocks outside of the picture are wanted for shadows, light and reflections. */
+    private static final int RADIUS_CHUNKS = 16;
     /** Beyond this, scheduling more off-screen sections would delay visible chunks in vanilla's queue. */
     private static final int MAX_QUEUED = 128;
 
@@ -48,8 +49,7 @@ public final class SectionCompileScheduler {
         for (int i = 0; i < columns && budget > 0; i++) {
             ChunkPos offset = this.offsets.get(this.next);
             this.next = (this.next + 1) % this.offsets.size();
-            boolean isNear = Math.max(Math.abs(offset.x()), Math.abs(offset.z()))
-                    <= SunflowerConfig.HANDLER.instance().offscreenChunkRadius;
+            boolean isNear = Math.max(Math.abs(offset.x()), Math.abs(offset.z())) <= RADIUS_CHUNKS;
             budget -= this.scheduleColumn(level, area, tracker, camera.x() + offset.x(), camera.z() + offset.z(),
                     isNear, regions, output, budget);
         }

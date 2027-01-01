@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.StagingBuffer;
-import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
@@ -28,6 +27,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Tracks their coverage separately so distant terrain can follow arrivals and departures alone.
  */
 public final class SectionBlasManager implements AutoCloseable {
+    /** Per frame, besides those that replace others. More would fill in a new world sooner, but make it stutter. */
+    private static final int MAX_NEW_SECTIONS = 64;
+
     /** Snapshot of terrain BLAS counts, triangle count, compaction progress, and the bytes that only the GPU uses. */
     public record Stats(
             int blasCount,
@@ -239,7 +241,6 @@ public final class SectionBlasManager implements AutoCloseable {
      * Thousands of those wait while a world loads.
      */
     private List<Waiting> nextSections(Vec3 camera) {
-        int maxNewSections = Math.max(1, SunflowerConfig.HANDLER.instance().blasBuildsPerFrame);
         List<Waiting> next = new ArrayList<>();
         PriorityQueue<Waiting> nearest =
                 new PriorityQueue<>(Comparator.comparingDouble(Waiting::distance).reversed());
@@ -251,7 +252,7 @@ public final class SectionBlasManager implements AutoCloseable {
             }
 
             nearest.add(section);
-            if (nearest.size() > maxNewSections) {
+            if (nearest.size() > MAX_NEW_SECTIONS) {
                 nearest.remove();
             }
         });
