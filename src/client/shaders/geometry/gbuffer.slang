@@ -14,7 +14,6 @@ import material.brdf;
 import material.hit_material;
 import material.ipbr.ipbr;
 import material.portals;
-import material.relief;
 import material.surface_material;
 import material.wet_puddles;
 import post.bloom.distant_light_bokeh;
@@ -82,16 +81,11 @@ void writeGeometry(uint2 pixel, SceneHit hit, Surface surface, float waterDistan
             waterDistance, false);
 }
 
-// Both normals are known once the texture and any puddle have turned the shading normal.
-void writeNormals(uint2 pixel, Surface surface, float3 normal, float roughness, bool isDynamic)
+// Both normals are known once any puddle has turned the shading normal.
+void writeNormals(uint2 pixel, Surface surface, float3 normal, float roughness)
 {
     float3 metaNormal = surface.geometricNormal;
     swapPlantNormals(surface.foliage, normal, metaNormal);
-    if (VisibleSurface.isLitFlat(surface.foliage, isDynamic, roughness))
-    {
-        metaNormal = normal;
-        normal = surface.geometricNormal;
-    }
     normalRoughnessOutput[pixel] = float4(normal, roughness);
     surfaceMetaOutput[pixel] = float4(packNormal(metaNormal), surface.skyLight, surface.blockLight);
 }
@@ -114,20 +108,15 @@ void writeSurface<let mayBeWet : bool>(inout RayQuery<RAY_FLAG_NONE> query, uint
 
     IpbrMaterial material = shaded.material;
     float3 normal = surface.normal;
-    if (!hit.hasFlag(FLAG_DYNAMIC))
-    {
-        addRelief(surface, material, direction, footprint, normal);
-        if (mayBeWet)
-            addPuddle(query, surface, direction, footprint, material, normal);
-    }
+    if (mayBeWet && !hit.hasFlag(FLAG_DYNAMIC))
+        addPuddle(query, surface, direction, footprint, material, normal);
     materialOutput[pixel] = float2(material.metalness, material.reflectance);
     // Other blocks have dark texels between those that glow, and the denoiser would mix the light on both.
     bool isLava = material.id == SurfaceMaterial::Lava;
     bool outshinesLamps = isLava && shareBesideGlow(emission, srgbToLinear(material.color)) == 0;
     float kind = hit.hasFlag(FLAG_UNLIT) ? KIND_UNLIT : outshinesLamps ? KIND_GLOWING : KIND_LIT;
     albedoOutput[pixel] = float4(material.color, kind);
-    writeNormals(pixel, surface, normal, surface.foliage == Foliage::Plant ? 1 : roughnessOf(material.smoothness),
-        hit.hasFlag(FLAG_DYNAMIC));
+    writeNormals(pixel, surface, normal, surface.foliage == Foliage::Plant ? 1 : roughnessOf(material.smoothness));
 }
 
 // Portals only give off light. They still count as lit, so that the surfaces in front of them look the same as
@@ -140,7 +129,7 @@ void writeEndPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel, SceneHit h
     emissionOutput[pixel] = shadeEndPortal(query, pixel, hit, surface);
     materialOutput[pixel] = 0;
     albedoOutput[pixel] = float4(0, 0, 0, KIND_LIT);
-    writeNormals(pixel, surface, surface.normal, 1, false);
+    writeNormals(pixel, surface, surface.normal, 1);
 }
 
 void writeSky(uint2 pixel, float3 direction, float waterDistance)

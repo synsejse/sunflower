@@ -9,8 +9,6 @@ import common.math;
 import common.noise;
 import lighting.face_light;
 import lighting.lit_surface;
-import lighting.relief_light;
-import lighting.shown_light;
 import lighting.sun.sun_visibility;
 import material.brdf;
 import sky.atmosphere;
@@ -44,10 +42,8 @@ import sky.sky;
 // Kept apart from colorOutput, which next frame compares itself to.
 [[vk::binding(20, 1)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> debugOutput;
 [[vk::binding(21, 1)]] Texture2D<float4> pictureMotion;
-// Only valid with Feature.SmoothRelief, see relief_light.slang.
-[[vk::binding(22, 1)]] Texture2D<float4> directionImage;
 // What mods draw behind the terrain of the End, gamma-encoded, see ModSky.java. Only valid with `showsModSky`.
-[[vk::binding(23, 1)]] Sampler2D<float4> modSky;
+[[vk::binding(22, 1)]] Sampler2D<float4> modSky;
 
 struct Constants
 {
@@ -119,18 +115,12 @@ float3 litColor(uint2 pixel, float3 srgbAlbedo)
     light.sunVisibility = shownSunVisibility(frame.sunRadius > 0
         ? faceLight.read(sunShadowImage) : sunShadowImage[pixel]);
     light.diffuse = frame.has(Feature::DiffuseGi | Feature::EmissiveLights)
-        ? shownDiffuseLight(faceLight.read(diffuseImage).rgb) : 0;
+        ? faceLight.read(diffuseImage).rgb : 0;
     light.reflection = frame.has(Feature::SpecularReflections | Feature::EmissiveLights)
         ? faceLight.read(specularImage).rgb : 0;
     float2 material = materialImage[pixel];
     Gloss gloss = { material.x, material.y };
 
-    if (surface.isLitFlat())
-    {
-        float3 relief = loadReliefNormal(pixel, surface);
-        light.diffuse = lightOnRelief(light.diffuse, faceLight.read(directionImage).xyz, surface.normal, relief);
-        surface.normal = relief;
-    }
     light.sunVisibility *= surface.shareFrom(frame.lightDirection);
     return litSurface(surface, srgbAlbedo, emissionImage[pixel].rgb, gloss, light);
 }
@@ -319,7 +309,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::Albedo:
         return sky ? DEBUG_SKY : pixel.albedo.rgb;
     case DebugView::Normals:
-        return sky ? DEBUG_SKY : loadReliefNormal(texel, loadVisibleSurface(texel)) * 0.5 + 0.5;
+        return sky ? DEBUG_SKY : loadVisibleSurface(texel).normal * 0.5 + 0.5;
     case DebugView::GeometricNormals:
         return sky ? DEBUG_SKY : loadVisibleSurface(texel).geometricNormal * 0.5 + 0.5;
     case DebugView::Roughness:
@@ -351,7 +341,7 @@ float3 debugColor(Pixel pixel, float3 finalColor, Volumetrics volumetrics)
     case DebugView::DiffuseGi:
     case DebugView::NoisyDiffuse:
         return frame.has(Feature::DiffuseGi | Feature::EmissiveLights)
-            ? toDisplay(shownDiffuseLight(diffuseImage[texel].rgb))
+            ? toDisplay(diffuseImage[texel].rgb)
             : 0;
     case DebugView::SpecularGi:
     case DebugView::NoisySpecular:

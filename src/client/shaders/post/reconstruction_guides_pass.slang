@@ -60,7 +60,7 @@ Guides guidesAt(uint2 pixel)
     Guides guides;
     guides.diffuseAlbedo = srgbToLinear(albedo.rgb);
     guides.specularAlbedo = 0;
-    guides.normal = surface.isLitFlat() ? loadReliefNormal(pixel, surface) : normalRoughnessImage[pixel].xyz;
+    guides.normal = normalRoughnessImage[pixel].xyz;
     guides.roughness = surface.roughness;
     guides.specularMotion = motion;
     if (isLit(albedo.a))

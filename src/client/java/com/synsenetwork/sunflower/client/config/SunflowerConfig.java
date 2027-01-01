@@ -167,13 +167,6 @@ public final class SunflowerConfig {
             + "water. Rings on water need waterWaves.")
     public boolean rainPuddles = true;
 
-    @SerialEntry(comment = "Shade block textures as if their bright parts stood out. Needs integratedPbr.")
-    public boolean textureRelief = false;
-
-    @SerialEntry(comment = "Shade raised edges after the light has been smoothed, so that they don't flicker. Needs "
-            + "textureRelief and denoiseDiffuse.")
-    public boolean smoothRelief = true;
-
     @SerialEntry(comment = "Roughness of all surfaces without integratedPbr (0.05 for polished, to 1.0 for matte).")
     public float defaultRoughness = 0.85f;
 

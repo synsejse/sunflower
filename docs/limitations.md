@@ -175,9 +175,6 @@ Experimental and off by default.
   one.
 - **Plants** let some sunlight through, but none of the light of lamps, because rays to lamps would take 0.6 ms longer
   through a field of grass (`0d92460`). Leaves of trees let nothing through their texels.
-- **Texture Relief** (off by default). Raised edges go dark once the sun is behind the face of their block. With Smooth
-  Texture Relief, slopes that face a lamp are too dark by 0.2 to 0.4 times the light of the flat face, and relief
-  between two lamps on opposite sides almost disappears.
 
 ### Water
 
@@ -420,7 +417,6 @@ fps (12 chunks). At normal sizes:
 | ReSTIR DI | 1.3 to 2.2 ms | 1331×749 traced |
 | Light on water, glass and smoke, denoised | 0.5 to 0.7 ms, more with more of them in view | 1331×749 traced |
 | Light on smoke that fills the picture, from 55 campfires | 3.4 ms on top of vanilla's light levels | 2560×1440 with FSR 4 Performance (`3c7a99d`) |
-| Smooth Texture Relief | 1.0 ms | 1331×749 traced |
 | FSR 4 upscaling | about 1.5 ms | 2560×1440, an early run |
 | FSR 4 frame generation | about 2.2 ms per traced frame | 2560×1440, an early run |
 | Rain and snow | 0.21 ms, growing with the size of the finished picture | 1332×748 |

@@ -63,15 +63,14 @@ final class ScreenPass implements AutoCloseable {
          */
         RESTIR_DI_SPATIAL("lighting/emissive/restir_di_spatial_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.SURFACE_POINT)),
-                List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE, Target.DIFFUSE_DIRECTION),
-                Reservoirs.EMISSIVE),
+                List.of(Target.EMISSIVE_DIFFUSE, Target.SPECULAR, Target.LIGHT_SAMPLE), Reservoirs.EMISSIVE),
         /**
          * Traces light that comes by way of another surface or from the sky and that a surface reflects evenly, and
          * adds that of emissive blocks. Has to be told which of a frame's paths it follows, see {@code recordPath}.
          */
         GI_DIFFUSE("lighting/indirect/gi_diffuse_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE)),
-                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION), Reservoirs.NONE),
+                List.of(Target.DIFFUSE), Reservoirs.NONE),
         /**
          * Follows a path for that light and keeps it as a sample, for the next two to share it with the pixels around
          * and the frames to come: ReSTIR PT.
@@ -89,7 +88,7 @@ final class ScreenPass implements AutoCloseable {
          */
         RESTIR_PT_SPATIAL("lighting/indirect/restir_pt_spatial_pass",
                 concat(FrameTargets.SURFACE, List.of(Target.EMISSIVE_DIFFUSE, Target.SURFACE_POINT)),
-                List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION, Target.SPECULAR), Reservoirs.PATHS),
+                List.of(Target.DIFFUSE, Target.SPECULAR), Reservoirs.PATHS),
         /** The same as {@link #GI_DIFFUSE} for the reflections on glossy surfaces. */
         GI_SPECULAR("lighting/indirect/gi_specular_pass",
                 FrameTargets.SURFACE,

@@ -11,7 +11,6 @@ import geometry.texture_filter;
 import geometry.vertex_light_word;
 import material.drop_rings;
 import material.ipbr.ipbr;
-import material.relief;
 
 // How fast waves travel across puddles.
 static const float WAVE_SPEED = 0.03;
@@ -90,7 +89,8 @@ float texelHeight(Surface surface, IpbrMaterial material, float3 direction, RayF
 {
     uint slot = NonUniformResourceIndex(material.textureIndex);
     float average = length(textures[slot].SampleLevel(surface.mapping.uvMiddle, AVERAGE_MIP).rgb);
-    float brightness = heightAt(surface, material, surface.uv, direction, footprint);
+    float brightness = length(sampleFiltered(textures[slot], surface.mapping, surface.uv, direction,
+        material.distance, footprint).rgb);
     return clamp((brightness - average) * TEXEL_HEIGHT, -MAX_TEXEL_HEIGHT, MAX_TEXEL_HEIGHT);
 }
 

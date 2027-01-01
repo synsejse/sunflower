@@ -14,7 +14,6 @@ import org.jspecify.annotations.Nullable;
  * @param emissiveLights   whether emissive blocks light surfaces directly
  * @param diffuseLight     whether {@code composite_pass.slang} reads {@code Target.DIFFUSE}
  * @param specularLight    whether it reads {@code Target.SPECULAR}
- * @param smoothRelief     whether it shades the relief of textures itself, from {@code Target.DIFFUSE_DIRECTION}
  * @param lightPaths       how many paths look for the diffuse light of each pixel, 1 also if there is no such light
  * @param lightBounces     how many surfaces each of them follows the light over, {@code frame.lightBounces}
  * @param restirPt         whether surfaces share what those paths find, by ReSTIR PT, and mirror it if they are rough
@@ -46,8 +45,7 @@ import org.jspecify.annotations.Nullable;
  * @param smoothedFps      traced frames per second for NRD and the air grid
  */
 public record FrameView(CameraView camera, PictureSettings picture, boolean emissiveLights, boolean diffuseLight,
-                        boolean specularLight, boolean smoothRelief, int lightPaths, int lightBounces,
-                        boolean restirPt, boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse,
+                        boolean specularLight, int lightPaths, int lightBounces, boolean restirPt, boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse,
                         boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean waterWaves,
                         boolean waterCaustics, boolean coloredLightFog, boolean airGrid, boolean volumetrics,
                         boolean endBeams, boolean clouds, boolean hasHistory, boolean newMedium, boolean rainPuddles,

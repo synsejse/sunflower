@@ -57,14 +57,12 @@ public final class FrameDenoisers implements AutoCloseable {
             Target.LAYER_LIGHT, NrdResource.IN_DIFF_RADIANCE_HITDIST,
             Target.MIRROR_LIGHT, NrdResource.IN_DIFF_RADIANCE_HITDIST,
             Target.DIFFUSE, NrdResource.IN_DIFF_RADIANCE_HITDIST,
-            Target.DIFFUSE_DIRECTION, NrdResource.IN_DIFF_SH1,
             Target.SPECULAR, NrdResource.IN_SPEC_RADIANCE_HITDIST,
             Target.SUN_SHADOW, NrdResource.IN_TRANSLUCENCY);
     private static final Map<Target, NrdResource> OUTPUTS = Map.of(
             Target.LAYER_LIGHT, NrdResource.OUT_DIFF_RADIANCE_HITDIST,
             Target.MIRROR_LIGHT, NrdResource.OUT_DIFF_RADIANCE_HITDIST,
             Target.DIFFUSE, NrdResource.OUT_DIFF_RADIANCE_HITDIST,
-            Target.DIFFUSE_DIRECTION, NrdResource.OUT_DIFF_SH1,
             Target.SPECULAR, NrdResource.OUT_SPEC_RADIANCE_HITDIST,
             Target.SUN_SHADOW, NrdResource.OUT_SHADOW_TRANSLUCENCY);
 
@@ -77,14 +75,12 @@ public final class FrameDenoisers implements AutoCloseable {
     private final @Nullable NrdLibrary library;
     private final @Nullable String failure;
     private final Denoiser light = new Denoiser(Guides.SURFACE);
-    /** Smooths {@code SPECULAR} while {@link #light} is busy with where the diffuse light comes from. */
-    private final Denoiser reflections = new Denoiser(Guides.SURFACE);
     private final Denoiser sunShadow = new Denoiser(Guides.SURFACE);
     private final Denoiser layerLight = new Denoiser(Guides.LAYER);
     private final Denoiser mirrorLight = new Denoiser(Guides.MIRROR);
     /** All of these. */
     private final List<Denoiser> denoisers = List.of(
-            this.light, this.reflections, this.sunShadow, this.layerLight, this.mirrorLight);
+            this.light, this.sunShadow, this.layerLight, this.mirrorLight);
     private boolean closed;
 
     public FrameDenoisers(SunflowerVulkanContext ctx) {
@@ -150,10 +146,7 @@ public final class FrameDenoisers implements AutoCloseable {
             return;
         }
 
-        if (view.smoothRelief()) {
-            this.light.prepare(NrdMethod.RELAX_DIFFUSE_SH, List.of(Target.DIFFUSE, Target.DIFFUSE_DIRECTION),
-                    width, height);
-        } else if (view.denoisesDiffuse() && view.denoisesSpecular()) {
+        if (view.denoisesDiffuse() && view.denoisesSpecular()) {
             this.light.prepare(NrdMethod.RELAX_DIFFUSE_SPECULAR, List.of(Target.DIFFUSE, Target.SPECULAR),
                     width, height);
         } else if (view.denoisesDiffuse()) {
@@ -163,8 +156,6 @@ public final class FrameDenoisers implements AutoCloseable {
         } else {
             this.light.prepare(null, List.of(), width, height);
         }
-        this.reflections.prepare(view.smoothRelief() && view.denoisesSpecular() ? NrdMethod.RELAX_SPECULAR : null,
-                List.of(Target.SPECULAR), width, height);
         this.sunShadow.prepare(
                 view.softSunShadow() && !view.reconstructed() ? NrdMethod.SIGMA_SHADOW_TRANSLUCENCY : null,
                 List.of(Target.SUN_SHADOW), width, height);
@@ -191,7 +182,6 @@ public final class FrameDenoisers implements AutoCloseable {
                     cb, frame, view, new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES), targets, false);
             this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
             this.light.record(cb, frame, view, relax, targets, view.lightChanges());
-            this.reflections.record(cb, frame, view, relax, targets, view.lightChanges());
             this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
         this.layerLight.record(cb, frame, view, relax, targets, false);
@@ -290,10 +280,6 @@ public final class FrameDenoisers implements AutoCloseable {
                 images.put(INPUTS.get(target), targets.image(target));
                 images.put(OUTPUTS.get(target), output);
             });
-            if (this.method == NrdMethod.RELAX_DIFFUSE_SH) {
-                images.put(NrdResource.IN_DIFF_SH0, images.get(NrdResource.IN_DIFF_RADIANCE_HITDIST));
-                images.put(NrdResource.OUT_DIFF_SH0, images.get(NrdResource.OUT_DIFF_RADIANCE_HITDIST));
-            }
 
             this.nrd.record(cb, frame, this.nrdFrame(view, hasConfidence), settings, images);
             this.previousView = view;

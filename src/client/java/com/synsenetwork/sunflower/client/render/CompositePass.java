@@ -32,8 +32,7 @@ final class CompositePass implements AutoCloseable {
     private static final int COLOR_BINDING = PREVIOUS_COLOR_BINDING + 1;
     private static final int DEBUG_BINDING = COLOR_BINDING + 1;
     private static final int PICTURE_MOTION_BINDING = DEBUG_BINDING + 1;
-    private static final int DIRECTION_BINDING = PICTURE_MOTION_BINDING + 1;
-    private static final int MOD_SKY_BINDING = DIRECTION_BINDING + 1;
+    private static final int MOD_SKY_BINDING = PICTURE_MOTION_BINDING + 1;
     private static final int CONSTANT_BYTES = Integer.BYTES;
 
     private final SunflowerVulkanContext ctx;
@@ -47,7 +46,6 @@ final class CompositePass implements AutoCloseable {
         bindings.add(Binding.SAMPLED);
         bindings.add(Binding.OUTPUT);
         bindings.add(Binding.OUTPUT);
-        bindings.add(Binding.IMAGE);
         bindings.add(Binding.IMAGE);
         bindings.add(Binding.SAMPLED);
         this.pipeline = ComputePipeline.withPushConstants(ctx, "post/composite_pass", scene.descriptors,
@@ -75,8 +73,6 @@ final class CompositePass implements AutoCloseable {
         descriptors.image(COLOR_BINDING, targets.sceneLight());
         descriptors.image(DEBUG_BINDING, targets.image(Target.DEBUG));
         descriptors.image(PICTURE_MOTION_BINDING, targets.image(Target.PICTURE_MOTION));
-        descriptors.image(DIRECTION_BINDING,
-                smooth.getOrDefault(Target.DIFFUSE_DIRECTION, targets.image(Target.DIFFUSE_DIRECTION)));
         boolean showsModSky = modSky != VK12.VK_NULL_HANDLE;
         descriptors.image(MOD_SKY_BINDING, showsModSky ? modSky : targets.previousImage(Target.SCENE_LIGHT).view);
 

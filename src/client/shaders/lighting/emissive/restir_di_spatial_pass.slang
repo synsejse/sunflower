@@ -1,6 +1,5 @@
 // Lets each surface choose between its own emitter and those of a few neighbours, by NVIDIA's RTXDI, and lights it with
 // the result. A long exposure only takes its own: lights that are hidden from neighbours would count for too little.
-import common.color;
 import common.frame;
 import common.gbuffer_surface;
 import lighting.direct_light;
@@ -15,9 +14,7 @@ import lighting.neighbor_offsets;
 [[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> emissiveSpecularOutput;
 // What lit one pixel of every square, for light_change_pass.slang.
 [[vk::binding(8, 1)]] [[vk::image_format("rgba32ui")]] RWTexture2D<uint4> lightSampleOutput;
-// For gi_diffuse_pass.slang, see relief_light.slang. Only valid with Feature.SmoothRelief.
-[[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> directionOutput;
-[[vk::binding(10, 1)]] RWStructuredBuffer<RTXDI_PackedDIReservoir> reservoirs;
+[[vk::binding(9, 1)]] RWStructuredBuffer<RTXDI_PackedDIReservoir> reservoirs;
 
 RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previousFrame)
 {
@@ -63,14 +60,12 @@ struct Shading
     // Light and the distance to where it comes from.
     float4 diffuse;
     float4 specular;
-    float3 direction;
     LightSample picked;
 
     __init()
     {
         diffuse = 0;
         specular = 0;
-        direction = 0;
         picked = LightSample.none();
     }
 };
@@ -98,7 +93,6 @@ Shading shade(VisibleSurface surface, inout RTXDI_DIReservoir reservoir)
 
     DirectLight light = directLight(surface, directSpecularShare(surface.roughness), emitter, point);
     float distance = length(point - surface.position);
-    shading.direction = (point - surface.position) / max(distance, 1e-3);
     shading.diffuse = float4(light.diffuse * tint * weight, distance);
     shading.specular = float4(light.specular * tint * weight, distance);
     return shading;
@@ -124,8 +118,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
 
     emissiveDiffuseOutput[pixel] = shading.diffuse;
     emissiveSpecularOutput[pixel] = shading.specular;
-    if (frame.has(Feature::SmoothRelief))
-        directionOutput[pixel] = float4(shading.direction * luminance(denoisableLight(shading.diffuse.rgb)), 0);
 
     uint2 square = pixel / SAMPLE_SPACING;
     if (all(pixel == sampledPixel(square, frame.frameIndex)))

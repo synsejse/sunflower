@@ -30,14 +30,13 @@ import org.lwjgl.vulkan.VK12;
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. None of the 32 bits is free. */
+    /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
         ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
-        TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, TEXTURE_RELIEF, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, SMOOTH_RELIEF, RESTIR_PT,
-        RAW_LIGHT, LONG_EXPOSURE;
+        TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, RAIN_PUDDLES,
+        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, RESTIR_PT, RAW_LIGHT, LONG_EXPOSURE;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -207,8 +206,6 @@ public final class FrameUniforms implements AutoCloseable {
         boolean isRaw = photo != null && photo.isRaw();
         boolean reconstructed = picture.reconstructed() && photo == null;
         boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse && !isRaw && !reconstructed;
-        boolean smoothRelief = config.smoothRelief && config.textureRelief && config.integratedPbr
-                && denoisesDiffuse && hasDenoiser;
         boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw && !reconstructed;
         int lightPaths = !config.diffuseGi ? 1
                 : isRaw ? RAW_LIGHT_PATHS : Math.clamp(config.lightPaths, 1, SunflowerConfig.MAX_LIGHT_PATHS);
@@ -235,8 +232,8 @@ public final class FrameUniforms implements AutoCloseable {
                 : antiAliases || picture.upscaled() ? this.jitter(jitterFrames) : new Vector2f();
         float frameMs = this.frameMs();
 
-        return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, smoothRelief,
-                lightPaths, lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
+        return new FrameView(camera, picture, emissiveLights, diffuseLight, specularLight, lightPaths,
+                lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
                 config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
                 lightChanges, softSunShadow, config.waterWaves, waterCaustics, coloredLightFog, airGrid,
                 volumetricLight || coloredLightFog, volumetricLight && skybox == Skybox.END,
@@ -290,11 +287,9 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.FOLIAGE_SUBSURFACE.bitIf(config.foliageSubsurface)
                 | Feature.INTEGRATED_PBR.bitIf(config.integratedPbr)
                 | Feature.GLOWING_ORES.bitIf(config.glowingOres)
-                | Feature.TEXTURE_RELIEF.bitIf(config.textureRelief)
                 | Feature.RAIN_PUDDLES.bitIf(config.rainPuddles)
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
                 | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
-                | Feature.SMOOTH_RELIEF.bitIf(view.smoothRelief())
                 | Feature.RESTIR_PT.bitIf(view.restirPt())
                 | Feature.RAW_LIGHT.bitIf(view.isRaw() || view.reconstructed())
                 | Feature.LONG_EXPOSURE.bitIf(view.isRaw());

@@ -68,11 +68,6 @@ final class MaterialScenes extends SceneGroup {
         this.screenshot("materials_morning_reflections");
         this.configure(config -> {
             config.debugView = DebugView.NONE;
-            config.textureRelief = true;
-        });
-        this.screenshot("materials_morning_relief");
-        this.configure(config -> {
-            config.textureRelief = false;
             config.integratedPbr = false;
         });
         this.screenshot("materials_morning_no_pbr");

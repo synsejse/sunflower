@@ -28,7 +28,7 @@ public bool isSurfacePoint(uint4 packed)
     return packed.w != 0;
 }
 
-// Without the light levels, and with the relief of its texture in both normals or in neither.
+// Without the light levels and the waves of a puddle.
 public VisibleSurface unpackSurfacePoint(uint4 packed)
 {
     VisibleSurface surface = {};

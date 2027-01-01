@@ -1,7 +1,6 @@
 // Lets each surface choose between its own path and those of its neighbours, by NVIDIA's ReSTIR PT, see
 // restir_pt_paths.hlsli, and lights it with the result. Rough surfaces also mirror that. Adds the light of emissive
 // blocks from the ReSTIR DI passes.
-import common.color;
 import common.frame;
 import common.gbuffer_surface;
 import common.math;
@@ -17,14 +16,12 @@ import sky.sky;
 [[vk::binding(5, 1)]] Texture2D<float4> emissiveDiffuseImage;
 [[vk::binding(6, 1)]] Texture2D<uint4> surfacePointImage;
 [[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuseOutput;
-// See gi_diffuse_pass.slang.
-[[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> directionOutput;
 // Has the light of emissive blocks and what gi_specular_pass.slang has found.
-[[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specularOutput;
+[[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specularOutput;
 
 #define class struct
 #include <Rtxdi/PT/ReSTIRPTParameters.h>
-[[vk::binding(10, 1)]] RWStructuredBuffer<RTXDI_PackedPTReservoir> reservoirs;
+[[vk::binding(9, 1)]] RWStructuredBuffer<RTXDI_PackedPTReservoir> reservoirs;
 
 RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previousFrame)
 {
@@ -93,8 +90,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (!reflectsLamps(albedoImage[pixel].a))
     {
         diffuseOutput[pixel] = 0;
-        if (frame.has(Feature::SmoothRelief))
-            directionOutput[pixel] = 0;
         RTXDI_StorePTReservoir(RTXDI_EmptyPTReservoir(), reservoirLayout(), pixel, KEPT_RESERVOIRS);
         return;
     }
@@ -129,10 +124,4 @@ void main(uint2 pixel : SV_DispatchThreadID)
     light = clampRadiance(light * shares.x);
     diffuseOutput[pixel] = withEmissiveLight(float4(light, min(distance, MAX_DISTANCE)),
         frame.has(Feature::EmissiveLights) ? emissiveDiffuseImage[pixel] : 0);
-    if (frame.has(Feature::SmoothRelief))
-    {
-        // That of emissive blocks is there already.
-        float3 emissive = frame.has(Feature::EmissiveLights) ? directionOutput[pixel].xyz : 0;
-        directionOutput[pixel] = float4(emissive + direction * luminance(denoisableLight(light)), 0);
-    }
 }

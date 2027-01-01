@@ -38,14 +38,11 @@ public enum Feature : uint
     // Light shines through foliage, see foliage.slang.
     FoliageSubsurface,
     IntegratedPbr,
-    // These two do nothing without IntegratedPbr.
+    // Does nothing without IntegratedPbr.
     GlowingOres,
-    TextureRelief,
     RainPuddles,
     SpecialPortals,
     PortalEdgeEffect,
-    // Only with TextureRelief and a denoiser for diffuse light, see relief_light.slang.
-    SmoothRelief,
     // Only with DiffuseGi. Pixels share indirect light, and what rough surfaces mirror of it.
     RestirPt,
     // The light is shown as the rays have found it: for the photo mode to average, or for Ray Reconstruction to smooth.
