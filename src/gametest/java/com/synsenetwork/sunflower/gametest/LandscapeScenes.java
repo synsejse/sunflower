@@ -59,12 +59,7 @@ final class LandscapeScenes extends SceneGroup {
             config.sunDiameter = defaults.sunDiameter;
             config.taa = false;
         });
-        this.screenshot(name + "_fxaa_only");
-        this.configure(config -> config.fxaa = false);
         this.screenshot(name + "_jagged");
-        this.configure(config -> {
-            config.taa = true;
-            config.fxaa = true;
-        });
+        this.configure(config -> config.taa = true);
     }
 }

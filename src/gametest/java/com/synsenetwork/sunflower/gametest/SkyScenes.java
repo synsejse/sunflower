@@ -72,7 +72,6 @@ final class SkyScenes extends SceneGroup {
             config.nightNebulae = false;
             config.eyeAdaptation = false;
             config.taa = false;
-            config.fxaa = false;
         });
         this.goTo(NIGHT + DAY_TICKS, "202 220 190 151 -35");
         BufferedImage before = this.picture("stars_before_turn");
@@ -83,7 +82,6 @@ final class SkyScenes extends SceneGroup {
             config.nightNebulae = true;
             config.eyeAdaptation = true;
             config.taa = true;
-            config.fxaa = true;
         });
         this.toggleHud();
 

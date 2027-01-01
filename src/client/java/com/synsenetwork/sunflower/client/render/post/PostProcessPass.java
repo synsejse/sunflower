@@ -28,8 +28,8 @@ import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.B
 import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.UNIFORMS;
 
 /**
- * Exposes the scene, adds bloom and smooths edges. Owns the FP16 pictures that the frame warp can turn, and the
- * scratch image that FXAA, the hands and display mapping use in turn. None of these sizes depend on the display format.
+ * Exposes the scene and adds bloom. Owns the FP16 pictures that the frame warp can turn, and the scratch image that the
+ * hands and display mapping use in turn. None of these sizes depend on the display format.
  */
 public final class PostProcessPass implements AutoCloseable {
     /** The shaders, in the order they run. */
@@ -37,9 +37,7 @@ public final class PostProcessPass implements AutoCloseable {
         /** Halves the scene for the bloom, with the bloom fog in it. */
         EXTRACT("post/bloom/bloom_extract_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, IMAGE, IMAGE, OUTPUT),
         /** Mixes the bloom into the scene and applies exposure. */
-        EXPOSE("post/post_expose_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER),
-        /** Smooths the edges in that. */
-        FXAA("post/fxaa_pass", SAMPLED, OUTPUT);
+        EXPOSE("post/post_expose_pass", UNIFORMS, IMAGE, IMAGE, IMAGE, IMAGE, IMAGE, SAMPLED, OUTPUT, BUFFER);
 
         private final String file;
         private final Binding[] bindings;
@@ -65,7 +63,6 @@ public final class PostProcessPass implements AutoCloseable {
     private ImageSlot picture;
     /** While the warp is on, the picture from the frame before this one. */
     private ImageSlot previous;
-    private boolean fxaa;
     private boolean closed;
 
     public PostProcessPass(SunflowerVulkanContext ctx, SceneBindings scene) {
@@ -86,14 +83,12 @@ public final class PostProcessPass implements AutoCloseable {
      * Readies the images for a frame, outside of its commands.
      *
      * @param pictureScale {@code FrameView.pictureScale}
-     * @param needsScratch whether something else than FXAA uses {@link #scratch}
+     * @param needsScratch whether anything uses {@link #scratch}
      */
     public void beginFrame(PictureSettings settings, int pictureScale, boolean needsScratch) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         int width = settings.width() * pictureScale;
         int height = settings.height() * pictureScale;
-        // An upscaler has smoothed the edges, and debug views are shown texel by texel.
-        this.fxaa = config.fxaa && settings.isFinished() && !settings.upscaled();
 
         if (settings.warps()) {
             ImageSlot written = this.picture;
@@ -105,7 +100,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.picture.fit(width, height);
 
         // What isn't needed still has a binding.
-        if (this.fxaa || needsScratch) {
+        if (needsScratch) {
             this.scratch.fit(width, height);
         } else {
             this.scratch.fit(1, 1);
@@ -156,18 +151,11 @@ public final class PostProcessPass implements AutoCloseable {
         this.bindScene(expose.descriptors, frame, targets, scene);
         // The shader doesn't read this without bloom, but it needs a binding.
         expose.descriptors.image(6, config.bloom ? this.bloom.image() : scene);
-        expose.descriptors.image(7, this.fxaa ? this.scratch.get() : picture);
+        expose.descriptors.image(7, picture);
         expose.descriptors.buffer(8, this.eyeAdaptation.exposure());
         expose.dispatch(cb, frame, picture.width, picture.height);
 
-        if (this.fxaa) {
-            this.ctx.barriers.computeToCompute(cb);
-            ComputePipeline fxaa = this.pipelines.get(Stage.FXAA);
-            fxaa.descriptors.image(0, this.scratch.get());
-            fxaa.descriptors.image(1, picture);
-            fxaa.dispatch(cb, frame, picture.width, picture.height);
-        }
-        this.ctx.profiler.mark(cb, Section.POST, "exposure and FXAA");
+        this.ctx.profiler.mark(cb, Section.POST, "exposure");
     }
 
     private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene) {
@@ -203,7 +191,7 @@ public final class PostProcessPass implements AutoCloseable {
         descriptors.image(5, targets.sceneLight());
     }
 
-    /** After FXAA, the hands may use this until display mapping takes it for the rest of the frame. */
+    /** After {@link #record}, the hands may use this until display mapping takes it for the rest of the frame. */
     public SunflowerImage scratch() {
         return this.scratch.get();
     }

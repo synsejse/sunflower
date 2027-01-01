@@ -87,7 +87,6 @@ final class LightDenoiserScenes extends SceneGroup {
             this.configure(config -> {
                 config.frameWarp = false;
                 config.taa = false;
-                config.fxaa = false;
                 config.debugView = DebugView.VIEW_Z;
             });
             BufferedImage depth = this.picture(name + "_depth");
@@ -114,7 +113,6 @@ final class LightDenoiserScenes extends SceneGroup {
                 config.diffuseGi = true;
                 config.frameWarp = true;
                 config.taa = true;
-                config.fxaa = true;
             });
             this.toggleHud();
             this.run("gamemode creative @a");

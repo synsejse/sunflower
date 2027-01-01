@@ -101,7 +101,7 @@ Experimental and off by default.
 
 ## Anti-Aliasing
 
-- **A softer picture**. TAA and FXAA soften distant textures. Neither runs on an upscaled picture.
+- **A softer picture**. TAA softens distant textures. It doesn't run on an upscaled picture.
 - **Trails**. What the camera uncovers behind terrain, and shadows that move, can trail faintly on rough textures with
   TAA.
 - **Tiny lights**. At low traced resolutions a ray can miss a whole flame, which then shimmers. Distant light bokeh only
@@ -109,7 +109,7 @@ Experimental and off by default.
 - **Stars** can shimmer near the horizon at low traced resolutions.
 - **Water and glass**. Motion of a reflection is worked out for a flat and still mirror. What waves, moving mobs or the
   sky do in it softens in motion.
-- **Overlays**. Vanilla's text, outlines and HUD are drawn after TAA and FXAA, which don't smooth them.
+- **Overlays**. Vanilla's text, outlines and HUD are drawn after TAA, which doesn't smooth them.
 
 ## Fog & Volumetrics
 
@@ -431,7 +431,7 @@ with several layers hasn't been timed.
 ### Memory
 
 - **Total**. In the morning forest at 12 chunks and 1920×1080 (1996×1124 traced), frame images took 500 MiB and
-  everything in device-only memory 1,057 MiB. Without frame warp, FXAA, soft shadows, bloom, light in the air, indirect
+  everything in device-only memory 1,057 MiB. Without frame warp, soft shadows, bloom, light in the air, indirect
   light, reflections and light of lamps it was 268 and 460 MiB (`8d1c18a`, before ReSTIR came from RTXDI).
 - **High render distances**. Vanilla's vertices and their acceleration structures grow with the area, and distant terrain
   comes on top. In a large city at 2560×1440 with a radius of 256 chunks, the game used 6.5 GB at 12 chunks and a detail

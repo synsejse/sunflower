@@ -67,23 +67,22 @@ final class PostScenes extends SceneGroup {
     void optionalTargets() {
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
-            config.tracedHands = false;
+            config.tracedHands = true;
             config.hdr = false;
             config.taa = true;
-            config.fxaa = true;
             config.frameWarp = false;
         });
         long full = this.stats().targetBytes();
-        // With no hands or HDR, only FXAA needs the scratch image.
-        this.configure(config -> config.fxaa = false);
-        long withoutFxaa = this.stats().targetBytes();
-        if (withoutFxaa >= full) {
+        // Without HDR, only the hands need the scratch image.
+        this.configure(config -> config.tracedHands = false);
+        long withoutHands = this.stats().targetBytes();
+        if (withoutHands >= full) {
             throw new AssertionError("Disabling the last user of picture scratch did not release it");
         }
 
         this.configure(config -> config.taa = false);
         RendererStats reduced = this.stats();
-        if (reduced.targetBytes() >= withoutFxaa) {
+        if (reduced.targetBytes() >= withoutHands) {
             throw new AssertionError("Disabling TAA did not free its images");
         }
 
@@ -136,7 +135,6 @@ final class PostScenes extends SceneGroup {
         this.settle();
         this.configure(config -> {
             config.taa = defaults.taa;
-            config.fxaa = defaults.fxaa;
             config.frameWarp = defaults.frameWarp;
             config.upscaler = defaults.upscaler;
             config.upscaling = defaults.upscaling;

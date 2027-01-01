@@ -108,8 +108,7 @@ public final class SunflowerConfigScreen {
                                 .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalingMode.class)
                                         .formatValue(this::resolution))
                                 .build(),
-                        this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value),
-                        this.toggle("fxaa", c -> c.fxaa, (c, value) -> c.fxaa = value)),
+                        this.toggle("taa", c -> c.taa, (c, value) -> c.taa = value)),
                 this.group("hdr",
                         this.option("hdr", c -> c.hdr, (c, value) -> c.hdr = value)
                                 .description(hdr -> this.description("hdr",
@@ -454,7 +453,7 @@ public final class SunflowerConfigScreen {
             case "portal_edge_effect" -> c.specialPortals ? null : "special_portals";
             case "frame_warp_overscan", "frame_warp_render_ahead" -> c.frameWarp ? null : "frame_warp";
             case "frame_multiplier", "limit_generated_frames" -> c.frameGeneration ? null : "frame_generation";
-            case "taa", "fxaa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
+            case "taa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;
         };
     }
