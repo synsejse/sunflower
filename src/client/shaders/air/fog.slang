@@ -241,7 +241,7 @@ public AirLayer fogBeforeSky(float3 direction, float distance, bool throughSurfa
 // Daylight outshines the glow around lights.
 public float lightFogStrength()
 {
-    float strength = LIGHT_FOG_STRENGTH * frame.volumetricIntensity;
+    float strength = LIGHT_FOG_STRENGTH;
     if (frame.dimension == Dimension::Overworld)
         strength *= 0.2 + 0.6 * (1 - frame.cameraSkyLight * frame.sunFactor * (1 - frame.rainFactor));
     return strength;

@@ -135,12 +135,7 @@ final class SkyScenes extends SceneGroup {
         }
         this.configure(config -> config.nightNebulae = false);
         this.screenshot("night_sky_no_nebulae");
-        this.configure(config -> config.stars = false);
-        this.screenshot("night_sky_nothing");
-        this.configure(config -> {
-            config.stars = true;
-            config.nightNebulae = true;
-        });
+        this.configure(config -> config.nightNebulae = true);
         this.goTo(NIGHT + DAY_TICKS, overPool);
         this.screenshot("night_sky_pool");
 

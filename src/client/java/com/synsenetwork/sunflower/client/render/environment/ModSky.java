@@ -8,7 +8,6 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.commands.RenderPass.RenderArea;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
-import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -57,8 +56,7 @@ public final class ModSky implements AutoCloseable {
 
     /** Settles whether this frame shows it. Before the frame's uniforms are written, which tell shaders. */
     public void beginFrame(LevelRenderState state) {
-        this.isShown = this.exists && SunflowerConfig.HANDLER.instance().modSkies
-                && state.skyRenderState.skybox == Skybox.END;
+        this.isShown = this.exists && state.skyRenderState.skybox == Skybox.END;
         if (!this.isShown) {
             this.release();
         }

@@ -213,12 +213,6 @@ final class DimensionScenes extends SceneGroup {
         this.checkGlassBeforeModSky();
         this.checkMirrors();
 
-        this.configure(config -> config.modSkies = false);
-        if (this.firstGreenColumn(this.picture("end_mod_sky_off")) < picture.getWidth()) {
-            throw new AssertionError("The mod's sky shows although it is turned off");
-        }
-
-        this.configure(config -> config.modSkies = true);
         this.context.runOnClient(client -> TestSky.hide());
         if (this.firstGreenColumn(this.picture("end_own_sky")) < picture.getWidth()) {
             throw new AssertionError("The sky of a mod that draws none any more still shows");

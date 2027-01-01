@@ -13,7 +13,7 @@ static const float SPRITE_TEXELS = 16;
 // How much of the effect there is at a distance, from 0 to 1.
 public float distantLightShare(float distance)
 {
-    return frame.has(Feature::DistantLightBokeh) ? saturate((distance - START_BLOCKS) / FADE_BLOCKS) : 0;
+    return saturate((distance - START_BLOCKS) / FADE_BLOCKS);
 }
 
 // The texture color of a glowing surface that the camera sees.

@@ -128,43 +128,45 @@ final class HdrScenes extends SceneGroup {
         this.configure(config -> config.debugView = DebugView.NONE);
     }
 
-    /** Face away from the moon and take the stars out so only the gas can pass paper white. */
+    /** Face away from the moon, so that only the gas and the stars can pass paper white. */
     private void nightSky() {
-        this.configure(config -> {
-            config.clouds = false;
-            config.stars = false;
-        });
+        this.configure(config -> config.clouds = false);
         this.goTo(NIGHT + 2 * DAY_TICKS, "14.823 220 58.499 180 -55");
-        this.checkNebula(this.picture("hdr_nebula"), null);
+        this.checkNebula(this.picture("hdr_nebula"), this.starsAlone("hdr_nebula_stars"), null);
 
         // A thinner band lower in the sky, with the least headroom at the default peak brightness.
         this.configure(config -> config.paperWhite = HdrDisplay.MAX_PAPER_WHITE_NITS);
         this.goTo(20 * DAY_TICKS + 20372, "14.823 220 58.499 -45.54 -44.21");
-        this.checkNebula(this.picture("hdr_nebula_late"), null);
+        BufferedImage stars = this.starsAlone("hdr_nebula_late_stars");
+        this.checkNebula(this.picture("hdr_nebula_late"), stars, null);
 
         // The same band must still reach HDR in the preview when the swapchain is SDR.
         this.configure(config -> config.hdr = false);
         BufferedImage preview = this.picture("hdr_nebula_late_sdr_preview");
         this.configure(config -> config.debugView = DebugView.NONE);
         BufferedImage sdr = this.picture("hdr_nebula_late_sdr");
-        this.checkNebula(preview, sdr);
+        this.checkNebula(preview, stars, sdr);
         this.configure(config -> {
             config.hdr = true;
             config.debugView = DebugView.HDR_BRIGHTNESS;
             config.paperWhite = new SunflowerConfig().paperWhite;
             config.clouds = true;
-            config.stars = true;
         });
     }
 
-    private void checkNebula(BufferedImage sky, @Nullable BufferedImage sdr) {
-        // HDR Brightness draws everything up to paper white in gray.
+    private BufferedImage starsAlone(String name) {
+        this.configure(config -> config.nightNebulae = false);
+        BufferedImage stars = this.picture(name);
+        this.configure(config -> config.nightNebulae = true);
+        return stars;
+    }
+
+    private void checkNebula(BufferedImage sky, BufferedImage stars, @Nullable BufferedImage sdr) {
         int brightInSdr = 0;
         int highlights = 0;
         for (int y = 0; y < sky.getHeight(); y++) {
             for (int x = 0; x < sky.getWidth(); x++) {
-                int rgb = sky.getRGB(x, y);
-                if (ARGB.red(rgb) == ARGB.green(rgb) && ARGB.green(rgb) == ARGB.blue(rgb)) {
+                if (!this.passesPaperWhite(sky.getRGB(x, y)) || this.passesPaperWhite(stars.getRGB(x, y))) {
                     continue;
                 }
 
@@ -186,5 +188,10 @@ final class HdrScenes extends SceneGroup {
         if (sdr != null && brightInSdr < highlights / 2) {
             throw new AssertionError("Only " + brightInSdr + " of " + highlights + " nebula highlights remain in SDR");
         }
+    }
+
+    /** HDR Brightness draws everything up to paper white in gray. */
+    private boolean passesPaperWhite(int rgb) {
+        return ARGB.red(rgb) != ARGB.green(rgb) || ARGB.green(rgb) != ARGB.blue(rgb);
     }
 }

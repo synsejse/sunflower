@@ -33,8 +33,8 @@ public final class FrameUniforms implements AutoCloseable {
     /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
-        ENTITY_LIGHTS, DISTANT_LIGHT_BOKEH, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
-        CLOUD_SHADOWS, STARS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
+        ENTITY_LIGHTS, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
+        CLOUD_SHADOWS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, RAIN_PUDDLES,
         SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, RESTIR_PT, RAW_LIGHT, LONG_EXPOSURE;
 
@@ -163,13 +163,12 @@ public final class FrameUniforms implements AutoCloseable {
                 .put(exposure)
                 .put(config.sunIntensity)
                 .put(config.ambientIntensity)
-                .put(config.blockLightIntensity)
-                .put(config.volumetricIntensity);
+                .put(config.blockLightIntensity);
 
         this.writeLights(out, view, vanilla.pos);
         out.put((float) config.cloudAltitude);
 
-        this.atmosphere.write(out, state, camera, renderDistanceBlocks, this.hasVolumetricLight(config));
+        this.atmosphere.write(out, state, camera, renderDistanceBlocks, config.volumetricLight);
 
         out.put(view.jitter().x() / picture.tracedWidth(), view.jitter().y() / picture.tracedHeight());
         out.put(view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
@@ -193,10 +192,9 @@ public final class FrameUniforms implements AutoCloseable {
         Skybox skybox = state.skyRenderState.skybox;
         // Vanilla's block light has to do until the grid of a new world is ready.
         boolean emissiveLights = config.emissiveLights && this.lights.origin() != null;
-        boolean volumetricLight = this.hasVolumetricLight(config);
-        boolean coloredLightFog = config.coloredLightFog && config.volumetricIntensity > 0 && emissiveLights;
+        boolean coloredLightFog = config.coloredLightFog && emissiveLights;
         // The Nether's storm comes from noise alone. Only its colored fog samples the grid.
-        boolean airGrid = coloredLightFog || volumetricLight && skybox != Skybox.NONE;
+        boolean airGrid = coloredLightFog || config.volumetricLight && skybox != Skybox.NONE;
 
         boolean diffuseLight = emissiveLights || config.diffuseGi;
         boolean specularLight = emissiveLights || config.specularReflections;
@@ -232,14 +230,10 @@ public final class FrameUniforms implements AutoCloseable {
                 lightBounces, config.diffuseGi && config.restirPt && !isRaw, config.translucentLight,
                 config.translucentLight && config.specularReflections, denoisesDiffuse, denoisesSpecular,
                 lightChanges, softSunShadow, config.waterWaves, waterCaustics, coloredLightFog, airGrid,
-                volumetricLight || coloredLightFog, volumetricLight && skybox == Skybox.END,
+                config.volumetricLight || coloredLightFog, config.volumetricLight && skybox == Skybox.END,
                 config.clouds && skybox == Skybox.OVERWORLD, this.canCompare(camera, picture),
                 this.isInNewMedium(state), rainPuddles, this.atmosphere.wind(state, config), jitter, antiAliases,
                 reconstructed, photo, frameMs, MS_PER_SECOND / this.smoothedFrameMs);
-    }
-
-    private boolean hasVolumetricLight(SunflowerConfig config) {
-        return config.volumetricLight && config.volumetricIntensity > 0;
     }
 
     /** Whether passes can find what they see in the previous picture. */
@@ -265,14 +259,12 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.SPECULAR_REFLECTIONS.bitIf(config.specularReflections)
                 | Feature.EMISSIVE_LIGHTS.bitIf(view.emissiveLights())
                 | Feature.ENTITY_LIGHTS.bitIf(config.entityDynamicLights)
-                | Feature.DISTANT_LIGHT_BOKEH.bitIf(config.distantLightBokeh)
                 | Feature.FOG.bitIf(config.fog)
-                | Feature.VOLUMETRIC_LIGHT.bitIf(this.hasVolumetricLight(config))
+                | Feature.VOLUMETRIC_LIGHT.bitIf(config.volumetricLight)
                 | Feature.LIGHTSHAFT_SMOKE.bitIf(config.lightshaftSmoke)
                 | Feature.COLORED_LIGHT_FOG.bitIf(view.coloredLightFog())
                 | Feature.CLOUDS.bitIf(view.clouds())
                 | Feature.CLOUD_SHADOWS.bitIf(view.clouds() && config.cloudShadows)
-                | Feature.STARS.bitIf(config.stars)
                 | Feature.NIGHT_NEBULAE.bitIf(config.nightNebulae)
                 | Feature.AURORA.bitIf(config.aurora)
                 | Feature.WATER_WAVES.bitIf(config.waterWaves)

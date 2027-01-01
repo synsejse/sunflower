@@ -90,7 +90,7 @@ public AirLayer netherStorm(float3 direction, float distance, float translucentD
             opacity *= dot(stepTransmission, float3(0.299, 0.587, 0.114));
         }
     }
-    opacity = saturate(opacity * STORM_STRENGTH * frame.volumetricIntensity);
+    opacity = saturate(opacity * STORM_STRENGTH);
     return AirLayer(color * opacity, 1 - opacity);
 }
 

@@ -247,12 +247,7 @@ final class PostScenes extends SceneGroup {
         this.context.runOnClient(client -> client.options.fov().set(30));
         this.goTo(NIGHT, "0 146 60 -90 4");
         this.screenshot("post_distant_lights");
-        this.configure(config -> config.distantLightBokeh = false);
-        this.screenshot("post_distant_lights_no_bokeh");
-        this.configure(config -> {
-            config.distantLightBokeh = true;
-            config.bloomFog = false;
-        });
+        this.configure(config -> config.bloomFog = false);
         this.screenshot("post_distant_lights_no_bloom_fog");
         this.configure(config -> config.bloomFog = true);
         this.context.runOnClient(client -> client.options.fov().set(fov));

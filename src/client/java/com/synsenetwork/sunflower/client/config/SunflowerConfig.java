@@ -183,9 +183,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let light-emitting blocks glow in the air around them. Needs emissiveLights.")
     public boolean coloredLightFog = true;
 
-    @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
-    public float volumetricIntensity = 1.0f;
-
     @SerialEntry(comment = "Show volumetric clouds in the Overworld's sky and in reflections of it.")
     public boolean clouds = true;
 
@@ -195,17 +192,11 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Dim the light of sun and moon on the ground with drifting cloud shadows. Needs clouds.")
     public boolean cloudShadows = false;
 
-    @SerialEntry(comment = "Show stars in the Overworld's night sky.")
-    public boolean stars = true;
-
     @SerialEntry(comment = "Show nebulae in the Overworld's night sky, different ones each night.")
     public boolean nightNebulae = true;
 
     @SerialEntry(comment = "Show aurora borealis in snowy biomes at full moon.")
     public boolean aurora = true;
-
-    @SerialEntry(comment = "Show the sky that mods like BetterEnd draw in the End in place of Sunflower's own.")
-    public boolean modSkies = true;
 
     @SerialEntry(comment = "Show rainbows after rain while the sun is low.")
     public boolean rainbows = true;
@@ -259,9 +250,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let distant lights glow more at night, in rain, in caves, under water and in the Nether. "
             + "Needs bloom.")
     public boolean bloomFog = true;
-
-    @SerialEntry(comment = "Keep distant lights bright by widening them.")
-    public boolean distantLightBokeh = true;
 
     @SerialEntry(comment = "Color saturation (0.0 to 2.0).")
     public float saturation = 1.20f;

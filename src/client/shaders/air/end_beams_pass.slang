@@ -25,5 +25,5 @@ void main(uint2 texel : SV_DispatchThreadID)
     float3 light = 0;
     for (uint i = 0; i < STEPS; i++)
         light += endBeams(direction, distanceWith((i + 0.5) / STEPS));
-    beamsOutput[texel] = max(light * (frame.volumetricIntensity / STEPS), 0);
+    beamsOutput[texel] = max(light / STEPS, 0);
 }

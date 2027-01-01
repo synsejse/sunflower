@@ -84,7 +84,7 @@ struct NebulaStars : IStars
 // `spread` as for starsAround.
 public float3 nightStars(float3 direction, float spread)
 {
-    if (!frame.has(Feature::Stars) || direction.y <= 0)
+    if (direction.y <= 0)
         return 0;
 
     float cosSun = dot(direction, frame.sunDirection);

@@ -209,19 +209,15 @@ public final class SunflowerConfigScreen {
                         this.toggle("lightshaft_smoke", c -> c.lightshaftSmoke,
                                 (c, value) -> c.lightshaftSmoke = value),
                         this.toggle("colored_light_fog", c -> c.coloredLightFog,
-                                (c, value) -> c.coloredLightFog = value),
-                        this.slider("volumetric_intensity", c -> c.volumetricIntensity,
-                                (c, value) -> c.volumetricIntensity = value, 0, 2, SLIDER_STEP, this::percent)),
+                                (c, value) -> c.coloredLightFog = value)),
                 this.group("clouds",
                         this.toggle("clouds", c -> c.clouds, (c, value) -> c.clouds = value),
                         this.wholeSlider("cloud_altitude", c -> c.cloudAltitude, (c, value) -> c.cloudAltitude = value,
                                 -96, 800, CLOUD_ALTITUDE_STEP, this::number),
                         this.toggle("cloud_shadows", c -> c.cloudShadows, (c, value) -> c.cloudShadows = value)),
                 this.group("sky_and_weather",
-                        this.toggle("stars", c -> c.stars, (c, value) -> c.stars = value),
                         this.toggle("night_nebulae", c -> c.nightNebulae, (c, value) -> c.nightNebulae = value),
                         this.toggle("aurora", c -> c.aurora, (c, value) -> c.aurora = value),
-                        this.toggle("mod_skies", c -> c.modSkies, (c, value) -> c.modSkies = value),
                         this.toggle("rainbows", c -> c.rainbows, (c, value) -> c.rainbows = value),
                         this.toggle("weather_effects", c -> c.weatherEffects,
                                 (c, value) -> c.weatherEffects = value),
@@ -255,8 +251,6 @@ public final class SunflowerConfigScreen {
                         this.slider("bloom_strength", c -> c.bloomStrength, (c, value) -> c.bloomStrength = value,
                                 0, 0.32f, BLOOM_STEP, this::decimals),
                         this.toggle("bloom_fog", c -> c.bloomFog, (c, value) -> c.bloomFog = value),
-                        this.toggle("distant_light_bokeh", c -> c.distantLightBokeh,
-                                (c, value) -> c.distantLightBokeh = value),
                         this.slider("saturation", c -> c.saturation, (c, value) -> c.saturation = value,
                                 0, 2, SLIDER_STEP, this::percent),
                         this.toggle("vignette", c -> c.vignette, (c, value) -> c.vignette = value),
@@ -432,8 +426,6 @@ public final class SunflowerConfigScreen {
             case "glowing_ores", "lava_crust" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";
-            case "volumetric_intensity" ->
-                    c.volumetricLight || (c.emissiveLights && c.coloredLightFog) ? null : "volumes";
             case "cloud_altitude", "cloud_shadows" -> c.clouds ? null : "clouds";
             case "eye_adaptation_strength" -> c.eyeAdaptation ? null : "eye_adaptation";
             case "bloom_strength", "bloom_fog" -> c.bloom ? null : "bloom";

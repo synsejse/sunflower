@@ -16,8 +16,6 @@ public enum Feature : uint
     // valid.
     EmissiveLights,
     EntityLights,
-    // Lights far away are widened, see distant_light_bokeh.slang.
-    DistantLightBokeh,
     Fog,
     VolumetricLight,
     LightshaftSmoke,
@@ -26,7 +24,6 @@ public enum Feature : uint
     // Both only in the Overworld.
     Clouds,
     CloudShadows,
-    Stars,
     NightNebulae,
     Aurora,
     WaterWaves,
@@ -152,7 +149,6 @@ public struct Frame
     public float sunIntensity;
     public float ambientIntensity;
     public float blockLightIntensity;
-    public float volumetricIntensity;
 
     // The corner of the light grid, see light_grid.slang.
     public float3 lightGridOrigin;

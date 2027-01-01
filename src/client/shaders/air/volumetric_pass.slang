@@ -295,9 +295,9 @@ AirLayer volumetrics(View view, float jitter)
     case Dimension::Nether:
         return netherStorm(view.direction, view.distance, view.translucentDistance, view.transmission, jitter);
     case Dimension::End:
-        return AirLayer(beamsOfTheEnd(view, jitter) * frame.volumetricIntensity, 1);
+        return AirLayer(beamsOfTheEnd(view, jitter), 1);
     default:
-        return AirLayer(lightshafts(view) * frame.volumetricIntensity, 1);
+        return AirLayer(lightshafts(view), 1);
     }
 }
 
