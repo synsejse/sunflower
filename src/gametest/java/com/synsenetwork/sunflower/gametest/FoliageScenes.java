@@ -121,13 +121,11 @@ final class FoliageScenes extends SceneGroup {
             config.emissiveLights = true;
             config.volumetricLight = true;
             config.wavingFoliage = false;
-            config.wavingLeaves = false;
             config.debugView = DebugView.MOTION_VECTORS;
         });
         this.screenshot("foliage_calm_mv");
         this.configure(config -> {
             config.wavingFoliage = true;
-            config.wavingLeaves = true;
             config.debugView = DebugView.NONE;
         });
         for (int step = 0; step < 4; step++) {

@@ -80,7 +80,6 @@ final class WarpScenes extends SceneGroup {
             config.waterWaves = false;
             config.waterCaustics = false;
             config.wavingFoliage = false;
-            config.wavingLeaves = false;
             config.sunDiameter = 0;
             config.taa = false;
             config.frameWarp = false;
@@ -127,7 +126,6 @@ final class WarpScenes extends SceneGroup {
             config.waterWaves = defaults.waterWaves;
             config.waterCaustics = defaults.waterCaustics;
             config.wavingFoliage = defaults.wavingFoliage;
-            config.wavingLeaves = defaults.wavingLeaves;
             config.sunDiameter = defaults.sunDiameter;
             config.taa = defaults.taa;
             config.frameWarp = true;

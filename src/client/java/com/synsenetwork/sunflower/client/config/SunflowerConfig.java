@@ -259,11 +259,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let light shine through grass, flowers, crops, vines and leaves.")
     public boolean foliageSubsurface = true;
 
-    @SerialEntry(comment = "Let grass, flowers, crops and the Nether's vines near the camera wave in the wind.")
+    @SerialEntry(comment = "Let leaves, grass, flowers, crops and vines near the camera wave in the wind.")
     public boolean wavingFoliage = true;
-
-    @SerialEntry(comment = "Let leaves and vines near the camera wave in the wind.")
-    public boolean wavingLeaves = true;
 
     @SerialEntry(comment = "Let grass, flowers and crops near the camera bend aside for players, mobs, boats and "
             + "minecarts that move through them.")

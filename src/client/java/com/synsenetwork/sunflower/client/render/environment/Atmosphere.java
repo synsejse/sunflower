@@ -333,7 +333,7 @@ public final class Atmosphere {
     public FoliageWind wind(LevelRenderState state, SunflowerConfig config) {
         return new FoliageWind(FoliageWind.waveCamera(state.cameraRenderState.pos),
                 (state.gameTime % ANIMATION_PERIOD_TICKS + state.worldPartialTicks) / TICKS_PER_SECOND,
-                config.wavingLeaves ? 1 - this.snowy.value() : 0, config.wavingFoliage ? 1 : 0);
+                config.wavingFoliage ? 1 - this.snowy.value() : 0, config.wavingFoliage ? 1 : 0);
     }
 
     /** @param turns how far along its daily path, starting at noon */
