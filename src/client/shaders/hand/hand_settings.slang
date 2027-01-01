@@ -15,9 +15,8 @@ public struct HandSettings
     public float saturation;
     public uint vignette;
     public float eyeAdaptation;
-    // PostSettings.bloomStrength and bloomFog if the hands hold a light, which glows then. Both 0 otherwise.
+    // PostSettings.bloomStrength if the hands hold a light, which glows then, and 0 otherwise.
     public float bloomStrength;
-    public uint bloomFog;
 };
 
 [[vk::binding(0, 1)]] public ConstantBuffer<HandSettings> hand;
@@ -25,9 +24,5 @@ public struct HandSettings
 // How much of the hands' own light their glow takes the place of, as bloom does in the picture. 0 without a glow.
 public float glowShare()
 {
-    if (hand.bloomStrength <= 0)
-        return 0;
-
-    float share = bloomShare(hand.bloomStrength);
-    return hand.bloomFog != 0 ? share * bloomFogShare(0) : share;
+    return hand.bloomStrength > 0 ? bloomShare(hand.bloomStrength) * bloomFogShare(0) : 0;
 }

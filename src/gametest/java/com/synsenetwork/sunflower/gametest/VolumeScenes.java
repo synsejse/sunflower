@@ -25,8 +25,6 @@ final class VolumeScenes extends SceneGroup {
         String underTrees = "62 78 40 -97 -4";
         this.goTo(SUNRISE + 300, underTrees);
         this.screenshot("fog_sunrise_shafts");
-        this.configure(config -> config.lightshaftSmoke = false);
-        this.screenshot("fog_sunrise_no_smoke");
         this.configure(config -> config.volumetricLight = false);
         this.screenshot("fog_sunrise_no_volumetrics");
         this.configure(config -> config.fog = false);
@@ -34,7 +32,6 @@ final class VolumeScenes extends SceneGroup {
         this.configure(config -> {
             config.fog = true;
             config.volumetricLight = true;
-            config.lightshaftSmoke = true;
             config.debugView = DebugView.VOLUMETRICS;
         });
         this.screenshot("fog_sunrise_debug");

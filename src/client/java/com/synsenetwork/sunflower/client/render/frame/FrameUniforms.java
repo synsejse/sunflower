@@ -33,10 +33,10 @@ public final class FrameUniforms implements AutoCloseable {
     /** {@code Feature} in {@code frame.slang}, in the same order. */
     private enum Feature {
         HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
-        ENTITY_LIGHTS, FOG, VOLUMETRIC_LIGHT, LIGHTSHAFT_SMOKE, COLORED_LIGHT_FOG, CLOUDS,
+        ENTITY_LIGHTS, FOG, VOLUMETRIC_LIGHT, COLORED_LIGHT_FOG, CLOUDS,
         CLOUD_SHADOWS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
         TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, RAIN_PUDDLES,
-        SPECIAL_PORTALS, PORTAL_EDGE_EFFECT, RESTIR_PT, RAW_LIGHT, LONG_EXPOSURE;
+        SPECIAL_PORTALS, RESTIR_PT, RAW_LIGHT, LONG_EXPOSURE;
 
         int bitIf(boolean isOn) {
             return isOn ? 1 << this.ordinal() : 0;
@@ -261,7 +261,6 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.ENTITY_LIGHTS.bitIf(config.entityDynamicLights)
                 | Feature.FOG.bitIf(config.fog)
                 | Feature.VOLUMETRIC_LIGHT.bitIf(config.volumetricLight)
-                | Feature.LIGHTSHAFT_SMOKE.bitIf(config.lightshaftSmoke)
                 | Feature.COLORED_LIGHT_FOG.bitIf(view.coloredLightFog())
                 | Feature.CLOUDS.bitIf(view.clouds())
                 | Feature.CLOUD_SHADOWS.bitIf(view.clouds() && config.cloudShadows)
@@ -277,7 +276,6 @@ public final class FrameUniforms implements AutoCloseable {
                 | Feature.GLOWING_ORES.bitIf(config.glowingOres)
                 | Feature.RAIN_PUDDLES.bitIf(config.rainPuddles)
                 | Feature.SPECIAL_PORTALS.bitIf(config.specialPortals)
-                | Feature.PORTAL_EDGE_EFFECT.bitIf(config.portalEdgeEffect)
                 | Feature.RESTIR_PT.bitIf(view.restirPt())
                 | Feature.RAW_LIGHT.bitIf(view.isRaw() || view.reconstructed())
                 | Feature.LONG_EXPOSURE.bitIf(view.isRaw());

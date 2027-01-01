@@ -87,8 +87,6 @@ public final class SunflowerConfigScreen {
                         this.toggle("photo_mode", c -> c.photoMode, (c, value) -> c.photoMode = value)),
                 this.group("effects",
                         this.toggle("special_portals", c -> c.specialPortals, (c, value) -> c.specialPortals = value),
-                        this.toggle("portal_edge_effect", c -> c.portalEdgeEffect,
-                                (c, value) -> c.portalEdgeEffect = value),
                         this.toggle("entity_dynamic_lights", c -> c.entityDynamicLights,
                                 (c, value) -> c.entityDynamicLights = value)));
     }
@@ -189,8 +187,6 @@ public final class SunflowerConfigScreen {
                         this.toggle("fog", c -> c.fog, (c, value) -> c.fog = value),
                         this.toggle("volumetric_light", c -> c.volumetricLight,
                                 (c, value) -> c.volumetricLight = value),
-                        this.toggle("lightshaft_smoke", c -> c.lightshaftSmoke,
-                                (c, value) -> c.lightshaftSmoke = value),
                         this.toggle("colored_light_fog", c -> c.coloredLightFog,
                                 (c, value) -> c.coloredLightFog = value)),
                 this.group("clouds",
@@ -233,7 +229,6 @@ public final class SunflowerConfigScreen {
                         this.toggle("bloom", c -> c.bloom, (c, value) -> c.bloom = value),
                         this.slider("bloom_strength", c -> c.bloomStrength, (c, value) -> c.bloomStrength = value,
                                 0, 0.32f, BLOOM_STEP, this::decimals),
-                        this.toggle("bloom_fog", c -> c.bloomFog, (c, value) -> c.bloomFog = value),
                         this.slider("saturation", c -> c.saturation, (c, value) -> c.saturation = value,
                                 0, 2, SLIDER_STEP, this::percent),
                         this.toggle("vignette", c -> c.vignette, (c, value) -> c.vignette = value),
@@ -399,11 +394,9 @@ public final class SunflowerConfigScreen {
             case "light_bounces" -> c.diffuseGi || c.specularReflections || c.translucentLight ? null : "diffuse_gi";
             case "glowing_ores", "lava_crust" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
-            case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";
             case "cloud_altitude", "cloud_shadows" -> c.clouds ? null : "clouds";
             case "eye_adaptation_strength" -> c.eyeAdaptation ? null : "eye_adaptation";
-            case "bloom_strength", "bloom_fog" -> c.bloom ? null : "bloom";
-            case "portal_edge_effect" -> c.specialPortals ? null : "special_portals";
+            case "bloom_strength" -> c.bloom ? null : "bloom";
             case "frame_multiplier" -> c.frameGeneration ? null : "frame_generation";
             case "taa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;

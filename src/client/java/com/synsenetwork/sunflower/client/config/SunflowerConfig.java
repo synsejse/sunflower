@@ -155,11 +155,9 @@ public final class SunflowerConfig {
             + "sky.")
     public boolean fog = true;
 
-    @SerialEntry(comment = "Show the rays of sun and moon in the air, the Nether's storm, and the End's beams.")
+    @SerialEntry(comment = "Show the rays of sun and moon in the air with the smoke in them, the Nether's storm, "
+            + "and the End's beams.")
     public boolean volumetricLight = true;
-
-    @SerialEntry(comment = "Let smoke drift through the rays of sun and moon.")
-    public boolean lightshaftSmoke = true;
 
     @SerialEntry(comment = "Let light-emitting blocks glow in the air around them. Needs emissiveLights.")
     public boolean coloredLightFog = true;
@@ -214,15 +212,12 @@ public final class SunflowerConfig {
             + "the upscaler. DLSS needs an NVIDIA RTX 40 or newer.")
     public FrameGeneratorKind frameGenerator = FrameGeneratorKind.FSR_4;
 
-    @SerialEntry(comment = "Let bright things glow softly on screen.")
+    @SerialEntry(comment = "Let bright things glow softly on screen, and distant ones more at night, in rain, in "
+            + "caves, under water and in the Nether.")
     public boolean bloom = true;
 
     @SerialEntry(comment = "How much of the picture is that glow (0.0 to 0.32).")
     public float bloomStrength = 0.12f;
-
-    @SerialEntry(comment = "Let distant lights glow more at night, in rain, in caves, under water and in the Nether. "
-            + "Needs bloom.")
-    public boolean bloomFog = true;
 
     @SerialEntry(comment = "Color saturation (0.0 to 2.0).")
     public float saturation = 1.20f;
@@ -233,11 +228,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Sharpen the picture a little.")
     public boolean sharpening = true;
 
-    @SerialEntry(comment = "Show moving depths inside of Nether portals, End portals, and End gateways.")
+    @SerialEntry(comment = "Show moving depths inside of Nether portals, End portals, and End gateways, and let "
+            + "portals glow where they meet their frame.")
     public boolean specialPortals = true;
-
-    @SerialEntry(comment = "Let portals glow where they meet their frame. Needs specialPortals.")
-    public boolean portalEdgeEffect = true;
 
     @SerialEntry(comment = "Let burning and glowing entities, dropped or carried light sources, and explosions light "
             + "their surroundings and cast shadows. Needs emissiveLights.")

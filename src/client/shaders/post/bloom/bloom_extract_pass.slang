@@ -41,10 +41,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     }
     sum /= 4;
 
-    if (post.bloomFog != 0)
-    {
-        EdgeDistances distances = EdgeDistances((float2(pixel) + 0.5) * 2 / frame.pictureSize, sum);
-        sum *= lerp(fogGain(distances.near), fogGain(distances.far), distances.farShare);
-    }
+    EdgeDistances distances = EdgeDistances((float2(pixel) + 0.5) * 2 / frame.pictureSize, sum);
+    sum *= lerp(fogGain(distances.near), fogGain(distances.far), distances.farShare);
     levelOutput[pixel] = storableLight(sum);
 }

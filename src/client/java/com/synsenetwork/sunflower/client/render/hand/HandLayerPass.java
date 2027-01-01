@@ -177,8 +177,7 @@ public final class HandLayerPass implements AutoCloseable {
                 .put(config.saturation)
                 .put(config.vignette ? 1 : 0)
                 .put(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
-                .put(this.glows ? config.bloomStrength : 0)
-                .put(this.glows && config.bloomFog ? 1 : 0);
+                .put(this.glows ? config.bloomStrength : 0);
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
         lightAtCamera.descriptors.buffer(0, this.settings.get(frame));

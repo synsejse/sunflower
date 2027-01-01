@@ -245,9 +245,6 @@ final class PostScenes extends SceneGroup {
         this.context.runOnClient(client -> client.options.fov().set(30));
         this.goTo(NIGHT, "0 146 60 -90 4");
         this.screenshot("post_distant_lights");
-        this.configure(config -> config.bloomFog = false);
-        this.screenshot("post_distant_lights_no_bloom_fog");
-        this.configure(config -> config.bloomFog = true);
         this.context.runOnClient(client -> client.options.fov().set(fov));
 
         String overForest = "14.823 87 58.499 -72.3 10";
@@ -289,9 +286,6 @@ final class PostScenes extends SceneGroup {
         // West of the lights, whose lava falls to the ground.
         this.goTo(SUNSET, "-10 135 58.499 90 0");
         this.screenshot("post_sunset");
-        this.configure(config -> config.bloomFog = false);
-        this.screenshot("post_sunset_no_bloom_fog");
-        this.configure(config -> config.bloomFog = true);
 
         this.eyeAdaptation();
 
@@ -302,14 +296,9 @@ final class PostScenes extends SceneGroup {
 
         this.goToDimension("the_nether", "-96 94 -96 315 4");
         this.screenshot("post_nether");
-        this.configure(config -> config.bloomFog = false);
-        this.screenshot("post_nether_no_bloom_fog");
         this.configure(config -> config.bloom = false);
         this.screenshot("post_nether_no_bloom");
-        this.configure(config -> {
-            config.bloom = true;
-            config.bloomFog = true;
-        });
+        this.configure(config -> config.bloom = true);
 
         this.run("time set " + NOON);
         this.goToDimension("overworld", overForest);

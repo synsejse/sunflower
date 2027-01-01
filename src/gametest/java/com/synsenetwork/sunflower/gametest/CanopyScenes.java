@@ -30,7 +30,6 @@ final class CanopyScenes extends SceneGroup {
 
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
-            config.lightshaftSmoke = false;
             config.coloredLightFog = true;
             config.debugView = DebugView.VOLUMETRICS;
         });
@@ -51,7 +50,6 @@ final class CanopyScenes extends SceneGroup {
         this.screenshot("shafts_canopy");
 
         this.configure(config -> {
-            config.lightshaftSmoke = defaults.lightshaftSmoke;
             config.coloredLightFog = defaults.coloredLightFog;
         });
         this.toggleHud();

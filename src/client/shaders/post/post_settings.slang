@@ -7,8 +7,6 @@ public struct PostSettings
     // The share of bloom in the picture.
     public float bloomStrength;
     public uint bloom;
-    // Only set with bloom.
-    public uint bloomFog;
     // How far the exposure follows the brightness of the picture, 0 for not at all, 1 for all the way.
     public float eyeAdaptation;
     // How much larger than the display the picture is, see FrameWarp.tracedPixels.

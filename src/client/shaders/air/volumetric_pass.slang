@@ -99,7 +99,7 @@ float3 tintedByWater(float3 light, float distance)
 float3 scatteredSunlight(View view, Scattering air)
 {
     float end = min(view.distance, air.range);
-    float smokePower = frame.has(Feature::LightshaftSmoke) ? pow2(1 - end / air.range) : 0;
+    float smokePower = pow2(1 - end / air.range);
     float gridEnd = min(end, GRID_RANGE);
     float3 light = 0;
     float start = 0;

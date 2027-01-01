@@ -18,7 +18,6 @@ public enum Feature : uint
     EntityLights,
     Fog,
     VolumetricLight,
-    LightshaftSmoke,
     // Only with EmissiveLights.
     ColoredLightFog,
     // Both only in the Overworld.
@@ -39,7 +38,6 @@ public enum Feature : uint
     GlowingOres,
     RainPuddles,
     SpecialPortals,
-    PortalEdgeEffect,
     // Only with DiffuseGi. Pixels share indirect light, and what rough surfaces mirror of it.
     RestirPt,
     // The light is shown as the rays have found it: for the photo mode to average, or for Ray Reconstruction to smooth.

@@ -174,7 +174,6 @@ public final class PostProcessPass implements AutoCloseable {
         this.settings.get(frame).mapped()
                 .putFloat(config.bloomStrength)
                 .putInt(config.bloom ? 1 : 0)
-                .putInt(config.bloom && config.bloomFog ? 1 : 0)
                 .putFloat(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
                 .putFloat((float) this.picture.get().width / shownWidth)
                 .putFloat((float) this.picture.get().height / shownHeight)

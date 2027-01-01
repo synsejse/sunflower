@@ -21,7 +21,7 @@ float3 withBloom(uint2 pixel, float3 color)
     float2 uv = pictureUv(pixel);
     float share = bloomShare(post.bloomStrength);
     // It is the same at all distances elsewhere.
-    if (post.bloomFog != 0 && frame.dimension == Dimension::Nether)
+    if (frame.dimension == Dimension::Nether)
     {
         EdgeDistances distances = EdgeDistances(uv, color);
         share *= lerp(fogShare(distances.near), fogShare(distances.far), distances.farShare);

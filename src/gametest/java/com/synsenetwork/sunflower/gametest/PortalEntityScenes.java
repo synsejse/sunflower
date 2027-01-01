@@ -51,14 +51,9 @@ final class PortalEntityScenes extends SceneGroup {
         this.screenshot("portals_morning");
         this.goTo(NIGHT, "602.5 -58 1.5 0 15");
         this.screenshot("portals_night");
-        this.configure(config -> config.portalEdgeEffect = false);
-        this.screenshot("portals_no_edges");
         this.configure(config -> config.specialPortals = false);
         this.screenshot("portals_plain");
-        this.configure(config -> {
-            config.specialPortals = true;
-            config.portalEdgeEffect = true;
-        });
+        this.configure(config -> config.specialPortals = true);
 
         this.goTo(NIGHT, "597.6 -59.6 6.5 15 5");
         this.screenshot("nether_portal_closeup");

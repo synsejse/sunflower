@@ -103,9 +103,8 @@ public float4 shadeNetherPortal(inout RayQuery<RAY_FLAG_NONE> query, uint2 pixel
     }
 
     float edgeDistance = NETHER_EDGE_BLOCKS * dither;
-    if (frame.has(Feature::PortalEdgeEffect)
-        && (touchesBlock(query, surface.position, right, local.x, edgeDistance)
-            || touchesBlock(query, surface.position, float3(0, -1, 0), local.y, edgeDistance)))
+    if (touchesBlock(query, surface.position, right, local.x, edgeDistance)
+        || touchesBlock(query, surface.position, float3(0, -1, 0), local.y, edgeDistance))
     {
         color = float4(normalize(max(color.rgb, 1e-4)) * float3(1, 1, 0.8), 1);
         emission = EDGE_EMISSION;
@@ -167,7 +166,7 @@ float3 starfield(uint slot, float3 position, float3 normal, float dither)
 // Only where the portal lies flat in its frame. The fountain in the middle of the End goes without.
 bool isAtEndPortalEdge(inout RayQuery<RAY_FLAG_NONE> query, Surface surface, float dither)
 {
-    if (!frame.has(Feature::PortalEdgeEffect) || abs(surface.geometricNormal.y) < 0.9)
+    if (abs(surface.geometricNormal.y) < 0.9)
         return false;
 
     float2 fromFountain = abs(surface.position.xz + frame.cameraWorldPosition.xz - 0.5);
