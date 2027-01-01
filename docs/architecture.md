@@ -233,6 +233,7 @@ Its shadow ray goes to another point of the sun's disc each frame, and SIGMA blu
 Haze and fog have a closed form (`fog.slang`). Shafts and the glow around lamps come from a grid before the camera, 8×8 pixels by 64 slices, which `air_light_pass.slang` fills and `volumetric_pass.slang` adds up.
 
 - **A grid and not pixels**: a cell's average comes from where its part of the world was. An average of finished pixels would need one distance for all light along a ray, and left trails and grain at edges.
+- **No light from behind a surface**: cells are larger than walls are thick, and the one behind a roof is blended into what is seen of the roof. Each sample therefore lies on a camera ray before it hits anything. Otherwise lamps shine through roofs (`glowUnderRoof`).
 - **Nothing that depends on the view** is in the grid, so it stays valid when the camera enters water.
 - **Glow is stored to the fourth power** of how bright it looks, as noise has to be averaged before the root. The root makes even the last of a glow visible, so it fades to nothing 16 blocks away.
 - **Many lamps** never get brighter than one of them up close (`glowAlong`). The blocks of a lava ocean would add up to several times that.

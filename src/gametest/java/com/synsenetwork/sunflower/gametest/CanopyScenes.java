@@ -8,11 +8,15 @@ import net.minecraft.util.ARGB;
 
 import java.awt.image.BufferedImage;
 
-/** Shafts through a waving canopy, with a strip of solid roof and an open gap beside it. */
+/** Light in the air: shafts through a waving canopy, and the glow of a lamp that has to stay in its house. */
 final class CanopyScenes extends SceneGroup {
     /** Successive pictures of the shafts, to see how much they flicker as the leaves move. */
     private static final int PICTURES = 8;
     private static final double MAX_BRIGHTNESS_RATIO = 1.25;
+    /** Of 255, for what a torch below a roof may add to the air above it. */
+    private static final double MAX_LEAK = 1;
+    private static final int ROOF_PIXELS = 160;
+    private static final int RED_SHIFT = 16;
 
     CanopyScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -53,6 +57,30 @@ final class CanopyScenes extends SceneGroup {
             config.coloredLightFog = defaults.coloredLightFog;
         });
         this.toggleHud();
+    }
+
+    /** The cells of the grid are larger than a roof is thick. */
+    void glowUnderRoof() {
+        this.run("gamemode spectator @a");
+        this.toggleHud();
+        this.configure(config -> config.debugView = DebugView.VOLUMETRICS);
+        this.goTo(NIGHT, "560.5 164 400.5 180 50");
+        this.run("fill 554 150 382 566 155 394 oak_planks hollow");
+        double dark = this.roofGlow("glow_under_roof_dark");
+        this.run("setblock 560 154 388 glowstone");
+        double lit = this.roofGlow("glow_under_roof");
+        this.configure(config -> config.debugView = DebugView.NONE);
+        this.toggleHud();
+        if (lit > dark + MAX_LEAK) {
+            throw new AssertionError("The glow of a lamp makes the air above its roof " + lit + " bright, not " + dark);
+        }
+    }
+
+    /** Mean red of the middle of the picture. */
+    private double roofGlow(String name) {
+        BufferedImage picture = this.picture(name);
+        return this.blockMean(picture, (picture.getWidth() - ROOF_PIXELS) / 2, (picture.getHeight() - ROOF_PIXELS) / 2,
+                RED_SHIFT, ROOF_PIXELS);
     }
 
     /** The middle of the wall stays clear of the sky and the moving silhouette of the canopy. */

@@ -33,6 +33,8 @@ static const float MAX_SUN_FRAMES = 16;
 static const uint REVEALED_SAMPLES = 4;
 // Keeps points off the surface that ends their column.
 static const float SURFACE_GAP = 0.05;
+// In blocks.
+static const float MIN_SEGMENT = 1e-3;
 
 // How many emitters compete for the shadow ray of a point.
 static const uint GLOW_CANDIDATES = 8;
@@ -181,27 +183,27 @@ AirLight loadHistory(float3 position, bool hasGlow)
     return { filledShare(sunlight.rgb, sunlight.a), glow, sunlight.a };
 }
 
-// The camera ray through a random place of a cell's column. `noise` from 0 to 1.
-Segment segmentIn(uint3 cell, float2 noise)
+// Whoever sees as far as this is shown some of the cell, as it is blended with the one before it.
+float blendedStart(uint3 cell)
 {
-    float2 uv = min(columnUv(cell.xy + noise), 1);
-    Segment segment = { rayThrough(uv), sliceStart(cell.z), sliceStart(cell.z + 1) };
-
-    // Where a surface ends the column, only the light before it is ever seen.
-    float viewZ = viewZImage[pixelAt(uv)];
-    float surfaceDistance = rayDistance(segment.direction, viewZ);
-    if (surfaceDistance > segment.start && surfaceDistance < segment.end)
-        segment.end = max(surfaceDistance - SURFACE_GAP, segment.start + 1e-3);
-    return segment;
+    return sliceStart(max(cell.z, 1) - 1);
 }
 
-// Whether any pixel shows air of a cell, or of one next to it that it is blended with.
-bool isSeen(uint3 cell)
+// The camera ray through a random place of a cell's column, as far as it is in the cell. `noise` from 0 to 1. False if
+// something hides the cell there.
+//
+// No point may lie behind a surface, or the light inside of a house would shine on its roof.
+bool segmentIn(uint3 cell, float2 noise, out Segment segment)
 {
-    float reach = 0;
-    for (int i = 0; i < 9; i++)
-        reach = max(reach, reachImage[clamp(int2(cell.xy) + int2(i % 3, i / 3) - 1, 0, int2(gridColumns()) - 1)]);
-    return sliceStart(max(cell.z, 1) - 1) <= reach;
+    float2 uv = min(columnUv(cell.xy + noise), 1);
+    segment = { rayThrough(uv), sliceStart(cell.z), sliceStart(cell.z + 1) };
+    float surfaceDistance = rayDistance(segment.direction, viewZImage[pixelAt(uv)]);
+    if (surfaceDistance < blendedStart(cell))
+        return false;
+
+    segment.end = min(segment.end, max(surfaceDistance - SURFACE_GAP, 2 * MIN_SEGMENT));
+    segment.start = min(segment.start, segment.end - MIN_SEGMENT);
+    return true;
 }
 
 [shader("compute")]
@@ -210,7 +212,7 @@ void main(uint3 cell : SV_DispatchThreadID)
 {
     if (any(cell.xy >= gridColumns()))
         return;
-    if (!isSeen(cell))
+    if (reachImage[cell.xy] < blendedStart(cell))
     {
         sunlightOutput[cell] = 0;
         if (frame.has(Feature::ColoredLightFog))
@@ -235,16 +237,29 @@ void main(uint3 cell : SV_DispatchThreadID)
     uint samples = history.frames < 1 ? REVEALED_SAMPLES : 1;
     float2 noise = spatiotemporalNoise(cell.xy + cell.z * uint2(19, 47), frame.frameIndex);
     RayQuery<RAY_FLAG_NONE> query;
+    uint found = 0;
     for (uint i = 0; i < samples; i++)
     {
-        Segment segment = segmentIn(cell, float2(noise.y, random.next()));
+        Segment segment;
+        if (!segmentIn(cell, float2(noise.y, random.next()), segment))
+            continue;
+
+        found++;
         float along = frac(noise.x + float(i) / samples);
         if (hasSunlight)
-            sunlight += sunShare(query, segment.at(along), shaftDirection, frame.cameraMedium, SUN_MASK,
-                beamWidth) / samples;
+            sunlight += sunShare(query, segment.at(along), shaftDirection, frame.cameraMedium, SUN_MASK, beamWidth);
         if (hasGlow)
-            glow += glowAlong(query, segment, random.next2(), random) / samples;
+            glow += glowAlong(query, segment, random.next2(), random);
     }
+    if (found == 0)
+    {
+        sunlightOutput[cell] = float4(history.sunlight * history.frames, history.frames);
+        if (frame.has(Feature::ColoredLightFog))
+            glowOutput[cell] = history.frames > 0 ? float4(history.glow, 1) : 0;
+        return;
+    }
+    sunlight /= found;
+    glow /= found;
 
     float sunFrames = clamp(frame.smoothedFps * SUN_SECONDS, MIN_SUN_FRAMES, MAX_SUN_FRAMES);
     float glowFrames = clamp(frame.smoothedFps * GLOW_SECONDS, 2 * MIN_SUN_FRAMES, 2 * MAX_SUN_FRAMES);

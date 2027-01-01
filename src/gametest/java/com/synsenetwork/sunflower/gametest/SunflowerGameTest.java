@@ -129,7 +129,9 @@ public class SunflowerGameTest implements FabricClientGameTest {
                 new VolumeScenes(context, world).overworldVolumes();
             }
             if (SCENES.contains(Scene.CANOPY)) {
-                new CanopyScenes(context, world).underLeaves();
+                CanopyScenes group = new CanopyScenes(context, world);
+                group.underLeaves();
+                group.glowUnderRoof();
             }
             if (SCENES.contains(Scene.CLOUDS)) {
                 new VolumeScenes(context, world).clouds();

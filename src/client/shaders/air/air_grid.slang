@@ -1,6 +1,7 @@
 // The light in the air before the camera, as air_light_pass.slang leaves it to volumetric_pass.slang and to itself for
 // the next frame: columns of cells along the camera rays, each with the light at a place in the world. So what has been
-// found stays right however the camera moves. Cells that nobody can see are empty.
+// found stays right however the camera moves. Cells that nobody can see are empty, and none has light from behind what the
+// camera sees.
 module air_grid;
 import common.frame;
 import common.math;
