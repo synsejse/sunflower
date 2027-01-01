@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.mixin.blaze3d.vertex.BufferBuilderAccessor;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
@@ -22,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 
 /**
  * Follows a mesh worker through one section to find out what each quad is made of, which vanilla's vertices don't say.

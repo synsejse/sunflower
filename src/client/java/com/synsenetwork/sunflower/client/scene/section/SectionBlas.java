@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import net.minecraft.core.BlockPos;

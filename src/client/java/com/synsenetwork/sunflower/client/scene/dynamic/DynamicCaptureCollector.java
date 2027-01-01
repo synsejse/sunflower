@@ -3,10 +3,10 @@ package com.synsenetwork.sunflower.client.scene.dynamic;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.synsenetwork.sunflower.client.data.QuadIndices;
 import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.feature.FlameFeatureRendererInvoker;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.feature.LeashFeatureRendererInvoker;
-import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.MeshView;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
@@ -314,7 +314,7 @@ public final class DynamicCaptureCollector implements SubmitNodeCollector {
             }
 
             int tint = tintIndex >= 0 && tintIndex < tintLayers.length ? tintLayers[tintIndex] : UNTINTED;
-            for (int i = 0; i < SectionGeometry.VERTICES_PER_QUAD; i++) {
+            for (int i = 0; i < QuadIndices.VERTICES_PER_QUAD; i++) {
                 Vector3fc normal = quad.hasNormal(i) ? quad.copyNormal(i, null) : quad.faceNormal();
                 consumer.addVertex(pose, quad.x(i), quad.y(i), quad.z(i))
                         .setColor(ARGB.multiply(quad.color(i), tint))

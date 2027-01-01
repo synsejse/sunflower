@@ -8,9 +8,9 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 import java.nio.ByteBuffer;
 
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
 
 /**
  * Cuts the empty borders off the quads of the cutout layer. A ray has to look up the texture of every quad that it

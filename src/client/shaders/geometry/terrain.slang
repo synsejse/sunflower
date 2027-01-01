@@ -191,7 +191,7 @@ public uint3 vertexIndices(GeometryRecord record, uint triangle)
     if (record.hasFlag(FLAG_DYNAMIC))
         return record.firstVertex + triangle * 3 + uint3(0, 1, 2);
 
-    // The same order as QuadIndexBuffer.
+    // The same order as QuadIndices.java.
     uint3 corners = (triangle & 1) == 0 ? uint3(0, 1, 2) : uint3(2, 3, 0);
     return record.firstVertex + triangle / 2 * 4 + corners;
 }

@@ -9,9 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
 
 /**
  * Lifts quads that a block has right on top of others, such as the tinted grass on the sides of a grass block. Vanilla

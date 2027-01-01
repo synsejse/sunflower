@@ -1,6 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
+import com.synsenetwork.sunflower.client.data.QuadIndices;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
@@ -16,6 +18,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
+
 /**
  * Where vanilla uploaded a section's vertices. Valid until vanilla releases the mesh.
  *
@@ -28,7 +32,6 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
     public static final long VERTEX_HEAP_BYTES = 32L << 20;
     public static final long INDEX_HEAP_BYTES = 4L << 20;
     public static final int VERTEX_BYTES = DefaultVertexFormat.BLOCK.getVertexSize();
-    public static final int VERTICES_PER_QUAD = 4;
     public static final int QUAD_BYTES = VERTICES_PER_QUAD * VERTEX_BYTES;
 
     private static final int INDICES_PER_QUAD = 6;
@@ -65,13 +68,13 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
                 return this.triangles(indices);
             }
             return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(),
-                    greedy.quadCount * TRIANGLES_PER_QUAD, greedyIndices, greedy.format.indices);
+                    greedy.quadCount * TRIANGLES_PER_QUAD, greedyIndices, greedy.format.type);
         }
 
         public BlasBatch.Geometry triangles(QuadIndexBuffer indices) {
-            QuadIndexBuffer.Format format = QuadIndexBuffer.Format.forQuads(this.quadCount);
+            QuadIndices format = QuadIndices.forQuads(this.quadCount);
             return new BlasBatch.Geometry(this.layer, this.vertexAddress(), this.vertexCount(), this.triangleCount(),
-                    indices.address(format, this.quadCount), format.indices);
+                    indices.address(format, this.quadCount), format.type);
         }
     }
 

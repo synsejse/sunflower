@@ -1,12 +1,12 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.data.DebugView;
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import com.synsenetwork.sunflower.client.scene.distant.VoxyBorders;
 import com.synsenetwork.sunflower.client.scene.distant.VoxyBuildings;
-import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;

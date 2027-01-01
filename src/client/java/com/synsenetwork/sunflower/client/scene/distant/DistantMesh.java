@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasCompactor;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import net.minecraft.core.SectionPos;
 import org.jspecify.annotations.Nullable;

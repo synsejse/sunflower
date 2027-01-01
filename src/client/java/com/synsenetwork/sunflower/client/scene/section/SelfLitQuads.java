@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
 
 /**
  * Finds quads that a model lights up although their block gives off no light, such as the ores of resource packs with

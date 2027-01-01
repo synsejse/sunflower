@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.jspecify.annotations.Nullable;

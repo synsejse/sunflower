@@ -1,11 +1,11 @@
-package com.synsenetwork.sunflower.client.scene.section;
+package com.synsenetwork.sunflower.client.data;
 
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 
 import java.nio.ByteBuffer;
 import java.util.Set;
 
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 
 /**
  * The quads that a layer's BLAS is built of once greedy meshing has joined faces into rectangles, as the face map
@@ -27,26 +27,26 @@ public final class GreedyMesh {
 
     /** The most cells along one side of a rectangle, which is what {@link #SIDE_BITS} can hold. */
     public static final int MAX_SIDE = 16;
-    static final int SIDE_BITS = 4;
+    public static final int SIDE_BITS = 4;
     /** Where the quad or the first cell begins in the word of a BLAS quad. */
-    static final int FIRST_SHIFT = 2 * SIDE_BITS;
+    public static final int FIRST_SHIFT = 2 * SIDE_BITS;
     /** How many words a face map can have, as the word of a BLAS quad has 24 bits for a quad or a place in it. */
-    static final int MAX_WORDS = 1 << Integer.SIZE - FIRST_SHIFT;
+    public static final int MAX_WORDS = 1 << Integer.SIZE - FIRST_SHIFT;
 
     private static final int SIDE_MASK = MAX_SIDE - 1;
     private static final int SIZE_MASK = (1 << FIRST_SHIFT) - 1;
 
     private final int[] words;
     /** How many quads the BLAS has, each two triangles. */
-    final int quadCount;
-    final QuadIndexBuffer.Format format;
+    public final int quadCount;
+    public final QuadIndices format;
 
     /**
      * @param quads the words of the BLAS quads, whose rectangles count their cells from the start of {@code cells}
      * @param cells the cells of all rectangles
      */
-    GreedyMesh(int[] quads, int quadCount, int[] cells, int cellCount, int faceCount) {
-        this.format = QuadIndexBuffer.Format.forQuads(faceCount);
+    public GreedyMesh(int[] quads, int quadCount, int[] cells, int cellCount, int faceCount) {
+        this.format = QuadIndices.forQuads(faceCount);
         this.quadCount = quadCount;
         this.words = new int[quadCount + cellCount];
         for (int i = 0; i < quadCount; i++) {
@@ -73,7 +73,7 @@ public final class GreedyMesh {
 
     /**
      * Writes the indices of the four outside corners of every BLAS quad among vanilla's vertices, in the order of
-     * {@code QuadIndexBuffer}. {@code GreedyQuad.corners} in {@code greedy_mesh.slang} finds the same ones.
+     * {@link QuadIndices}. {@code GreedyQuad.corners} in {@code greedy_mesh.slang} finds the same ones.
      */
     public void writeIndices(ByteBuffer out) {
         this.writeIndices(out, 0, this.quadCount);

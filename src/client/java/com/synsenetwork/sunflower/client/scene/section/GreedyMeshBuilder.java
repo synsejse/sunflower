@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -7,7 +8,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 
 /**
  * Joins faces into the rectangles of a {@link GreedyMesh}. The caller sorts them into grids of up to 16 by 16 cells,

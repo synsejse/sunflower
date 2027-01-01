@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
-import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
-import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.SectionPos;
 import org.jspecify.annotations.Nullable;

@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
-import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.GreedyMeshBuilder;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;

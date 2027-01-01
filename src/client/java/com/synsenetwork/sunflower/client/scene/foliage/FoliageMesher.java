@@ -24,9 +24,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.QUAD_BYTES;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
 
 /**
  * Marks the foliage in a section's vertices while a mesh worker compiles it, and puts what can move at the end of each

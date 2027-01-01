@@ -1,13 +1,14 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.MeshData;
+import com.synsenetwork.sunflower.client.data.GreedyMesh;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 
+import static com.synsenetwork.sunflower.client.data.QuadIndices.VERTICES_PER_QUAD;
 import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTEX_BYTES;
-import static com.synsenetwork.sunflower.client.scene.section.SectionGeometry.VERTICES_PER_QUAD;
 
 /**
  * Joins matching rectangular faces in one layer of a section, plane by plane and winding by winding. The tops of slabs,
