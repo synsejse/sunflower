@@ -6,6 +6,9 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
@@ -16,7 +19,6 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
-import org.lwjgl.vulkan.VK12;
 
 import java.awt.Transparency;
 import java.awt.color.ColorSpace;
@@ -98,17 +100,16 @@ public final class PhotoFiles {
     }
 
     private void saveHdr(TracedPicture picture, int width, int height, Path file, Consumer<Component> whenSaved) {
-        int usage = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
         int sampleCount = width * height * CHANNELS;
         SunflowerBuffer copy = SunflowerBuffer.hostReadable(this.gpu, "HDR photo", (long) sampleCount * Short.BYTES,
-                VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+                BufferUse.COPY_TARGET);
         try (SunflowerImage backdrop = new SunflowerImage(this.gpu, "HDR photo without highlights",
-                     VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height, usage);
+                     PixelFormat.RGBA8, width, height, ImageUse.OUTPUT);
              SunflowerImage graded = new SunflowerImage(this.gpu, "graded HDR photo",
-                     VK12.VK_FORMAT_R16G16B16A16_SFLOAT, width, height, usage);
+                     PixelFormat.RGBA16F, width, height, ImageUse.OUTPUT);
              SunflowerImage encoded = new SunflowerImage(this.gpu, "encoded HDR photo",
-                     VK12.VK_FORMAT_R16G16B16A16_SFLOAT, width, height,
-                     usage | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
+                     PixelFormat.RGBA16F, width, height,
+                     ImageUse.OUTPUT, ImageUse.COPY_SOURCE)) {
             this.gpu.record(commands -> {
                 this.hdr.encodeForFile(commands, picture, backdrop, graded, encoded);
                 commands.barriers.computeToCopy();

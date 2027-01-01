@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.dlss;
 
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3fc;
-import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
@@ -72,12 +72,12 @@ public final class DlssFrameGenerationLibrary {
      * A frame generator for pictures of one size, as {@code NGX_VK_CREATE_DLSSG} makes it. The depth and motion it gets
      * are as large as the pictures.
      *
-     * @param pictureFormat {@code VkFormat} of the finished pictures
+     * @param pictureFormat of the finished pictures
      * @param commands      records what it readies on the GPU, which has to run before the first {@link #evaluate}
      * @throws IllegalStateException with what NGX returned
      */
     public Feature create(VkDevice device, GpuCommands commands, int pictureWidth, int pictureHeight,
-                          int pictureFormat) {
+                          PixelFormat pictureFormat) {
         NgxParameters parameters = this.library.capabilityParameters();
         try {
             parameters.setUnsigned("CreationNodeMask", NODE_MASK);
@@ -87,7 +87,7 @@ public final class DlssFrameGenerationLibrary {
             // Its own names, which other features don't read.
             parameters.setUnsigned("DLSSG.Width", pictureWidth);
             parameters.setUnsigned("DLSSG.Height", pictureHeight);
-            parameters.setUnsigned("DLSSG.BackbufferFormat", pictureFormat);
+            parameters.setUnsigned("DLSSG.BackbufferFormat", pictureFormat.vulkan);
             MemorySegment handle = this.library.createFeature(device.address(), commands.buffer.address(),
                     NgxFeature.FRAME_GENERATION.id, parameters);
             return new Feature(handle, parameters);
@@ -159,7 +159,7 @@ public final class DlssFrameGenerationLibrary {
             parameters.setFloat("DLSSG.CameraAspectRatio", camera.aspectRatio());
 
             parameters.setUnsigned("DLSSG.ColorBuffersHDR",
-                    between.format == VK14.VK_FORMAT_R16G16B16A16_SFLOAT ? 1 : 0);
+                    between.format == PixelFormat.RGBA16F ? 1 : 0);
             parameters.setUnsigned("DLSSG.DepthInverted", 1);
             parameters.setUnsigned("DLSSG.CameraMotionIncluded", 1);
             parameters.setUnsigned("DLSSG.Reset", resets ? 1 : 0);

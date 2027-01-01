@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.environment;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
@@ -12,7 +13,6 @@ import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * Lays the {@link WeatherColumns} over the scene, see {@code weather_pass.slang}. Has an image of its own for that, as
@@ -32,7 +32,7 @@ public final class WeatherPass implements AutoCloseable {
         this.pipeline = ComputePipeline.withPushConstants(gpu, "air/weather_pass", scene.descriptors, PICTURE_BYTES,
                 Binding.IMAGE, Binding.IMAGE, Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.BUFFER,
                 Binding.OUTPUT);
-        this.picture = new ImageSlot(gpu, "scene with weather", VK12.VK_FORMAT_R16G16B16A16_SFLOAT);
+        this.picture = new ImageSlot(gpu, "scene with weather", PixelFormat.RGBA16F);
     }
 
     /** Readies the image, outside of the frame's command buffers, or frees it while nothing falls. */

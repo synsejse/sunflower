@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.dlss.DlssFrameGenerationLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import net.minecraft.world.phys.Vec3;
@@ -101,12 +102,12 @@ final class DlssFrameGeneration implements FrameGeneration {
      * NGX wants an image view of the finished frame, whose image vanilla or {@code HdrOutput} may replace at any time.
      * One per frame, gone once the frame is.
      */
-    private long viewOf(long image, int format) {
+    private long viewOf(long image, PixelFormat format) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkImageViewCreateInfo viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(image)
                     .viewType(VK14.VK_IMAGE_VIEW_TYPE_2D)
-                    .format(format);
+                    .format(format.vulkan);
             viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);

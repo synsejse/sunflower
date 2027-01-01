@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
@@ -15,7 +16,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * The uniform buffer {@code SceneEffects} of {@code scene_effects.slang}: portals, the enchantment glint, and the
@@ -39,7 +39,7 @@ public final class SceneEffects implements AutoCloseable {
     public SceneEffects(Gpu gpu, TextureTable textures, EntityLights lights) {
         this.textures = textures;
         this.lights = lights;
-        this.buffers = new FrameBuffers(gpu, "scene effects", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.buffers = new FrameBuffers(gpu, "scene effects", SIZE_BYTES, BufferUse.UNIFORMS);
     }
 
     public SunflowerBuffer buffer() {

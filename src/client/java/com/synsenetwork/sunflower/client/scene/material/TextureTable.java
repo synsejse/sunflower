@@ -9,6 +9,8 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -71,8 +73,7 @@ public final class TextureTable implements AutoCloseable {
         this.views = new VulkanGpuTextureView[capacity];
         this.samplers = new VulkanGpuSampler[capacity];
 
-        this.white = new SunflowerImage(gpu, "white texture", VK12.VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
-                VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        this.white = new SunflowerImage(gpu, "white texture", PixelFormat.RGBA8, 1, 1, ImageUse.COPY_TARGET);
         gpu.record(commands -> commands.clear(this.white, 1, 1, 1, 1));
 
         try (MemoryStack stack = MemoryStack.stackPush()) {

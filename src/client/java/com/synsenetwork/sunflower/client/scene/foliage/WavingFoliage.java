@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
@@ -23,7 +24,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -114,7 +114,7 @@ public final class WavingFoliage implements AutoCloseable {
         this.pipeline = new AddressComputePipeline(gpu, SHADER, PUSH_CONSTANT_BYTES);
         this.batch = new BlasBatch(gpu, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
         this.stretchBuffers = new FrameBuffers(gpu, "footprints", MAX_STRETCHES * Footprints.Stretch.SIZE_BYTES,
-                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+                BufferUse.ADDRESS);
     }
 
     /** Finds out who walks through plants, before {@link #update} of the same frame. */
@@ -264,13 +264,10 @@ public final class WavingFoliage implements AutoCloseable {
 
     private Moving create(SectionBlasManager sections, SectionBlas rest) {
         int vertexCount = rest.layers().stream().mapToInt(SectionGeometry.Layer::vertexCount).sum();
-        int usage = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-                | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
-        SunflowerBuffer vertices = SunflowerBuffer.deviceLocal(
-                this.gpu, "waving vertices", (long) vertexCount * SectionGeometry.VERTEX_BYTES, usage);
+        SunflowerBuffer vertices = SunflowerBuffer.deviceLocal(this.gpu, "waving vertices",
+                (long) vertexCount * SectionGeometry.VERTEX_BYTES, BufferUse.ADDRESS, BufferUse.BUILD_INPUT);
         SunflowerBuffer lastPositions = SunflowerBuffer.deviceLocal(this.gpu, "last waving positions",
-                (long) vertexCount * POSITION_BYTES,
-                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+                (long) vertexCount * POSITION_BYTES, BufferUse.ADDRESS);
 
         List<SectionGeometry.Layer> layers = new ArrayList<>(rest.layers().size());
         int firstVertex = 0;

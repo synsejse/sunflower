@@ -2,6 +2,9 @@ package com.synsenetwork.sunflower.client.nrd;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderCode;
@@ -28,7 +31,6 @@ import java.util.stream.Stream;
  * has room for what any dispatch binds, and is pushed. Render thread only.
  */
 public final class NrdDenoiser implements AutoCloseable {
-    private static final int IMAGE_USAGE = VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT;
     /** The most that a device may ask for. */
     private static final int CONSTANTS_ALIGNMENT = 256;
     /** What every device with Vulkan 1.4 can push. */
@@ -74,8 +76,7 @@ public final class NrdDenoiser implements AutoCloseable {
 
         this.constantsStride = (this.instance.maxConstantBytes + CONSTANTS_ALIGNMENT - 1) & -CONSTANTS_ALIGNMENT;
         this.constants = SunflowerBuffer.hostVisible(gpu, "NRD constants",
-                (long) this.constantsStride * this.instance.maxDispatches * Gpu.FRAMES_IN_FLIGHT,
-                VK14.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+                (long) this.constantsStride * this.instance.maxDispatches * Gpu.FRAMES_IN_FLIGHT, BufferUse.UNIFORMS);
     }
 
     /**
@@ -242,23 +243,23 @@ public final class NrdDenoiser implements AutoCloseable {
     private void allocatePool(List<SunflowerImage> pool, List<NrdInstance.PoolTexture> textures, String label) {
         for (NrdInstance.PoolTexture texture : textures) {
             int factor = texture.downsampleFactor();
-            pool.add(new SunflowerImage(this.gpu, label + pool.size(), this.vkFormat(texture.format()),
-                    Math.ceilDiv(this.width, factor), Math.ceilDiv(this.height, factor), IMAGE_USAGE));
+            pool.add(new SunflowerImage(this.gpu, label + pool.size(), this.pixelFormat(texture.format()),
+                    Math.ceilDiv(this.width, factor), Math.ceilDiv(this.height, factor), ImageUse.OUTPUT));
         }
     }
 
     /** @param format an {@code nrd::Format}, of which the methods in use need these */
-    private int vkFormat(int format) {
+    private PixelFormat pixelFormat(int format) {
         return switch (format) {
-            case 0 -> VK14.VK_FORMAT_R8_UNORM;
-            case 2 -> VK14.VK_FORMAT_R8_UINT;
-            case 4 -> VK14.VK_FORMAT_R8G8_UNORM;
-            case 8 -> VK14.VK_FORMAT_R8G8B8A8_UNORM;
-            case 15 -> VK14.VK_FORMAT_R16_UINT;
-            case 17 -> VK14.VK_FORMAT_R16_SFLOAT;
-            case 27 -> VK14.VK_FORMAT_R16G16B16A16_SFLOAT;
-            case 28 -> VK14.VK_FORMAT_R32_UINT;
-            case 30 -> VK14.VK_FORMAT_R32_SFLOAT;
+            case 0 -> PixelFormat.R8;
+            case 2 -> PixelFormat.R8UI;
+            case 4 -> PixelFormat.RG8;
+            case 8 -> PixelFormat.RGBA8;
+            case 15 -> PixelFormat.R16UI;
+            case 17 -> PixelFormat.R16F;
+            case 27 -> PixelFormat.RGBA16F;
+            case 28 -> PixelFormat.R32UI;
+            case 30 -> PixelFormat.R32F;
             default -> throw new IllegalStateException("NRD needs images of its format " + format);
         };
     }

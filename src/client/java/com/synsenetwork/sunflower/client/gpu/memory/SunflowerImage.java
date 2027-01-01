@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.gpu.memory;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
@@ -14,6 +15,7 @@ import org.lwjgl.vulkan.VkImageMemoryBarrier2;
 import org.lwjgl.vulkan.VkImageViewCreateInfo;
 
 import java.nio.LongBuffer;
+import java.util.List;
 
 /** A 2D or 3D colour image and its view, kept in {@code VK_IMAGE_LAYOUT_GENERAL} like vanilla's textures. */
 public final class SunflowerImage implements AutoCloseable {
@@ -21,8 +23,7 @@ public final class SunflowerImage implements AutoCloseable {
     private final long allocation;
     public final long handle;
     public final long view;
-    /** {@code VkFormat} */
-    public final int format;
+    public final PixelFormat format;
     public final int width;
     public final int height;
     /** 1 for a 2D image. */
@@ -32,13 +33,13 @@ public final class SunflowerImage implements AutoCloseable {
     private final long[] levelViews;
     private boolean closed;
 
-    public SunflowerImage(Gpu gpu, String label, int format, int width, int height, int usage) {
-        this(gpu, label, format, width, height, 1, usage, 1);
+    public SunflowerImage(Gpu gpu, String label, PixelFormat format, int width, int height, ImageUse... uses) {
+        this(gpu, label, format, width, height, 1, 1, uses);
     }
 
     /** For {@link ImageSlot}. A {@code depth} above 1 makes it a 3D image. */
-    SunflowerImage(Gpu gpu, String label, int format, int width, int height, int depth, int usage,
-                   int levels) {
+    SunflowerImage(Gpu gpu, String label, PixelFormat format, int width, int height, int depth, int levels,
+                   ImageUse... uses) {
         this.gpu = gpu;
         this.format = format;
         this.width = width;
@@ -49,12 +50,12 @@ public final class SunflowerImage implements AutoCloseable {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkImageCreateInfo imageInfo = VkImageCreateInfo.calloc(stack).sType$Default()
                     .imageType(depth > 1 ? VK14.VK_IMAGE_TYPE_3D : VK14.VK_IMAGE_TYPE_2D)
-                    .format(format)
+                    .format(format.vulkan)
                     .mipLevels(levels)
                     .arrayLayers(1)
                     .samples(VK14.VK_SAMPLE_COUNT_1_BIT)
                     .tiling(VK14.VK_IMAGE_TILING_OPTIMAL)
-                    .usage(usage)
+                    .usage(ImageUse.flags(uses))
                     .sharingMode(VK14.VK_SHARING_MODE_EXCLUSIVE)
                     .initialLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED);
             imageInfo.extent().set(width, height, depth);
@@ -74,7 +75,7 @@ public final class SunflowerImage implements AutoCloseable {
             VkImageViewCreateInfo viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(this.handle)
                     .viewType(depth > 1 ? VK14.VK_IMAGE_VIEW_TYPE_3D : VK14.VK_IMAGE_VIEW_TYPE_2D)
-                    .format(format);
+                    .format(format.vulkan);
             viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);
@@ -91,7 +92,7 @@ public final class SunflowerImage implements AutoCloseable {
         }
 
         gpu.label(VK14.VK_OBJECT_TYPE_IMAGE, this.handle, "Sunflower " + label);
-        if ((usage & VK14.VK_IMAGE_USAGE_HOST_TRANSFER_BIT) != 0) {
+        if (List.of(uses).contains(ImageUse.CPU_TARGET)) {
             this.enterGeneralLayoutOnHost();
         } else {
             this.enterGeneralLayout();

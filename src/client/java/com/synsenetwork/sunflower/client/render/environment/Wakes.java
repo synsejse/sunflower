@@ -4,7 +4,10 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
@@ -15,7 +18,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.vulkan.VK14;
 
 import java.util.List;
 
@@ -79,15 +81,14 @@ public final class Wakes implements AutoCloseable {
 
     public Wakes(Gpu gpu) {
         this.gpu = gpu;
-        this.buffers = new FrameBuffers(gpu, "wakes", SIZE_BYTES, VK14.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.buffers = new FrameBuffers(gpu, "wakes", SIZE_BYTES, BufferUse.UNIFORMS);
         this.state = this.image("wakes");
         this.nextState = this.image("next wakes");
         this.slopes = this.image("wake slopes");
     }
 
     private SunflowerImage image(String label) {
-        return new SunflowerImage(this.gpu, label, VK14.VK_FORMAT_R16G16B16A16_SFLOAT, CELLS, CELLS,
-                VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT);
+        return new SunflowerImage(this.gpu, label, PixelFormat.RGBA16F, CELLS, CELLS, ImageUse.OUTPUT);
     }
 
     public void write(DescriptorSets descriptors, int binding) {

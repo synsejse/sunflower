@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.client.render.framegen;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
@@ -16,7 +18,6 @@ import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * What {@link FrameGenerator} hands to FSR about the picture that the display shows: its depth, and where everything
@@ -43,9 +44,9 @@ public final class GenerationInputsPass implements AutoCloseable {
         this.pipeline = ComputePipeline.onFirstUse(gpu, "post/generation_world_pass", scene.descriptors,
                 Binding.UNIFORMS, Binding.IMAGE, Binding.IMAGE, Binding.OUTPUT, Binding.OUTPUT);
         this.settings = new FrameBuffers(
-                gpu, "generation inputs settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.depth = new ImageSlot(gpu, "shown depth", VK12.VK_FORMAT_R32_SFLOAT);
-        this.motion = new ImageSlot(gpu, "shown motion vectors", VK12.VK_FORMAT_R16G16_SFLOAT);
+                gpu, "generation inputs settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
+        this.depth = new ImageSlot(gpu, "shown depth", PixelFormat.R32F);
+        this.motion = new ImageSlot(gpu, "shown motion vectors", PixelFormat.RG16F);
     }
 
     /** To the size of the display. Outside of the frame's command buffers, as new images need commands of their own. */

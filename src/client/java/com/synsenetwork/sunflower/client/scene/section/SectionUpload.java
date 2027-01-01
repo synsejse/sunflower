@@ -3,10 +3,10 @@ package com.synsenetwork.sunflower.client.scene.section;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 
@@ -20,9 +20,7 @@ import java.nio.ByteBuffer;
 public final class SectionUpload implements AutoCloseable {
     /** Enough for the sections of most frames. A larger slice gets a page of its own. */
     private static final int PAGE_BYTES = 256 * 1024;
-    private static final int USAGE = VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT
-            | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-            | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+    private static final BufferUse[] USES = {BufferUse.COPY_SOURCE, BufferUse.BUILD_INPUT};
 
     /** Keep two ordinary pages per frame slot. A burst of terrain builds must not set the idle memory cost. */
     private static final int CACHED_PAGES = 2;
@@ -64,12 +62,12 @@ public final class SectionUpload implements AutoCloseable {
             if (sizeBytes <= PAGE_BYTES && this.nextPage < CACHED_PAGES) {
                 SunflowerBuffer[] slot = this.pages[this.gpu.frameSlot()];
                 if (slot[this.nextPage] == null) {
-                    slot[this.nextPage] = SunflowerBuffer.hostVisible(this.gpu, "section upload", PAGE_BYTES, USAGE);
+                    slot[this.nextPage] = SunflowerBuffer.hostVisible(this.gpu, "section upload", PAGE_BYTES, USES);
                 }
                 this.page = slot[this.nextPage++];
             } else {
                 this.page = SunflowerBuffer.hostVisible(
-                        this.gpu, "section upload", Math.max(PAGE_BYTES, sizeBytes), USAGE);
+                        this.gpu, "section upload", Math.max(PAGE_BYTES, sizeBytes), USES);
                 this.overflow = this.page;
             }
             this.usedBytes = 0;

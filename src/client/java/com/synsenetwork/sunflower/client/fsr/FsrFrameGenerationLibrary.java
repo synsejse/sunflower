@@ -2,11 +2,11 @@ package com.synsenetwork.sunflower.client.fsr;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.joml.Vector3fc;
 import org.lwjgl.vulkan.EXTSwapchainColorspace;
-import org.lwjgl.vulkan.VK12;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -145,7 +145,7 @@ public final class FsrFrameGenerationLibrary {
      * @throws IllegalStateException if the device can't run it, or was created without what it needs
      */
     public MemorySegment createContext(int tracedWidth, int tracedHeight, int pictureWidth, int pictureHeight,
-                                       int pictureFormat) {
+                                       PixelFormat pictureFormat) {
         int format = this.ffxFormat(pictureFormat);
         boolean hdr = format == FfxApi.FORMAT_RGBA16F;
         try (Arena arena = Arena.ofConfined()) {
@@ -225,7 +225,7 @@ public final class FsrFrameGenerationLibrary {
             this.api.describe(desc, PREPARE_DEPTH, depth.handle, depth.width, depth.height, FfxApi.FORMAT_R32F,
                     FfxApi.USAGE_READ_ONLY);
             this.api.describe(desc, PREPARE_MOTION_VECTORS, motion.handle, motion.width, motion.height,
-                    motion.format == VK12.VK_FORMAT_R16G16_SFLOAT ? FfxApi.FORMAT_RG16F : FfxApi.FORMAT_RGBA16F,
+                    motion.format == PixelFormat.RG16F ? FfxApi.FORMAT_RG16F : FfxApi.FORMAT_RGBA16F,
                     FfxApi.USAGE_READ_ONLY);
             this.set(desc, PREPARE_CAMERA_POSITION, camera.position());
             this.set(desc, PREPARE_CAMERA_UP, camera.up());
@@ -236,8 +236,8 @@ public final class FsrFrameGenerationLibrary {
     }
 
     /** FSR's name for the Vulkan format of a picture, of which there are two. */
-    private int ffxFormat(int pictureFormat) {
-        return pictureFormat == VK12.VK_FORMAT_R16G16B16A16_SFLOAT ? FfxApi.FORMAT_RGBA16F : FfxApi.FORMAT_RGBA8;
+    private int ffxFormat(PixelFormat pictureFormat) {
+        return pictureFormat == PixelFormat.RGBA16F ? FfxApi.FORMAT_RGBA16F : FfxApi.FORMAT_RGBA8;
     }
 
     /**

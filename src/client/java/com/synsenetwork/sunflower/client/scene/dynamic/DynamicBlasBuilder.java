@@ -4,11 +4,11 @@ import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.GeometryFlags;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VK12;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -113,12 +113,10 @@ final class DynamicBlasBuilder implements AutoCloseable {
         slot.closeBuffers();
         slot.vertexCapacity = vertexCapacity;
 
-        int readByAddress = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-        int buildInput = KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
         slot.vertices = SunflowerBuffer.hostVisible(this.gpu, "dynamic vertices",
-                (long) vertexCapacity * DynamicMesh.VERTEX_BYTES, readByAddress | buildInput);
+                (long) vertexCapacity * DynamicMesh.VERTEX_BYTES, BufferUse.ADDRESS, BufferUse.BUILD_INPUT);
         slot.previousPositions = SunflowerBuffer.hostVisible(this.gpu, "dynamic previous positions",
-                (long) vertexCapacity * DynamicMesh.POSITION_BYTES, readByAddress);
+                (long) vertexCapacity * DynamicMesh.POSITION_BYTES, BufferUse.ADDRESS);
     }
 
     /** Gathers each bucket's runs into one range of the buffers; geometry {@code i} is the mesh's bucket {@code i}. */

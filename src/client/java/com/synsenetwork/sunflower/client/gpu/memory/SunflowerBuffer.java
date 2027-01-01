@@ -21,14 +21,15 @@ public final class SunflowerBuffer implements AutoCloseable {
     private final int memoryType;
     public final long handle;
     public final long sizeBytes;
-    /** Unsigned 64-bit device address, or 0 without {@code SHADER_DEVICE_ADDRESS} usage. */
+    /** Unsigned 64-bit device address, or 0 without a use that needs it. */
     public final long address;
     private boolean closed;
 
     /** @param hostAccess how the CPU gets at it, one of VMA's {@code HOST_ACCESS} flags, or 0 if it doesn't */
-    private SunflowerBuffer(Gpu gpu, String label, long sizeBytes, int usage, int hostAccess) {
+    private SunflowerBuffer(Gpu gpu, String label, long sizeBytes, int hostAccess, BufferUse... uses) {
         this.gpu = gpu;
         this.sizeBytes = sizeBytes;
+        int usage = BufferUse.flags(uses);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkBufferCreateInfo bufferInfo = VkBufferCreateInfo.calloc(stack).sType$Default()
@@ -64,19 +65,23 @@ public final class SunflowerBuffer implements AutoCloseable {
                 : 0;
     }
 
-    public static SunflowerBuffer deviceLocal(Gpu gpu, String label, long sizeBytes, int usage) {
-        return new SunflowerBuffer(gpu, label, sizeBytes, usage, 0);
+    public static SunflowerBuffer deviceLocal(Gpu gpu, String label, long sizeBytes,
+                                              BufferUse... uses) {
+        return new SunflowerBuffer(gpu, label, sizeBytes, 0, uses);
     }
 
     /** Persistently mapped and coherent: write through {@link #mapped()}, never read back. */
-    public static SunflowerBuffer hostVisible(Gpu gpu, String label, long sizeBytes, int usage) {
+    public static SunflowerBuffer hostVisible(Gpu gpu, String label, long sizeBytes,
+                                              BufferUse... uses) {
         return new SunflowerBuffer(
-                gpu, label, sizeBytes, usage, Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+                gpu, label, sizeBytes, Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT, uses);
     }
 
     /** Persistently mapped, for reading through {@link #mapped()} what the GPU has copied into it. */
-    public static SunflowerBuffer hostReadable(Gpu gpu, String label, long sizeBytes, int usage) {
-        return new SunflowerBuffer(gpu, label, sizeBytes, usage, Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT);
+    public static SunflowerBuffer hostReadable(Gpu gpu, String label, long sizeBytes,
+                                              BufferUse... uses) {
+        return new SunflowerBuffer(
+                gpu, label, sizeBytes, Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT, uses);
     }
 
     public ByteBuffer mapped() {

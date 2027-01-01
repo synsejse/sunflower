@@ -2,12 +2,12 @@ package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * Spreads light over its surroundings: halves it level by level and adds the levels up again from the smallest one, see
@@ -15,7 +15,7 @@ import org.lwjgl.vulkan.VK12;
  * picture. Whoever uses this fills it and finds the bloom there afterwards.
  */
 public final class Bloom implements AutoCloseable {
-    private static final int FORMAT = VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    private static final PixelFormat FORMAT = PixelFormat.R11G11B10F;
     /** The smallest level has at least this many rows, so that light spreads as far on every display. */
     private static final int MIN_ROWS = 8;
 

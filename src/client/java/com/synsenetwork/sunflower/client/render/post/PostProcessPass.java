@@ -4,6 +4,8 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
@@ -15,7 +17,6 @@ import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
-import org.lwjgl.vulkan.VK12;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -51,7 +52,7 @@ public final class PostProcessPass implements AutoCloseable {
     /** {@code PostSettings} in {@code post_settings.slang}. */
     private static final int SETTINGS_BYTES = 32;
 
-    private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
+    private static final PixelFormat PICTURE_FORMAT = PixelFormat.RGBA16F;
 
     private final Gpu gpu;
     /** Without images while it is off. */
@@ -69,7 +70,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.gpu = gpu;
         this.bloom = new Bloom(gpu, scene, "bloom");
         this.settings = new FrameBuffers(
-                gpu, "post-processing settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+                gpu, "post-processing settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
         this.scratch = new ImageSlot(gpu, "picture scratch", PICTURE_FORMAT);
         this.picture = new ImageSlot(gpu, "exposed picture 0", PICTURE_FORMAT);
         this.previous = new ImageSlot(gpu, "exposed picture 1", PICTURE_FORMAT);

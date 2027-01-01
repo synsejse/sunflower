@@ -7,6 +7,8 @@ import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
@@ -166,15 +168,12 @@ public final class FrameGenerator implements AutoCloseable {
         int pictureHeight = request.pictureHeight;
         // As vanilla's main target, or as HdrOutput encodes it for the display.
         boolean hdr = request.colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-        int format = hdr ? VK12.VK_FORMAT_R16G16B16A16_SFLOAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
+        PixelFormat format = hdr ? PixelFormat.RGBA16F : PixelFormat.RGBA8;
         this.between = new SunflowerImage(this.gpu, "generated frame", format, pictureWidth, pictureHeight,
-                VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
-                        | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                ImageUse.OUTPUT, ImageUse.COPY_SOURCE);
         // The vendors copy it to keep it as the last picture.
         this.worldPicture = new SunflowerImage(this.gpu, "world picture", format, pictureWidth, pictureHeight,
-                VK12.VK_IMAGE_USAGE_SAMPLED_BIT
-                        | (hdr ? VK12.VK_IMAGE_USAGE_STORAGE_BIT : VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT)
-                        | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                hdr ? ImageUse.OUTPUT : ImageUse.COPY_TARGET, ImageUse.COPY_SOURCE);
         try {
             this.context = generation.createContext(pictureWidth, pictureHeight, this.worldPicture);
         } catch (IllegalStateException e) {

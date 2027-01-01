@@ -5,13 +5,13 @@ import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasCompactor;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.QuadIndexBuffer;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VK12;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,11 +28,6 @@ final class DistantMeshBuilder implements AutoCloseable {
      */
     private static final int BLAS_PER_FRAME = 192;
     private static final int UPLOAD_BYTES_PER_FRAME = 8 * 1024 * 1024;
-
-    private static final int VERTEX_USAGE = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
-            | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-            | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT
-            | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 
     private final Gpu gpu;
     private final BlasCompactor compactor;
@@ -53,7 +48,7 @@ final class DistantMeshBuilder implements AutoCloseable {
     /** Records the copy of one mesh and queues its build for {@link #record}. */
     DistantMesh build(DistantTile tile, DistantGeometry geometry, QuadIndexBuffer indices, SectionUpload upload) {
         SunflowerBuffer vertices = SunflowerBuffer.deviceLocal(this.gpu, "distant vertices",
-                geometry.uploadBytes(), VERTEX_USAGE);
+                geometry.uploadBytes(), BufferUse.ADDRESS, BufferUse.COPY_TARGET, BufferUse.BUILD_INPUT);
         long indexAddress = upload.copyWithIndices(vertices, geometry.pages(), geometry.greedy(), geometry.indices());
         this.uploadBytes += geometry.stagingBytes();
 

@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.photo;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
@@ -13,7 +14,6 @@ import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * Averages the scene's linear light over all frames since anything in the picture has last changed, see
@@ -33,7 +33,7 @@ public final class LongExposure implements AutoCloseable {
                         PhotoSky sky, int photoScale) {
     }
 
-    private static final int FORMAT = VK12.VK_FORMAT_R32G32B32A32_SFLOAT;
+    private static final PixelFormat FORMAT = PixelFormat.RGBA32F;
     /** {@code Share} in {@code photo_exposure_pass.slang}. */
     private static final int SHARE_BYTES = 3 * Integer.BYTES;
 

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.light;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.light.BlockEmitters.Emitter;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
@@ -25,7 +26,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -315,8 +315,7 @@ public final class LightGrid implements AutoCloseable {
     }
 
     private SunflowerBuffer allocate(long sizeBytes) {
-        return SunflowerBuffer.deviceLocal(this.gpu, "light grid", sizeBytes,
-                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        return SunflowerBuffer.deviceLocal(this.gpu, "light grid", sizeBytes, BufferUse.STORAGE, BufferUse.COPY_TARGET);
     }
 
     /**

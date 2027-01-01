@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.client.render.environment;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
@@ -32,8 +34,7 @@ public final class Caustics implements AutoCloseable {
     public Caustics(Gpu gpu, FrameUniforms uniforms, NoiseTexture waves) {
         this.gpu = gpu;
         this.uniforms = uniforms;
-        this.image = new SunflowerImage(gpu, "caustics", VK14.VK_FORMAT_R16_SFLOAT, WIDTH, HEIGHT,
-                VK14.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT);
+        this.image = new SunflowerImage(gpu, "caustics", PixelFormat.R16F, WIDTH, HEIGHT, ImageUse.DRAW_TARGET);
         this.pipeline = new GraphicsPipeline(gpu, "translucency/caustics_pass", GraphicsPipeline.Output.LIGHT, 0,
                 Binding.UNIFORMS, Binding.SAMPLED);
         waves.write(this.pipeline.descriptors, 1);

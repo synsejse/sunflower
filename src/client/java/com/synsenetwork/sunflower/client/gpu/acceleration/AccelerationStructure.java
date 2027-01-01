@@ -1,10 +1,10 @@
 package com.synsenetwork.sunflower.client.gpu.acceleration;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkAccelerationStructureCreateInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureDeviceAddressInfoKHR;
 
@@ -24,9 +24,7 @@ public final class AccelerationStructure implements AutoCloseable {
     public AccelerationStructure(Gpu gpu, String label, int type, long sizeBytes) {
         this.gpu = gpu;
         this.sizeBytes = sizeBytes;
-        this.storage = SunflowerBuffer.deviceLocal(gpu, label, sizeBytes,
-                KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
-                        | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+        this.storage = SunflowerBuffer.deviceLocal(gpu, label, sizeBytes, BufferUse.ACCELERATION_STRUCTURE);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pStructure = stack.mallocLong(1);

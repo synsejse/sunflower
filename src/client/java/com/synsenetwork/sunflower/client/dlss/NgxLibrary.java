@@ -1,6 +1,8 @@
 package com.synsenetwork.sunflower.client.dlss;
 
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.lwjgl.system.Platform;
 import org.lwjgl.system.libffi.FFIType;
@@ -424,9 +426,9 @@ public final class NgxLibrary {
      * {@code NVSDK_NGX_Resource_VK} for the whole of a 2D colour image with one level and layer. NGX expects images
      * that it reads to be sampled ones and those it writes to be storage images.
      *
-     * @param writes whether NGX writes to it, which needs {@code VK_IMAGE_USAGE_STORAGE_BIT}
+     * @param writes whether NGX writes to it, which needs {@link ImageUse#OUTPUT}
      */
-    MemorySegment imageResource(Arena arena, long view, long image, int format, int width, int height,
+    MemorySegment imageResource(Arena arena, long view, long image, PixelFormat format, int width, int height,
                                 boolean writes) {
         MemorySegment resource = arena.allocate(RESOURCE_BYTES, ADDRESS.byteAlignment());
         resource.set(JAVA_LONG, RESOURCE_VIEW, view);
@@ -434,7 +436,7 @@ public final class NgxLibrary {
         resource.set(JAVA_INT, RESOURCE_ASPECT_MASK, ASPECT_COLOR);
         resource.set(JAVA_INT, RESOURCE_LEVEL_COUNT, 1);
         resource.set(JAVA_INT, RESOURCE_LAYER_COUNT, 1);
-        resource.set(JAVA_INT, RESOURCE_FORMAT, format);
+        resource.set(JAVA_INT, RESOURCE_FORMAT, format.vulkan);
         resource.set(JAVA_INT, RESOURCE_WIDTH, width);
         resource.set(JAVA_INT, RESOURCE_HEIGHT, height);
         resource.set(JAVA_BOOLEAN, RESOURCE_READ_WRITE, writes);

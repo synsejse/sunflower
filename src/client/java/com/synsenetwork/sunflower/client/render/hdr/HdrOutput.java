@@ -6,7 +6,9 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
@@ -35,7 +37,7 @@ public final class HdrOutput implements AutoCloseable {
     /** Sharpening strength from Complementary Shaders. Without TAA it brings out jagged edges. */
     private static final float SHARPENING_AFTER_TAA = 5;
     private static final float SHARPENING = 2.5f;
-    private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
+    private static final PixelFormat PICTURE_FORMAT = PixelFormat.RGBA16F;
     /** {@code OutputSettings} in {@code display_mapping.slang}. */
     private static final int BACKDROP_CONSTANT_BYTES = 10 * Integer.BYTES;
     /** OutputSettings, display and picture sizes and whether the color is ready, in picture_pass.slang. */
@@ -73,9 +75,8 @@ public final class HdrOutput implements AutoCloseable {
     public HdrOutput(Gpu gpu) {
         this.gpu = gpu;
         this.display = new HdrDisplay(gpu);
-        this.backdrop = new ImageSlot(gpu, "SDR backdrop", VK12.VK_FORMAT_R8G8B8A8_UNORM);
-        this.presented = new ImageSlot(gpu, "HDR presentation", PICTURE_FORMAT, VK12.VK_IMAGE_USAGE_STORAGE_BIT
-                | VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        this.backdrop = new ImageSlot(gpu, "SDR backdrop", PixelFormat.RGBA8);
+        this.presented = new ImageSlot(gpu, "HDR presentation", PICTURE_FORMAT, ImageUse.OUTPUT, ImageUse.COPY_SOURCE);
 
         this.backdropPass = ComputePipeline.standalone(gpu, "post/post_final_pass", BACKDROP_CONSTANT_BYTES,
                 Binding.SAMPLED, Binding.OUTPUT, Binding.OUTPUT, Binding.SAMPLED);

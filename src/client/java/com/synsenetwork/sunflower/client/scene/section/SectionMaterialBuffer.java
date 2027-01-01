@@ -1,10 +1,10 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -44,7 +44,7 @@ final class SectionMaterialBuffer implements AutoCloseable {
 
         long sizeBytes = idBytes + (greedy != null ? greedy.sizeBytes() : 0);
         this.buffer = SunflowerBuffer.deviceLocal(gpu, "section materials", sizeBytes,
-                VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+                BufferUse.ADDRESS, BufferUse.COPY_TARGET);
         this.faceMapAddress = greedy != null ? this.buffer.address + idBytes : 0;
 
         ByteBuffer out = upload.copyTo(this.buffer);

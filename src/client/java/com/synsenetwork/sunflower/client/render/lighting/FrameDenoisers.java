@@ -4,6 +4,8 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.nrd.NrdDenoiser;
 import com.synsenetwork.sunflower.client.nrd.NrdFrame;
@@ -18,7 +20,6 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK14;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -249,11 +250,9 @@ public final class FrameDenoisers implements AutoCloseable {
             for (Target target : targets) {
                 String label = "denoised " + target.name().toLowerCase(Locale.ROOT);
                 // SIGMA keeps square roots of shares, for which 8 bits are enough.
-                int format = target == Target.SUN_SHADOW
-                        ? VK14.VK_FORMAT_R8G8B8A8_UNORM
-                        : VK14.VK_FORMAT_R16G16B16A16_SFLOAT;
+                PixelFormat format = target == Target.SUN_SHADOW ? PixelFormat.RGBA8 : PixelFormat.RGBA16F;
                 this.outputs.put(target, new SunflowerImage(FrameDenoisers.this.gpu, label, format, width, height,
-                        VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT));
+                        ImageUse.OUTPUT));
             }
         }
 

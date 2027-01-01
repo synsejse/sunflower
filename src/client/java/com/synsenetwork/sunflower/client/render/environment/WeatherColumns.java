@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
@@ -17,7 +18,6 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.system.MemoryUtil;
-import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -59,7 +59,7 @@ public final class WeatherColumns implements AutoCloseable {
 
     public WeatherColumns(Gpu gpu, TextureTable textures) {
         this.textures = textures;
-        this.buffers = new FrameBuffers(gpu, "weather columns", SIZE_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        this.buffers = new FrameBuffers(gpu, "weather columns", SIZE_BYTES, BufferUse.STORAGE);
     }
 
     public SunflowerBuffer buffer() {

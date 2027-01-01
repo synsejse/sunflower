@@ -5,9 +5,9 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -32,8 +32,7 @@ final class TerrainStaging extends StagingBuffer {
         private boolean busy;
 
         private Page(Gpu gpu, int sizeBytes) {
-            this.buffer = SunflowerBuffer.hostVisible(gpu, "terrain staging", sizeBytes,
-                    VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            this.buffer = SunflowerBuffer.hostVisible(gpu, "terrain staging", sizeBytes, BufferUse.COPY_SOURCE);
             this.mapped = this.buffer.mapped();
         }
 

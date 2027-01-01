@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -101,7 +102,7 @@ public final class GraphicsPipeline implements AutoCloseable {
                         .colorBlendOp(VK12.VK_BLEND_OP_ADD);
             }
             formats.colorAttachmentCount(1).pColorAttachmentFormats(
-                    stack.ints(isLight ? VK12.VK_FORMAT_R16_SFLOAT : VK12.VK_FORMAT_R8G8B8A8_UNORM));
+                    stack.ints(isLight ? PixelFormat.R16F.vulkan : PixelFormat.RGBA8.vulkan));
             blending.attachmentCount(1).pAttachments(attachment);
 
             VkGraphicsPipelineCreateInfo.Buffer info = VkGraphicsPipelineCreateInfo.calloc(1, stack).sType$Default()

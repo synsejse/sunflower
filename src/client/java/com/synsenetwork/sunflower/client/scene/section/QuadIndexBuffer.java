@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
-import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
@@ -70,11 +70,9 @@ public final class QuadIndexBuffer implements AutoCloseable {
     }
 
     private SunflowerBuffer create(Format format, int quadCount) {
-        int usage = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
-                | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-                | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
         SunflowerBuffer created = SunflowerBuffer.hostVisible(
-                this.gpu, "quad indices", (long) quadCount * format.quadBytes, usage);
+                this.gpu, "quad indices", (long) quadCount * format.quadBytes,
+                BufferUse.ADDRESS, BufferUse.BUILD_INPUT);
 
         ByteBuffer indices = created.mapped();
         for (int vertex = 0; vertex < quadCount * VERTICES_PER_QUAD; vertex += VERTICES_PER_QUAD) {

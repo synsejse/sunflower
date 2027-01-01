@@ -9,13 +9,14 @@ import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * Makes the scene's linear light at the size of the picture from a frame that was traced smaller, with the
@@ -25,10 +26,6 @@ import org.lwjgl.vulkan.VK12;
  * <p>Takes no memory while it is off.
  */
 public final class Upscaler implements AutoCloseable {
-    /** DLSS clears the picture before it writes to it, which the last flag is for. */
-    private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
-            | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-
     private final Gpu gpu;
     private final Choices<UpscalerKind, Upscaling> upscalings;
     /** What the last frame asked for, which {@link #context} is for if there is one. */
@@ -101,8 +98,9 @@ public final class Upscaler implements AutoCloseable {
             return;
         }
 
-        this.picture = new SunflowerImage(this.gpu, "upscaled scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
-                pictureWidth, pictureHeight, USAGE);
+        // DLSS clears it before it writes to it, which counts as a copy.
+        this.picture = new SunflowerImage(this.gpu, "upscaled scene light", PixelFormat.RGBA16F,
+                pictureWidth, pictureHeight, ImageUse.OUTPUT, ImageUse.COPY_TARGET);
         this.restarts = true;
         Sunflower.LOGGER.info("{} upscales {}x{} to {}x{}", kind, this.traced.width(), this.traced.height(),
                 pictureWidth, pictureHeight);

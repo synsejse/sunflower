@@ -2,6 +2,8 @@ package com.synsenetwork.sunflower.client.render.environment;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
 import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
@@ -38,9 +40,8 @@ public final class NoiseTexture implements AutoCloseable {
         this.gpu = gpu;
         try (NativeImage pixels = this.read(DIRECTORY + file)) {
             // NativeImage holds its pixels in this order.
-            this.image = new SunflowerImage(gpu, file, VK14.VK_FORMAT_R8G8B8A8_UNORM,
-                    pixels.getWidth(), pixels.getHeight(),
-                    VK14.VK_IMAGE_USAGE_SAMPLED_BIT | VK14.VK_IMAGE_USAGE_HOST_TRANSFER_BIT);
+            this.image = new SunflowerImage(gpu, file, PixelFormat.RGBA8,
+                    pixels.getWidth(), pixels.getHeight(), ImageUse.CPU_TARGET);
             this.upload(pixels);
         }
 

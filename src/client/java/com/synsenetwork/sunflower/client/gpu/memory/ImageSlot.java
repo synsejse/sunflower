@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.gpu.memory;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * The place of an image that comes and goes with a setting or the size of the screen, empty at first. A new image holds
@@ -11,24 +11,20 @@ import org.lwjgl.vulkan.VK12;
 public final class ImageSlot {
     private final Gpu gpu;
     private final String label;
-    private final int format;
-    private final int usage;
+    private final PixelFormat format;
+    private final ImageUse[] uses;
     private @Nullable SunflowerImage image;
 
-    /** For an image that shaders write and read. */
-    public ImageSlot(Gpu gpu, String label, int format) {
-        this(gpu, label, format, VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
+    /** For an image that compute shaders write and read. */
+    public ImageSlot(Gpu gpu, String label, PixelFormat format) {
+        this(gpu, label, format, ImageUse.OUTPUT);
     }
 
-    /**
-     * @param format {@code VkFormat}
-     * @param usage  {@code VkImageUsageFlags}
-     */
-    public ImageSlot(Gpu gpu, String label, int format, int usage) {
+    public ImageSlot(Gpu gpu, String label, PixelFormat format, ImageUse... uses) {
         this.gpu = gpu;
         this.label = label;
         this.format = format;
-        this.usage = usage;
+        this.uses = uses;
     }
 
     /** Makes the image anew unless it has this size already. */
@@ -54,7 +50,7 @@ public final class ImageSlot {
 
         this.release();
         this.image = new SunflowerImage(
-                this.gpu, this.label, this.format, width, height, depth, this.usage, levels);
+                this.gpu, this.label, this.format, width, height, depth, levels, this.uses);
     }
 
     public boolean isEmpty() {

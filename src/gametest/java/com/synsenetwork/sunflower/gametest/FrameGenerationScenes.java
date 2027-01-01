@@ -3,12 +3,12 @@ package com.synsenetwork.sunflower.gametest;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import org.lwjgl.vulkan.VK14;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -127,7 +127,7 @@ final class FrameGenerationScenes extends SceneGroup {
         }
         SunflowerBuffer buffer = this.context.computeOnClient(client -> SunflowerBuffer.hostReadable(gpu,
                 "generated frame of a test", (long) image.width * image.height * PIXEL_BYTES,
-                VK14.VK_BUFFER_USAGE_TRANSFER_DST_BIT));
+                BufferUse.COPY_TARGET));
         this.context.runOnClient(client -> gpu.record(commands -> {
             commands.barriers.full();
             commands.copy(image, buffer);

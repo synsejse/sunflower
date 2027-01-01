@@ -4,8 +4,11 @@ import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
@@ -74,8 +77,8 @@ public final class HandLayerPass implements AutoCloseable {
     /** A glow is soft enough for a quarter of the display's pixels each way. */
     private static final int GLOW_DIVISOR = 4;
 
-    private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R8G8B8A8_UNORM;
-    private static final int LIGHT_FORMAT = VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    private static final PixelFormat PICTURE_FORMAT = PixelFormat.RGBA8;
+    private static final PixelFormat LIGHT_FORMAT = PixelFormat.R11G11B10F;
 
     private static final double NS_PER_SECOND = 1e9;
     /** For a frame that has no light of one before it to go on from. */
@@ -111,13 +114,12 @@ public final class HandLayerPass implements AutoCloseable {
         this.gpu = gpu;
         this.bloom = new Bloom(gpu, scene, "bloom of the hands");
         this.settings = new FrameBuffers(
-                gpu, "hand settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+                gpu, "hand settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
         this.picture = new ImageSlot(gpu, "hands", PICTURE_FORMAT);
-        this.behind = new ImageSlot(gpu, "picture behind the hands", PICTURE_FORMAT,
-                VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        this.behind = new ImageSlot(gpu, "picture behind the hands", PICTURE_FORMAT, ImageUse.COPY_TARGET);
         this.glow = new ImageSlot(gpu, "glow of the hands", LIGHT_FORMAT);
         this.eyeLight = SunflowerBuffer.deviceLocal(
-                gpu, "light at the camera", EYE_LIGHT_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                gpu, "light at the camera", EYE_LIGHT_BYTES, BufferUse.STORAGE);
         for (Stage stage : Stage.values()) {
             this.pipelines.put(stage, new ComputePipeline(gpu, stage.file, scene.descriptors, stage.bindings));
         }

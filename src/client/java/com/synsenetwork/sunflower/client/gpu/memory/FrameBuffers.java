@@ -10,11 +10,10 @@ public final class FrameBuffers implements AutoCloseable {
     private final Gpu gpu;
     private final SunflowerBuffer[] buffers = new SunflowerBuffer[Gpu.FRAMES_IN_FLIGHT];
 
-    /** @param usage {@code VkBufferUsageFlags} */
-    public FrameBuffers(Gpu gpu, String label, long sizeBytes, int usage) {
+    public FrameBuffers(Gpu gpu, String label, long sizeBytes, BufferUse... uses) {
         this.gpu = gpu;
         for (int i = 0; i < this.buffers.length; i++) {
-            this.buffers[i] = SunflowerBuffer.hostVisible(gpu, label, sizeBytes, usage);
+            this.buffers[i] = SunflowerBuffer.hostVisible(gpu, label, sizeBytes, uses);
         }
     }
 

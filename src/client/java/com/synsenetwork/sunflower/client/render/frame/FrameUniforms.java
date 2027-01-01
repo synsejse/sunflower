@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
@@ -22,7 +23,6 @@ import org.joml.Vector2fc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * Per-frame uniform buffers mirrored by {@code Frame} in {@code frame.slang}, and the previous frame's view.
@@ -107,7 +107,7 @@ public final class FrameUniforms implements AutoCloseable {
         this.lights = lights;
         this.wakes = wakes;
         this.modSky = modSky;
-        this.buffers = new FrameBuffers(gpu, "frame uniforms", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.buffers = new FrameBuffers(gpu, "frame uniforms", SIZE_BYTES, BufferUse.UNIFORMS);
     }
 
     public SunflowerBuffer buffer() {

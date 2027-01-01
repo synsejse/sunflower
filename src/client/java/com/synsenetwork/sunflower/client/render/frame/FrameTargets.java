@@ -2,11 +2,12 @@ package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -22,165 +23,165 @@ public final class FrameTargets implements AutoCloseable {
     /** Every image that only lives for one frame, or for two if {@link #isKept}. */
     public enum Target {
         /** sRGB texture times tint; alpha is the kind of surface, {@code KIND_*}. */
-        ALBEDO("albedo", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        ALBEDO("albedo", PixelFormat.RGBA8),
         /** World-space shading normal (geometric on plants for NRD) and linear roughness, 0 in the sky. */
-        NORMAL_ROUGHNESS("normal roughness", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        NORMAL_ROUGHNESS("normal roughness", PixelFormat.RGBA16F),
         /** Linear depth, negative in front of the camera, {@code SKY_VIEW_Z} in the sky. */
-        VIEW_Z("view depth", VK12.VK_FORMAT_R32_SFLOAT),
+        VIEW_Z("view depth", PixelFormat.R32F),
         /**
          * Previous minus current UV, previous minus current view depth, and 1 on dynamic geometry, 0.75 on particles
          * or the kind of foliage, see {@code encodeFoliage} in {@code foliage.slang}.
          */
-        MOTION_VECTORS("motion vectors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        MOTION_VECTORS("motion vectors", PixelFormat.RGBA16F),
         /**
          * Motion of the layer that shows most in the picture, from translucency_pass.slang. Previous minus current
          * UV, view depth for TAA, and the same dynamic marker as MOTION_VECTORS.
          */
-        PICTURE_MOTION("picture motion", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        PICTURE_MOTION("picture motion", PixelFormat.RGBA16F),
         /** Octahedral geometric normal (shading on plants), sky light, block light. See swapPlantNormals in Slang. */
-        SURFACE_META("surface meta", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        SURFACE_META("surface meta", PixelFormat.RGBA8),
         /**
          * How far refraction has moved the surface from where the camera ray would have met it, or in the sky how much
          * it has turned the ray. Two half floats in the plane of the view or an octahedral direction, then the
          * full float distance to the water, 0 without any. See refraction.slang.
          */
-        REFRACTION("refraction", VK12.VK_FORMAT_R32G32_UINT),
+        REFRACTION("refraction", PixelFormat.RG32UI),
         /**
          * Light of all translucent surfaces, gamma-encoded, and how far away the nearest one is, 0 without one. The
          * G-buffer pass leaves 0 in alpha for no layer, a positive distance to request a layer search or
          * a single water hit with negative alpha, see {@code waterLayer} in {@code ray_traversal.slang}.
          */
-        TRANSLUCENT_ADD("translucent light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        TRANSLUCENT_ADD("translucent light", PixelFormat.RGBA16F),
         /**
          * Light on the water, glass or smoke that shows most in each square of pixels, before its color, and how far
          * away it comes from in blocks. See layer_light.slang.
          */
-        LAYER_LIGHT("light on water, glass and smoke", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        LAYER_LIGHT("light on water, glass and smoke", PixelFormat.RGBA16F, 2),
         /**
          * Its geometric normal, and in alpha one of the constants of layer_light.slang. NRD reads that as roughness,
          * which diffuse light has no use for. The next two are as VIEW_Z and MOTION_VECTORS.
          */
-        LAYER_NORMAL("normal of water and glass", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        LAYER_DEPTH("depth of water and glass", VK12.VK_FORMAT_R32_SFLOAT, 2),
-        LAYER_MOTION("motion of water and glass", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        LAYER_NORMAL("normal of water and glass", PixelFormat.RGBA16F, 2),
+        LAYER_DEPTH("depth of water and glass", PixelFormat.R32F, 2),
+        LAYER_MOTION("motion of water and glass", PixelFormat.RGBA16F, 2),
         /** The same four for what that mirrors, which lies behind the mirror here, and without the sun's light. */
-        MIRROR_LIGHT("light in mirrors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        MIRROR_NORMAL("normal in mirrors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
-        MIRROR_DEPTH("depth in mirrors", VK12.VK_FORMAT_R32_SFLOAT, 2),
-        MIRROR_MOTION("motion in mirrors", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        MIRROR_LIGHT("light in mirrors", PixelFormat.RGBA16F, 2),
+        MIRROR_NORMAL("normal in mirrors", PixelFormat.RGBA16F, 2),
+        MIRROR_DEPTH("depth in mirrors", PixelFormat.R32F, 2),
+        MIRROR_MOTION("motion in mirrors", PixelFormat.RGBA16F, 2),
         /** What they leave of the light in the air behind them, and of the gamma-encoded picture behind them. */
-        TRANSLUCENT_MUL("translucent transmission", VK12.VK_FORMAT_R8_UNORM),
+        TRANSLUCENT_MUL("translucent transmission", PixelFormat.R8),
         /** Light that the surface gives off by itself, linear RGB. */
-        EMISSION("emission", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
+        EMISSION("emission", PixelFormat.R11G11B10F),
         /** Metalness and reflectance, {@code Gloss} in {@code brdf.slang}. */
-        MATERIAL("material", VK12.VK_FORMAT_R8G8_UNORM),
+        MATERIAL("material", PixelFormat.RG8),
         /**
          * How much of the sun's light arrives at the surface, in the color with the most and per color channel, as
          * {@code packSunVisibility} in {@code sun_visibility.slang} stores it.
          */
-        SUN_SHADOW("sun shadow", VK12.VK_FORMAT_R8G8B8A8_UNORM),
+        SUN_SHADOW("sun shadow", PixelFormat.RGBA8),
         /** How far that shadow has to be blurred in blocks, for {@code FrameDenoisers}. */
-        SUN_PENUMBRA("sun penumbra", VK12.VK_FORMAT_R16_SFLOAT),
+        SUN_PENUMBRA("sun penumbra", PixelFormat.R16F),
         /** Light straight from emissive blocks, before it meets the surface's color, and the distance it came from. */
-        EMISSIVE_DIFFUSE("emissive diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        EMISSIVE_DIFFUSE("emissive diffuse light", PixelFormat.RGBA16F),
         /**
          * Which emissive block lit one pixel of every square, and how much, {@code LightSample} in
          * {@code light_sample.slang}. The next frame compares itself to it.
          */
-        LIGHT_SAMPLE("light sample", VK12.VK_FORMAT_R32G32B32A32_UINT, 3),
+        LIGHT_SAMPLE("light sample", PixelFormat.RGBA32UI, 3),
         /** How much of that light has come or gone since the previous frame, and how much there is or was. */
-        LIGHT_CHANGE("light change", VK12.VK_FORMAT_R16G16_SFLOAT, 3),
+        LIGHT_CHANGE("light change", PixelFormat.RG16F, 3),
         /**
          * How much of the past {@code FrameDenoisers} may keep, 1 where the light of emissive blocks is as it was. The
          * next frame adds to it.
          */
-        LIGHT_CONFIDENCE("light confidence", VK12.VK_FORMAT_R8_UNORM, 12),
+        LIGHT_CONFIDENCE("light confidence", PixelFormat.R8, 12),
         /**
          * Where {@code FrameDenoisers} may keep the past of another surface than the one in the pixel now, from 0 to 1.
          * See history_tolerance_pass.slang.
          */
-        HISTORY_TOLERANCE("history tolerance", VK12.VK_FORMAT_R8_UNORM),
+        HISTORY_TOLERANCE("history tolerance", PixelFormat.R8),
         /** Diffuse light before albedo, except direct sun, and how far away it comes from in blocks. */
-        DIFFUSE("diffuse light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        DIFFUSE("diffuse light", PixelFormat.RGBA16F),
         /**
          * Where the surface is and how light falls on it, {@code surface_point.slang}. The reservoirs belong to it, so
          * the next frame reads it too.
          */
-        SURFACE_POINT("surface point", VK12.VK_FORMAT_R32G32B32A32_UINT),
+        SURFACE_POINT("surface point", PixelFormat.RGBA32UI),
         /** Reflected radiance before specular reflectance, except direct sun, and the same distance. */
-        SPECULAR("specular light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        SPECULAR("specular light", PixelFormat.RGBA16F),
         /**
          * Lightshafts or the End's beams, linear RGB, and 1. In the Nether the storm's gamma-encoded color instead,
          * and how much it lets through of what is behind.
          */
-        VOLUMETRICS("volumetrics", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 2),
+        VOLUMETRICS("volumetrics", PixelFormat.RGBA16F, 2),
         /** The glow of the air around emissive blocks, as the square of how bright it looks. */
-        LIGHT_FOG("colored light fog", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32, 2),
+        LIGHT_FOG("colored light fog", PixelFormat.R11G11B10F, 2),
         /** How many blocks the camera can see in each column of {@code air_grid.slang}. */
-        AIR_REACH("reach of the air", VK12.VK_FORMAT_R32_SFLOAT, 8),
+        AIR_REACH("reach of the air", PixelFormat.R32F, 8),
         /**
          * How much light of the sun, the moon, or the End reaches the air in each cell of {@code air_grid.slang}, and
          * how many frames that is the average of. The next frame adds to it.
          */
-        AIR_SUNLIGHT("sunlight in the air", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 8, 64),
+        AIR_SUNLIGHT("sunlight in the air", PixelFormat.RGBA16F, 8, 64),
         /**
          * The same for the light of emissive blocks, to the fourth power of how bright it looks, as noise has to be
          * averaged before the root.
          */
-        AIR_GLOW("glow in the air", VK12.VK_FORMAT_R16G16B16A16_SFLOAT, 8, 64),
+        AIR_GLOW("glow in the air", PixelFormat.RGBA16F, 8, 64),
         /**
          * The clouds before everything else, gamma-encoded and without the aurora's glow and blindness, and how much
          * they let through of what is behind. The next frame adds to them.
          */
-        CLOUDS("clouds", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        CLOUDS("clouds", PixelFormat.RGBA16F),
         /**
          * How far away the first of them are, how many samples they are made of, and how much a surface hides of them,
          * {@code CloudRecord} in {@code cloud_history.slang}.
          */
-        CLOUD_RECORD("cloud record", VK12.VK_FORMAT_R32_UINT),
+        CLOUD_RECORD("cloud record", PixelFormat.R32UI),
         /** The scene's linear light, only while a debug view needs it apart, see {@link #sceneLight}. */
-        SCENE_LIGHT("scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        SCENE_LIGHT("scene light", PixelFormat.RGBA16F),
         /**
          * The scene's linear light after temporal anti-aliasing, and how many frames it is made of. The next frame adds
          * to it.
          */
-        ANTI_ALIASED("anti-aliased scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
+        ANTI_ALIASED("anti-aliased scene light", PixelFormat.RGBA16F),
         /**
          * How fast the surface that it is of moves by itself, as a share of 16 pixels per frame. Where the next frame
          * finds something slower, that was hidden behind it.
          */
-        ANTI_ALIASED_SPEED("speed of the anti-aliased surface", VK12.VK_FORMAT_R8_UNORM),
+        ANTI_ALIASED_SPEED("speed of the anti-aliased surface", PixelFormat.R8),
         /**
          * Reverse-Z depth for {@code HdrOutput.show}, 0 in the sky. Only warp keeps the previous frame.
          */
-        DEPTH("depth", VK12.VK_FORMAT_R32_SFLOAT),
+        DEPTH("depth", PixelFormat.R32F),
         /**
          * What {@code DlssLibrary.Guides} hands to Ray Reconstruction, see reconstruction_guides_pass.slang. The first
          * two are linear RGB, the last one is laid out as PICTURE_MOTION.
          */
-        GUIDE_DIFFUSE_ALBEDO("diffuse albedo guide", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
-        GUIDE_SPECULAR_ALBEDO("specular albedo guide", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32),
-        GUIDE_NORMAL_ROUGHNESS("normal roughness guide", VK12.VK_FORMAT_R16G16B16A16_SFLOAT),
-        GUIDE_SPECULAR_MOTION("specular motion guide", VK12.VK_FORMAT_R16G16_SFLOAT),
+        GUIDE_DIFFUSE_ALBEDO("diffuse albedo guide", PixelFormat.R11G11B10F),
+        GUIDE_SPECULAR_ALBEDO("specular albedo guide", PixelFormat.R11G11B10F),
+        GUIDE_NORMAL_ROUGHNESS("normal roughness guide", PixelFormat.RGBA16F),
+        GUIDE_SPECULAR_MOTION("specular motion guide", PixelFormat.RG16F),
         /** What is shown instead of the colour while a debug view is on. */
-        DEBUG("debug view", VK12.VK_FORMAT_R8G8B8A8_UNORM);
+        DEBUG("debug view", PixelFormat.RGBA8);
 
         private final String label;
-        private final int format;
+        private final PixelFormat format;
         /** Screen pixels that one texel covers in each direction. */
         private final int divisor;
         /** Slices one behind the other, 1 for an image of the screen. */
         private final int depth;
 
-        Target(String label, int format) {
+        Target(String label, PixelFormat format) {
             this(label, format, 1);
         }
 
-        Target(String label, int format, int divisor) {
+        Target(String label, PixelFormat format, int divisor) {
             this(label, format, divisor, 1);
         }
 
-        Target(String label, int format, int divisor, int depth) {
+        Target(String label, PixelFormat format, int divisor, int depth) {
             this.label = label;
             this.format = format;
             this.divisor = divisor;
@@ -315,7 +316,7 @@ public final class FrameTargets implements AutoCloseable {
         long pixels = (long) Math.ceilDiv(this.width, RESERVOIR_BLOCK_SIZE) * RESERVOIR_BLOCK_SIZE
                 * Math.ceilDiv(this.height, RESERVOIR_BLOCK_SIZE) * RESERVOIR_BLOCK_SIZE;
         return SunflowerBuffer.deviceLocal(this.gpu, label, pixels * RESERVOIR_ARRAYS * reservoirBytes,
-                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                BufferUse.STORAGE);
     }
 
     private void fit(ImageSlot slot, Target target, boolean isNeeded) {

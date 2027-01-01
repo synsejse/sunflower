@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationScratchBuffer;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
@@ -21,7 +22,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildGeometryInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildRangeInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildSizesInfoKHR;
@@ -95,12 +95,9 @@ public final class TlasBuilder implements AutoCloseable {
             this.instanceCapacity = instanceCapacity;
             this.recordCapacity = recordCapacity;
             this.instances = SunflowerBuffer.hostVisible(gpu, "TLAS instances",
-                    (long) instanceCapacity * INSTANCE_BYTES,
-                    VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
-                            | KHRAccelerationStructure
-                                    .VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR);
+                    (long) instanceCapacity * INSTANCE_BYTES, BufferUse.BUILD_INPUT);
             this.records = SunflowerBuffer.hostVisible(gpu, "geometry records", (long) recordCapacity * RECORD_BYTES,
-                    VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                    BufferUse.STORAGE);
             this.structure = new AccelerationStructure(gpu, "TLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
                     sizes.accelerationStructureSize());

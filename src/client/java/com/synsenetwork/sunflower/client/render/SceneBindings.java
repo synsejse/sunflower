@@ -2,6 +2,9 @@ package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
@@ -74,10 +77,9 @@ public final class SceneBindings implements AutoCloseable {
         this.effects = effects;
         this.modSky = modSky;
         this.skyPalette = SunflowerBuffer.deviceLocal(gpu, "sky palette", SKY_PALETTE_BYTES,
-                VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.endBeams = new SunflowerImage(gpu, "End beams", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32,
-                3 * BEAMS_SIDE_PIXELS, 2 * BEAMS_SIDE_PIXELS,
-                VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
+                BufferUse.STORAGE, BufferUse.UNIFORMS);
+        this.endBeams = new SunflowerImage(gpu, "End beams", PixelFormat.R11G11B10F,
+                3 * BEAMS_SIDE_PIXELS, 2 * BEAMS_SIDE_PIXELS, ImageUse.OUTPUT);
         this.descriptors = new DescriptorSets(gpu, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
                 Binding.UNIFORMS,
                 Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),

@@ -3,6 +3,8 @@ package com.synsenetwork.sunflower.client.render.warp;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
@@ -16,7 +18,6 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 /**
  * Turns the exposed HDR picture with the camera. Fills what comes into view at the edges
@@ -42,9 +43,9 @@ public final class FrameWarpPass implements AutoCloseable {
                 Binding.SAMPLED, Binding.IMAGE,
                 Binding.OUTPUT, Binding.OUTPUT);
         this.settings = new FrameBuffers(
-                gpu, "frame warp settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.color = new ImageSlot(gpu, "turned picture", VK12.VK_FORMAT_R16G16B16A16_SFLOAT);
-        this.depth = new ImageSlot(gpu, "turned depth", VK12.VK_FORMAT_R32_SFLOAT);
+                gpu, "frame warp settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
+        this.color = new ImageSlot(gpu, "turned picture", PixelFormat.RGBA16F);
+        this.depth = new ImageSlot(gpu, "turned depth", PixelFormat.R32F);
     }
 
     /** To the size of the display. Outside of {@link #record}, as new images need their own commands. */
