@@ -205,11 +205,10 @@ public final class PhotoMode implements AutoCloseable {
      *
      * @param view          where it is seen from, without a lens
      * @param sceneRevision {@link Scene#sceneRevision}
-     * @return {@code null} for a frame as in the game
      */
-    public @Nullable PhotoSample beginFrame(CameraView view, PictureSettings picture, long sceneRevision) {
+    public void beginFrame(CameraView view, PictureSettings picture, long sceneRevision) {
         if (!this.isOpen()) {
-            return null;
+            return;
         }
 
         boolean canStay = this.isWorldFrozen(Minecraft.getInstance()) && picture.isFinished();
@@ -217,11 +216,17 @@ public final class PhotoMode implements AutoCloseable {
                 ? new Scene(view, picture, sceneRevision, this.settings.player, this.settings.sky,
                         this.settings.photoScale)
                 : null;
-        return this.exposure.beginFrame(scene, this.settings.lens(), this.photoRequest != null);
+        this.exposure.beginFrame(scene, this.settings.lens(), this.photoRequest != null);
     }
 
-    /** @param sample what {@link #beginFrame} has returned */
-    public CameraView throughLens(CameraView view, @Nullable PhotoSample sample) {
+    /** What the frame adds to the {@link #exposure}, {@code null} for one as in the game. */
+    public @Nullable PhotoSample sample() {
+        return this.isOpen() ? this.exposure.sample() : null;
+    }
+
+    /** From where the frame is traced instead of {@code view}. */
+    public CameraView throughLens(CameraView view) {
+        PhotoSample sample = this.sample();
         return sample != null ? this.settings.lens().through(sample.lensPoint(), view) : view;
     }
 

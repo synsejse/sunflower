@@ -70,6 +70,7 @@ public final class LongExposure implements AutoCloseable {
     private int frames;
     /** Goes on through changes, which start anywhere in the sequence just as well. */
     private int sequenceIndex;
+    private @Nullable PhotoSample sample;
 
     /** @throws RuntimeException if the shader fails to load */
     public LongExposure(Gpu gpu, SceneBindings scene) {
@@ -85,16 +86,16 @@ public final class LongExposure implements AutoCloseable {
      *
      * @param scene      {@code null} if it can't stay the same, as while the world goes on
      * @param takesPhoto {@link PhotoSample#takesPhoto}
-     * @return {@code null} for a frame as in the game, which shows something new and starts over
      */
-    public @Nullable PhotoSample beginFrame(@Nullable Scene scene, PhotoLens lens, boolean takesPhoto) {
+    public void beginFrame(@Nullable Scene scene, PhotoLens lens, boolean takesPhoto) {
         boolean isSameScene = scene != null && scene.equals(this.scene);
         boolean isSameLens = this.lens != null && lens.matches(this.lens);
         this.scene = scene;
         this.lens = lens;
         if (!isSameScene) {
             this.frames = 0;
-            return null;
+            this.sample = null;
+            return;
         }
 
         if (!isSameLens) {
@@ -110,7 +111,13 @@ public final class LongExposure implements AutoCloseable {
         float keptWeight = isRaw
                 ? Float.MAX_VALUE
                 : Math.max(LAST_PICTURE_WEIGHT, this.frames * KEPT_WEIGHT_PER_FRAME);
-        return new PhotoSample(jitter, lensPoint, isRaw, weight, keptWeight, scene.photoScale(), takesPhoto);
+        this.sample = new PhotoSample(
+                jitter, lensPoint, isRaw, weight, keptWeight, scene.photoScale(), takesPhoto);
+    }
+
+    /** What the frame adds, {@code null} for one as in the game, which shows something new and starts over. */
+    public @Nullable PhotoSample sample() {
+        return this.sample;
     }
 
     /** How many frames of what the rays really find are in the picture. */
@@ -131,13 +138,12 @@ public final class LongExposure implements AutoCloseable {
     /**
      * The caller orders this against what writes {@code light} and what reads the pictures.
      *
-     * @param light  the scene's linear light, at the size of the window without a {@code sample}, or else as traced
-     * @param sample what {@link #beginFrame} has returned
+     * @param light the scene's linear light, at the size of the window without a {@link #sample}, or else as traced
      */
-    public void record(GpuCommands commands, SunflowerImage light, @Nullable PhotoSample sample) {
-        ExposureShare share = sample == null
+    public void record(GpuCommands commands, SunflowerImage light) {
+        ExposureShare share = this.sample == null
                 ? new ExposureShare(true, LAST_PICTURE_WEIGHT, 0)
-                : new ExposureShare(false, sample.weight(), sample.keptWeight());
+                : new ExposureShare(false, this.sample.weight(), this.sample.keptWeight());
         this.add(commands, light, this.average.get(), share);
         if (this.largeAverage.get() != null) {
             this.add(commands, light, this.largeAverage.get(), share);
@@ -168,6 +174,7 @@ public final class LongExposure implements AutoCloseable {
     /** Forgets the pictures and frees their images. */
     public void release() {
         this.scene = null;
+        this.sample = null;
         this.frames = 0;
         this.average.release();
         this.largeAverage.release();

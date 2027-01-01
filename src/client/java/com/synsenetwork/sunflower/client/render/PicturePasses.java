@@ -102,7 +102,7 @@ public final class PicturePasses implements AutoCloseable {
             scene = this.weather.picture();
         }
         if (this.photoMode.isOpen()) {
-            this.photoMode.exposure().record(commands, scene, view.photo());
+            this.photoMode.exposure().record(commands, scene);
             commands.barriers.computeToCompute();
             scene = this.photoMode.exposure().picture(view.pictureScale());
         }

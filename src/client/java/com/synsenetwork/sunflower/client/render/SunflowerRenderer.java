@@ -18,7 +18,6 @@ import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import com.synsenetwork.sunflower.client.render.hand.HandCapture;
 import com.synsenetwork.sunflower.client.render.photo.PhotoFiles;
 import com.synsenetwork.sunflower.client.render.photo.PhotoMode;
-import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import com.synsenetwork.sunflower.client.render.post.PictureLook;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
@@ -216,8 +215,8 @@ public final class SunflowerRenderer implements AutoCloseable {
                                     CameraView ahead, PictureLook look) {
         CameraView widened = ahead.widened(
                 (float) settings.width() / target.width, (float) settings.height() / target.height);
-        PhotoSample photo = this.photoMode.beginFrame(widened, settings, this.scene.revision());
-        CameraView tracedFrom = this.photoMode.throughLens(widened, photo);
+        this.photoMode.beginFrame(widened, settings, this.scene.revision());
+        CameraView tracedFrom = this.photoMode.throughLens(widened);
         // The margin of the traced picture doesn't count, as it changes the focal length by as much as the height.
         float pixelSpread = 2F * settings.height()
                 / (this.projection.m11() * target.height * settings.tracedHeight());
@@ -225,8 +224,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         FrameWarp warp = this.output.frameWarp;
         int unusedX = warp.unusedMargin(target.width, settings.width(), settings.tracedWidth());
         int unusedY = warp.unusedMargin(target.height, settings.height(), settings.tracedHeight());
-        FrameView view = this.uniforms.write(tracedFrom, pixelSpread, state, settings, look.exposure(), photo,
-                unusedX, unusedY, this.light.denoisers.isAvailable());
+        FrameView view = this.uniforms.write(tracedFrom, pixelSpread, state, settings, look.exposure(),
+                this.photoMode.sample(), unusedX, unusedY, this.light.denoisers.isAvailable());
         if (!view.hasHistory()) {
             this.resetFrameHistory();
         } else if (view.newMedium()) {
