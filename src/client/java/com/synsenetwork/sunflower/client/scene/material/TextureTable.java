@@ -84,7 +84,7 @@ public final class TextureTable implements AutoCloseable {
             this.whiteSampler = pSampler.get(0);
         }
         this.images = VkDescriptorImageInfo.calloc(capacity);
-        this.images.get(WHITE).imageView(this.white.view).sampler(this.whiteSampler)
+        this.images.get(WHITE).imageView(this.white.view.handle()).sampler(this.whiteSampler)
                 .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL);
     }
 

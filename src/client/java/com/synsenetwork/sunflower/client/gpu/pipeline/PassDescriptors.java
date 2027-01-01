@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
@@ -57,13 +58,13 @@ public final class PassDescriptors implements AutoCloseable {
         this.image(binding, image.view);
     }
 
-    public void image(int binding, long view) {
-        this.images.position(binding).imageView(view);
+    public void image(int binding, ImageView view) {
+        this.images.position(binding).imageView(view.handle());
     }
 
     /** For {@link Binding#SAMPLED} ones that need another sampler. */
-    public void image(int binding, long view, long sampler) {
-        this.images.position(binding).imageView(view).sampler(sampler);
+    public void image(int binding, ImageView view, long sampler) {
+        this.images.position(binding).imageView(view.handle()).sampler(sampler);
     }
 
     /** Pushes what each binding was last set to. All of them must have been set. */

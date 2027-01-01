@@ -1,12 +1,13 @@
 package com.synsenetwork.sunflower.client.fsr;
 
+import com.synsenetwork.sunflower.client.gpu.ColorSpace;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.joml.Vector3fc;
-import org.lwjgl.vulkan.EXTSwapchainColorspace;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -246,24 +247,24 @@ public final class FsrFrameGenerationLibrary {
      *
      * @param finishedPicture the frame as it is shown, an image as large as {@code between} and of its format
      * @param between         where the result goes, in the format that the context was made for
-     * @param colorSpace      Vulkan's, of the swapchain, which says how FP16 pictures are encoded
+     * @param colorSpace      how FP16 pictures are encoded
      * @param peakNits        the brightest that an HDR display can show
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
-    public void generate(MemorySegment context, GpuCommands commands, long frameNumber, long finishedPicture,
-                         SunflowerImage between, int colorSpace, int peakNits, boolean resets) {
+    public void generate(MemorySegment context, GpuCommands commands, long frameNumber, ImageView finishedPicture,
+                         SunflowerImage between, ColorSpace colorSpace, int peakNits, boolean resets) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(GENERATE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, GENERATE_TYPE);
             desc.set(JAVA_LONG, GENERATE_COMMAND_LIST, commands.buffer.address());
             int format = this.ffxFormat(between.format);
             if (format == FfxApi.FORMAT_RGBA16F) {
-                boolean hdr10 = colorSpace == EXTSwapchainColorspace.VK_COLOR_SPACE_HDR10_ST2084_EXT;
-                desc.set(JAVA_INT, GENERATE_TRANSFER_FUNCTION, hdr10 ? TRANSFER_PQ : TRANSFER_SCRGB);
+                desc.set(JAVA_INT, GENERATE_TRANSFER_FUNCTION,
+                        colorSpace == ColorSpace.HDR10 ? TRANSFER_PQ : TRANSFER_SCRGB);
                 desc.set(JAVA_FLOAT, GENERATE_MAX_LUMINANCE, peakNits);
             }
-            this.api.describe(desc, GENERATE_PRESENT_COLOR, finishedPicture, between.width, between.height,
-                    format, FfxApi.USAGE_READ_ONLY);
+            this.api.describe(desc, GENERATE_PRESENT_COLOR, finishedPicture.image(), finishedPicture.width(),
+                    finishedPicture.height(), format, FfxApi.USAGE_READ_ONLY);
             this.api.describe(desc, GENERATE_OUTPUTS, between.handle, between.width, between.height,
                     format, FfxApi.USAGE_STORAGE);
             desc.set(JAVA_INT, GENERATE_FRAME_COUNT, 1);

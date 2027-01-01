@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
@@ -99,11 +100,11 @@ public final class DescriptorSets implements AutoCloseable {
     }
 
     /** {@code sampler} is 0 for storage and sampled images without a combined sampler. */
-    public void image(int binding, long view, long sampler) {
+    public void image(int binding, ImageView view, long sampler) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkWriteDescriptorSet.Buffer write = this.write(stack, binding);
             write.pImageInfo(VkDescriptorImageInfo.calloc(1, stack)
-                    .imageView(view)
+                    .imageView(view.handle())
                     .sampler(sampler)
                     .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL));
             VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(), write, null);

@@ -9,9 +9,8 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
@@ -162,13 +161,11 @@ public abstract class VulkanGpuSurfaceMixin {
             return;
         }
 
-        int width = textureView.getWidth(0);
-        int height = textureView.getHeight(0);
-        renderer.hdr().prepare(this.surface, width, height);
+        ImageView mainTarget = ImageView.of(textureView);
+        renderer.hdr().prepare(this.surface, mainTarget.width(), mainTarget.height());
         renderer.framePresenter().showBetween((VulkanCommandEncoder) commandEncoder, this.swapchain,
                 this.swapchainImages, this.presentSemaphores, this.swapchainWidth, this.swapchainHeight,
-                ((VulkanGpuTexture) textureView.texture()).vkImage(),
-                ((VulkanGpuTextureView) textureView).vkImageView(), width, height);
+                mainTarget);
     }
 
     /** An HDR display gets what {@code HdrOutput} makes of the main target, through the same blit. */
@@ -179,8 +176,8 @@ public abstract class VulkanGpuSurfaceMixin {
                                       Operation<Void> original, @Local(argsOnly = true) GpuTextureView textureView) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null && renderer.hdr().display.isHdr()) {
-            source = renderer.hdr().present(new GpuCommands(renderer.gpu(), cb), source,
-                    ((VulkanGpuTextureView) textureView).vkImageView());
+            GpuCommands commands = new GpuCommands(renderer.gpu(), cb);
+            source = renderer.hdr().present(commands, ImageView.of(textureView)).image();
         }
         original.call(cb, source, sourceLayout, swapchainImage, swapchainLayout, regions, filter);
     }

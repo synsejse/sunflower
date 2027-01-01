@@ -8,6 +8,7 @@ import com.synsenetwork.sunflower.client.gpu.EarlySubmit;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import it.unimi.dsi.fastutil.longs.LongList;
@@ -208,14 +209,14 @@ public final class FramePresenter implements AutoCloseable {
      *
      * @param swapchainImages   all of them
      * @param presentSemaphores vanilla's, one per image
-     * @param mainColorImage    what vanilla is about to blit, {@code mainWidth} by {@code mainHeight}
+     * @param mainTarget        what vanilla is about to blit
      */
     public void showBetween(VulkanCommandEncoder encoder, long swapchain, LongList swapchainImages,
-                            long[] presentSemaphores, int swapchainWidth, int swapchainHeight, long mainColorImage,
-                            long mainColorView, int mainWidth, int mainHeight) {
+                            long[] presentSemaphores, int swapchainWidth, int swapchainHeight,
+                            ImageView mainTarget) {
         this.pending = List.of();
         this.skippedFrame = null;
-        if (this.closed || !this.generator.isReady(mainWidth, mainHeight)) {
+        if (this.closed || !this.generator.isReady(mainTarget)) {
             return;
         }
         if (this.picturesPerFrame == 0) {
@@ -226,9 +227,9 @@ public final class FramePresenter implements AutoCloseable {
         GpuCommands commands = new GpuCommands(this.gpu, encoder.allocateAndBeginTransientCommandBuffer());
         // Vanilla has just drawn its HUD. An HDR display gets another image than the main target, which the vendor
         // has to read then, and which vanilla's blit shows next without writing it again.
-        long finishedImage = mainColorImage;
+        ImageView finished = mainTarget;
         if (this.hdr.display.isHdr()) {
-            finishedImage = this.hdr.present(commands, mainColorImage, mainColorView);
+            finished = this.hdr.present(commands, mainTarget);
             commands.barriers.aroundVendorCommands();
         } else {
             commands.barriers.full();
@@ -256,15 +257,15 @@ public final class FramePresenter implements AutoCloseable {
                 // This one overwrites the picture that the blit below still copies from.
                 commands.barriers.aroundVendorCommands();
             }
-            SunflowerImage between = this.generator.record(commands, finishedImage, index, this.picturesPerFrame);
+            SunflowerImage between = this.generator.record(commands, finished, index, this.picturesPerFrame);
             // Vanilla reads its main target again after this, as does the blit below.
             commands.barriers.aroundVendorCommands();
             // The image has to be shown now that it is acquired: without a picture for it, the frame itself again.
-            long source = between != null ? between.handle : finishedImage;
+            ImageView source = between != null ? between.view : finished;
             long swapchainImage = swapchainImages.getLong(imageIndex);
             commands.barriers.acquiredToBlit(swapchainImage);
-            this.blit(commands, source, swapchainImage, Math.min(swapchainWidth, mainWidth),
-                    Math.min(swapchainHeight, mainHeight));
+            this.blit(commands, source, swapchainImage, Math.min(swapchainWidth, mainTarget.width()),
+                    Math.min(swapchainHeight, mainTarget.height()));
             commands.barriers.blitToPresent(swapchainImage);
             this.gpu.check(VK12.vkEndCommandBuffer(commands.buffer), "Failed to end command buffer");
 
@@ -310,7 +311,7 @@ public final class FramePresenter implements AutoCloseable {
     }
 
     /** Upside down, as vanilla's main target has row 0 at the bottom of the screen. */
-    private void blit(GpuCommands commands, long source, long swapchainImage, int width, int height) {
+    private void blit(GpuCommands commands, ImageView source, long swapchainImage, int width, int height) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkImageBlit.Buffer region = VkImageBlit.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
@@ -319,7 +320,7 @@ public final class FramePresenter implements AutoCloseable {
             region.dstOffsets(0).set(0, height, 0);
             region.dstOffsets(1).set(width, 0, 1);
 
-            VK12.vkCmdBlitImage(commands.buffer, source, VK12.VK_IMAGE_LAYOUT_GENERAL, swapchainImage,
+            VK12.vkCmdBlitImage(commands.buffer, source.image(), VK12.VK_IMAGE_LAYOUT_GENERAL, swapchainImage,
                     VK12.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region, VK12.VK_FILTER_NEAREST);
         }
     }

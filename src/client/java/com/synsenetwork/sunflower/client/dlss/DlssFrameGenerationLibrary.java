@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.dlss;
 
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -102,7 +103,7 @@ public final class DlssFrameGenerationLibrary {
      * between the two take the same images and come in order. The caller orders each after what wrote the images and
      * what reads {@code between} after it, as NGX says nothing of the stages it uses.
      *
-     * @param finishedPicture the frame as it is shown, with the view of it that NGX reads
+     * @param finishedPicture the frame as it is shown
      * @param withoutHud      the same before what stays in place on screen was drawn
      * @param depth           {@code R32_SFLOAT}: reverse-Z, as large as the picture
      * @param motion          where each pixel was in the last frame minus where it is, in UV and without the jitter, of
@@ -113,14 +114,14 @@ public final class DlssFrameGenerationLibrary {
      * @param count           how many there are, up to {@link #maxFramesBetween}
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
-    public void evaluate(Feature feature, GpuCommands commands, long finishedPicture, long finishedPictureView,
+    public void evaluate(Feature feature, GpuCommands commands, ImageView finishedPicture,
                          SunflowerImage withoutHud, SunflowerImage depth, SunflowerImage motion,
                          SunflowerImage between, Camera camera, long frameNumber, int index, int count,
                          boolean resets) {
         NgxParameters parameters = feature.parameters();
         try (Arena arena = Arena.ofConfined()) {
-            parameters.setPointer("DLSSG.Backbuffer", this.library.imageResource(arena, finishedPictureView,
-                    finishedPicture, between.format, between.width, between.height, false));
+            parameters.setPointer("DLSSG.Backbuffer", this.library.imageResource(
+                    arena, finishedPicture, between.format, false));
             parameters.setPointer("DLSSG.MVecs", this.resource(arena, motion, false));
             parameters.setPointer("DLSSG.Depth", this.resource(arena, depth, false));
             parameters.setPointer("DLSSG.HUDLess", this.resource(arena, withoutHud, false));
@@ -158,8 +159,7 @@ public final class DlssFrameGenerationLibrary {
             parameters.setFloat("DLSSG.CameraFOV", camera.verticalAngle());
             parameters.setFloat("DLSSG.CameraAspectRatio", camera.aspectRatio());
 
-            parameters.setUnsigned("DLSSG.ColorBuffersHDR",
-                    between.format == PixelFormat.RGBA16F ? 1 : 0);
+            parameters.setUnsigned("DLSSG.ColorBuffersHDR", between.format == PixelFormat.RGBA16F ? 1 : 0);
             parameters.setUnsigned("DLSSG.DepthInverted", 1);
             parameters.setUnsigned("DLSSG.CameraMotionIncluded", 1);
             parameters.setUnsigned("DLSSG.Reset", resets ? 1 : 0);
@@ -184,8 +184,7 @@ public final class DlssFrameGenerationLibrary {
     }
 
     private MemorySegment resource(Arena arena, SunflowerImage image, boolean writes) {
-        return this.library.imageResource(arena, image.view, image.handle, image.format, image.width, image.height,
-                writes);
+        return this.library.imageResource(arena, image.view, image.format, writes);
     }
 
     private MemorySegment matrix(Arena arena, Matrix4fc matrix) {

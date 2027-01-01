@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
@@ -60,9 +61,10 @@ public final class Bloom implements AutoCloseable {
     private void dispatch(GpuCommands commands, ComputePipeline pipeline, SunflowerImage image,
                           int source, int target) {
         commands.barriers.computeToCompute();
+        ImageView output = image.levelView(target);
         pipeline.descriptors.image(0, image.levelView(source));
-        pipeline.descriptors.image(1, image.levelView(target));
-        pipeline.dispatch(commands, Math.max(image.width >> target, 1), Math.max(image.height >> target, 1));
+        pipeline.descriptors.image(1, output);
+        pipeline.dispatch(commands, output.width(), output.height());
     }
 
     public long imageBytes() {

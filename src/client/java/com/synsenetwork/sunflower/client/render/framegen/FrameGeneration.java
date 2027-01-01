@@ -1,6 +1,8 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
+import com.synsenetwork.sunflower.client.gpu.ColorSpace;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import net.minecraft.world.phys.Vec3;
@@ -59,12 +61,12 @@ public interface FrameGeneration {
      * @param frameMs         milliseconds since the frame before
      * @param finishedPicture the frame as the display gets it, with everything on it
      * @param between         where the result goes
-     * @param colorSpace      Vulkan's, of the swapchain, which is how all three pictures are encoded
+     * @param colorSpace      how all three pictures are encoded
      * @param peakNits        the brightest that an HDR display can show
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
     record Frame(long number, int index, int count, SunflowerImage depth, SunflowerImage motion, CameraView view,
-                 Vec3 anchor, float frameMs, long finishedPicture, SunflowerImage between, int colorSpace,
-                 int peakNits, boolean resets) {
+                 Vec3 anchor, float frameMs, ImageView finishedPicture, SunflowerImage between,
+                 ColorSpace colorSpace, int peakNits, boolean resets) {
     }
 }

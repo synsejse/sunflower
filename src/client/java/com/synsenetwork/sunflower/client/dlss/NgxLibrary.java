@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.dlss;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.lwjgl.system.Platform;
 import org.lwjgl.system.libffi.FFIType;
@@ -428,17 +429,16 @@ public final class NgxLibrary {
      *
      * @param writes whether NGX writes to it, which needs {@link ImageUse#OUTPUT}
      */
-    MemorySegment imageResource(Arena arena, long view, long image, PixelFormat format, int width, int height,
-                                boolean writes) {
+    MemorySegment imageResource(Arena arena, ImageView view, PixelFormat format, boolean writes) {
         MemorySegment resource = arena.allocate(RESOURCE_BYTES, ADDRESS.byteAlignment());
-        resource.set(JAVA_LONG, RESOURCE_VIEW, view);
-        resource.set(JAVA_LONG, RESOURCE_IMAGE, image);
+        resource.set(JAVA_LONG, RESOURCE_VIEW, view.handle());
+        resource.set(JAVA_LONG, RESOURCE_IMAGE, view.image());
         resource.set(JAVA_INT, RESOURCE_ASPECT_MASK, ASPECT_COLOR);
         resource.set(JAVA_INT, RESOURCE_LEVEL_COUNT, 1);
         resource.set(JAVA_INT, RESOURCE_LAYER_COUNT, 1);
         resource.set(JAVA_INT, RESOURCE_FORMAT, format.vulkan);
-        resource.set(JAVA_INT, RESOURCE_WIDTH, width);
-        resource.set(JAVA_INT, RESOURCE_HEIGHT, height);
+        resource.set(JAVA_INT, RESOURCE_WIDTH, view.width());
+        resource.set(JAVA_INT, RESOURCE_HEIGHT, view.height());
         resource.set(JAVA_BOOLEAN, RESOURCE_READ_WRITE, writes);
         return resource;
     }

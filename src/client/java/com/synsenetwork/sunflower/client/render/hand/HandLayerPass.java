@@ -9,6 +9,7 @@ import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
@@ -20,8 +21,6 @@ import com.synsenetwork.sunflower.client.render.post.Bloom;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkImageCopy;
 
 import java.nio.ByteBuffer;
 import java.util.EnumMap;
@@ -242,11 +241,10 @@ public final class HandLayerPass implements AutoCloseable {
      * Lays the hands of the last {@link #record} over vanilla's main target, which is as large as the display, once.
      * Does nothing without any. The caller has to order it after whatever else has drawn there or read from there.
      *
-     * @param backdrop SDR world snapshot, or zero to copy the world here if a hand glows
-     * @param targetImage its {@code RGBA8} colour image, in {@code VK_IMAGE_LAYOUT_GENERAL}
-     * @param targetView  a view of that
+     * @param backdrop SDR world snapshot, or {@code null} to copy the world here if a hand glows
+     * @param target   its color
      */
-    public void draw(GpuCommands commands, long backdrop, long targetImage, long targetView) {
+    public void draw(GpuCommands commands, @Nullable ImageView backdrop, ImageView target) {
         Hands drawn = this.hands;
         this.hands = null;
         if (drawn == null) {
@@ -259,13 +257,8 @@ public final class HandLayerPass implements AutoCloseable {
             if (!drawn.glow()) {
                 // The shader only samples this binding for glow, but the descriptor must still be valid.
                 backdrop = picture.view;
-            } else if (backdrop == VK12.VK_NULL_HANDLE) {
-                VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
-                region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-                region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-                region.extent().set(picture.width, picture.height, 1);
-                VK12.vkCmdCopyImage(commands.buffer, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
-                        this.behind.get().handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
+            } else if (backdrop == null) {
+                commands.copy(target, this.behind.get());
                 commands.barriers.copyToOverlay();
                 this.gpu.profiler.count("hand copy pixels", (long) picture.width * picture.height);
                 commands.mark(Section.POST, "hand copy");
@@ -282,8 +275,7 @@ public final class HandLayerPass implements AutoCloseable {
                     .putInt(drawn.glow() ? 1 : 0)
                     .putInt(this.drawnFrames++)
                     .flip();
-            this.overlay.draw(commands, picture.width, picture.height, targetView, VK12.VK_NULL_HANDLE,
-                    pushConstants, VERTICES_PER_LAYER, 1);
+            this.overlay.draw(commands, target, null, pushConstants, VERTICES_PER_LAYER, 1);
         }
     }
 

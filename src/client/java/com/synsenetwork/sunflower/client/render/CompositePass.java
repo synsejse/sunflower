@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
@@ -10,7 +11,7 @@ import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
-import org.lwjgl.vulkan.VK12;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -56,7 +57,8 @@ final class CompositePass implements AutoCloseable {
      * @param smooth what to read in place of some targets, empty for a debug view of the noisy ones
      * @param modSky see {@link ModSky#view}
      */
-    void record(GpuCommands commands, FrameTargets targets, Map<Target, SunflowerImage> smooth, long modSky) {
+    void record(GpuCommands commands, FrameTargets targets, Map<Target, SunflowerImage> smooth,
+                @Nullable ImageView modSky) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         for (int i = 0; i < FIRST_INPUT_BINDING; i++) {
             descriptors.image(i, targets.image(FrameTargets.SURFACE.get(i)));
@@ -73,10 +75,10 @@ final class CompositePass implements AutoCloseable {
         descriptors.image(COLOR_BINDING, targets.sceneLight());
         descriptors.image(DEBUG_BINDING, targets.image(Target.DEBUG));
         descriptors.image(PICTURE_MOTION_BINDING, targets.image(Target.PICTURE_MOTION));
-        boolean showsModSky = modSky != VK12.VK_NULL_HANDLE;
-        descriptors.image(MOD_SKY_BINDING, showsModSky ? modSky : targets.previousImage(Target.SCENE_LIGHT).view);
+        // No shader reads the binding without one, but it has to be an image that exists.
+        descriptors.image(MOD_SKY_BINDING, modSky != null ? modSky : targets.previousImage(Target.SCENE_LIGHT).view);
 
-        this.pipeline.dispatch(commands, targets.width(), targets.height(), new int[]{showsModSky ? 1 : 0});
+        this.pipeline.dispatch(commands, targets.width(), targets.height(), new int[]{modSky != null ? 1 : 0});
         commands.mark(Section.POST, "composite");
     }
 

@@ -7,7 +7,8 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.commands.RenderPass.RenderArea;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -145,14 +146,14 @@ public final class ModSky implements AutoCloseable {
         return this.isShown;
     }
 
-    /** The image of this frame, as large as the traced picture, or 0 if Sunflower's own sky shows. */
-    public long view() {
-        return this.isShown ? ((VulkanGpuTextureView) this.target.getColorTextureView()).vkImageView() : 0;
+    /** The image of this frame, as large as the traced picture, or {@code null} if Sunflower's own sky shows. */
+    public @Nullable ImageView view() {
+        return this.isShown ? ImageView.colorOf(this.target) : null;
     }
 
     /** All around the camera, or {@code null} if Sunflower's own sky shows. */
-    public @Nullable VulkanGpuTextureView aroundCamera() {
-        return this.cube != null ? (VulkanGpuTextureView) this.cube.getColorTextureView() : null;
+    public @Nullable GpuTextureView aroundCamera() {
+        return this.cube != null ? this.cube.getColorTextureView() : null;
     }
 
     public void release() {

@@ -4,21 +4,19 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
+import com.synsenetwork.sunflower.client.gpu.ColorSpace;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.KHRSurface;
-import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkImageCopy;
 
 import java.util.Objects;
 
@@ -42,8 +40,7 @@ public final class FrameGenerator implements AutoCloseable {
     private record Scene(SunflowerImage depth, SunflowerImage motion, CameraView view, float frameMs) {
     }
 
-    /** @param colorSpace of the swapchain */
-    private record Request(FrameGeneratorKind kind, int pictureWidth, int pictureHeight, int colorSpace) {
+    private record Request(FrameGeneratorKind kind, int pictureWidth, int pictureHeight, ColorSpace colorSpace) {
     }
 
     private final Gpu gpu;
@@ -167,7 +164,7 @@ public final class FrameGenerator implements AutoCloseable {
         int pictureWidth = request.pictureWidth;
         int pictureHeight = request.pictureHeight;
         // As vanilla's main target, or as HdrOutput encodes it for the display.
-        boolean hdr = request.colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        boolean hdr = request.colorSpace != ColorSpace.SRGB;
         PixelFormat format = hdr ? PixelFormat.RGBA16F : PixelFormat.RGBA8;
         this.between = new SunflowerImage(this.gpu, "generated frame", format, pictureWidth, pictureHeight,
                 ImageUse.OUTPUT, ImageUse.COPY_SOURCE);
@@ -217,26 +214,18 @@ public final class FrameGenerator implements AutoCloseable {
      * finished frame shows, the network takes from there as it is. Only if {@link #isGenerating}. The caller has to
      * order it after vanilla's draws. What is drawn on the main target next is ordered after this.
      *
-     * @return a view of the copy for the hands to draw over, or {@code VK_NULL_HANDLE} with HDR, whose copy is no
-     * picture of the main target
+     * @return the copy, for the hands to draw over, or {@code null} with HDR, whose copy is no picture of the main
+     * target
      */
-    public long keepWorldPicture(GpuCommands commands, long mainColorImage, long mainColorView) {
+    public @Nullable ImageView keepWorldPicture(GpuCommands commands, ImageView mainTarget) {
         this.keptWorldPicture = true;
         if (this.hdr.display.isHdr()) {
-            this.hdr.encode(commands, mainColorImage, mainColorView, this.worldPicture);
+            this.hdr.encode(commands, mainTarget, this.worldPicture);
             commands.barriers.encodingToOverlay();
-            return VK12.VK_NULL_HANDLE;
+            return null;
         }
 
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
-            region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.extent().set(this.worldPicture.width, this.worldPicture.height, 1);
-
-            VK12.vkCmdCopyImage(commands.buffer, mainColorImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
-                    this.worldPicture.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
-        }
+        commands.copy(mainTarget, this.worldPicture);
         commands.barriers.copyToOverlay();
         return this.worldPicture.view;
     }
@@ -253,10 +242,10 @@ public final class FrameGenerator implements AutoCloseable {
         }
     }
 
-    /** Whether {@link #record} has pictures to make for this frame, whose finished picture has this size. */
-    public boolean isReady(int pictureWidth, int pictureHeight) {
+    /** Whether {@link #record} has pictures to make for this frame, whose finished picture is as large as this. */
+    public boolean isReady(ImageView mainTarget) {
         return this.scene != null && this.request.colorSpace == this.hdr.display.colorSpace() && this.hasWorldPicture
-                && this.between.width == pictureWidth && this.between.height == pictureHeight;
+                && this.between.width == mainTarget.width() && this.between.height == mainTarget.height();
     }
 
     /** For a frame that can't get its pictures after all. The next ones then have nothing to lie between. */
@@ -277,7 +266,7 @@ public final class FrameGenerator implements AutoCloseable {
      * @param count           how many this frame gets
      * @return {@code null} if the frame generation has failed on this frame
      */
-    public @Nullable SunflowerImage record(GpuCommands commands, long finishedPicture, int index, int count) {
+    public @Nullable SunflowerImage record(GpuCommands commands, ImageView finishedPicture, int index, int count) {
         Scene traced = this.scene;
         if (traced == null) {
             return null;

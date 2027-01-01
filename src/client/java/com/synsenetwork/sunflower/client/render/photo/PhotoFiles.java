@@ -2,13 +2,13 @@ package com.synsenetwork.sunflower.client.render.photo;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
@@ -91,9 +91,8 @@ public final class PhotoFiles {
     private void saveSdr(TracedPicture picture, int width, int height, String file, Consumer<Component> whenSaved) {
         TextureTarget photo =
                 new TextureTarget("Sunflower photo", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
-        long color = ((VulkanGpuTextureView) photo.getColorTextureView()).vkImageView();
-        long depth = ((VulkanGpuTextureView) photo.getDepthTextureView()).vkImageView();
-        this.gpu.record(commands -> this.hdr.showForFile(commands, picture, color, depth, width, height));
+        this.gpu.record(commands -> this.hdr.showForFile(
+                commands, picture, ImageView.colorOf(photo), ImageView.depthOf(photo)));
 
         Screenshot.grab(Minecraft.getInstance().gameDirectory, file, photo, 1, whenSaved);
         photo.destroyBuffers();

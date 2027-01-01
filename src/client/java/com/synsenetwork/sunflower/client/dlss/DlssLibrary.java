@@ -233,7 +233,6 @@ public final class DlssLibrary {
     }
 
     private MemorySegment resource(Arena arena, SunflowerImage image, boolean writes) {
-        return this.library.imageResource(arena, image.view, image.handle, image.format, image.width, image.height,
-                writes);
+        return this.library.imageResource(arena, image.view, image.format, writes);
     }
 }

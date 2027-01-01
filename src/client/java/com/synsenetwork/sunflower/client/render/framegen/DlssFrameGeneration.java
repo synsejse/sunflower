@@ -2,21 +2,16 @@ package com.synsenetwork.sunflower.client.render.framegen;
 
 import com.synsenetwork.sunflower.client.dlss.DlssFrameGenerationLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
+import com.synsenetwork.sunflower.client.gpu.ColorSpace;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
-import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.EXTSwapchainColorspace;
-import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkImageViewCreateInfo;
 
-import java.nio.LongBuffer;
 
 /**
  * NVIDIA's DLSS Frame Generation, on devices that were created with {@code RayTracingFeatures.DLSS}, driven through NGX
@@ -70,7 +65,7 @@ final class DlssFrameGeneration implements FrameGeneration {
             @Override
             public void record(GpuCommands commands, Frame frame) {
                 // Its guide rules out light that is linear or brighter than 1.
-                if (frame.colorSpace() == EXTSwapchainColorspace.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
+                if (frame.colorSpace() == ColorSpace.SCRGB) {
                     throw new IllegalStateException("The display takes HDR as scRGB, not as HDR10");
                 }
 
@@ -78,13 +73,9 @@ final class DlssFrameGeneration implements FrameGeneration {
                 CameraView before = frame.resets() ? null : this.previousView;
                 DlssFrameGenerationLibrary.Camera camera =
                         outer.camera(frame.view(), before, frame.anchor(), frame.between());
-                long finishedView = outer.viewOf(frame.finishedPicture(), worldPicture.format);
-                // Before NGX can fail. The GPU still finishes the frame with it.
-                outer.gpu.queueForDestroy(() -> VK14.vkDestroyImageView(outer.gpu.vkDevice(), finishedView, null));
-
-                outer.library.evaluate(feature, commands, frame.finishedPicture(), finishedView, worldPicture,
-                        frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.index(),
-                        frame.count(), frame.resets());
+                outer.library.evaluate(feature, commands, frame.finishedPicture(), worldPicture, frame.depth(),
+                        frame.motion(), frame.between(), camera, frame.number(), frame.index(), frame.count(),
+                        frame.resets());
 
                 if (frame.index() == frame.count()) {
                     this.previousView = frame.view();
@@ -96,25 +87,6 @@ final class DlssFrameGeneration implements FrameGeneration {
                 DlssFrameGeneration.this.library.release(feature);
             }
         };
-    }
-
-    /**
-     * NGX wants an image view of the finished frame, whose image vanilla or {@code HdrOutput} may replace at any time.
-     * One per frame, gone once the frame is.
-     */
-    private long viewOf(long image, PixelFormat format) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkImageViewCreateInfo viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
-                    .image(image)
-                    .viewType(VK14.VK_IMAGE_VIEW_TYPE_2D)
-                    .format(format.vulkan);
-            viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
-
-            LongBuffer pView = stack.mallocLong(1);
-            this.gpu.check(VK14.vkCreateImageView(this.gpu.vkDevice(), viewInfo, null, pView),
-                    "Failed to create a view of the main target for DLSS");
-            return pView.get(0);
-        }
     }
 
     /**

@@ -22,15 +22,16 @@ public final class SunflowerImage implements AutoCloseable {
     private final Gpu gpu;
     private final long allocation;
     public final long handle;
-    public final long view;
+    /** All of it, with every mip level. */
+    public final ImageView view;
     public final PixelFormat format;
     public final int width;
     public final int height;
     /** 1 for a 2D image. */
     public final int depth;
     public final long sizeBytes;
-    /** One view per mip level, as a shader can only write to a single one. */
-    private final long[] levelViews;
+    /** One per mip level, as a shader can only write to a single one. */
+    private final ImageView[] levelViews;
     private boolean closed;
 
     public SunflowerImage(Gpu gpu, String label, PixelFormat format, int width, int height, ImageUse... uses) {
@@ -45,7 +46,7 @@ public final class SunflowerImage implements AutoCloseable {
         this.width = width;
         this.height = height;
         this.depth = depth;
-        this.levelViews = new long[levels];
+        this.levelViews = new ImageView[levels];
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkImageCreateInfo imageInfo = VkImageCreateInfo.calloc(stack).sType$Default()
@@ -81,13 +82,14 @@ public final class SunflowerImage implements AutoCloseable {
             LongBuffer pView = stack.mallocLong(1);
             gpu.check(VK14.vkCreateImageView(gpu.vkDevice(), viewInfo, null, pView),
                     "Failed to create view of " + label);
-            this.view = pView.get(0);
+            this.view = new ImageView(this.handle, pView.get(0), width, height);
 
             for (int level = 0; level < levels; level++) {
                 viewInfo.subresourceRange().baseMipLevel(level).levelCount(1);
                 gpu.check(VK14.vkCreateImageView(gpu.vkDevice(), viewInfo, null, pView),
                         "Failed to create view of " + label + " level " + level);
-                this.levelViews[level] = pView.get(0);
+                this.levelViews[level] = new ImageView(this.handle, pView.get(0),
+                        Math.max(width >> level, 1), Math.max(height >> level, 1));
             }
         }
 
@@ -103,7 +105,7 @@ public final class SunflowerImage implements AutoCloseable {
         return this.levelViews.length;
     }
 
-    public long levelView(int level) {
+    public ImageView levelView(int level) {
         return this.levelViews[level];
     }
 
@@ -148,9 +150,9 @@ public final class SunflowerImage implements AutoCloseable {
 
         this.closed = true;
         this.gpu.queueForDestroy(() -> {
-            VK14.vkDestroyImageView(this.gpu.vkDevice(), this.view, null);
-            for (long levelView : this.levelViews) {
-                VK14.vkDestroyImageView(this.gpu.vkDevice(), levelView, null);
+            VK14.vkDestroyImageView(this.gpu.vkDevice(), this.view.handle(), null);
+            for (ImageView levelView : this.levelViews) {
+                VK14.vkDestroyImageView(this.gpu.vkDevice(), levelView.handle(), null);
             }
             Vma.vmaDestroyImage(this.gpu.vma(), this.handle, this.allocation);
         });

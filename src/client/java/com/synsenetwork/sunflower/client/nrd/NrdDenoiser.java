@@ -159,7 +159,7 @@ public final class NrdDenoiser implements AutoCloseable {
                                 : VK14.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE)
                         .descriptorCount(1)
                         .pImageInfo(VkDescriptorImageInfo.calloc(1, stack)
-                                .imageView(image.view)
+                                .imageView(image.view.handle())
                                 .imageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL));
             }
             writes.get(dispatch.resourceCount()).sType$Default()

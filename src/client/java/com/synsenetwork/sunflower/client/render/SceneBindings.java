@@ -1,10 +1,11 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
@@ -20,6 +21,7 @@ import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 
@@ -40,7 +42,7 @@ public final class SceneBindings implements AutoCloseable {
         SunflowerBuffer records;
         SunflowerBuffer grid;
         SunflowerImage refraction;
-        VulkanGpuTextureView modSky;
+        @Nullable GpuTextureView modSky;
         long textureRevision;
     }
 
@@ -131,7 +133,7 @@ public final class SceneBindings implements AutoCloseable {
         if (slot.modSky != this.modSky.aroundCamera()) {
             slot.modSky = this.modSky.aroundCamera();
             if (slot.modSky != null) {
-                this.descriptors.image(12, slot.modSky.vkImageView(), this.gpu.linearSampler);
+                this.descriptors.image(12, ImageView.of(slot.modSky), this.gpu.linearSampler);
             } else {
                 // No shader reads it then, but it has to be an image that exists.
                 this.noise.write(this.descriptors, 12);

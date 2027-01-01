@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.gpu;
 
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.lwjgl.system.MemoryStack;
@@ -10,6 +11,7 @@ import org.lwjgl.vulkan.VkBufferCopy;
 import org.lwjgl.vulkan.VkBufferImageCopy;
 import org.lwjgl.vulkan.VkClearColorValue;
 import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkImageCopy;
 import org.lwjgl.vulkan.VkImageSubresourceRange;
 
 import java.util.Collection;
@@ -65,6 +67,18 @@ public final class GpuCommands {
                     copies.clear();
                 }
             }
+        }
+    }
+
+    /** Fills all of {@code target} with the corner of {@code source} around its first pixel. */
+    public void copy(ImageView source, SunflowerImage target) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkImageCopy.Buffer region = VkImageCopy.calloc(1, stack);
+            region.srcSubresource().aspectMask(VK14.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            region.dstSubresource().aspectMask(VK14.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            region.extent().set(target.width, target.height, 1);
+            VK14.vkCmdCopyImage(this.buffer, source.image(), VK14.VK_IMAGE_LAYOUT_GENERAL,
+                    target.handle, VK14.VK_IMAGE_LAYOUT_GENERAL, region);
         }
     }
 

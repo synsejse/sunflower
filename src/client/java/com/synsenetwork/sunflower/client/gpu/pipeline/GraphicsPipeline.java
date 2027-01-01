@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.gpu.pipeline;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -139,30 +140,30 @@ public final class GraphicsPipeline implements AutoCloseable {
     }
 
     /**
-     * Draws into targets of the given size, which are in {@code VK_IMAGE_LAYOUT_GENERAL}.
+     * Fills all of its targets.
      *
-     * @param colorView     view of an {@code RGBA8} target, or an {@code R16_SFLOAT} one for {@link Output#LIGHT}
-     * @param depthView     view of a {@code D32} target for {@link Output#PICTURE}
+     * @param color         {@link PixelFormat#RGBA8}, or {@link PixelFormat#R16F} for {@link Output#LIGHT}
+     * @param depth         vanilla's, as large as {@code color}, for {@link Output#PICTURE}, and {@code null} without
      * @param pushConstants {@code null} if the pipeline has none
      */
-    public void draw(GpuCommands commands, int width, int height, long colorView, long depthView,
+    public void draw(GpuCommands commands, ImageView color, @Nullable ImageView depth,
                      @Nullable ByteBuffer pushConstants, int vertexCount, int instanceCount) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkRect2D.Buffer area = VkRect2D.calloc(1, stack);
-            area.extent().set(width, height);
+            area.extent().set(color.width(), color.height());
 
             VkRenderingInfo rendering = VkRenderingInfo.calloc(stack).sType$Default()
                     .renderArea(area.get(0))
                     .layerCount(1);
-            if (this.output == Output.PICTURE) {
+            if (depth != null) {
                 rendering.pDepthAttachment(VkRenderingAttachmentInfo.calloc(stack).sType$Default()
-                        .imageView(depthView)
+                        .imageView(depth.handle())
                         .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
                         .loadOp(VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE)
                         .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE));
             }
             rendering.pColorAttachments(VkRenderingAttachmentInfo.calloc(1, stack).sType$Default()
-                    .imageView(colorView)
+                    .imageView(color.handle())
                     .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
                     .loadOp(switch (this.output) {
                         case PICTURE -> VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -178,8 +179,8 @@ public final class GraphicsPipeline implements AutoCloseable {
             if (pushConstants != null) {
                 VK12.vkCmdPushConstants(commands.buffer, this.layout, STAGES, 0, pushConstants);
             }
-            VK12.vkCmdSetViewport(
-                    commands.buffer, 0, VkViewport.calloc(1, stack).width(width).height(height).maxDepth(1));
+            VK12.vkCmdSetViewport(commands.buffer, 0,
+                    VkViewport.calloc(1, stack).width(color.width()).height(color.height()).maxDepth(1));
             VK12.vkCmdSetScissor(commands.buffer, 0, area);
 
             VK12.vkCmdDraw(commands.buffer, vertexCount, instanceCount, 0, 0);

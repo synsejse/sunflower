@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
@@ -9,6 +8,7 @@ import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
@@ -62,7 +62,6 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VK12;
 
 import java.util.Map;
 import java.util.function.Consumer;
@@ -636,16 +635,15 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.gpu.record(commands -> {
             // Vanilla has just drawn its overlays there.
             commands.barriers.full();
-            long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
-            long colorView = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
             commands.mark(Section.GAPS, "world overlays");
-            long backdrop = VK12.VK_NULL_HANDLE;
+            ImageView color = ImageView.colorOf(target);
+            ImageView backdrop = null;
             if (generates) {
-                backdrop = this.frameGenerator.keepWorldPicture(commands, colorImage, colorView);
+                backdrop = this.frameGenerator.keepWorldPicture(commands, color);
                 this.gpu.profiler.count("generation snapshot pixels", (long) target.width * target.height);
                 commands.mark(Section.GENERATION, "generation snapshot");
             }
-            this.passes.hands.draw(commands, backdrop, colorImage, colorView);
+            this.passes.hands.draw(commands, backdrop, color);
             commands.mark(Section.POST, "hand overlay");
         });
     }
@@ -706,12 +704,11 @@ public final class SunflowerRenderer implements AutoCloseable {
                     previous != null ? previous.traced().view() : null, previous != null ? previous.shown() : null);
         }
 
-        long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
-        long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
+        ImageView targetColor = ImageView.colorOf(target);
         SunflowerImage backdrop = this.hdr.backdrop(commands, picture.color(), look, scale,
-                this.passes.post.scratch(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
+                this.passes.post.scratch(), targetColor);
         commands.barriers.computeToOutput();
-        this.hdr.show(commands, picture, backdrop, targetColor, targetDepth, target.width, target.height);
+        this.hdr.show(commands, picture, backdrop, targetColor, ImageView.depthOf(target));
     }
 
     /** Uploads what has changed in the world and builds the acceleration structures over it. */

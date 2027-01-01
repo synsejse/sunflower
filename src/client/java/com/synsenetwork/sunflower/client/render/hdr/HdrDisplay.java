@@ -2,10 +2,10 @@ package com.synsenetwork.sunflower.client.render.hdr;
 
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.ColorSpace;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.EXTSwapchainColorspace;
 import org.lwjgl.vulkan.KHRSurface;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkFormatProperties;
@@ -28,7 +28,7 @@ public final class HdrDisplay {
 
     private final Gpu gpu;
     /** Of the swapchain as it is. */
-    private int colorSpace = KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    private ColorSpace colorSpace = ColorSpace.SRGB;
     /** Whether the swapchain was made for a player who wanted HDR, whatever came of it. */
     private boolean madeForHdr;
     private boolean closed;
@@ -41,16 +41,11 @@ public final class HdrDisplay {
     }
 
     public boolean isHdr() {
-        return !this.closed && this.colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-    }
-
-    /** HDR10 takes Rec. 2020 colors with the PQ curve. Otherwise an HDR display takes scRGB, which is linear. */
-    public boolean isHdr10() {
-        return this.colorSpace == EXTSwapchainColorspace.VK_COLOR_SPACE_HDR10_ST2084_EXT;
+        return !this.closed && this.colorSpace != ColorSpace.SRGB;
     }
 
     /** That of the swapchain, which changes when the display does. */
-    public int colorSpace() {
+    public ColorSpace colorSpace() {
         return this.colorSpace;
     }
 
@@ -105,13 +100,13 @@ public final class HdrDisplay {
      */
     public void chooseFormat(long surface, VkSwapchainCreateInfoKHR swapchain) {
         this.madeForHdr = this.isWanted();
-        this.colorSpace = KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        this.colorSpace = ColorSpace.SRGB;
         this.probe(surface, this.madeForHdr ? swapchain : null);
     }
 
     /** Only a successful creation makes the selected color space active. */
     public void created(VkSwapchainCreateInfoKHR swapchain) {
-        this.colorSpace = swapchain.imageColorSpace();
+        this.colorSpace = ColorSpace.of(swapchain.imageColorSpace());
     }
 
     /** For the report: vanilla makes its first swapchain before there is a renderer to ask. */
@@ -160,12 +155,11 @@ public final class HdrDisplay {
             this.unavailable = "The surface offers no usable HDR10 or scRGB format";
             for (VkSurfaceFormatKHR candidate : formats) {
                 int format = candidate.format();
-                int space = candidate.colorSpace();
-                boolean hdr10 = space == EXTSwapchainColorspace.VK_COLOR_SPACE_HDR10_ST2084_EXT
+                ColorSpace space = ColorSpace.of(candidate.colorSpace());
+                boolean hdr10 = space == ColorSpace.HDR10
                         && (format == VK12.VK_FORMAT_A2B10G10R10_UNORM_PACK32
                         || format == VK12.VK_FORMAT_A2R10G10B10_UNORM_PACK32);
-                boolean scRgb = space == EXTSwapchainColorspace.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT
-                        && format == VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
+                boolean scRgb = space == ColorSpace.SCRGB && format == VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
                 if (!hdr10 && !scRgb) {
                     continue;
                 }
@@ -178,7 +172,7 @@ public final class HdrDisplay {
                 this.unavailable = null;
                 this.supportedFormat = hdr10 ? "HDR10" : "scRGB";
                 if (swapchain != null) {
-                    swapchain.imageFormat(format).imageColorSpace(space);
+                    swapchain.imageFormat(format).imageColorSpace(candidate.colorSpace());
                 }
                 // HDR10 is what displays take as it is, so scRGB is only for a surface without it.
                 if (hdr10) {
