@@ -330,8 +330,8 @@ Experimental and off by default.
 ## Frame Warp
 
 - **Costs frames**. The CPU waits for the traced picture before it reads the mouse. In a forest at 2560×1440 that lowers
-  55 fps to 51. The margin costs as much as so many more pixels: 27 fps without one by a lake, 26 with the default of 4
-  % and 24 with 8 % (all before `1babdee`).
+  55 fps to 51. The margin costs as much as so many more pixels: 27 fps without one by a lake, 26 with the 4
+  % that it has and 24 with 8 % (all before `1babdee`).
 - **Measured delay**. From reading the mouse to handing the finished picture to the display, a street in a city takes
   41 ms without the warp and less than 1 ms with it, at 42 to 49 fps. With frame generation at 2x these are 56 and 15 ms
   (`88db0c5`, 2560×1440, FSR 4 Performance, HUD hidden). Movement and clicks take 24 and 38 ms with the warp. What the

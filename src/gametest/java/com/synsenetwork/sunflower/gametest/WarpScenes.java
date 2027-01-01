@@ -137,7 +137,6 @@ final class WarpScenes extends SceneGroup {
     /** A forced latch traces every edge. Third person normally only needs the part on screen and its filters. */
     private void inactiveMargin() {
         this.context.runOnClient(client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
-        this.configure(config -> config.frameWarpOverscan = SunflowerConfig.MAX_FRAME_WARP_OVERSCAN);
         this.turnBy(CameraTurn.NONE, CameraTurn.NONE);
         BufferedImage full = this.picture("warp_third_person_full");
         int generation = this.imageGeneration();
@@ -149,7 +148,6 @@ final class WarpScenes extends SceneGroup {
         this.check(this.imageGeneration() == generation, "Inactive margins reallocate the picture");
         this.check(this.changedShare(full, cropped) < MAX_CHANGED_SHARE, "Inactive margins change the visible picture");
         this.context.runOnClient(client -> client.options.setCameraType(CameraType.FIRST_PERSON));
-        this.configure(config -> config.frameWarpOverscan = new SunflowerConfig().frameWarpOverscan);
     }
 
     /** A pig so far to the right that vanilla would leave it out, as its camera hasn't turned yet. */

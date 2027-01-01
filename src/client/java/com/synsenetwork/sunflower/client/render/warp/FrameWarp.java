@@ -23,6 +23,13 @@ import org.jspecify.annotations.Nullable;
 public final class FrameWarp implements AutoCloseable {
     /** Keep neighbours for reconstruction, sharpening and the half-resolution volumetric filter. */
     private static final int FILTER_BORDER_PIXELS = 4;
+    /**
+     * How much wider and higher than the screen the world is traced. More keeps the edges intact in faster turns, but
+     * costs as much as a resolution that much higher.
+     */
+    private static final float MARGIN = 0.04f;
+    /** How much of the turn that the last mouse movement suggests the camera is ahead by. Wrong guesses cost margin. */
+    private static final float LEAD_SHARE = 0.6f;
     /** Beyond it, as after a long hitch, hardly anything on screen would still be traced. */
     private static final float MAX_TURN_DEGREES = 45;
     /** So that a wrong guess leaves most of the screen traced. */
@@ -41,8 +48,7 @@ public final class FrameWarp implements AutoCloseable {
      * @param leadDegrees how far ahead of the camera the frames were traced
      * @param turnDegrees how far the exposed pictures then had to be turned
      */
-    public record Stats(boolean enabled, boolean active, int overscanPercent, double waitMs, double leadDegrees,
-                        double turnDegrees) {
+    public record Stats(boolean enabled, boolean active, double waitMs, double leadDegrees, double turnDegrees) {
     }
 
     private final LateLatch latch = new LateLatch();
@@ -71,9 +77,8 @@ public final class FrameWarp implements AutoCloseable {
      * new images for every opened screen would cost far more than the margin does.
      */
     public int tracedPixels(int shownPixels, boolean showsDebugView) {
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        return config.frameWarp && !showsDebugView
-                ? shownPixels + 2 * Math.round(shownPixels * this.overscanPercent(config) / 200F)
+        return SunflowerConfig.HANDLER.instance().frameWarp && !showsDebugView
+                ? shownPixels + 2 * Math.round(shownPixels * MARGIN / 2)
                 : shownPixels;
     }
 
@@ -87,29 +92,21 @@ public final class FrameWarp implements AutoCloseable {
         return Math.max(0, (int) ((long) margin * tracedPixels / picturePixels) - FILTER_BORDER_PIXELS);
     }
 
-    /** Only an edited file can be outside of this range. */
-    private int overscanPercent(SunflowerConfig config) {
-        return Math.clamp(config.frameWarpOverscan, 0, SunflowerConfig.MAX_FRAME_WARP_OVERSCAN);
-    }
-
     /**
      * Widens what vanilla culls entities, block entities and particles by, to all that a frame may be traced for. The
      * lead isn't known yet, so there is room for the longest.
      */
     public void widenForCulling(Matrix4f projection) {
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        if (!config.frameWarp) {
+        if (!SunflowerConfig.HANDLER.instance().frameWarp) {
             return;
         }
 
-        float scale = 1 + this.overscanPercent(config) / 100F;
-        boolean leads = config.frameWarpRenderAhead > 0;
-        projection.m00(this.widened(projection.m00(), scale, leads ? MAX_YAW_LEAD : 0));
-        projection.m11(this.widened(projection.m11(), scale, leads ? MAX_PITCH_LEAD : 0));
+        projection.m00(this.widened(projection.m00(), MAX_YAW_LEAD));
+        projection.m11(this.widened(projection.m11(), MAX_PITCH_LEAD));
     }
 
-    private float widened(float focalLength, float scale, float leadDegrees) {
-        double halfAngle = Math.atan(scale / focalLength) + leadDegrees * Mth.DEG_TO_RAD;
+    private float widened(float focalLength, float leadDegrees) {
+        double halfAngle = Math.atan((1 + MARGIN) / focalLength) + leadDegrees * Mth.DEG_TO_RAD;
         return (float) (1 / Math.tan(Math.min(halfAngle, MAX_CULLING_HALF_ANGLE)));
     }
 
@@ -136,8 +133,7 @@ public final class FrameWarp implements AutoCloseable {
         }
 
         this.predictor.follow(camera.yRot, camera.xRot, this.beganNs);
-        CameraTurn guess = this.predictor.after(
-                this.lastTraceSeconds * Math.clamp(config.frameWarpRenderAhead, 0F, 1F));
+        CameraTurn guess = this.predictor.after(this.lastTraceSeconds * LEAD_SHARE);
         this.lead = this.latch.withinLimits(minecraft.player,
                 Math.clamp(guess.yawDegrees(), -MAX_YAW_LEAD, MAX_YAW_LEAD),
                 Math.clamp(guess.pitchDegrees(), -MAX_PITCH_LEAD, MAX_PITCH_LEAD));
@@ -202,8 +198,7 @@ public final class FrameWarp implements AutoCloseable {
     }
 
     public Stats stats() {
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        return new Stats(config.frameWarp, this.active, this.overscanPercent(config), this.averageWaitMs,
+        return new Stats(SunflowerConfig.HANDLER.instance().frameWarp, this.active, this.averageWaitMs,
                 this.averageLeadDegrees, this.averageTurnDegrees);
     }
 

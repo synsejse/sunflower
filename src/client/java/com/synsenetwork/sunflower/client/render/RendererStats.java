@@ -110,9 +110,8 @@ public record RendererStats(
         }
 
         if (this.warp.active()) {
-            lines.add(String.format(Locale.ROOT, "Frame Warp: %d%% margin, %.1fms wait, %.1f° lead, %.1f° turn",
-                    this.warp.overscanPercent(), this.warp.waitMs(), this.warp.leadDegrees(),
-                    this.warp.turnDegrees()));
+            lines.add(String.format(Locale.ROOT, "Frame Warp: %.1fms wait, %.1f° lead, %.1f° turn",
+                    this.warp.waitMs(), this.warp.leadDegrees(), this.warp.turnDegrees()));
         } else if (this.warp.enabled()) {
             lines.add("Frame Warp: idle");
         }

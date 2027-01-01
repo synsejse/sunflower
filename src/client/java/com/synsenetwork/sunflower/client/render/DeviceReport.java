@@ -123,12 +123,9 @@ public final class DeviceReport {
                     pacing.multiplier(), pacing.shownPerSecond(), pacing.offPaceMs(), pacing.lateFrames()));
         }
 
-        if (traced != null && this.config.frameWarp) {
-            this.line("Frame warp", this.stats.warp().active()
-                    ? "Active (+" + this.stats.warp().overscanPercent() + "%)"
-                    : "Idle");
-        } else if (traced != null) {
-            this.line("Frame warp", "Off");
+        if (traced != null) {
+            this.line("Frame warp",
+                    !this.config.frameWarp ? "Off" : this.stats.warp().active() ? "Active" : "Idle");
         }
         this.line("NRD", nrd);
     }

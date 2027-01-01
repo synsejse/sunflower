@@ -23,8 +23,6 @@ public final class SunflowerConfig {
     public static final int MAX_LIGHT_BOUNCES = 8;
     public static final int MIN_FRAME_MULTIPLIER = 2;
     public static final int MAX_FRAME_MULTIPLIER = 4;
-    /** Of {@link #frameWarpOverscan}. */
-    public static final int MAX_FRAME_WARP_OVERSCAN = 20;
 
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
     public static final ConfigClassHandler<SunflowerConfig> HANDLER = ConfigClassHandler
@@ -96,14 +94,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Turn each finished frame to where the mouse points by then, for less delay. Costs some "
             + "frames per second, as the next frame isn't prepared in the meantime. Also toggled in-game with F8.")
     public boolean frameWarp = true;
-
-    @SerialEntry(comment = "How much wider and higher than the screen to trace for the frame warp, in percent (0 to "
-            + "20). More keeps its edges intact in faster turns, but costs as much as a resolution that much higher.")
-    public int frameWarpOverscan = 4;
-
-    @SerialEntry(comment = "How far ahead of the camera to trace while it turns, for the frame warp (0.0 for not at "
-            + "all, to 1.0 for as far as it will probably get).")
-    public float frameWarpRenderAhead = 0.6f;
 
     @SerialEntry(comment = "Trace shadow rays toward the sun, the moon, or the End's light.")
     public boolean sunShadows = true;

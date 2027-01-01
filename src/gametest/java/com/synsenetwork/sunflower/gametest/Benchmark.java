@@ -36,8 +36,6 @@ final class Benchmark extends SceneGroup {
         this.measure("turned by the frame warp", config -> {
         });
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
-        this.measure("no margin around the frame warp", config -> config.frameWarpOverscan = 0);
-        this.configure(config -> config.frameWarpOverscan = new SunflowerConfig().frameWarpOverscan);
         this.measure("no frame warp", config -> config.frameWarp = false);
         this.configure(config -> config.frameWarp = true);
         this.measure("no clouds", config -> config.clouds = false);
