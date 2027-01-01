@@ -26,9 +26,9 @@ import java.nio.ByteBuffer;
 /**
  * Maps the exposed HDR picture to the display after the frame warp. Vanilla always gets an 8-bit picture for its
  * overlays, hands and HUD, which {@link #show} draws into its main target together with reverse-Z depth. An SDR frame
- * is mapped in that draw. HDR output, the brightness view and a selection outline that samples the world need the
- * mapped picture as an image of its own first, the backdrop. For HDR output, {@link #backdrop} also keeps the mapped
- * FP16 picture until {@link #present} can restore the share left under the overlays using their alpha.
+ * is mapped in that draw. HDR output and the brightness view need the mapped picture as an image of its own first, the
+ * backdrop. For HDR output, {@link #backdrop} also keeps the mapped FP16 picture until {@link #present} can restore the
+ * share left under the overlays using their alpha.
  * The brightness view maps to a heatmap on either display. Render thread only.
  */
 public final class HdrOutput implements AutoCloseable {
@@ -52,10 +52,7 @@ public final class HdrOutput implements AutoCloseable {
     private final int[] constants = new int[BACKDROP_CONSTANT_BYTES / Integer.BYTES];
     private final ComputePipeline presentPass;
 
-    /**
-     * The picture before overlays, kept for an outline, the brightness view or HDR. Once made, it stays, as the
-     * outline comes and goes with the block under the crosshair.
-     */
+    /** The picture before overlays, kept for the brightness view or HDR. */
     private final ImageSlot backdrop;
     /** Whether this frame maps the picture into {@link #backdrop} first, rather than in the draw of {@link #show}. */
     private boolean keepsBackdrop;
@@ -102,12 +99,12 @@ public final class HdrOutput implements AutoCloseable {
     }
 
     /** Outside of the frame's commands, as a new image needs its own. Buffer views are ready for vanilla as is. */
-    public void beginFrame(int width, int height, DebugView view, boolean upscaled, boolean needsOutline) {
+    public void beginFrame(int width, int height, DebugView view, boolean upscaled) {
         this.picture = null;
         this.showsBrightness = view == DebugView.HDR_BRIGHTNESS;
         this.sharpening = SunflowerConfig.HANDLER.instance().taa && !upscaled ? SHARPENING_AFTER_TAA : SHARPENING;
         this.keepsBackdrop = view.bufferView() == DebugView.NONE
-                && (needsOutline || this.display.isHdr() || this.showsBrightness);
+                && (this.display.isHdr() || this.showsBrightness);
         if (this.keepsBackdrop) {
             this.backdrop.fit(width, height);
         } else {
@@ -123,7 +120,7 @@ public final class HdrOutput implements AutoCloseable {
      * @param scale      {@code FrameView.pictureScale}
      * @param scratch    FP16 at least as large as the main target, available until presentation
      * @param mainTarget vanilla color image that will hold the picture
-     * @return the image for {@link #show}, already graded if an outline or the HDR compositor needs a copy
+     * @return the image for {@link #show}, already graded if the HDR compositor needs a copy
      */
     public SunflowerImage backdrop(VkCommandBuffer cb, SunflowerImage picture, PictureLook look,
                                    int scale, SunflowerImage scratch, long mainTarget) {

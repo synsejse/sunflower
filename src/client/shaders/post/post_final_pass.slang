@@ -1,4 +1,4 @@
-// Only the HDR compositor, brightness view and selection outline need a separate backdrop.
+// Only the HDR compositor and the brightness view need a separate backdrop.
 import common.color;
 import post.display_mapping;
 import post.grading;

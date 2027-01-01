@@ -123,23 +123,6 @@ public final class Barriers {
                 VK14.VK_PIPELINE_STAGE_2_HOST_BIT, VK14.VK_ACCESS_2_HOST_READ_BIT);
     }
 
-    /** The selection outline reads the finished picture and depth. */
-    public void outputToOverlay(VkCommandBuffer cb) {
-        this.record(cb,
-                VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
-                        | VK14.VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
-                        | VK14.VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                VK14.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
-                        | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
-                        | VK14.VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
-                        | VK14.VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                VK14.VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT
-                        | VK14.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
-                        | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
-                        | VK14.VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-    }
-
     /** HDR encoding reads the main target before the hands draw on it. The generator reads the result later. */
     public void encodingToOverlay(VkCommandBuffer cb) {
         this.record(cb,

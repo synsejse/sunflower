@@ -1,21 +1,19 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
-import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
-/** Textures in the distance and the outline around the targeted block. */
+/** Textures in the distance, and up close. */
 final class FilteringScenes extends SceneGroup {
     FilteringScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
 
-    /** Long floors and walls at a grazing angle with each level of filtering, then each style of the block outline. */
+    /** Long floors and walls at a grazing angle with each level of filtering. */
     void filtering() {
         this.run("gamemode creative @a");
         this.visit("300.5 -60 0.5");
@@ -54,8 +52,6 @@ final class FilteringScenes extends SceneGroup {
         this.screenshot("filtering_no_mip_levels");
         this.setMipLevels(mipLevels);
         this.toggleHud();
-
-        this.outlineStyles();
     }
 
     private void setMipLevels(int levels) {
@@ -65,26 +61,5 @@ final class FilteringScenes extends SceneGroup {
             return client.delayTextureReload();
         });
         this.context.waitFor(client -> reload.isDone());
-    }
-
-    private void outlineStyles() {
-        this.visit("330.5 -60 0.5");
-        this.run("setblock 330 -60 3 quartz_block");
-        this.run("setblock 334 -60 3 black_concrete");
-        this.run("setblock 338 -60 3 oak_stairs[facing=south]");
-        String[] blocks = {"bright", "dark", "stairs"};
-
-        for (SelectionOutlineStyle style : SelectionOutlineStyle.values()) {
-            this.configure(config -> config.selectionOutline = style);
-            for (int i = 0; i < blocks.length; i++) {
-                this.goTo(NOON, (330.9 + i * 4) + " -60 0.9 5 28");
-                this.screenshot("outline_" + style.name().toLowerCase(Locale.ROOT) + "_" + blocks[i]);
-            }
-        }
-
-        // From on top of the block, where some of the edges are behind the camera.
-        this.goTo(NOON, "330.5 -59 3.5 0 70");
-        this.screenshot("outline_versatile_below");
-        this.configure(config -> config.selectionOutline = new SunflowerConfig().selectionOutline);
     }
 }

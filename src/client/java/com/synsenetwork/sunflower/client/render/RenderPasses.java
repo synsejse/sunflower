@@ -6,7 +6,6 @@ import com.synsenetwork.sunflower.client.render.environment.WeatherPass;
 import com.synsenetwork.sunflower.client.render.framegen.GenerationInputsPass;
 import com.synsenetwork.sunflower.client.render.hand.HandLayerPass;
 import com.synsenetwork.sunflower.client.render.post.PostProcessPass;
-import com.synsenetwork.sunflower.client.render.post.SelectionOutlinePass;
 import com.synsenetwork.sunflower.client.render.post.TemporalAntiAliasingPass;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarpPass;
 import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
@@ -31,7 +30,6 @@ final class RenderPasses implements AutoCloseable {
     final HandLayerPass hands;
     final FrameWarpPass warp;
     final GenerationInputsPass generationInputs;
-    final SelectionOutlinePass selectionOutline;
 
     RenderPasses(SunflowerVulkanContext ctx, SceneBindings scene) {
         this.skyPalette = new ComputePipeline(ctx, "sky/sky_palette_pass", scene.descriptors, Binding.BUFFER);
@@ -50,7 +48,6 @@ final class RenderPasses implements AutoCloseable {
         this.hands = new HandLayerPass(ctx, scene);
         this.warp = new FrameWarpPass(ctx, scene);
         this.generationInputs = new GenerationInputsPass(ctx, scene);
-        this.selectionOutline = new SelectionOutlinePass(ctx);
     }
 
     /** Of all that are as large as the display. */
@@ -82,6 +79,5 @@ final class RenderPasses implements AutoCloseable {
         this.hands.close();
         this.warp.close();
         this.generationInputs.close();
-        this.selectionOutline.close();
     }
 }

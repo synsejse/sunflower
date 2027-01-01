@@ -1,4 +1,4 @@
-// Display mapping shared by the final draw and the backdrop that HDR and the selection outline keep.
+// Display mapping shared by the final draw and the backdrop that HDR keeps.
 module display_mapping;
 
 import common.color;

@@ -2,7 +2,6 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.warp.CameraTurn;
@@ -223,17 +222,6 @@ final class WarpScenes extends SceneGroup {
         this.screenshot("warp_outline_turned");
         this.configure(config -> config.frameWarpDebug = true);
         this.screenshot("warp_outline_turned_tinted");
-
-        // Sunflower draws this one itself.
-        this.configure(config -> {
-            config.frameWarpDebug = false;
-            config.selectionOutline = SelectionOutlineStyle.RAINBOW;
-        });
-        this.screenshot("warp_rainbow_outline_turned");
-        this.configure(config -> {
-            config.frameWarpDebug = true;
-            config.selectionOutline = SelectionOutlineStyle.DEFAULT;
-        });
 
         // As if the player first looks to the right and then back left, past where the last frame was seen from.
         this.turnBy(CameraTurn.NONE, new CameraTurn(-16, 0));

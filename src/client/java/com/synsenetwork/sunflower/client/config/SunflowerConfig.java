@@ -7,7 +7,6 @@ import dev.isxander.yacl3.config.v2.api.SerialEntry;
 import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
-import java.awt.Color;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -241,17 +240,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "How many times to sample terrain textures that are seen at an angle (1 for plain mip "
             + "levels, 2, 4, 8 or 16).")
     public int anisotropicFilter = 4;
-
-    @SerialEntry(comment = "Look of the outline around the targeted block (OFF, DEFAULT, RAINBOW, CUSTOM_COLOR, "
-            + "VERSATILE).")
-    public SelectionOutlineStyle selectionOutline = SelectionOutlineStyle.DEFAULT;
-
-    @SerialEntry(comment = "Color of the outline with CUSTOM_COLOR.")
-    public Color selectionOutlineColor = new Color(197, 51, 255);
-
-    @SerialEntry(comment = "Brightness multiplier for the outline with RAINBOW, CUSTOM_COLOR or VERSATILE (0.0 "
-            + "to 5.0).")
-    public float selectionOutlineBrightness = 1.0f;
 
     @SerialEntry(comment = "Smooth edges and keep fine detail from shimmering by averaging frames over time (TAA). "
             + "Softens the picture a little.")

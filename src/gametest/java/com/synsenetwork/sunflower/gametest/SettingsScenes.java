@@ -2,8 +2,8 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.ProblemNotices;
-import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
@@ -226,7 +226,7 @@ final class SettingsScenes extends SceneGroup {
     /** Leaves the settings and the profile folder as they were. */
     private void profiles(YACLScreen menu) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        SelectionOutlineStyle outline = config.selectionOutline;
+        FrameGeneratorKind generator = config.frameGenerator;
         boolean bloom = config.bloom;
         float strength = config.bloomStrength;
         String name = "Test-" + UUID.randomUUID().toString().substring(0, 12);
@@ -234,8 +234,7 @@ final class SettingsScenes extends SceneGroup {
 
         try {
             this.context.runOnClient(client -> {
-                this.option(menu, "selection_outline", SelectionOutlineStyle.class)
-                        .requestSet(SelectionOutlineStyle.OFF);
+                this.option(menu, "frame_generator", FrameGeneratorKind.class).requestSet(FrameGeneratorKind.DLSS);
                 this.option(menu, "bloom", Boolean.class).requestSet(true);
                 this.option(menu, "bloom_strength", Float.class).requestSet(SAVED_STRENGTH);
                 this.option(menu, "bloom", Boolean.class).requestSet(false);
@@ -254,16 +253,16 @@ final class SettingsScenes extends SceneGroup {
                 client.gui.screen().onClose();
                 this.option(menu, "bloom", Boolean.class).requestSet(true);
                 this.option(menu, "bloom_strength", Float.class).requestSet(0.1f);
-                this.option(menu, "selection_outline", SelectionOutlineStyle.class).requestSet(outline);
+                this.option(menu, "frame_generator", FrameGeneratorKind.class).requestSet(generator);
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
                 if (client.gui.screen() != menu || config.bloom || config.bloomStrength != SAVED_STRENGTH
-                        || config.selectionOutline != SelectionOutlineStyle.OFF) {
+                        || config.frameGenerator != FrameGeneratorKind.DLSS) {
                     throw new AssertionError("Named profile did not round-trip");
                 }
 
                 menu.undo();
-                if (config.bloom != bloom || config.bloomStrength != strength || config.selectionOutline != outline) {
+                if (config.bloom != bloom || config.bloomStrength != strength || config.frameGenerator != generator) {
                     throw new AssertionError("Undo did not restore settings");
                 }
             });
@@ -271,12 +270,12 @@ final class SettingsScenes extends SceneGroup {
             // From a version with a setting and a choice that are gone, and a strength that no slider reaches.
             Files.writeString(file, """
                     {"format":"sunflower-1","settings":
-                    {"removed":3,"selection_outline":"REMOVED","bloom_strength":100,"bloom":%s}}
+                    {"removed":3,"frame_generator":"REMOVED","bloom_strength":100,"bloom":%s}}
                     """.formatted(!bloom));
             this.context.runOnClient(client -> {
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() != menu || config.bloom == bloom || config.selectionOutline != outline) {
+                if (client.gui.screen() != menu || config.bloom == bloom || config.frameGenerator != generator) {
                     throw new AssertionError("A profile with unknown settings was refused");
                 }
                 if (config.bloomStrength <= SAVED_STRENGTH || config.bloomStrength > 1) {

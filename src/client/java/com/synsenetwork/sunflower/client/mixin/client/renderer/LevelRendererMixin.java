@@ -10,7 +10,6 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.synsenetwork.sunflower.client.mixin.renderpearl.frontend.FrontendRenderPassAccessor;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.environment.ModSky;
-import com.synsenetwork.sunflower.client.render.post.SelectionOutlinePass;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicCaptureCollector;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -45,6 +44,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin implements ModSky.Source {
+    /** Of Complementary Shaders' lines. Vanilla's are at least 2.5 pixels wide. */
+    @Unique
+    private static final float OUTLINE_WIDTH_PIXELS = 2;
+
     @Shadow
     @Final
     private EntityRenderDispatcher entityRenderDispatcher;
@@ -201,19 +204,11 @@ public abstract class LevelRendererMixin implements ModSky.Source {
         return this.sunflower$isTracing() ? CloudStatus.OFF : original;
     }
 
-    @Inject(method = "submitBlockOutline", at = @At("HEAD"), cancellable = true)
-    private void sunflower$styleBlockOutline(PoseStack poseStack, SubmitNodeCollector collector,
-                                             LevelRenderState state, CallbackInfo ci) {
-        if (this.sunflower$isTracing() && SunflowerRenderer.instance().takeSelectionOutline(state)) {
-            ci.cancel();
-        }
-    }
-
     @ModifyExpressionValue(method = "submitBlockOutline", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/renderer/state/WindowRenderState;appropriateLineWidth:F"))
     private float sunflower$thinBlockOutline(float original, @Local(argsOnly = true) LevelRenderState state) {
         return this.sunflower$isTracing() && !state.blockOutlineRenderState.highContrast()
-                ? SelectionOutlinePass.LINE_WIDTH_PIXELS
+                ? OUTLINE_WIDTH_PIXELS
                 : original;
     }
 

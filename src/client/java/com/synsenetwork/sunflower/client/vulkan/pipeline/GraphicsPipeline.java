@@ -34,16 +34,10 @@ public final class GraphicsPipeline implements AutoCloseable {
     public enum Output {
         /** Fills both attachments, including reverse-Z depth for the overlays to come. */
         PICTURE,
-        /** Replaces the colour wherever the depth target holds nothing closer. */
-        COLOR,
         /** Premultiplied RGB and coverage over the target, independent of depth. */
         OVERLAY,
         /** Adds up strips of triangles in a cleared image of one FP16 channel. */
-        LIGHT;
-
-        private boolean usesDepth() {
-            return this == PICTURE || this == COLOR;
-        }
+        LIGHT
     }
 
     private static final int STAGES = VK12.VK_SHADER_STAGE_VERTEX_BIT | VK12.VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -73,7 +67,7 @@ public final class GraphicsPipeline implements AutoCloseable {
     }
 
     private long create(String shader, ShaderCode code) {
-        boolean usesDepth = this.output.usesDepth();
+        boolean writesDepth = this.output == Output.PICTURE;
         boolean isLight = this.output == Output.LIGHT;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkPipelineShaderStageCreateInfo.Buffer stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
@@ -86,7 +80,7 @@ public final class GraphicsPipeline implements AutoCloseable {
             stages.forEach(code::describe);
 
             VkPipelineRenderingCreateInfo formats = VkPipelineRenderingCreateInfo.calloc(stack).sType$Default()
-                    .depthAttachmentFormat(usesDepth ? VK12.VK_FORMAT_D32_SFLOAT : VK12.VK_FORMAT_UNDEFINED);
+                    .depthAttachmentFormat(writesDepth ? VK12.VK_FORMAT_D32_SFLOAT : VK12.VK_FORMAT_UNDEFINED);
             VkPipelineColorBlendStateCreateInfo blending = VkPipelineColorBlendStateCreateInfo.calloc(stack)
                     .sType$Default();
             VkPipelineColorBlendAttachmentState.Buffer attachment =
@@ -124,11 +118,10 @@ public final class GraphicsPipeline implements AutoCloseable {
                     .pMultisampleState(VkPipelineMultisampleStateCreateInfo.calloc(stack).sType$Default()
                             .rasterizationSamples(VK12.VK_SAMPLE_COUNT_1_BIT))
                     .pDepthStencilState(VkPipelineDepthStencilStateCreateInfo.calloc(stack).sType$Default()
-                            .depthTestEnable(usesDepth)
-                            .depthWriteEnable(this.output == Output.PICTURE)
-                            // Depth is reversed: closer is greater.
-                            .depthCompareOp(this.output == Output.COLOR
-                                    ? VK12.VK_COMPARE_OP_GREATER_OR_EQUAL : VK12.VK_COMPARE_OP_ALWAYS))
+                            // Nothing is written without the test.
+                            .depthTestEnable(writesDepth)
+                            .depthWriteEnable(writesDepth)
+                            .depthCompareOp(VK12.VK_COMPARE_OP_ALWAYS))
                     .pColorBlendState(blending)
                     .pDynamicState(VkPipelineDynamicStateCreateInfo.calloc(stack).sType$Default().pDynamicStates(
                             stack.ints(VK12.VK_DYNAMIC_STATE_VIEWPORT, VK12.VK_DYNAMIC_STATE_SCISSOR)))
@@ -148,7 +141,7 @@ public final class GraphicsPipeline implements AutoCloseable {
      * Draws into targets of the given size, which are in {@code VK_IMAGE_LAYOUT_GENERAL}.
      *
      * @param colorView     view of an {@code RGBA8} target, or an {@code R16_SFLOAT} one for {@link Output#LIGHT}
-     * @param depthView     view of a {@code D32} target for {@link Output#PICTURE} and {@link Output#COLOR}
+     * @param depthView     view of a {@code D32} target for {@link Output#PICTURE}
      * @param pushConstants {@code null} if the pipeline has none
      */
     public void draw(VkCommandBuffer cb, int width, int height, long colorView, long depthView,
@@ -160,12 +153,11 @@ public final class GraphicsPipeline implements AutoCloseable {
             VkRenderingInfo rendering = VkRenderingInfo.calloc(stack).sType$Default()
                     .renderArea(area.get(0))
                     .layerCount(1);
-            if (this.output.usesDepth()) {
+            if (this.output == Output.PICTURE) {
                 rendering.pDepthAttachment(VkRenderingAttachmentInfo.calloc(stack).sType$Default()
                         .imageView(depthView)
                         .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
-                        .loadOp(this.output == Output.COLOR
-                                ? VK12.VK_ATTACHMENT_LOAD_OP_LOAD : VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE)
+                        .loadOp(VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE)
                         .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE));
             }
             rendering.pColorAttachments(VkRenderingAttachmentInfo.calloc(1, stack).sType$Default()
@@ -173,7 +165,7 @@ public final class GraphicsPipeline implements AutoCloseable {
                     .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL)
                     .loadOp(switch (this.output) {
                         case PICTURE -> VK12.VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-                        case COLOR, OVERLAY -> VK12.VK_ATTACHMENT_LOAD_OP_LOAD;
+                        case OVERLAY -> VK12.VK_ATTACHMENT_LOAD_OP_LOAD;
                         case LIGHT -> VK12.VK_ATTACHMENT_LOAD_OP_CLEAR;
                     })
                     .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE));

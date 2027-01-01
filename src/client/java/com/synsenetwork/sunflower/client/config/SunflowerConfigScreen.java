@@ -12,7 +12,6 @@ import dev.isxander.yacl3.api.OptionEventListener;
 import dev.isxander.yacl3.api.OptionGroup;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
-import dev.isxander.yacl3.api.controller.ColorControllerBuilder;
 import dev.isxander.yacl3.api.controller.CyclingListControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumDropdownControllerBuilder;
@@ -291,20 +290,7 @@ public final class SunflowerConfigScreen {
                                         .formatValue(value -> value == 1
                                                 ? Component.translatable("options.off")
                                                 : Component.literal(value + "x")))
-                                .build(),
-                        this.option("selection_outline", c -> c.selectionOutline,
-                                        (c, value) -> c.selectionOutline = value)
-                                .description(style -> this.description("selection_outline", style.description()))
-                                .controller(opt -> EnumControllerBuilder.create(opt)
-                                        .enumClass(SelectionOutlineStyle.class))
-                                .build(),
-                        this.option("selection_outline_color", c -> c.selectionOutlineColor,
-                                        (c, value) -> c.selectionOutlineColor = value)
-                                .controller(ColorControllerBuilder::create)
-                                .build(),
-                        this.slider("selection_outline_brightness", c -> c.selectionOutlineBrightness,
-                                (c, value) -> c.selectionOutlineBrightness = value, 0, 5, SLIDER_STEP,
-                                this::percent)));
+                                .build()));
     }
 
     private ConfigCategory diagnostics() {
@@ -471,10 +457,6 @@ public final class SunflowerConfigScreen {
             case "frame_warp_overscan", "frame_warp_render_ahead", "frame_warp_debug" ->
                     c.frameWarp ? null : "frame_warp";
             case "frame_multiplier", "limit_generated_frames" -> c.frameGeneration ? null : "frame_generation";
-            case "selection_outline_color" -> c.selectionOutline == SelectionOutlineStyle.CUSTOM_COLOR
-                    ? null : "selection_outline.custom_color";
-            case "selection_outline_brightness" -> c.selectionOutline == SelectionOutlineStyle.DEFAULT
-                    || c.selectionOutline == SelectionOutlineStyle.OFF ? "custom_outline" : null;
             case "taa", "fxaa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;
         };

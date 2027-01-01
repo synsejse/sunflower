@@ -4,7 +4,6 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
-import com.synsenetwork.sunflower.client.config.SelectionOutlineStyle;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
@@ -53,7 +52,6 @@ import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Projection;
-import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -326,25 +324,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.dynamic.beginFrame(state.cameraRenderState.pos);
     }
 
-    /**
-     * Takes the outline of the targeted block out of vanilla's hands if the settings ask for another look.
-     *
-     * @return whether vanilla must not draw it
-     */
-    public boolean takeSelectionOutline(LevelRenderState state) {
-        BlockOutlineRenderState outline = state.blockOutlineRenderState;
-        SelectionOutlineStyle style = SunflowerConfig.HANDLER.instance().selectionOutline;
-        // Who needs high contrast gets vanilla's outline for that, whatever the style.
-        if (outline == null || outline.highContrast() || style == SelectionOutlineStyle.DEFAULT) {
-            return false;
-        }
-
-        if (style != SelectionOutlineStyle.OFF) {
-            this.passes.selectionOutline.capture(outline, state.cameraRenderState.pos);
-        }
-        return true;
-    }
-
     public DistantTerrain distantTerrain() {
         return this.distantTerrain;
     }
@@ -600,8 +579,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.passes.weather.beginFrame(view, this.weather);
         this.passes.post.beginFrame(
                 settings, view.pictureScale(), this.handArea != null || this.hdr.display.isHdr());
-        this.hdr.beginFrame(target.width, target.height, debugView, settings.upscaled(),
-                this.passes.selectionOutline.needsBackdrop());
+        this.hdr.beginFrame(target.width, target.height, debugView, settings.upscaled());
 
         if (this.handArea != null) {
             this.passes.hands.resize(target.width, target.height, this.lights.heldLight() != null);
@@ -737,8 +715,6 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.passes.post.scratch(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
         this.ctx.barriers.computeToOutput(cb);
         this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
-        this.passes.selectionOutline.write(cb, this.frame, backdrop, targetColor, targetDepth,
-                target.width, target.height, view.worldToClip(), view.camera());
     }
 
     /** Uploads what has changed in the world and builds the acceleration structures over it. */
