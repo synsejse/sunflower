@@ -16,10 +16,9 @@ struct Warp
     // These two also span the way that the camera has moved since the last picture. Undefined without one.
     float4x4 turnedToPrevious;
     float4x4 previousToTurned;
-    uint hasPrevious;
-    uint tintsEdges;
     // Of the turned picture, which is what the display shows.
     uint2 shownSize;
+    uint hasPrevious;
 };
 
 [[vk::binding(0, 1)]] ConstantBuffer<Warp> warp;
@@ -27,7 +26,7 @@ struct Warp
 [[vk::binding(2, 1)]] Texture2D<float> tracedDepth;
 [[vk::binding(3, 1)]] Sampler2D<float4> previousPicture;
 [[vk::binding(4, 1)]] Texture2D<float> previousDepth;
-// Exposed light in gamma space. Negative alpha marks the debug tint for display_mapping.slang.
+// Exposed light in gamma space.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> turnedPicture;
 [[vk::binding(6, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> turnedDepth;
 
@@ -100,8 +99,6 @@ void main(uint2 pixel : SV_DispatchThreadID)
     if (previous.weight > 0.5)
         depth = previous.depth;
 
-    // Apply the diagnostic colors after tone mapping. An unturned picture has nonnegative FXAA luma here.
-    float tint = outside < 2 ? -3 : -1 - previous.weight;
-    turnedPicture[pixel] = float4(color, warp.tintsEdges != 0 ? tint : 1);
+    turnedPicture[pixel] = float4(color, 1);
     turnedDepth[pixel] = depth;
 }

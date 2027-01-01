@@ -152,9 +152,7 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.frameWarpOverscan = value,
                                 0, SunflowerConfig.MAX_FRAME_WARP_OVERSCAN, 1, value -> this.percent(value / 100F)),
                         this.slider("frame_warp_render_ahead", c -> c.frameWarpRenderAhead,
-                                (c, value) -> c.frameWarpRenderAhead = value, 0, 1, SLIDER_STEP, this::percent),
-                        this.toggle("frame_warp_debug", c -> c.frameWarpDebug,
-                                (c, value) -> c.frameWarpDebug = value)),
+                                (c, value) -> c.frameWarpRenderAhead = value, 0, 1, SLIDER_STEP, this::percent)),
                 this.group("scene",
                         this.toggle("distant_terrain", c -> c.distantTerrain, (c, value) -> c.distantTerrain = value,
                                 renderer -> renderer.distantTerrain().whyNot()),
@@ -454,8 +452,7 @@ public final class SunflowerConfigScreen {
             case "eye_adaptation_strength" -> c.eyeAdaptation ? null : "eye_adaptation";
             case "bloom_strength", "bloom_fog" -> c.bloom ? null : "bloom";
             case "portal_edge_effect" -> c.specialPortals ? null : "special_portals";
-            case "frame_warp_overscan", "frame_warp_render_ahead", "frame_warp_debug" ->
-                    c.frameWarp ? null : "frame_warp";
+            case "frame_warp_overscan", "frame_warp_render_ahead" -> c.frameWarp ? null : "frame_warp";
             case "frame_multiplier", "limit_generated_frames" -> c.frameGeneration ? null : "frame_generation";
             case "taa", "fxaa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;

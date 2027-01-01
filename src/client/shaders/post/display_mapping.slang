@@ -50,17 +50,9 @@ public float3 displayColor(Sampler2D<float4> picture, OutputSettings settings, u
     uint2 pictureSize;
     picture.GetDimensions(pictureSize.x, pictureSize.y);
     float2 uv = uvInPicture(settings, pixel, size, pictureSize);
-    float4 exposed = picture.SampleLevel(uv, 0);
-    float3 light = gammaToLinear(sharpened(picture, settings, exposed.rgb, uv, 1.0 / pictureSize));
+    float3 exposed = picture.SampleLevel(uv, 0).rgb;
+    float3 light = gammaToLinear(sharpened(picture, settings, exposed, uv, 1.0 / pictureSize));
     light = withContrast(withWarmth(light, settings.warmth), settings.contrast);
     float3 color = graded(light, settings.saturation, settings.headroom);
-    color = lerp(color, vignetted(color, (pixel + 0.5) / size - 0.5), settings.vignette);
-
-    // frame_warp_pass.slang leaves the weight from the previous picture in negative alpha for the edge view.
-    if (exposed.a < 0)
-    {
-        float3 tint = lerp(float3(1, 0, 1), float3(0, 1, 1), saturate(-exposed.a - 1));
-        color = exposed.a < -2 ? 1 : lerp(color, tint, 0.45);
-    }
-    return color;
+    return lerp(color, vignetted(color, (pixel + 0.5) / size - 0.5), settings.vignette);
 }

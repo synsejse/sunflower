@@ -111,9 +111,6 @@ public final class SunflowerConfig {
             + "all, to 1.0 for as far as it will probably get).")
     public float frameWarpRenderAhead = 0.6f;
 
-    @SerialEntry(comment = "Tint what the frame warp fills in at the edges: cyan from the last frame, magenta made up.")
-    public boolean frameWarpDebug = false;
-
     @SerialEntry(comment = "Trace shadow rays toward the sun, the moon, or the End's light.")
     public boolean sunShadows = true;
 

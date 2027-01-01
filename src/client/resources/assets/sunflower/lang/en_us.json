@@ -112,8 +112,6 @@
 	"sunflower.config.frame_warp_overscan.desc": "Trace this much more around the screen, so that Frame Warp has something real to show at the edges while you turn. Costs performance and memory like a resolution that much higher. Changing the margin can stop the game for a moment.",
 	"sunflower.config.frame_warp_render_ahead": "Frame Warp Lead",
 	"sunflower.config.frame_warp_render_ahead.desc": "While you turn, trace each frame ahead of the camera, where you will probably look once it is finished. The highest value goes as far as your last movement suggests. Frame Warp corrects wrong guesses.",
-	"sunflower.config.frame_warp_debug": "Tint Frame Warp Edges",
-	"sunflower.config.frame_warp_debug.desc": "Show what Frame Warp fills in while you turn: cyan comes from the last frame, magenta is made up from what is next to it. A white line marks where the traced picture ends.",
 	"sunflower.config.sun_shadows": "Sun & Moon Shadows",
 	"sunflower.config.sun_shadows.desc": "Let blocks and mobs cast shadows from the sun, the moon and the End's light. Without it, that light shines through everything, into caves too, and the air shows no rays.",
 	"sunflower.config.soft_sun_shadows": "Soft Sun Shadows",

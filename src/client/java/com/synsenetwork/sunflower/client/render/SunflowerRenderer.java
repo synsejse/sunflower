@@ -700,8 +700,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         TracedPicture picture = traced;
         if (view != ahead) {
             TracedPicture edges = previous != null && previous.hasMargin() ? previous.traced() : null;
-            picture = this.passes.warp.record(
-                    cb, this.frame, traced, edges, view, SunflowerConfig.HANDLER.instance().frameWarpDebug);
+            picture = this.passes.warp.record(cb, this.frame, traced, edges, view);
         }
         if (this.passes.generationInputs.isNeeded()) {
             this.passes.generationInputs.record(

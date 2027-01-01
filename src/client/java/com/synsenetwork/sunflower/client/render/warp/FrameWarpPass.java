@@ -56,12 +56,11 @@ public final class FrameWarpPass implements AutoCloseable {
     /**
      * The caller has to order what it does with the returned picture after this.
      *
-     * @param previous   the last frame's picture as it was traced, {@code null} if that showed another world
-     * @param turned     from the same eye as {@code traced}
-     * @param tintsEdges whether to show where the edges come from
+     * @param previous the last frame's picture as it was traced, {@code null} if that showed another world
+     * @param turned   from the same eye as {@code traced}
      */
     public TracedPicture record(VkCommandBuffer cb, int frame, TracedPicture traced, @Nullable TracedPicture previous,
-                                CameraView turned, boolean tintsEdges) {
+                                CameraView turned) {
         // In doubles, so that a turn by nothing moves nothing.
         Matrix4d turnedToWorld = new Matrix4d(turned.worldToClip()).invert();
         Matrix4d turnedToTraced = new Matrix4d(traced.view().worldToClip()).mul(turnedToWorld);
@@ -78,7 +77,7 @@ public final class FrameWarpPass implements AutoCloseable {
         Std140Writer out = new Std140Writer(this.settings.get(frame).mapped());
         out.put(new Matrix4f(turnedToTraced)).put(new Matrix4f(turnedToTraced.invert()));
         out.put(new Matrix4f(turnedToPrevious)).put(new Matrix4f(turnedToPrevious.invert()));
-        out.put(previous != null ? 1 : 0).put(tintsEdges ? 1 : 0).put(color.width, color.height);
+        out.put(color.width, color.height).put(previous != null ? 1 : 0).alignToStruct();
 
         TracedPicture edges = previous != null ? previous : traced;
         PassDescriptors descriptors = this.pipeline.descriptors;

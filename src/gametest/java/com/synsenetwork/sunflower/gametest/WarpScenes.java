@@ -42,11 +42,6 @@ final class WarpScenes extends SceneGroup {
     private static final double MIN_IMPROVEMENT = 4;
     private static final double MAX_ANGLE_ERROR = 1e-3;
 
-    /** What {@code display_mapping.slang} tints made up edges with, and how much. */
-    private static final int MADE_UP_TINT = 0xFF00FF;
-    private static final double TINT_SHARE = 0.45;
-    private static final int TINT_TOLERANCE = 8;
-
     private static final int STEADY_FRAMES = 8;
     private static final float DEGREES_PER_FRAME = 2;
     /** From {@code Entity.turn}. */
@@ -101,7 +96,6 @@ final class WarpScenes extends SceneGroup {
         BufferedImage turned = this.picture("warp_turned");
         this.turnBy(WRONG_LEAD, CameraTurn.NONE);
         BufferedImage turnedBack = this.picture("warp_turned_back_from_lead");
-        this.measureEdges();
         this.inactiveMargin();
         this.showHiddenEntity();
         this.stopTurning();
@@ -140,22 +134,6 @@ final class WarpScenes extends SceneGroup {
         });
     }
 
-    /** How much of the picture has to be made up with a margin around it, and when it is traced ahead. */
-    private void measureEdges() {
-        double bare = this.madeUpShare("warp_edges_bare", 0, CameraTurn.NONE);
-        double led = this.madeUpShare("warp_edges_led", 0, RIGHT_LEAD);
-        double margin = this.madeUpShare("warp_edges_margin", 8, CameraTurn.NONE);
-        double both = this.madeUpShare("warp_edges_margin_and_led", 8, RIGHT_LEAD);
-        double wide = this.madeUpShare("warp_edges_wide_margin", 20, CameraTurn.NONE);
-        this.configure(config -> config.frameWarpOverscan = new SunflowerConfig().frameWarpOverscan);
-
-        LOGGER.info("Frame warp: turning by {} degrees, this share is made up: {} without a margin, {} traced ahead, "
-                        + "{} with a margin of 8 %, {} with both, {} with a margin of 20 %",
-                RIGHT_TURN.yawDegrees(), bare, led, margin, both, wide);
-        this.check(bare > 0.02, "The tint of the edges isn't recognized");
-        this.check(both == 0, "Edges are made up despite the margin and the lead");
-    }
-
     /** A forced latch traces every edge. Third person normally only needs the part on screen and its filters. */
     private void inactiveMargin() {
         this.context.runOnClient(client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
@@ -184,52 +162,13 @@ final class WarpScenes extends SceneGroup {
         this.run("kill @e[tag=hidden]");
     }
 
-    private double madeUpShare(String name, int overscanPercent, CameraTurn lead) {
-        this.configure(config -> config.frameWarpOverscan = overscanPercent);
-        this.turnBy(lead, RIGHT_TURN);
-        BufferedImage plain = this.picture(name);
-        this.configure(config -> config.frameWarpDebug = true);
-        BufferedImage tinted = this.picture(name + "_tinted");
-        this.configure(config -> config.frameWarpDebug = false);
-
-        int madeUp = 0;
-        for (int y = 0; y < plain.getHeight(); y++) {
-            for (int x = 0; x < plain.getWidth(); x++) {
-                madeUp += this.isMadeUp(plain.getRGB(x, y), tinted.getRGB(x, y)) ? 1 : 0;
-            }
-        }
-        return (double) madeUp / plain.getWidth() / plain.getHeight();
-    }
-
-    private boolean isMadeUp(int plain, int tinted) {
-        int change = 0;
-        for (int shift = 0; shift < 24; shift += 8) {
-            int before = plain >> shift & 0xFF;
-            int after = tinted >> shift & 0xFF;
-            double expected = before + ((MADE_UP_TINT >> shift & 0xFF) - before) * TINT_SHARE;
-            if (Math.abs(after - expected) > TINT_TOLERANCE) {
-                return false;
-            }
-            change = Math.max(change, Math.abs(after - before));
-        }
-        return change > 2 * TINT_TOLERANCE;
-    }
-
     /** With vanilla's block outline, the hand and the HUD, which have to stay on the block and on the screen. */
     private void showEdges() {
         this.screenshot("warp_outline_traced");
         this.turnBy(CameraTurn.NONE, new CameraTurn(12, -8));
         this.screenshot("warp_outline_turned");
-        this.configure(config -> config.frameWarpDebug = true);
-        this.screenshot("warp_outline_turned_tinted");
-
         // As if the player first looks to the right and then back left, past where the last frame was seen from.
         this.turnBy(CameraTurn.NONE, new CameraTurn(-16, 0));
-        this.settle();
-        this.lookRight(10);
-        this.screenshotNow("warp_back_tinted");
-        this.configure(config -> config.frameWarpDebug = false);
-        this.lookRight(-10);
         this.settle();
         this.lookRight(10);
         this.screenshotNow("warp_back");
