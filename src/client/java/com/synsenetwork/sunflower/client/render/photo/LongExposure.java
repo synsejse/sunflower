@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.photo;
 
+import com.synsenetwork.sunflower.client.data.ExposureShare;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
@@ -34,8 +35,6 @@ public final class LongExposure implements AutoCloseable {
     }
 
     private static final PixelFormat FORMAT = PixelFormat.RGBA32F;
-    /** {@code Share} in {@code photo_exposure_pass.slang}. */
-    private static final int SHARE_BYTES = 3 * Integer.BYTES;
 
     /** How many frames are denoised, each with a weight of 1. */
     private static final int SMOOTH_FRAMES = 120;
@@ -76,7 +75,7 @@ public final class LongExposure implements AutoCloseable {
     public LongExposure(Gpu gpu, SceneBindings scene) {
         this.gpu = gpu;
         this.pipeline = ComputePipeline.withPushConstants(gpu, "post/photo_exposure_pass", scene.descriptors,
-                SHARE_BYTES, Binding.IMAGE, Binding.OUTPUT);
+                ExposureShare.SIZE_BYTES, Binding.IMAGE, Binding.OUTPUT);
         this.average = new ImageSlot(gpu, "long exposure", FORMAT);
         this.largeAverage = new ImageSlot(gpu, "long exposure of the photo", FORMAT);
     }
@@ -136,10 +135,9 @@ public final class LongExposure implements AutoCloseable {
      * @param sample what {@link #beginFrame} has returned
      */
     public void record(GpuCommands commands, SunflowerImage light, @Nullable PhotoSample sample) {
-        // Share in photo_exposure_pass.slang.
-        int[] share = sample == null
-                ? new int[]{1, Float.floatToIntBits(LAST_PICTURE_WEIGHT), 0}
-                : new int[]{0, Float.floatToIntBits(sample.weight()), Float.floatToIntBits(sample.keptWeight())};
+        ExposureShare share = sample == null
+                ? new ExposureShare(true, LAST_PICTURE_WEIGHT, 0)
+                : new ExposureShare(false, sample.weight(), sample.keptWeight());
         this.add(commands, light, this.average.get(), share);
         if (this.largeAverage.get() != null) {
             this.add(commands, light, this.largeAverage.get(), share);
@@ -147,7 +145,7 @@ public final class LongExposure implements AutoCloseable {
         commands.mark(Section.POST, "long exposure");
     }
 
-    private void add(GpuCommands commands, SunflowerImage light, SunflowerImage average, int[] share) {
+    private void add(GpuCommands commands, SunflowerImage light, SunflowerImage average, ExposureShare share) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.image(0, light);
         descriptors.image(1, average);

@@ -32,7 +32,7 @@ static const float RAIN_NEAR_ALPHA = 1;
 static const float SNOW_NEAR_ALPHA = 0.8;
 static const float FAR_ALPHA = 0.5;
 
-// 16 bytes. WeatherColumns writes this and Weather, whose constants and layouts belong together with these.
+// 16 bytes. This, Weather and the constants above are mirrored in Weather.java.
 struct Column
 {
     // What to add to the picture's coordinates at the height of the camera. First, as it has to start at a multiple of
@@ -75,15 +75,15 @@ struct Weather
 [[vk::binding(5, 1)]] StructuredBuffer<Weather> columnsBuffer;
 [[vk::binding(6, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pictureOutput;
 
-// 16 bytes, written by WeatherPass.record.
-struct Picture
+// Mirrored in WeatherPicture.java, 16 bytes.
+struct WeatherPicture
 {
     // Of sceneImage and pictureOutput.
     uint2 size;
     // How far off the middle of its pixels they show the scene, as UV.
     float2 offset;
 };
-[[vk::push_constant]] ConstantBuffer<Picture> picture;
+[[vk::push_constant]] ConstantBuffer<WeatherPicture> picture;
 
 // How opaque a texture is at `uv` for a pixel that covers `pixelUv` of it. Up close, texels stay squares with edges as
 // wide as the pixel.

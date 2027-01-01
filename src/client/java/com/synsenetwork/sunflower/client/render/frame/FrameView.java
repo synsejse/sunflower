@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.data.FoliageWind;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
-import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
 import org.joml.Vector2fc;
 import org.jspecify.annotations.Nullable;
 
@@ -45,12 +45,13 @@ import org.jspecify.annotations.Nullable;
  * @param smoothedFps      traced frames per second for NRD and the air grid
  */
 public record FrameView(CameraView camera, PictureSettings picture, boolean emissiveLights, boolean diffuseLight,
-                        boolean specularLight, int lightPaths, int lightBounces, boolean restirPt, boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse,
-                        boolean denoisesSpecular, boolean lightChanges, boolean softSunShadow, boolean waterWaves,
-                        boolean waterCaustics, boolean coloredLightFog, boolean airGrid, boolean volumetrics,
-                        boolean endBeams, boolean clouds, boolean hasHistory, boolean newMedium, boolean rainPuddles,
-                        FoliageWind wind, Vector2fc jitter, boolean antiAliases, boolean reconstructed,
-                        @Nullable PhotoSample photo, float frameMs, float smoothedFps) {
+                        boolean specularLight, int lightPaths, int lightBounces, boolean restirPt,
+                        boolean layerLight, boolean mirrorLight, boolean denoisesDiffuse, boolean denoisesSpecular,
+                        boolean lightChanges, boolean softSunShadow, boolean waterWaves, boolean waterCaustics,
+                        boolean coloredLightFog, boolean airGrid, boolean volumetrics, boolean endBeams,
+                        boolean clouds, boolean hasHistory, boolean newMedium, boolean rainPuddles, FoliageWind wind,
+                        Vector2fc jitter, boolean antiAliases, boolean reconstructed, @Nullable PhotoSample photo,
+                        float frameMs, float smoothedFps) {
     /** See {@link PhotoSample#isRaw}. */
     public boolean isRaw() {
         return this.photo != null && this.photo.isRaw();

@@ -2,6 +2,9 @@ package com.synsenetwork.sunflower.client.render.hdr;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.DisplaySettings;
+import com.synsenetwork.sunflower.client.data.OutputSettings;
+import com.synsenetwork.sunflower.client.data.ShownPicture;
 import com.synsenetwork.sunflower.client.gpu.ColorSpace;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
@@ -21,9 +24,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
 
-import java.nio.ByteBuffer;
 
 /**
  * Maps the exposed HDR picture to the display after the frame warp. Vanilla always gets an 8-bit picture for its
@@ -38,26 +39,20 @@ public final class HdrOutput implements AutoCloseable {
     private static final float SHARPENING_AFTER_TAA = 5;
     private static final float SHARPENING = 2.5f;
     private static final PixelFormat PICTURE_FORMAT = PixelFormat.RGBA16F;
-    /** {@code OutputSettings} in {@code display_mapping.slang}. */
-    private static final int BACKDROP_CONSTANT_BYTES = 10 * Integer.BYTES;
-    /** OutputSettings, display and picture sizes and whether the color is ready, in picture_pass.slang. */
-    private static final int PICTURE_BYTES = BACKDROP_CONSTANT_BYTES + 5 * Integer.BYTES;
     private static final int TRIANGLE_VERTICES = 3;
-    /** {@code Display} in {@code hdr_present_pass.slang}. */
-    private static final int DISPLAY_CONSTANT_BYTES = 4 * Integer.BYTES;
 
     public final HdrDisplay display;
     private final Gpu gpu;
     private final ComputePipeline backdropPass;
     private final GraphicsPipeline picturePass;
-    /** This frame's {@code OutputSettings}, which {@link #backdrop} writes and {@link #show} passes on too. */
-    private final int[] constants = new int[BACKDROP_CONSTANT_BYTES / Integer.BYTES];
     private final ComputePipeline presentPass;
 
     /** The picture before overlays, kept for the brightness view or HDR. */
     private final ImageSlot backdrop;
     /** Whether this frame maps the picture into {@link #backdrop} first, rather than in the draw of {@link #show}. */
     private boolean keepsBackdrop;
+    /** This frame's, from {@link #backdrop}. {@code null} before the first. */
+    private @Nullable OutputSettings settings;
     /** What the swapchain gets. Empty unless the display is HDR. */
     private final ImageSlot presented;
     /** This frame's FP16 picture and the main target that got its backdrop. {@code null} if it got something else. */
@@ -78,11 +73,11 @@ public final class HdrOutput implements AutoCloseable {
         this.backdrop = new ImageSlot(gpu, "SDR backdrop", PixelFormat.RGBA8);
         this.presented = new ImageSlot(gpu, "HDR presentation", PICTURE_FORMAT, ImageUse.OUTPUT, ImageUse.COPY_SOURCE);
 
-        this.backdropPass = ComputePipeline.standalone(gpu, "post/post_final_pass", BACKDROP_CONSTANT_BYTES,
+        this.backdropPass = ComputePipeline.standalone(gpu, "post/post_final_pass", OutputSettings.SIZE_BYTES,
                 Binding.SAMPLED, Binding.OUTPUT, Binding.OUTPUT, Binding.SAMPLED);
         this.picturePass = new GraphicsPipeline(gpu, "post/picture_pass", GraphicsPipeline.Output.PICTURE,
-                PICTURE_BYTES, Binding.IMAGE, Binding.SAMPLED);
-        this.presentPass = ComputePipeline.standalone(gpu, "post/hdr_present_pass", DISPLAY_CONSTANT_BYTES,
+                ShownPicture.SIZE_BYTES, Binding.IMAGE, Binding.SAMPLED);
+        this.presentPass = ComputePipeline.standalone(gpu, "post/hdr_present_pass", DisplaySettings.SIZE_BYTES,
                 Binding.IMAGE, Binding.IMAGE, Binding.IMAGE, Binding.OUTPUT);
     }
 
@@ -125,26 +120,11 @@ public final class HdrOutput implements AutoCloseable {
      */
     public SunflowerImage backdrop(GpuCommands commands, SunflowerImage picture, PictureLook look,
                                    int scale, SunflowerImage scratch, ImageView mainTarget) {
-        int vignetteTint = this.vignetteTint;
-        this.vignetteTint = 0;
-        // The depth of an 8-bit view is found with it too.
-        this.constants[9] = scale;
-        if (picture.format != PICTURE_FORMAT) {
-            return picture;
-        }
-
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         float headroom = this.showsBrightness || this.display.isHdr() ? this.display.headroom() : 0;
-        // OutputSettings in display_mapping.slang.
-        this.constants[0] = Float.floatToIntBits(headroom);
-        this.constants[1] = this.showsBrightness ? 1 : 0;
-        this.constants[2] = vignetteTint;
-        this.constants[3] = this.ditherFrame++;
-        this.constants[4] = Float.floatToIntBits(look.saturation());
-        this.constants[5] = Float.floatToIntBits(config.sharpening ? this.sharpening : 0);
-        this.constants[6] = Float.floatToIntBits(look.vignette());
-        this.constants[7] = Float.floatToIntBits(look.contrast());
-        this.constants[8] = Float.floatToIntBits(look.warmth());
+        float sharpening = SunflowerConfig.HANDLER.instance().sharpening ? this.sharpening : 0;
+        this.settings = new OutputSettings(headroom, this.showsBrightness, this.vignetteTint, this.ditherFrame++,
+                look.saturation(), sharpening, look.vignette(), look.contrast(), look.warmth(), scale);
+        this.vignetteTint = 0;
         if (!this.keepsBackdrop) {
             return picture;
         }
@@ -157,16 +137,16 @@ public final class HdrOutput implements AutoCloseable {
         descriptors.image(0, picture);
         descriptors.image(1, backdrop);
         descriptors.image(2, scratch);
-        descriptors.image(3, vignetteTint == 0 ? picture.view : this.vignetteMask);
+        descriptors.image(3, this.settings.borderTint() == 0 ? picture.view : this.vignetteMask);
 
-        this.backdropPass.dispatch(commands, backdrop.width, backdrop.height, this.constants);
+        this.backdropPass.dispatch(commands, backdrop.width, backdrop.height, this.settings);
         return backdrop;
     }
 
     /** Maps SDR directly into the main attachment. A backdrop or debug buffer is already display ready. */
     public void show(GpuCommands commands, TracedPicture picture, SunflowerImage source, ImageView color,
                      ImageView depth) {
-        this.draw(commands, picture, source, this.constants, color, depth);
+        this.draw(commands, picture, source, this.settings, color, depth);
         commands.mark(Section.POST, "display mapping");
     }
 
@@ -175,12 +155,7 @@ public final class HdrOutput implements AutoCloseable {
      * its pixels, for a file.
      */
     public void showForFile(GpuCommands commands, TracedPicture picture, ImageView color, ImageView depth) {
-        int[] settings = this.constants.clone();
-        // The headroom, whether this is the brightness view, and the scale.
-        settings[0] = 0;
-        settings[1] = 0;
-        settings[9] = 1;
-        this.draw(commands, picture, picture.color(), settings, color, depth);
+        this.draw(commands, picture, picture.color(), this.settings.forFile(0), color, depth);
     }
 
     /** Whether a picture has highlights to show, unlike the view of a buffer. */
@@ -198,34 +173,25 @@ public final class HdrOutput implements AutoCloseable {
      */
     public void encodeForFile(GpuCommands commands, TracedPicture picture, SunflowerImage backdrop,
                               SunflowerImage graded, SunflowerImage encoded) {
-        int[] settings = this.constants.clone();
-        // The headroom, whether this is the brightness view, the world border's tint, and the scale.
-        settings[0] = Float.floatToIntBits(this.display.headroom());
-        settings[1] = 0;
-        settings[2] = 0;
-        settings[9] = 1;
         PassDescriptors mapping = this.backdropPass.descriptors;
         mapping.image(0, picture.color());
         mapping.image(1, backdrop);
         mapping.image(2, graded);
         mapping.image(3, picture.color());
         commands.barriers.computeToCompute();
-        this.backdropPass.dispatch(commands, backdrop.width, backdrop.height, settings);
+        this.backdropPass.dispatch(commands, backdrop.width, backdrop.height,
+                this.settings.forFile(this.display.headroom()));
         commands.barriers.computeToCompute();
         this.encode(commands, backdrop.view, backdrop, graded, encoded, ColorSpace.HDR10);
     }
 
-    private void draw(GpuCommands commands, TracedPicture picture, SunflowerImage source, int[] outputSettings,
+    private void draw(GpuCommands commands, TracedPicture picture, SunflowerImage source, OutputSettings settings,
                       ImageView color, ImageView depth) {
         this.picturePass.descriptors.image(0, picture.depth());
         this.picturePass.descriptors.image(1, source);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            ByteBuffer settings = stack.malloc(PICTURE_BYTES);
-            settings.asIntBuffer().put(outputSettings)
-                    .put(color.width()).put(color.height()).put(picture.color().width).put(picture.color().height)
-                    .put(source.format == PICTURE_FORMAT ? 0 : 1);
-            this.picturePass.draw(commands, color, depth, settings, TRIANGLE_VERTICES, 1);
-        }
+        ShownPicture shown = new ShownPicture(settings, color.width(), color.height(),
+                picture.color().width, picture.color().height, source.format != PICTURE_FORMAT);
+        this.picturePass.draw(commands, color, depth, shown, TRIANGLE_VERTICES, 1);
     }
 
     /**
@@ -257,11 +223,8 @@ public final class HdrOutput implements AutoCloseable {
         descriptors.image(1, hasPicture ? backdrop.view : shown);
         descriptors.image(2, hasPicture ? picture.view : shown);
         descriptors.image(3, target);
-        // Display in hdr_present_pass.slang.
-        int[] constants = {Float.floatToIntBits(this.display.paperWhiteNits()),
-                Float.floatToIntBits(this.display.peakNits()), hasPicture ? 1 : 0,
-                colorSpace == ColorSpace.HDR10 ? 1 : 0};
-        this.presentPass.dispatch(commands, target.width, target.height, constants);
+        this.presentPass.dispatch(commands, target.width, target.height, new DisplaySettings(
+                this.display.paperWhiteNits(), this.display.peakNits(), hasPicture, colorSpace == ColorSpace.HDR10));
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
+import com.synsenetwork.sunflower.client.data.WakeFrame.Stir;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
@@ -17,13 +18,12 @@ import java.util.Map;
 /** Follows which entities near the camera push the surface of water aside, for {@link Wakes}. Render thread only. */
 final class WaterContacts {
     /**
-     * What has moved within the surface of water, from where to where. Depths are those of the hollow that it pushes
-     * into the water, in blocks and 0 without contact.
+     * What has moved within the surface of water.
      *
      * @param surface the height of the water
-     * @param radius  of the hollow
+     * @param stir    with positions in the world
      */
-    record Stir(Vec3 before, Vec3 now, float depthBefore, float depthNow, float surface, float radius) {
+    record Movement(float surface, Stir stir) {
     }
 
     /** @param surface that of the water around it, or above it, {@code NaN} without any */
@@ -45,10 +45,10 @@ final class WaterContacts {
     }
 
     /** What has moved within water since the last call, closest to the camera first. */
-    List<Stir> follow(ClientLevel level, Vec3 camera, float partialTicks) {
+    List<Movement> follow(ClientLevel level, Vec3 camera, float partialTicks) {
         Map<Entity, Contact> before = this.contacts;
         this.contacts = new IdentityHashMap<>();
-        List<Stir> stirs = new ArrayList<>();
+        List<Movement> movements = new ArrayList<>();
         for (Entity entity : level.entitiesForRendering()) {
             // Whoever rides a boat sits lower than the water around it.
             if (entity.isSpectator() || entity.isPassenger()
@@ -60,12 +60,12 @@ final class WaterContacts {
             this.contacts.put(entity, now);
             Contact last = before.get(entity);
             if (last != null && this.hasMoved(last, now)) {
-                stirs.add(this.stir(entity, last, now));
+                movements.add(this.movement(entity, last, now));
             }
         }
 
-        stirs.sort(Comparator.comparingDouble(stir -> stir.now.distanceToSqr(camera)));
-        return stirs;
+        movements.sort(Comparator.comparingDouble(movement -> movement.stir.now().distanceToSqr(camera)));
+        return movements;
     }
 
     private Contact contactOf(ClientLevel level, Entity entity, Vec3 position) {
@@ -106,10 +106,10 @@ final class WaterContacts {
                 || now.position.subtract(before.position).horizontalDistance() > MIN_MOVEMENT;
     }
 
-    private Stir stir(Entity entity, Contact before, Contact now) {
+    private Movement movement(Entity entity, Contact before, Contact now) {
         float radius = Math.max(entity.getBbWidth() / 2, MIN_RADIUS);
         // Whoever leaves the water has left it where it was.
         float surface = now.depth > 0 ? now.surface : before.surface;
-        return new Stir(before.position, now.position, before.depth, now.depth, surface, radius);
+        return new Movement(surface, new Stir(before.position, now.position, before.depth, now.depth, radius));
     }
 }

@@ -1,7 +1,7 @@
 // How plants bend aside for whoever walks through them, and straighten up again.
 module bending;
 
-// A straight part of the way that someone has gone in the last moment. Mirrored in Footprints.Stretch, 48 bytes.
+// A straight part of the way that someone has gone in the last moment. Mirrored in Stretch.java, 48 bytes.
 public struct Stretch
 {
     // Between the feet, relative to the section's corner.
@@ -16,7 +16,7 @@ public struct Stretch
     float2 padding;
 };
 
-// How far from someone's side plants lean, in blocks. Footprints.Stretch.REACH_BLOCKS follows from it.
+// How far from someone's side plants lean, in blocks. Stretch.REACH_BLOCKS follows from it.
 static const float REACH = 0.6;
 // Right beside someone, in radians.
 static const float MAX_LEAN = 1.1;

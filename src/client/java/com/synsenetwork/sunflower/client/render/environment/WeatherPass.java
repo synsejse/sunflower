@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
+import com.synsenetwork.sunflower.client.data.WeatherPicture;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
@@ -19,9 +20,6 @@ import com.synsenetwork.sunflower.client.render.frame.FrameView;
  * the next frame still needs the one without them.
  */
 public final class WeatherPass implements AutoCloseable {
-    /** {@code Picture} in {@code weather_pass.slang}. */
-    private static final int PICTURE_BYTES = 4 * Integer.BYTES;
-
     private final Gpu gpu;
     private final ComputePipeline pipeline;
     private final ImageSlot picture;
@@ -29,9 +27,9 @@ public final class WeatherPass implements AutoCloseable {
     /** @throws RuntimeException if the shader fails to load */
     public WeatherPass(Gpu gpu, SceneBindings scene) {
         this.gpu = gpu;
-        this.pipeline = ComputePipeline.withPushConstants(gpu, "air/weather_pass", scene.descriptors, PICTURE_BYTES,
-                Binding.IMAGE, Binding.IMAGE, Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.BUFFER,
-                Binding.OUTPUT);
+        this.pipeline = ComputePipeline.withPushConstants(gpu, "air/weather_pass", scene.descriptors,
+                WeatherPicture.SIZE_BYTES, Binding.IMAGE, Binding.IMAGE, Binding.IMAGE, Binding.IMAGE,
+                Binding.SAMPLED, Binding.BUFFER, Binding.OUTPUT);
         this.picture = new ImageSlot(gpu, "scene with weather", PixelFormat.RGBA16F);
     }
 
@@ -69,12 +67,10 @@ public final class WeatherPass implements AutoCloseable {
         descriptors.image(6, picture);
 
         // Anti-aliasing has moved the scene back to the middle of the pixels. Only frames of a photo come without it.
-        float offsetX = view.photo() == null ? 0 : view.jitter().x() / picture.width;
-        float offsetY = view.photo() == null ? 0 : view.jitter().y() / picture.height;
-        // Picture in weather_pass.slang.
-        int[] constants =
-                {picture.width, picture.height, Float.floatToIntBits(offsetX), Float.floatToIntBits(offsetY)};
-        this.pipeline.dispatch(commands, picture.width, picture.height, constants);
+        float offsetU = view.photo() == null ? 0 : view.jitter().x() / picture.width;
+        float offsetV = view.photo() == null ? 0 : view.jitter().y() / picture.height;
+        this.pipeline.dispatch(commands, picture.width, picture.height,
+                new WeatherPicture(picture.width, picture.height, offsetU, offsetV));
         commands.mark(Section.POST, "weather");
     }
 

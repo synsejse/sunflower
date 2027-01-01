@@ -5,15 +5,15 @@ import post.grading;
 [[vk::binding(0)]] Texture2D<float> tracedDepth;
 [[vk::binding(1)]] Sampler2D<float4> picture;
 
-// 60 bytes, written by HdrOutput.draw.
-struct PictureSettings
+// Mirrored in ShownPicture.java, 60 bytes.
+struct ShownPicture
 {
     OutputSettings output;
     uint2 displaySize;
     uint2 pictureSize;
-    uint mapped;
+    uint isMapped;
 };
-[[vk::push_constant]] ConstantBuffer<PictureSettings> settings;
+[[vk::push_constant]] ConstantBuffer<ShownPicture> settings;
 
 struct Corner
 {
@@ -46,7 +46,7 @@ Pixel fragmentMain(Corner corner)
     Pixel result;
     result.depth = tracedDepth.Load(int3(min(uint2(uv * depthSize), depthSize - 1), 0));
 
-    if (settings.mapped != 0)
+    if (settings.isMapped != 0)
     {
         result.color = picture.SampleLevel((pixel + 0.5) / settings.displaySize, 0);
     }

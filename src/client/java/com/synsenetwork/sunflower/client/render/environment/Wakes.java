@@ -1,6 +1,8 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.WakeFrame;
+import com.synsenetwork.sunflower.client.data.WakeFrame.Stir;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
@@ -8,11 +10,10 @@ import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
-import com.synsenetwork.sunflower.client.render.environment.WaterContacts.Stir;
+import com.synsenetwork.sunflower.client.render.environment.WaterContacts.Movement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -20,6 +21,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+
+import static com.synsenetwork.sunflower.client.data.WakeFrame.BLOCKS;
+import static com.synsenetwork.sunflower.client.data.WakeFrame.CELLS_PER_BLOCK;
+import static com.synsenetwork.sunflower.client.data.WakeFrame.MAX_STIRS;
+import static com.synsenetwork.sunflower.client.data.WakeFrame.STEP_SECONDS;
 
 /**
  * The waves that boats, swimmers and everything else make as they move through water. The GPU lets them run over a
@@ -34,17 +40,10 @@ public final class Wakes implements AutoCloseable {
     /** Of the first of them: which of the frame's steps it is. */
     public static final int STEP_CONSTANT_BYTES = 4;
 
-    /** {@code WAKE_CELLS} in {@code wakes.slang}, 8 for each block of the {@link WaterMap}. */
-    private static final int CELLS_PER_BLOCK = 8;
-    private static final int CELLS = WaterMap.BLOCKS * CELLS_PER_BLOCK;
-    /** {@code STEP_SECONDS} in {@code wake_field.slang}. */
-    private static final float STEP_SECONDS = 1 / 60F;
+    /** {@code WAKE_CELLS} in {@code wakes.slang}. */
+    private static final int CELLS = BLOCKS * CELLS_PER_BLOCK;
     /** Below 10 frames per second, the waves fall behind. */
     private static final int MAX_STEPS = 6;
-    /** {@code MAX_STIRS} in {@code wake_field.slang}. */
-    private static final int MAX_STIRS = 32;
-    /** Of {@code WakeFrame} in {@code wake_field.slang}. */
-    private static final int SIZE_BYTES = 32 + MAX_STIRS * 32 + WaterMap.BLOCKS * Long.BYTES;
 
     private static final double TICKS_PER_SECOND = 20;
     /** Water flows down from 8/9 of a block, and what floats in it doesn't tell the difference. */
@@ -70,7 +69,7 @@ public final class Wakes implements AutoCloseable {
     private float secondsAhead;
     /** Of this frame, like the two after it. */
     private int steps;
-    private List<Stir> stirs = List.of();
+    private List<Movement> movements = List.of();
     /** How many blocks {@link #corner} has moved, along x and z. */
     private BlockPos shift = BlockPos.ZERO;
     /** Since something has moved through the water at {@link #surface}. */
@@ -81,7 +80,7 @@ public final class Wakes implements AutoCloseable {
 
     public Wakes(Gpu gpu) {
         this.gpu = gpu;
-        this.buffers = new FrameBuffers(gpu, "wakes", SIZE_BYTES, BufferUse.UNIFORMS);
+        this.buffers = new FrameBuffers(gpu, "wakes", WakeFrame.SIZE_BYTES, BufferUse.UNIFORMS);
         this.state = this.image("wakes");
         this.nextState = this.image("next wakes");
         this.slopes = this.image("wake slopes");
@@ -122,7 +121,10 @@ public final class Wakes implements AutoCloseable {
             this.follow(Minecraft.getInstance().level, state.cameraRenderState.pos, state.worldPartialTicks);
         }
         if (this.hasWaves()) {
-            this.write(new Std140Writer(this.buffers.get().mapped()));
+            Vec3 corner = Vec3.atLowerCornerOf(this.corner);
+            List<Stir> stirs = this.movements.stream().map(movement -> movement.stir().relativeTo(corner)).toList();
+            this.buffers.write(new WakeFrame(this.shift.getX(), this.shift.getZ(), this.steps, this.secondsAhead,
+                    stirs, this.water.rows()));
         }
     }
 
@@ -131,13 +133,13 @@ public final class Wakes implements AutoCloseable {
         boolean wasCalm = !this.hasWaves();
         this.calmSeconds += this.steps * STEP_SECONDS;
 
-        List<Stir> all = this.contacts.follow(level, camera, partialTicks);
+        List<Movement> all = this.contacts.follow(level, camera, partialTicks);
         boolean switches = !all.isEmpty() && this.calmSeconds > SWITCH_SECONDS && all.stream().noneMatch(this::isHere);
         if (switches) {
             this.surface = all.getFirst().surface();
         }
-        this.stirs = all.stream().filter(this::isHere).limit(MAX_STIRS).toList();
-        if (!this.stirs.isEmpty()) {
+        this.movements = all.stream().filter(this::isHere).limit(MAX_STIRS).toList();
+        if (!this.movements.isEmpty()) {
             this.calmSeconds = 0;
         }
         if (!this.hasWaves()) {
@@ -146,47 +148,23 @@ public final class Wakes implements AutoCloseable {
 
         BlockPos lastCorner = this.corner;
         this.corner = BlockPos.containing(camera.x, this.surface, camera.z)
-                .offset(-WaterMap.BLOCKS / 2, 0, -WaterMap.BLOCKS / 2);
+                .offset(-BLOCKS / 2, 0, -BLOCKS / 2);
         if (wasCalm || switches) {
             this.water.fill(level, this.corner);
             // Nothing is left of a square that has moved by its own width.
-            this.shift = new BlockPos(WaterMap.BLOCKS, 0, 0);
+            this.shift = new BlockPos(BLOCKS, 0, 0);
         } else {
             this.water.move(level, lastCorner, this.corner);
             this.shift = this.corner.subtract(lastCorner);
         }
     }
 
-    private boolean isHere(Stir stir) {
-        return Math.abs(stir.surface() - this.surface) < SAME_SURFACE;
+    private boolean isHere(Movement movement) {
+        return Math.abs(movement.surface() - this.surface) < SAME_SURFACE;
     }
 
     private boolean hasWaves() {
         return this.calmSeconds < CALM_SECONDS;
-    }
-
-    /** {@code WakeFrame} in {@code wake_field.slang}. */
-    private void write(Std140Writer out) {
-        out.put(this.shift.getX() * CELLS_PER_BLOCK, this.shift.getZ() * CELLS_PER_BLOCK)
-                .put(this.steps)
-                .put(this.stirs.size());
-        out.put(this.secondsAhead).alignToStruct();
-        for (int i = 0; i < MAX_STIRS; i++) {
-            if (i >= this.stirs.size()) {
-                out.put(Vec3.ZERO).put(0F).put(Vec3.ZERO).put(0F);
-                continue;
-            }
-
-            Stir stir = this.stirs.get(i);
-            Vec3 before = stir.before().subtract(Vec3.atLowerCornerOf(this.corner));
-            Vec3 now = stir.now().subtract(Vec3.atLowerCornerOf(this.corner));
-            out.put((float) before.x, (float) before.z).put((float) now.x, (float) now.z);
-            out.put(stir.depthBefore()).put(stir.depthNow()).put(stir.radius()).alignToStruct();
-        }
-        this.water.write(out);
-        if (out.position() != SIZE_BYTES) {
-            throw new IllegalStateException("WakeFrame is " + out.position() + " bytes instead of " + SIZE_BYTES);
-        }
     }
 
     /** {@code Frame.wakeCenter}: the middle of the square on the surface, as seen from the camera. */
@@ -195,7 +173,7 @@ public final class Wakes implements AutoCloseable {
             return new Vec3(0, NOWHERE, 0);
         }
 
-        double half = WaterMap.BLOCKS / 2.0;
+        double half = BLOCKS / 2.0;
         return new Vec3(this.corner.getX() + half, this.surface, this.corner.getZ() + half).subtract(camera);
     }
 
@@ -214,7 +192,8 @@ public final class Wakes implements AutoCloseable {
             step.descriptors.buffer(0, this.buffers.get());
             step.descriptors.image(1, this.state);
             step.descriptors.image(2, this.nextState);
-            step.dispatch(commands, CELLS, CELLS, new int[]{i});
+            int stepIndex = i;
+            step.dispatch(commands, CELLS, CELLS, out -> out.put(stepIndex));
             commands.barriers.computeToCompute();
 
             SunflowerImage last = this.state;

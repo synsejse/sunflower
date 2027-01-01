@@ -1,6 +1,9 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.FoliageWind;
+import com.synsenetwork.sunflower.client.data.Stretch;
+import com.synsenetwork.sunflower.client.data.WavingUpdate;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
@@ -22,9 +25,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -40,8 +41,6 @@ import java.util.Map;
  */
 public final class WavingFoliage implements AutoCloseable {
     private static final String SHADER = "foliage/waving_update_pass";
-    /** Of {@code WavingUpdate} in {@code waving_update_pass.slang}. */
-    private static final int PUSH_CONSTANT_BYTES = FoliageWind.SIZE_BYTES + 56;
 
     private static final int VERTICES_PER_GROUP = 64;
     /** Of a {@code float3}. */
@@ -89,10 +88,10 @@ public final class WavingFoliage implements AutoCloseable {
     private final AddressComputePipeline pipeline;
     private final BlasBatch batch;
     private final Footprints footprints = new Footprints();
-    /** The {@link Footprints.Stretch}es of one section after the other. */
+    /** The {@link Stretch}es of one section after the other. */
     private final FrameBuffers stretchBuffers;
     /** Of this frame. */
-    private List<Footprints.Stretch> stretches = List.of();
+    private List<Stretch> stretches = List.of();
     /** By {@link SectionBlas#layers()}, the one part of it that compaction doesn't replace. */
     private Map<List<SectionGeometry.Layer>, Moving> moving = new IdentityHashMap<>();
     private long revision;
@@ -106,9 +105,9 @@ public final class WavingFoliage implements AutoCloseable {
 
     public WavingFoliage(Gpu gpu) {
         this.gpu = gpu;
-        this.pipeline = new AddressComputePipeline(gpu, SHADER, PUSH_CONSTANT_BYTES);
+        this.pipeline = new AddressComputePipeline(gpu, SHADER, WavingUpdate.SIZE_BYTES);
         this.batch = new BlasBatch(gpu, BlasBatch.Purpose.MOVING, SectionGeometry.VERTEX_BYTES);
-        this.stretchBuffers = new FrameBuffers(gpu, "footprints", MAX_STRETCHES * Footprints.Stretch.SIZE_BYTES,
+        this.stretchBuffers = new FrameBuffers(gpu, "footprints", MAX_STRETCHES * Stretch.SIZE_BYTES,
                 BufferUse.ADDRESS);
     }
 
@@ -285,42 +284,28 @@ public final class WavingFoliage implements AutoCloseable {
         Std140Writer stretchWriter = new Std140Writer(stretchBuffer.mapped());
         int firstStretch = 0;
 
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            // Mirrored by WavingUpdate in waving_update_pass.slang. The wind is the same for all.
-            ByteBuffer push = stack.malloc(16, PUSH_CONSTANT_BYTES);
-            wind.write(new Std140Writer(push));
-
-            this.pipeline.bind(commands);
-            for (Update update : updates) {
-                BlockPos origin = update.rest.origin();
-                push.putFloat(FoliageWind.SIZE_BYTES, (float) (origin.getX() - camera.x))
-                        .putFloat(FoliageWind.SIZE_BYTES + 4, (float) (origin.getY() - camera.y))
-                        .putFloat(FoliageWind.SIZE_BYTES + 8, (float) (origin.getZ() - camera.z));
-
-                int endStretch = firstStretch;
-                for (Footprints.Stretch stretch : this.stretches) {
-                    if (endStretch < MAX_STRETCHES && stretch.reaches(origin)) {
-                        stretch.write(stretchWriter, origin);
-                        endStretch++;
-                    }
-                }
-                push.putLong(FoliageWind.SIZE_BYTES + 40,
-                                stretchBuffer.address + (long) firstStretch * Footprints.Stretch.SIZE_BYTES)
-                        .putInt(FoliageWind.SIZE_BYTES + 48, endStretch - firstStretch);
-                firstStretch = endStretch;
-
-                for (int i = 0; i < update.moving.layers.size(); i++) {
-                    SectionGeometry.Layer target = update.moving.layers.get(i);
-                    push.putInt(FoliageWind.SIZE_BYTES + 12, target.vertexCount())
-                            .putLong(FoliageWind.SIZE_BYTES + 16, update.rest.layers().get(i).vertexAddress())
-                            .putLong(FoliageWind.SIZE_BYTES + 24, target.vertexAddress())
-                            .putLong(FoliageWind.SIZE_BYTES + 32, update.moving.lastPositions.address
-                                    + (long) target.firstVertex() * POSITION_BYTES)
-                            .putInt(FoliageWind.SIZE_BYTES + 52, update.starts ? 1 : 0);
-                    this.pipeline.dispatch(
-                            commands, push, (target.vertexCount() + VERTICES_PER_GROUP - 1) / VERTICES_PER_GROUP);
+        this.pipeline.bind(commands);
+        for (Update update : updates) {
+            BlockPos section = update.rest.origin();
+            int endStretch = firstStretch;
+            for (Stretch stretch : this.stretches) {
+                if (endStretch < MAX_STRETCHES && stretch.reaches(section)) {
+                    stretch.in(section).write(stretchWriter);
+                    endStretch++;
                 }
             }
+
+            Vec3 origin = Vec3.atLowerCornerOf(section).subtract(camera);
+            long stretches = stretchBuffer.address + (long) firstStretch * Stretch.SIZE_BYTES;
+            for (int i = 0; i < update.moving.layers.size(); i++) {
+                SectionGeometry.Layer target = update.moving.layers.get(i);
+                long lastPositions = update.moving.lastPositions.address + (long) target.firstVertex() * POSITION_BYTES;
+                this.pipeline.dispatch(commands, new WavingUpdate(wind, origin, target.vertexCount(),
+                                update.rest.layers().get(i).vertexAddress(), target.vertexAddress(), lastPositions,
+                                stretches, endStretch - firstStretch, update.starts),
+                        Math.ceilDiv(target.vertexCount(), VERTICES_PER_GROUP));
+            }
+            firstStretch = endStretch;
         }
     }
 

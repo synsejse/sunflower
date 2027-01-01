@@ -2,7 +2,7 @@
 module wake_field;
 import translucency.wakes;
 
-// Both mirrored in Wakes.java.
+// Both mirrored in WakeFrame.java.
 static const uint MAX_STIRS = 32;
 public static const float STEP_SECONDS = 1.0 / 60;
 
@@ -19,7 +19,7 @@ public struct Stir
     public float radius;
 };
 
-// WaterContacts, WaterMap and Wakes write it, 1568 bytes.
+// Mirrored in WakeFrame.java, 1568 bytes.
 public struct WakeFrame
 {
     // How many cells the square has moved since the last frame.

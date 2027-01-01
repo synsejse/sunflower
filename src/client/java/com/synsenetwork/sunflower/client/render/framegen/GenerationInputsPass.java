@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
+import com.synsenetwork.sunflower.client.data.ShownViews;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
@@ -7,7 +8,6 @@ import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
@@ -27,9 +27,6 @@ import org.jspecify.annotations.Nullable;
  * <p>Takes no memory until {@link #resize}.
  */
 public final class GenerationInputsPass implements AutoCloseable {
-    /** {@code Shown} in {@code generation_world_pass.slang}. */
-    private static final int SETTINGS_BYTES = 208;
-
     private final Gpu gpu;
     private final FrameBuffers settings;
     private final ComputePipeline pipeline;
@@ -44,7 +41,7 @@ public final class GenerationInputsPass implements AutoCloseable {
         this.pipeline = ComputePipeline.onFirstUse(gpu, "post/generation_world_pass", scene.descriptors,
                 Binding.UNIFORMS, Binding.IMAGE, Binding.IMAGE, Binding.OUTPUT, Binding.OUTPUT);
         this.settings = new FrameBuffers(
-                gpu, "generation inputs settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
+                gpu, "generation inputs settings", ShownViews.SIZE_BYTES, BufferUse.UNIFORMS);
         this.depth = new ImageSlot(gpu, "shown depth", PixelFormat.R32F);
         this.motion = new ImageSlot(gpu, "shown motion vectors", PixelFormat.RG16F);
     }
@@ -95,11 +92,8 @@ public final class GenerationInputsPass implements AutoCloseable {
         }
 
         SunflowerImage depth = this.depth.get();
-        new Std140Writer(this.settings.get().mapped())
-                .put(new Matrix4f(shownToTraced))
-                .put(new Matrix4f(shownToTraced.invert()))
-                .put(new Matrix4f(previousTracedToShown))
-                .put(depth.width, depth.height);
+        this.settings.write(new ShownViews(new Matrix4f(shownToTraced), new Matrix4f(shownToTraced.invert()),
+                new Matrix4f(previousTracedToShown), depth.width, depth.height));
 
         PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.buffer(0, this.settings.get());

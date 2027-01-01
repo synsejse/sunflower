@@ -3,8 +3,8 @@
 import common.color;
 import post.grading;
 
-// 32 bytes, written by HandLayerPass.draw.
-struct Layer
+// Mirrored in HandLayer.java, 32 bytes.
+struct HandLayer
 {
     // The corner of the part of the display that the hands are in, in pixels, and its size.
     uint2 corner;
@@ -16,7 +16,7 @@ struct Layer
     uint frameIndex;
 };
 
-[[vk::push_constant]] ConstantBuffer<Layer> layer;
+[[vk::push_constant]] ConstantBuffer<HandLayer> layer;
 [[vk::binding(0)]] Texture2D<float4> handPicture;
 // What the target showed before this, where this draws.
 [[vk::binding(1)]] Texture2D<float4> behindHands;

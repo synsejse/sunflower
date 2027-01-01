@@ -3,7 +3,7 @@
 module wakes;
 import common.frame;
 
-// Mirrored in Wakes.java and WaterMap.java.
+// Mirrored in WakeFrame.java.
 public static const uint WAKE_BLOCKS = 64;
 public static const uint CELLS_PER_BLOCK = 8;
 public static const uint WAKE_CELLS = WAKE_BLOCKS * CELLS_PER_BLOCK;

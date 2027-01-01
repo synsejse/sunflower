@@ -1,6 +1,8 @@
 package com.synsenetwork.sunflower.client.render.hand;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.HandLayer;
+import com.synsenetwork.sunflower.client.data.HandSettings;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
@@ -10,7 +12,6 @@ import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
@@ -20,9 +21,7 @@ import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.post.Bloom;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
 
-import java.nio.ByteBuffer;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -64,14 +63,10 @@ public final class HandLayerPass implements AutoCloseable {
         }
     }
 
-    /** {@code HandSettings} in {@code hand_settings.slang}. */
-    private static final int SETTINGS_BYTES = 48;
     /** {@code EyeLight} in {@code eye_light.slang}. */
     private static final int EYE_LIGHT_BYTES = 160;
     /** One workgroup, which is all of {@code hand_light_pass.slang}. */
     private static final int LIGHT_THREADS_PER_SIDE = 8;
-    /** {@code Layer} in {@code hand_overlay_pass.slang}. */
-    private static final int LAYER_BYTES = 32;
     private static final int VERTICES_PER_LAYER = 6;
     /** A glow is soft enough for a quarter of the display's pixels each way. */
     private static final int GLOW_DIVISOR = 4;
@@ -113,7 +108,7 @@ public final class HandLayerPass implements AutoCloseable {
         this.gpu = gpu;
         this.bloom = new Bloom(gpu, scene, "bloom of the hands");
         this.settings = new FrameBuffers(
-                gpu, "hand settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
+                gpu, "hand settings", HandSettings.SIZE_BYTES, BufferUse.UNIFORMS);
         this.picture = new ImageSlot(gpu, "hands", PICTURE_FORMAT);
         this.behind = new ImageSlot(gpu, "picture behind the hands", PICTURE_FORMAT, ImageUse.COPY_TARGET);
         this.glow = new ImageSlot(gpu, "glow of the hands", LIGHT_FORMAT);
@@ -123,7 +118,7 @@ public final class HandLayerPass implements AutoCloseable {
             this.pipelines.put(stage, new ComputePipeline(gpu, stage.file, scene.descriptors, stage.bindings));
         }
         this.overlay = new GraphicsPipeline(gpu, "hand/hand_overlay_pass", GraphicsPipeline.Output.OVERLAY,
-                LAYER_BYTES, IMAGE, IMAGE, SAMPLED);
+                HandLayer.SIZE_BYTES, IMAGE, IMAGE, SAMPLED);
     }
 
     /** To the size of the display. Outside of {@link #record}, as new images need commands of their own. */
@@ -170,15 +165,9 @@ public final class HandLayerPass implements AutoCloseable {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         SunflowerImage picture = this.picture.get();
         this.hands = new Hands(area, this.glows);
-        new Std140Writer(this.settings.get().mapped())
-                .put(area.x(), area.y())
-                .put(area.width(), area.height())
-                .put(picture.width, picture.height)
-                .put(secondsPassed)
-                .put(config.saturation)
-                .put(config.vignette ? 1 : 0)
-                .put(config.eyeAdaptationStrength)
-                .put(this.glows ? config.bloomStrength : 0);
+        this.settings.write(new HandSettings(area.x(), area.y(), area.width(), area.height(),
+                picture.width, picture.height, secondsPassed, config.saturation, config.vignette,
+                config.eyeAdaptationStrength, this.glows ? config.bloomStrength : 0));
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
         lightAtCamera.descriptors.buffer(0, this.settings.get());
@@ -253,30 +242,23 @@ public final class HandLayerPass implements AutoCloseable {
 
         HandArea area = drawn.area();
         SunflowerImage picture = this.picture.get();
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            if (!drawn.glow()) {
-                // The shader only samples this binding for glow, but the descriptor must still be valid.
-                backdrop = picture.view;
-            } else if (backdrop == null) {
-                commands.copy(target, this.behind.get());
-                commands.barriers.copyToOverlay();
-                this.gpu.profiler.count("hand copy pixels", (long) picture.width * picture.height);
-                commands.mark(Section.POST, "hand copy");
-                backdrop = this.behind.get().view;
-            }
-
-            this.overlay.descriptors.image(0, picture);
-            this.overlay.descriptors.image(1, backdrop);
-            this.overlay.descriptors.image(2, drawn.glow() ? this.glow.get() : picture);
-            ByteBuffer pushConstants = stack.calloc(LAYER_BYTES)
-                    .putInt(area.x()).putInt(area.y())
-                    .putInt(area.width()).putInt(area.height())
-                    .putFloat(picture.width).putFloat(picture.height)
-                    .putInt(drawn.glow() ? 1 : 0)
-                    .putInt(this.drawnFrames++)
-                    .flip();
-            this.overlay.draw(commands, target, null, pushConstants, VERTICES_PER_LAYER, 1);
+        if (!drawn.glow()) {
+            // The shader only samples this binding for glow, but the descriptor must still be valid.
+            backdrop = picture.view;
+        } else if (backdrop == null) {
+            commands.copy(target, this.behind.get());
+            commands.barriers.copyToOverlay();
+            this.gpu.profiler.count("hand copy pixels", (long) picture.width * picture.height);
+            commands.mark(Section.POST, "hand copy");
+            backdrop = this.behind.get().view;
         }
+
+        this.overlay.descriptors.image(0, picture);
+        this.overlay.descriptors.image(1, backdrop);
+        this.overlay.descriptors.image(2, drawn.glow() ? this.glow.get() : picture);
+        HandLayer layer = new HandLayer(area.x(), area.y(), area.width(), area.height(),
+                picture.width, picture.height, drawn.glow(), this.drawnFrames++);
+        this.overlay.draw(commands, target, null, layer, VERTICES_PER_LAYER, 1);
     }
 
     /** Whether {@link #draw} has anything to draw. */

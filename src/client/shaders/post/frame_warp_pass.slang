@@ -9,7 +9,7 @@ import post.sharp_sample;
 import post.turned_view;
 
 // FrameWarpPass.record writes this, 272 bytes. All matrices go from clip space to clip space.
-struct Warp
+struct WarpSettings
 {
     float4x4 turnedToTraced;
     float4x4 tracedToTurned;
@@ -21,7 +21,7 @@ struct Warp
     uint hasPrevious;
 };
 
-[[vk::binding(0, 1)]] ConstantBuffer<Warp> warp;
+[[vk::binding(0, 1)]] ConstantBuffer<WarpSettings> warp;
 [[vk::binding(1, 1)]] Sampler2D<float4> tracedPicture;
 [[vk::binding(2, 1)]] Texture2D<float> tracedDepth;
 [[vk::binding(3, 1)]] Sampler2D<float4> previousPicture;

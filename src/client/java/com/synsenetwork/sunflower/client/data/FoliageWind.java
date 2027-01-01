@@ -1,5 +1,6 @@
-package com.synsenetwork.sunflower.client.scene.foliage;
+package com.synsenetwork.sunflower.client.data;
 
+import com.synsenetwork.sunflower.client.gpu.memory.ShaderStruct;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import net.minecraft.world.phys.Vec3;
 
@@ -11,8 +12,8 @@ import net.minecraft.world.phys.Vec3;
  * @param leafStrength   how far leaves and vines move, from 0 to 1
  * @param plantStrength  the same for everything that grows from the ground
  */
-public record FoliageWind(Vec3 camera, float seconds, float leafStrength, float plantStrength) {
-    /** Of {@code FoliageWind} in {@code waving.slang}, with its padding. */
+public record FoliageWind(Vec3 camera, float seconds, float leafStrength, float plantStrength)
+        implements ShaderStruct {
     public static final int SIZE_BYTES = 32;
 
     /**
@@ -26,13 +27,16 @@ public record FoliageWind(Vec3 camera, float seconds, float leafStrength, float 
                 camera.z - Math.floor(camera.z / PERIOD_BLOCKS) * PERIOD_BLOCKS);
     }
 
-    boolean isStill() {
+    public boolean isStill() {
         return this.leafStrength <= 0 && this.plantStrength <= 0;
     }
 
-    /** Writes {@code FoliageWind}, whose padding is up to whatever comes next. */
+    @Override
     public void write(Std140Writer out) {
-        out.alignToStruct().put(this.camera).put(this.seconds).put(this.leafStrength).put(this.plantStrength)
+        out.put(this.camera)
+                .put(this.seconds)
+                .put(this.leafStrength)
+                .put(this.plantStrength)
                 .alignToStruct();
     }
 }

@@ -42,6 +42,11 @@ public final class Std140Writer {
         return this.align(2 * Integer.BYTES).put(x).put(y);
     }
 
+    /** A device address, as a {@code uint2} with the lower half first. */
+    public Std140Writer put(long address) {
+        return this.put((int) address, (int) (address >>> Integer.SIZE));
+    }
+
     /** A {@code float3}, whose last four bytes may hold the next member. */
     public Std140Writer put(Vector3fc value) {
         return this.align(VECTOR_ALIGNMENT).put(value.x()).put(value.y()).put(value.z());
@@ -61,6 +66,14 @@ public final class Std140Writer {
     /** Goes where a struct, an array or the end of the buffer may be. */
     public Std140Writer alignToStruct() {
         return this.align(VECTOR_ALIGNMENT);
+    }
+
+    /** @throws IllegalStateException if the struct that has been written is larger or smaller than the shader's */
+    public void checkSize(ShaderStruct struct, long sizeBytes) {
+        if (this.position != sizeBytes) {
+            throw new IllegalStateException(struct.getClass().getSimpleName() + " is " + this.position
+                    + " bytes instead of " + sizeBytes);
+        }
     }
 
     /** How many bytes it has come past. */

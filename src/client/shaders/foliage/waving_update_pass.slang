@@ -4,7 +4,7 @@ import foliage.bending;
 import foliage.waving;
 import geometry.vertex_light_word;
 
-// Mirrored in WavingFoliage.displace, 88 bytes.
+// Mirrored in WavingUpdate.java, 88 bytes.
 struct WavingUpdate
 {
     FoliageWind wind;
@@ -18,7 +18,7 @@ struct WavingUpdate
     // Of those who walk through the section, Stretch.
     uint2 stretches;
     uint stretchCount;
-    uint initialize;
+    bool starts;
 };
 
 [[vk::push_constant]] ConstantBuffer<WavingUpdate> push;
@@ -63,7 +63,7 @@ void main(uint vertex : SV_DispatchThreadID)
     }
     position += offset;
 
-    float3 last = push.initialize != 0 ? position : asfloat(uint3(target[0], target[1], target[2]));
+    float3 last = push.starts ? position : asfloat(uint3(target[0], target[1], target[2]));
     float* lastPositions = bit_cast<float*>(push.lastPositions) + vertex * 3;
     lastPositions[0] = last.x;
     lastPositions[1] = last.y;
@@ -73,7 +73,7 @@ void main(uint vertex : SV_DispatchThreadID)
     target[1] = asuint(position.y);
     target[2] = asuint(position.z);
     // The moving buffer lives as long as this source mesh. Only positions change on refits.
-    if (push.initialize == 0)
+    if (!push.starts)
         return;
 
     for (uint word = 3; word < VERTEX_WORDS; word++)

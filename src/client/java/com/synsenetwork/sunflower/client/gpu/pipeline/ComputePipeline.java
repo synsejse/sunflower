@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
+import com.synsenetwork.sunflower.client.gpu.memory.ShaderStruct;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
@@ -15,6 +16,7 @@ public final class ComputePipeline implements AutoCloseable {
     /** {@code null} for a {@link #standalone} one. */
     private final @Nullable DescriptorSets shared;
     private final long layout;
+    private final PushConstants pushConstants;
     private final ShaderPipelines.Pipeline pipeline;
     public final PassDescriptors descriptors;
     private boolean closed;
@@ -56,6 +58,7 @@ public final class ComputePipeline implements AutoCloseable {
                     : new long[]{shared.layout, this.descriptors.layout};
             this.layout = gpu.createPipelineLayout(
                     shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes, setLayouts);
+            this.pushConstants = new PushConstants(this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes);
             this.pipeline = gpu.pipelines.register(shader, this.layout,
                     code -> gpu.createComputePipeline(shader, code, this.layout), onFirstUse);
         } catch (RuntimeException e) {
@@ -85,8 +88,8 @@ public final class ComputePipeline implements AutoCloseable {
     }
 
     /** The same for one made {@link #withPushConstants} or {@link #standalone}, with all of its push constants. */
-    public void dispatch(GpuCommands commands, int width, int height, int[] pushConstants) {
-        VK12.vkCmdPushConstants(commands.buffer, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
+    public void dispatch(GpuCommands commands, int width, int height, ShaderStruct pushConstants) {
+        this.pushConstants.push(commands, pushConstants);
         this.dispatch(commands, width, height, 1);
     }
 

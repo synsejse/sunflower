@@ -235,7 +235,7 @@ final class ScreenPass implements AutoCloseable {
      */
     void recordPath(GpuCommands commands, FrameTargets targets, int path) {
         this.bind(targets, Map.of());
-        this.pipeline.dispatch(commands, targets.width(), targets.height(), new int[]{path});
+        this.pipeline.dispatch(commands, targets.width(), targets.height(), out -> out.put(path));
         commands.mark(this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 

@@ -78,7 +78,7 @@ final class CompositePass implements AutoCloseable {
         // No shader reads the binding without one, but it has to be an image that exists.
         descriptors.image(MOD_SKY_BINDING, modSky != null ? modSky : targets.previousImage(Target.SCENE_LIGHT).view);
 
-        this.pipeline.dispatch(commands, targets.width(), targets.height(), new int[]{modSky != null ? 1 : 0});
+        this.pipeline.dispatch(commands, targets.width(), targets.height(), out -> out.put(modSky != null ? 1 : 0));
         commands.mark(Section.POST, "composite");
     }
 

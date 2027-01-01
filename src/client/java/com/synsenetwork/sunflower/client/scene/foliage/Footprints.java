@@ -1,9 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.data.Stretch;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.vehicle.VehicleEntity;
@@ -19,39 +17,6 @@ import java.util.Map;
  * can bend the plants there aside. Render thread only.
  */
 final class Footprints {
-    /**
-     * A straight part of someone's way, {@code Stretch} in {@code bending.slang}. Ages are 0 where someone is now and
-     * 1 where plants have straightened up again.
-     *
-     * @param from   between the feet, like {@code to}
-     * @param radius of whoever went there
-     */
-    record Stretch(Vec3 from, Vec3 to, float fromAge, float toAge, float radius, float height) {
-        static final int SIZE_BYTES = 48;
-        /** {@code REACH} in {@code bending.slang}, and a block for what grows out of its own. */
-        private static final double REACH_BLOCKS = 1.6;
-
-        /** Whether plants in the section with this corner may lean away from it. */
-        boolean reaches(BlockPos section) {
-            double reach = this.radius + REACH_BLOCKS;
-            return this.overlaps(this.from.x, this.to.x, reach, section.getX())
-                    && this.overlaps(this.from.y, this.to.y, reach + this.height, section.getY())
-                    && this.overlaps(this.from.z, this.to.z, reach, section.getZ());
-        }
-
-        private boolean overlaps(double from, double to, double reach, int corner) {
-            return Math.max(from, to) + reach > corner
-                    && Math.min(from, to) - reach < corner + SectionPos.SECTION_SIZE;
-        }
-
-        /** Relative to the corner of a section. */
-        void write(Std140Writer out, BlockPos section) {
-            Vec3 corner = Vec3.atLowerCornerOf(section);
-            out.put(this.from.subtract(corner)).put(this.fromAge).put(this.to.subtract(corner)).put(this.toAge)
-                    .put(this.radius).put(this.height).alignToStruct();
-        }
-    }
-
     private record Step(Vec3 position, double ticks) {
     }
 

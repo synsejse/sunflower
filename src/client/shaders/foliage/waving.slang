@@ -3,7 +3,7 @@ module waving;
 import common.math;
 import geometry.vertex_light_word;
 
-// Mirrored in FoliageWind, 32 bytes.
+// Mirrored in FoliageWind.java, 32 bytes.
 public struct FoliageWind
 {
     // Where the camera is among the waves. They repeat after FoliageWind.PERIOD_BLOCKS.

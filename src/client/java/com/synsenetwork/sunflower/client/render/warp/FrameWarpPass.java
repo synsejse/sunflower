@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.render.warp;
 
+import com.synsenetwork.sunflower.client.data.WarpSettings;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
@@ -7,7 +8,6 @@ import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
@@ -25,9 +25,6 @@ import org.jspecify.annotations.Nullable;
  * larger than what it shows of them.
  */
 public final class FrameWarpPass implements AutoCloseable {
-    /** {@code Warp} in {@code frame_warp_pass.slang}. */
-    private static final int SETTINGS_BYTES = 272;
-
     private final Gpu gpu;
     private final FrameBuffers settings;
     private final ComputePipeline pipeline;
@@ -43,7 +40,7 @@ public final class FrameWarpPass implements AutoCloseable {
                 Binding.SAMPLED, Binding.IMAGE,
                 Binding.OUTPUT, Binding.OUTPUT);
         this.settings = new FrameBuffers(
-                gpu, "frame warp settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
+                gpu, "frame warp settings", WarpSettings.SIZE_BYTES, BufferUse.UNIFORMS);
         this.color = new ImageSlot(gpu, "turned picture", PixelFormat.RGBA16F);
         this.depth = new ImageSlot(gpu, "turned depth", PixelFormat.R32F);
     }
@@ -75,10 +72,10 @@ public final class FrameWarpPass implements AutoCloseable {
 
         SunflowerImage color = this.color.get();
         SunflowerImage depth = this.depth.get();
-        Std140Writer out = new Std140Writer(this.settings.get().mapped());
-        out.put(new Matrix4f(turnedToTraced)).put(new Matrix4f(turnedToTraced.invert()));
-        out.put(new Matrix4f(turnedToPrevious)).put(new Matrix4f(turnedToPrevious.invert()));
-        out.put(color.width, color.height).put(previous != null ? 1 : 0).alignToStruct();
+        this.settings.write(new WarpSettings(
+                new Matrix4f(turnedToTraced), new Matrix4f(turnedToTraced.invert()),
+                new Matrix4f(turnedToPrevious), new Matrix4f(turnedToPrevious.invert()),
+                color.width, color.height, previous != null));
 
         TracedPicture edges = previous != null ? previous : traced;
         PassDescriptors descriptors = this.pipeline.descriptors;

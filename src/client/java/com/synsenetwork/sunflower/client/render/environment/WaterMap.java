@@ -1,14 +1,14 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.data.WakeFrame;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 
+import static com.synsenetwork.sunflower.client.data.WakeFrame.BLOCKS;
+
 /** Which blocks of one layer of the world around the camera are water, for {@link Wakes}. Render thread only. */
 final class WaterMap {
-    /** Along x, one bit each, and along z, one row each. */
-    static final int BLOCKS = Long.SIZE;
     /** Looked at again each time, in turns, as blocks change. */
     private static final int REFRESHED_ROWS = 2;
 
@@ -66,10 +66,8 @@ final class WaterMap {
         return row;
     }
 
-    /** {@code WakeFrame.water} in {@code wake_field.slang}. */
-    void write(Std140Writer out) {
-        for (long row : this.rows) {
-            out.put((int) row).put((int) (row >>> Integer.SIZE));
-        }
+    /** {@link WakeFrame#water}, which changes with the next call of the others. */
+    long[] rows() {
+        return this.rows;
     }
 }

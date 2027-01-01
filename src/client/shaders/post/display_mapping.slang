@@ -4,7 +4,7 @@ module display_mapping;
 import common.color;
 import post.grading;
 
-// First 40 bytes of both passes, written by HdrOutput.
+// Mirrored in OutputSettings.java, 40 bytes.
 public struct OutputSettings
 {
     // Peak brightness divided by paper white, or 0 for SDR.

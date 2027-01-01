@@ -5,8 +5,8 @@
 import common.frame;
 import post.turned_view;
 
-// GenerationInputsPass.record writes this, 208 bytes. Each pair of views shares an eye.
-struct Shown
+// Mirrored in ShownViews.java, 208 bytes. Each pair of views shares an eye.
+struct ShownViews
 {
     float4x4 shownToTraced;
     float4x4 tracedToShown;
@@ -15,7 +15,7 @@ struct Shown
     uint2 shownSize;
 };
 
-[[vk::binding(0, 1)]] ConstantBuffer<Shown> shown;
+[[vk::binding(0, 1)]] ConstantBuffer<ShownViews> shown;
 [[vk::binding(1, 1)]] Texture2D<float> tracedDepth;
 [[vk::binding(2, 1)]] Texture2D<float4> tracedMotion;
 [[vk::binding(3, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> shownDepth;

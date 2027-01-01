@@ -1,7 +1,7 @@
 // What the player chose for the passes of PostProcessPass.
 module post_settings;
 
-// PostProcessPass.writeSettings writes this, 32 bytes.
+// Mirrored in PostSettings.java, 32 bytes.
 public struct PostSettings
 {
     // The share of bloom in the picture, 0 without.

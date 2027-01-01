@@ -4,6 +4,7 @@ import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
+import com.synsenetwork.sunflower.client.gpu.memory.ShaderStruct;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -25,7 +26,6 @@ import org.lwjgl.vulkan.VkRenderingAttachmentInfo;
 import org.lwjgl.vulkan.VkRenderingInfo;
 import org.lwjgl.vulkan.VkViewport;
 
-import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
 
 /**
@@ -49,6 +49,7 @@ public final class GraphicsPipeline implements AutoCloseable {
     private final Gpu gpu;
     private final Output output;
     private final long layout;
+    private final PushConstants pushConstants;
     private final ShaderPipelines.Pipeline pipeline;
     public final PassDescriptors descriptors;
     private boolean closed;
@@ -61,6 +62,7 @@ public final class GraphicsPipeline implements AutoCloseable {
         this.descriptors = new PassDescriptors(gpu, STAGES, bindings);
         try {
             this.layout = gpu.createPipelineLayout(shader, STAGES, pushConstantBytes, this.descriptors.layout);
+            this.pushConstants = new PushConstants(this.layout, STAGES, pushConstantBytes);
             this.pipeline = gpu.pipelines.register(shader, this.layout, code -> this.create(shader, code), false);
         } catch (RuntimeException e) {
             this.descriptors.close();
@@ -147,7 +149,7 @@ public final class GraphicsPipeline implements AutoCloseable {
      * @param pushConstants {@code null} if the pipeline has none
      */
     public void draw(GpuCommands commands, ImageView color, @Nullable ImageView depth,
-                     @Nullable ByteBuffer pushConstants, int vertexCount, int instanceCount) {
+                     @Nullable ShaderStruct pushConstants, int vertexCount, int instanceCount) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkRect2D.Buffer area = VkRect2D.calloc(1, stack);
             area.extent().set(color.width(), color.height());
@@ -177,7 +179,7 @@ public final class GraphicsPipeline implements AutoCloseable {
             VK12.vkCmdBindPipeline(commands.buffer, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.pipeline.handle());
             this.descriptors.push(commands, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.layout, 0);
             if (pushConstants != null) {
-                VK12.vkCmdPushConstants(commands.buffer, this.layout, STAGES, 0, pushConstants);
+                this.pushConstants.push(commands, pushConstants);
             }
             VK12.vkCmdSetViewport(commands.buffer, 0,
                     VkViewport.calloc(1, stack).width(color.width()).height(color.height()).maxDepth(1));

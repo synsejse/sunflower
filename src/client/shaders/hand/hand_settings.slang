@@ -2,7 +2,7 @@
 module hand_settings;
 import post.bloom.bloom_fog;
 
-// HandLayerPass.recordLight writes this, 48 bytes.
+// Mirrored in HandSettings.java, 48 bytes.
 public struct HandSettings
 {
     // The corner of the part of the display that the hands are in, in pixels, and its size.

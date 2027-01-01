@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.PostSettings;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
@@ -49,9 +50,6 @@ public final class PostProcessPass implements AutoCloseable {
         }
     }
 
-    /** {@code PostSettings} in {@code post_settings.slang}. */
-    private static final int SETTINGS_BYTES = 32;
-
     private static final PixelFormat PICTURE_FORMAT = PixelFormat.RGBA16F;
 
     private final Gpu gpu;
@@ -70,7 +68,7 @@ public final class PostProcessPass implements AutoCloseable {
         this.gpu = gpu;
         this.bloom = new Bloom(gpu, scene, "bloom");
         this.settings = new FrameBuffers(
-                gpu, "post-processing settings", SETTINGS_BYTES, BufferUse.UNIFORMS);
+                gpu, "post-processing settings", PostSettings.SIZE_BYTES, BufferUse.UNIFORMS);
         this.scratch = new ImageSlot(gpu, "picture scratch", PICTURE_FORMAT);
         this.picture = new ImageSlot(gpu, "exposed picture 0", PICTURE_FORMAT);
         this.previous = new ImageSlot(gpu, "exposed picture 1", PICTURE_FORMAT);
@@ -137,7 +135,10 @@ public final class PostProcessPass implements AutoCloseable {
     public void record(GpuCommands commands, FrameTargets targets, SunflowerImage scene,
                        int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.writeSettings(config, shownWidth, shownHeight);
+        SunflowerImage picture = this.picture.get();
+        this.settings.write(new PostSettings(config.bloomStrength, config.eyeAdaptationStrength,
+                (float) picture.width / shownWidth, (float) picture.height / shownHeight,
+                this.eyeAdaptation.nextFrame(config.eyeAdaptationStrength > 0)));
         if (config.eyeAdaptationStrength > 0) {
             this.eyeAdaptation.record(commands, this.settings.get(), scene);
             commands.barriers.computeToCompute();
@@ -147,7 +148,6 @@ public final class PostProcessPass implements AutoCloseable {
             this.recordBloom(commands, targets, scene);
         }
 
-        SunflowerImage picture = this.picture.get();
         ComputePipeline expose = this.pipelines.get(Stage.EXPOSE);
         this.bindScene(expose.descriptors, targets, scene);
         // The shader doesn't read this without bloom, but it needs a binding.
@@ -169,15 +169,6 @@ public final class PostProcessPass implements AutoCloseable {
         this.bloom.record(commands);
         commands.barriers.computeToCompute();
         commands.mark(Section.POST, "bloom");
-    }
-
-    private void writeSettings(SunflowerConfig config, int shownWidth, int shownHeight) {
-        this.settings.get().mapped()
-                .putFloat(config.bloomStrength)
-                .putFloat(config.eyeAdaptationStrength)
-                .putFloat((float) this.picture.get().width / shownWidth)
-                .putFloat((float) this.picture.get().height / shownHeight)
-                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptationStrength > 0));
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */

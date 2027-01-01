@@ -9,8 +9,8 @@ import common.frame;
 // Linear light, and the weight of all frames in it. As large as the window, or larger for the photo alone.
 [[vk::binding(1, 1)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> average;
 
-// 12 bytes, written by LongExposure.record.
-struct Share
+// Mirrored in ExposureShare.java, 12 bytes.
+struct ExposureShare
 {
     // Whether the average starts over with this frame.
     uint replaces;
@@ -18,7 +18,7 @@ struct Share
     // How much the frames before may count at most.
     float maxKeptWeight;
 };
-[[vk::push_constant]] ConstantBuffer<Share> share;
+[[vk::push_constant]] ConstantBuffer<ExposureShare> share;
 
 // Of the bell curve that weighs a frame's sample by the square of its distance in pixels, as in taa_pass.slang.
 static const float SAMPLE_FALLOFF = 2.0;

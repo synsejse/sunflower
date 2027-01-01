@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.FoliageWind;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.scene.foliage.FoliageWind;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;

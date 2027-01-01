@@ -2,8 +2,8 @@
 // under hands and overlays at paper white. The main target holds their combined coverage in alpha.
 import common.color;
 
-// HdrOutput.encode writes these four words.
-struct Display
+// Mirrored in DisplaySettings.java, 16 bytes.
+struct DisplaySettings
 {
     // Both in nits.
     float paperWhite;
@@ -17,7 +17,7 @@ struct Display
 static const float SCRGB_WHITE_NITS = 80;
 static const float PQ_MAX_NITS = 10000;
 
-[[vk::push_constant]] ConstantBuffer<Display> display;
+[[vk::push_constant]] ConstantBuffer<DisplaySettings> display;
 [[vk::binding(0, 0)]] Texture2D<float4> mainTarget;
 // Both stand in for nothing without a picture.
 [[vk::binding(1, 0)]] Texture2D<float4> backdrop;
