@@ -84,7 +84,7 @@ final class HdrScenes extends SceneGroup {
                 config.upscaling = UpscalingMode.PERFORMANCE;
             }
             config.frameGenerator = GENERATOR;
-            config.frameGeneration = true;
+            config.generatedFrames = 1;
         });
         this.settle();
         // The presenter's numbers are those of the last second.
@@ -117,7 +117,7 @@ final class HdrScenes extends SceneGroup {
 
         this.configure(config -> {
             SunflowerConfig defaults = new SunflowerConfig();
-            config.frameGeneration = false;
+            config.generatedFrames = 0;
             config.frameGenerator = defaults.frameGenerator;
             config.upscaler = defaults.upscaler;
             config.upscaling = defaults.upscaling;

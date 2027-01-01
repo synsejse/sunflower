@@ -116,8 +116,8 @@ public final class DeviceReport {
         this.line("Upscaling",
                 this.config.upscaling == UpscalingMode.OFF ? "Off" : this.orIssue(upscaling, upscalingIssue));
         this.line("Frame generation",
-                this.config.frameGeneration ? this.orIssue(generation, generationIssue) : "Off");
-        if (traced != null && this.config.frameGeneration && generationIssue == null) {
+                this.config.generatedFrames > 0 ? this.orIssue(generation, generationIssue) : "Off");
+        if (traced != null && this.config.generatedFrames > 0 && generationIssue == null) {
             FramePresenter.Stats pacing = this.stats.generation();
             this.line("Pacing", String.format(Locale.ROOT, "%dx, %.0f presents/s, %.2f ms off pace, %d late/s",
                     pacing.multiplier(), pacing.shownPerSecond(), pacing.offPaceMs(), pacing.lateFrames()));
@@ -149,7 +149,7 @@ public final class DeviceReport {
 
     /** @return why no frames are generated: the device, then the swapchain, then only that none came yet */
     private @Nullable String generationIssue(FrameStatus traced) {
-        if (!this.config.frameGeneration) {
+        if (this.config.generatedFrames <= 0) {
             return null;
         }
         if (traced.view() != DebugView.NONE) {

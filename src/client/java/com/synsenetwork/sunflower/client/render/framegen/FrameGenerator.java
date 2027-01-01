@@ -119,10 +119,13 @@ public final class FrameGenerator implements AutoCloseable {
         return this.generations.whyNot(kind);
     }
 
-    /** As {@link #whyNot(FrameGeneratorKind)}, for so many frames on screen per traced one. */
-    public @Nullable String whyNot(FrameGeneratorKind kind, int multiplier) {
+    /** As {@link #whyNot(FrameGeneratorKind)}, for so many pictures between two frames. */
+    public @Nullable String whyNot(FrameGeneratorKind kind, int pictures) {
+        if (pictures == 0) {
+            return null;
+        }
         String reason = this.whyNot(kind);
-        if (reason != null || multiplier - 1 <= this.maxPictures(kind)) {
+        if (reason != null || pictures <= this.maxPictures(kind)) {
             return reason;
         }
         return kind.getDisplayName().getString() + " makes " + (this.maxPictures(kind) + 1) + "x at most here";

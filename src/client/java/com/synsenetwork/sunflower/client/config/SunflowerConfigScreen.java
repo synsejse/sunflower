@@ -126,18 +126,17 @@ public final class SunflowerConfigScreen {
                                 .controller(opt -> EnumControllerBuilder.create(opt)
                                         .enumClass(FrameGeneratorKind.class))
                                 .build(),
-                        this.toggle("frame_generation", c -> c.frameGeneration,
-                                (c, value) -> c.frameGeneration = value),
-                        this.option("frame_multiplier", c -> c.frameMultiplier,
-                                        (c, value) -> c.frameMultiplier = value)
-                                .description(value -> this.description("frame_multiplier",
+                        this.option("generated_frames", c -> c.generatedFrames,
+                                        (c, value) -> c.generatedFrames = value)
+                                .description(value -> this.description("generated_frames",
                                         this.unavailable(renderer -> renderer.frameGenerator()
                                                 .whyNot(this.config.frameGenerator, value))))
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(SunflowerConfig.MIN_FRAME_MULTIPLIER,
-                                                SunflowerConfig.MAX_FRAME_MULTIPLIER)
+                                        .range(0, SunflowerConfig.MAX_GENERATED_FRAMES)
                                         .step(1)
-                                        .formatValue(value -> Component.literal(value + "x")))
+                                        .formatValue(value -> value == 0
+                                                ? Component.translatable("options.off")
+                                                : Component.literal(value + 1 + "x")))
                                 .build()),
                 this.group("warp",
                         this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value)),
@@ -389,7 +388,6 @@ public final class SunflowerConfigScreen {
             case "glowing_ores", "lava_crust" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "cloud_altitude", "cloud_shadows" -> c.clouds ? null : "clouds";
-            case "frame_multiplier" -> c.frameGeneration ? null : "frame_generation";
             case "taa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;
         };

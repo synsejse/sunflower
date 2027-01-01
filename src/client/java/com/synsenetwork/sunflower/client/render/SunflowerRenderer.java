@@ -443,7 +443,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView;
         this.frameGenerator.request(
-                config.frameGeneration ? config.frameGenerator : null, target.width, target.height);
+                config.generatedFrames > 0 ? config.frameGenerator : null, target.width, target.height);
         // The view of the display's brightness shows the finished picture, and only does without generated frames.
         // Those would delay the photo mode, where most frames show the same.
         this.generates = debugView == DebugView.NONE && !this.photoMode.isOpen() && this.framePresenter.isActive();

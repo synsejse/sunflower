@@ -16,8 +16,8 @@ import java.nio.file.StandardCopyOption;
 public final class SunflowerConfig {
     /** Of {@link #lightBounces}. */
     public static final int MAX_LIGHT_BOUNCES = 8;
-    public static final int MIN_FRAME_MULTIPLIER = 2;
-    public static final int MAX_FRAME_MULTIPLIER = 4;
+    /** Of {@link #generatedFrames}. */
+    public static final int MAX_GENERATED_FRAMES = 3;
 
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
     public static final ConfigClassHandler<SunflowerConfig> HANDLER = ConfigClassHandler
@@ -194,13 +194,10 @@ public final class SunflowerConfig {
             + "light and shadows too, in place of NVIDIA's denoiser.")
     public UpscalerKind upscaler = UpscalerKind.FSR_4;
 
-    @SerialEntry(comment = "Show generated pictures between every two traced frames, which multiplies the "
-            + "frames on screen and delays each traced one by half a frame or more.")
-    public boolean frameGeneration = false;
-
-    @SerialEntry(comment = "How many frames the display gets for each traced one (2 to 4). More than 2 is DLSS Multi "
-            + "Frame Generation, which needs an NVIDIA RTX 50. Everything else stays at 2.")
-    public int frameMultiplier = MIN_FRAME_MULTIPLIER;
+    @SerialEntry(comment = "How many generated pictures to show between every two traced frames (0 to 3). They "
+            + "multiply the frames on screen and delay each traced one by half a frame or more. More than 1 is DLSS "
+            + "Multi Frame Generation, which needs an NVIDIA RTX 50. Everything else stays at 1.")
+    public int generatedFrames = 0;
 
     @SerialEntry(comment = "Whose frame generation that is (FSR_4, FSR_3, DLSS), under the same conditions as "
             + "the upscaler. DLSS needs an NVIDIA RTX 40 or newer.")

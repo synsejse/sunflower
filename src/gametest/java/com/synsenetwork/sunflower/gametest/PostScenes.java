@@ -155,7 +155,7 @@ final class PostScenes extends SceneGroup {
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
             config.frameGenerator = FrameGeneratorKind.FSR_3;
-            config.frameGeneration = true;
+            config.generatedFrames = 1;
         });
         this.settle();
         this.context.waitTicks(STATISTICS_TICKS);
@@ -200,7 +200,7 @@ final class PostScenes extends SceneGroup {
         this.configure(config -> {
             config.frameWarp = defaults.frameWarp;
             config.upscaling = defaults.upscaling;
-            config.frameGeneration = defaults.frameGeneration;
+            config.generatedFrames = defaults.generatedFrames;
             config.frameGenerator = defaults.frameGenerator;
         });
     }

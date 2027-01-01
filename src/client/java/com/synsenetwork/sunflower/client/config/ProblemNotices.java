@@ -43,7 +43,7 @@ public final class ProblemNotices {
             this.tell(minecraft, Component.translatable("sunflower.problem.upscaler", config.upscaler.getDisplayName()),
                     renderer.upscaler().whyNot(config.upscaler));
         }
-        if (config.frameGeneration) {
+        if (config.generatedFrames > 0) {
             String reason = renderer.frameGenerator().whyNot(config.frameGenerator);
             this.tell(minecraft,
                     Component.translatable("sunflower.problem.frame_generator", config.frameGenerator.getDisplayName()),

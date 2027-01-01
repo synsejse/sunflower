@@ -63,7 +63,7 @@ final class FrameGenerationScenes extends SceneGroup {
                 continue;
             }
 
-            BufferedImage picture = this.generate(kind, SunflowerConfig.MIN_FRAME_MULTIPLIER);
+            BufferedImage picture = this.generate(kind, 1);
             double error = this.difference(picture, halfway, BLOCK_PIXELS).absolute();
             LOGGER.info("{}: the generated picture is {} of 255 off the traced one", kind, error);
             if (error * MIN_IMPROVEMENT > frameError) {
@@ -71,10 +71,10 @@ final class FrameGenerationScenes extends SceneGroup {
             }
 
             // The GPU may be able to make more than the settings offer.
-            int most = Math.min(SunflowerConfig.MAX_FRAME_MULTIPLIER, this.context.computeOnClient(client ->
-                    SunflowerRenderer.instance().frameGenerator().maxPictures(kind)) + 1);
-            for (int multiplier = SunflowerConfig.MIN_FRAME_MULTIPLIER + 1; multiplier <= most; multiplier++) {
-                this.checkLastPicture(kind, multiplier, halfway, frame);
+            int most = Math.min(SunflowerConfig.MAX_GENERATED_FRAMES, this.context.computeOnClient(client ->
+                    SunflowerRenderer.instance().frameGenerator().maxPictures(kind)));
+            for (int pictures = 2; pictures <= most; pictures++) {
+                this.checkLastPicture(kind, pictures, halfway, frame);
             }
         }
 
@@ -83,8 +83,7 @@ final class FrameGenerationScenes extends SceneGroup {
             config.eyeAdaptationStrength = defaults.eyeAdaptationStrength;
             config.frameWarp = defaults.frameWarp;
             config.frameGenerator = defaults.frameGenerator;
-            config.frameMultiplier = defaults.frameMultiplier;
-            config.frameGeneration = defaults.frameGeneration;
+            config.generatedFrames = defaults.generatedFrames;
         });
         this.toggleHud();
         this.run("gamemode creative @a");
@@ -96,10 +95,10 @@ final class FrameGenerationScenes extends SceneGroup {
     }
 
     /** Of several pictures between two frames, the last lies closer to the second frame than halfway. */
-    private void checkLastPicture(FrameGeneratorKind kind, int multiplier, BufferedImage halfway,
-                                  BufferedImage frame) {
+    private void checkLastPicture(FrameGeneratorKind kind, int pictures, BufferedImage halfway, BufferedImage frame) {
+        int multiplier = pictures + 1;
         BufferedImage traced = this.pictureAt("generated_truth_" + multiplier + "x", FRAMES - 1.0 / multiplier);
-        BufferedImage picture = this.generate(kind, multiplier);
+        BufferedImage picture = this.generate(kind, pictures);
         double error = this.difference(picture, traced, BLOCK_PIXELS).absolute();
         double halfwayError = this.difference(picture, halfway, BLOCK_PIXELS).absolute();
         double frameError = this.difference(picture, frame, BLOCK_PIXELS).absolute();
@@ -112,11 +111,10 @@ final class FrameGenerationScenes extends SceneGroup {
     }
 
     /** The last picture before the last of {@link #FRAMES}. */
-    private BufferedImage generate(FrameGeneratorKind kind, int multiplier) {
+    private BufferedImage generate(FrameGeneratorKind kind, int pictures) {
         this.configure(config -> {
             config.frameGenerator = kind;
-            config.frameMultiplier = multiplier;
-            config.frameGeneration = true;
+            config.generatedFrames = pictures;
         });
         this.goTo(MORNING, WALL_VIEW.formatted(WALL_Z));
         this.settle();
@@ -139,7 +137,7 @@ final class FrameGenerationScenes extends SceneGroup {
         BufferedImage picture = this.context.computeOnClient(client ->
                 this.read(buffer.mapped(), image.width, image.height));
         this.context.runOnClient(client -> buffer.close());
-        this.save(picture, "generated_" + kind.name().toLowerCase(Locale.ROOT) + "_" + multiplier + "x");
+        this.save(picture, "generated_" + kind.name().toLowerCase(Locale.ROOT) + "_" + (pictures + 1) + "x");
         return picture;
     }
 

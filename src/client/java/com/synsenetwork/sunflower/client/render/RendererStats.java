@@ -105,7 +105,7 @@ public record RendererStats(
                     this.generation.shownPerSecond()));
             lines.add(String.format(Locale.ROOT, "Frame Pacing: %.2fms off, %.2fms worst, %d late",
                     this.generation.offPaceMs(), this.generation.peakMs(), this.generation.lateFrames()));
-        } else if (this.frame != null && config.frameGeneration) {
+        } else if (this.frame != null && config.generatedFrames > 0) {
             lines.add("Frame Generation: not running");
         }
 

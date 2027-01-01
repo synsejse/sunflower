@@ -71,7 +71,7 @@ public final class FramePresenter implements AutoCloseable {
      * one before it starts a new one, so that one's semaphores are free again.
      */
     private final long[] acquireSemaphores =
-            new long[FRAMES_ON_THEIR_WAY * (SunflowerConfig.MAX_FRAME_MULTIPLIER - 1)];
+            new long[FRAMES_ON_THEIR_WAY * SunflowerConfig.MAX_GENERATED_FRAMES];
     private int acquireTurn;
     /** How many generated pictures per frame the swapchain was to have images for, and has them for. */
     private int askedPictures;
@@ -105,13 +105,12 @@ public final class FramePresenter implements AutoCloseable {
     /** How many generated pictures per frame the settings ask for and the device can make. */
     private int wantedPictures() {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        if (this.closed || !config.enabled || !config.frameGeneration
+        if (this.closed || !config.enabled || config.generatedFrames <= 0
                 || !this.generator.isAvailable(config.frameGenerator)) {
             return 0;
         }
-        int most = Math.min(this.generator.maxPictures(config.frameGenerator),
-                SunflowerConfig.MAX_FRAME_MULTIPLIER - 1);
-        return Math.clamp(config.frameMultiplier - 1, 1, most);
+        int most = Math.min(this.generator.maxPictures(config.frameGenerator), SunflowerConfig.MAX_GENERATED_FRAMES);
+        return Math.clamp(config.generatedFrames, 1, most);
     }
 
     /** Whether the frames that are traced from now on get generated pictures before them. */
