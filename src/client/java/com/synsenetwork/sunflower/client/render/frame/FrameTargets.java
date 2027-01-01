@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;

@@ -1,12 +1,12 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.ProblemNotices;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.Option;

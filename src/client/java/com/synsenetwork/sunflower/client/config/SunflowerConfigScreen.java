@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.config;
 
+import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.render.FrameStatus;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;

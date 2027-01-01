@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.data.DebugView;
 
 /**
  * How the settings and the size of the window have a frame made. Two frames can only be compared pixel by pixel, and

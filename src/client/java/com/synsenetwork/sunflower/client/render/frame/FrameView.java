@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.data.FoliageWind;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
 import org.joml.Vector2fc;

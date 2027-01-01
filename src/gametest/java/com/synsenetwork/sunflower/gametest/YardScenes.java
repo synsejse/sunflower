@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfigScreen;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;

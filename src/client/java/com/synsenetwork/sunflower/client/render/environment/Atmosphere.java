@@ -2,7 +2,9 @@ package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.data.FoliageWind;
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.data.Frame;
+import com.synsenetwork.sunflower.client.data.Frame.Dimension;
+import com.synsenetwork.sunflower.client.data.Frame.Medium;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.scene.material.TranslucentBlock;
 import net.minecraft.client.Camera;
@@ -34,7 +36,6 @@ import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -43,17 +44,6 @@ import org.jspecify.annotations.Nullable;
  * Complementary Shaders.
  */
 public final class Atmosphere {
-    // Dimension in frame.slang.
-    private static final int DIMENSION_OVERWORLD = 0;
-    private static final int DIMENSION_NETHER = 1;
-    private static final int DIMENSION_END = 2;
-    // Medium in frame.slang.
-    private static final int MEDIUM_AIR = 0;
-    private static final int MEDIUM_WATER = 1;
-    private static final int MEDIUM_LAVA = 2;
-    private static final int MEDIUM_POWDER_SNOW = 3;
-    private static final int MEDIUM_OTHER_FLUID = 4;
-
     /** Leans the path of sun and moon to the south, so that they are never overhead. */
     private static final float ORBIT_TILT = (float) Math.toRadians(-40);
     /**
@@ -194,20 +184,8 @@ public final class Atmosphere {
         return level.getBiome(position).value().getPrecipitationAt(position, level.getSeaLevel());
     }
 
-    /** What water makes of white light where the camera is, or would, in sRGB. */
-    public Vector3fc waterColor(LevelRenderState state) {
-        return ARGB.vector3fFromRGB24(
-                BiomeColors.getAverageWaterColor(Minecraft.getInstance().level, state.cameraRenderState.blockPos));
-    }
-
-    /** See {@code Frame.endLightGrey}. Valid once {@link #write} has followed the biome. */
-    public float endLightGrey() {
-        return this.biomeAir.endLightGrey();
-    }
-
-    /** Writes the members of {@code Frame} from {@code sunDirection} to {@code cloudLightChange}. */
-    public void write(Std140Writer out, LevelRenderState state, CameraView view, int renderDistanceBlocks,
-                      boolean volumetricLight) {
+    /** Fills in what {@link Frame} says of the sky, the weather, the air and the camera's surroundings. */
+    public void describe(Frame frame, LevelRenderState state, CameraView view, boolean volumetricLight) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         Skybox skybox = state.skyRenderState.skybox;
@@ -225,89 +203,73 @@ public final class Atmosphere {
             case END -> END_LIGHT_DIRECTION;
             case NONE -> sun;
         };
-        float lightningLight = skybox == Skybox.OVERWORLD ? this.lightning.light() : 0;
-        Vector3fc light = lightningLight > 0 ? this.lightning.offset().normalize(new Vector3f()) : usualLight;
-        float sunVisibility = Math.clamp(sun.y + 0.0625F, 0, 0.125F) * 8;
-        float settled = Mth.square(Math.abs(sunVisibility - 0.5F) * 2);
-        out.put(sun).put(switch (skybox) {
-            case OVERWORLD -> DIMENSION_OVERWORLD;
-            case NONE -> DIMENSION_NETHER;
-            case END -> DIMENSION_END;
-        });
-        out.put(light).put(switch (skybox) {
-            case OVERWORLD -> lightningLight > 0 ? 1 : settled * settled;
-            case NONE -> 0F;
-            case END -> 1F;
-        });
-
-        float rain = level.getRainLevel(partialTicks);
-        Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
-        Precipitation precipitation = this.precipitation(state);
-        Vector3fc fogColor = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_COLOR, partialTicks);
-        boolean bossFog = minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
-        boolean fogOfAir = this.isFogOfAir(state, viewer);
-        out.put(switch (skybox) {
-            case OVERWORLD -> this.biomeAir.followOverworld(level, biome, seconds);
-            case NONE -> this.biomeAir.followNether(biome, fogColor, seconds);
-            case END -> this.biomeAir.followEnd(biome, fogColor,
-                    fogOfAir ? state.cameraRenderState.fogData.color.xyz(new Vector3f()) : fogColor, seconds);
-        }).put(this.rainFactor);
-
-        // Only the Overworld's sky has a color.
-        Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
-        this.writeCamera(out, level, state, skyColor, viewer, seconds, renderDistanceBlocks);
-        this.writeEndFlash(out, state, seconds);
-        out.put(this.lightning.offset()).put(this.lightning.flash());
-        int moonPhase = state.skyRenderState.moonPhase.index();
-        out.put(this.moonCover(skyAngle, day, moonPhase)).put(!volumetricLight ? 0F : switch (skybox) {
-            case OVERWORLD -> this.lightshafts.followCanopy(level, view, usualLight, seconds);
-            case NONE -> 0F;
-            case END -> this.lightshafts.followDragonFight(bossFog, seconds);
-        });
-
-        double clockTicks = this.clockTicks(level, partialTicks);
-        out.put(rain)
-                .put(this.thunder.value())
-                .put(lightningLight)
-                .put(moonPhase)
-                .put((state.gameTime % ANIMATION_PERIOD_TICKS + partialTicks) / TICKS_PER_SECOND)
-                .put((float) (Mth.positiveModulo(clockTicks, DRIFT_PERIOD_TICKS) / TICKS_PER_SECOND));
-
+        frame.sunDirection = sun;
+        frame.dimension = switch (skybox) {
+            case OVERWORLD -> Dimension.OVERWORLD;
+            case NONE -> Dimension.NETHER;
+            case END -> Dimension.END;
+        };
+        frame.lightningOffset = this.lightning.offset();
+        frame.lightningFlash = this.lightning.flash();
+        frame.lightningLight = skybox == Skybox.OVERWORLD ? this.lightning.light() : 0;
+        frame.sunVisibility = Math.clamp(sun.y + 0.0625F, 0, 0.125F) * 8;
+        float settled = Mth.square(Math.abs(frame.sunVisibility - 0.5F) * 2);
+        frame.lightDirection = frame.lightningLight > 0
+                ? this.lightning.offset().normalize(new Vector3f()) : usualLight;
+        frame.lightStrength = switch (skybox) {
+            case OVERWORLD -> frame.lightningLight > 0 ? 1 : settled * settled;
+            case NONE -> 0;
+            case END -> 1;
+        };
         float noon = Math.max(Mth.sin(day * Mth.TWO_PI), 0);
-        float sunFactor = sun.y < 0
+        frame.noonFactor = (float) Math.sqrt(noon);
+        frame.nightFactor = Math.max(-Mth.sin(day * Mth.TWO_PI), 0);
+        frame.sunFactor = sun.y < 0
                 ? Math.clamp(sun.y + 0.375F, 0, 0.75F) / 0.75F
                 : Math.clamp(sun.y + 0.03125F, 0, 0.0625F) / 0.0625F;
-        out.put((float) Math.sqrt(noon))
-                .put(Math.max(-Mth.sin(day * Mth.TWO_PI), 0))
-                .put(sunFactor)
-                .put(sunVisibility);
+        frame.moonPhase = state.skyRenderState.moonPhase.index();
+        frame.moonCoverDirection = this.moonCover(skyAngle, day, frame.moonPhase);
 
-        this.writeBiome(out, biome, precipitation, seconds);
-        out.put(switch (skybox) {
-            case OVERWORLD -> this.biomeAir.followDensity(level, biome, seconds);
-            case NONE -> 0F;
-            case END -> !fogOfAir || bossFog ? this.biomeAir.lastDensity()
-                    : this.biomeAir.followEndDensity(level, biome, state.cameraRenderState.fogData,
-                            this.vanillaFogEnd(minecraft, camera), seconds);
-        }).put(this.wetness.value());
-        this.writeEffects(out, state, viewer, bossFog && fogOfAir);
+        Holder<Biome> biome = level.getBiome(state.cameraRenderState.blockPos);
+        Precipitation precipitation = this.precipitation(state);
+        boolean bossFog = minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
+        boolean fogOfAir = this.isFogOfAir(state, viewer);
+        // Only the Overworld's sky has a color.
+        Vector3fc skyColor = skybox == Skybox.OVERWORLD ? new Vector3f(state.skyRenderState.skyColor) : NO_COLOR;
+        frame.vanillaSkyColor = skyColor;
+        frame.rainStrength = level.getRainLevel(partialTicks);
+        frame.rainFactor = this.rainFactor;
+        frame.thunderFactor = this.thunder.value();
+        frame.wetness = this.wetness.value();
+        frame.lightshaftSense = !volumetricLight ? 0 : switch (skybox) {
+            case OVERWORLD -> this.lightshafts.followCanopy(level, view, usualLight, seconds);
+            case NONE -> 0;
+            case END -> this.lightshafts.followDragonFight(bossFog, seconds);
+        };
+        this.describeCamera(frame, level, state, viewer, seconds);
+        this.describeEndFlash(frame, state, seconds);
+        this.describeBiome(frame, state, biome, precipitation, bossFog, fogOfAir);
+        this.describeEffects(frame, state, viewer, bossFog && fogOfAir);
+
+        double clockTicks = this.clockTicks(level, partialTicks);
+        double nightSkyTicks = Mth.positiveModulo(clockTicks, (double) NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
+                + NIGHT_SKY_FIRST_DAY * DAY_TICKS;
+        frame.seconds = (state.gameTime % ANIMATION_PERIOD_TICKS + partialTicks) / TICKS_PER_SECOND;
+        frame.driftSeconds = (float) (Mth.positiveModulo(clockTicks, DRIFT_PERIOD_TICKS) / TICKS_PER_SECOND);
+        frame.nightSkySeconds = (float) (nightSkyTicks / TICKS_PER_SECOND);
 
         float rainy = this.rainy.follow(precipitation == Precipitation.RAIN ? 1 : 0, seconds);
         boolean rainbows = SunflowerConfig.HANDLER.instance().rainbows && skybox == Skybox.OVERWORLD;
-        double nightSkyTicks = Mth.positiveModulo(clockTicks, (double) NIGHT_SKY_PERIOD_DAYS * DAY_TICKS)
-                + NIGHT_SKY_FIRST_DAY * DAY_TICKS;
-        out.put((float) (nightSkyTicks / TICKS_PER_SECOND))
-                .put(rainbows ? this.rainbow(sun.y, noon) * (1 - this.rainFactor) * rainy : 0F);
+        frame.rainbow = rainbows ? this.rainbow(sun.y, noon) * (1 - this.rainFactor) * rainy : 0;
 
-        // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
-        float lightChange = Math.max(this.weatherChange, Math.max(
-                this.sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
         double cloudTicks = clockTicks + CLOUD_START_TICKS;
-        out.put((float) (Mth.positiveModulo(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND))
-                .put((float) Math.IEEEremainder(view.camera().x, CLOUD_PERIOD),
-                        (float) Math.IEEEremainder(view.camera().z, CLOUD_PERIOD))
-                .put((float) ((cloudTicks - this.lastCloudTicks) / TICKS_PER_SECOND))
-                .put(lightChange);
+        frame.cloudSeconds = (float) (Mth.positiveModulo(cloudTicks, CLOUD_PERIOD_TICKS) / TICKS_PER_SECOND);
+        frame.cloudSecondsPassed = (float) ((cloudTicks - this.lastCloudTicks) / TICKS_PER_SECOND);
+        frame.cloudOriginX = (float) Math.IEEEremainder(view.camera().x, CLOUD_PERIOD);
+        frame.cloudOriginZ = (float) Math.IEEEremainder(view.camera().z, CLOUD_PERIOD);
+        // After someone has set the clock, vanilla fades the sky's color over a tick, while the sun may jump at once.
+        frame.cloudLightChange = Math.max(this.weatherChange, Math.max(
+                this.sunMovement * LIGHT_CHANGE_PER_RADIAN, skyColor.distance(this.lastSkyColor)));
         this.lastCloudTicks = cloudTicks;
         this.lastSkyColor = skyColor;
     }
@@ -366,25 +328,27 @@ public final class Atmosphere {
         return share + (0.5F - Mth.cos(share * Mth.PI) * 0.5F - share) / 3;
     }
 
-    private void writeCamera(Std140Writer out, ClientLevel level, LevelRenderState state, Vector3fc skyColor,
-                             @Nullable Entity viewer, float seconds, int renderDistanceBlocks) {
+    private void describeCamera(Frame frame, ClientLevel level, LevelRenderState state, @Nullable Entity viewer,
+                                float seconds) {
         CameraRenderState camera = state.cameraRenderState;
-        out.put(new Vec3(Math.IEEEremainder(camera.pos.x, WORLD_PERIOD), camera.pos.y,
-                        Math.IEEEremainder(camera.pos.z, WORLD_PERIOD)))
-                .put((float) renderDistanceBlocks);
+        frame.cameraWorldPosition = new Vec3(Math.IEEEremainder(camera.pos.x, WORLD_PERIOD), camera.pos.y,
+                Math.IEEEremainder(camera.pos.z, WORLD_PERIOD));
+        float skyLight = level.getBrightness(LightLayer.SKY, camera.blockPos) / MAX_LIGHT_LEVEL;
+        frame.cameraSkyLight = this.skyLight.follow(skyLight, seconds);
 
         // Vanilla lets spectators see through lava and snow too.
         boolean seesThrough = viewer != null && viewer.isSpectator();
-        out.put(skyColor).put(switch (camera.fogType) {
-            case WATER -> this.isInWater(level, camera.blockPos) ? MEDIUM_WATER : MEDIUM_OTHER_FLUID;
-            case LAVA -> seesThrough ? MEDIUM_AIR : MEDIUM_LAVA;
-            case POWDER_SNOW -> seesThrough ? MEDIUM_AIR : MEDIUM_POWDER_SNOW;
-            case ATMOSPHERIC, NONE -> MEDIUM_AIR;
-        });
+        frame.cameraMedium = switch (camera.fogType) {
+            case WATER -> this.isInWater(level, camera.blockPos) ? Medium.WATER : Medium.OTHER_FLUID;
+            case LAVA -> seesThrough ? Medium.AIR : Medium.LAVA;
+            case POWDER_SNOW -> seesThrough ? Medium.AIR : Medium.POWDER_SNOW;
+            case ATMOSPHERIC, NONE -> Medium.AIR;
+        };
 
-        Vector4f fog = camera.fogData.color;
-        float skyLight = level.getBrightness(LightLayer.SKY, camera.blockPos) / MAX_LIGHT_LEVEL;
-        out.put(new Vector3f(fog.x, fog.y, fog.z)).put(this.skyLight.follow(skyLight, seconds));
+        FogData fog = camera.fogData;
+        frame.vanillaFogColor = fog.color.xyz(new Vector3f());
+        frame.environmentalFogStart = fog.environmentalStart;
+        frame.environmentalFogScale = 1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F);
     }
 
     /** Not in a fluid that a mod has tagged as water, such as blood. Such a mod also gives vanilla a fog for it. */
@@ -393,20 +357,44 @@ public final class Atmosphere {
     }
 
     /** Rises at once and fades slowly, so that the beams keep glowing for a moment. */
-    private void writeEndFlash(Std140Writer out, LevelRenderState state, float seconds) {
+    private void describeEndFlash(Frame frame, LevelRenderState state, float seconds) {
         SkyRenderState sky = state.skyRenderState;
         float intensity = sky.skybox == Skybox.END ? Math.min(sky.endFlashIntensity, 0.5F) * 2 : 0;
         float followed = this.endFlash.follow(intensity, seconds);
 
-        out.put(Vec3.directionFromRotation(sky.endFlashXAngle, sky.endFlashYAngle))
-                .put(intensity > followed ? (float) Math.sqrt(intensity) : followed);
+        frame.endFlashDirection = Vec3.directionFromRotation(sky.endFlashXAngle, sky.endFlashYAngle);
+        frame.endFlashIntensity = intensity > followed ? (float) Math.sqrt(intensity) : followed;
     }
 
-    private void writeBiome(Std140Writer out, Holder<Biome> biome, Precipitation precipitation, float seconds) {
-        out.put(this.dry.follow(precipitation == Precipitation.NONE ? 1 : 0, seconds))
-                .put(this.snowy.value())
-                .put(this.paleGarden.follow(biome.is(Biomes.PALE_GARDEN) ? 1 : 0, seconds))
-                .put(this.sulfurCaves.follow(biome.is(Biomes.SULFUR_CAVES) ? 1 : 0, seconds));
+    private void describeBiome(Frame frame, LevelRenderState state, Holder<Biome> biome, Precipitation precipitation,
+                               boolean bossFog, boolean fogOfAir) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        Camera camera = minecraft.gameRenderer.mainCamera();
+        FogData fog = state.cameraRenderState.fogData;
+        float seconds = this.seconds;
+        Vector3fc fogColor = camera.attributeProbe()
+                .getValue(EnvironmentAttributes.FOG_COLOR, state.worldPartialTicks);
+        frame.biomeColor = switch (state.skyRenderState.skybox) {
+            case OVERWORLD -> this.biomeAir.followOverworld(level, biome, seconds);
+            case NONE -> this.biomeAir.followNether(biome, fogColor, seconds);
+            case END -> this.biomeAir.followEnd(
+                    biome, fogColor, fogOfAir ? fog.color.xyz(new Vector3f()) : fogColor, seconds);
+        };
+        frame.biomeFogDensity = switch (state.skyRenderState.skybox) {
+            case OVERWORLD -> this.biomeAir.followDensity(level, biome, seconds);
+            case NONE -> 0;
+            case END -> !fogOfAir || bossFog ? this.biomeAir.lastDensity()
+                    : this.biomeAir.followEndDensity(level, biome, fog, this.vanillaFogEnd(minecraft, camera), seconds);
+        };
+        frame.endLightGrey = this.biomeAir.endLightGrey();
+        frame.waterColor = ARGB.vector3fFromRGB24(
+                BiomeColors.getAverageWaterColor(level, state.cameraRenderState.blockPos));
+
+        frame.inDry = this.dry.follow(precipitation == Precipitation.NONE ? 1 : 0, seconds);
+        frame.inSnowy = this.snowy.value();
+        frame.inPaleGarden = this.paleGarden.follow(biome.is(Biomes.PALE_GARDEN) ? 1 : 0, seconds);
+        frame.inSulfurCaves = this.sulfurCaves.follow(biome.is(Biomes.SULFUR_CAVES) ? 1 : 0, seconds);
     }
 
     /** After how many blocks vanilla's fog hides everything, if no mod changes that and the loaded chunks end later. */
@@ -425,10 +413,12 @@ public final class Atmosphere {
         return !isImpaired && (medium == FogType.NONE || medium == FogType.ATMOSPHERIC);
     }
 
-    private void writeEffects(Std140Writer out, LevelRenderState state, @Nullable Entity viewer, boolean bossFog) {
+    private void describeEffects(Frame frame, LevelRenderState state, @Nullable Entity viewer, boolean bossFog) {
         Minecraft minecraft = Minecraft.getInstance();
         LightmapRenderState lightmap = minecraft.gameRenderer.gameRenderState().lightmapRenderState;
-        out.put(this.nightVision.set(lightmap.nightVisionColor).mul(lightmap.nightVisionEffectIntensity));
+        frame.nightVision = this.nightVision.set(lightmap.nightVisionColor).mul(lightmap.nightVisionEffectIntensity);
+        frame.screenBrightness = Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1);
+        frame.bossFog = bossFog;
 
         float blindness = 0;
         float darkness = 0;
@@ -443,12 +433,7 @@ public final class Atmosphere {
                 darkness = darknessEffect.getBlendFactor(living, state.worldPartialTicks);
             }
         }
-        out.put(bossFog ? 1 : 0)
-                .put(Math.clamp(minecraft.options.gamma().get().floatValue(), 0, 1))
-                .put(blindness).put(darkness);
-
-        FogData fog = state.cameraRenderState.fogData;
-        out.put(fog.environmentalStart)
-                .put(1 / Math.max(fog.environmentalEnd - fog.environmentalStart, 1e-3F));
+        frame.blindness = blindness;
+        frame.darkness = darkness;
     }
 }

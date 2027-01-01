@@ -1,10 +1,12 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.Frame;
+import com.synsenetwork.sunflower.client.data.Frame.Feature;
+import com.synsenetwork.sunflower.client.data.Frame.Kept;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
 import com.synsenetwork.sunflower.client.render.environment.ModSky;
@@ -25,35 +27,11 @@ import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Per-frame uniform buffers mirrored by {@code Frame} in {@code frame.slang}, and the previous frame's view.
+ * Fills in the {@link Frame} that all shaders share, and remembers the previous one's view.
  * {@code DynamicScene} remembers the previous camera position too; both take it from the same render state once per
  * traced frame, so {@link #resetHistory} and {@code DynamicScene.clear} must go together.
  */
 public final class FrameUniforms implements AutoCloseable {
-    /** {@code Feature} in {@code frame.slang}, in the same order. */
-    private enum Feature {
-        HISTORY, SUN_SHADOWS, DIFFUSE_GI, SPECULAR_REFLECTIONS, EMISSIVE_LIGHTS,
-        ENTITY_LIGHTS, FOG, VOLUMETRIC_LIGHT, COLORED_LIGHT_FOG, CLOUDS,
-        CLOUD_SHADOWS, NIGHT_NEBULAE, AURORA, WATER_WAVES, WATER_CAUSTICS, WATER_FOAM, FANCY_GLASS,
-        TRANSLUCENT_LIGHT, FOLIAGE_SUBSURFACE, INTEGRATED_PBR, GLOWING_ORES, RAIN_PUDDLES,
-        SPECIAL_PORTALS, RESTIR_PT, RAW_LIGHT, LONG_EXPOSURE;
-
-        int bitIf(boolean isOn) {
-            return isOn ? 1 << this.ordinal() : 0;
-        }
-    }
-
-    /** {@code Kept} in {@code frame.slang}, in the same order. */
-    private enum Kept {
-        VOLUMETRICS, PICTURE, CLOUDS, LIGHT_CONFIDENCE, DI_RESERVOIRS, PT_RESERVOIRS, LIGHT_GRID, HELD_LIGHT, MOD_SKY;
-
-        int bitIf(boolean isKept) {
-            return isKept ? 1 << this.ordinal() : 0;
-        }
-    }
-
-    /** Of {@code Frame} in {@code common/frame.slang}. */
-    private static final int SIZE_BYTES = 704;
     /** After as many frames, the camera rays go through the same points of the pixels again. */
     private static final int JITTER_FRAMES = 16;
     /** The same for an upscaler that leaves the size as it is. FSR asks for as many more as it adds pixels. */
@@ -96,6 +74,7 @@ public final class FrameUniforms implements AutoCloseable {
     private final ModSky modSky;
     private final Atmosphere atmosphere = new Atmosphere();
     private final FrameBuffers buffers;
+    private final Frame frame = new Frame();
     /** {@code null} until a frame has been written since the last reset. */
     private @Nullable PastFrame previous;
     private int frameIndex;
@@ -107,7 +86,7 @@ public final class FrameUniforms implements AutoCloseable {
         this.lights = lights;
         this.wakes = wakes;
         this.modSky = modSky;
-        this.buffers = new FrameBuffers(gpu, "frame uniforms", SIZE_BYTES, BufferUse.UNIFORMS);
+        this.buffers = new FrameBuffers(gpu, "frame uniforms", Frame.SIZE_BYTES, BufferUse.UNIFORMS);
     }
 
     public SunflowerBuffer buffer() {
@@ -152,37 +131,49 @@ public final class FrameUniforms implements AutoCloseable {
         CameraView previousCamera = before.view().camera();
         this.previous = now;
 
-        Std140Writer out = new Std140Writer(this.buffers.get().mapped());
-        out.put(camera.worldToClip()).put(camera.clipToWorld()).put(previousCamera.worldToClip());
-        out.put(vanilla.pos.subtract(previousCamera.camera())).put(pixelSpread);
-        out.put(camera.eye()).put(this.frameIndex);
-        out.put(camera.forward()).put(this.features(view, state, config));
-        out.put(previousCamera.eye()).put(picture.debugView().ordinal());
-        out.put(previousCamera.forward());
-        out.put(picture.tracedWidth(), picture.tracedHeight())
-                .put(exposure)
-                .put(config.sunIntensity)
-                .put(config.ambientIntensity)
-                .put(config.blockLightIntensity);
+        Frame frame = this.frame;
+        frame.worldToClip = camera.worldToClip();
+        frame.clipToWorld = camera.clipToWorld();
+        frame.cameraDelta = vanilla.pos.subtract(previousCamera.camera());
+        frame.eye = camera.eye();
+        frame.cameraForward = camera.forward();
+        frame.prevWorldToClip = previousCamera.worldToClip();
+        frame.prevEye = previousCamera.eye();
+        frame.prevCameraForward = previousCamera.forward();
 
-        this.writeLights(out, view, vanilla.pos);
-        out.put((float) config.cloudAltitude);
+        frame.frameIndex = this.frameIndex;
+        frame.features = this.features(view, state, config);
+        frame.kept = this.kept(now, before);
+        frame.debugView = picture.debugView();
 
-        this.atmosphere.write(out, state, camera, renderDistanceBlocks, config.volumetricLight);
-
-        out.put(view.jitter().x() / picture.tracedWidth(), view.jitter().y() / picture.tracedHeight());
-        out.put(view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0);
-        out.put(this.kept(now, before));
-        int pictureScale = view.pictureScale();
-        out.put(picture.width() * pictureScale, picture.height() * pictureScale)
-                .put(view.lightBounces()).put(view.smoothedFps());
         int shownHeight = photo != null ? picture.height() * photo.photoScale() : picture.height();
-        out.put(unusedX, unusedY).put(view.lightPaths()).put(pixelSpread * picture.tracedHeight() / shownHeight);
-        out.put(this.wakes.center(vanilla.pos)).put(config.lavaCrust ? 1 : 0);
-        out.put(this.atmosphere.waterColor(state)).put(this.atmosphere.endLightGrey()).alignToStruct();
-        if (out.position() != SIZE_BYTES) {
-            throw new IllegalStateException("Frame is " + out.position() + " bytes instead of " + SIZE_BYTES);
-        }
+        frame.width = picture.tracedWidth();
+        frame.height = picture.tracedHeight();
+        frame.pictureWidth = picture.width() * view.pictureScale();
+        frame.pictureHeight = picture.height() * view.pictureScale();
+        frame.unusedMarginX = unusedX;
+        frame.unusedMarginY = unusedY;
+        frame.pixelSpread = pixelSpread;
+        frame.textureSpread = pixelSpread * picture.tracedHeight() / shownHeight;
+        frame.jitterU = view.jitter().x() / picture.tracedWidth();
+        frame.jitterV = view.jitter().y() / picture.tracedHeight();
+
+        frame.exposure = exposure;
+        frame.sunIntensity = config.sunIntensity;
+        frame.ambientIntensity = config.ambientIntensity;
+        frame.blockLightIntensity = config.blockLightIntensity;
+        frame.sunRadius = view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0;
+        frame.lightBounces = view.lightBounces();
+        frame.lightPaths = view.lightPaths();
+        frame.smoothedFps = view.smoothedFps();
+        this.describeLights(frame, view, vanilla.pos);
+
+        this.atmosphere.describe(frame, state, camera, config.volumetricLight);
+        frame.cloudAltitude = config.cloudAltitude;
+        frame.renderDistanceBlocks = renderDistanceBlocks;
+        frame.wakeCenter = this.wakes.center(vanilla.pos);
+        frame.lavaCrust = config.lavaCrust;
+        this.buffers.write(frame);
         return view;
     }
 
@@ -306,20 +297,23 @@ public final class FrameUniforms implements AutoCloseable {
                 | modSky;
     }
 
-    /** From {@code lightGridOrigin} to {@code heldLightRadiance}. */
-    private void writeLights(Std140Writer out, FrameView view, Vec3 camera) {
+    private void describeLights(Frame frame, FrameView view, Vec3 camera) {
         if (!view.emissiveLights()) {
-            out.put(Vec3.ZERO).put(0);
-            out.put(Vec3.ZERO).put(0F);
-            out.put(NO_RADIANCE);
+            frame.lightGridOrigin = Vec3.ZERO;
+            frame.lightGridKey = 0;
+            frame.heldLightPosition = Vec3.ZERO;
+            frame.heldLightRange = 0;
+            frame.heldLightRadiance = NO_RADIANCE;
             return;
         }
 
         BlockPos gridOrigin = this.lights.origin();
-        out.put(Vec3.atLowerCornerOf(gridOrigin).subtract(camera)).put(LightGridBuilder.blockKey(gridOrigin));
         LightGrid.HeldLight held = this.lights.heldLight();
-        out.put(held != null ? held.position().subtract(camera) : Vec3.ZERO).put(held != null ? held.range() : 0F);
-        out.put(held != null ? held.radiance() : NO_RADIANCE);
+        frame.lightGridOrigin = Vec3.atLowerCornerOf(gridOrigin).subtract(camera);
+        frame.lightGridKey = LightGridBuilder.blockKey(gridOrigin);
+        frame.heldLightPosition = held != null ? held.position().subtract(camera) : Vec3.ZERO;
+        frame.heldLightRange = held != null ? held.range() : 0;
+        frame.heldLightRadiance = held != null ? held.radiance() : NO_RADIANCE;
     }
 
     /** The milliseconds since the last frame. Also smooths them as {@code NRDSettings.h} recommends. */

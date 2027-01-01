@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.config;
+package com.synsenetwork.sunflower.client.data;
 
 import dev.isxander.yacl3.api.NameableEnum;
 import net.minecraft.network.chat.Component;

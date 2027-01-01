@@ -120,7 +120,7 @@ float3 scatteredSunlight(View view, Scattering air)
         start = sliceEnd;
         startShare = endShare;
     }
-    if (end <= GRID_RANGE || frame.bossFog != 0)
+    if (end <= GRID_RANGE || frame.bossFog)
         return light;
 
     // Nothing is known about what shades the rest.

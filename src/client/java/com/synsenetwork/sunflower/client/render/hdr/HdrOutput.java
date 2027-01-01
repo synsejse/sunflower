@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.render.hdr;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.data.DisplaySettings;
 import com.synsenetwork.sunflower.client.data.OutputSettings;
 import com.synsenetwork.sunflower.client.data.ShownPicture;

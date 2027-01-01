@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;

@@ -234,7 +234,7 @@ extension IpbrMaterial
     {
         color *= 0.84;
         emission = luma(color) * 7.48 + 0.5;
-        if (frame.lavaCrust != 0)
+        if (frame.lavaCrust)
         {
             float cooled = 1 - lavaHeat();
             emission *= 1.08 - 0.5 * cooled;

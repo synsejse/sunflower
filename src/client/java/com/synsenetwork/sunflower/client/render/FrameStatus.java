@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;

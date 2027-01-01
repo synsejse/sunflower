@@ -3,7 +3,7 @@
 module frame_shared;
 import common.math;
 
-// Settings and circumstances that are either on or off, mirrored in FrameUniforms.Feature.
+// Settings and circumstances that are either on or off, mirrored in Feature of Frame.java.
 [Flags]
 public enum Feature : uint
 {
@@ -46,7 +46,7 @@ public enum Feature : uint
     LongExposure,
 };
 
-// What still holds of last frame, mirrored in FrameUniforms.Kept.
+// What still holds of last frame, mirrored in Kept of Frame.java.
 [Flags]
 public enum Kept : uint
 {
@@ -70,7 +70,7 @@ public enum Kept : uint
     ModSky,
 };
 
-// Mirrored in Atmosphere. Any dimension without a sky counts as the Nether.
+// Mirrored in Frame.java. Any dimension without a sky counts as the Nether.
 public enum Dimension : uint
 {
     Overworld,
@@ -78,7 +78,7 @@ public enum Dimension : uint
     End,
 };
 
-// What the camera is in, mirrored in Atmosphere.
+// What the camera is in, mirrored in Frame.java.
 public enum Medium : uint
 {
     Air,
@@ -120,7 +120,7 @@ public enum DebugView : uint
     ReconstructionGuides,
 };
 
-// FrameUniforms writes this member by member, 704 bytes. Positions and matrices are relative to the camera position, as
+// Mirrored in Frame.java, 704 bytes, which FrameUniforms fills in. Positions and matrices are relative to the camera position, as
 // is the TLAS; the `prev` ones belong to last frame and are relative to last frame's camera. Without history they equal
 // this frame's.
 public struct Frame
@@ -159,7 +159,7 @@ public struct Frame
     // Of the middle of the cloud layer.
     public float cloudAltitude;
 
-    // Atmosphere writes these up to `cloudLightChange`. The moon is always opposite the sun.
+    // Atmosphere knows these up to `cloudLightChange`. The moon is always opposite the sun.
     public float3 sunDirection;
     public Dimension dimension;
     // To whichever of sun and moon lights the world, or the End's own light.
@@ -221,9 +221,9 @@ public struct Frame
     public float biomeFogDensity;
     // How wet the ground is where it has rained, from 0 to 1. It halves every 30 seconds after that.
     public float wetness;
-    // Atmosphere writes vanilla's lightmap tint times the current effect strength. Only for visible surfaces.
+    // Vanilla's lightmap tint times the current effect strength. Only for visible surfaces.
     public float3 nightVision;
-    public uint bossFog;
+    public bool bossFog;
     // Vanilla's brightness setting, from 0 to 1.
     public float screenBrightness;
     // How much the player suffers from each effect, from 0 to 1.
@@ -268,7 +268,7 @@ public struct Frame
     // without any.
     public float3 wakeCenter;
     // Whether lava cools in places, see ipbr_crafted.slang.
-    public uint lavaCrust;
+    public bool lavaCrust;
     // The biome's at the camera, sRGB.
     public float3 waterColor;
     // How far the End's light on the land is washed out to grey next to biomeColor, see BiomeAir.endLightGrey.

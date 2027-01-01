@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.config;
 
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
 import dev.isxander.yacl3.config.v2.api.ConfigField;
 import dev.isxander.yacl3.config.v2.api.SerialEntry;

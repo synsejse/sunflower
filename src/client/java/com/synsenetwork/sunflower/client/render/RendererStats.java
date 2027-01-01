@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.render;
 
-import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
+import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler;
 import com.synsenetwork.sunflower.client.gpu.VramStats;
 import com.synsenetwork.sunflower.client.gpu.memory.MappedBuffers;

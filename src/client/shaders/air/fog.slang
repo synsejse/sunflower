@@ -162,7 +162,7 @@ float3 mediumFogColor()
 // Vanilla clamps the atmospheric fog range for boss encounters. Blindness and darkness take precedence.
 public float bossFogOpacity(float distance)
 {
-    return frame.bossFog == 0 ? 0 : vanillaFogOpacity(distance);
+    return frame.bossFog ? vanillaFogOpacity(distance) : 0;
 }
 
 // Vanilla's fog in the End is nearly black, and the faintest glow around a lamp would turn that brown.

@@ -76,11 +76,6 @@ public final class Std140Writer {
         }
     }
 
-    /** How many bytes it has come past. */
-    public int position() {
-        return this.position;
-    }
-
     private Std140Writer align(int alignment) {
         this.position = (this.position + alignment - 1) & -alignment;
         return this;
