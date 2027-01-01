@@ -220,12 +220,12 @@ final class WaterScenes extends SceneGroup {
         this.goTo(EARLY_MORNING, "459.5 -57.5 7 90 10");
         this.screenshot("caustics_low_sun");
 
-        this.configure(config -> config.eyeAdaptation = false);
+        this.configure(config -> config.eyeAdaptationStrength = 0);
         this.checkCaustics("shallow", "443.5 -50.6 7.5 0 90");
         this.checkCaustics("deep", "457.5 -55.5 4 0 90");
         this.checkLowSun();
         this.checkCaveBehindFall();
-        this.configure(config -> config.eyeAdaptation = new SunflowerConfig().eyeAdaptation);
+        this.configure(config -> config.eyeAdaptationStrength = new SunflowerConfig().eyeAdaptationStrength);
         this.toggleHud();
         this.run("gamemode creative @a");
     }

@@ -4,9 +4,8 @@ module post_settings;
 // PostProcessPass.writeSettings writes this, 32 bytes.
 public struct PostSettings
 {
-    // The share of bloom in the picture.
+    // The share of bloom in the picture, 0 without.
     public float bloomStrength;
-    public uint bloom;
     // How far the exposure follows the brightness of the picture, 0 for not at all, 1 for all the way.
     public float eyeAdaptation;
     // How much larger than the display the picture is, see FrameWarp.tracedPixels.

@@ -243,7 +243,7 @@ A sharp shadow needs only the first accepted blocker. The ray still checks cutou
 - **Tints** of water and glass go through SIGMA as a color (`SIGMA_SHADOW_TRANSLUCENCY`). It stores them with 8 bits per channel, so caustics are scaled down by `MAX_SHARE` and back up (`sun_visibility.slang`).
 - **The jitter counts**: SIGMA looks for a pixel's history where the camera ray went through it in this frame and in the last (`NrdFrame.jitter` and `prevJitter`, in pixels as `frame.jitter` has them in the stored image), which holds shadows still under TAA and the upscalers. That is in NRD from 4.18.1 on, which `nix/nrd.nix` pins by revision as no release has it. It reads the history bilinearly (`SIGMA_USE_CATROM`, switched off in `nix/nrd.nix`): the CatRom filter of NRD's own settings overshoots next to an edge, and as the jitter shifts it differently each frame, that adds up to dark and bright outlines around lit grass in a still picture, which moving wipes off.
 - **Moving shadows**: SIGMA notices by the first channel of the shadow that its history is out of date. NRD's own packing has 0 there behind anything translucent, and the shadow of a swimmer or of leaves left a trail of noise where it had been. Here it says how much light arrives (`packSunVisibility`).
-- **Sharp again**: without `softSunShadows` or without NRD, the ray goes to the light's middle and `composite_pass.slang` reads `SUN_SHADOW` itself.
+- **Sharp again**: with a `sunDiameter` of 0 or without NRD, the ray goes to the light's middle and `composite_pass.slang` reads `SUN_SHADOW` itself.
 
 ### Translucency
 
@@ -726,7 +726,7 @@ Distant terrain (`scene/distant/`) is optional and needs Voxy's storage companio
 - `Wakes` — the waves of what moves through water, in three `RGBA16F` images of 512×512, with `WaterContacts` and `WaterMap` for what the GPU has to know of the world, see [Translucency](#translucency).
 - `SceneBindings` — descriptor set 0, shared by all passes. Each idle slot refreshes replaced resources and writes the texture array only when its revision changes. In order: `Frame`, TLAS, geometry records, textures, light grid, noise, waves, `REFRACTION`, `SceneEffects`, `SkyPalette`, the caustics, the wakes, the sky of mods, and the End's beams.
 - `ScreenPass` — a shader that looks along the camera ray of every pixel. `ScreenPass.Shader` lists them with the images they read, also from last frame, and write, in the order of their bindings.
-- `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while its setting is on.
+- `FrameDenoisers` — RELAX and SIGMA, see [Denoising](#denoising) and [Soft Sun Shadows](#soft-sun-shadows). Each has its own history, and only exists while there is something for it to do.
 - `TemporalAntiAliasingPass` — see [Temporal Anti-Aliasing](#temporal-anti-aliasing).
 - `Upscaler`, `Upscaling`, `FsrUpscaling`, `DlssUpscaling` (`upscale/`) — see [Upscaling](#upscaling).
 - `CompositePass` — lights the scene, and also needs the denoised light and the previous frame's light. For a debug view of noisy light (`DebugView.showsNoisyLight`) it binds the traced targets in place of the denoisers' outputs.

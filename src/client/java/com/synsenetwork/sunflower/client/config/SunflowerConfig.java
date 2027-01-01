@@ -93,12 +93,9 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Trace shadow rays toward the sun, the moon, or the End's light.")
     public boolean sunShadows = true;
 
-    @SerialEntry(comment = "Let shadows of the sun, the moon, and the End's light get softer with the distance from "
-            + "what casts them. Needs sunShadows and NVIDIA's denoiser.")
-    public boolean softSunShadows = true;
-
-    @SerialEntry(comment = "How large the sun is for that, in degrees (0.5 as the real one, to 5.0 for very soft "
-            + "shadows).")
+    @SerialEntry(comment = "How large the sun is for shadows, in degrees (0.0 for sharp ones, 0.5 as the real one, "
+            + "to 5.0 for very soft ones). They get softer with the distance from what casts them. Needs "
+            + "sunShadows and NVIDIA's denoiser.")
     public float sunDiameter = 1.5f;
 
     @SerialEntry(comment = "Trace light that other surfaces and the sky cast on each surface.")
@@ -144,11 +141,8 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Filmic tonemapping exposure multiplier (0.25 to 2.5).")
     public float exposure = 1.0f;
 
-    @SerialEntry(comment = "Let the exposure follow the brightness of the picture, as eyes get used to light and dark.")
-    public boolean eyeAdaptation = true;
-
-    @SerialEntry(comment = "How far it does so (0.0 for not at all, to 1.0 for as far as it can). Night and caves stay "
-            + "darker than day.")
+    @SerialEntry(comment = "How far the exposure follows the brightness of the picture, as eyes get used to light "
+            + "and dark (0.0 for not at all, to 1.0 for as far as it can). Night and caves stay darker than day.")
     public float eyeAdaptationStrength = 0.6f;
 
     @SerialEntry(comment = "Let distant terrain fade into haze, caves into darkness, and the world's edge into the "
@@ -212,11 +206,8 @@ public final class SunflowerConfig {
             + "the upscaler. DLSS needs an NVIDIA RTX 40 or newer.")
     public FrameGeneratorKind frameGenerator = FrameGeneratorKind.FSR_4;
 
-    @SerialEntry(comment = "Let bright things glow softly on screen, and distant ones more at night, in rain, in "
-            + "caves, under water and in the Nether.")
-    public boolean bloom = true;
-
-    @SerialEntry(comment = "How much of the picture is that glow (0.0 to 0.32).")
+    @SerialEntry(comment = "How much of the picture bright things spread as a soft glow (0.0 for none, to 0.32). "
+            + "Distant ones glow more at night, in rain, in caves, under water and in the Nether.")
     public float bloomStrength = 0.12f;
 
     @SerialEntry(comment = "Color saturation (0.0 to 2.0).")

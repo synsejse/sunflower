@@ -131,7 +131,7 @@ public final class HandLayerPass implements AutoCloseable {
 
         // Kept while bloom is on, so that taking a torch in hand doesn't wait for new images.
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        boolean blooms = config.bloom && config.bloomStrength > 0;
+        boolean blooms = config.bloomStrength > 0;
         this.glows = holdsLight && blooms;
         if (!blooms) {
             this.releaseGlow();
@@ -176,7 +176,7 @@ public final class HandLayerPass implements AutoCloseable {
                 .put(secondsPassed)
                 .put(config.saturation)
                 .put(config.vignette ? 1 : 0)
-                .put(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
+                .put(config.eyeAdaptationStrength)
                 .put(this.glows ? config.bloomStrength : 0);
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);

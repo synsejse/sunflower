@@ -106,7 +106,7 @@ public final class PostProcessPass implements AutoCloseable {
             this.scratch.fit(1, 1);
         }
 
-        if (config.bloom) {
+        if (config.bloomStrength > 0) {
             this.bloom.fit(width, height);
         } else {
             this.bloom.release();
@@ -137,12 +137,12 @@ public final class PostProcessPass implements AutoCloseable {
                        int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.writeSettings(frame, config, shownWidth, shownHeight);
-        if (config.eyeAdaptation) {
+        if (config.eyeAdaptationStrength > 0) {
             this.eyeAdaptation.record(cb, frame, this.settings.get(frame), scene);
             this.ctx.barriers.computeToCompute(cb);
             this.ctx.profiler.mark(cb, Section.POST, "eye adaptation");
         }
-        if (config.bloom) {
+        if (config.bloomStrength > 0) {
             this.recordBloom(cb, frame, targets, scene);
         }
 
@@ -150,7 +150,7 @@ public final class PostProcessPass implements AutoCloseable {
         ComputePipeline expose = this.pipelines.get(Stage.EXPOSE);
         this.bindScene(expose.descriptors, frame, targets, scene);
         // The shader doesn't read this without bloom, but it needs a binding.
-        expose.descriptors.image(6, config.bloom ? this.bloom.image() : scene);
+        expose.descriptors.image(6, config.bloomStrength > 0 ? this.bloom.image() : scene);
         expose.descriptors.image(7, picture);
         expose.descriptors.buffer(8, this.eyeAdaptation.exposure());
         expose.dispatch(cb, frame, picture.width, picture.height);
@@ -173,11 +173,10 @@ public final class PostProcessPass implements AutoCloseable {
     private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {
         this.settings.get(frame).mapped()
                 .putFloat(config.bloomStrength)
-                .putInt(config.bloom ? 1 : 0)
-                .putFloat(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
+                .putFloat(config.eyeAdaptationStrength)
                 .putFloat((float) this.picture.get().width / shownWidth)
                 .putFloat((float) this.picture.get().height / shownHeight)
-                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptation));
+                .putFloat(this.eyeAdaptation.nextFrame(config.eyeAdaptationStrength > 0));
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */

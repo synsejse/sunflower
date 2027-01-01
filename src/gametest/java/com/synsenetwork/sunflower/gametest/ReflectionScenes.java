@@ -37,7 +37,7 @@ final class ReflectionScenes extends SceneGroup {
         this.run("fill -88 141 213 88 250 213 black_concrete");
         this.configure(config -> {
             config.waterWaves = false;
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
             config.clouds = false;
             config.fog = false;
         });
@@ -55,7 +55,7 @@ final class ReflectionScenes extends SceneGroup {
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
             config.waterWaves = defaults.waterWaves;
-            config.eyeAdaptation = defaults.eyeAdaptation;
+            config.eyeAdaptationStrength = defaults.eyeAdaptationStrength;
             config.clouds = defaults.clouds;
             config.fog = defaults.fog;
         });
@@ -95,10 +95,10 @@ final class ReflectionScenes extends SceneGroup {
         this.run("fill -12 201 51 11 207 51 gold_block");
         this.run("fill -10 202 40 -8 205 40 sea_lantern");
         this.run("fill 7 202 40 9 205 40 sea_lantern");
-        this.configure(config -> config.eyeAdaptation = false);
+        this.configure(config -> config.eyeAdaptationStrength = 0);
         this.goTo(NIGHT, "0.0 202.5 46.0 180 0");
         BufferedImage picture = this.picture("reflection_facing_mirrors");
-        this.configure(config -> config.eyeAdaptation = new SunflowerConfig().eyeAdaptation);
+        this.configure(config -> config.eyeAdaptationStrength = new SunflowerConfig().eyeAdaptationStrength);
 
         // The lamps are 8.5 blocks to the side, and light from them has come 25 blocks.
         double tangent = 8.5 / 25;

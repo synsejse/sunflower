@@ -51,7 +51,7 @@ final class LightBounceScenes extends SceneGroup {
         // The daylight drifts with the clouds, and the eyes would make up for the bounces.
         this.configure(config -> {
             config.clouds = false;
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
         });
 
         this.configure(config -> config.lightBounces = 1);
@@ -83,7 +83,7 @@ final class LightBounceScenes extends SceneGroup {
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
             config.clouds = defaults.clouds;
-            config.eyeAdaptation = defaults.eyeAdaptation;
+            config.eyeAdaptationStrength = defaults.eyeAdaptationStrength;
         });
         this.toggleHud();
         this.run("gamemode creative @a");
@@ -145,7 +145,7 @@ final class LightBounceScenes extends SceneGroup {
         this.configure(config -> {
             config.ambientIntensity = 0.25F;
             config.clouds = false;
-            config.softSunShadows = false;
+            config.sunDiameter = 0;
         });
         BufferedImage diffuse = this.diffuseLight("bounces_strip");
 
@@ -153,7 +153,7 @@ final class LightBounceScenes extends SceneGroup {
         this.configure(config -> {
             config.ambientIntensity = defaults.ambientIntensity;
             config.clouds = defaults.clouds;
-            config.softSunShadows = defaults.softSunShadows;
+            config.sunDiameter = defaults.sunDiameter;
         });
         this.toggleHud();
         this.run("gamemode creative @a");

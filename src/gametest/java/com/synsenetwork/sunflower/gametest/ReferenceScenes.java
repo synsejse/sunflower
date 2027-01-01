@@ -29,7 +29,7 @@ final class ReferenceScenes extends SceneGroup {
         // Both have to follow light equally far.
         this.configure(config -> {
             config.lightBounces = SunflowerConfig.MAX_LIGHT_BOUNCES;
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
         });
 
         this.visit("1650.5 -57 -4.5");
@@ -43,7 +43,7 @@ final class ReferenceScenes extends SceneGroup {
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
             config.lightBounces = defaults.lightBounces;
-            config.eyeAdaptation = defaults.eyeAdaptation;
+            config.eyeAdaptationStrength = defaults.eyeAdaptationStrength;
         });
         this.toggleHud();
         this.run("gamemode creative @a");

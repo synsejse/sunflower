@@ -159,11 +159,9 @@ public final class SunflowerConfigScreen {
         return this.category("lighting",
                 this.group("lighting",
                         this.toggle("sun_shadows", c -> c.sunShadows, (c, value) -> c.sunShadows = value),
-                        this.toggle("soft_sun_shadows", c -> c.softSunShadows,
-                                (c, value) -> c.softSunShadows = value, renderer -> renderer.denoisers().whyNot()),
                         this.slider("sun_diameter", c -> c.sunDiameter, (c, value) -> c.sunDiameter = value,
-                                0.5f, 5, SUN_DIAMETER_STEP, value -> Component.literal(
-                                        String.format(Locale.ROOT, "%.1f°", value))),
+                                0, 5, SUN_DIAMETER_STEP, this.orOff(value -> Component.literal(
+                                        String.format(Locale.ROOT, "%.1f°", value)))),
                         this.toggle("diffuse_gi", c -> c.diffuseGi, (c, value) -> c.diffuseGi = value),
                         this.wholeSlider("light_bounces", c -> c.lightBounces, (c, value) -> c.lightBounces = value,
                                 1, SunflowerConfig.MAX_LIGHT_BOUNCES, 1, this::number),
@@ -222,13 +220,12 @@ public final class SunflowerConfigScreen {
                 this.group("exposure",
                         this.slider("exposure", c -> c.exposure, (c, value) -> c.exposure = value,
                                 0.25f, 2.5f, SLIDER_STEP, this::decimals),
-                        this.toggle("eye_adaptation", c -> c.eyeAdaptation, (c, value) -> c.eyeAdaptation = value),
                         this.slider("eye_adaptation_strength", c -> c.eyeAdaptationStrength,
-                                (c, value) -> c.eyeAdaptationStrength = value, 0, 1, SLIDER_STEP, this::percent)),
+                                (c, value) -> c.eyeAdaptationStrength = value, 0, 1, SLIDER_STEP,
+                                this.orOff(this::percent))),
                 this.group("post_processing",
-                        this.toggle("bloom", c -> c.bloom, (c, value) -> c.bloom = value),
                         this.slider("bloom_strength", c -> c.bloomStrength, (c, value) -> c.bloomStrength = value,
-                                0, 0.32f, BLOOM_STEP, this::decimals),
+                                0, 0.32f, BLOOM_STEP, this.orOff(this::decimals)),
                         this.slider("saturation", c -> c.saturation, (c, value) -> c.saturation = value,
                                 0, 2, SLIDER_STEP, this::percent),
                         this.toggle("vignette", c -> c.vignette, (c, value) -> c.vignette = value),
@@ -386,17 +383,13 @@ public final class SunflowerConfigScreen {
             case "distant_terrain_radius", "distant_terrain_detail" ->
                     c.distantTerrain ? null : "distant_terrain";
             case "water_caustics" -> c.sunShadows ? null : "sun_shadows";
-            case "soft_sun_shadows" -> !c.sunShadows ? "sun_shadows" : this.denoiserLibrary();
-            case "sun_diameter" ->
-                    c.sunShadows && !c.softSunShadows ? "soft_sun_shadows" : this.requires("soft_sun_shadows");
+            case "sun_diameter" -> !c.sunShadows ? "sun_shadows" : this.denoiserLibrary();
             case "water_wakes" -> c.waterWaves ? null : "water_waves";
             case "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
             case "light_bounces" -> c.diffuseGi || c.specularReflections || c.translucentLight ? null : "diffuse_gi";
             case "glowing_ores", "lava_crust" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "cloud_altitude", "cloud_shadows" -> c.clouds ? null : "clouds";
-            case "eye_adaptation_strength" -> c.eyeAdaptation ? null : "eye_adaptation";
-            case "bloom_strength" -> c.bloom ? null : "bloom";
             case "frame_multiplier" -> c.frameGeneration ? null : "frame_generation";
             case "taa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;
@@ -452,6 +445,11 @@ public final class SunflowerConfigScreen {
     private @Nullable String reason(Function<SunflowerRenderer, String> whyNot) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         return renderer != null && renderer.isEnabled() ? whyNot.apply(renderer) : null;
+    }
+
+    /** Of a slider whose lowest value does without what it is for. */
+    private Function<Float, Component> orOff(Function<Float, Component> format) {
+        return value -> value == 0 ? Component.translatable("options.off") : format.apply(value);
     }
 
     private Component nits(int value) {

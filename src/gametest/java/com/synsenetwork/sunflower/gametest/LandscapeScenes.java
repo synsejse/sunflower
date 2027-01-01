@@ -48,12 +48,9 @@ final class LandscapeScenes extends SceneGroup {
 
     private void shadowAndEdgeShots(String name) {
         SunflowerConfig defaults = new SunflowerConfig();
-        this.configure(config -> config.softSunShadows = false);
+        this.configure(config -> config.sunDiameter = 0);
         this.screenshot(name + "_sharp_shadows");
-        this.configure(config -> {
-            config.softSunShadows = true;
-            config.sunDiameter = 5;
-        });
+        this.configure(config -> config.sunDiameter = 5);
         this.screenshot(name + "_wide_sun");
         this.configure(config -> {
             config.sunDiameter = defaults.sunDiameter;

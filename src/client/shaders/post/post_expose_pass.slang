@@ -37,7 +37,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     float3 color = sceneColor(pixel);
-    if (post.bloom != 0)
+    if (post.bloomStrength > 0)
         color = withBloom(pixel, color);
     float exposure = frame.exposure;
     if (post.eyeAdaptation > 0)

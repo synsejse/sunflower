@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
@@ -69,7 +70,7 @@ final class SkyScenes extends SceneGroup {
         this.configure(config -> {
             config.clouds = false;
             config.nightNebulae = false;
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
             config.taa = false;
         });
         this.goTo(NIGHT + DAY_TICKS, "202 220 190 151 -35");
@@ -79,7 +80,7 @@ final class SkyScenes extends SceneGroup {
         this.configure(config -> {
             config.clouds = true;
             config.nightNebulae = true;
-            config.eyeAdaptation = true;
+            config.eyeAdaptationStrength = new SunflowerConfig().eyeAdaptationStrength;
             config.taa = true;
         });
         this.toggleHud();

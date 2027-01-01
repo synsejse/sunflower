@@ -47,7 +47,7 @@ final class FrameGenerationScenes extends SceneGroup {
         this.run("gamemode spectator @a");
         this.toggleHud();
         this.configure(config -> {
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
             config.frameWarp = false;
         });
 
@@ -80,7 +80,7 @@ final class FrameGenerationScenes extends SceneGroup {
 
         SunflowerConfig defaults = new SunflowerConfig();
         this.configure(config -> {
-            config.eyeAdaptation = defaults.eyeAdaptation;
+            config.eyeAdaptationStrength = defaults.eyeAdaptationStrength;
             config.frameWarp = defaults.frameWarp;
             config.frameGenerator = defaults.frameGenerator;
             config.frameMultiplier = defaults.frameMultiplier;

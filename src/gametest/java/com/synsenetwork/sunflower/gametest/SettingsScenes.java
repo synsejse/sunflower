@@ -37,7 +37,9 @@ final class SettingsScenes extends SceneGroup {
     private static final int PERFORMANCE_TAB = 1;
     private static final int LIGHTING_TAB = 2;
     private static final int DIAGNOSTICS_TAB = 6;
-    private static final float SAVED_STRENGTH = 0.25f;
+    private static final float SAVED_DIAMETER = 3;
+    /** At the end of its slider. */
+    private static final float MAX_DIAMETER = 5;
 
     SettingsScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
@@ -127,19 +129,14 @@ final class SettingsScenes extends SceneGroup {
         return FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
     }
 
-    /** What a control says it requires changes with other settings, also while it stays switched off. */
+    /** What a control says it requires follows the other settings. */
     private void requirements(YACLScreen menu) {
         this.context.runOnClient(client -> {
             Option<Float> size = this.option(menu, "sun_diameter", Float.class);
-            Option<Boolean> soft = this.option(menu, "soft_sun_shadows", Boolean.class);
             Option<Boolean> shadows = this.option(menu, "sun_shadows", Boolean.class);
-            soft.requestSet(false);
-            this.checkRequires(size, "soft_sun_shadows");
             shadows.requestSet(false);
             this.checkRequires(size, "sun_shadows");
             shadows.requestSet(true);
-            this.checkRequires(size, "soft_sun_shadows");
-            soft.requestSet(true);
             if (!size.available()) {
                 throw new AssertionError("Nothing is missing, but a control stays switched off");
             }
@@ -158,20 +155,20 @@ final class SettingsScenes extends SceneGroup {
     private void savedSetting(YACLScreen menu) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.context.runOnClient(client -> {
-            boolean bloom = config.bloom;
-            Option<Boolean> option = this.option(menu, "bloom", Boolean.class);
-            option.requestSet(!bloom);
+            boolean vignette = config.vignette;
+            Option<Boolean> option = this.option(menu, "vignette", Boolean.class);
+            option.requestSet(!vignette);
             menu.finishOrSave();
-            option.requestSet(bloom);
+            option.requestSet(vignette);
             if (!option.changed()) {
                 throw new AssertionError("Changing a saved setting back is not a change");
             }
 
             menu.undo();
-            if (config.bloom == bloom) {
+            if (config.vignette == vignette) {
                 throw new AssertionError("Undo went back further than what was saved");
             }
-            option.requestSet(bloom);
+            option.requestSet(vignette);
             menu.finishOrSave();
         });
     }
@@ -226,19 +223,19 @@ final class SettingsScenes extends SceneGroup {
     private void profiles(YACLScreen menu) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         FrameGeneratorKind generator = config.frameGenerator;
-        boolean bloom = config.bloom;
-        float strength = config.bloomStrength;
+        boolean shadows = config.sunShadows;
+        float diameter = config.sunDiameter;
         String name = "Test-" + UUID.randomUUID().toString().substring(0, 12);
         Path file = FabricLoader.getInstance().getConfigDir().resolve("sunflower/profiles/profile-" + name + ".json");
 
         try {
             this.context.runOnClient(client -> {
                 this.option(menu, "frame_generator", FrameGeneratorKind.class).requestSet(FrameGeneratorKind.DLSS);
-                this.option(menu, "bloom", Boolean.class).requestSet(true);
-                this.option(menu, "bloom_strength", Float.class).requestSet(SAVED_STRENGTH);
-                this.option(menu, "bloom", Boolean.class).requestSet(false);
-                if (this.option(menu, "bloom_strength", Float.class).available()
-                        || config.bloomStrength != SAVED_STRENGTH) {
+                this.option(menu, "sun_shadows", Boolean.class).requestSet(true);
+                this.option(menu, "sun_diameter", Float.class).requestSet(SAVED_DIAMETER);
+                this.option(menu, "sun_shadows", Boolean.class).requestSet(false);
+                if (this.option(menu, "sun_diameter", Float.class).available()
+                        || config.sunDiameter != SAVED_DIAMETER) {
                     throw new AssertionError("A disabled slider lost its pending value");
                 }
 
@@ -250,47 +247,48 @@ final class SettingsScenes extends SceneGroup {
 
             this.context.runOnClient(client -> {
                 client.gui.screen().onClose();
-                this.option(menu, "bloom", Boolean.class).requestSet(true);
-                this.option(menu, "bloom_strength", Float.class).requestSet(0.1f);
+                this.option(menu, "sun_shadows", Boolean.class).requestSet(true);
+                this.option(menu, "sun_diameter", Float.class).requestSet(1f);
                 this.option(menu, "frame_generator", FrameGeneratorKind.class).requestSet(generator);
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() != menu || config.bloom || config.bloomStrength != SAVED_STRENGTH
+                if (client.gui.screen() != menu || config.sunShadows || config.sunDiameter != SAVED_DIAMETER
                         || config.frameGenerator != FrameGeneratorKind.DLSS) {
                     throw new AssertionError("Named profile did not round-trip");
                 }
 
                 menu.undo();
-                if (config.bloom != bloom || config.bloomStrength != strength || config.frameGenerator != generator) {
+                if (config.sunShadows != shadows || config.sunDiameter != diameter
+                        || config.frameGenerator != generator) {
                     throw new AssertionError("Undo did not restore settings");
                 }
             });
 
-            // From a version with a setting and a choice that are gone, and a strength that no slider reaches.
+            // From a version with a setting and a choice that are gone, and a size that no slider reaches.
             Files.writeString(file, """
                     {"format":"sunflower-1","settings":
-                    {"removed":3,"frame_generator":"REMOVED","bloom_strength":100,"bloom":%s}}
-                    """.formatted(!bloom));
+                    {"removed":3,"frame_generator":"REMOVED","sun_diameter":100,"sun_shadows":%s}}
+                    """.formatted(!shadows));
             this.context.runOnClient(client -> {
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() != menu || config.bloom == bloom || config.frameGenerator != generator) {
+                if (client.gui.screen() != menu || config.sunShadows == shadows || config.frameGenerator != generator) {
                     throw new AssertionError("A profile with unknown settings was refused");
                 }
-                if (config.bloomStrength <= SAVED_STRENGTH || config.bloomStrength > 1) {
-                    throw new AssertionError("A strength beyond its slider became " + config.bloomStrength);
+                if (config.sunDiameter <= SAVED_DIAMETER || config.sunDiameter > MAX_DIAMETER) {
+                    throw new AssertionError("A size beyond its slider became " + config.sunDiameter);
                 }
                 menu.undo();
             });
 
-            // A strength that is no number. The profile screen has to stay open and nothing may change.
+            // A size that is no number. The profile screen has to stay open and nothing may change.
             Files.writeString(file, """
-                    {"format":"sunflower-1","settings":{"bloom":%s,"bloom_strength":"strong"}}
-                    """.formatted(!bloom));
+                    {"format":"sunflower-1","settings":{"sun_shadows":%s,"sun_diameter":"large"}}
+                    """.formatted(!shadows));
             this.context.runOnClient(client -> {
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() == menu || config.bloom != bloom || config.bloomStrength != strength) {
+                if (client.gui.screen() == menu || config.sunShadows != shadows || config.sunDiameter != diameter) {
                     throw new AssertionError("Invalid profile was applied");
                 }
 

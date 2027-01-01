@@ -27,8 +27,8 @@ final class Benchmark extends SceneGroup {
 
         this.measure("everything", config -> {
         });
-        this.measure("sharp sun shadows", config -> config.softSunShadows = false);
-        this.configure(config -> config.softSunShadows = true);
+        this.measure("sharp sun shadows", config -> config.sunDiameter = 0);
+        this.configure(config -> config.sunDiameter = new SunflowerConfig().sunDiameter);
         this.measure("no anti-aliasing", config -> config.taa = false);
         this.configure(config -> config.taa = true);
         this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()

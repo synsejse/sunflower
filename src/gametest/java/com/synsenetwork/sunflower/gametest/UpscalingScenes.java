@@ -40,7 +40,7 @@ final class UpscalingScenes extends SceneGroup {
         this.buildDetailedWall();
         this.run("gamemode spectator @a");
         this.toggleHud();
-        this.configure(config -> config.eyeAdaptation = false);
+        this.configure(config -> config.eyeAdaptationStrength = 0);
         this.goTo(MORNING, WALL_VIEW.formatted(WALL_Z));
         BufferedImage truth = this.longExposure("upscaling_truth");
         BufferedImage traced = this.picture("upscaling_none");
@@ -62,7 +62,7 @@ final class UpscalingScenes extends SceneGroup {
         this.configure(config -> {
             config.upscaler = defaults.upscaler;
             config.upscaling = defaults.upscaling;
-            config.eyeAdaptation = defaults.eyeAdaptation;
+            config.eyeAdaptationStrength = defaults.eyeAdaptationStrength;
         });
         this.toggleHud();
         this.run("gamemode creative @a");

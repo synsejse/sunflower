@@ -100,9 +100,9 @@ final class PostScenes extends SceneGroup {
         this.configure(config -> {
             config.diffuseGi = false;
             config.specularReflections = false;
-            config.softSunShadows = false;
+            config.sunDiameter = 0;
             config.waterWaves = false;
-            config.bloom = false;
+            config.bloomStrength = 0;
         });
         RendererStats minimal = this.stats();
         if (minimal.targetBytes() >= inactive.targetBytes() || minimal.reservoirBytes() != 0) {
@@ -113,9 +113,9 @@ final class PostScenes extends SceneGroup {
             config.hdr = defaults.hdr;
             config.diffuseGi = defaults.diffuseGi;
             config.specularReflections = defaults.specularReflections;
-            config.softSunShadows = defaults.softSunShadows;
+            config.sunDiameter = defaults.sunDiameter;
             config.waterWaves = defaults.waterWaves;
-            config.bloom = defaults.bloom;
+            config.bloomStrength = defaults.bloomStrength;
             config.clouds = defaults.clouds;
             config.volumetricLight = defaults.volumetricLight;
             config.coloredLightFog = defaults.coloredLightFog;
@@ -234,12 +234,9 @@ final class PostScenes extends SceneGroup {
         this.screenshot("post_lights");
         this.configure(config -> config.bloomStrength = 0.32f);
         this.screenshot("post_lights_strong_bloom");
-        this.configure(config -> {
-            config.bloomStrength = defaults.bloomStrength;
-            config.bloom = false;
-        });
+        this.configure(config -> config.bloomStrength = 0);
         this.screenshot("post_lights_no_bloom");
-        this.configure(config -> config.bloom = true);
+        this.configure(config -> config.bloomStrength = defaults.bloomStrength);
 
         int fov = this.context.computeOnClient(client -> client.options.fov().get());
         this.context.runOnClient(client -> client.options.fov().set(30));
@@ -296,9 +293,9 @@ final class PostScenes extends SceneGroup {
 
         this.goToDimension("the_nether", "-96 94 -96 315 4");
         this.screenshot("post_nether");
-        this.configure(config -> config.bloom = false);
+        this.configure(config -> config.bloomStrength = 0);
         this.screenshot("post_nether_no_bloom");
-        this.configure(config -> config.bloom = true);
+        this.configure(config -> config.bloomStrength = defaults.bloomStrength);
 
         this.run("time set " + NOON);
         this.goToDimension("overworld", overForest);
@@ -313,14 +310,14 @@ final class PostScenes extends SceneGroup {
 
         this.goTo(NOON, "-36 140 60.5 90 5");
         this.screenshot("post_dark_room");
-        this.configure(config -> config.eyeAdaptation = false);
+        this.configure(config -> config.eyeAdaptationStrength = 0);
         this.screenshot("post_dark_room_no_eye_adaptation");
-        this.configure(config -> config.eyeAdaptation = true);
+        this.configure(config -> config.eyeAdaptationStrength = new SunflowerConfig().eyeAdaptationStrength);
 
         this.goTo(NOON, "-60.5 140 60.5 90 25");
         this.screenshot("post_snow");
-        this.configure(config -> config.eyeAdaptation = false);
+        this.configure(config -> config.eyeAdaptationStrength = 0);
         this.screenshot("post_snow_no_eye_adaptation");
-        this.configure(config -> config.eyeAdaptation = true);
+        this.configure(config -> config.eyeAdaptationStrength = new SunflowerConfig().eyeAdaptationStrength);
     }
 }

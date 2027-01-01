@@ -206,8 +206,7 @@ public final class FrameUniforms implements AutoCloseable {
         int lightBounces = Math.clamp(
                 config.lightBounces, isRaw ? MIN_RAW_LIGHT_BOUNCES : 1, SunflowerConfig.MAX_LIGHT_BOUNCES);
         boolean lightChanges = emissiveLights && hasDenoiser && (denoisesDiffuse || denoisesSpecular);
-        boolean softSunShadow = config.softSunShadows && config.sunShadows && config.sunDiameter > 0
-                && (hasDenoiser || reconstructed);
+        boolean softSunShadow = config.sunShadows && config.sunDiameter > 0 && (hasDenoiser || reconstructed);
         boolean waterCaustics = config.waterCaustics && config.sunShadows && skybox != Skybox.NONE;
         boolean rainPuddles = config.rainPuddles && skybox == Skybox.OVERWORLD
                 && this.atmosphere.wetness() > DRY_WETNESS;

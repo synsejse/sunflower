@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -20,7 +21,7 @@ final class VignetteScenes extends SceneGroup {
         // Keep the sky still and dark enough for vanilla's vignette to show up if it gets through.
         this.configure(config -> {
             config.clouds = false;
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
             config.vignette = false;
         });
         this.goTo(NIGHT, "14.823 220 58.499 180 -55");
@@ -39,7 +40,7 @@ final class VignetteScenes extends SceneGroup {
         this.configure(config -> {
             config.hdr = false;
             config.clouds = true;
-            config.eyeAdaptation = true;
+            config.eyeAdaptationStrength = new SunflowerConfig().eyeAdaptationStrength;
             config.vignette = true;
         });
     }

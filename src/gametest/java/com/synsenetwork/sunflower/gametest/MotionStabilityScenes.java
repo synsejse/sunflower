@@ -111,7 +111,7 @@ final class MotionStabilityScenes extends SceneGroup {
         this.configure(config -> {
             config.sunShadows = false;
             config.diffuseGi = false;
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
         });
         this.goTo(MORNING, WALL_VIEW.formatted(WALL_Z));
         this.settle();
@@ -140,7 +140,7 @@ final class MotionStabilityScenes extends SceneGroup {
         this.configure(config -> {
             config.sunShadows = defaults.sunShadows;
             config.diffuseGi = defaults.diffuseGi;
-            config.eyeAdaptation = defaults.eyeAdaptation;
+            config.eyeAdaptationStrength = defaults.eyeAdaptationStrength;
         });
         this.run("kill @e[type=block_display]");
         this.toggleHud();

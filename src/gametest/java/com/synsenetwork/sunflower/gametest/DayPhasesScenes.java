@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
+import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.util.ARGB;
@@ -39,7 +40,7 @@ final class DayPhasesScenes extends SceneGroup {
         // Clouds and automatic exposure can change the sample even when the palette is the same.
         this.configure(config -> {
             config.clouds = false;
-            config.eyeAdaptation = false;
+            config.eyeAdaptationStrength = 0;
         });
         // Blue hour has a stronger blue cast than moonlight at both ends of the night.
         int night = this.skyBlue(NIGHT, WEST, "midnight");
@@ -53,7 +54,7 @@ final class DayPhasesScenes extends SceneGroup {
         this.screenshot("day_phases_sunrise");
         this.configure(config -> {
             config.clouds = true;
-            config.eyeAdaptation = true;
+            config.eyeAdaptationStrength = new SunflowerConfig().eyeAdaptationStrength;
         });
         this.toggleHud();
     }
