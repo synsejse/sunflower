@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;

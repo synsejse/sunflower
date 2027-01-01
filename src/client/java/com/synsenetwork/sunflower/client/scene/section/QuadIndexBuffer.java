@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 
@@ -48,11 +48,11 @@ public final class QuadIndexBuffer implements AutoCloseable {
         }
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final Map<Format, SunflowerBuffer> buffers = new EnumMap<>(Format.class);
 
-    QuadIndexBuffer(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    QuadIndexBuffer(Gpu gpu) {
+        this.gpu = gpu;
     }
 
     /** Returns a device address covering at least {@code quadCount} quads, valid for builds recorded this frame. */
@@ -74,7 +74,7 @@ public final class QuadIndexBuffer implements AutoCloseable {
                 | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
                 | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
         SunflowerBuffer created = SunflowerBuffer.hostVisible(
-                this.ctx, "quad indices", (long) quadCount * format.quadBytes, usage);
+                this.gpu, "quad indices", (long) quadCount * format.quadBytes, usage);
 
         ByteBuffer indices = created.mapped();
         for (int vertex = 0; vertex < quadCount * VERTICES_PER_QUAD; vertex += VERTICES_PER_QUAD) {

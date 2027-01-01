@@ -3,7 +3,7 @@ package com.synsenetwork.sunflower.client.render.upscale;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
@@ -12,22 +12,22 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * {@code docs/limitations.md}.
  */
 final class DlssUpscaling implements Upscaling {
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final DlssLibrary library;
 
-    private DlssUpscaling(SunflowerVulkanContext ctx, DlssLibrary library) {
-        this.ctx = ctx;
+    private DlssUpscaling(Gpu gpu, DlssLibrary library) {
+        this.gpu = gpu;
         this.library = library;
     }
 
     /** @throws IllegalStateException if the GPU, the driver or the files can't run DLSS */
-    static DlssUpscaling superResolution(SunflowerVulkanContext ctx, Ngx ngx) {
-        return new DlssUpscaling(ctx, DlssLibrary.superResolution(ngx));
+    static DlssUpscaling superResolution(Gpu gpu, Ngx ngx) {
+        return new DlssUpscaling(gpu, DlssLibrary.superResolution(ngx));
     }
 
     /** @throws IllegalStateException if the GPU, the driver or the files can't run Ray Reconstruction */
-    static DlssUpscaling rayReconstruction(SunflowerVulkanContext ctx, Ngx ngx) {
-        return new DlssUpscaling(ctx, DlssLibrary.rayReconstruction(ngx));
+    static DlssUpscaling rayReconstruction(Gpu gpu, Ngx ngx) {
+        return new DlssUpscaling(gpu, DlssLibrary.rayReconstruction(ngx));
     }
 
     @Override
@@ -52,9 +52,9 @@ final class DlssUpscaling implements Upscaling {
         // The command buffer has to be ended and submitted even if NGX fails.
         DlssLibrary.Feature[] created = new DlssLibrary.Feature[1];
         IllegalStateException[] failure = new IllegalStateException[1];
-        this.ctx.runTransient(cb -> {
+        this.gpu.runTransient(cb -> {
             try {
-                created[0] = this.library.create(this.ctx.vkDevice(), cb, this.quality(mode), traced.width(),
+                created[0] = this.library.create(this.gpu.vkDevice(), cb, this.quality(mode), traced.width(),
                         traced.height(), pictureWidth, pictureHeight);
             } catch (IllegalStateException e) {
                 failure[0] = e;

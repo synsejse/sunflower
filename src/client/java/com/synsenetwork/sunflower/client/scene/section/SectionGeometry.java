@@ -2,9 +2,9 @@ package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
@@ -77,7 +77,7 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
     }
 
     /** Reads the slices of an uploaded mesh. Requires vanilla's upload lock, held when meshes are set. */
-    static SectionGeometry of(SunflowerVulkanContext ctx, SectionRenderDispatcher dispatcher, CompiledSectionMesh mesh,
+    static SectionGeometry of(Gpu gpu, SectionRenderDispatcher dispatcher, CompiledSectionMesh mesh,
                               BlockPos origin, boolean replacement) {
         SectionMaterials materials = ((SectionMaterials.Holder) mesh).sunflower$takeMaterials();
         Map<Kind, List<Layer>> layers = new EnumMap<>(Kind.class);
@@ -89,7 +89,7 @@ public record SectionGeometry(BlockPos origin, Map<Kind, List<Layer>> layers, bo
                 continue;
             }
 
-            long bufferAddress = ctx.bufferAddress(((VulkanGpuBuffer) slice.vertexBuffer()).vkBuffer());
+            long bufferAddress = gpu.bufferAddress(((VulkanGpuBuffer) slice.vertexBuffer()).vkBuffer());
             int firstVertex = Math.toIntExact(slice.vertexBufferOffset() / VERTEX_BYTES);
             int quadCount = draw.indexCount() / INDICES_PER_QUAD;
 

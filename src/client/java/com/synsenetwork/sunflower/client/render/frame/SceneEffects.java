@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.light.EntityLights;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.state.OptionsRenderState;
@@ -36,10 +36,10 @@ public final class SceneEffects implements AutoCloseable {
     private final EntityLights lights;
     private final FrameBuffers buffers;
 
-    public SceneEffects(SunflowerVulkanContext ctx, TextureTable textures, EntityLights lights) {
+    public SceneEffects(Gpu gpu, TextureTable textures, EntityLights lights) {
         this.textures = textures;
         this.lights = lights;
-        this.buffers = new FrameBuffers(ctx, "scene effects", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.buffers = new FrameBuffers(gpu, "scene effects", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
     public SunflowerBuffer buffer(int frame) {

@@ -3,9 +3,9 @@ package com.synsenetwork.sunflower.client.render.warp;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.EarlySubmit;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.EarlySubmit;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -67,8 +67,8 @@ public final class FrameWarp implements AutoCloseable {
     private double averageLeadDegrees;
     private double averageTurnDegrees;
 
-    public FrameWarp(SunflowerVulkanContext ctx) {
-        this.earlySubmit = new EarlySubmit(ctx);
+    public FrameWarp(Gpu gpu) {
+        this.earlySubmit = new EarlySubmit(gpu);
     }
 
     /**

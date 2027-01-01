@@ -1,14 +1,14 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -35,11 +35,11 @@ final class CompositePass implements AutoCloseable {
     private static final int MOD_SKY_BINDING = PICTURE_MOTION_BINDING + 1;
     private static final int CONSTANT_BYTES = Integer.BYTES;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final ComputePipeline pipeline;
 
-    CompositePass(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.ctx = ctx;
+    CompositePass(Gpu gpu, SceneBindings scene) {
+        this.gpu = gpu;
 
         List<Binding> bindings = new ArrayList<>();
         bindings.addAll(Collections.nCopies(PREVIOUS_COLOR_BINDING, Binding.IMAGE));
@@ -48,7 +48,7 @@ final class CompositePass implements AutoCloseable {
         bindings.add(Binding.OUTPUT);
         bindings.add(Binding.IMAGE);
         bindings.add(Binding.SAMPLED);
-        this.pipeline = ComputePipeline.withPushConstants(ctx, "post/composite_pass", scene.descriptors,
+        this.pipeline = ComputePipeline.withPushConstants(gpu, "post/composite_pass", scene.descriptors,
                 CONSTANT_BYTES, bindings.toArray(Binding[]::new));
     }
 
@@ -77,7 +77,7 @@ final class CompositePass implements AutoCloseable {
         descriptors.image(MOD_SKY_BINDING, showsModSky ? modSky : targets.previousImage(Target.SCENE_LIGHT).view);
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{showsModSky ? 1 : 0});
-        this.ctx.profiler.mark(cb, Section.POST, "composite");
+        this.gpu.profiler.mark(cb, Section.POST, "composite");
     }
 
     @Override

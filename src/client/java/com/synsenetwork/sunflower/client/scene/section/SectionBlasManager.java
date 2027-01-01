@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.StagingBuffer;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasCompactor;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
@@ -92,7 +92,7 @@ public final class SectionBlasManager implements AutoCloseable {
     private record Waiting(SectionMesh mesh, SectionGeometry geometry, double distance) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final QuadIndexBuffer indices;
     private final BlasCompactor compactor;
     /** Filled by vanilla's mesh workers as well as the render thread. */
@@ -107,15 +107,15 @@ public final class SectionBlasManager implements AutoCloseable {
     private final SectionCoverage coverage = new SectionCoverage();
     private long revision;
 
-    public SectionBlasManager(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.indices = new QuadIndexBuffer(ctx);
-        this.compactor = new BlasCompactor(ctx, "section BLAS (compacted)");
+    public SectionBlasManager(Gpu gpu) {
+        this.gpu = gpu;
+        this.indices = new QuadIndexBuffer(gpu);
+        this.compactor = new BlasCompactor(gpu, "section BLAS (compacted)");
     }
 
     /** The dispatcher owns this buffer, including across world changes. */
     public StagingBuffer createStaging(int maximumBytes) {
-        return new TerrainStaging(this.ctx, maximumBytes);
+        return new TerrainStaging(this.gpu, maximumBytes);
     }
 
     /** Records that a section started using a mesh; non-empty meshes arrive under vanilla's upload lock. */
@@ -130,7 +130,7 @@ public final class SectionBlasManager implements AutoCloseable {
 
         boolean replacement = previous instanceof CompiledSectionMesh;
         SectionGeometry geometry = SectionGeometry.of(
-                this.ctx, dispatcher, compiled, section.getRenderOrigin(), replacement);
+                this.gpu, dispatcher, compiled, section.getRenderOrigin(), replacement);
         this.events.add(new Event.MeshSet(mesh, geometry));
     }
 
@@ -220,10 +220,10 @@ public final class SectionBlasManager implements AutoCloseable {
         }
 
         this.revision++;
-        this.ctx.profiler.count("terrain BLAS builds", builds.size());
-        this.ctx.barriers.copyToBuild(cb);
+        this.gpu.profiler.count("terrain BLAS builds", builds.size());
+        this.gpu.barriers.copyToBuild(cb);
         upload.batch.record(cb);
-        this.ctx.barriers.buildToBuild(cb);
+        this.gpu.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, builds);
     }
 
@@ -306,12 +306,12 @@ public final class SectionBlasManager implements AutoCloseable {
         }
 
         BlasBatch.Sizes sizes = upload.batch.measure(triangles);
-        AccelerationStructure structure = new AccelerationStructure(this.ctx, "section BLAS",
+        AccelerationStructure structure = new AccelerationStructure(this.gpu, "section BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
         upload.batch.build(structure, triangles, sizes);
 
         SectionMaterialBuffer materials = source != null
-                ? new SectionMaterialBuffer(this.ctx, upload, layers, source, greedy)
+                ? new SectionMaterialBuffer(this.gpu, upload, layers, source, greedy)
                 : null;
         return new SectionBlas(structure, geometry.origin(), layers, kind, materials, triangleCount);
     }

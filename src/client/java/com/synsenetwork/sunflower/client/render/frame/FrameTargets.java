@@ -1,10 +1,10 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
@@ -251,7 +251,7 @@ public final class FrameTargets implements AutoCloseable {
     /** RTXDI stores them in squares of pixels this wide, {@code RTXDI_RESERVOIR_BLOCK_SIZE}. */
     private static final int RESERVOIR_BLOCK_SIZE = 16;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final Map<Target, ImageSlot> images = new EnumMap<>(Target.class);
     /** What the previous frame wrote, empty for what isn't kept. */
     private final Map<Target, ImageSlot> previousImages = new EnumMap<>(Target.class);
@@ -264,11 +264,11 @@ public final class FrameTargets implements AutoCloseable {
     private int height;
     private int generation;
 
-    public FrameTargets(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    public FrameTargets(Gpu gpu) {
+        this.gpu = gpu;
         for (Target target : Target.values()) {
-            this.images.put(target, new ImageSlot(ctx, target.label, target.format));
-            this.previousImages.put(target, new ImageSlot(ctx, target.label, target.format));
+            this.images.put(target, new ImageSlot(gpu, target.label, target.format));
+            this.previousImages.put(target, new ImageSlot(gpu, target.label, target.format));
         }
     }
 
@@ -314,7 +314,7 @@ public final class FrameTargets implements AutoCloseable {
     private SunflowerBuffer makeReservoirs(String label, int reservoirBytes) {
         long pixels = (long) Math.ceilDiv(this.width, RESERVOIR_BLOCK_SIZE) * RESERVOIR_BLOCK_SIZE
                 * Math.ceilDiv(this.height, RESERVOIR_BLOCK_SIZE) * RESERVOIR_BLOCK_SIZE;
-        return SunflowerBuffer.deviceLocal(this.ctx, label, pixels * RESERVOIR_ARRAYS * reservoirBytes,
+        return SunflowerBuffer.deviceLocal(this.gpu, label, pixels * RESERVOIR_ARRAYS * reservoirBytes,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
 

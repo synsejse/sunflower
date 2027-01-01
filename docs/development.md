@@ -40,7 +40,7 @@ camera moves, and generated pictures the traced frame halfway. Run these two fir
 ## Lost devices
 
 When the GPU hangs, vanilla's crash report lists the parts of the frame that it had begun and finished. Sunflower names
-its passes there (`SunflowerVulkanContext.checkpoint`), so the one that hung comes right after the last that finished.
+its passes there (`Gpu.checkpoint`), so the one that hung comes right after the last that finished.
 On Linux, `RADV_DEBUG=hang` has the driver write down more, and `journalctl -k` shows whether the kernel reset the ring.
 
 ## Slow shaders

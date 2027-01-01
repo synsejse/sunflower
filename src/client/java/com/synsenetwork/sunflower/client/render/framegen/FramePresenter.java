@@ -4,11 +4,11 @@ import com.mojang.blaze3d.platform.VideoMode;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.EarlySubmit;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
-import com.synsenetwork.sunflower.client.vulkan.EarlySubmit;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import it.unimi.dsi.fastutil.longs.LongList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.state.GameRenderState;
@@ -61,7 +61,7 @@ public final class FramePresenter implements AutoCloseable {
         }
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final FrameGenerator generator;
     private final HdrOutput hdr;
     private final EarlySubmit submissions;
@@ -84,21 +84,21 @@ public final class FramePresenter implements AutoCloseable {
     private boolean closed;
 
     /** @param hdr what makes the finished frame for an HDR display, which is then shown in place of vanilla's */
-    public FramePresenter(SunflowerVulkanContext ctx, FrameGenerator generator, HdrOutput hdr) {
-        this.ctx = ctx;
+    public FramePresenter(Gpu gpu, FrameGenerator generator, HdrOutput hdr) {
+        this.gpu = gpu;
         this.generator = generator;
         this.hdr = hdr;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pSemaphore = stack.mallocLong(1);
             for (int i = 0; i < this.acquireSemaphores.length; i++) {
-                ctx.check(VK12.vkCreateSemaphore(ctx.vkDevice(), VkSemaphoreCreateInfo.calloc(stack).sType$Default(),
+                gpu.check(VK12.vkCreateSemaphore(gpu.vkDevice(), VkSemaphoreCreateInfo.calloc(stack).sType$Default(),
                         null, pSemaphore), "Failed to create frame generation semaphore");
                 this.acquireSemaphores[i] = pSemaphore.get(0);
             }
         }
 
-        this.submissions = new EarlySubmit(ctx);
+        this.submissions = new EarlySubmit(gpu);
         this.pacer = new FramePacer(this.submissions);
     }
 
@@ -229,12 +229,12 @@ public final class FramePresenter implements AutoCloseable {
         long finishedImage = mainColorImage;
         if (this.hdr.display.isHdr()) {
             finishedImage = this.hdr.present(cb, mainColorImage, mainColorView);
-            this.ctx.barriers.aroundVendorCommands(cb);
+            this.gpu.barriers.aroundVendorCommands(cb);
         } else {
-            this.ctx.barriers.full(cb);
+            this.gpu.barriers.full(cb);
         }
-        this.ctx.profiler.mark(cb, Section.GAPS, "HUD and display encoding");
-        this.ctx.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
+        this.gpu.profiler.mark(cb, Section.GAPS, "HUD and display encoding");
+        this.gpu.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
         encoder.execute(cb);
 
         // The GPU has the frame to do while this waits for images.
@@ -254,19 +254,19 @@ public final class FramePresenter implements AutoCloseable {
             cb = encoder.allocateAndBeginTransientCommandBuffer();
             if (index > 1) {
                 // This one overwrites the picture that the blit below still copies from.
-                this.ctx.barriers.aroundVendorCommands(cb);
+                this.gpu.barriers.aroundVendorCommands(cb);
             }
             SunflowerImage between = this.generator.record(cb, finishedImage, index, this.picturesPerFrame);
             // Vanilla reads its main target again after this, as does the blit below.
-            this.ctx.barriers.aroundVendorCommands(cb);
+            this.gpu.barriers.aroundVendorCommands(cb);
             // The image has to be shown now that it is acquired: without a picture for it, the frame itself again.
             long source = between != null ? between.handle : finishedImage;
             long swapchainImage = swapchainImages.getLong(imageIndex);
-            this.ctx.barriers.acquiredToBlit(cb, swapchainImage);
+            this.gpu.barriers.acquiredToBlit(cb, swapchainImage);
             this.blit(cb, source, swapchainImage, Math.min(swapchainWidth, mainWidth),
                     Math.min(swapchainHeight, mainHeight));
-            this.ctx.barriers.blitToPresent(cb, swapchainImage);
-            this.ctx.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
+            this.gpu.barriers.blitToPresent(cb, swapchainImage);
+            this.gpu.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
 
             encoder.waitSemaphore(acquireSemaphore, 0, VK14.VK_PIPELINE_STAGE_2_BLIT_BIT);
             encoder.execute(cb);
@@ -299,7 +299,7 @@ public final class FramePresenter implements AutoCloseable {
     private int acquireForPicture(long swapchain, long semaphore) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer pImageIndex = stack.mallocInt(1);
-            int result = this.acquire(this.ctx.vkDevice(), swapchain, FramePacer.TIMEOUT_NS, semaphore,
+            int result = this.acquire(this.gpu.vkDevice(), swapchain, FramePacer.TIMEOUT_NS, semaphore,
                     VK12.VK_NULL_HANDLE, pImageIndex);
             if (result != VK12.VK_SUCCESS && result != KHRSwapchain.VK_SUBOPTIMAL_KHR) {
                 this.skippedFrame = "swapchain image acquisition returned " + result;
@@ -365,9 +365,9 @@ public final class FramePresenter implements AutoCloseable {
         this.closed = true;
         this.pacer.close();
         this.submissions.close();
-        this.ctx.queueForDestroy(() -> {
+        this.gpu.queueForDestroy(() -> {
             for (long semaphore : this.acquireSemaphores) {
-                VK12.vkDestroySemaphore(this.ctx.vkDevice(), semaphore, null);
+                VK12.vkDestroySemaphore(this.gpu.vkDevice(), semaphore, null);
             }
         });
     }

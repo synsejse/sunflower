@@ -1,15 +1,15 @@
 package com.synsenetwork.sunflower.client.render.photo;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
@@ -59,7 +59,7 @@ public final class LongExposure implements AutoCloseable {
     private static final double[] SEQUENCE_STEPS =
             {0.856674883854503, 0.733891856627126, 0.628706721040352, 0.538597257226137};
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final ComputePipeline pipeline;
     private final ImageSlot average;
     /** The same for photos of more pixels than the window has. Without an image unless that is set. */
@@ -73,12 +73,12 @@ public final class LongExposure implements AutoCloseable {
     private int sequenceIndex;
 
     /** @throws RuntimeException if the shader fails to load */
-    public LongExposure(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.ctx = ctx;
-        this.pipeline = ComputePipeline.withPushConstants(ctx, "post/photo_exposure_pass", scene.descriptors,
+    public LongExposure(Gpu gpu, SceneBindings scene) {
+        this.gpu = gpu;
+        this.pipeline = ComputePipeline.withPushConstants(gpu, "post/photo_exposure_pass", scene.descriptors,
                 SHARE_BYTES, Binding.IMAGE, Binding.OUTPUT);
-        this.average = new ImageSlot(ctx, "long exposure", FORMAT);
-        this.largeAverage = new ImageSlot(ctx, "long exposure of the photo", FORMAT);
+        this.average = new ImageSlot(gpu, "long exposure", FORMAT);
+        this.largeAverage = new ImageSlot(gpu, "long exposure of the photo", FORMAT);
     }
 
     /**
@@ -144,7 +144,7 @@ public final class LongExposure implements AutoCloseable {
         if (this.largeAverage.get() != null) {
             this.add(cb, frame, light, this.largeAverage.get(), share);
         }
-        this.ctx.profiler.mark(cb, Section.POST, "long exposure");
+        this.gpu.profiler.mark(cb, Section.POST, "long exposure");
     }
 
     private void add(VkCommandBuffer cb, int frame, SunflowerImage light, SunflowerImage average, int[] share) {

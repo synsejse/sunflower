@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
 import com.synsenetwork.sunflower.Sunflower;
-import com.synsenetwork.sunflower.client.vulkan.EarlySubmit;
+import com.synsenetwork.sunflower.client.gpu.EarlySubmit;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRSwapchain;
 import org.lwjgl.vulkan.VK12;

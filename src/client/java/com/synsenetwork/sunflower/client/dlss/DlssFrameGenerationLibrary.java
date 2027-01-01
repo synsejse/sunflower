@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.dlss;
 
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3fc;

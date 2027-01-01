@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan.memory;
+package com.synsenetwork.sunflower.client.gpu.memory;
 
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;

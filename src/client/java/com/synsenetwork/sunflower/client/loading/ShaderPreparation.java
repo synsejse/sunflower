@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.loading;
 
 import com.synsenetwork.sunflower.Sunflower;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderPipelines;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderPipelines;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;

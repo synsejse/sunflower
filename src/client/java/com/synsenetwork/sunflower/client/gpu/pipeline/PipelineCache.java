@@ -1,7 +1,7 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.Sunflower;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import net.fabricmc.loader.api.FabricLoader;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
@@ -40,7 +40,7 @@ public final class PipelineCache implements AutoCloseable {
     private static final String DIRECTORY_PROPERTY = "sunflower.pipelineCacheDir";
     private static final double NANOS_PER_MILLISECOND = 1e6;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final Path file;
     private final LongAdder creationNanos = new LongAdder();
     private final LongAdder createdCount = new LongAdder();
@@ -48,25 +48,26 @@ public final class PipelineCache implements AutoCloseable {
     /** {@code VK_NULL_HANDLE} if Vulkan made none, which only costs the time it would have saved. */
     private long handle;
 
-    public PipelineCache(SunflowerVulkanContext ctx, VkPhysicalDeviceProperties gpu) {
+    public PipelineCache(Gpu gpu, VkPhysicalDeviceProperties properties) {
         long start = System.nanoTime();
-        this.ctx = ctx;
+        this.gpu = gpu;
 
         byte[] cacheUuid = new byte[VK12.VK_UUID_SIZE];
-        gpu.pipelineCacheUUID().get(cacheUuid);
+        properties.pipelineCacheUUID().get(cacheUuid);
         Path gameDirectory = FabricLoader.getInstance().getGameDir().resolve(".cache/sunflower");
         this.file = Path.of(System.getProperty(DIRECTORY_PROPERTY, gameDirectory.toString()))
-                .resolve("%x-%x-%x-%s.bin".formatted(gpu.vendorID(), gpu.deviceID(), gpu.driverVersion(),
+                .resolve("%x-%x-%x-%s.bin".formatted(
+                        properties.vendorID(), properties.deviceID(), properties.driverVersion(),
                         HexFormat.of().formatHex(cacheUuid)));
 
-        ByteBuffer saved = this.read(gpu, cacheUuid);
+        ByteBuffer saved = this.read(properties, cacheUuid);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkPipelineCacheCreateInfo info = VkPipelineCacheCreateInfo.calloc(stack).sType$Default();
             LongBuffer pCache = stack.mallocLong(1);
 
-            int result = VK12.vkCreatePipelineCache(ctx.vkDevice(), info.pInitialData(saved), null, pCache);
+            int result = VK12.vkCreatePipelineCache(gpu.vkDevice(), info.pInitialData(saved), null, pCache);
             if (result != VK12.VK_SUCCESS && saved != null) {
-                result = VK12.vkCreatePipelineCache(ctx.vkDevice(), info.pInitialData(null), null, pCache);
+                result = VK12.vkCreatePipelineCache(gpu.vkDevice(), info.pInitialData(null), null, pCache);
             }
 
             if (result == VK12.VK_SUCCESS) {
@@ -82,7 +83,7 @@ public final class PipelineCache implements AutoCloseable {
     }
 
     /** The cache as it was saved, for the caller to free, or {@code null} if there is none that this GPU can take. */
-    private @Nullable ByteBuffer read(VkPhysicalDeviceProperties gpu, byte[] cacheUuid) {
+    private @Nullable ByteBuffer read(VkPhysicalDeviceProperties properties, byte[] cacheUuid) {
         try {
             if (!Files.isRegularFile(this.file) || Files.size(this.file) > MAX_FILE_BYTES) {
                 return null;
@@ -101,8 +102,8 @@ public final class PipelineCache implements AutoCloseable {
             if (header.getInt(cacheBytes) != (int) checksum.getValue()
                     || header.getInt() != HEADER_BYTES
                     || header.getInt() != VK12.VK_PIPELINE_CACHE_HEADER_VERSION_ONE
-                    || header.getInt() != gpu.vendorID()
-                    || header.getInt() != gpu.deviceID()
+                    || header.getInt() != properties.vendorID()
+                    || header.getInt() != properties.deviceID()
                     || !header.slice(header.position(), cacheUuid.length).equals(ByteBuffer.wrap(cacheUuid))) {
                 return null;
             }
@@ -138,7 +139,7 @@ public final class PipelineCache implements AutoCloseable {
     private void save() throws IOException {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             PointerBuffer pSize = stack.mallocPointer(1);
-            int result = VK12.vkGetPipelineCacheData(this.ctx.vkDevice(), this.handle, pSize, null);
+            int result = VK12.vkGetPipelineCacheData(this.gpu.vkDevice(), this.handle, pSize, null);
             if (result != VK12.VK_SUCCESS || pSize.get(0) < HEADER_BYTES
                     || pSize.get(0) > MAX_FILE_BYTES - Integer.BYTES) {
                 return;
@@ -146,7 +147,7 @@ public final class PipelineCache implements AutoCloseable {
 
             ByteBuffer cache = MemoryUtil.memAlloc((int) pSize.get(0));
             try {
-                if (VK12.vkGetPipelineCacheData(this.ctx.vkDevice(), this.handle, pSize, cache) != VK12.VK_SUCCESS) {
+                if (VK12.vkGetPipelineCacheData(this.gpu.vkDevice(), this.handle, pSize, cache) != VK12.VK_SUCCESS) {
                     return;
                 }
 
@@ -185,7 +186,7 @@ public final class PipelineCache implements AutoCloseable {
         } finally {
             long cache = this.handle;
             this.handle = VK12.VK_NULL_HANDLE;
-            this.ctx.queueForDestroy(() -> VK12.vkDestroyPipelineCache(this.ctx.vkDevice(), cache, null));
+            this.gpu.queueForDestroy(() -> VK12.vkDestroyPipelineCache(this.gpu.vkDevice(), cache, null));
         }
     }
 }

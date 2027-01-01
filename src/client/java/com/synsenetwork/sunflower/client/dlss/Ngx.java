@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.dlss;
 
 import com.synsenetwork.sunflower.Sunflower;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import net.fabricmc.loader.api.FabricLoader;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
@@ -51,7 +51,7 @@ public final class Ngx implements AutoCloseable {
     private static final List<String> USUAL_ERRORS = List.of("Invalid configuration file", "nvidia-ngx-updater",
             "could not create model folder", "libnvidia-ngx-builtin");
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private @Nullable NgxLibrary library;
     /** {@code NVSDK_NGX_FeatureCommonInfo}, which stays valid as long as NGX may log. */
     private @Nullable MemorySegment commonInfo;
@@ -61,8 +61,8 @@ public final class Ngx implements AutoCloseable {
     private @Nullable NgxParameters capabilities;
     private boolean closed;
 
-    public Ngx(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    public Ngx(Gpu gpu) {
+        this.gpu = gpu;
     }
 
     /**
@@ -89,7 +89,7 @@ public final class Ngx implements AutoCloseable {
      */
     public NgxLibrary require(NgxFeature feature) {
         NgxLibrary ready = this.initialized();
-        VkDevice device = this.ctx.vkDevice();
+        VkDevice device = this.gpu.vkDevice();
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment discovery = ready.discoveryInfo(arena, feature.id, PROJECT_ID, ENGINE_VERSION,
                     this.dataPath, this.commonInfo);
@@ -139,7 +139,7 @@ public final class Ngx implements AutoCloseable {
     }
 
     private NgxLibrary initialize() {
-        VkDevice device = this.ctx.vkDevice();
+        VkDevice device = this.gpu.vkDevice();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkPhysicalDeviceProperties properties = VkPhysicalDeviceProperties.malloc(stack);
             VK12.vkGetPhysicalDeviceProperties(device.getPhysicalDevice(), properties);
@@ -215,7 +215,7 @@ public final class Ngx implements AutoCloseable {
 
     /** Whether the device was created with an extension, by the flag that LWJGL keeps under its name. */
     private boolean deviceHas(String extension) {
-        VKCapabilitiesDevice capabilities = this.ctx.vkDevice().getCapabilities();
+        VKCapabilitiesDevice capabilities = this.gpu.vkDevice().getCapabilities();
         try {
             return VKCapabilitiesDevice.class.getField(extension).getBoolean(capabilities);
         } catch (ReflectiveOperationException e) {
@@ -245,7 +245,7 @@ public final class Ngx implements AutoCloseable {
 
     private void shutdown(NgxLibrary ready) {
         try {
-            ready.shutdown(this.ctx.vkDevice().address());
+            ready.shutdown(this.gpu.vkDevice().address());
         } catch (IllegalStateException e) {
             Sunflower.LOGGER.warn("Shutting down NGX failed", e);
         }
@@ -261,7 +261,7 @@ public final class Ngx implements AutoCloseable {
         this.closed = true;
         NgxLibrary ready = this.library;
         NgxParameters finished = this.capabilities;
-        this.ctx.queueForDestroy(() -> {
+        this.gpu.queueForDestroy(() -> {
             finished.close();
             this.shutdown(ready);
         });

@@ -1,19 +1,19 @@
 package com.synsenetwork.sunflower.client.render.hand;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.GraphicsPipeline;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.post.Bloom;
 import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.GraphicsPipeline;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -25,11 +25,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.BUFFER;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.IMAGE;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.OUTPUT;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.SAMPLED;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.UNIFORMS;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.BUFFER;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.IMAGE;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.OUTPUT;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.SAMPLED;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.UNIFORMS;
 
 /**
  * Draws the player's hands and what they hold as a layer over the finished picture, where vanilla draws its own. The
@@ -85,7 +85,7 @@ public final class HandLayerPass implements AutoCloseable {
     private record Hands(HandArea area, boolean glow) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     /** Without images while bloom is off. */
     private final Bloom bloom;
     private final FrameBuffers settings;
@@ -107,21 +107,21 @@ public final class HandLayerPass implements AutoCloseable {
     private int drawnFrames;
     private boolean closed;
 
-    public HandLayerPass(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.ctx = ctx;
-        this.bloom = new Bloom(ctx, scene, "bloom of the hands");
+    public HandLayerPass(Gpu gpu, SceneBindings scene) {
+        this.gpu = gpu;
+        this.bloom = new Bloom(gpu, scene, "bloom of the hands");
         this.settings = new FrameBuffers(
-                ctx, "hand settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.picture = new ImageSlot(ctx, "hands", PICTURE_FORMAT);
-        this.behind = new ImageSlot(ctx, "picture behind the hands", PICTURE_FORMAT,
+                gpu, "hand settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.picture = new ImageSlot(gpu, "hands", PICTURE_FORMAT);
+        this.behind = new ImageSlot(gpu, "picture behind the hands", PICTURE_FORMAT,
                 VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        this.glow = new ImageSlot(ctx, "glow of the hands", LIGHT_FORMAT);
+        this.glow = new ImageSlot(gpu, "glow of the hands", LIGHT_FORMAT);
         this.eyeLight = SunflowerBuffer.deviceLocal(
-                ctx, "light at the camera", EYE_LIGHT_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                gpu, "light at the camera", EYE_LIGHT_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         for (Stage stage : Stage.values()) {
-            this.pipelines.put(stage, new ComputePipeline(ctx, stage.file, scene.descriptors, stage.bindings));
+            this.pipelines.put(stage, new ComputePipeline(gpu, stage.file, scene.descriptors, stage.bindings));
         }
-        this.overlay = new GraphicsPipeline(ctx, "hand/hand_overlay_pass", GraphicsPipeline.Output.OVERLAY,
+        this.overlay = new GraphicsPipeline(gpu, "hand/hand_overlay_pass", GraphicsPipeline.Output.OVERLAY,
                 LAYER_BYTES, IMAGE, IMAGE, SAMPLED);
     }
 
@@ -202,10 +202,10 @@ public final class HandLayerPass implements AutoCloseable {
         lit.dispatch(cb, frame, area.width(), area.height());
 
         if (this.hands.glow()) {
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             this.recordGlow(cb, frame, light);
         }
-        this.ctx.profiler.mark(cb, Section.POST, "hands");
+        this.gpu.profiler.mark(cb, Section.POST, "hands");
     }
 
     private void recordGlow(VkCommandBuffer cb, int frame, SunflowerImage light) {
@@ -217,7 +217,7 @@ public final class HandLayerPass implements AutoCloseable {
         source.dispatch(cb, frame, bloom.width, bloom.height);
 
         this.bloom.record(cb, frame);
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
 
         SunflowerImage glow = this.glow.get();
         ComputePipeline grade = this.pipelines.get(Stage.GLOW);
@@ -264,9 +264,9 @@ public final class HandLayerPass implements AutoCloseable {
                 region.extent().set(picture.width, picture.height, 1);
                 VK12.vkCmdCopyImage(cb, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
                         this.behind.get().handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
-                this.ctx.barriers.copyToOverlay(cb);
-                this.ctx.profiler.count("hand copy pixels", (long) picture.width * picture.height);
-                this.ctx.profiler.mark(cb, Section.POST, "hand copy");
+                this.gpu.barriers.copyToOverlay(cb);
+                this.gpu.profiler.count("hand copy pixels", (long) picture.width * picture.height);
+                this.gpu.profiler.mark(cb, Section.POST, "hand copy");
                 backdrop = this.behind.get().view;
             }
 

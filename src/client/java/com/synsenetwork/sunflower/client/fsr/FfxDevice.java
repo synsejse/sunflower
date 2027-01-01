@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.fsr;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkDevice;
 
@@ -30,12 +30,12 @@ final class FfxDevice {
     private static final long CONTEXT_PHYSICAL_DEVICE = 8;
     private static final long CONTEXT_GET_DEVICE_PROC_ADDR = 16;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final MemorySegment functionAddress;
     private final MemorySegment destroyImageView;
 
-    FfxDevice(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    FfxDevice(Gpu gpu) {
+        this.gpu = gpu;
         this.functionAddress = this.upcall("functionAddress",
                 MethodType.methodType(MemorySegment.class, MemorySegment.class, MemorySegment.class),
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS));
@@ -46,7 +46,7 @@ final class FfxDevice {
 
     /** Fills in a {@code VkDeviceContext}. */
     void describe(MemorySegment desc, long offset) {
-        VkDevice device = this.ctx.vkDevice();
+        VkDevice device = this.gpu.vkDevice();
         desc.set(JAVA_LONG, offset + CONTEXT_DEVICE, device.address());
         desc.set(JAVA_LONG, offset + CONTEXT_PHYSICAL_DEVICE, device.getPhysicalDevice().address());
         desc.set(ADDRESS, offset + CONTEXT_GET_DEVICE_PROC_ADDR, this.functionAddress);
@@ -67,11 +67,11 @@ final class FfxDevice {
         if (name.reinterpret(Long.MAX_VALUE).getString(0).equals("vkDestroyImageView")) {
             return this.destroyImageView;
         }
-        return MemorySegment.ofAddress(VK12.nvkGetDeviceProcAddr(this.ctx.vkDevice(), name.address()));
+        return MemorySegment.ofAddress(VK12.nvkGetDeviceProcAddr(this.gpu.vkDevice(), name.address()));
     }
 
     /** {@code vkDestroyImageView}. The libraries pass no allocator. */
     private void destroyImageView(MemorySegment device, long view, MemorySegment allocator) {
-        this.ctx.queueForDestroy(() -> VK12.vkDestroyImageView(this.ctx.vkDevice(), view, null));
+        this.gpu.queueForDestroy(() -> VK12.vkDestroyImageView(this.gpu.vkDevice(), view, null));
     }
 }

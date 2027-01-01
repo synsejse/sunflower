@@ -1,9 +1,9 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
@@ -16,7 +16,7 @@ import org.lwjgl.vulkan.VkWriteDescriptorSet;
  * flight.
  */
 public final class PassDescriptors implements AutoCloseable {
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     /** The driver consumes these at push time. Only the handles change between dispatches. */
     private final VkWriteDescriptorSet.Buffer writes;
     private final VkDescriptorBufferInfo.Buffer buffers;
@@ -24,9 +24,9 @@ public final class PassDescriptors implements AutoCloseable {
     final long layout;
     private boolean closed;
 
-    PassDescriptors(SunflowerVulkanContext ctx, int stages, Binding... bindings) {
-        this.ctx = ctx;
-        this.layout = ctx.createDescriptorSetLayout(
+    PassDescriptors(Gpu gpu, int stages, Binding... bindings) {
+        this.gpu = gpu;
+        this.layout = gpu.createDescriptorSetLayout(
                 VK14.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT, stages, bindings);
 
         this.writes = VkWriteDescriptorSet.calloc(bindings.length);
@@ -42,7 +42,7 @@ public final class PassDescriptors implements AutoCloseable {
             } else {
                 this.images.get(i)
                         .imageLayout(VK14.VK_IMAGE_LAYOUT_GENERAL)
-                        .sampler(bindings[i].equals(Binding.SAMPLED) ? ctx.linearSampler : VK14.VK_NULL_HANDLE);
+                        .sampler(bindings[i].equals(Binding.SAMPLED) ? gpu.linearSampler : VK14.VK_NULL_HANDLE);
                 write.pImageInfo(this.images.slice(i, 1));
             }
         }
@@ -52,7 +52,7 @@ public final class PassDescriptors implements AutoCloseable {
         this.buffers.position(binding).buffer(buffer.handle);
     }
 
-    /** {@link Binding#SAMPLED} ones are read with {@link SunflowerVulkanContext#linearSampler}. */
+    /** {@link Binding#SAMPLED} ones are read with {@link Gpu#linearSampler}. */
     public void image(int binding, SunflowerImage image) {
         this.image(binding, image.view);
     }
@@ -81,7 +81,7 @@ public final class PassDescriptors implements AutoCloseable {
         this.writes.free();
         this.buffers.free();
         this.images.free();
-        this.ctx.queueForDestroy(() ->
-                VK14.vkDestroyDescriptorSetLayout(this.ctx.vkDevice(), this.layout, null));
+        this.gpu.queueForDestroy(() ->
+                VK14.vkDestroyDescriptorSetLayout(this.gpu.vkDevice(), this.layout, null));
     }
 }

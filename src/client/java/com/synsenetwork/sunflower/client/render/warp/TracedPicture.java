@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.render.warp;
 
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 
 /**
  * A picture before display mapping, with its camera and depth.

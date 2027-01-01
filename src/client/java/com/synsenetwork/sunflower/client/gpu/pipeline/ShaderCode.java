@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.VkPipelineShaderStageCreateInfo;

@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
@@ -23,7 +23,7 @@ final class SectionMaterialBuffer implements AutoCloseable {
     /** 0 for a BLAS none of whose faces are joined. */
     final long faceMapAddress;
 
-    SectionMaterialBuffer(SunflowerVulkanContext ctx, SectionUpload upload, List<SectionGeometry.Layer> layers,
+    SectionMaterialBuffer(Gpu gpu, SectionUpload upload, List<SectionGeometry.Layer> layers,
                           SectionMaterials materials, @Nullable GreedyMesh greedy) {
         this.shared = new SurfaceMaterial[layers.size()];
         this.layerAddresses = new long[layers.size()];
@@ -43,7 +43,7 @@ final class SectionMaterialBuffer implements AutoCloseable {
         }
 
         long sizeBytes = idBytes + (greedy != null ? greedy.sizeBytes() : 0);
-        this.buffer = SunflowerBuffer.deviceLocal(ctx, "section materials", sizeBytes,
+        this.buffer = SunflowerBuffer.deviceLocal(gpu, "section materials", sizeBytes,
                 VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         this.faceMapAddress = greedy != null ? this.buffer.address + idBytes : 0;
 

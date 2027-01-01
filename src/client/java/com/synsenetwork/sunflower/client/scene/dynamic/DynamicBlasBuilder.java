@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.GeometryFlags;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -50,15 +50,15 @@ final class DynamicBlasBuilder implements AutoCloseable {
         }
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final BlasBatch batch;
-    private final Slot[] slots = new Slot[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final Slot[] slots = new Slot[Gpu.FRAMES_IN_FLIGHT];
     private long lastTriangleCount;
     private boolean closed;
 
-    DynamicBlasBuilder(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.batch = new BlasBatch(ctx,
+    DynamicBlasBuilder(Gpu gpu) {
+        this.gpu = gpu;
+        this.batch = new BlasBatch(gpu,
                 KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR,
                 DynamicMesh.VERTEX_BYTES);
         for (int i = 0; i < this.slots.length; i++) {
@@ -115,9 +115,9 @@ final class DynamicBlasBuilder implements AutoCloseable {
 
         int readByAddress = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
         int buildInput = KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
-        slot.vertices = SunflowerBuffer.hostVisible(this.ctx, "dynamic vertices",
+        slot.vertices = SunflowerBuffer.hostVisible(this.gpu, "dynamic vertices",
                 (long) vertexCapacity * DynamicMesh.VERTEX_BYTES, readByAddress | buildInput);
-        slot.previousPositions = SunflowerBuffer.hostVisible(this.ctx, "dynamic previous positions",
+        slot.previousPositions = SunflowerBuffer.hostVisible(this.gpu, "dynamic previous positions",
                 (long) vertexCapacity * DynamicMesh.POSITION_BYTES, readByAddress);
     }
 
@@ -162,7 +162,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
                     source * DynamicMesh.POSITION_FLOATS, count * DynamicMesh.POSITION_FLOATS);
         }
 
-        this.ctx.profiler.upload("dynamic upload bytes", uploaded);
+        this.gpu.profiler.upload("dynamic upload bytes", uploaded);
         return geometries;
     }
 
@@ -182,7 +182,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
             if (structure != null) {
                 structure.close();
             }
-            structure = new AccelerationStructure(this.ctx, "dynamic BLAS",
+            structure = new AccelerationStructure(this.gpu, "dynamic BLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
                     neededBytes + neededBytes / 2);
             slot.structures[slotIndex] = structure;

@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan;
+package com.synsenetwork.sunflower.client.gpu;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.vulkan.Destroyable;
@@ -7,13 +7,13 @@ import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
 import com.mojang.renderpearl.backend.vulkan.checkpoints.CheckpointExtension;
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.gpu.memory.MappedBuffers;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PipelineCache;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderCode;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderPipelines;
 import com.synsenetwork.sunflower.client.mixin.renderpearl.backend.vulkan.VulkanCommandEncoderAccessor;
 import com.synsenetwork.sunflower.client.mixin.renderpearl.frontend.FrontendGpuDeviceAccessor;
-import com.synsenetwork.sunflower.client.vulkan.memory.MappedBuffers;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PipelineCache;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderCode;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderPipelines;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
 import org.lwjgl.util.vma.VmaBudget;
@@ -40,7 +40,7 @@ import java.nio.LongBuffer;
 import java.util.function.Consumer;
 
 /** Vanilla's Vulkan device, with what Sunflower needs on top of it. Render thread only. */
-public final class SunflowerVulkanContext implements AutoCloseable {
+public final class Gpu implements AutoCloseable {
     /** Submissions the CPU may be ahead of the GPU; per-frame resources come in this many copies. */
     public static final int FRAMES_IN_FLIGHT = VulkanCommandEncoder.MAX_SUBMITS_IN_FLIGHT;
 
@@ -62,7 +62,7 @@ public final class SunflowerVulkanContext implements AutoCloseable {
     public final long linearSampler;
     public final String apiVersion;
 
-    public SunflowerVulkanContext() {
+    public Gpu() {
         this.device = (VulkanDevice) ((FrontendGpuDeviceAccessor) RenderSystem.getDevice()).sunflower$backend();
         this.hasMemoryBudget = this.vkDevice().getCapabilities().VK_EXT_memory_budget;
 

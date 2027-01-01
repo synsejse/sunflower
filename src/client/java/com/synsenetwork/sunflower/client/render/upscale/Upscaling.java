@@ -2,8 +2,8 @@ package com.synsenetwork.sunflower.client.render.upscale;
 
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.joml.Vector2fc;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;

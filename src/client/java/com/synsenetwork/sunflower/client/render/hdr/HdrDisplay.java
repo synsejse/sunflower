@@ -2,7 +2,7 @@ package com.synsenetwork.sunflower.client.render.hdr;
 
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.EXTSwapchainColorspace;
@@ -26,7 +26,7 @@ public final class HdrDisplay {
     public static final int MIN_PEAK_NITS = 400;
     public static final int MAX_PEAK_NITS = 4000;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     /** Of the swapchain as it is. */
     private int colorSpace = KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     /** Whether the swapchain was made for a player who wanted HDR, whatever came of it. */
@@ -36,8 +36,8 @@ public final class HdrDisplay {
     private @Nullable String supportedFormat;
     private @Nullable String unavailable;
 
-    public HdrDisplay(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    public HdrDisplay(Gpu gpu) {
+        this.gpu = gpu;
     }
 
     public boolean isHdr() {
@@ -132,8 +132,8 @@ public final class HdrDisplay {
     private void probe(long surface, @Nullable VkSwapchainCreateInfoKHR swapchain) {
         this.supportedFormat = null;
         this.unavailable = "VK_EXT_swapchain_colorspace is missing";
-        VkPhysicalDevice gpu = this.ctx.vkDevice().getPhysicalDevice();
-        if (!gpu.getInstance().getCapabilities().VK_EXT_swapchain_colorspace) {
+        VkPhysicalDevice device = this.gpu.vkDevice().getPhysicalDevice();
+        if (!device.getInstance().getCapabilities().VK_EXT_swapchain_colorspace) {
             return;
         }
 
@@ -141,19 +141,19 @@ public final class HdrDisplay {
             this.unavailable = "The GPU cannot blit FP16 images";
             // The picture for the display is FP16, and vanilla blits it to the swapchain.
             VkFormatProperties properties = VkFormatProperties.calloc(stack);
-            VK12.vkGetPhysicalDeviceFormatProperties(gpu, VK12.VK_FORMAT_R16G16B16A16_SFLOAT, properties);
+            VK12.vkGetPhysicalDeviceFormatProperties(device, VK12.VK_FORMAT_R16G16B16A16_SFLOAT, properties);
             if ((properties.optimalTilingFeatures() & VK12.VK_FORMAT_FEATURE_BLIT_SRC_BIT) == 0) {
                 return;
             }
 
             this.unavailable = "Could not read the display formats";
             IntBuffer count = stack.mallocInt(1);
-            if (KHRSurface.vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, count, null) != VK12.VK_SUCCESS
+            if (KHRSurface.vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, count, null) != VK12.VK_SUCCESS
                     || count.get(0) == 0) {
                 return;
             }
             VkSurfaceFormatKHR.Buffer formats = VkSurfaceFormatKHR.calloc(count.get(0), stack);
-            if (KHRSurface.vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, count, formats) != VK12.VK_SUCCESS) {
+            if (KHRSurface.vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, count, formats) != VK12.VK_SUCCESS) {
                 return;
             }
 
@@ -170,7 +170,7 @@ public final class HdrDisplay {
                     continue;
                 }
 
-                VK12.vkGetPhysicalDeviceFormatProperties(gpu, format, properties);
+                VK12.vkGetPhysicalDeviceFormatProperties(device, format, properties);
                 if ((properties.optimalTilingFeatures() & VK12.VK_FORMAT_FEATURE_BLIT_DST_BIT) == 0) {
                     continue;
                 }

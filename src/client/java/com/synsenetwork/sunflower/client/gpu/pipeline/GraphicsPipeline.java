@@ -1,6 +1,6 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -44,7 +44,7 @@ public final class GraphicsPipeline implements AutoCloseable {
     private static final int ALL_CHANNELS = VK12.VK_COLOR_COMPONENT_R_BIT | VK12.VK_COLOR_COMPONENT_G_BIT
             | VK12.VK_COLOR_COMPONENT_B_BIT | VK12.VK_COLOR_COMPONENT_A_BIT;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final Output output;
     private final long layout;
     private final ShaderPipelines.Pipeline pipeline;
@@ -52,14 +52,14 @@ public final class GraphicsPipeline implements AutoCloseable {
     private boolean closed;
 
     /** @param pushConstantBytes 0 for none */
-    public GraphicsPipeline(SunflowerVulkanContext ctx, String shader, Output output, int pushConstantBytes,
+    public GraphicsPipeline(Gpu gpu, String shader, Output output, int pushConstantBytes,
                             DescriptorSets.Binding... bindings) {
-        this.ctx = ctx;
+        this.gpu = gpu;
         this.output = output;
-        this.descriptors = new PassDescriptors(ctx, STAGES, bindings);
+        this.descriptors = new PassDescriptors(gpu, STAGES, bindings);
         try {
-            this.layout = ctx.createPipelineLayout(shader, STAGES, pushConstantBytes, this.descriptors.layout);
-            this.pipeline = ctx.pipelines.register(shader, this.layout, code -> this.create(shader, code), false);
+            this.layout = gpu.createPipelineLayout(shader, STAGES, pushConstantBytes, this.descriptors.layout);
+            this.pipeline = gpu.pipelines.register(shader, this.layout, code -> this.create(shader, code), false);
         } catch (RuntimeException e) {
             this.descriptors.close();
             throw e;
@@ -129,10 +129,10 @@ public final class GraphicsPipeline implements AutoCloseable {
 
             LongBuffer pPipeline = stack.mallocLong(1);
             long start = System.nanoTime();
-            this.ctx.check(VK12.vkCreateGraphicsPipelines(
-                            this.ctx.vkDevice(), this.ctx.pipelineCache.handle(), info, null, pPipeline),
+            this.gpu.check(VK12.vkCreateGraphicsPipelines(
+                            this.gpu.vkDevice(), this.gpu.pipelineCache.handle(), info, null, pPipeline),
                     "Failed to create graphics pipeline " + shader);
-            this.ctx.pipelineCache.recordCreation(shader, start);
+            this.gpu.pipelineCache.recordCreation(shader, start);
             return pPipeline.get(0);
         }
     }

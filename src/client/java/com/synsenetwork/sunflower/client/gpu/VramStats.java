@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan;
+package com.synsenetwork.sunflower.client.gpu;
 
 /**
  * Snapshot of device-local VRAM usage and VMA allocations across all device-local Vulkan memory heaps.

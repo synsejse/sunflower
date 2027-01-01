@@ -1,18 +1,18 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.pipeline.AddressComputePipeline;
 import com.synsenetwork.sunflower.client.scene.section.QuadIndexBuffer;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas.Kind;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
-import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.AddressComputePipeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
@@ -90,7 +90,7 @@ public final class WavingFoliage implements AutoCloseable {
     private record Update(SectionBlas rest, Moving moving, boolean starts) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final AddressComputePipeline pipeline;
     private final BlasBatch batch;
     private final Footprints footprints = new Footprints();
@@ -109,11 +109,11 @@ public final class WavingFoliage implements AutoCloseable {
     private @Nullable Vec3 settledCamera;
     private long settledTerrainRevision;
 
-    public WavingFoliage(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.pipeline = new AddressComputePipeline(ctx, SHADER, PUSH_CONSTANT_BYTES);
-        this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
-        this.stretchBuffers = new FrameBuffers(ctx, "footprints", MAX_STRETCHES * Footprints.Stretch.SIZE_BYTES,
+    public WavingFoliage(Gpu gpu) {
+        this.gpu = gpu;
+        this.pipeline = new AddressComputePipeline(gpu, SHADER, PUSH_CONSTANT_BYTES);
+        this.batch = new BlasBatch(gpu, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
+        this.stretchBuffers = new FrameBuffers(gpu, "footprints", MAX_STRETCHES * Footprints.Stretch.SIZE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
     }
 
@@ -170,7 +170,7 @@ public final class WavingFoliage implements AutoCloseable {
         }
 
         this.displace(cb, frame, updates, wind, camera);
-        this.ctx.barriers.computeToBuild(cb);
+        this.gpu.barriers.computeToBuild(cb);
         for (Update update : updates) {
             Moving section = update.moving;
             List<BlasBatch.Geometry> triangles = section.triangles(sections.indices());
@@ -267,8 +267,8 @@ public final class WavingFoliage implements AutoCloseable {
         int usage = VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
                 | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
         SunflowerBuffer vertices = SunflowerBuffer.deviceLocal(
-                this.ctx, "waving vertices", (long) vertexCount * SectionGeometry.VERTEX_BYTES, usage);
-        SunflowerBuffer lastPositions = SunflowerBuffer.deviceLocal(this.ctx, "last waving positions",
+                this.gpu, "waving vertices", (long) vertexCount * SectionGeometry.VERTEX_BYTES, usage);
+        SunflowerBuffer lastPositions = SunflowerBuffer.deviceLocal(this.gpu, "last waving positions",
                 (long) vertexCount * POSITION_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
 
@@ -283,7 +283,7 @@ public final class WavingFoliage implements AutoCloseable {
         List<BlasBatch.Geometry> triangles =
                 layers.stream().map(layer -> layer.triangles(sections.indices())).toList();
         BlasBatch.Sizes sizes = this.batch.measure(triangles);
-        AccelerationStructure structure = new AccelerationStructure(this.ctx, "waving BLAS",
+        AccelerationStructure structure = new AccelerationStructure(this.gpu, "waving BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
         return new Moving(structure, vertices, lastPositions, layers, sizes);
     }

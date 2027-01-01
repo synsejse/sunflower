@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.blockentity.state.BlockEntityRenderStateAccessor;
 import com.synsenetwork.sunflower.client.scene.GeometryFlags;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.material.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.model.Model;
@@ -92,10 +92,10 @@ public final class DynamicScene implements AutoCloseable {
     private List<DynamicBlas> blases = List.of();
     private boolean closed;
 
-    public DynamicScene(SunflowerVulkanContext ctx, TextureTable textures, MaterialClassifier classifier) {
+    public DynamicScene(Gpu gpu, TextureTable textures, MaterialClassifier classifier) {
         this.classifier = classifier;
         this.materials = new DynamicMaterials(textures, classifier);
-        this.blasBuilder = new DynamicBlasBuilder(ctx);
+        this.blasBuilder = new DynamicBlasBuilder(gpu);
     }
 
     /** Starts over with a frame that is seen from {@code camera}. The texture table must have begun its frame. */

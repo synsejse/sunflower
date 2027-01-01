@@ -1,12 +1,12 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.GraphicsPipeline;
 import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.GraphicsPipeline;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -24,23 +24,23 @@ public final class Caustics implements AutoCloseable {
     /** A strip of triangles over one row. */
     private static final int ROW_VERTICES = 2 * (ROW_CELLS + 1);
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final FrameUniforms uniforms;
     private final GraphicsPipeline pipeline;
     private final SunflowerImage image;
 
-    public Caustics(SunflowerVulkanContext ctx, FrameUniforms uniforms, NoiseTexture waves) {
-        this.ctx = ctx;
+    public Caustics(Gpu gpu, FrameUniforms uniforms, NoiseTexture waves) {
+        this.gpu = gpu;
         this.uniforms = uniforms;
-        this.image = new SunflowerImage(ctx, "caustics", VK14.VK_FORMAT_R16_SFLOAT, WIDTH, HEIGHT,
+        this.image = new SunflowerImage(gpu, "caustics", VK14.VK_FORMAT_R16_SFLOAT, WIDTH, HEIGHT,
                 VK14.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT);
-        this.pipeline = new GraphicsPipeline(ctx, "translucency/caustics_pass", GraphicsPipeline.Output.LIGHT, 0,
+        this.pipeline = new GraphicsPipeline(gpu, "translucency/caustics_pass", GraphicsPipeline.Output.LIGHT, 0,
                 Binding.UNIFORMS, Binding.SAMPLED);
         waves.write(this.pipeline.descriptors, 1);
     }
 
     public void write(DescriptorSets descriptors, int frame, int binding) {
-        descriptors.image(frame, binding, this.image.view, this.ctx.linearSampler);
+        descriptors.image(frame, binding, this.image.view, this.gpu.linearSampler);
     }
 
     /** After {@link FrameUniforms} has written the frame. {@code Barriers.sceneToTracing} orders it before its use. */
@@ -48,7 +48,7 @@ public final class Caustics implements AutoCloseable {
         this.pipeline.descriptors.buffer(0, this.uniforms.buffer(frame));
         this.pipeline.draw(cb, WIDTH, HEIGHT, this.image.view, VK14.VK_NULL_HANDLE, null, ROW_VERTICES,
                 TILES * ROW_CELLS);
-        this.ctx.profiler.mark(cb, Section.GEOMETRY, "caustics");
+        this.gpu.profiler.mark(cb, Section.GEOMETRY, "caustics");
     }
 
     @Override

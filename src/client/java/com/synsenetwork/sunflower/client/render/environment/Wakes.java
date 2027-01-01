@@ -1,14 +1,14 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
 import com.synsenetwork.sunflower.client.render.environment.WaterContacts.Stir;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -54,7 +54,7 @@ public final class Wakes implements AutoCloseable {
     /** {@link #center} without any waves: no surface is that far down. */
     private static final double NOWHERE = -1e6;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final WaterContacts contacts = new WaterContacts();
     private final WaterMap water = new WaterMap();
     private final FrameBuffers buffers;
@@ -77,21 +77,21 @@ public final class Wakes implements AutoCloseable {
     /** The block at the lowest x and z of the square, in the layer of the surface. */
     private BlockPos corner = BlockPos.ZERO;
 
-    public Wakes(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.buffers = new FrameBuffers(ctx, "wakes", SIZE_BYTES, VK14.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+    public Wakes(Gpu gpu) {
+        this.gpu = gpu;
+        this.buffers = new FrameBuffers(gpu, "wakes", SIZE_BYTES, VK14.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         this.state = this.image("wakes");
         this.nextState = this.image("next wakes");
         this.slopes = this.image("wake slopes");
     }
 
     private SunflowerImage image(String label) {
-        return new SunflowerImage(this.ctx, label, VK14.VK_FORMAT_R16G16B16A16_SFLOAT, CELLS, CELLS,
+        return new SunflowerImage(this.gpu, label, VK14.VK_FORMAT_R16G16B16A16_SFLOAT, CELLS, CELLS,
                 VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT);
     }
 
     public void write(DescriptorSets descriptors, int frame, int binding) {
-        descriptors.image(frame, binding, this.slopes.view, this.ctx.linearSampler);
+        descriptors.image(frame, binding, this.slopes.view, this.gpu.linearSampler);
     }
 
     /** Lets all water be calm, as after a change of world. */
@@ -214,7 +214,7 @@ public final class Wakes implements AutoCloseable {
             step.descriptors.image(1, this.state);
             step.descriptors.image(2, this.nextState);
             step.dispatch(cb, frame, CELLS, CELLS, new int[]{i});
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
 
             SunflowerImage last = this.state;
             this.state = this.nextState;
@@ -225,7 +225,7 @@ public final class Wakes implements AutoCloseable {
         slope.descriptors.image(1, this.state);
         slope.descriptors.image(2, this.slopes);
         slope.dispatch(cb, frame, CELLS, CELLS);
-        this.ctx.profiler.mark(cb, Section.GEOMETRY, "wakes");
+        this.gpu.profiler.mark(cb, Section.GEOMETRY, "wakes");
     }
 
     @Override

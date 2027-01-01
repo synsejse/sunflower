@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.dlss;
 
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;

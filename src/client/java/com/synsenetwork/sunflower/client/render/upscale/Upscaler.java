@@ -6,13 +6,13 @@ import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -29,7 +29,7 @@ public final class Upscaler implements AutoCloseable {
     private static final int USAGE = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
             | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final Choices<UpscalerKind, Upscaling> upscalings;
     /** What the last frame asked for, which {@link #context} is for if there is one. */
     private @Nullable Request request;
@@ -46,13 +46,13 @@ public final class Upscaler implements AutoCloseable {
     }
 
     /** @param ngx NVIDIA's, which DLSS shares with its frame generation */
-    public Upscaler(SunflowerVulkanContext ctx, Ngx ngx) {
-        this.ctx = ctx;
+    public Upscaler(Gpu gpu, Ngx ngx) {
+        this.gpu = gpu;
         this.upscalings = new Choices<>(UpscalerKind.class, "upscaling", kind -> switch (kind) {
-            case FSR_4 -> FsrUpscaling.load(ctx, FsrVersion.FSR_4);
-            case FSR_3 -> FsrUpscaling.load(ctx, FsrVersion.FSR_3);
-            case DLSS -> DlssUpscaling.superResolution(ctx, ngx);
-            case DLSS_RAY_RECONSTRUCTION -> DlssUpscaling.rayReconstruction(ctx, ngx);
+            case FSR_4 -> FsrUpscaling.load(gpu, FsrVersion.FSR_4);
+            case FSR_3 -> FsrUpscaling.load(gpu, FsrVersion.FSR_3);
+            case DLSS -> DlssUpscaling.superResolution(gpu, ngx);
+            case DLSS_RAY_RECONSTRUCTION -> DlssUpscaling.rayReconstruction(gpu, ngx);
         });
     }
 
@@ -101,7 +101,7 @@ public final class Upscaler implements AutoCloseable {
             return;
         }
 
-        this.picture = new SunflowerImage(this.ctx, "upscaled scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
+        this.picture = new SunflowerImage(this.gpu, "upscaled scene light", VK12.VK_FORMAT_R16G16B16A16_SFLOAT,
                 pictureWidth, pictureHeight, USAGE);
         this.restarts = true;
         Sunflower.LOGGER.info("{} upscales {}x{} to {}x{}", kind, this.traced.width(), this.traced.height(),
@@ -139,7 +139,7 @@ public final class Upscaler implements AutoCloseable {
      * @return the scene's linear light at the size of the picture
      */
     public SunflowerImage record(VkCommandBuffer cb, FrameTargets targets, FrameView view) {
-        this.ctx.barriers.aroundVendorCommands(cb);
+        this.gpu.barriers.aroundVendorCommands(cb);
         DlssLibrary.Guides guides = !view.reconstructed() ? null : new DlssLibrary.Guides(
                 targets.image(Target.GUIDE_DIFFUSE_ALBEDO), targets.image(Target.GUIDE_SPECULAR_ALBEDO),
                 targets.image(Target.GUIDE_NORMAL_ROUGHNESS), targets.image(Target.GUIDE_SPECULAR_MOTION));
@@ -151,10 +151,10 @@ public final class Upscaler implements AutoCloseable {
             // This frame's picture is lost. The next one is traced in full again.
             this.upscalings.giveUp(this.request.kind, e);
         }
-        this.ctx.barriers.aroundVendorCommands(cb);
+        this.gpu.barriers.aroundVendorCommands(cb);
 
         this.restarts = false;
-        this.ctx.profiler.mark(cb, Section.UPSCALING, "upscaling");
+        this.gpu.profiler.mark(cb, Section.UPSCALING, "upscaling");
         return this.picture;
     }
 
@@ -168,7 +168,7 @@ public final class Upscaler implements AutoCloseable {
         }
 
         Upscaling.Context finished = this.context;
-        this.ctx.queueForDestroy(finished::destroy);
+        this.gpu.queueForDestroy(finished::destroy);
         this.picture.close();
         this.context = null;
         this.picture = null;

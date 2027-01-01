@@ -1,14 +1,14 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasCompactor;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.section.GreedyMesh;
 import com.synsenetwork.sunflower.client.scene.section.QuadIndexBuffer;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasCompactor;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -34,15 +34,15 @@ final class DistantMeshBuilder implements AutoCloseable {
             | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT
             | KHRAccelerationStructure.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final BlasCompactor compactor;
     private long uploadBytes;
     /** Built since the last {@link #record}, whose compacted sizes are queried after their build. */
     private final List<DistantMesh> built = new ArrayList<>();
 
-    DistantMeshBuilder(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.compactor = new BlasCompactor(ctx, "distant BLAS (compacted)");
+    DistantMeshBuilder(Gpu gpu) {
+        this.gpu = gpu;
+        this.compactor = new BlasCompactor(gpu, "distant BLAS (compacted)");
     }
 
     boolean canBuild(DistantGeometry geometry) {
@@ -52,7 +52,7 @@ final class DistantMeshBuilder implements AutoCloseable {
 
     /** Records the copy of one mesh and queues its build for {@link #record}. */
     DistantMesh build(DistantTile tile, DistantGeometry geometry, QuadIndexBuffer indices, SectionUpload upload) {
-        SunflowerBuffer vertices = SunflowerBuffer.deviceLocal(this.ctx, "distant vertices",
+        SunflowerBuffer vertices = SunflowerBuffer.deviceLocal(this.gpu, "distant vertices",
                 geometry.uploadBytes(), VERTEX_USAGE);
         long indexAddress = upload.copyWithIndices(vertices, geometry.pages(), geometry.greedy(), geometry.indices());
         this.uploadBytes += geometry.stagingBytes();
@@ -84,7 +84,7 @@ final class DistantMeshBuilder implements AutoCloseable {
     /** Adds a BLAS of these layers to the batch. */
     private AccelerationStructure buildStructure(List<BlasBatch.Geometry> triangles, BlasBatch batch) {
         BlasBatch.Sizes sizes = batch.measure(triangles);
-        AccelerationStructure structure = new AccelerationStructure(this.ctx, "distant BLAS",
+        AccelerationStructure structure = new AccelerationStructure(this.gpu, "distant BLAS",
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sizes.structureBytes());
         batch.build(structure, triangles, sizes);
         return structure;
@@ -102,11 +102,11 @@ final class DistantMeshBuilder implements AutoCloseable {
         }
 
         this.uploadBytes = 0;
-        this.ctx.barriers.copyToBuild(cb);
+        this.gpu.barriers.copyToBuild(cb);
 
-        this.ctx.profiler.count("distant BLAS builds", this.built.size());
+        this.gpu.profiler.count("distant BLAS builds", this.built.size());
         upload.batch.record(cb);
-        this.ctx.barriers.buildToBuild(cb);
+        this.gpu.barriers.buildToBuild(cb);
         this.compactor.enqueue(cb, this.built);
         this.built.clear();
     }

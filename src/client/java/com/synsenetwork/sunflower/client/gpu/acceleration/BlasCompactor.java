@@ -1,6 +1,6 @@
-package com.synsenetwork.sunflower.client.vulkan.acceleration;
+package com.synsenetwork.sunflower.client.gpu.acceleration;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
@@ -37,13 +37,13 @@ public final class BlasCompactor implements AutoCloseable {
     private record Batch(long queryPool, List<? extends Target> targets) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     /** Of the copies, for the validation layers and memory reports. */
     private final String label;
     private final Deque<Batch> pending = new ArrayDeque<>();
 
-    public BlasCompactor(SunflowerVulkanContext ctx, String label) {
-        this.ctx = ctx;
+    public BlasCompactor(Gpu gpu, String label) {
+        this.gpu = gpu;
         this.label = label;
     }
 
@@ -62,13 +62,13 @@ public final class BlasCompactor implements AutoCloseable {
             VkQueryPoolCreateInfo poolInfo = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
                     .queryType(KHRAccelerationStructure.VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR)
                     .queryCount(targets.size());
-            this.ctx.check(VK12.vkCreateQueryPool(this.ctx.vkDevice(), poolInfo, null, pPool),
+            this.gpu.check(VK12.vkCreateQueryPool(this.gpu.vkDevice(), poolInfo, null, pPool),
                     "Failed to create BLAS compaction query pool");
             queryPool = pPool.get(0);
         }
 
         // hostQueryReset is required by RenderPearl's Vulkan 1.2 feature set.
-        VK12.vkResetQueryPool(this.ctx.vkDevice(), queryPool, 0, targets.size());
+        VK12.vkResetQueryPool(this.gpu.vkDevice(), queryPool, 0, targets.size());
 
         LongBuffer handles = MemoryUtil.memAllocLong(targets.size());
         try {
@@ -99,12 +99,12 @@ public final class BlasCompactor implements AutoCloseable {
 
             try {
                 int status = VK12.vkGetQueryPoolResults(
-                        this.ctx.vkDevice(), batch.queryPool, 0, count, results, QUERY_RESULT_STRIDE_BYTES,
+                        this.gpu.vkDevice(), batch.queryPool, 0, count, results, QUERY_RESULT_STRIDE_BYTES,
                         VK12.VK_QUERY_RESULT_64_BIT | VK12.VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
                 if (status == VK12.VK_NOT_READY) {
                     return changed;
                 }
-                this.ctx.check(status, "Failed to read BLAS compaction query results");
+                this.gpu.check(status, "Failed to read BLAS compaction query results");
 
                 for (int i = 0; i < count; i++) {
                     if (results.get(i * LONGS_PER_QUERY_RESULT + 1) == 0) {
@@ -119,7 +119,7 @@ public final class BlasCompactor implements AutoCloseable {
             }
 
             long finishedPool = batch.queryPool;
-            this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), finishedPool, null));
+            this.gpu.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.gpu.vkDevice(), finishedPool, null));
         }
         return changed;
     }
@@ -144,7 +144,7 @@ public final class BlasCompactor implements AutoCloseable {
                     continue;
                 }
 
-                AccelerationStructure compacted = new AccelerationStructure(this.ctx, this.label,
+                AccelerationStructure compacted = new AccelerationStructure(this.gpu, this.label,
                         KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, compactedSizeBytes);
                 copyInfo.src(original.handle).dst(compacted.handle);
                 KHRAccelerationStructure.vkCmdCopyAccelerationStructureKHR(cb, copyInfo);
@@ -168,7 +168,7 @@ public final class BlasCompactor implements AutoCloseable {
     public void clear() {
         for (Batch batch : this.pending) {
             long pool = batch.queryPool;
-            this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), pool, null));
+            this.gpu.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.gpu.vkDevice(), pool, null));
         }
         this.pending.clear();
     }

@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan;
+package com.synsenetwork.sunflower.client.gpu;
 
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -28,23 +28,23 @@ public final class EarlySubmit implements AutoCloseable {
     /** Vanilla's own patience with a submission. */
     private static final long TIMEOUT_NS = 5_000_000_000L;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final long semaphore;
     private long submissions;
     private boolean closed;
 
-    public EarlySubmit(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    public EarlySubmit(Gpu gpu) {
+        this.gpu = gpu;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkSemaphoreTypeCreateInfo timeline = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default()
                     .semaphoreType(VK12.VK_SEMAPHORE_TYPE_TIMELINE);
             LongBuffer pSemaphore = stack.mallocLong(1);
-            ctx.check(VK12.vkCreateSemaphore(ctx.vkDevice(),
+            gpu.check(VK12.vkCreateSemaphore(gpu.vkDevice(),
                     VkSemaphoreCreateInfo.calloc(stack).sType$Default().pNext(timeline), null, pSemaphore),
                     "Failed to create early submit semaphore");
             this.semaphore = pSemaphore.get(0);
         }
-        ctx.label(VK12.VK_OBJECT_TYPE_SEMAPHORE, this.semaphore, "Sunflower early submit");
+        gpu.label(VK12.VK_OBJECT_TYPE_SEMAPHORE, this.semaphore, "Sunflower early submit");
     }
 
     /**
@@ -53,7 +53,7 @@ public final class EarlySubmit implements AutoCloseable {
      * @return its number, for {@link #await}
      */
     public long submit() {
-        this.ctx.submitEarly(this.semaphore, ++this.submissions);
+        this.gpu.submitEarly(this.semaphore, ++this.submissions);
         return this.submissions;
     }
 
@@ -68,11 +68,11 @@ public final class EarlySubmit implements AutoCloseable {
     /** Waits until the GPU has finished it. Safe to call from any thread. */
     public void await(long submission) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            int result = VK12.vkWaitSemaphores(this.ctx.vkDevice(), VkSemaphoreWaitInfo.calloc(stack).sType$Default()
+            int result = VK12.vkWaitSemaphores(this.gpu.vkDevice(), VkSemaphoreWaitInfo.calloc(stack).sType$Default()
                     .semaphoreCount(1)
                     .pSemaphores(stack.longs(this.semaphore))
                     .pValues(stack.longs(submission)), TIMEOUT_NS);
-            this.ctx.check(result, "Failed to wait for an early submission");
+            this.gpu.check(result, "Failed to wait for an early submission");
             if (result == VK12.VK_TIMEOUT) {
                 throw new IllegalStateException("The GPU has not finished an early submission within 5 s");
             }
@@ -86,6 +86,6 @@ public final class EarlySubmit implements AutoCloseable {
         }
 
         this.closed = true;
-        this.ctx.queueForDestroy(() -> VK12.vkDestroySemaphore(this.ctx.vkDevice(), this.semaphore, null));
+        this.gpu.queueForDestroy(() -> VK12.vkDestroySemaphore(this.gpu.vkDevice(), this.semaphore, null));
     }
 }

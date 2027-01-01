@@ -3,16 +3,16 @@ package com.synsenetwork.sunflower.client.render.hdr;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.GraphicsPipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.post.PictureLook;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.GraphicsPipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
@@ -45,7 +45,7 @@ public final class HdrOutput implements AutoCloseable {
     private static final int DISPLAY_CONSTANT_BYTES = 4 * Integer.BYTES;
 
     public final HdrDisplay display;
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final ComputePipeline backdropPass;
     private final GraphicsPipeline picturePass;
     /** This frame's {@code OutputSettings}, which {@link #backdrop} writes and {@link #show} passes on too. */
@@ -70,18 +70,18 @@ public final class HdrOutput implements AutoCloseable {
     private long vignetteView;
     private int vignetteTint;
 
-    public HdrOutput(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.display = new HdrDisplay(ctx);
-        this.backdrop = new ImageSlot(ctx, "SDR backdrop", VK12.VK_FORMAT_R8G8B8A8_UNORM);
-        this.presented = new ImageSlot(ctx, "HDR presentation", PICTURE_FORMAT, VK12.VK_IMAGE_USAGE_STORAGE_BIT
+    public HdrOutput(Gpu gpu) {
+        this.gpu = gpu;
+        this.display = new HdrDisplay(gpu);
+        this.backdrop = new ImageSlot(gpu, "SDR backdrop", VK12.VK_FORMAT_R8G8B8A8_UNORM);
+        this.presented = new ImageSlot(gpu, "HDR presentation", PICTURE_FORMAT, VK12.VK_IMAGE_USAGE_STORAGE_BIT
                 | VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 
-        this.backdropPass = ComputePipeline.standalone(ctx, "post/post_final_pass", BACKDROP_CONSTANT_BYTES,
+        this.backdropPass = ComputePipeline.standalone(gpu, "post/post_final_pass", BACKDROP_CONSTANT_BYTES,
                 Binding.SAMPLED, Binding.OUTPUT, Binding.OUTPUT, Binding.SAMPLED);
-        this.picturePass = new GraphicsPipeline(ctx, "post/picture_pass", GraphicsPipeline.Output.PICTURE,
+        this.picturePass = new GraphicsPipeline(gpu, "post/picture_pass", GraphicsPipeline.Output.PICTURE,
                 PICTURE_BYTES, Binding.IMAGE, Binding.SAMPLED);
-        this.presentPass = ComputePipeline.standalone(ctx, "post/hdr_present_pass", DISPLAY_CONSTANT_BYTES,
+        this.presentPass = ComputePipeline.standalone(gpu, "post/hdr_present_pass", DISPLAY_CONSTANT_BYTES,
                 Binding.IMAGE, Binding.IMAGE, Binding.IMAGE, Binding.OUTPUT);
     }
 
@@ -150,7 +150,7 @@ public final class HdrOutput implements AutoCloseable {
 
         this.picture = this.display.isHdr() && !this.showsBrightness ? scratch : null;
         this.pictureTarget = mainTarget;
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
         SunflowerImage backdrop = this.backdrop.get();
         PassDescriptors descriptors = this.backdropPass.descriptors;
         descriptors.image(0, picture);
@@ -166,7 +166,7 @@ public final class HdrOutput implements AutoCloseable {
     public void show(VkCommandBuffer cb, TracedPicture picture, SunflowerImage source, long color, long depth,
                      int width, int height) {
         this.draw(cb, picture, source, this.constants, color, depth, width, height);
-        this.ctx.profiler.mark(cb, Section.POST, "display mapping");
+        this.gpu.profiler.mark(cb, Section.POST, "display mapping");
     }
 
     /**
@@ -208,9 +208,9 @@ public final class HdrOutput implements AutoCloseable {
         mapping.image(1, backdrop);
         mapping.image(2, graded);
         mapping.image(3, picture.color());
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
         this.backdropPass.dispatch(cb, backdrop.width, backdrop.height, settings);
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
         this.encode(cb, backdrop.view, backdrop.view, graded.view, encoded, true);
     }
 
@@ -284,9 +284,9 @@ public final class HdrOutput implements AutoCloseable {
      */
     public long present(VkCommandBuffer cb, long mainTarget, long mainTargetView) {
         if (!this.hasPresented) {
-            this.ctx.barriers.full(cb);
+            this.gpu.barriers.full(cb);
             this.encode(cb, mainTarget, mainTargetView, this.presented.get());
-            this.ctx.barriers.computeToBlit(cb);
+            this.gpu.barriers.computeToBlit(cb);
 
             this.picture = null;
             this.hasPresented = true;

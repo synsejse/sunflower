@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.config;
 
+import com.synsenetwork.sunflower.client.gpu.VramStats;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.vulkan.VramStats;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.network.chat.Component;

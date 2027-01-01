@@ -1,17 +1,17 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +29,7 @@ public final class GenerationInputsPass implements AutoCloseable {
     /** {@code Shown} in {@code generation_world_pass.slang}. */
     private static final int SETTINGS_BYTES = 208;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final FrameBuffers settings;
     private final ComputePipeline pipeline;
     /** Both are empty while no frames are generated. */
@@ -37,15 +37,15 @@ public final class GenerationInputsPass implements AutoCloseable {
     private final ImageSlot motion;
     private boolean closed;
 
-    public GenerationInputsPass(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.ctx = ctx;
+    public GenerationInputsPass(Gpu gpu, SceneBindings scene) {
+        this.gpu = gpu;
         // Only with frame generation, which most play without.
-        this.pipeline = ComputePipeline.onFirstUse(ctx, "post/generation_world_pass", scene.descriptors,
+        this.pipeline = ComputePipeline.onFirstUse(gpu, "post/generation_world_pass", scene.descriptors,
                 Binding.UNIFORMS, Binding.IMAGE, Binding.IMAGE, Binding.OUTPUT, Binding.OUTPUT);
         this.settings = new FrameBuffers(
-                ctx, "generation inputs settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.depth = new ImageSlot(ctx, "shown depth", VK12.VK_FORMAT_R32_SFLOAT);
-        this.motion = new ImageSlot(ctx, "shown motion vectors", VK12.VK_FORMAT_R16G16_SFLOAT);
+                gpu, "generation inputs settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.depth = new ImageSlot(gpu, "shown depth", VK12.VK_FORMAT_R32_SFLOAT);
+        this.motion = new ImageSlot(gpu, "shown motion vectors", VK12.VK_FORMAT_R16G16_SFLOAT);
     }
 
     /** To the size of the display. Outside of the frame's command buffers, as new images need commands of their own. */
@@ -107,7 +107,7 @@ public final class GenerationInputsPass implements AutoCloseable {
         descriptors.image(3, depth);
         descriptors.image(4, this.motion.get());
         this.pipeline.dispatch(cb, frame, depth.width, depth.height);
-        this.ctx.profiler.mark(cb, Section.GENERATION, "generation inputs");
+        this.gpu.profiler.mark(cb, Section.GENERATION, "generation inputs");
     }
 
     public long imageBytes() {

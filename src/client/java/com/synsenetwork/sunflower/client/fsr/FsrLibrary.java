@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.fsr;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.Arena;
@@ -101,9 +101,9 @@ public final class FsrLibrary {
     }
 
     /** @throws IllegalStateException if the library is missing, lacks a function, or has no such FSR for the device */
-    public static FsrLibrary load(FsrVersion version, SunflowerVulkanContext ctx) {
+    public static FsrLibrary load(FsrVersion version, Gpu gpu) {
         return new FsrLibrary(FfxApi.load(version == FsrVersion.FSR_4 ? FSR_4 : FSR_3), version,
-                new FfxDevice(ctx));
+                new FfxDevice(gpu));
     }
 
     /** The upscaler that the library has for this device, as it names it. */

@@ -1,7 +1,7 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
@@ -38,17 +38,17 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final Binding[] bindings;
     private final long pool;
-    private final long[] sets = new long[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final long[] sets = new long[Gpu.FRAMES_IN_FLIGHT];
     final long layout;
     private boolean closed;
 
-    public DescriptorSets(SunflowerVulkanContext ctx, int stages, Binding... bindings) {
-        this.ctx = ctx;
+    public DescriptorSets(Gpu gpu, int stages, Binding... bindings) {
+        this.gpu = gpu;
         this.bindings = bindings;
-        this.layout = ctx.createDescriptorSetLayout(0, stages, bindings);
+        this.layout = gpu.createDescriptorSetLayout(0, stages, bindings);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDescriptorPoolSize.Buffer poolSizes = VkDescriptorPoolSize.calloc(bindings.length, stack);
@@ -58,7 +58,7 @@ public final class DescriptorSets implements AutoCloseable {
             }
 
             LongBuffer pLong = stack.mallocLong(1);
-            ctx.check(VK12.vkCreateDescriptorPool(ctx.vkDevice(),
+            gpu.check(VK12.vkCreateDescriptorPool(gpu.vkDevice(),
                     VkDescriptorPoolCreateInfo.calloc(stack).sType$Default()
                             .maxSets(this.sets.length)
                             .pPoolSizes(poolSizes), null, pLong),
@@ -75,7 +75,7 @@ public final class DescriptorSets implements AutoCloseable {
                     .descriptorPool(this.pool)
                     .pSetLayouts(layouts);
             LongBuffer pSets = stack.mallocLong(this.sets.length);
-            ctx.check(VK12.vkAllocateDescriptorSets(ctx.vkDevice(), allocateInfo, pSets),
+            gpu.check(VK12.vkAllocateDescriptorSets(gpu.vkDevice(), allocateInfo, pSets),
                     "Failed to allocate descriptor sets");
             pSets.get(this.sets);
         }
@@ -94,7 +94,7 @@ public final class DescriptorSets implements AutoCloseable {
             write.pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack)
                     .buffer(buffer.handle)
                     .range(VK12.VK_WHOLE_SIZE));
-            VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
+            VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(), write, null);
         }
     }
 
@@ -106,7 +106,7 @@ public final class DescriptorSets implements AutoCloseable {
                     .imageView(view)
                     .sampler(sampler)
                     .imageLayout(VK12.VK_IMAGE_LAYOUT_GENERAL));
-            VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
+            VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(), write, null);
         }
     }
 
@@ -115,7 +115,7 @@ public final class DescriptorSets implements AutoCloseable {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
             write.descriptorCount(images.remaining()).pImageInfo(images);
-            VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(), write, null);
+            VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(), write, null);
         }
     }
 
@@ -125,13 +125,13 @@ public final class DescriptorSets implements AutoCloseable {
                     .calloc(stack)
                     .sType(KHRAccelerationStructure.VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR)
                     .pAccelerationStructures(stack.longs(accelerationStructure));
-            VK12.vkUpdateDescriptorSets(this.ctx.vkDevice(),
+            VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(),
                     this.write(stack, frame, binding).pNext(structure.address()), null);
         }
     }
 
     private VkWriteDescriptorSet.Buffer write(MemoryStack stack, int frame, int binding) {
-        this.ctx.profiler.count("scene descriptor writes", 1);
+        this.gpu.profiler.count("scene descriptor writes", 1);
         return VkWriteDescriptorSet.calloc(1, stack).sType$Default()
                 .dstSet(this.sets[frame])
                 .dstBinding(binding)
@@ -146,9 +146,9 @@ public final class DescriptorSets implements AutoCloseable {
         }
 
         this.closed = true;
-        this.ctx.queueForDestroy(() -> {
-            VK12.vkDestroyDescriptorPool(this.ctx.vkDevice(), this.pool, null);
-            VK12.vkDestroyDescriptorSetLayout(this.ctx.vkDevice(), this.layout, null);
+        this.gpu.queueForDestroy(() -> {
+            VK12.vkDestroyDescriptorPool(this.gpu.vkDevice(), this.pool, null);
+            VK12.vkDestroyDescriptorSetLayout(this.gpu.vkDevice(), this.layout, null);
         });
     }
 }

@@ -1,6 +1,6 @@
-package com.synsenetwork.sunflower.client.vulkan.memory;
+package com.synsenetwork.sunflower.client.gpu.memory;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
@@ -9,23 +9,23 @@ import org.lwjgl.vulkan.VK12;
  * nothing and needs commands of its own, so {@link #fit} has to come before those of the frame.
  */
 public final class ImageSlot {
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final String label;
     private final int format;
     private final int usage;
     private @Nullable SunflowerImage image;
 
     /** For an image that shaders write and read. */
-    public ImageSlot(SunflowerVulkanContext ctx, String label, int format) {
-        this(ctx, label, format, VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
+    public ImageSlot(Gpu gpu, String label, int format) {
+        this(gpu, label, format, VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
     }
 
     /**
      * @param format {@code VkFormat}
      * @param usage  {@code VkImageUsageFlags}
      */
-    public ImageSlot(SunflowerVulkanContext ctx, String label, int format, int usage) {
-        this.ctx = ctx;
+    public ImageSlot(Gpu gpu, String label, int format, int usage) {
+        this.gpu = gpu;
         this.label = label;
         this.format = format;
         this.usage = usage;
@@ -54,7 +54,7 @@ public final class ImageSlot {
 
         this.release();
         this.image = new SunflowerImage(
-                this.ctx, this.label, this.format, width, height, depth, this.usage, levels);
+                this.gpu, this.label, this.format, width, height, depth, this.usage, levels);
     }
 
     public boolean isEmpty() {

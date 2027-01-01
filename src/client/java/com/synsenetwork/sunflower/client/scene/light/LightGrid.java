@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.scene.light;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.light.BlockEmitters.Emitter;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
@@ -28,8 +28,8 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
 import java.util.ArrayList;
-import java.util.Objects;
 import java.util.List;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -62,7 +62,7 @@ public final class LightGrid implements AutoCloseable {
     /** How far the light of a held item stays away from a wall that the player leans against, in blocks. */
     private static final double HELD_WALL_GAP = 0.2;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final BlockEmitters blockEmitters;
     private final EntityLights entityLights;
     /** Filled by vanilla's mesh workers as well as the render thread. */
@@ -90,8 +90,8 @@ public final class LightGrid implements AutoCloseable {
     private BlockPos nextOrigin = BlockPos.ZERO;
     private boolean outdated;
 
-    public LightGrid(SunflowerVulkanContext ctx, BlockEmitters blockEmitters, EntityLights entityLights) {
-        this.ctx = ctx;
+    public LightGrid(Gpu gpu, BlockEmitters blockEmitters, EntityLights entityLights) {
+        this.gpu = gpu;
         this.blockEmitters = blockEmitters;
         this.entityLights = entityLights;
         this.buffer = this.allocate(LightGridBuilder.HEADER_WORDS * Integer.BYTES);
@@ -178,8 +178,8 @@ public final class LightGrid implements AutoCloseable {
             this.pending = null;
             this.buffer.close();
             this.buffer = next;
-            this.ctx.profiler.count("light grid uploads", 1);
-            this.ctx.profiler.upload("light grid upload bytes", next.sizeBytes);
+            this.gpu.profiler.count("light grid uploads", 1);
+            this.gpu.profiler.upload("light grid upload bytes", next.sizeBytes);
         }
 
         boolean drifted = Math.abs(camera.x - this.center.getX()) > MAX_DRIFT_BLOCKS
@@ -315,7 +315,7 @@ public final class LightGrid implements AutoCloseable {
     }
 
     private SunflowerBuffer allocate(long sizeBytes) {
-        return SunflowerBuffer.deviceLocal(this.ctx, "light grid", sizeBytes,
+        return SunflowerBuffer.deviceLocal(this.gpu, "light grid", sizeBytes,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
     }
 

@@ -1,5 +1,9 @@
 package com.synsenetwork.sunflower.client.scene;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationScratchBuffer;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.distant.DistantMesh;
 import com.synsenetwork.sunflower.client.scene.distant.DistantTerrain;
 import com.synsenetwork.sunflower.client.scene.dynamic.DynamicBlas;
@@ -11,10 +15,6 @@ import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlas;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationScratchBuffer;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -90,18 +90,18 @@ public final class TlasBuilder implements AutoCloseable {
         private int previousCount;
 
         /** @param sizes of a structure with {@code instanceCapacity} instances */
-        private Slot(SunflowerVulkanContext ctx, int instanceCapacity, int recordCapacity,
+        private Slot(Gpu gpu, int instanceCapacity, int recordCapacity,
                      VkAccelerationStructureBuildSizesInfoKHR sizes) {
             this.instanceCapacity = instanceCapacity;
             this.recordCapacity = recordCapacity;
-            this.instances = SunflowerBuffer.hostVisible(ctx, "TLAS instances",
+            this.instances = SunflowerBuffer.hostVisible(gpu, "TLAS instances",
                     (long) instanceCapacity * INSTANCE_BYTES,
                     VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
                             | KHRAccelerationStructure
                                     .VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR);
-            this.records = SunflowerBuffer.hostVisible(ctx, "geometry records", (long) recordCapacity * RECORD_BYTES,
+            this.records = SunflowerBuffer.hostVisible(gpu, "geometry records", (long) recordCapacity * RECORD_BYTES,
                     VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-            this.structure = new AccelerationStructure(ctx, "TLAS",
+            this.structure = new AccelerationStructure(gpu, "TLAS",
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
                     sizes.accelerationStructureSize());
             this.scratchBytes = sizes.buildScratchSize();
@@ -121,15 +121,15 @@ public final class TlasBuilder implements AutoCloseable {
         }
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final AccelerationScratchBuffer scratch;
     /** {@code null} until a frame needs its own. */
-    private final @Nullable Slot[] slots = new Slot[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final @Nullable Slot[] slots = new Slot[Gpu.FRAMES_IN_FLIGHT];
     private int lastInstanceCount;
 
-    public TlasBuilder(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.scratch = new AccelerationScratchBuffer(ctx);
+    public TlasBuilder(Gpu gpu) {
+        this.gpu = gpu;
+        this.scratch = new AccelerationScratchBuffer(gpu);
     }
 
     /** Valid for this frame after {@link #build}. */
@@ -188,7 +188,7 @@ public final class TlasBuilder implements AutoCloseable {
                 int instanceCapacity = Math.max(MIN_CAPACITY, Integer.highestOneBit(instanceCount) * 2);
                 // Terrain reserves fixed ranges. Dynamic records are packed after them.
                 int recordCapacity = Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2);
-                slot = new Slot(this.ctx, instanceCapacity, recordCapacity,
+                slot = new Slot(this.gpu, instanceCapacity, recordCapacity,
                         this.querySizes(stack, info.get(0), instanceCapacity));
                 this.slots[frame] = slot;
             }
@@ -224,7 +224,7 @@ public final class TlasBuilder implements AutoCloseable {
             MemoryStack stack, VkAccelerationStructureBuildGeometryInfoKHR info, int instanceCount) {
         VkAccelerationStructureBuildSizesInfoKHR sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack)
                 .sType$Default();
-        KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.ctx.vkDevice(),
+        KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.gpu.vkDevice(),
                 KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info,
                 stack.ints(instanceCount), sizes);
         return sizes;

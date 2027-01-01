@@ -1,7 +1,7 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.vulkan.VkCommandBuffer;
 

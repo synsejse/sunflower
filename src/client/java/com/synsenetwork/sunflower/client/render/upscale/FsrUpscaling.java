@@ -3,8 +3,8 @@ package com.synsenetwork.sunflower.client.render.upscale;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.fsr.FsrLibrary;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.MemorySegment;
@@ -21,9 +21,9 @@ final class FsrUpscaling implements Upscaling {
     }
 
     /** @throws IllegalStateException if the device or the library is missing something */
-    static FsrUpscaling load(SunflowerVulkanContext ctx, FsrVersion version) {
-        version.checkDevice(ctx.vkDevice());
-        return new FsrUpscaling(FsrLibrary.load(version, ctx));
+    static FsrUpscaling load(Gpu gpu, FsrVersion version) {
+        version.checkDevice(gpu.vkDevice());
+        return new FsrUpscaling(FsrLibrary.load(version, gpu));
     }
 
     @Override

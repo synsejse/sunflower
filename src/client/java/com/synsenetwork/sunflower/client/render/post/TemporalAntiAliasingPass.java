@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.render.post;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
@@ -16,13 +16,13 @@ import org.lwjgl.vulkan.VkCommandBuffer;
  * and {@code Target.ANTI_ALIASED_SPEED}.
  */
 public final class TemporalAntiAliasingPass implements AutoCloseable {
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final ComputePipeline pipeline;
 
     /** @throws RuntimeException if the shader fails to load */
-    public TemporalAntiAliasingPass(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.ctx = ctx;
-        this.pipeline = new ComputePipeline(ctx, "post/taa_pass", scene.descriptors,
+    public TemporalAntiAliasingPass(Gpu gpu, SceneBindings scene) {
+        this.gpu = gpu;
+        this.pipeline = new ComputePipeline(gpu, "post/taa_pass", scene.descriptors,
                 Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.OUTPUT, Binding.IMAGE, Binding.OUTPUT);
     }
 
@@ -36,7 +36,7 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
         descriptors.image(5, targets.image(Target.ANTI_ALIASED_SPEED));
 
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
-        this.ctx.profiler.mark(cb, Section.POST, "temporal anti-aliasing");
+        this.gpu.profiler.mark(cb, Section.POST, "temporal anti-aliasing");
     }
 
     @Override

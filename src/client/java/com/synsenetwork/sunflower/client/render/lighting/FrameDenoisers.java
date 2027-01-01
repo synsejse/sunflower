@@ -1,6 +1,9 @@
 package com.synsenetwork.sunflower.client.render.lighting;
 
 import com.synsenetwork.sunflower.Sunflower;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.nrd.NrdDenoiser;
 import com.synsenetwork.sunflower.client.nrd.NrdFrame;
 import com.synsenetwork.sunflower.client.nrd.NrdLibrary;
@@ -13,9 +16,6 @@ import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -71,7 +71,7 @@ public final class FrameDenoisers implements AutoCloseable {
     private static final float FAST_HISTORY_SECONDS = 0.1f;
     private static final int MIN_FAST_HISTORY_FRAMES = 4;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final @Nullable NrdLibrary library;
     private final @Nullable String failure;
     private final Denoiser light = new Denoiser(Guides.SURFACE);
@@ -83,8 +83,8 @@ public final class FrameDenoisers implements AutoCloseable {
             this.light, this.sunShadow, this.layerLight, this.mirrorLight);
     private boolean closed;
 
-    public FrameDenoisers(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    public FrameDenoisers(Gpu gpu) {
+        this.gpu = gpu;
 
         NrdLibrary loaded = null;
         String problem = null;
@@ -180,13 +180,13 @@ public final class FrameDenoisers implements AutoCloseable {
         if (!view.isRaw()) {
             this.sunShadow.record(
                     cb, frame, view, new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES), targets, false);
-            this.ctx.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
+            this.gpu.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
             this.light.record(cb, frame, view, relax, targets, view.lightChanges());
-            this.ctx.profiler.mark(cb, Section.DENOISING, "denoiser");
+            this.gpu.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
         this.layerLight.record(cb, frame, view, relax, targets, false);
         this.mirrorLight.record(cb, frame, view, relax, targets, false);
-        this.ctx.profiler.mark(cb, Section.DENOISING, "layer denoiser");
+        this.gpu.profiler.mark(cb, Section.DENOISING, "layer denoiser");
     }
 
     /** What the rest of the frame has to read in place of some targets. */
@@ -237,7 +237,7 @@ public final class FrameDenoisers implements AutoCloseable {
                 this.close();
                 this.method = needed;
                 this.nrd = needed != null
-                        ? new NrdDenoiser(FrameDenoisers.this.ctx, FrameDenoisers.this.library, needed)
+                        ? new NrdDenoiser(FrameDenoisers.this.gpu, FrameDenoisers.this.library, needed)
                         : null;
             }
             if (this.nrd == null || !this.nrd.resize(width, height)) {
@@ -252,7 +252,7 @@ public final class FrameDenoisers implements AutoCloseable {
                 int format = target == Target.SUN_SHADOW
                         ? VK14.VK_FORMAT_R8G8B8A8_UNORM
                         : VK14.VK_FORMAT_R16G16B16A16_SFLOAT;
-                this.outputs.put(target, new SunflowerImage(FrameDenoisers.this.ctx, label, format, width, height,
+                this.outputs.put(target, new SunflowerImage(FrameDenoisers.this.gpu, label, format, width, height,
                         VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT));
             }
         }

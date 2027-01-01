@@ -1,6 +1,6 @@
-package com.synsenetwork.sunflower.client.vulkan.acceleration;
+package com.synsenetwork.sunflower.client.gpu.acceleration;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -42,18 +42,18 @@ public final class BlasBatch implements AutoCloseable {
                          boolean refits) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final int buildFlags;
     private final int vertexStrideBytes;
     private final AccelerationScratchBuffer scratch;
     private final List<Build> builds = new ArrayList<>();
 
     /** @param buildFlags {@code VK_BUILD_ACCELERATION_STRUCTURE_*}, the same for all builds */
-    public BlasBatch(SunflowerVulkanContext ctx, int buildFlags, int vertexStrideBytes) {
-        this.ctx = ctx;
+    public BlasBatch(Gpu gpu, int buildFlags, int vertexStrideBytes) {
+        this.gpu = gpu;
         this.buildFlags = buildFlags;
         this.vertexStrideBytes = vertexStrideBytes;
-        this.scratch = new AccelerationScratchBuffer(ctx);
+        this.scratch = new AccelerationScratchBuffer(gpu);
     }
 
     public Sizes measure(List<Geometry> geometries) {
@@ -71,10 +71,10 @@ public final class BlasBatch implements AutoCloseable {
             this.describe(info, descriptions, false);
             VkAccelerationStructureBuildSizesInfoKHR sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack)
                     .sType$Default();
-            KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.ctx.vkDevice(),
+            KHRAccelerationStructure.vkGetAccelerationStructureBuildSizesKHR(this.gpu.vkDevice(),
                     KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info, triangles, sizes);
-            return new Sizes(sizes.accelerationStructureSize(), this.ctx.alignScratch(sizes.buildScratchSize()),
-                    this.ctx.alignScratch(sizes.updateScratchSize()));
+            return new Sizes(sizes.accelerationStructureSize(), this.gpu.alignScratch(sizes.buildScratchSize()),
+                    this.gpu.alignScratch(sizes.updateScratchSize()));
         }
     }
 

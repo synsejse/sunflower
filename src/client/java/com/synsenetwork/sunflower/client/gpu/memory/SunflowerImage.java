@@ -1,6 +1,6 @@
-package com.synsenetwork.sunflower.client.vulkan.memory;
+package com.synsenetwork.sunflower.client.gpu.memory;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
@@ -17,7 +17,7 @@ import java.nio.LongBuffer;
 
 /** A 2D or 3D colour image and its view, kept in {@code VK_IMAGE_LAYOUT_GENERAL} like vanilla's textures. */
 public final class SunflowerImage implements AutoCloseable {
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final long allocation;
     public final long handle;
     public final long view;
@@ -32,14 +32,14 @@ public final class SunflowerImage implements AutoCloseable {
     private final long[] levelViews;
     private boolean closed;
 
-    public SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int usage) {
-        this(ctx, label, format, width, height, 1, usage, 1);
+    public SunflowerImage(Gpu gpu, String label, int format, int width, int height, int usage) {
+        this(gpu, label, format, width, height, 1, usage, 1);
     }
 
     /** For {@link ImageSlot}. A {@code depth} above 1 makes it a 3D image. */
-    SunflowerImage(SunflowerVulkanContext ctx, String label, int format, int width, int height, int depth, int usage,
+    SunflowerImage(Gpu gpu, String label, int format, int width, int height, int depth, int usage,
                    int levels) {
-        this.ctx = ctx;
+        this.gpu = gpu;
         this.format = format;
         this.width = width;
         this.height = height;
@@ -64,12 +64,12 @@ public final class SunflowerImage implements AutoCloseable {
             VmaAllocationInfo allocationResult = VmaAllocationInfo.calloc(stack);
             LongBuffer pImage = stack.mallocLong(1);
             PointerBuffer pAllocation = stack.mallocPointer(1);
-            ctx.check(Vma.vmaCreateImage(ctx.vma(), imageInfo, allocationInfo, pImage, pAllocation, allocationResult),
+            gpu.check(Vma.vmaCreateImage(gpu.vma(), imageInfo, allocationInfo, pImage, pAllocation, allocationResult),
                     "Failed to allocate image " + label);
             this.handle = pImage.get(0);
             this.allocation = pAllocation.get(0);
             this.sizeBytes = allocationResult.size();
-            ctx.profiler.allocation(label, allocationResult.memoryType(), this.sizeBytes, false);
+            gpu.profiler.allocation(label, allocationResult.memoryType(), this.sizeBytes, false);
 
             VkImageViewCreateInfo viewInfo = VkImageViewCreateInfo.calloc(stack).sType$Default()
                     .image(this.handle)
@@ -78,19 +78,19 @@ public final class SunflowerImage implements AutoCloseable {
             viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);
-            ctx.check(VK14.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView),
+            gpu.check(VK14.vkCreateImageView(gpu.vkDevice(), viewInfo, null, pView),
                     "Failed to create view of " + label);
             this.view = pView.get(0);
 
             for (int level = 0; level < levels; level++) {
                 viewInfo.subresourceRange().baseMipLevel(level).levelCount(1);
-                ctx.check(VK14.vkCreateImageView(ctx.vkDevice(), viewInfo, null, pView),
+                gpu.check(VK14.vkCreateImageView(gpu.vkDevice(), viewInfo, null, pView),
                         "Failed to create view of " + label + " level " + level);
                 this.levelViews[level] = pView.get(0);
             }
         }
 
-        ctx.label(VK14.VK_OBJECT_TYPE_IMAGE, this.handle, "Sunflower " + label);
+        gpu.label(VK14.VK_OBJECT_TYPE_IMAGE, this.handle, "Sunflower " + label);
         if ((usage & VK14.VK_IMAGE_USAGE_HOST_TRANSFER_BIT) != 0) {
             this.enterGeneralLayoutOnHost();
         } else {
@@ -115,13 +115,13 @@ public final class SunflowerImage implements AutoCloseable {
                     .oldLayout(VK14.VK_IMAGE_LAYOUT_UNDEFINED)
                     .newLayout(VK14.VK_IMAGE_LAYOUT_GENERAL);
             transition.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, this.levels(), 0, 1);
-            this.ctx.check(VK14.vkTransitionImageLayout(this.ctx.vkDevice(), transition),
+            this.gpu.check(VK14.vkTransitionImageLayout(this.gpu.vkDevice(), transition),
                     "Failed to change the layout of an image");
         }
     }
 
     private void enterGeneralLayout() {
-        this.ctx.runTransient(cb -> {
+        this.gpu.runTransient(cb -> {
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 VkImageMemoryBarrier2.Buffer barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
                         .dstStageMask(VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT)
@@ -146,12 +146,12 @@ public final class SunflowerImage implements AutoCloseable {
         }
 
         this.closed = true;
-        this.ctx.queueForDestroy(() -> {
-            VK14.vkDestroyImageView(this.ctx.vkDevice(), this.view, null);
+        this.gpu.queueForDestroy(() -> {
+            VK14.vkDestroyImageView(this.gpu.vkDevice(), this.view, null);
             for (long levelView : this.levelViews) {
-                VK14.vkDestroyImageView(this.ctx.vkDevice(), levelView, null);
+                VK14.vkDestroyImageView(this.gpu.vkDevice(), levelView, null);
             }
-            Vma.vmaDestroyImage(this.ctx.vma(), this.handle, this.allocation);
+            Vma.vmaDestroyImage(this.gpu.vma(), this.handle, this.allocation);
         });
     }
 }

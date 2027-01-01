@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.nrd;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ShaderCode;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderCode;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -36,7 +36,7 @@ public final class NrdDenoiser implements AutoCloseable {
     /** {@code nrd::Sampler::NEAREST_CLAMP}; the only other one is {@code LINEAR_CLAMP}. */
     private static final int SAMPLER_NEAREST = 0;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final NrdInstance instance;
     private final NrdLibrary.BindingOffsets bindings;
     private final long[] samplers;
@@ -52,8 +52,8 @@ public final class NrdDenoiser implements AutoCloseable {
     private int height;
     private boolean closed;
 
-    public NrdDenoiser(SunflowerVulkanContext ctx, NrdLibrary library, NrdMethod method) {
-        this.ctx = ctx;
+    public NrdDenoiser(Gpu gpu, NrdLibrary library, NrdMethod method) {
+        this.gpu = gpu;
         this.instance = new NrdInstance(library, method);
         this.bindings = library.bindingOffsets;
 
@@ -64,17 +64,17 @@ public final class NrdDenoiser implements AutoCloseable {
                     : VK14.VK_FILTER_LINEAR);
         }
         this.setLayout = this.createSetLayout();
-        this.pipelineLayout = ctx.createPipelineLayout(
+        this.pipelineLayout = gpu.createPipelineLayout(
                 method.name(), VK14.VK_SHADER_STAGE_COMPUTE_BIT, 0, this.setLayout);
         this.pipelines = this.instance.pipelines.stream().mapToLong(pipeline -> {
             try (ShaderCode code = new ShaderCode(pipeline.spirv().toArray(ValueLayout.JAVA_BYTE))) {
-                return ctx.createComputePipeline(pipeline.name(), code, this.pipelineLayout);
+                return gpu.createComputePipeline(pipeline.name(), code, this.pipelineLayout);
             }
         }).toArray();
 
         this.constantsStride = (this.instance.maxConstantBytes + CONSTANTS_ALIGNMENT - 1) & -CONSTANTS_ALIGNMENT;
-        this.constants = SunflowerBuffer.hostVisible(ctx, "NRD constants",
-                (long) this.constantsStride * this.instance.maxDispatches * SunflowerVulkanContext.FRAMES_IN_FLIGHT,
+        this.constants = SunflowerBuffer.hostVisible(gpu, "NRD constants",
+                (long) this.constantsStride * this.instance.maxDispatches * Gpu.FRAMES_IN_FLIGHT,
                 VK14.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
@@ -117,7 +117,7 @@ public final class NrdDenoiser implements AutoCloseable {
             }
 
             if (i > 0) {
-                this.ctx.barriers.computeToCompute(cb);
+                this.gpu.barriers.computeToCompute(cb);
             }
             VK14.vkCmdBindPipeline(
                     cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelines[dispatch.pipeline()]);
@@ -191,7 +191,7 @@ public final class NrdDenoiser implements AutoCloseable {
                     .addressModeW(VK14.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
 
             LongBuffer pSampler = stack.mallocLong(1);
-            this.ctx.check(VK14.vkCreateSampler(this.ctx.vkDevice(), info, null, pSampler),
+            this.gpu.check(VK14.vkCreateSampler(this.gpu.vkDevice(), info, null, pSampler),
                     "Failed to create NRD's sampler");
             return pSampler.get(0);
         }
@@ -230,7 +230,7 @@ public final class NrdDenoiser implements AutoCloseable {
                     binding -> binding.descriptorCount(1).stageFlags(VK14.VK_SHADER_STAGE_COMPUTE_BIT));
 
             LongBuffer pLayout = stack.mallocLong(1);
-            this.ctx.check(VK14.vkCreateDescriptorSetLayout(this.ctx.vkDevice(),
+            this.gpu.check(VK14.vkCreateDescriptorSetLayout(this.gpu.vkDevice(),
                     VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
                             .flags(VK14.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT)
                             .pBindings(layoutBindings), null, pLayout),
@@ -242,7 +242,7 @@ public final class NrdDenoiser implements AutoCloseable {
     private void allocatePool(List<SunflowerImage> pool, List<NrdInstance.PoolTexture> textures, String label) {
         for (NrdInstance.PoolTexture texture : textures) {
             int factor = texture.downsampleFactor();
-            pool.add(new SunflowerImage(this.ctx, label + pool.size(), this.vkFormat(texture.format()),
+            pool.add(new SunflowerImage(this.gpu, label + pool.size(), this.vkFormat(texture.format()),
                     Math.ceilDiv(this.width, factor), Math.ceilDiv(this.height, factor), IMAGE_USAGE));
         }
     }
@@ -281,8 +281,8 @@ public final class NrdDenoiser implements AutoCloseable {
         this.closed = true;
         this.releaseImages();
         this.constants.close();
-        this.ctx.queueForDestroy(() -> {
-            VkDevice device = this.ctx.vkDevice();
+        this.gpu.queueForDestroy(() -> {
+            VkDevice device = this.gpu.vkDevice();
             for (long pipeline : this.pipelines) {
                 VK14.vkDestroyPipeline(device, pipeline, null);
             }

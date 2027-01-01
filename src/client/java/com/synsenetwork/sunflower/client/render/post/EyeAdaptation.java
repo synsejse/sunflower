@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.render.post;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -20,11 +20,11 @@ final class EyeAdaptation implements AutoCloseable {
     /** 0 if the last frame did without. */
     private long lastFrameNs;
 
-    EyeAdaptation(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.pipeline = new ComputePipeline(ctx, "post/eye_adaptation_pass", scene.descriptors,
+    EyeAdaptation(Gpu gpu, SceneBindings scene) {
+        this.pipeline = new ComputePipeline(gpu, "post/eye_adaptation_pass", scene.descriptors,
                 Binding.UNIFORMS, Binding.IMAGE, Binding.BUFFER);
         this.exposure = SunflowerBuffer.deviceLocal(
-                ctx, "eye adaptation", Float.BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                gpu, "eye adaptation", Float.BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
 
     /** What {@code post_expose_pass.slang} reads. Holds nothing unless {@link #record} has run this frame. */

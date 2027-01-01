@@ -492,7 +492,7 @@ been the same fault. [Development](development.md#lost-devices) says how to find
 ### Device support
 
 - **Requirements**. Vulkan 1.4 and the [ray tracing
-  features](../src/client/java/com/synsenetwork/sunflower/client/vulkan/RayTracingFeatures.java), among them ray
+  features](../src/client/java/com/synsenetwork/sunflower/client/gpu/RayTracingFeatures.java), among them ray
   queries, acceleration structures, buffer device addresses, descriptor indexing and host image copies. A recent driver
   alone doesn't guarantee them.
 - **Upscalers and frame generators** that the machine can't load stay off until the game restarts. One that fails while

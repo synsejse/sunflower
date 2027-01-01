@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.render;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
@@ -184,12 +184,12 @@ final class ScreenPass implements AutoCloseable {
         }
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final Shader shader;
     private final ComputePipeline pipeline;
 
-    ScreenPass(SunflowerVulkanContext ctx, SceneBindings scene, Shader shader) {
-        this.ctx = ctx;
+    ScreenPass(Gpu gpu, SceneBindings scene, Shader shader) {
+        this.gpu = gpu;
         this.shader = shader;
 
         List<Binding> bindings = new ArrayList<>();
@@ -205,10 +205,10 @@ final class ScreenPass implements AutoCloseable {
             // Hardly anyone looks at the wireframe, so only those who do wait for its shader.
             // The same goes for Ray Reconstruction, which only runs on NVIDIA's GPUs.
             case WIREFRAME, RECONSTRUCTION_GUIDES ->
-                    ComputePipeline.onFirstUse(ctx, shader.file, scene.descriptors, layout);
+                    ComputePipeline.onFirstUse(gpu, shader.file, scene.descriptors, layout);
             case GI_DIFFUSE -> ComputePipeline.withPushConstants(
-                    ctx, shader.file, scene.descriptors, Integer.BYTES, layout);
-            default -> new ComputePipeline(ctx, shader.file, scene.descriptors, layout);
+                    gpu, shader.file, scene.descriptors, Integer.BYTES, layout);
+            default -> new ComputePipeline(gpu, shader.file, scene.descriptors, layout);
         };
     }
 
@@ -225,7 +225,7 @@ final class ScreenPass implements AutoCloseable {
         SunflowerImage covered = targets.image(outputs.isEmpty() ? Target.VIEW_Z : outputs.getFirst());
         this.pipeline.dispatch(cb, frame, Math.ceilDiv(covered.width, this.shader.blockSize),
                 Math.ceilDiv(covered.height, this.shader.blockSize), covered.depth);
-        this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
+        this.gpu.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -236,7 +236,7 @@ final class ScreenPass implements AutoCloseable {
     void recordPath(VkCommandBuffer cb, int frame, FrameTargets targets, int path) {
         this.bind(frame, targets, Map.of());
         this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{path});
-        this.ctx.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
+        this.gpu.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 
     private void bind(int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth) {

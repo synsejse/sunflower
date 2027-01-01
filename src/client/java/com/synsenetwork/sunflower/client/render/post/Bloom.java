@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.render.post;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -19,17 +19,17 @@ public final class Bloom implements AutoCloseable {
     /** The smallest level has at least this many rows, so that light spreads as far on every display. */
     private static final int MIN_ROWS = 8;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final ImageSlot levels;
     private final ComputePipeline downsample;
     private final ComputePipeline upsample;
 
-    public Bloom(SunflowerVulkanContext ctx, SceneBindings scene, String name) {
-        this.ctx = ctx;
-        this.levels = new ImageSlot(ctx, name, FORMAT);
-        this.downsample = new ComputePipeline(ctx, "post/bloom/bloom_downsample_pass", scene.descriptors,
+    public Bloom(Gpu gpu, SceneBindings scene, String name) {
+        this.gpu = gpu;
+        this.levels = new ImageSlot(gpu, name, FORMAT);
+        this.downsample = new ComputePipeline(gpu, "post/bloom/bloom_downsample_pass", scene.descriptors,
                 Binding.SAMPLED, Binding.OUTPUT);
-        this.upsample = new ComputePipeline(ctx, "post/bloom/bloom_upsample_pass", scene.descriptors,
+        this.upsample = new ComputePipeline(gpu, "post/bloom/bloom_upsample_pass", scene.descriptors,
                 Binding.SAMPLED, Binding.OUTPUT);
     }
 
@@ -59,7 +59,7 @@ public final class Bloom implements AutoCloseable {
 
     private void dispatch(VkCommandBuffer cb, int frame, ComputePipeline pipeline, SunflowerImage image,
                           int source, int target) {
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
         pipeline.descriptors.image(0, image.levelView(source));
         pipeline.descriptors.image(1, image.levelView(target));
         pipeline.dispatch(cb, frame, Math.max(image.width >> target, 1), Math.max(image.height >> target, 1));

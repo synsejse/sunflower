@@ -2,11 +2,11 @@ package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.Minecraft;
@@ -70,8 +70,8 @@ public final class DistantTerrain implements AutoCloseable {
     /** Vanilla's render distance in blocks, the least that fog keeps. */
     private int vanillaBlocks;
 
-    public DistantTerrain(SunflowerVulkanContext ctx, MaterialClassifier materials, FoliageClassifier foliage) {
-        this.builder = new DistantMeshBuilder(ctx);
+    public DistantTerrain(Gpu gpu, MaterialClassifier materials, FoliageClassifier foliage) {
+        this.builder = new DistantMeshBuilder(gpu);
         this.materials = materials;
         this.foliage = foliage;
         Optional<ModContainer> mod = FabricLoader.getInstance().getModContainer("voxy");

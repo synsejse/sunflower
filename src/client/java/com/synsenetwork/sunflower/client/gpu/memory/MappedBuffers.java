@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan.memory;
+package com.synsenetwork.sunflower.client.gpu.memory;
 
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkPhysicalDeviceMemoryProperties;

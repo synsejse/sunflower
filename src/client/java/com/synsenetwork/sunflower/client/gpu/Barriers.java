@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan;
+package com.synsenetwork.sunflower.client.gpu;
 
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import org.lwjgl.system.MemoryStack;

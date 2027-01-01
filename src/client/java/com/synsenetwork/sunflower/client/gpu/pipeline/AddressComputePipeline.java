@@ -1,6 +1,6 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -16,10 +16,10 @@ public final class AddressComputePipeline implements AutoCloseable {
     private boolean closed;
 
     /** @param pushConstantBytes at most 128, which is all that Vulkan guarantees */
-    public AddressComputePipeline(SunflowerVulkanContext ctx, String shader, int pushConstantBytes) {
-        this.layout = ctx.createPipelineLayout(shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes);
-        this.pipeline = ctx.pipelines.register(shader, this.layout,
-                code -> ctx.createComputePipeline(shader, code, this.layout), false);
+    public AddressComputePipeline(Gpu gpu, String shader, int pushConstantBytes) {
+        this.layout = gpu.createPipelineLayout(shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes);
+        this.pipeline = gpu.pipelines.register(shader, this.layout,
+                code -> gpu.createComputePipeline(shader, code, this.layout), false);
     }
 
     public void bind(VkCommandBuffer cb) {

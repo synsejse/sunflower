@@ -1,16 +1,16 @@
 package com.synsenetwork.sunflower.client.render.warp;
 
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
@@ -27,24 +27,24 @@ public final class FrameWarpPass implements AutoCloseable {
     /** {@code Warp} in {@code frame_warp_pass.slang}. */
     private static final int SETTINGS_BYTES = 272;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final FrameBuffers settings;
     private final ComputePipeline pipeline;
     private final ImageSlot color;
     private final ImageSlot depth;
     private boolean closed;
 
-    public FrameWarpPass(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.ctx = ctx;
-        this.pipeline = new ComputePipeline(ctx, "post/frame_warp_pass", scene.descriptors,
+    public FrameWarpPass(Gpu gpu, SceneBindings scene) {
+        this.gpu = gpu;
+        this.pipeline = new ComputePipeline(gpu, "post/frame_warp_pass", scene.descriptors,
                 Binding.UNIFORMS,
                 Binding.SAMPLED, Binding.IMAGE,
                 Binding.SAMPLED, Binding.IMAGE,
                 Binding.OUTPUT, Binding.OUTPUT);
         this.settings = new FrameBuffers(
-                ctx, "frame warp settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.color = new ImageSlot(ctx, "turned picture", VK12.VK_FORMAT_R16G16B16A16_SFLOAT);
-        this.depth = new ImageSlot(ctx, "turned depth", VK12.VK_FORMAT_R32_SFLOAT);
+                gpu, "frame warp settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.color = new ImageSlot(gpu, "turned picture", VK12.VK_FORMAT_R16G16B16A16_SFLOAT);
+        this.depth = new ImageSlot(gpu, "turned depth", VK12.VK_FORMAT_R32_SFLOAT);
     }
 
     /** To the size of the display. Outside of {@link #record}, as new images need their own commands. */
@@ -89,7 +89,7 @@ public final class FrameWarpPass implements AutoCloseable {
         descriptors.image(5, color);
         descriptors.image(6, depth);
         this.pipeline.dispatch(cb, frame, color.width, color.height);
-        this.ctx.profiler.mark(cb, Section.POST, "frame warp");
+        this.gpu.profiler.mark(cb, Section.POST, "frame warp");
         return new TracedPicture(color, depth, turned);
     }
 

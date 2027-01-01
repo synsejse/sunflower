@@ -2,13 +2,13 @@ package com.synsenetwork.sunflower.client.render.framegen;
 
 import com.synsenetwork.sunflower.client.dlss.DlssFrameGenerationLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.EXTSwapchainColorspace;
 import org.lwjgl.vulkan.VK14;
@@ -26,17 +26,17 @@ final class DlssFrameGeneration implements FrameGeneration {
     /** Flips the y axis of clip space, as NGX takes row 0 of an image for the top one and ours is the bottom one. */
     private static final Matrix4f FLIP_Y = new Matrix4f().scaling(1, -1, 1);
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final DlssFrameGenerationLibrary library;
 
-    private DlssFrameGeneration(SunflowerVulkanContext ctx, DlssFrameGenerationLibrary library) {
-        this.ctx = ctx;
+    private DlssFrameGeneration(Gpu gpu, DlssFrameGenerationLibrary library) {
+        this.gpu = gpu;
         this.library = library;
     }
 
     /** @throws IllegalStateException if the GPU, the driver or the files can't run DLSS frame generation */
-    static DlssFrameGeneration load(SunflowerVulkanContext ctx, Ngx ngx) {
-        return new DlssFrameGeneration(ctx, DlssFrameGenerationLibrary.load(ngx));
+    static DlssFrameGeneration load(Gpu gpu, Ngx ngx) {
+        return new DlssFrameGeneration(gpu, DlssFrameGenerationLibrary.load(ngx));
     }
 
     @Override
@@ -49,9 +49,9 @@ final class DlssFrameGeneration implements FrameGeneration {
         // The command buffer has to be ended and submitted even if NGX fails.
         DlssFrameGenerationLibrary.Feature[] created = new DlssFrameGenerationLibrary.Feature[1];
         IllegalStateException[] failure = new IllegalStateException[1];
-        this.ctx.runTransient(cb -> {
+        this.gpu.runTransient(cb -> {
             try {
-                created[0] = this.library.create(this.ctx.vkDevice(), cb, pictureWidth, pictureHeight,
+                created[0] = this.library.create(this.gpu.vkDevice(), cb, pictureWidth, pictureHeight,
                         worldPicture.format);
             } catch (IllegalStateException e) {
                 failure[0] = e;
@@ -79,7 +79,7 @@ final class DlssFrameGeneration implements FrameGeneration {
                         outer.camera(frame.view(), before, frame.anchor(), frame.between());
                 long finishedView = outer.viewOf(frame.finishedPicture(), worldPicture.format);
                 // Before NGX can fail. The GPU still finishes the frame with it.
-                outer.ctx.queueForDestroy(() -> VK14.vkDestroyImageView(outer.ctx.vkDevice(), finishedView, null));
+                outer.gpu.queueForDestroy(() -> VK14.vkDestroyImageView(outer.gpu.vkDevice(), finishedView, null));
 
                 outer.library.evaluate(feature, cb, frame.finishedPicture(), finishedView, worldPicture,
                         frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.index(),
@@ -110,7 +110,7 @@ final class DlssFrameGeneration implements FrameGeneration {
             viewInfo.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
 
             LongBuffer pView = stack.mallocLong(1);
-            this.ctx.check(VK14.vkCreateImageView(this.ctx.vkDevice(), viewInfo, null, pView),
+            this.gpu.check(VK14.vkCreateImageView(this.gpu.vkDevice(), viewInfo, null, pView),
                     "Failed to create a view of the main target for DLSS");
             return pView.get(0);
         }

@@ -1,6 +1,11 @@
 package com.synsenetwork.sunflower.client.render;
 
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.render.environment.Caustics;
 import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
@@ -12,11 +17,6 @@ import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
 
@@ -41,7 +41,7 @@ public final class SceneBindings implements AutoCloseable {
         long textureRevision;
     }
 
-    private final Bound[] bound = new Bound[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final Bound[] bound = new Bound[Gpu.FRAMES_IN_FLIGHT];
     private final FrameUniforms uniforms;
     private final TlasBuilder tlas;
     private final TextureTable textures;
@@ -59,7 +59,7 @@ public final class SceneBindings implements AutoCloseable {
     final SunflowerImage endBeams;
     public final DescriptorSets descriptors;
 
-    SceneBindings(SunflowerVulkanContext ctx, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
+    SceneBindings(Gpu gpu, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
                   LightGrid lights, NoiseTexture noise, NoiseTexture waves, Caustics caustics, Wakes wakes,
                   SceneEffects effects, ModSky modSky) {
         this.uniforms = uniforms;
@@ -72,13 +72,13 @@ public final class SceneBindings implements AutoCloseable {
         this.wakes = wakes;
         this.effects = effects;
         this.modSky = modSky;
-        this.linearSampler = ctx.linearSampler;
-        this.skyPalette = SunflowerBuffer.deviceLocal(ctx, "sky palette", SKY_PALETTE_BYTES,
+        this.linearSampler = gpu.linearSampler;
+        this.skyPalette = SunflowerBuffer.deviceLocal(gpu, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.endBeams = new SunflowerImage(ctx, "End beams", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32,
+        this.endBeams = new SunflowerImage(gpu, "End beams", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32,
                 3 * BEAMS_SIDE_PIXELS, 2 * BEAMS_SIDE_PIXELS,
                 VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT);
-        this.descriptors = new DescriptorSets(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
+        this.descriptors = new DescriptorSets(gpu, VK12.VK_SHADER_STAGE_COMPUTE_BIT,
                 Binding.UNIFORMS,
                 Binding.single(KHRAccelerationStructure.VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
                 Binding.BUFFER,

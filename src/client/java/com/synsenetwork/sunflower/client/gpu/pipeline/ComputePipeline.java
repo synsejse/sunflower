@@ -1,6 +1,6 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
@@ -20,44 +20,44 @@ public final class ComputePipeline implements AutoCloseable {
     private boolean closed;
 
     /** @param shared set 0, which has to outlive this pipeline */
-    public ComputePipeline(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
+    public ComputePipeline(Gpu gpu, String shader, DescriptorSets shared,
                            DescriptorSets.Binding... bindings) {
-        this(ctx, shader, shared, 0, false, bindings);
+        this(gpu, shader, shared, 0, false, bindings);
     }
 
     /** One that also takes push constants, for what differs between dispatches of the same frame. */
-    public static ComputePipeline withPushConstants(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
+    public static ComputePipeline withPushConstants(Gpu gpu, String shader, DescriptorSets shared,
                                                     int pushConstantBytes, DescriptorSets.Binding... bindings) {
-        return new ComputePipeline(ctx, shader, shared, pushConstantBytes, false, bindings);
+        return new ComputePipeline(gpu, shader, shared, pushConstantBytes, false, bindings);
     }
 
     /** One that few frames need. It is compiled when the first of them dispatches it, which then waits for it. */
-    public static ComputePipeline onFirstUse(SunflowerVulkanContext ctx, String shader, DescriptorSets shared,
+    public static ComputePipeline onFirstUse(Gpu gpu, String shader, DescriptorSets shared,
                                              DescriptorSets.Binding... bindings) {
-        return new ComputePipeline(ctx, shader, shared, 0, true, bindings);
+        return new ComputePipeline(gpu, shader, shared, 0, true, bindings);
     }
 
     /**
      * One without set 0, for what also runs where no world is drawn, as in the menu. It takes push constants in its
      * place, and is compiled on first use.
      */
-    public static ComputePipeline standalone(SunflowerVulkanContext ctx, String shader, int pushConstantBytes,
+    public static ComputePipeline standalone(Gpu gpu, String shader, int pushConstantBytes,
                                              DescriptorSets.Binding... bindings) {
-        return new ComputePipeline(ctx, shader, null, pushConstantBytes, true, bindings);
+        return new ComputePipeline(gpu, shader, null, pushConstantBytes, true, bindings);
     }
 
-    private ComputePipeline(SunflowerVulkanContext ctx, String shader, @Nullable DescriptorSets shared,
+    private ComputePipeline(Gpu gpu, String shader, @Nullable DescriptorSets shared,
                             int pushConstantBytes, boolean onFirstUse, DescriptorSets.Binding[] bindings) {
         this.shared = shared;
-        this.descriptors = new PassDescriptors(ctx, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
+        this.descriptors = new PassDescriptors(gpu, VK12.VK_SHADER_STAGE_COMPUTE_BIT, bindings);
         try {
             long[] setLayouts = shared == null
                     ? new long[]{this.descriptors.layout}
                     : new long[]{shared.layout, this.descriptors.layout};
-            this.layout = ctx.createPipelineLayout(
+            this.layout = gpu.createPipelineLayout(
                     shader, VK12.VK_SHADER_STAGE_COMPUTE_BIT, pushConstantBytes, setLayouts);
-            this.pipeline = ctx.pipelines.register(shader, this.layout,
-                    code -> ctx.createComputePipeline(shader, code, this.layout), onFirstUse);
+            this.pipeline = gpu.pipelines.register(shader, this.layout,
+                    code -> gpu.createComputePipeline(shader, code, this.layout), onFirstUse);
         } catch (RuntimeException e) {
             this.descriptors.close();
             throw e;

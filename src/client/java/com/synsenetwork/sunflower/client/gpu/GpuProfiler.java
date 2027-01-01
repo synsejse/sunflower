@@ -1,4 +1,4 @@
-package com.synsenetwork.sunflower.client.vulkan;
+package com.synsenetwork.sunflower.client.gpu;
 
 import com.synsenetwork.sunflower.Sunflower;
 import org.jspecify.annotations.Nullable;
@@ -70,10 +70,10 @@ public final class GpuProfiler implements AutoCloseable {
     private static final double NS_PER_SECOND = 1_000_000_000;
     private static final double BYTES_PER_MIB = 1024 * 1024;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final double nsPerTick;
     /** {@code VK_NULL_HANDLE} until something is measured. */
-    private final long[] pools = new long[SunflowerVulkanContext.FRAMES_IN_FLIGHT];
+    private final long[] pools = new long[Gpu.FRAMES_IN_FLIGHT];
     /** By frame in flight: what ends at each timestamp but the first. */
     private final List<List<Mark>> marks = new ArrayList<>();
     private int frame;
@@ -93,8 +93,8 @@ public final class GpuProfiler implements AutoCloseable {
     private @Nullable Timings timings;
     private boolean closed;
 
-    GpuProfiler(SunflowerVulkanContext ctx, double nsPerTick) {
-        this.ctx = ctx;
+    GpuProfiler(Gpu gpu, double nsPerTick) {
+        this.gpu = gpu;
         this.nsPerTick = nsPerTick;
         for (int i = 0; i < this.pools.length; i++) {
             this.marks.add(new ArrayList<>());
@@ -159,7 +159,7 @@ public final class GpuProfiler implements AutoCloseable {
      * the crash report after a hang names the last part that the GPU has finished.
      */
     public void mark(VkCommandBuffer cb, Section section, String name) {
-        this.ctx.checkpoint(cb, name);
+        this.gpu.checkpoint(cb, name);
 
         List<Mark> frameMarks = this.marks.get(this.frame);
         if (!this.isMeasuring() || frameMarks.size() >= MAX_MARKS - 1) {
@@ -193,7 +193,7 @@ public final class GpuProfiler implements AutoCloseable {
         for (int i = 0; i < this.pools.length; i++) {
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 LongBuffer pPool = stack.mallocLong(1);
-                this.ctx.check(VK12.vkCreateQueryPool(this.ctx.vkDevice(),
+                this.gpu.check(VK12.vkCreateQueryPool(this.gpu.vkDevice(),
                         VkQueryPoolCreateInfo.calloc(stack).sType$Default()
                                 .queryType(VK12.VK_QUERY_TYPE_TIMESTAMP)
                                 .queryCount(MAX_MARKS), null, pPool), "Failed to create timestamp queries");
@@ -210,7 +210,7 @@ public final class GpuProfiler implements AutoCloseable {
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer ticks = stack.mallocLong(frameMarks.size() + 1);
-            int result = VK12.vkGetQueryPoolResults(this.ctx.vkDevice(), this.pools[this.frame], 0,
+            int result = VK12.vkGetQueryPoolResults(this.gpu.vkDevice(), this.pools[this.frame], 0,
                     frameMarks.size() + 1, ticks, Long.BYTES, VK12.VK_QUERY_RESULT_64_BIT);
             if (result != VK12.VK_SUCCESS) {
                 return;
@@ -287,7 +287,7 @@ public final class GpuProfiler implements AutoCloseable {
         this.closed = true;
         for (long pool : this.pools) {
             if (pool != VK12.VK_NULL_HANDLE) {
-                this.ctx.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.ctx.vkDevice(), pool, null));
+                this.gpu.queueForDestroy(() -> VK12.vkDestroyQueryPool(this.gpu.vkDevice(), pool, null));
             }
         }
     }

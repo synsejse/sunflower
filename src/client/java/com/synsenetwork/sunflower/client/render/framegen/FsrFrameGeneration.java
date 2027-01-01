@@ -2,9 +2,9 @@ package com.synsenetwork.sunflower.client.render.framegen;
 
 import com.synsenetwork.sunflower.client.fsr.FsrFrameGenerationLibrary;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -25,12 +25,12 @@ final class FsrFrameGeneration implements FrameGeneration {
     }
 
     /** @throws IllegalStateException if the device or the library is missing something */
-    static FsrFrameGeneration load(SunflowerVulkanContext ctx, FsrVersion version) {
-        version.checkDevice(ctx.vkDevice());
-        if (version == FsrVersion.FSR_4 && !ctx.vkDevice().getCapabilities().VK_EXT_shader_image_atomic_int64) {
+    static FsrFrameGeneration load(Gpu gpu, FsrVersion version) {
+        version.checkDevice(gpu.vkDevice());
+        if (version == FsrVersion.FSR_4 && !gpu.vkDevice().getCapabilities().VK_EXT_shader_image_atomic_int64) {
             throw new IllegalStateException("device lacks VK_EXT_shader_image_atomic_int64");
         }
-        return new FsrFrameGeneration(FsrFrameGenerationLibrary.load(version, ctx));
+        return new FsrFrameGeneration(FsrFrameGenerationLibrary.load(version, gpu));
     }
 
     @Override

@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.foliage;
 
-import com.synsenetwork.sunflower.client.vulkan.memory.Std140Writer;
+import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import net.minecraft.world.phys.Vec3;
 
 /**

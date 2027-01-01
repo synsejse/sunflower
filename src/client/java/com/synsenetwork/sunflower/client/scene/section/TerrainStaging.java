@@ -4,8 +4,8 @@ import com.mojang.blaze3d.vertex.StagingBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -26,7 +26,7 @@ import java.util.TreeMap;
  */
 final class TerrainStaging extends StagingBuffer {
     private static final int PAGE_BYTES = 32 << 20;
-    private static final int MAX_PAGES = SunflowerVulkanContext.FRAMES_IN_FLIGHT + 1;
+    private static final int MAX_PAGES = Gpu.FRAMES_IN_FLIGHT + 1;
     /** Keep even a large load within the render thread's memory stack. */
     private static final int COPIES_PER_COMMAND = 256;
 
@@ -36,8 +36,8 @@ final class TerrainStaging extends StagingBuffer {
         private final ByteBuffer mapped;
         private boolean busy;
 
-        private Page(SunflowerVulkanContext ctx, int sizeBytes) {
-            this.buffer = SunflowerBuffer.hostVisible(ctx, "terrain staging", sizeBytes,
+        private Page(Gpu gpu, int sizeBytes) {
+            this.buffer = SunflowerBuffer.hostVisible(gpu, "terrain staging", sizeBytes,
                     VK12.VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
             this.mapped = this.buffer.mapped();
         }
@@ -51,7 +51,7 @@ final class TerrainStaging extends StagingBuffer {
     private record Copy(long source, long target, long size) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     /** Vanilla's size of its staging buffer, which also bounds a single layer. */
     private final int maximumBytes;
     /** The pool of pages of {@link #PAGE_BYTES}. A page outside of it is closed once it has been copied from. */
@@ -65,8 +65,8 @@ final class TerrainStaging extends StagingBuffer {
     /** Whether a layer waits for a page of {@link #maximumBytes}, which the next rotation takes. Under the lock too. */
     private boolean needsLargePage;
 
-    TerrainStaging(SunflowerVulkanContext ctx, int maximumBytes) {
-        this.ctx = ctx;
+    TerrainStaging(Gpu gpu, int maximumBytes) {
+        this.gpu = gpu;
         this.maximumBytes = maximumBytes;
         this.page = this.acquire();
     }
@@ -74,7 +74,7 @@ final class TerrainStaging extends StagingBuffer {
     private Page acquire() {
         if (this.needsLargePage) {
             this.needsLargePage = false;
-            return new Page(this.ctx, this.maximumBytes);
+            return new Page(this.gpu, this.maximumBytes);
         }
 
         for (Page available : this.pages) {
@@ -83,7 +83,7 @@ final class TerrainStaging extends StagingBuffer {
             }
         }
 
-        Page next = new Page(this.ctx, Math.min(PAGE_BYTES, this.maximumBytes));
+        Page next = new Page(this.gpu, Math.min(PAGE_BYTES, this.maximumBytes));
         if (this.pages.size() < MAX_PAGES) {
             this.pages.add(next);
         }
@@ -134,7 +134,7 @@ final class TerrainStaging extends StagingBuffer {
         Page used = this.page;
         if (this.pages.contains(used)) {
             used.busy = true;
-            this.ctx.queueForDestroy(() -> used.busy = false);
+            this.gpu.queueForDestroy(() -> used.busy = false);
         } else {
             // An unusually large layer or several uploads in one submission can exceed the normal pool.
             used.close();
@@ -160,13 +160,13 @@ final class TerrainStaging extends StagingBuffer {
             return;
         }
 
-        this.ctx.runTransient(this::record);
+        this.gpu.runTransient(this::record);
         this.copies.clear();
     }
 
     private void record(VkCommandBuffer cb) {
         // Vanilla may just have drawn from a slice we are replacing. runTransient orders the next use after us.
-        this.ctx.barriers.full(cb);
+        this.gpu.barriers.full(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkBufferCopy.Buffer regions = VkBufferCopy.malloc(COPIES_PER_COMMAND, stack);
             for (Map.Entry<GpuBuffer, TreeMap<Long, Copy>> entry : this.copies.entrySet()) {

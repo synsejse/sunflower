@@ -1,6 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
-import com.synsenetwork.sunflower.client.vulkan.acceleration.AccelerationStructure;
+import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 
 import java.util.List;
 

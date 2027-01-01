@@ -4,12 +4,12 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.Choices;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
@@ -44,7 +44,7 @@ public final class FrameGenerator implements AutoCloseable {
     private record Request(FrameGeneratorKind kind, int pictureWidth, int pictureHeight, int colorSpace) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final HdrOutput hdr;
     private final Choices<FrameGeneratorKind, FrameGeneration> generations;
     /** What {@link #context} is for if there is one, {@code null} while the setting is off. */
@@ -72,13 +72,13 @@ public final class FrameGenerator implements AutoCloseable {
      * @param ngx NVIDIA's, which its frame generation shares with DLSS
      * @param hdr what makes the pictures for an HDR display, which the vendors then get in place of vanilla's
      */
-    public FrameGenerator(SunflowerVulkanContext ctx, Ngx ngx, HdrOutput hdr) {
-        this.ctx = ctx;
+    public FrameGenerator(Gpu gpu, Ngx ngx, HdrOutput hdr) {
+        this.gpu = gpu;
         this.hdr = hdr;
         this.generations = new Choices<>(FrameGeneratorKind.class, "frame generation", kind -> switch (kind) {
-            case FSR_4 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_4);
-            case FSR_3 -> FsrFrameGeneration.load(ctx, FsrVersion.FSR_3);
-            case DLSS -> DlssFrameGeneration.load(ctx, ngx);
+            case FSR_4 -> FsrFrameGeneration.load(gpu, FsrVersion.FSR_4);
+            case FSR_3 -> FsrFrameGeneration.load(gpu, FsrVersion.FSR_3);
+            case DLSS -> DlssFrameGeneration.load(gpu, ngx);
         });
     }
 
@@ -167,11 +167,11 @@ public final class FrameGenerator implements AutoCloseable {
         // As vanilla's main target, or as HdrOutput encodes it for the display.
         boolean hdr = request.colorSpace != KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         int format = hdr ? VK12.VK_FORMAT_R16G16B16A16_SFLOAT : VK12.VK_FORMAT_R8G8B8A8_UNORM;
-        this.between = new SunflowerImage(this.ctx, "generated frame", format, pictureWidth, pictureHeight,
+        this.between = new SunflowerImage(this.gpu, "generated frame", format, pictureWidth, pictureHeight,
                 VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT
                         | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         // The vendors copy it to keep it as the last picture.
-        this.worldPicture = new SunflowerImage(this.ctx, "world picture", format, pictureWidth, pictureHeight,
+        this.worldPicture = new SunflowerImage(this.gpu, "world picture", format, pictureWidth, pictureHeight,
                 VK12.VK_IMAGE_USAGE_SAMPLED_BIT
                         | (hdr ? VK12.VK_IMAGE_USAGE_STORAGE_BIT : VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT)
                         | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
@@ -225,7 +225,7 @@ public final class FrameGenerator implements AutoCloseable {
         this.keptWorldPicture = true;
         if (this.hdr.display.isHdr()) {
             this.hdr.encode(cb, mainColorImage, mainColorView, this.worldPicture);
-            this.ctx.barriers.encodingToOverlay(cb);
+            this.gpu.barriers.encodingToOverlay(cb);
             return VK12.VK_NULL_HANDLE;
         }
 
@@ -238,7 +238,7 @@ public final class FrameGenerator implements AutoCloseable {
             VK12.vkCmdCopyImage(cb, mainColorImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
                     this.worldPicture.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
         }
-        this.ctx.barriers.copyToOverlay(cb);
+        this.gpu.barriers.copyToOverlay(cb);
         return this.worldPicture.view;
     }
 
@@ -306,7 +306,7 @@ public final class FrameGenerator implements AutoCloseable {
             this.scene = null;
             this.restarts = false;
         }
-        this.ctx.profiler.mark(cb, Section.GENERATION, "frame generation");
+        this.gpu.profiler.mark(cb, Section.GENERATION, "frame generation");
         return this.between;
     }
 
@@ -324,7 +324,7 @@ public final class FrameGenerator implements AutoCloseable {
 
         if (this.context != null) {
             FrameGeneration.Context finished = this.context;
-            this.ctx.queueForDestroy(finished::destroy);
+            this.gpu.queueForDestroy(finished::destroy);
         }
         this.between.close();
         this.worldPicture.close();

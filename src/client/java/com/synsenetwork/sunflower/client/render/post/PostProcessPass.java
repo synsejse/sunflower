@@ -1,19 +1,19 @@
 package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
+import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
+import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.vulkan.memory.ImageSlot;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.ComputePipeline;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.PassDescriptors;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
@@ -21,11 +21,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.BUFFER;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.IMAGE;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.OUTPUT;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.SAMPLED;
-import static com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets.Binding.UNIFORMS;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.BUFFER;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.IMAGE;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.OUTPUT;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.SAMPLED;
+import static com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding.UNIFORMS;
 
 /**
  * Exposes the scene and adds bloom. Owns the FP16 pictures that the frame warp can turn, and the scratch image that the
@@ -53,7 +53,7 @@ public final class PostProcessPass implements AutoCloseable {
 
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     /** Without images while it is off. */
     private final Bloom bloom;
     private final FrameBuffers settings;
@@ -65,17 +65,17 @@ public final class PostProcessPass implements AutoCloseable {
     private ImageSlot previous;
     private boolean closed;
 
-    public PostProcessPass(SunflowerVulkanContext ctx, SceneBindings scene) {
-        this.ctx = ctx;
-        this.bloom = new Bloom(ctx, scene, "bloom");
+    public PostProcessPass(Gpu gpu, SceneBindings scene) {
+        this.gpu = gpu;
+        this.bloom = new Bloom(gpu, scene, "bloom");
         this.settings = new FrameBuffers(
-                ctx, "post-processing settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        this.scratch = new ImageSlot(ctx, "picture scratch", PICTURE_FORMAT);
-        this.picture = new ImageSlot(ctx, "exposed picture 0", PICTURE_FORMAT);
-        this.previous = new ImageSlot(ctx, "exposed picture 1", PICTURE_FORMAT);
-        this.eyeAdaptation = new EyeAdaptation(ctx, scene);
+                gpu, "post-processing settings", SETTINGS_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        this.scratch = new ImageSlot(gpu, "picture scratch", PICTURE_FORMAT);
+        this.picture = new ImageSlot(gpu, "exposed picture 0", PICTURE_FORMAT);
+        this.previous = new ImageSlot(gpu, "exposed picture 1", PICTURE_FORMAT);
+        this.eyeAdaptation = new EyeAdaptation(gpu, scene);
         for (Stage stage : Stage.values()) {
-            this.pipelines.put(stage, new ComputePipeline(ctx, stage.file, scene.descriptors, stage.bindings));
+            this.pipelines.put(stage, new ComputePipeline(gpu, stage.file, scene.descriptors, stage.bindings));
         }
     }
 
@@ -139,8 +139,8 @@ public final class PostProcessPass implements AutoCloseable {
         this.writeSettings(frame, config, shownWidth, shownHeight);
         if (config.eyeAdaptationStrength > 0) {
             this.eyeAdaptation.record(cb, frame, this.settings.get(frame), scene);
-            this.ctx.barriers.computeToCompute(cb);
-            this.ctx.profiler.mark(cb, Section.POST, "eye adaptation");
+            this.gpu.barriers.computeToCompute(cb);
+            this.gpu.profiler.mark(cb, Section.POST, "eye adaptation");
         }
         if (config.bloomStrength > 0) {
             this.recordBloom(cb, frame, targets, scene);
@@ -155,7 +155,7 @@ public final class PostProcessPass implements AutoCloseable {
         expose.descriptors.buffer(8, this.eyeAdaptation.exposure());
         expose.dispatch(cb, frame, picture.width, picture.height);
 
-        this.ctx.profiler.mark(cb, Section.POST, "exposure");
+        this.gpu.profiler.mark(cb, Section.POST, "exposure");
     }
 
     private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene) {
@@ -166,8 +166,8 @@ public final class PostProcessPass implements AutoCloseable {
         extract.dispatch(cb, frame, bloom.width, bloom.height);
 
         this.bloom.record(cb, frame);
-        this.ctx.barriers.computeToCompute(cb);
-        this.ctx.profiler.mark(cb, Section.POST, "bloom");
+        this.gpu.barriers.computeToCompute(cb);
+        this.gpu.profiler.mark(cb, Section.POST, "bloom");
     }
 
     private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {

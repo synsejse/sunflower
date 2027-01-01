@@ -6,6 +6,9 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
 import com.synsenetwork.sunflower.client.render.ScreenPass.Shader;
 import com.synsenetwork.sunflower.client.render.environment.Caustics;
@@ -47,9 +50,6 @@ import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
-import com.synsenetwork.sunflower.client.vulkan.GpuProfiler.Section;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -96,45 +96,45 @@ public final class SunflowerRenderer implements AutoCloseable {
     private record ShownPicture(TracedPicture traced, boolean hasMargin, CameraView shown) {
     }
 
-    private final SunflowerVulkanContext ctx = new SunflowerVulkanContext();
-    private final SectionBlasManager sections = new SectionBlasManager(this.ctx);
+    private final Gpu gpu = new Gpu();
+    private final SectionBlasManager sections = new SectionBlasManager(this.gpu);
     private final FoliageClassifier foliageClassifier = new FoliageClassifier();
-    private final WavingFoliage foliage = new WavingFoliage(this.ctx);
-    private final TextureTable textures = new TextureTable(this.ctx);
+    private final WavingFoliage foliage = new WavingFoliage(this.gpu);
+    private final TextureTable textures = new TextureTable(this.gpu);
     private final MaterialClassifier materials = new MaterialClassifier();
-    private final DistantTerrain distantTerrain = new DistantTerrain(this.ctx, this.materials, this.foliageClassifier);
-    private final DynamicScene dynamic = new DynamicScene(this.ctx, this.textures, this.materials);
-    private final TlasBuilder tlas = new TlasBuilder(this.ctx);
+    private final DistantTerrain distantTerrain = new DistantTerrain(this.gpu, this.materials, this.foliageClassifier);
+    private final DynamicScene dynamic = new DynamicScene(this.gpu, this.textures, this.materials);
+    private final TlasBuilder tlas = new TlasBuilder(this.gpu);
     private final BlockEmitters blockEmitters = new BlockEmitters();
     private final EntityLights entityLights = new EntityLights(this.blockEmitters);
-    private final SectionUpload upload = new SectionUpload(this.ctx);
-    private final LightGrid lights = new LightGrid(this.ctx, this.blockEmitters, this.entityLights);
-    private final NoiseTexture noise = new NoiseTexture(this.ctx, NoiseTexture.NOISE);
-    private final NoiseTexture waves = new NoiseTexture(this.ctx, NoiseTexture.WAVES);
-    private final Wakes wakes = new Wakes(this.ctx);
+    private final SectionUpload upload = new SectionUpload(this.gpu);
+    private final LightGrid lights = new LightGrid(this.gpu, this.blockEmitters, this.entityLights);
+    private final NoiseTexture noise = new NoiseTexture(this.gpu, NoiseTexture.NOISE);
+    private final NoiseTexture waves = new NoiseTexture(this.gpu, NoiseTexture.WAVES);
+    private final Wakes wakes = new Wakes(this.gpu);
     private final ModSky modSky = new ModSky();
-    private final FrameUniforms uniforms = new FrameUniforms(this.ctx, this.lights, this.wakes, this.modSky);
-    private final Caustics caustics = new Caustics(this.ctx, this.uniforms, this.waves);
-    private final FrameTargets targets = new FrameTargets(this.ctx);
-    private final WeatherColumns weather = new WeatherColumns(this.ctx, this.textures);
-    private final SceneEffects effects = new SceneEffects(this.ctx, this.textures, this.entityLights);
-    private final FrameDenoisers denoiser = new FrameDenoisers(this.ctx);
-    private final Ngx ngx = new Ngx(this.ctx);
-    private final Upscaler upscaler = new Upscaler(this.ctx, this.ngx);
-    private final SceneBindings sceneBindings = new SceneBindings(this.ctx, this.uniforms, this.tlas, this.textures,
+    private final FrameUniforms uniforms = new FrameUniforms(this.gpu, this.lights, this.wakes, this.modSky);
+    private final Caustics caustics = new Caustics(this.gpu, this.uniforms, this.waves);
+    private final FrameTargets targets = new FrameTargets(this.gpu);
+    private final WeatherColumns weather = new WeatherColumns(this.gpu, this.textures);
+    private final SceneEffects effects = new SceneEffects(this.gpu, this.textures, this.entityLights);
+    private final FrameDenoisers denoiser = new FrameDenoisers(this.gpu);
+    private final Ngx ngx = new Ngx(this.gpu);
+    private final Upscaler upscaler = new Upscaler(this.gpu, this.ngx);
+    private final SceneBindings sceneBindings = new SceneBindings(this.gpu, this.uniforms, this.tlas, this.textures,
             this.lights, this.noise, this.waves, this.caustics, this.wakes, this.effects, this.modSky);
-    private final HdrOutput hdr = new HdrOutput(this.ctx);
-    private final PhotoFiles photoFiles = new PhotoFiles(this.ctx, this.hdr);
-    private final FrameWarp frameWarp = new FrameWarp(this.ctx);
-    private final FrameGenerator frameGenerator = new FrameGenerator(this.ctx, this.ngx, this.hdr);
-    private final FramePresenter framePresenter = new FramePresenter(this.ctx, this.frameGenerator, this.hdr);
+    private final HdrOutput hdr = new HdrOutput(this.gpu);
+    private final PhotoFiles photoFiles = new PhotoFiles(this.gpu, this.hdr);
+    private final FrameWarp frameWarp = new FrameWarp(this.gpu);
+    private final FrameGenerator frameGenerator = new FrameGenerator(this.gpu, this.ngx, this.hdr);
+    private final FramePresenter framePresenter = new FramePresenter(this.gpu, this.frameGenerator, this.hdr);
     /** Any will do until vanilla has one, as the loading screen hides that. */
     private final Matrix4f projection = new Matrix4f().setPerspective(1, 1, 1, 0.05F, true);
 
     private volatile boolean enabled = SunflowerConfig.HANDLER.instance().enabled;
-    private final RenderPasses passes = new RenderPasses(this.ctx, this.sceneBindings);
+    private final RenderPasses passes = new RenderPasses(this.gpu, this.sceneBindings);
     private final PhotoMode photoMode = new PhotoMode(
-            this.ctx, this.sceneBindings, this.uniforms.atmosphere());
+            this.gpu, this.sceneBindings, this.uniforms.atmosphere());
     /** {@code null} if there is none that the next frame could be compared to. */
     private @Nullable ShownPicture previous;
     private int frame;
@@ -151,7 +151,7 @@ public final class SunflowerRenderer implements AutoCloseable {
 
     private SunflowerRenderer(ShaderPreparation shaderPreparation) {
         this.shaderPreparation = shaderPreparation;
-        shaderPreparation.track(this.ctx.pipelines);
+        shaderPreparation.track(this.gpu.pipelines);
     }
 
     /** @param shaderPreparation holds the loading screen until the pipelines that the renderer starts with exist */
@@ -196,8 +196,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.tracesHands && this.isActive();
     }
 
-    public SunflowerVulkanContext context() {
-        return this.ctx;
+    public Gpu context() {
+        return this.gpu;
     }
 
     public SectionBlasManager sections() {
@@ -268,7 +268,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     }
 
     public DeviceReport deviceReport() {
-        return new DeviceReport(this, this.ctx.apiVersion, this.denoiser.status(), this.ngx.sdkVersion());
+        return new DeviceReport(this, this.gpu.apiVersion, this.denoiser.status(), this.ngx.sdkVersion());
     }
 
     /** What the last traced frame was made of, {@code null} if none was traced since the world or the mode changed. */
@@ -284,7 +284,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
 
         this.cachedStats = new RendererStats(
-                this.ctx.queryVramStats(),
+                this.gpu.queryVramStats(),
                 this.enabled,
                 this.sections.stats(this.upload),
                 this.distantTerrain.stats(),
@@ -297,11 +297,11 @@ public final class SunflowerRenderer implements AutoCloseable {
                         + this.photoMode.exposure().imageBytes(),
                 this.targets.reservoirBytes(),
                 this.denoiser.stats(),
-                this.ctx.mappedBuffers.stats(),
+                this.gpu.mappedBuffers.stats(),
                 this.frameWarp.stats(),
                 this.framePresenter.stats(),
                 this.frameStatus.status(),
-                this.ctx.profiler.timings());
+                this.gpu.profiler.timings());
         this.lastStatsUpdateNs = now;
         return this.cachedStats;
     }
@@ -421,12 +421,12 @@ public final class SunflowerRenderer implements AutoCloseable {
      * @param whenReloaded hears from {@link #pollShaderReload} whether it worked
      */
     public void reloadShaders(Consumer<Boolean> whenReloaded) {
-        this.ctx.pipelines.reload(whenReloaded);
+        this.gpu.pipelines.reload(whenReloaded);
     }
 
     /** Between two frames, as one frame is drawn with the shaders of one reload. */
     public void pollShaderReload() {
-        this.ctx.pipelines.poll();
+        this.gpu.pipelines.poll();
     }
 
     public ModSky modSky() {
@@ -439,7 +439,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
 
-        this.frame = (this.frame + 1) % SunflowerVulkanContext.FRAMES_IN_FLIGHT;
+        this.frame = (this.frame + 1) % Gpu.FRAMES_IN_FLIGHT;
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         DebugView debugView = config.debugView;
         this.frameGenerator.request(
@@ -482,8 +482,8 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (!latches) {
             this.beginGeneratedFrame(target, shown, view.frameMs());
         }
-        this.ctx.runTransient(cb -> {
-            this.ctx.profiler.begin(cb, this.frame, config.debugInfo);
+        this.gpu.runTransient(cb -> {
+            this.gpu.profiler.begin(cb, this.frame, config.debugInfo);
             this.recordScene(cb, view, camera.pos);
             if (debugView == DebugView.WIREFRAME) {
                 this.passes.screen.get(Shader.WIREFRAME).record(cb, this.frame, this.targets);
@@ -503,9 +503,9 @@ public final class SunflowerRenderer implements AutoCloseable {
         CameraView latched = latches ? this.frameWarp.latch(shown, camera) : shown;
         if (latches) {
             this.beginGeneratedFrame(target, latched, view.frameMs());
-            this.ctx.runTransient(cb -> {
+            this.gpu.runTransient(cb -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
-                this.ctx.profiler.mark(cb, Section.GAPS, "idle for late latch");
+                this.gpu.profiler.mark(cb, Section.GAPS, "idle for late latch");
                 this.show(cb, target, traced, look, pictureScale, latched, ahead);
             });
             this.frameWarp.submitPicture();
@@ -634,20 +634,20 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         // The generator's picture of the world is encoded for the display with HDR, and no backdrop for the hands.
         this.passes.hands.prepareBackdrop(generates && !this.hdr.display.isHdr());
-        this.ctx.runTransient(cb -> {
+        this.gpu.runTransient(cb -> {
             // Vanilla has just drawn its overlays there.
-            this.ctx.barriers.full(cb);
+            this.gpu.barriers.full(cb);
             long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
             long colorView = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
-            this.ctx.profiler.mark(cb, Section.GAPS, "world overlays");
+            this.gpu.profiler.mark(cb, Section.GAPS, "world overlays");
             long backdrop = VK12.VK_NULL_HANDLE;
             if (generates) {
                 backdrop = this.frameGenerator.keepWorldPicture(cb, colorImage, colorView);
-                this.ctx.profiler.count("generation snapshot pixels", (long) target.width * target.height);
-                this.ctx.profiler.mark(cb, Section.GENERATION, "generation snapshot");
+                this.gpu.profiler.count("generation snapshot pixels", (long) target.width * target.height);
+                this.gpu.profiler.mark(cb, Section.GENERATION, "generation snapshot");
             }
             this.passes.hands.draw(cb, backdrop, colorImage, colorView);
-            this.ctx.profiler.mark(cb, Section.POST, "hand overlay");
+            this.gpu.profiler.mark(cb, Section.POST, "hand overlay");
         });
     }
 
@@ -690,7 +690,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, PictureLook look,
                       int scale, CameraView view, CameraView ahead) {
         // The hands reuse post-processing scratch and exposure, and the warp and generation read the picture.
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
         if (this.handArea != null) {
             this.passes.hands.record(cb, this.frame, this.passes.post.exposure(), this.passes.post.scratch());
         }
@@ -711,7 +711,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
         SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), look, scale,
                 this.passes.post.scratch(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-        this.ctx.barriers.computeToOutput(cb);
+        this.gpu.barriers.computeToOutput(cb);
         this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
     }
 
@@ -722,37 +722,37 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.sections.update(cb, camera, this.upload);
         this.distantTerrain.update(cb, this.sections, this.upload);
         this.upload.endFrame();
-        this.ctx.profiler.mark(cb, Section.GEOMETRY, "terrain");
+        this.gpu.profiler.mark(cb, Section.GEOMETRY, "terrain");
         this.foliage.update(cb, this.frame, this.sections, view.wind(), camera);
-        this.ctx.profiler.mark(cb, Section.GEOMETRY, "foliage");
+        this.gpu.profiler.mark(cb, Section.GEOMETRY, "foliage");
         this.dynamic.build(cb, this.frame);
-        this.ctx.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
+        this.gpu.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
 
-        this.ctx.barriers.buildToBuild(cb);
+        this.gpu.barriers.buildToBuild(cb);
         this.tlas.build(cb, this.frame, this.sections, this.foliage, this.distantTerrain, this.dynamic, camera);
         this.sceneBindings.write(this.frame, this.targets);
         this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
         this.passes.skyPalette.dispatch(cb, this.frame, 1, 1);
-        this.ctx.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
+        this.gpu.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
         if (view.endBeams()) {
             SunflowerImage beams = this.sceneBindings.endBeams;
             this.passes.endBeams.descriptors.image(0, beams);
             this.passes.endBeams.dispatch(cb, this.frame, beams.width, beams.height);
-            this.ctx.profiler.mark(cb, Section.LIGHTING, "end_beams");
+            this.gpu.profiler.mark(cb, Section.LIGHTING, "end_beams");
         }
         if (view.waterCaustics()) {
             this.caustics.record(cb, this.frame);
         }
         this.wakes.record(cb, this.frame, this.passes.wakeStep, this.passes.wakeSlope);
-        this.ctx.barriers.sceneToTracing(cb);
-        this.ctx.profiler.mark(cb, Section.LIGHTING, "caustics and wakes");
+        this.gpu.barriers.sceneToTracing(cb);
+        this.gpu.profiler.mark(cb, Section.LIGHTING, "caustics and wakes");
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them. */
     private void recordLight(VkCommandBuffer cb, FrameView view) {
         Map<ScreenPass.Shader, ScreenPass> screen = this.passes.screen;
         screen.get(view.rainPuddles() ? Shader.GBUFFER : Shader.GBUFFER_DRY).record(cb, this.frame, this.targets);
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
 
         // These don't depend on each other, so the GPU may overlap them.
         if (view.denoisesDiffuse() || view.denoisesSpecular()) {
@@ -768,10 +768,10 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         if (view.emissiveLights()) {
             screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.frame, this.targets);
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             screen.get(Shader.RESTIR_DI_SPATIAL).record(cb, this.frame, this.targets);
         }
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
 
         // Nor do these.
         if (view.waterCaustics()) {
@@ -794,7 +794,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         } else if (view.diffuseLight()) {
             for (int path = 0; path < view.lightPaths(); path++) {
                 if (path > 0) {
-                    this.ctx.barriers.computeToCompute(cb);
+                    this.gpu.barriers.computeToCompute(cb);
                 }
                 screen.get(Shader.GI_DIFFUSE).recordPath(cb, this.frame, this.targets, path);
             }
@@ -802,20 +802,20 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (view.specularLight()) {
             screen.get(Shader.GI_SPECULAR).record(cb, this.frame, this.targets);
         }
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
 
         if (view.restirPt()) {
             screen.get(Shader.RESTIR_PT_TEMPORAL).record(cb, this.frame, this.targets);
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             screen.get(Shader.RESTIR_PT_SPATIAL).record(cb, this.frame, this.targets);
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
         }
         if (view.lightChanges()) {
             screen.get(Shader.LIGHT_CHANGE).record(cb, this.frame, this.targets);
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             screen.get(Shader.LIGHT_CONFIDENCE).record(cb, this.frame, this.targets);
         }
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
     }
 
     private void denoise(VkCommandBuffer cb, FrameView view, DebugView debugView) {
@@ -825,7 +825,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             return;
         }
         this.denoiser.record(cb, this.frame, view, this.targets);
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
     }
 
     /**
@@ -834,11 +834,11 @@ public final class SunflowerRenderer implements AutoCloseable {
      */
     private void recordTranslucency(VkCommandBuffer cb, FrameView view, Map<Target, SunflowerImage> smooth) {
         this.passes.screen.get(Shader.TRANSLUCENCY).record(cb, this.frame, this.targets, smooth);
-        this.ctx.barriers.computeToCompute(cb);
+        this.gpu.barriers.computeToCompute(cb);
 
         if (view.volumetrics()) {
             this.passes.screen.get(Shader.VOLUMETRIC).record(cb, this.frame, this.targets);
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
         }
     }
 
@@ -848,7 +848,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.passes.composite.record(cb, this.frame, this.targets, smooth, this.modSky.view());
         if (view.needsGuides()) {
             // Its debug view goes over that of the composite.
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             this.passes.screen.get(Shader.RECONSTRUCTION_GUIDES).record(cb, this.frame, this.targets);
         }
         if (!view.picture().isFinished()) {
@@ -860,21 +860,21 @@ public final class SunflowerRenderer implements AutoCloseable {
             // Orders itself.
             scene = this.upscaler.record(cb, this.targets, view);
         } else {
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
         }
         if (view.antiAliases()) {
             this.passes.temporalAntiAliasing.record(cb, this.frame, this.targets);
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             scene = this.targets.image(Target.ANTI_ALIASED);
         }
         if (this.passes.weather.isNeeded()) {
             this.passes.weather.record(cb, this.frame, view, this.targets, scene, this.weather);
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             scene = this.passes.weather.picture();
         }
         if (this.photoMode.isOpen()) {
             this.photoMode.exposure().record(cb, this.frame, scene, view.photo());
-            this.ctx.barriers.computeToCompute(cb);
+            this.gpu.barriers.computeToCompute(cb);
             scene = this.photoMode.exposure().picture(view.pictureScale());
         }
         this.passes.post.record(cb, this.frame, this.targets, scene,
@@ -916,6 +916,6 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.textures.close();
         this.noise.close();
         this.waves.close();
-        this.ctx.close();
+        this.gpu.close();
     }
 }

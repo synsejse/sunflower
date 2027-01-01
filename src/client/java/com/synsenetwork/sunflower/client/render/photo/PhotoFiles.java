@@ -5,11 +5,11 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
 import com.synsenetwork.sunflower.client.render.warp.TracedPicture;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -59,13 +59,13 @@ public final class PhotoFiles {
     /** Of the chunk cICP, numbered as in ITU-T H.273: Rec. 2020 colors, the PQ curve, RGB, and the full range. */
     private static final byte[] HDR10 = {9, 16, 0, 1};
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final HdrOutput hdr;
     /** Those of this session. A file only appears a while after its name was picked. */
     private final Set<String> names = new HashSet<>();
 
-    public PhotoFiles(SunflowerVulkanContext ctx, HdrOutput hdr) {
-        this.ctx = ctx;
+    public PhotoFiles(Gpu gpu, HdrOutput hdr) {
+        this.gpu = gpu;
         this.hdr = hdr;
     }
 
@@ -94,7 +94,7 @@ public final class PhotoFiles {
                 new TextureTarget("Sunflower photo", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
         long color = ((VulkanGpuTextureView) photo.getColorTextureView()).vkImageView();
         long depth = ((VulkanGpuTextureView) photo.getDepthTextureView()).vkImageView();
-        this.ctx.runTransient(cb -> this.hdr.showForFile(cb, picture, color, depth, width, height));
+        this.gpu.runTransient(cb -> this.hdr.showForFile(cb, picture, color, depth, width, height));
 
         Screenshot.grab(Minecraft.getInstance().gameDirectory, file, photo, 1, whenSaved);
         photo.destroyBuffers();
@@ -103,23 +103,23 @@ public final class PhotoFiles {
     private void saveHdr(TracedPicture picture, int width, int height, Path file, Consumer<Component> whenSaved) {
         int usage = VK12.VK_IMAGE_USAGE_STORAGE_BIT | VK12.VK_IMAGE_USAGE_SAMPLED_BIT;
         int sampleCount = width * height * CHANNELS;
-        SunflowerBuffer copy = SunflowerBuffer.hostReadable(this.ctx, "HDR photo", (long) sampleCount * Short.BYTES,
+        SunflowerBuffer copy = SunflowerBuffer.hostReadable(this.gpu, "HDR photo", (long) sampleCount * Short.BYTES,
                 VK12.VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-        try (SunflowerImage backdrop = new SunflowerImage(this.ctx, "HDR photo without highlights",
+        try (SunflowerImage backdrop = new SunflowerImage(this.gpu, "HDR photo without highlights",
                      VK12.VK_FORMAT_R8G8B8A8_UNORM, width, height, usage);
-             SunflowerImage graded = new SunflowerImage(this.ctx, "graded HDR photo",
+             SunflowerImage graded = new SunflowerImage(this.gpu, "graded HDR photo",
                      VK12.VK_FORMAT_R16G16B16A16_SFLOAT, width, height, usage);
-             SunflowerImage encoded = new SunflowerImage(this.ctx, "encoded HDR photo",
+             SunflowerImage encoded = new SunflowerImage(this.gpu, "encoded HDR photo",
                      VK12.VK_FORMAT_R16G16B16A16_SFLOAT, width, height,
                      usage | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
-            this.ctx.runTransient(cb -> {
+            this.gpu.runTransient(cb -> {
                 this.hdr.encodeForFile(cb, picture, backdrop, graded, encoded);
                 this.readBack(cb, encoded, copy);
             });
         }
 
         // That is once the GPU has finished this frame.
-        this.ctx.queueForDestroy(() -> {
+        this.gpu.queueForDestroy(() -> {
             short[] samples = new short[sampleCount];
             copy.mapped().asShortBuffer().get(samples);
             copy.close();
@@ -128,14 +128,14 @@ public final class PhotoFiles {
     }
 
     private void readBack(VkCommandBuffer cb, SunflowerImage image, SunflowerBuffer copy) {
-        this.ctx.barriers.computeToCopy(cb);
+        this.gpu.barriers.computeToCopy(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkBufferImageCopy.Buffer region = VkBufferImageCopy.calloc(1, stack);
             region.imageSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.imageExtent().set(image.width, image.height, 1);
             VK12.vkCmdCopyImageToBuffer(cb, image.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, copy.handle, region);
         }
-        this.ctx.barriers.copyToHost(cb);
+        this.gpu.barriers.copyToHost(cb);
     }
 
     /**

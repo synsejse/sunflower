@@ -1,7 +1,7 @@
-package com.synsenetwork.sunflower.client.vulkan.pipeline;
+package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.Sunflower;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
 
@@ -42,7 +42,7 @@ public final class ShaderPipelines {
     private static final int SPIRV_HEADER_BYTES = 5 * Integer.BYTES;
     private static final double NANOS_PER_MILLISECOND = 1e6;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final List<Pipeline> pipelines = new ArrayList<>();
     /** The compiles that {@link #register} started, in the order of registering. */
     private final List<CompletableFuture<Long>> compiles = new ArrayList<>();
@@ -57,8 +57,8 @@ public final class ShaderPipelines {
     private record Replacement(Pipeline pipeline, byte[] spirv, long handle) {
     }
 
-    public ShaderPipelines(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
+    public ShaderPipelines(Gpu gpu) {
+        this.gpu = gpu;
     }
 
     /**
@@ -85,7 +85,7 @@ public final class ShaderPipelines {
             this.pipelines.add(pipeline);
             return pipeline;
         } catch (RuntimeException e) {
-            this.ctx.queuePipelineForDestroy(VK12.VK_NULL_HANDLE, layout);
+            this.gpu.queuePipelineForDestroy(VK12.VK_NULL_HANDLE, layout);
             throw e;
         }
     }
@@ -111,7 +111,7 @@ public final class ShaderPipelines {
                 .handle((done, failure) -> {
                     Sunflower.LOGGER.info("Compiled {} pipelines on workers in {} ms", count,
                             String.format(Locale.ROOT, "%.1f", (System.nanoTime() - start) / NANOS_PER_MILLISECOND));
-                    this.ctx.pipelineCache.logTotals();
+                    this.gpu.pipelineCache.logTotals();
                     return null;
                 });
     }
@@ -150,7 +150,7 @@ public final class ShaderPipelines {
             return replacements;
         } catch (RuntimeException e) {
             for (Replacement replacement : replacements) {
-                VK12.vkDestroyPipeline(this.ctx.vkDevice(), replacement.handle, null);
+                VK12.vkDestroyPipeline(this.gpu.vkDevice(), replacement.handle, null);
             }
             Sunflower.LOGGER.error("Keeping the current shaders", e);
             return null;
@@ -173,7 +173,7 @@ public final class ShaderPipelines {
             pipeline.handle = replacement.handle;
             pipeline.spirv = replacement.spirv;
             if (replaced != VK12.VK_NULL_HANDLE) {
-                this.ctx.queueForDestroy(() -> VK12.vkDestroyPipeline(this.ctx.vkDevice(), replaced, null));
+                this.gpu.queueForDestroy(() -> VK12.vkDestroyPipeline(this.gpu.vkDevice(), replaced, null));
             }
         }
         Sunflower.LOGGER.info("Reloaded {} changed pipelines", replacements.size());
@@ -272,7 +272,7 @@ public final class ShaderPipelines {
                 ShaderPipelines.this.finishReload();
             }
             this.finishCompiling();
-            ShaderPipelines.this.ctx.queuePipelineForDestroy(this.handle, this.layout);
+            ShaderPipelines.this.gpu.queuePipelineForDestroy(this.handle, this.layout);
         }
     }
 }

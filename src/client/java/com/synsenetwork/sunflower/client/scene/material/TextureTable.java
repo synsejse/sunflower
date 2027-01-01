@@ -8,9 +8,9 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
-import com.synsenetwork.sunflower.client.vulkan.pipeline.DescriptorSets;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
+import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -47,7 +47,7 @@ public final class TextureTable implements AutoCloseable {
     private record Source(GpuTextureView view, GpuSampler sampler) {
     }
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     private final SunflowerImage white;
     private final long whiteSampler;
     /** What each slot holds, compared by identity. {@code null} for {@link #WHITE} and for unused slots. */
@@ -66,16 +66,16 @@ public final class TextureTable implements AutoCloseable {
     private int count;
     private boolean closed;
 
-    public TextureTable(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        int capacity = Math.min(MAX_TEXTURES, ctx.maxSampledTextures());
+    public TextureTable(Gpu gpu) {
+        this.gpu = gpu;
+        int capacity = Math.min(MAX_TEXTURES, gpu.maxSampledTextures());
         this.slots.defaultReturnValue(-1);
         this.views = new VulkanGpuTextureView[capacity];
         this.samplers = new VulkanGpuSampler[capacity];
 
-        this.white = new SunflowerImage(ctx, "white texture", VK12.VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
+        this.white = new SunflowerImage(gpu, "white texture", VK12.VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
                 VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        ctx.runTransient(cb -> {
+        gpu.runTransient(cb -> {
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 VkClearColorValue color = VkClearColorValue.calloc(stack)
                         .float32(0, 1).float32(1, 1).float32(2, 1).float32(3, 1);
@@ -87,7 +87,7 @@ public final class TextureTable implements AutoCloseable {
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pSampler = stack.mallocLong(1);
-            ctx.check(VK12.vkCreateSampler(ctx.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
+            gpu.check(VK12.vkCreateSampler(gpu.vkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default()
                     .magFilter(VK12.VK_FILTER_NEAREST)
                     .minFilter(VK12.VK_FILTER_NEAREST), null, pSampler), "Failed to create white texture sampler");
             this.whiteSampler = pSampler.get(0);
@@ -188,6 +188,6 @@ public final class TextureTable implements AutoCloseable {
         if (this.blockAtlasSampler != null) {
             this.blockAtlasSampler.close();
         }
-        this.ctx.queueForDestroy(() -> VK12.vkDestroySampler(this.ctx.vkDevice(), this.whiteSampler, null));
+        this.gpu.queueForDestroy(() -> VK12.vkDestroySampler(this.gpu.vkDevice(), this.whiteSampler, null));
     }
 }

@@ -2,10 +2,10 @@ package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerImage;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import org.lwjgl.system.MemoryStack;
@@ -15,12 +15,12 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.Locale;
+import javax.imageio.ImageIO;
 
 /**
  * Every frame generator that this machine runs. While the camera moves, the pictures that it puts between two frames
@@ -120,7 +120,7 @@ final class FrameGenerationScenes extends SceneGroup {
         this.settle();
         this.framesAlongWall(FRAMES, BLOCKS_PER_FRAME);
 
-        SunflowerVulkanContext ctx = SunflowerRenderer.instance().context();
+        Gpu gpu = SunflowerRenderer.instance().context();
         SunflowerImage image = this.context.computeOnClient(client ->
                 SunflowerRenderer.instance().frameGenerator().generatedPicture());
         if (image == null) {
@@ -128,10 +128,10 @@ final class FrameGenerationScenes extends SceneGroup {
                     + this.context.computeOnClient(client ->
                     SunflowerRenderer.instance().framePresenter().presentationIssue()));
         }
-        SunflowerBuffer buffer = this.context.computeOnClient(client -> SunflowerBuffer.hostReadable(ctx,
+        SunflowerBuffer buffer = this.context.computeOnClient(client -> SunflowerBuffer.hostReadable(gpu,
                 "generated frame of a test", (long) image.width * image.height * PIXEL_BYTES,
                 VK14.VK_BUFFER_USAGE_TRANSFER_DST_BIT));
-        this.context.runOnClient(client -> ctx.runTransient(cb -> this.copy(ctx, cb, image, buffer)));
+        this.context.runOnClient(client -> gpu.runTransient(cb -> this.copy(gpu, cb, image, buffer)));
         this.context.waitTicks(READBACK_TICKS);
 
         BufferedImage picture = this.context.computeOnClient(client ->
@@ -141,8 +141,8 @@ final class FrameGenerationScenes extends SceneGroup {
         return picture;
     }
 
-    private void copy(SunflowerVulkanContext ctx, VkCommandBuffer cb, SunflowerImage image, SunflowerBuffer buffer) {
-        ctx.barriers.full(cb);
+    private void copy(Gpu gpu, VkCommandBuffer cb, SunflowerImage image, SunflowerBuffer buffer) {
+        gpu.barriers.full(cb);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkBufferImageCopy.Buffer region = VkBufferImageCopy.calloc(1, stack);
             region.imageSubresource().aspectMask(VK14.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);

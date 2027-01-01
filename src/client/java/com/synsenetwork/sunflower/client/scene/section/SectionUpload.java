@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
-import com.synsenetwork.sunflower.client.vulkan.acceleration.BlasBatch;
-import com.synsenetwork.sunflower.client.vulkan.memory.SunflowerBuffer;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
@@ -32,11 +32,11 @@ public final class SectionUpload implements AutoCloseable {
             KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
                     | KHRAccelerationStructure.VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
 
-    private final SunflowerVulkanContext ctx;
+    private final Gpu gpu;
     /** Sections and distant meshes record separate batches with the same scratch, ordered by buildToBuild. */
     public final BlasBatch batch;
     private final SunflowerBuffer[][] pages =
-            new SunflowerBuffer[SunflowerVulkanContext.FRAMES_IN_FLIGHT][CACHED_PAGES];
+            new SunflowerBuffer[Gpu.FRAMES_IN_FLIGHT][CACHED_PAGES];
     private VkCommandBuffer cb;
     private int frame;
     private int nextPage;
@@ -44,9 +44,9 @@ public final class SectionUpload implements AutoCloseable {
     private @Nullable SunflowerBuffer overflow;
     private int usedBytes;
 
-    public SectionUpload(SunflowerVulkanContext ctx) {
-        this.ctx = ctx;
-        this.batch = new BlasBatch(ctx, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
+    public SectionUpload(Gpu gpu) {
+        this.gpu = gpu;
+        this.batch = new BlasBatch(gpu, BUILD_FLAGS, SectionGeometry.VERTEX_BYTES);
     }
 
     /** Vanilla has finished reading this frame slot's previous pages. */
@@ -68,12 +68,12 @@ public final class SectionUpload implements AutoCloseable {
             if (sizeBytes <= PAGE_BYTES && this.nextPage < CACHED_PAGES) {
                 SunflowerBuffer[] slot = this.pages[this.frame];
                 if (slot[this.nextPage] == null) {
-                    slot[this.nextPage] = SunflowerBuffer.hostVisible(this.ctx, "section upload", PAGE_BYTES, USAGE);
+                    slot[this.nextPage] = SunflowerBuffer.hostVisible(this.gpu, "section upload", PAGE_BYTES, USAGE);
                 }
                 this.page = slot[this.nextPage++];
             } else {
                 this.page = SunflowerBuffer.hostVisible(
-                        this.ctx, "section upload", Math.max(PAGE_BYTES, sizeBytes), USAGE);
+                        this.gpu, "section upload", Math.max(PAGE_BYTES, sizeBytes), USAGE);
                 this.overflow = this.page;
             }
             this.usedBytes = 0;

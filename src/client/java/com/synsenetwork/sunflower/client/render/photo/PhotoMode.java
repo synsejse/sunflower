@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.render.photo;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
+import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import com.synsenetwork.sunflower.client.render.photo.LongExposure.Scene;
 import com.synsenetwork.sunflower.client.render.post.PictureLook;
-import com.synsenetwork.sunflower.client.vulkan.SunflowerVulkanContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -53,8 +53,8 @@ public final class PhotoMode implements AutoCloseable {
     private @Nullable Consumer<Component> photoRequest;
 
     /** @throws RuntimeException if the shader fails to load */
-    public PhotoMode(SunflowerVulkanContext ctx, SceneBindings scene, Atmosphere atmosphere) {
-        this.exposure = new LongExposure(ctx, scene);
+    public PhotoMode(Gpu gpu, SceneBindings scene, Atmosphere atmosphere) {
+        this.exposure = new LongExposure(gpu, scene);
         this.atmosphere = atmosphere;
     }
 
