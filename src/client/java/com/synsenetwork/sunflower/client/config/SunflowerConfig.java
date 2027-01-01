@@ -219,10 +219,6 @@ public final class SunflowerConfig {
             + "Frame Generation, which needs an NVIDIA RTX 50. Everything else stays at 2.")
     public int frameMultiplier = MIN_FRAME_MULTIPLIER;
 
-    @SerialEntry(comment = "Cap traced FPS while generating frames so that all of them together match the display "
-            + "refresh rate. A lower Minecraft limit still applies.")
-    public boolean limitGeneratedFrames = false;
-
     @SerialEntry(comment = "Whose frame generation that is (FSR_4, FSR_3, DLSS), under the same conditions as "
             + "the upscaler. DLSS needs an NVIDIA RTX 40 or newer.")
     public FrameGeneratorKind frameGenerator = FrameGeneratorKind.FSR_4;

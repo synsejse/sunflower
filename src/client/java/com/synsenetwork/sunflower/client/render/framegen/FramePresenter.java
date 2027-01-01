@@ -277,7 +277,7 @@ public final class FramePresenter implements AutoCloseable {
         }
         this.pending = pictures;
 
-        if (this.generator.lastGenerated() != null && SunflowerConfig.HANDLER.instance().limitGeneratedFrames) {
+        if (this.generator.lastGenerated() != null) {
             this.limitToDisplay(this.picturesPerFrame + 1);
         }
     }

@@ -141,9 +141,7 @@ public final class SunflowerConfigScreen {
                                                 SunflowerConfig.MAX_FRAME_MULTIPLIER)
                                         .step(1)
                                         .formatValue(value -> Component.literal(value + "x")))
-                                .build(),
-                        this.toggle("limit_generated_frames", c -> c.limitGeneratedFrames,
-                                (c, value) -> c.limitGeneratedFrames = value)),
+                                .build()),
                 this.group("warp",
                         this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value)),
                 this.group("scene",
@@ -416,7 +414,7 @@ public final class SunflowerConfigScreen {
             case "eye_adaptation_strength" -> c.eyeAdaptation ? null : "eye_adaptation";
             case "bloom_strength", "bloom_fog" -> c.bloom ? null : "bloom";
             case "portal_edge_effect" -> c.specialPortals ? null : "special_portals";
-            case "frame_multiplier", "limit_generated_frames" -> c.frameGeneration ? null : "frame_generation";
+            case "frame_multiplier" -> c.frameGeneration ? null : "frame_generation";
             case "taa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;
         };

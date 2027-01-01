@@ -49,7 +49,6 @@ final class FrameGenerationScenes extends SceneGroup {
         this.configure(config -> {
             config.eyeAdaptation = false;
             config.frameWarp = false;
-            config.limitGeneratedFrames = false;
         });
 
         BufferedImage halfway = this.pictureAt("generated_truth", FRAMES - 0.5);
@@ -83,7 +82,6 @@ final class FrameGenerationScenes extends SceneGroup {
         this.configure(config -> {
             config.eyeAdaptation = defaults.eyeAdaptation;
             config.frameWarp = defaults.frameWarp;
-            config.limitGeneratedFrames = defaults.limitGeneratedFrames;
             config.frameGenerator = defaults.frameGenerator;
             config.frameMultiplier = defaults.frameMultiplier;
             config.frameGeneration = defaults.frameGeneration;

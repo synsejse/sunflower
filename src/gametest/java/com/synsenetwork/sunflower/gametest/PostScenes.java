@@ -156,7 +156,6 @@ final class PostScenes extends SceneGroup {
         this.configure(config -> {
             config.frameGenerator = FrameGeneratorKind.FSR_3;
             config.frameGeneration = true;
-            config.limitGeneratedFrames = true;
         });
         this.settle();
         this.context.waitTicks(STATISTICS_TICKS);
@@ -190,7 +189,6 @@ final class PostScenes extends SceneGroup {
         // At native size without a warp the generator takes the traced depth and picture motion directly.
         this.configure(config -> {
             config.debugView = DebugView.NONE;
-            config.limitGeneratedFrames = false;
             config.frameWarp = false;
             config.upscaling = UpscalingMode.OFF;
         });

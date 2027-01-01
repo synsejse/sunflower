@@ -275,7 +275,8 @@ Experimental and off by default.
 - **Low frame rates**. Thin vines broke up into dots in a fast flight at 11 traced frames per second. Areas that have
   just come into view have no motion to go by.
 - **Pacing on a real display** hasn't been measured, neither with variable refresh rate or VSync nor through resizes and
-  switches to full screen. **Match Display Refresh Rate** caps the frame rate, but can't promise when a picture appears.
+  switches to full screen. The cap on the frame rate can't promise when a picture
+  appears.
 - **Swapchain images**. If the display's surface allows too few, frame generation stays off and says why.
 
 ## FSR 3.1
