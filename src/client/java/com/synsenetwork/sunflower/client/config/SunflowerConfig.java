@@ -131,12 +131,6 @@ public final class SunflowerConfig {
             + "pixels and frames before they are smoothed (NVIDIA's ReSTIR PT). Takes longer. Needs diffuseGi.")
     public boolean restirPt = false;
 
-    @SerialEntry(comment = "Smooth indirect light and the light of emissive blocks with NVIDIA's denoiser.")
-    public boolean denoiseDiffuse = true;
-
-    @SerialEntry(comment = "Smooth reflections and the highlights of emissive blocks with NVIDIA's denoiser.")
-    public boolean denoiseSpecular = true;
-
     @SerialEntry(comment = "Trace reflections.")
     public boolean specularReflections = true;
 
@@ -189,9 +183,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Let light-emitting blocks glow in the air around them. Needs emissiveLights.")
     public boolean coloredLightFog = true;
 
-    @SerialEntry(comment = "Average volumetric light and colored light fog over time, which takes away their grain.")
-    public boolean denoiseVolumetrics = true;
-
     @SerialEntry(comment = "Brightness multiplier for everything that glows in the air (0.0 to 2.0).")
     public float volumetricIntensity = 1.0f;
 
@@ -240,7 +231,7 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Whose upscaler that is (FSR_4, FSR_3, DLSS, DLSS_RAY_RECONSTRUCTION). Each needs a GPU "
             + "that runs it and its library, which the mod's jar for your system brings along, and upscaling stays "
             + "off without either. FSR_3 runs on any GPU. DLSS at NATIVE is DLAA. DLSS_RAY_RECONSTRUCTION smooths the "
-            + "light too, in place of denoiseDiffuse, denoiseSpecular and what softens shadows.")
+            + "light and shadows too, in place of NVIDIA's denoiser.")
     public UpscalerKind upscaler = UpscalerKind.FSR_4;
 
     @SerialEntry(comment = "Show generated pictures between every two traced frames, which multiplies the "

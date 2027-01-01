@@ -189,11 +189,8 @@ public final class SunflowerConfigScreen {
                         this.toggle("restir_pt", c -> c.restirPt, (c, value) -> c.restirPt = value),
                         this.toggle("specular_reflections", c -> c.specularReflections,
                                 (c, value) -> c.specularReflections = value),
-                        this.toggle("emissive_lights", c -> c.emissiveLights, (c, value) -> c.emissiveLights = value),
-                        this.toggle("denoise_diffuse", c -> c.denoiseDiffuse,
-                                (c, value) -> c.denoiseDiffuse = value, renderer -> renderer.denoisers().whyNot()),
-                        this.toggle("denoise_specular", c -> c.denoiseSpecular,
-                                (c, value) -> c.denoiseSpecular = value, renderer -> renderer.denoisers().whyNot())),
+                        this.toggle("emissive_lights", c -> c.emissiveLights,
+                                (c, value) -> c.emissiveLights = value)),
                 this.group("intensities",
                         this.slider("sun_intensity", c -> c.sunIntensity, (c, value) -> c.sunIntensity = value,
                                 0.2f, 2.5f, SLIDER_STEP, this::percent),
@@ -213,8 +210,6 @@ public final class SunflowerConfigScreen {
                                 (c, value) -> c.lightshaftSmoke = value),
                         this.toggle("colored_light_fog", c -> c.coloredLightFog,
                                 (c, value) -> c.coloredLightFog = value),
-                        this.toggle("denoise_volumetrics", c -> c.denoiseVolumetrics,
-                                (c, value) -> c.denoiseVolumetrics = value),
                         this.slider("volumetric_intensity", c -> c.volumetricIntensity,
                                 (c, value) -> c.volumetricIntensity = value, 0, 2, SLIDER_STEP, this::percent)),
                 this.group("clouds",
@@ -434,13 +429,10 @@ public final class SunflowerConfigScreen {
             case "water_wakes" -> c.waterWaves ? null : "water_waves";
             case "restir_pt" -> c.diffuseGi ? null : "diffuse_gi";
             case "light_bounces" -> c.diffuseGi || c.specularReflections || c.translucentLight ? null : "diffuse_gi";
-            case "denoise_diffuse" -> !c.diffuseGi && !c.emissiveLights ? "diffuse_light" : this.otherDenoiser();
-            case "denoise_specular" ->
-                    !c.specularReflections && !c.emissiveLights ? "specular_light" : this.otherDenoiser();
             case "glowing_ores", "lava_crust" -> c.integratedPbr ? null : "integrated_pbr";
             case "colored_light_fog", "entity_dynamic_lights" -> c.emissiveLights ? null : "emissive_lights";
             case "lightshaft_smoke" -> c.volumetricLight ? null : "volumetric_light";
-            case "denoise_volumetrics", "volumetric_intensity" ->
+            case "volumetric_intensity" ->
                     c.volumetricLight || (c.emissiveLights && c.coloredLightFog) ? null : "volumes";
             case "cloud_altitude", "cloud_shadows" -> c.clouds ? null : "clouds";
             case "eye_adaptation_strength" -> c.eyeAdaptation ? null : "eye_adaptation";
@@ -451,13 +443,6 @@ public final class SunflowerConfigScreen {
             case "taa" -> c.upscaling == UpscalingMode.OFF || this.upscalerUnavailable() ? null : "native_aa";
             default -> null;
         };
-    }
-
-    /** What the switches of our denoisers require while the upscaler takes their place, or {@code null}. */
-    private @Nullable String otherDenoiser() {
-        boolean isReconstructed = this.config.upscaler == UpscalerKind.DLSS_RAY_RECONSTRUCTION
-                && this.config.upscaling != UpscalingMode.OFF && !this.upscalerUnavailable();
-        return isReconstructed ? "other_upscaler" : this.denoiserLibrary();
     }
 
     /** NVIDIA's NRD, if it is missing, or {@code null}. */

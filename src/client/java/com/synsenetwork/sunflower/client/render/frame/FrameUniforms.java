@@ -85,11 +85,10 @@ public final class FrameUniforms implements AutoCloseable {
     /**
      * A frame as the next one has to know it, to tell what of it still holds.
      *
-     * @param medium            what the camera is in
-     * @param cloudAltitude     of the clouds, if there are any
-     * @param smoothVolumetrics whether the light in the air is averaged over time
+     * @param medium        what the camera is in
+     * @param cloudAltitude of the clouds, if there are any
      */
-    private record PastFrame(FrameView view, FogType medium, int cloudAltitude, boolean smoothVolumetrics) {
+    private record PastFrame(FrameView view, FogType medium, int cloudAltitude) {
     }
 
     private final LightGrid lights;
@@ -147,8 +146,7 @@ public final class FrameUniforms implements AutoCloseable {
         this.frameIndex++;
         this.atmosphere.beginFrame(state, camera.camera());
         FrameView view = this.viewOf(camera, state, picture, photo, config, hasDenoiser);
-        PastFrame now = new PastFrame(
-                view, vanilla.fogType, config.cloudAltitude, view.airGrid() && config.denoiseVolumetrics);
+        PastFrame now = new PastFrame(view, vanilla.fogType, config.cloudAltitude);
         // Motion goes on from the previous camera even when the pictures can't be compared.
         PastFrame before = this.previous != null ? this.previous : now;
         CameraView previousCamera = before.view().camera();
@@ -204,8 +202,8 @@ public final class FrameUniforms implements AutoCloseable {
         boolean specularLight = emissiveLights || config.specularReflections;
         boolean isRaw = photo != null && photo.isRaw();
         boolean reconstructed = picture.reconstructed() && photo == null;
-        boolean denoisesDiffuse = diffuseLight && config.denoiseDiffuse && !isRaw && !reconstructed;
-        boolean denoisesSpecular = specularLight && config.denoiseSpecular && !isRaw && !reconstructed;
+        boolean denoisesDiffuse = diffuseLight && !isRaw && !reconstructed;
+        boolean denoisesSpecular = specularLight && !isRaw && !reconstructed;
         int lightPaths = config.diffuseGi && isRaw ? RAW_LIGHT_PATHS : 1;
         int lightBounces = Math.clamp(
                 config.lightBounces, isRaw ? MIN_RAW_LIGHT_BOUNCES : 1, SunflowerConfig.MAX_LIGHT_BOUNCES);
@@ -303,8 +301,7 @@ public final class FrameUniforms implements AutoCloseable {
         }
 
         FrameView last = before.view();
-        boolean volumetrics = now.smoothVolumetrics() && before.smoothVolumetrics()
-                && view.coloredLightFog() == last.coloredLightFog();
+        boolean volumetrics = view.airGrid() && last.airGrid() && view.coloredLightFog() == last.coloredLightFog();
         // Under water, the sky that clouds fade into is too bright until composite_pass.slang dims it, so their average
         // would show as a pale ghost above the surface.
         boolean clouds = view.clouds() && last.clouds() && now.cloudAltitude() == before.cloudAltitude()

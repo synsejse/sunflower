@@ -35,18 +35,24 @@ final class LightDenoiserScenes extends SceneGroup {
         this.checkMethod(NrdMethod.RELAX_DIFFUSE_SPECULAR);
         this.screenshot("denoiser_both");
 
-        this.configure(config -> config.denoiseSpecular = false);
+        this.configure(config -> {
+            config.emissiveLights = false;
+            config.specularReflections = false;
+        });
         this.checkMethod(NrdMethod.RELAX_DIFFUSE);
         this.screenshot("denoiser_diffuse_only");
 
         this.configure(config -> {
-            config.denoiseSpecular = true;
-            config.denoiseDiffuse = false;
+            config.specularReflections = true;
+            config.diffuseGi = false;
         });
         this.checkMethod(NrdMethod.RELAX_SPECULAR);
         this.screenshot("denoiser_specular_only");
 
-        this.configure(config -> config.denoiseDiffuse = true);
+        this.configure(config -> {
+            config.emissiveLights = true;
+            config.diffuseGi = true;
+        });
         this.checkMethod(NrdMethod.RELAX_DIFFUSE_SPECULAR);
         this.toggleHud();
         this.run("gamemode creative @a");

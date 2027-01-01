@@ -79,21 +79,13 @@ final class LightScenes extends SceneGroup {
             config.specularReflections = true;
         });
 
-        for (DebugView view : new DebugView[]{DebugView.RESTIR_DI, DebugView.DIFFUSE_GI, DebugView.SPECULAR_GI}) {
+        // The denoiser has to leave both kinds of light as bright as they were.
+        for (DebugView view : new DebugView[]{DebugView.RESTIR_DI, DebugView.NOISY_DIFFUSE, DebugView.DIFFUSE_GI,
+                DebugView.NOISY_SPECULAR, DebugView.SPECULAR_GI}) {
             this.configure(config -> config.debugView = view);
             this.screenshot("lights_debug_" + view.name().toLowerCase(Locale.ROOT));
         }
         this.configure(config -> config.debugView = DebugView.NONE);
-        this.denoiserShots("lights");
-        // One without the other runs another method of NRD's.
-        this.configure(config -> config.denoiseSpecular = false);
-        this.screenshot("lights_denoised_diffuse_only");
-        this.configure(config -> {
-            config.denoiseSpecular = true;
-            config.denoiseDiffuse = false;
-        });
-        this.screenshot("lights_denoised_specular_only");
-        this.configure(config -> config.denoiseDiffuse = true);
 
         this.goTo(NOON, "194.5 -59 1.5 0 30");
         this.screenshot("lights_torch_closeup");

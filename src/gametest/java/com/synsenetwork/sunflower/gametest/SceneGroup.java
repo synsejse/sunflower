@@ -199,23 +199,6 @@ abstract class SceneGroup {
         }
     }
 
-    /** The picture and both kinds of light without the denoiser, and the light with it, which must be as bright. */
-    final void denoiserShots(String name) {
-        for (boolean denoises : new boolean[]{false, true}) {
-            this.configure(config -> {
-                config.denoiseDiffuse = denoises;
-                config.denoiseSpecular = denoises;
-            });
-            String suffix = denoises ? "_denoised" : "_noisy";
-            this.screenshot(name + suffix);
-            for (DebugView view : new DebugView[]{DebugView.DIFFUSE_GI, DebugView.SPECULAR_GI}) {
-                this.configure(config -> config.debugView = view);
-                this.screenshot(name + suffix + "_" + view.name().toLowerCase(Locale.ROOT));
-            }
-            this.configure(config -> config.debugView = DebugView.NONE);
-        }
-    }
-
     final void goTo(int time, String pose) {
         this.run("time set " + time);
         this.teleport(pose);

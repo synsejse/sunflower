@@ -211,8 +211,7 @@ final class SettingsScenes extends SceneGroup {
                 SunflowerRenderer renderer = SunflowerRenderer.instance();
                 String report = renderer.deviceReport().shareable();
                 if (renderer.currentFrame().upscaler() != null || !report.contains("not running")
-                        || !this.option(menu, "taa", Boolean.class).available()
-                        || !this.option(menu, "denoise_diffuse", Boolean.class).available()) {
+                        || !this.option(menu, "taa", Boolean.class).available()) {
                     throw new AssertionError("Unsupported " + kind + " was not reported as not running");
                 }
                 if (client.gui.toastManager().getToast(SystemToast.class, ProblemNotices.TOAST) == null) {
