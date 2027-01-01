@@ -26,7 +26,7 @@ public abstract class LoadingOverlayMixin {
             target = "Lnet/minecraft/server/packs/resources/ReloadInstance;getActualProgress()F"))
     private float sunflower$countShaders(float progress) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer == null ? progress : renderer.shaderPreparation().progress(progress);
+        return renderer == null ? progress : renderer.shaderPreparation.progress(progress);
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
@@ -34,7 +34,7 @@ public abstract class LoadingOverlayMixin {
                                                CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.shaderPreparation().extractLine(graphics, this.minecraft.font);
+            renderer.shaderPreparation.extractLine(graphics, this.minecraft.font);
         }
     }
 }

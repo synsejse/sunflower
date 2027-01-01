@@ -22,7 +22,7 @@ public abstract class ClientPacketListenerMixin {
         boolean isFiery = particle == ParticleTypes.EXPLOSION || particle == ParticleTypes.EXPLOSION_EMITTER;
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (isFiery && renderer != null && renderer.isEnabled()) {
-            renderer.entityLights().explode(packet.center(), packet.radius());
+            renderer.scene.entityLights.explode(packet.center(), packet.radius());
         }
     }
 }

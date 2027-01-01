@@ -94,7 +94,7 @@ public abstract class LevelRendererMixin implements ModSky.Source {
      */
     @Inject(method = "executeSolid", at = @At("HEAD"))
     private void sunflower$hideBackdrops(CallbackInfo ci, @Local(argsOnly = true) RenderPass renderPass) {
-        if (this.sunflower$isTracing() && !SunflowerRenderer.instance().modSky().isDrawing()) {
+        if (this.sunflower$isTracing() && !SunflowerRenderer.instance().environment.modSky.isDrawing()) {
             // The frontend refuses an empty scissor.
             ((FrontendRenderPassAccessor) renderPass).sunflower$backend().enableScissor(0, 0, 0, 0);
         }
@@ -121,7 +121,7 @@ public abstract class LevelRendererMixin implements ModSky.Source {
                     + "Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
     private boolean sunflower$noFeaturesInSky(PreparedFrame features, RenderPass renderPass) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer == null || !renderer.modSky().isDrawing();
+        return renderer == null || !renderer.environment.modSky.isDrawing();
     }
 
     /** Everything submitted as a feature goes through the dynamic scene first, except for the block outline. */
@@ -133,8 +133,8 @@ public abstract class LevelRendererMixin implements ModSky.Source {
         }
 
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        renderer.beginCapture(state);
-        return renderer.dynamic().collector(collector);
+        renderer.scene.beginCapture(state);
+        return renderer.scene.dynamic.collector(collector);
     }
 
     @WrapOperation(method = "submitEntities", at = @At(value = "INVOKE",

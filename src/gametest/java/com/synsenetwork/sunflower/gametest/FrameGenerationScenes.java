@@ -54,7 +54,7 @@ final class FrameGenerationScenes extends SceneGroup {
         LOGGER.info("A traced frame is {} of 255 off the picture halfway to the one before", frameError);
         for (FrameGeneratorKind kind : FrameGeneratorKind.values()) {
             String reason = this.context.computeOnClient(client ->
-                    SunflowerRenderer.instance().frameGenerator().whyNot(kind));
+                    SunflowerRenderer.instance().output.frameGenerator.whyNot(kind));
             if (reason != null) {
                 LOGGER.info("{} doesn't run here: {}", kind, reason);
                 continue;
@@ -69,7 +69,7 @@ final class FrameGenerationScenes extends SceneGroup {
 
             // The GPU may be able to make more than the settings offer.
             int most = Math.min(SunflowerConfig.MAX_GENERATED_FRAMES, this.context.computeOnClient(client ->
-                    SunflowerRenderer.instance().frameGenerator().maxPictures(kind)));
+                    SunflowerRenderer.instance().output.frameGenerator.maxPictures(kind)));
             for (int pictures = 2; pictures <= most; pictures++) {
                 this.checkLastPicture(kind, pictures, halfway, frame);
             }
@@ -117,13 +117,13 @@ final class FrameGenerationScenes extends SceneGroup {
         this.settle();
         this.framesAlongWall(FRAMES, BLOCKS_PER_FRAME);
 
-        Gpu gpu = SunflowerRenderer.instance().gpu();
+        Gpu gpu = SunflowerRenderer.instance().gpu;
         SunflowerImage image = this.context.computeOnClient(client ->
-                SunflowerRenderer.instance().frameGenerator().generatedPicture());
+                SunflowerRenderer.instance().output.frameGenerator.generatedPicture());
         if (image == null) {
             throw new AssertionError(kind + " could be loaded but generates nothing: "
                     + this.context.computeOnClient(client ->
-                    SunflowerRenderer.instance().framePresenter().presentationIssue()));
+                    SunflowerRenderer.instance().output.framePresenter.presentationIssue()));
         }
         SunflowerBuffer buffer = this.context.computeOnClient(client -> SunflowerBuffer.hostReadable(gpu,
                 "generated frame of a test", (long) image.width * image.height * PIXEL_BYTES,

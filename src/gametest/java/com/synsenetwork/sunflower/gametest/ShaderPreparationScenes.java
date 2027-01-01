@@ -17,7 +17,7 @@ final class ShaderPreparationScenes {
     /** The test starts once the loading screen has gone, so by then every pipeline has to be compiled. */
     void titleScreen() {
         this.context.runOnClient(client -> {
-            if (SunflowerRenderer.instance().shaderPreparation().isWaiting()) {
+            if (SunflowerRenderer.instance().shaderPreparation.isWaiting()) {
                 throw new AssertionError("The loading screen went before the shaders were compiled");
             }
         });

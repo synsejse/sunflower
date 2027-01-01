@@ -29,12 +29,12 @@ public abstract class ChunkSectionsToRenderMixin {
 
         ci.cancel();
         FrontendRenderPassAccessor pass = (FrontendRenderPassAccessor) renderPass;
-        if (renderer.modSky().isDrawing()) {
+        if (renderer.environment.modSky.isDrawing()) {
             pass.sunflower$backend().enableScissor(0, 0, 0, 0);
             return;
         }
         if (group == ChunkSectionLayerGroup.OPAQUE) {
-            renderer.modSky().endHidden(pass.sunflower$boundPipeline() != null);
+            renderer.environment.modSky.endHidden(pass.sunflower$boundPipeline() != null);
         }
         renderPass.disableScissor();
     }

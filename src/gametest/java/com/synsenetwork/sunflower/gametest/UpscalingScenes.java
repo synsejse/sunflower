@@ -48,7 +48,7 @@ final class UpscalingScenes extends SceneGroup {
 
         for (UpscalerKind kind : UpscalerKind.values()) {
             String reason = this.context.computeOnClient(
-                    client -> SunflowerRenderer.instance().upscaler().whyNot(kind));
+                    client -> SunflowerRenderer.instance().picture.upscaler.whyNot(kind));
             if (reason != null) {
                 LOGGER.info("{} doesn't run here: {}", kind, reason);
                 continue;

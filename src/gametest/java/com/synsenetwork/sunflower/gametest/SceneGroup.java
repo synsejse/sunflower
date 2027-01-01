@@ -266,7 +266,7 @@ abstract class SceneGroup {
             this.context.waitTick();
             boolean isMeshed = this.context.computeOnClient(client -> client.levelRenderer.hasRenderedAllSections());
             int current = this.context.computeOnClient(client ->
-                    SunflowerRenderer.instance().sections().instanceCount());
+                    SunflowerRenderer.instance().scene.sections.instanceCount());
             quietTicks = isMeshed && current == sections ? quietTicks + 1 : 0;
             sections = current;
         }
@@ -378,7 +378,7 @@ abstract class SceneGroup {
         this.settle();
         this.context.getInput().pressKey(InputConstants.KEY_F2);
         this.context.getInput().pressKey(InputConstants.KEY_H);
-        this.context.waitFor(client -> SunflowerRenderer.instance().photoMode().exposure().rawFrames()
+        this.context.waitFor(client -> SunflowerRenderer.instance().photoMode.exposure().rawFrames()
                 >= LONG_EXPOSURE_FRAMES, MAX_EXPOSURE_TICKS);
         BufferedImage picture = this.picture(this.screenshotNow(name));
         this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
@@ -450,7 +450,7 @@ abstract class SceneGroup {
      */
     private void compareWithLongExposure(String name) {
         boolean isWorld = this.context.computeOnClient(client -> client.gui.screen() == null
-                && SunflowerRenderer.instance().isActive() && !SunflowerRenderer.instance().photoMode().isOpen()
+                && SunflowerRenderer.instance().isActive() && !SunflowerRenderer.instance().photoMode.isOpen()
                 && SunflowerConfig.HANDLER.instance().debugView == DebugView.NONE);
         if (!isWorld) {
             return;

@@ -115,8 +115,8 @@ final class DistantTerrainScenes extends SceneGroup {
 
         this.configure(config -> config.distantTerrain = true);
         for (int attempt = 0; attempt < 30; attempt++) {
-            if (this.context.computeOnClient(client -> SunflowerRenderer.instance().distantTerrain().meshes().size())
-                    >= 8) {
+            if (this.context.computeOnClient(
+                    client -> SunflowerRenderer.instance().scene.distantTerrain.meshes().size()) >= 8) {
                 break;
             }
             this.context.waitTicks(10);
@@ -143,7 +143,7 @@ final class DistantTerrainScenes extends SceneGroup {
         this.arrive("14.823 110 58.499 -72.3 14");
         this.screenshot("distant_near");
         this.context.runOnClient(client -> {
-            DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+            DistantTerrain terrain = SunflowerRenderer.instance().scene.distantTerrain;
             for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
                 if (terrain.meshes().stream().noneMatch(mesh -> mesh.layers().stream()
                         .anyMatch(geometry -> geometry.layer() == layer))) {
@@ -165,12 +165,12 @@ final class DistantTerrainScenes extends SceneGroup {
 
         // A resource reload gives the atlas new coordinates, which meshes built before it would still sample.
         Set<DistantMesh> beforeReload = this.context.computeOnClient(
-                client -> Set.copyOf(SunflowerRenderer.instance().distantTerrain().meshes()));
+                client -> Set.copyOf(SunflowerRenderer.instance().scene.distantTerrain.meshes()));
         CompletableFuture<Void> reload = this.context.computeOnClient(client -> client.reloadResourcePacks());
         this.context.waitFor(client -> reload.isDone());
         this.context.waitTicks(DISTANT_TICKS);
         this.context.runOnClient(client -> {
-            List<DistantMesh> meshes = SunflowerRenderer.instance().distantTerrain().meshes();
+            List<DistantMesh> meshes = SunflowerRenderer.instance().scene.distantTerrain.meshes();
             if (meshes.size() < 8 || meshes.stream().anyMatch(beforeReload::contains)) {
                 throw new AssertionError("Distant meshes weren't rebuilt after a resource reload: " + meshes.size());
             }
@@ -198,7 +198,7 @@ final class DistantTerrainScenes extends SceneGroup {
             this.arrive("-" + distance + " 172 58 -90 10");
             this.screenshot("distant_far_" + distance);
             this.context.runOnClient(client -> {
-                DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+                DistantTerrain terrain = SunflowerRenderer.instance().scene.distantTerrain;
                 int records = terrain.meshes().stream().mapToInt(mesh -> mesh.layers().size()).sum();
                 if (records != terrain.recordCount()) {
                     throw new AssertionError("Expected " + records + " distant records, got " + terrain.recordCount());
@@ -225,7 +225,7 @@ final class DistantTerrainScenes extends SceneGroup {
         this.configure(config -> config.distantTerrainRadius = 8);
         this.settle();
         this.context.runOnClient(client -> {
-            DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+            DistantTerrain terrain = SunflowerRenderer.instance().scene.distantTerrain;
             if (terrain.meshes().stream().anyMatch(mesh -> mesh.tile().x() >= 0)) {
                 throw new AssertionError("Out-of-range Voxy tiles survived lowering the distance");
             }
@@ -234,7 +234,7 @@ final class DistantTerrainScenes extends SceneGroup {
         for (int distance : new int[]{1120, 2200}) {
             this.arrive("-" + distance + " 200 58 -90 6");
             this.context.runOnClient(client -> {
-                DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+                DistantTerrain terrain = SunflowerRenderer.instance().scene.distantTerrain;
                 if (terrain.meshes().stream().noneMatch(mesh -> mesh.tile().x() == 64 && mesh.tile().z() == 64)) {
                     throw new AssertionError("Forest missing from x = -" + distance + ": " + terrain.status());
                 }
@@ -254,7 +254,7 @@ final class DistantTerrainScenes extends SceneGroup {
         });
         this.settle();
         this.context.runOnClient(client -> {
-            if (!SunflowerRenderer.instance().distantTerrain().meshes().isEmpty()) {
+            if (!SunflowerRenderer.instance().scene.distantTerrain.meshes().isEmpty()) {
                 throw new AssertionError("Distant meshes survived switching the effect off");
             }
         });
@@ -274,7 +274,7 @@ final class DistantTerrainScenes extends SceneGroup {
         this.context.runOnClient(client -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             SectionPos wall = SectionPos.of(0, 10, -7);
-            SectionBlasManager sections = renderer.sections();
+            SectionBlasManager sections = renderer.scene.sections;
             for (int i = 0; i < sections.instanceCount(); i++) {
                 if (wall.equals(SectionPos.of(sections.instance(i).origin()))) {
                     throw new AssertionError("Vanilla still covers the saved wall");
@@ -283,7 +283,7 @@ final class DistantTerrainScenes extends SceneGroup {
 
             boolean joined = false;
             Set<ChunkSectionLayer> joinedLayers = EnumSet.noneOf(ChunkSectionLayer.class);
-            for (DistantMesh mesh : renderer.distantTerrain().meshes()) {
+            for (DistantMesh mesh : renderer.scene.distantTerrain.meshes()) {
                 for (int i = 0; i < mesh.layers().size(); i++) {
                     if (mesh.faceMapAddress(i) == 0) {
                         continue;
@@ -338,7 +338,7 @@ final class DistantTerrainScenes extends SceneGroup {
 
     private void assertCleared(SectionPos wall) {
         this.context.runOnClient(client -> {
-            DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+            DistantTerrain terrain = SunflowerRenderer.instance().scene.distantTerrain;
             if (terrain.meshes().stream().anyMatch(mesh -> wall.equals(mesh.section()))) {
                 throw new AssertionError("Distant terrain shows a wall that has been taken away");
             }
@@ -397,22 +397,22 @@ final class DistantTerrainScenes extends SceneGroup {
 
     /** Voxy's world goes on closing in the background. */
     private void close() {
-        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() > 0);
+        this.context.waitFor(client -> SunflowerRenderer.instance().scene.distantTerrain.stats().bytes() > 0);
         this.configure(config -> config.distantTerrain = false);
-        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().stats().bytes() == 0);
+        this.context.waitFor(client -> SunflowerRenderer.instance().scene.distantTerrain.stats().bytes() == 0);
     }
 
     private void open() {
-        this.context.waitFor(client -> SunflowerRenderer.instance().distantTerrain().status().equals("Off"));
+        this.context.waitFor(client -> SunflowerRenderer.instance().scene.distantTerrain.status().equals("Off"));
         this.configure(config -> config.distantTerrain = true);
     }
 
     private boolean isReadingSave() {
-        return SunflowerRenderer.instance().distantTerrain().status().endsWith("of the save read");
+        return SunflowerRenderer.instance().scene.distantTerrain.status().endsWith("of the save read");
     }
 
     private boolean showsTower() {
-        return SunflowerRenderer.instance().distantTerrain().meshes().stream()
+        return SunflowerRenderer.instance().scene.distantTerrain.meshes().stream()
                 .anyMatch(mesh -> mesh.tile().x() == 0 && mesh.tile().z() == 576);
     }
 
@@ -447,7 +447,7 @@ final class DistantTerrainScenes extends SceneGroup {
             this.setRenderDistance(4);
             for (int attempt = 0; attempt < 30; attempt++) {
                 int meshes = this.context.computeOnClient(
-                        client -> SunflowerRenderer.instance().distantTerrain().meshes().size());
+                        client -> SunflowerRenderer.instance().scene.distantTerrain.meshes().size());
                 if (meshes >= 8) {
                     break;
                 }
@@ -455,7 +455,7 @@ final class DistantTerrainScenes extends SceneGroup {
             }
             this.screenshot("distant_" + place[0]);
             this.context.runOnClient(client -> {
-                DistantTerrain terrain = SunflowerRenderer.instance().distantTerrain();
+                DistantTerrain terrain = SunflowerRenderer.instance().scene.distantTerrain;
                 if (terrain.whyNot() != null || terrain.meshes().size() < 8) {
                     throw new AssertionError("No distant terrain in " + place[0] + ": " + terrain.status());
                 }
@@ -471,7 +471,7 @@ final class DistantTerrainScenes extends SceneGroup {
 
     private long triangles() {
         return this.context.computeOnClient(
-                client -> SunflowerRenderer.instance().distantTerrain().stats().triangleCount());
+                client -> SunflowerRenderer.instance().scene.distantTerrain.stats().triangleCount());
     }
 
     /** Voxy closes in the background, but whoever opens its save may be about to delete it. */
@@ -482,7 +482,7 @@ final class DistantTerrainScenes extends SceneGroup {
                 throw new AssertionError("Opened the save of the running world: " + access.getLevelId());
             } catch (OverlappingFileLockException isRunning) {
                 // Only after the wait for Voxy does vanilla see that the world is running.
-                String status = SunflowerRenderer.instance().distantTerrain().status();
+                String status = SunflowerRenderer.instance().scene.distantTerrain.status();
                 if (!status.equals("Off")) {
                     throw new AssertionError("Voxy's files are still open: " + status);
                 }
@@ -542,7 +542,7 @@ final class DistantTerrainScenes extends SceneGroup {
             }
 
             SunflowerRenderer renderer = SunflowerRenderer.instance();
-            SectionBlasManager sections = renderer.sections();
+            SectionBlasManager sections = renderer.scene.sections;
             // Every kind shares its section's coverage, even when a replacement has fewer kinds.
             this.coverage.clear();
             boolean vanilla = false;
@@ -559,7 +559,7 @@ final class DistantTerrainScenes extends SceneGroup {
             }
 
             boolean stored = false;
-            for (DistantMesh mesh : renderer.distantTerrain().meshes()) {
+            for (DistantMesh mesh : renderer.scene.distantTerrain.meshes()) {
                 if (mesh.section() != null && this.coverage.contains(mesh.section().asLong())) {
                     throw new AssertionError("Distant mesh overlaps full detail at " + mesh.section());
                 }

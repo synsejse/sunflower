@@ -247,7 +247,7 @@ final class PhotoModeScenes extends SceneGroup {
     private List<Path> savePhoto(int files) {
         Set<Path> before = this.photos();
         AtomicInteger saved = new AtomicInteger();
-        this.context.runOnClient(client -> SunflowerRenderer.instance().photoMode()
+        this.context.runOnClient(client -> SunflowerRenderer.instance().photoMode
                 .requestPhoto(message -> saved.incrementAndGet()));
         this.context.waitFor(client -> saved.get() == files, MAX_WAITING_TICKS);
         Set<Path> added = this.photos();
@@ -371,16 +371,16 @@ final class PhotoModeScenes extends SceneGroup {
     }
 
     private void waitForFrames(int frames) {
-        this.context.waitFor(client -> SunflowerRenderer.instance().photoMode().exposure().rawFrames() >= frames,
+        this.context.waitFor(client -> SunflowerRenderer.instance().photoMode.exposure().rawFrames() >= frames,
                 MAX_WAITING_TICKS);
     }
 
     private void settings(Consumer<PhotoSettings> change) {
-        this.context.runOnClient(client -> change.accept(SunflowerRenderer.instance().photoMode().settings()));
+        this.context.runOnClient(client -> change.accept(SunflowerRenderer.instance().photoMode.settings()));
     }
 
     private <T> T photoMode(Function<PhotoMode, T> question) {
-        return this.context.computeOnClient(client -> question.apply(SunflowerRenderer.instance().photoMode()));
+        return this.context.computeOnClient(client -> question.apply(SunflowerRenderer.instance().photoMode));
     }
 
     private Set<Path> photos() {

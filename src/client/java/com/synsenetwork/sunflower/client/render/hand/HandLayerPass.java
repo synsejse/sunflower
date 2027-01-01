@@ -40,7 +40,7 @@ import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.UNIFORMS;
  * <p>{@link #recordLight} gathers light at the camera alongside the world's light, see {@code hand_light_pass.slang}.
  * {@link #record} draws the hands into a picture of their own and {@link #draw} lays that over
  * vanilla's main target, see {@code hand_overlay_pass.slang}. A light in the hands glows as bloom would make it, which
- * the layer has to do for itself, see {@code hand_glow_pass.slang}. Takes no memory for images until {@link #resize}.
+ * the layer has to do for itself, see {@code hand_glow_pass.slang}. Takes no memory for images in frames without hands.
  */
 public final class HandLayerPass implements AutoCloseable {
     /** The dispatches, in the order they run. Those from {@link #GLOW_SOURCE} on only for hands that glow. */
@@ -78,7 +78,7 @@ public final class HandLayerPass implements AutoCloseable {
     /** For a frame that has no light of one before it to go on from. */
     private static final float NO_PREVIOUS_FRAME = -1;
 
-    /** What {@link #record} leaves for {@link #draw}. */
+    /** @param glow whether one of them holds a light, with {@link HandLayerPass#glow} there for it */
     private record Hands(HandArea area, boolean glow) {
     }
 
@@ -95,8 +95,6 @@ public final class HandLayerPass implements AutoCloseable {
     /** What vanilla's main target shows where the layer goes, before it does. */
     private final ImageSlot behind;
     private final ImageSlot glow;
-    /** Whether a hand holds a light this frame, with {@link #glow} there for it. */
-    private boolean glows;
     /** This frame's hands, {@code null} once they are drawn or if there are none. */
     private @Nullable Hands hands;
     /** 0 if the last frame had no hands. */
@@ -121,21 +119,32 @@ public final class HandLayerPass implements AutoCloseable {
                 HandLayer.SIZE_BYTES, IMAGE, IMAGE, SAMPLED);
     }
 
-    /** To the size of the display. Outside of {@link #record}, as new images need commands of their own. */
-    public void resize(int width, int height, boolean holdsLight) {
-        this.picture.fit(width, height);
-
-        // Kept while bloom is on, so that taking a torch in hand doesn't wait for new images.
-        SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        boolean blooms = config.bloomStrength > 0;
-        this.glows = holdsLight && blooms;
-        if (!blooms) {
-            this.releaseGlow();
+    /**
+     * Outside of the frame's command buffers, as new images need commands of their own.
+     *
+     * @param area       where the display shows the hands, {@code null} if it doesn't
+     * @param width      of the display
+     * @param holdsLight whether one of them holds something that glows
+     */
+    public void beginFrame(@Nullable HandArea area, int width, int height, boolean holdsLight) {
+        if (area == null) {
+            // Nothing is known of the light that the next ones are in.
+            this.lastLightNs = 0;
+            this.release();
             return;
         }
 
-        this.bloom.fit(width, height);
-        this.glow.fit(Math.max(width / GLOW_DIVISOR, 1), Math.max(height / GLOW_DIVISOR, 1));
+        // Kept while bloom is on, so that taking a torch in hand doesn't wait for new images.
+        boolean blooms = SunflowerConfig.HANDLER.instance().bloomStrength > 0;
+        this.hands = new Hands(area, holdsLight && blooms);
+        this.picture.fit(width, height);
+        if (blooms) {
+            this.bloom.fit(width, height);
+            this.glow.fit(Math.max(width / GLOW_DIVISOR, 1), Math.max(height / GLOW_DIVISOR, 1));
+        } else {
+            this.bloom.release();
+            this.glow.release();
+        }
     }
 
     /** Keeps the light at the camera from going on from what it was, as after a change of worlds. */
@@ -143,19 +152,12 @@ public final class HandLayerPass implements AutoCloseable {
         this.lastLightNs = 0;
     }
 
-    /** For a frame without hands. The next ones are then in light that nothing is known of. */
-    public void skipFrame() {
-        this.lastLightNs = 0;
-        this.release();
-    }
+    /** Gathers light, alongside the rays for that of the world. Does nothing without any hands. */
+    public void recordLight(GpuCommands commands) {
+        if (this.hands == null) {
+            return;
+        }
 
-    private void releaseGlow() {
-        this.bloom.release();
-        this.glow.release();
-    }
-
-    /** Gathers light, alongside the rays for that of the world. */
-    public void recordLight(GpuCommands commands, HandArea area) {
         long now = System.nanoTime();
         float secondsPassed = this.lastLightNs == 0
                 ? NO_PREVIOUS_FRAME
@@ -164,10 +166,10 @@ public final class HandLayerPass implements AutoCloseable {
 
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         SunflowerImage picture = this.picture.get();
-        this.hands = new Hands(area, this.glows);
+        HandArea area = this.hands.area();
         this.settings.write(new HandSettings(area.x(), area.y(), area.width(), area.height(),
                 picture.width, picture.height, secondsPassed, config.saturation, config.vignette,
-                config.eyeAdaptationStrength, this.glows ? config.bloomStrength : 0));
+                config.eyeAdaptationStrength, this.hands.glow() ? config.bloomStrength : 0));
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
         lightAtCamera.descriptors.buffer(0, this.settings.get());

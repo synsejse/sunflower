@@ -73,7 +73,7 @@ public abstract class VulkanGpuSurfaceMixin {
     @Unique
     private @Nullable FramePresenter sunflower$presenter() {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer == null ? null : renderer.framePresenter();
+        return renderer == null ? null : renderer.output.framePresenter;
     }
 
     @ModifyArg(method = "configure", at = @At(value = "INVOKE",
@@ -96,7 +96,7 @@ public abstract class VulkanGpuSurfaceMixin {
             return original.call(device, info, allocator, pSwapchain);
         }
 
-        HdrDisplay display = renderer.hdr().display;
+        HdrDisplay display = renderer.output.hdr.display;
         int vanillaFormat = info.imageFormat();
         int vanillaColorSpace = info.imageColorSpace();
         display.chooseFormat(this.surface, info);
@@ -120,8 +120,8 @@ public abstract class VulkanGpuSurfaceMixin {
     @ModifyReturnValue(method = "isSuboptimal", at = @At("RETURN"))
     private boolean sunflower$replaceSwapchain(boolean original) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return original || renderer != null && (renderer.framePresenter().wantsOtherSwapchain()
-                || renderer.hdr().display.wantsOtherSwapchain());
+        return original || renderer != null && (renderer.output.framePresenter.wantsOtherSwapchain()
+                || renderer.output.hdr.display.wantsOtherSwapchain());
     }
 
     /** As vanilla's own {@code present} does, for what was presented from elsewhere. */
@@ -162,8 +162,8 @@ public abstract class VulkanGpuSurfaceMixin {
         }
 
         ImageView mainTarget = ImageView.of(textureView);
-        renderer.hdr().prepare(this.surface, mainTarget.width(), mainTarget.height());
-        renderer.framePresenter().showBetween((VulkanCommandEncoder) commandEncoder, this.swapchain,
+        renderer.output.hdr.prepare(this.surface, mainTarget.width(), mainTarget.height());
+        renderer.output.framePresenter.showBetween((VulkanCommandEncoder) commandEncoder, this.swapchain,
                 this.swapchainImages, this.presentSemaphores, this.swapchainWidth, this.swapchainHeight,
                 mainTarget);
     }
@@ -175,9 +175,9 @@ public abstract class VulkanGpuSurfaceMixin {
                                       int swapchainLayout, VkImageBlit.Buffer regions, int filter,
                                       Operation<Void> original, @Local(argsOnly = true) GpuTextureView textureView) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        if (renderer != null && renderer.hdr().display.isHdr()) {
-            GpuCommands commands = new GpuCommands(renderer.gpu(), cb);
-            source = renderer.hdr().present(commands, ImageView.of(textureView)).image();
+        if (renderer != null && renderer.output.hdr.display.isHdr()) {
+            GpuCommands commands = new GpuCommands(renderer.gpu, cb);
+            source = renderer.output.hdr.present(commands, ImageView.of(textureView)).image();
         }
         original.call(cb, source, sourceLayout, swapchainImage, swapchainLayout, regions, filter);
     }

@@ -24,7 +24,7 @@ public abstract class LevelStorageSourceMixin {
             CallbackInfoReturnable<LevelStorageSource.LevelStorageAccess> cir) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.distantTerrain().finishClosing(this.getLevelPath(levelId));
+            renderer.scene.distantTerrain.finishClosing(this.getLevelPath(levelId));
         }
     }
 }

@@ -1,4 +1,4 @@
-// The G-buffer while rain may leave puddles, see gbuffer.slang. SunflowerRenderer picks it or gbuffer_dry_pass.slang.
+// The G-buffer while rain may leave puddles, see gbuffer.slang. LightPasses picks it or gbuffer_dry_pass.slang.
 import common.frame;
 import geometry.gbuffer;
 

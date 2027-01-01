@@ -42,7 +42,7 @@ final class HdrScenes extends SceneGroup {
         this.configure(config -> config.hdr = true);
         this.settle();
         String output = this.context.computeOnClient(client -> {
-            HdrDisplay display = SunflowerRenderer.instance().hdr().display;
+            HdrDisplay display = SunflowerRenderer.instance().output.hdr.display;
             if (HAS_HDR_DISPLAY && !display.isHdr()) {
                 throw new AssertionError("Expected HDR output, got " + display.status());
             }
@@ -53,10 +53,10 @@ final class HdrScenes extends SceneGroup {
         });
 
         // The warp turns FP16 pictures, and a reload compares the pipelines that HDR compiled on first use.
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
+        this.context.runOnClient(client -> SunflowerRenderer.instance().output.frameWarp
                 .setTestTurn(CameraTurn.NONE, new CameraTurn(2, 1)));
         this.reloadShaders();
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
+        this.context.runOnClient(client -> SunflowerRenderer.instance().output.frameWarp.clearTestTurn());
 
         // Glow covers the screen but leaves the world's HDR highlights visible through it and the HUD.
         this.run("gamemode creative @a");
@@ -91,7 +91,7 @@ final class HdrScenes extends SceneGroup {
         this.context.waitTicks(30);
         this.context.runOnClient(client -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
-            String status = renderer.hdr().display.status();
+            String status = renderer.output.hdr.display.status();
             if (!status.equals(output)) {
                 throw new AssertionError("Frame generation changed output to " + status);
             }
@@ -99,7 +99,7 @@ final class HdrScenes extends SceneGroup {
                 throw new AssertionError("FSR 4 upscaling failed");
             }
 
-            FramePresenter.Stats stats = renderer.framePresenter().stats();
+            FramePresenter.Stats stats = renderer.output.framePresenter.stats();
             LOGGER.info("{} on {} {}", GENERATOR, output, stats);
             if (renderer.currentFrame().generator() != GENERATOR || stats.shownPerSecond() <= 0) {
                 throw new AssertionError("No " + GENERATOR + " presents on " + output + " " + stats);
@@ -110,7 +110,7 @@ final class HdrScenes extends SceneGroup {
         this.settle();
         this.context.runOnClient(client -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
-            if (renderer.hdr().display.isHdr() || renderer.currentFrame().generator() != GENERATOR) {
+            if (renderer.output.hdr.display.isHdr() || renderer.currentFrame().generator() != GENERATOR) {
                 throw new AssertionError("Expected SDR frame generation after disabling HDR");
             }
         });

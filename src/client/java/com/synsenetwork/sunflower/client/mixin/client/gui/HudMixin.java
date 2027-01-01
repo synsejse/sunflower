@@ -39,11 +39,11 @@ public abstract class HudMixin {
         if (ARGB.green(tint) == 0) {
             return false;
         }
-        if (!renderer.hdr().drawsVignette()) {
+        if (!renderer.output.hdr.drawsVignette()) {
             return true;
         }
 
-        renderer.hdr().vignette(texture, tint);
+        renderer.output.hdr.vignette(texture, tint);
         return false;
     }
 }

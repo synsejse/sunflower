@@ -146,7 +146,7 @@ final class GreedyMeshingScenes extends SceneGroup {
         for (int tick = 0; tick < 100; tick++) {
             this.context.waitTick();
             actual = this.context.computeOnClient(client -> {
-                SectionBlasManager sections = SunflowerRenderer.instance().sections();
+                SectionBlasManager sections = SunflowerRenderer.instance().scene.sections;
                 for (int i = 0; i < sections.instanceCount(); i++) {
                     SectionBlas blas = sections.instance(i);
                     if (blas.origin().equals(origin) && blas.kind() == kind && blas.compacted()) {

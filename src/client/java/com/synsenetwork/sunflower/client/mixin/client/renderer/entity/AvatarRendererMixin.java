@@ -17,7 +17,7 @@ public abstract class AvatarRendererMixin {
     private void sunflower$poseForPhoto(Avatar avatar, AvatarRenderState state, float partialTicks, CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.photoMode().pose(avatar, state);
+            renderer.photoMode.pose(avatar, state);
         }
     }
 }

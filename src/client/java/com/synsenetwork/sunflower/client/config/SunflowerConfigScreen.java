@@ -97,7 +97,7 @@ public final class SunflowerConfigScreen {
                         this.reportButton(),
                         this.option("upscaler", c -> c.upscaler, (c, value) -> c.upscaler = value)
                                 .description(kind -> this.description("upscaler",
-                                        this.unavailable(renderer -> renderer.upscaler().whyNot(kind))))
+                                        this.unavailable(renderer -> renderer.picture.upscaler.whyNot(kind))))
                                 .controller(opt -> EnumControllerBuilder.create(opt).enumClass(UpscalerKind.class))
                                 .build(),
                         this.option("upscaling", c -> c.upscaling, (c, value) -> c.upscaling = value)
@@ -108,7 +108,7 @@ public final class SunflowerConfigScreen {
                 this.group("hdr",
                         this.option("hdr", c -> c.hdr, (c, value) -> c.hdr = value)
                                 .description(hdr -> this.description("hdr",
-                                        this.unavailable(renderer -> renderer.hdr().display.whyNot())))
+                                        this.unavailable(renderer -> renderer.output.hdr.display.whyNot())))
                                 .controller(opt -> BooleanControllerBuilder.create(opt).formatValue(hdr ->
                                         Component.translatable(hdr ? "sunflower.config.hdr.auto"
                                                 : "sunflower.config.hdr.sdr")))
@@ -121,14 +121,14 @@ public final class SunflowerConfigScreen {
                 this.group("generation",
                         this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
                                 .description(kind -> this.description("frame_generator",
-                                        this.unavailable(renderer -> renderer.frameGenerator().whyNot(kind))))
+                                        this.unavailable(renderer -> renderer.output.frameGenerator.whyNot(kind))))
                                 .controller(opt -> EnumControllerBuilder.create(opt)
                                         .enumClass(FrameGeneratorKind.class))
                                 .build(),
                         this.option("generated_frames", c -> c.generatedFrames,
                                         (c, value) -> c.generatedFrames = value)
                                 .description(value -> this.description("generated_frames",
-                                        this.unavailable(renderer -> renderer.frameGenerator()
+                                        this.unavailable(renderer -> renderer.output.frameGenerator
                                                 .whyNot(this.config.frameGenerator, value))))
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                                         .range(0, SunflowerConfig.MAX_GENERATED_FRAMES)
@@ -141,7 +141,7 @@ public final class SunflowerConfigScreen {
                         this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value)),
                 this.group("scene",
                         this.toggle("distant_terrain", c -> c.distantTerrain, (c, value) -> c.distantTerrain = value,
-                                renderer -> renderer.distantTerrain().whyNot()),
+                                renderer -> renderer.scene.distantTerrain.whyNot()),
                         this.wholeSlider("distant_terrain_radius", c -> c.distantTerrainRadius,
                                 (c, value) -> c.distantTerrainRadius = value,
                                 DistantTerrain.MIN_CHUNKS, DistantTerrain.MAX_CHUNKS, 4,
@@ -390,11 +390,11 @@ public final class SunflowerConfigScreen {
 
     /** NVIDIA's NRD, if it is missing, or {@code null}. */
     private @Nullable String denoiserLibrary() {
-        return this.reason(renderer -> renderer.denoisers().whyNot()) != null ? "denoiser_library" : null;
+        return this.reason(renderer -> renderer.light.denoisers.whyNot()) != null ? "denoiser_library" : null;
     }
 
     private boolean upscalerUnavailable() {
-        return this.reason(renderer -> renderer.upscaler().whyNot(this.config.upscaler)) != null;
+        return this.reason(renderer -> renderer.picture.upscaler.whyNot(this.config.upscaler)) != null;
     }
 
     private Component resolution(UpscalingMode mode) {

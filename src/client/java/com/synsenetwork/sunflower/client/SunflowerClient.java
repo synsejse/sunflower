@@ -60,13 +60,13 @@ public final class SunflowerClient implements ClientModInitializer {
         ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             if (renderer != null) {
-                renderer.distantTerrain().load(level, chunk.getPos());
+                renderer.scene.distantTerrain.load(level, chunk.getPos());
             }
         });
         ClientChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> {
             SunflowerRenderer renderer = SunflowerRenderer.instance();
             if (renderer != null) {
-                renderer.distantTerrain().unload(level, chunk);
+                renderer.scene.distantTerrain.unload(level, chunk);
             }
         });
 

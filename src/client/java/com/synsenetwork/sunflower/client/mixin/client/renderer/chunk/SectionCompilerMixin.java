@@ -64,8 +64,8 @@ public abstract class SectionCompilerMixin {
         }
 
         GreedyMesher greedy = ((GreedyMesher.Holder) (Object) builders).sunflower$greedyMesher();
-        recorder.set(new SectionMaterialRecorder(region, section, renderer.materials(),
-                renderer.foliageClassifier(), greedy));
+        recorder.set(new SectionMaterialRecorder(region, section, renderer.scene.materials,
+                renderer.scene.foliageClassifier, greedy));
     }
 
     @Inject(method = "compile", at = @At(value = "INVOKE", target = SUNFLOWER$TESSELATE_FLUID, shift = At.Shift.AFTER))

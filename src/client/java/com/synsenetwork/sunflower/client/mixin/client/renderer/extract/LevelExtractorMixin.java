@@ -98,7 +98,7 @@ public abstract class LevelExtractorMixin {
     private void sunflower$blockChanged(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.distantTerrain().blockChanged(this.level, pos);
+            renderer.scene.distantTerrain.blockChanged(this.level, pos);
         }
     }
 
@@ -112,8 +112,8 @@ public abstract class LevelExtractorMixin {
             return;
         }
 
-        renderer.dynamic().entities().extract(this.level, this.levelRenderer.entityRenderDispatcher(),
-                camera.position(), renderer.photoMode().hiddenPlayer(), renderer.entityLights(),
+        renderer.scene.dynamic.entities().extract(this.level, this.levelRenderer.entityRenderDispatcher(),
+                camera.position(), renderer.photoMode.hiddenPlayer(), renderer.scene.entityLights,
                 deltaTracker.getGameTimeDeltaPartialTick(false),
                 () -> original.call(camera, frustum, deltaTracker, output));
     }
@@ -123,7 +123,7 @@ public abstract class LevelExtractorMixin {
     private float sunflower$visitEntity(float partialTick, @Local Entity entity) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.dynamic().entities().visit(entity, partialTick);
+            renderer.scene.dynamic.entities().visit(entity, partialTick);
         }
         return partialTick;
     }
@@ -135,7 +135,7 @@ public abstract class LevelExtractorMixin {
     private EntityRenderState sunflower$tagEntity(EntityRenderState state) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.dynamic().entities().finishEntity(state);
+            renderer.scene.dynamic.entities().finishEntity(state);
         }
         return state;
     }

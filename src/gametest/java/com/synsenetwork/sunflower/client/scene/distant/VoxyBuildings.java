@@ -105,7 +105,7 @@ public final class VoxyBuildings {
 
         // Tinted glass takes the layer of its model and the shaders' glass, like the full-detail sections.
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        DistantMaterials materials = new DistantMaterials(renderer.materials(), renderer.foliageClassifier());
+        DistantMaterials materials = new DistantMaterials(renderer.scene.materials, renderer.scene.foliageClassifier);
         DistantMaterials.Material tinted = materials.get(Blocks.TINTED_GLASS.defaultBlockState(), Direction.NORTH);
         if (tinted.layer() != ChunkSectionLayer.TRANSLUCENT || !tinted.joinsGlass()
                 || tinted.lightTags() >> 8 != TranslucentBlock.TINTED_GLASS.ordinal()) {
@@ -115,7 +115,7 @@ public final class VoxyBuildings {
         // Voxels of two blocks and more have the ground instead of the snow on it.
         DistantMaterials.Material snowy = materials.get(
                 Blocks.GRASS_BLOCK.defaultBlockState().setValue(BlockStateProperties.SNOWY, true), Direction.UP);
-        if (snowy.surface() != renderer.materials().block(Blocks.SNOW.defaultBlockState())) {
+        if (snowy.surface() != renderer.scene.materials.block(Blocks.SNOW.defaultBlockState())) {
             throw new AssertionError("Snowy grass isn't white from afar: " + snowy);
         }
 

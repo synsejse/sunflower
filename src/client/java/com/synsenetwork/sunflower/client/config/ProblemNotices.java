@@ -41,19 +41,19 @@ public final class ProblemNotices {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         if (config.upscaling != UpscalingMode.OFF) {
             this.tell(minecraft, Component.translatable("sunflower.problem.upscaler", config.upscaler.getDisplayName()),
-                    renderer.upscaler().whyNot(config.upscaler));
+                    renderer.picture.upscaler.whyNot(config.upscaler));
         }
         if (config.generatedFrames > 0) {
-            String reason = renderer.frameGenerator().whyNot(config.frameGenerator);
+            String reason = renderer.output.frameGenerator.whyNot(config.frameGenerator);
             this.tell(minecraft,
                     Component.translatable("sunflower.problem.frame_generator", config.frameGenerator.getDisplayName()),
-                    reason != null ? reason : renderer.framePresenter().whyNot());
+                    reason != null ? reason : renderer.output.framePresenter.whyNot());
         }
         if (config.distantTerrain) {
             this.tell(minecraft, Component.translatable("sunflower.problem.distant_terrain"),
-                    renderer.distantTerrain().whyNot());
+                    renderer.scene.distantTerrain.whyNot());
         }
-        this.tell(minecraft, Component.translatable("sunflower.problem.denoiser"), renderer.denoisers().whyNot());
+        this.tell(minecraft, Component.translatable("sunflower.problem.denoiser"), renderer.light.denoisers.whyNot());
         this.checkMemory(minecraft, renderer.stats().vram());
     }
 

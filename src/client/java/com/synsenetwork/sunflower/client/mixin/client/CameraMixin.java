@@ -58,7 +58,7 @@ public abstract class CameraMixin {
     @Unique
     private static @Nullable PhotoMode sunflower$photoMode() {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer != null && renderer.photoMode().isOpen() ? renderer.photoMode() : null;
+        return renderer != null && renderer.photoMode.isOpen() ? renderer.photoMode : null;
     }
 
     /** Vanilla's camera goes no farther than the player's head, and knows no roll. */
@@ -103,7 +103,7 @@ public abstract class CameraMixin {
     private Matrix4f sunflower$widenForFrameWarp(Matrix4f projection) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null && renderer.isEnabled()) {
-            renderer.frameWarp().widenForCulling(projection);
+            renderer.output.frameWarp.widenForCulling(projection);
         }
         return projection;
     }

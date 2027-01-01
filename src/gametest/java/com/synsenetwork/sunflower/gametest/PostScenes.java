@@ -157,7 +157,7 @@ final class PostScenes extends SceneGroup {
         this.settle();
         this.context.waitTicks(STATISTICS_TICKS);
         FramePresenter.Stats stats =
-                this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
+                this.context.computeOnClient(client -> SunflowerRenderer.instance().output.framePresenter.stats());
         org.slf4j.LoggerFactory.getLogger("sunflower-gametest").info("Frame pacing {}", stats);
         if (stats.enabled() && (stats.shownPerSecond() <= 0 || !Double.isFinite(stats.offPaceMs()))) {
             throw new AssertionError("Missing frame pacing statistics");
@@ -178,7 +178,7 @@ final class PostScenes extends SceneGroup {
         this.configure(config -> config.debugView = DebugView.ALBEDO);
         this.settle();
         FramePresenter.Stats paused =
-                this.context.computeOnClient(client -> SunflowerRenderer.instance().framePresenter().stats());
+                this.context.computeOnClient(client -> SunflowerRenderer.instance().output.framePresenter.stats());
         if (paused.shownPerSecond() != 0) {
             throw new AssertionError("Frame generation kept stale timings in a debug view");
         }

@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.PixelFormat;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageUse;
+import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
@@ -25,14 +26,10 @@ public final class Caustics implements AutoCloseable {
     /** A strip of triangles over one row. */
     private static final int ROW_VERTICES = 2 * (ROW_CELLS + 1);
 
-    private final Gpu gpu;
-    private final FrameUniforms uniforms;
     private final GraphicsPipeline pipeline;
     private final SunflowerImage image;
 
-    public Caustics(Gpu gpu, FrameUniforms uniforms, NoiseTexture waves) {
-        this.gpu = gpu;
-        this.uniforms = uniforms;
+    public Caustics(Gpu gpu, NoiseTexture waves) {
         this.image = new SunflowerImage(gpu, "caustics", PixelFormat.R16F, WIDTH, HEIGHT, ImageUse.DRAW_TARGET);
         this.pipeline = new GraphicsPipeline(gpu, "translucency/caustics_pass", GraphicsPipeline.Output.LIGHT, 0,
                 Binding.UNIFORMS, Binding.SAMPLED);
@@ -43,9 +40,13 @@ public final class Caustics implements AutoCloseable {
         descriptors.image(binding, this.image.view);
     }
 
-    /** After {@link FrameUniforms} has written the frame. {@code Barriers.sceneToTracing} orders it before its use. */
-    public void record(GpuCommands commands) {
-        this.pipeline.descriptors.buffer(0, this.uniforms.buffer());
+    /**
+     * {@code Barriers.sceneToTracing} orders it before its use.
+     *
+     * @param frame see {@link FrameUniforms#buffer}
+     */
+    public void record(GpuCommands commands, SunflowerBuffer frame) {
+        this.pipeline.descriptors.buffer(0, frame);
         this.pipeline.draw(commands, this.image.view, null, null, ROW_VERTICES,
                 TILES * ROW_CELLS);
         commands.mark(Section.GEOMETRY, "caustics");

@@ -100,8 +100,8 @@ public final class DeviceReport {
 
         this.heading("Rendering");
         this.line("Renderer", state);
-        this.line("Display output", this.renderer.hdr().display.status());
-        this.line("Distant terrain", this.renderer.distantTerrain().status());
+        this.line("Display output", this.renderer.output.hdr.display.status());
+        this.line("Distant terrain", this.renderer.scene.distantTerrain.status());
         if (traced != null) {
             this.line("Resolution", traced.resolution());
             this.line("Frame rate", traced.rate());
@@ -143,7 +143,7 @@ public final class DeviceReport {
             return "debug view";
         }
 
-        String reason = this.renderer.upscaler().whyNot(this.config.upscaler);
+        String reason = this.renderer.picture.upscaler.whyNot(this.config.upscaler);
         return reason != null ? reason : "waiting for a traced frame";
     }
 
@@ -156,9 +156,9 @@ public final class DeviceReport {
             return "debug view";
         }
 
-        String reason = this.renderer.frameGenerator().whyNot(this.config.frameGenerator);
+        String reason = this.renderer.output.frameGenerator.whyNot(this.config.frameGenerator);
         if (reason == null) {
-            reason = this.renderer.framePresenter().presentationIssue();
+            reason = this.renderer.output.framePresenter.presentationIssue();
         }
         return reason != null || traced.generator() != null ? reason : "waiting for a generated frame";
     }
@@ -166,12 +166,12 @@ public final class DeviceReport {
     private void appendSupport(String dlssSdk) {
         this.heading("Upscaling support");
         for (UpscalerKind kind : UpscalerKind.values()) {
-            this.line(kind.getDisplayName().getString(), this.renderer.upscaler().status(kind));
+            this.line(kind.getDisplayName().getString(), this.renderer.picture.upscaler.status(kind));
         }
 
         this.heading("Frame generation support");
         for (FrameGeneratorKind kind : FrameGeneratorKind.values()) {
-            FrameGenerator generator = this.renderer.frameGenerator();
+            FrameGenerator generator = this.renderer.output.frameGenerator;
             String multiplier = generator.isAvailable(kind) ? ", up to " + (generator.maxPictures(kind) + 1) + "x" : "";
             this.line(kind.getDisplayName().getString(), generator.status(kind) + multiplier);
         }

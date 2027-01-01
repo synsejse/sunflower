@@ -81,7 +81,7 @@ public abstract class GameRendererMixin implements HandSubmitter {
     private void sunflower$endWorld(CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.endWorld(this.mainRenderTarget);
+            renderer.output.endWorld(this.mainRenderTarget);
         }
     }
 
@@ -91,7 +91,7 @@ public abstract class GameRendererMixin implements HandSubmitter {
     private void sunflower$endFrameWorld(CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.frameGenerator().endWorld();
+            renderer.output.frameGenerator.endWorld();
         }
     }
 

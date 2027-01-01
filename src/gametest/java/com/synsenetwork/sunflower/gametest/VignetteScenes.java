@@ -29,7 +29,7 @@ final class VignetteScenes extends SceneGroup {
 
         this.configure(config -> config.hdr = true);
         this.settle();
-        boolean hdr = this.context.computeOnClient(client -> SunflowerRenderer.instance().hdr().display.isHdr());
+        boolean hdr = this.context.computeOnClient(client -> SunflowerRenderer.instance().output.hdr.display.isHdr());
         if (HAS_HDR_DISPLAY && !hdr) {
             throw new AssertionError("Expected an HDR backdrop for the border warning");
         }

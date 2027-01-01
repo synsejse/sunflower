@@ -23,7 +23,7 @@ public abstract class SectionRenderDispatcherMixin {
         if (renderer == null || !renderer.isEnabled()) {
             return original.call(name, device, maximumBytes);
         }
-        return renderer.sections().createStaging(maximumBytes);
+        return renderer.scene.sections.createStaging(maximumBytes);
     }
 
     @Inject(method = "dispose", at = @At("HEAD"))

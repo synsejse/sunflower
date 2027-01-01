@@ -31,11 +31,11 @@ final class Benchmark extends SceneGroup {
         this.configure(config -> config.sunDiameter = new SunflowerConfig().sunDiameter);
         this.measure("no anti-aliasing", config -> config.taa = false);
         this.configure(config -> config.taa = true);
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp()
+        this.context.runOnClient(client -> SunflowerRenderer.instance().output.frameWarp
                 .setTestTurn(CameraTurn.NONE, new CameraTurn(8, -4)));
         this.measure("turned by the frame warp", config -> {
         });
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
+        this.context.runOnClient(client -> SunflowerRenderer.instance().output.frameWarp.clearTestTurn());
         this.measure("no frame warp", config -> config.frameWarp = false);
         this.configure(config -> config.frameWarp = true);
         this.measure("no clouds", config -> config.clouds = false);

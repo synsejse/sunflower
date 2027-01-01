@@ -69,7 +69,7 @@ public abstract class RenderSectionMixin implements StagedSectionMesh.Holder {
 
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (mesh != CompiledSectionMesh.UNCOMPILED && renderer != null && renderer.isEnabled()) {
-            renderer.sections().sectionLeft(this.getSectionNode());
+            renderer.scene.sections.sectionLeft(this.getSectionNode());
         }
     }
 
@@ -83,9 +83,9 @@ public abstract class RenderSectionMixin implements StagedSectionMesh.Holder {
         }
 
         SectionRenderDispatcher.RenderSection section = (SectionRenderDispatcher.RenderSection) (Object) this;
-        renderer.sections().meshSet(this.this$0, section, mesh, cir.getReturnValue());
+        renderer.scene.sections.meshSet(this.this$0, section, mesh, cir.getReturnValue());
         // Also for empty meshes: the last torch of a section may just have been broken.
-        renderer.lights().sectionChanged(section.getSectionNode());
+        renderer.scene.lights.sectionChanged(section.getSectionNode());
     }
 
     @Inject(method = "releaseSectionMesh", at = @At("HEAD"))
@@ -95,6 +95,6 @@ public abstract class RenderSectionMixin implements StagedSectionMesh.Holder {
             return;
         }
 
-        renderer.sections().meshReleased(mesh);
+        renderer.scene.sections.meshReleased(mesh);
     }
 }

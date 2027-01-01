@@ -21,7 +21,7 @@ public abstract class MinecraftMixin {
     private boolean sunflower$openPhotoMode(Minecraft minecraft, boolean controlDown) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         return renderer == null || !renderer.isActive()
-                || !renderer.photoMode().takeScreenshotKey(minecraft, controlDown);
+                || !renderer.photoMode.takeScreenshotKey(minecraft, controlDown);
     }
 
     /** Vanilla goes on with animated textures while the game is paused, and a long exposure would blur them. */
@@ -29,7 +29,7 @@ public abstract class MinecraftMixin {
             target = "Lnet/minecraft/client/renderer/texture/TextureManager;tick()V"))
     private boolean sunflower$freezeTextures(TextureManager textures) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer == null || !renderer.photoMode().isWorldFrozen((Minecraft) (Object) this);
+        return renderer == null || !renderer.photoMode.isWorldFrozen((Minecraft) (Object) this);
     }
 
     /**

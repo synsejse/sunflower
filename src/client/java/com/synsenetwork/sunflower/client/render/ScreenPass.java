@@ -26,7 +26,7 @@ final class ScreenPass implements AutoCloseable {
         NONE, EMISSIVE, PATHS
     }
 
-    /** The shaders. {@link SunflowerRenderer} has the order in which they run. */
+    /** The shaders. {@link LightPasses} has the order in which they run. */
     enum Shader {
         /** {@code DebugView.WIREFRAME}: draws the triangles of the BLASes, in place of all others and the composite. */
         WIREFRAME("geometry/wireframe_pass", List.of(), List.of(Target.DEBUG, Target.DEPTH), Reservoirs.NONE),

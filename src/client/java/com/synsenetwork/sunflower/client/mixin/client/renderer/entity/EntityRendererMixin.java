@@ -26,7 +26,7 @@ public abstract class EntityRendererMixin {
     @Unique
     private static boolean sunflower$isExtracting() {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer != null && renderer.dynamic().entities().isExtracting();
+        return renderer != null && renderer.scene.dynamic.entities().isExtracting();
     }
 
     /**

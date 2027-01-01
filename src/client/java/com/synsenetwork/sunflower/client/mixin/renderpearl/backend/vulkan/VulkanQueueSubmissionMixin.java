@@ -20,6 +20,6 @@ public abstract class VulkanQueueSubmissionMixin {
             return;
         }
 
-        renderer.framePresenter().exclusively(original::call);
+        renderer.output.framePresenter.exclusively(original::call);
     }
 }

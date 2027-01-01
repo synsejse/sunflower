@@ -195,7 +195,7 @@ final class SettingsScenes extends SceneGroup {
     private void unsupportedUpscaler(YACLScreen menu, UpscalerKind kind) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.context.runOnClient(client -> {
-            if (SunflowerRenderer.instance().upscaler().whyNot(kind) != null) {
+            if (SunflowerRenderer.instance().picture.upscaler.whyNot(kind) != null) {
                 this.option(menu, "upscaler", UpscalerKind.class).requestSet(kind);
                 this.option(menu, "upscaling", UpscalingMode.class).requestSet(UpscalingMode.PERFORMANCE);
             }

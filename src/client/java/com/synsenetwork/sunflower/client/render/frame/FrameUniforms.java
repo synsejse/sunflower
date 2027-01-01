@@ -10,9 +10,9 @@ import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.render.environment.Atmosphere;
-import com.synsenetwork.sunflower.client.render.environment.ModSky;
-import com.synsenetwork.sunflower.client.render.environment.Wakes;
+import com.synsenetwork.sunflower.client.render.environment.Environment;
 import com.synsenetwork.sunflower.client.render.photo.PhotoSample;
+import com.synsenetwork.sunflower.client.scene.Scene;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -69,9 +69,8 @@ public final class FrameUniforms implements AutoCloseable {
     private record PastFrame(FrameView view, FogType medium, int cloudAltitude) {
     }
 
-    private final LightGrid lights;
-    private final Wakes wakes;
-    private final ModSky modSky;
+    private final Scene scene;
+    private final Environment environment;
     private final Atmosphere atmosphere = new Atmosphere();
     private final FrameBuffers buffers;
     private final Frame frame = new Frame();
@@ -82,10 +81,9 @@ public final class FrameUniforms implements AutoCloseable {
     private float smoothedFrameMs = INITIAL_FRAME_MS;
     private boolean closed;
 
-    public FrameUniforms(Gpu gpu, LightGrid lights, Wakes wakes, ModSky modSky) {
-        this.lights = lights;
-        this.wakes = wakes;
-        this.modSky = modSky;
+    public FrameUniforms(Gpu gpu, Scene scene, Environment environment) {
+        this.scene = scene;
+        this.environment = environment;
         this.buffers = new FrameBuffers(gpu, "frame uniforms", Frame.SIZE_BYTES, BufferUse.UNIFORMS);
     }
 
@@ -118,7 +116,7 @@ public final class FrameUniforms implements AutoCloseable {
      */
     public FrameView write(CameraView camera, float pixelSpread, LevelRenderState state,
                            PictureSettings picture, float exposure, @Nullable PhotoSample photo, int unusedX,
-                           int unusedY, int renderDistanceBlocks, boolean hasDenoiser) {
+                           int unusedY, boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         CameraRenderState vanilla = state.cameraRenderState;
 
@@ -170,8 +168,8 @@ public final class FrameUniforms implements AutoCloseable {
 
         this.atmosphere.describe(frame, state, camera, config.volumetricLight);
         frame.cloudAltitude = config.cloudAltitude;
-        frame.renderDistanceBlocks = renderDistanceBlocks;
-        frame.wakeCenter = this.wakes.center(vanilla.pos);
+        frame.renderDistanceBlocks = this.scene.distantTerrain.renderDistanceBlocks();
+        frame.wakeCenter = this.environment.wakes.center(vanilla.pos);
         frame.lavaCrust = config.lavaCrust;
         this.buffers.write(frame);
         return view;
@@ -182,7 +180,7 @@ public final class FrameUniforms implements AutoCloseable {
                              @Nullable PhotoSample photo, SunflowerConfig config, boolean hasDenoiser) {
         Skybox skybox = state.skyRenderState.skybox;
         // Vanilla's block light has to do until the grid of a new world is ready.
-        boolean emissiveLights = config.emissiveLights && this.lights.origin() != null;
+        boolean emissiveLights = config.emissiveLights && this.scene.lights.origin() != null;
         boolean coloredLightFog = config.coloredLightFog && emissiveLights;
         // The Nether's storm comes from noise alone. Only its colored fog samples the grid.
         boolean airGrid = coloredLightFog || config.volumetricLight && skybox != Skybox.NONE;
@@ -274,7 +272,7 @@ public final class FrameUniforms implements AutoCloseable {
     /** What of the previous frame still holds: what both have, and have made the same way. */
     private int kept(PastFrame now, PastFrame before) {
         // Drawn all around the camera again whenever it was gone, so it doesn't depend on the last frame.
-        int modSky = Kept.MOD_SKY.bitIf(this.modSky.isShown());
+        int modSky = Kept.MOD_SKY.bitIf(this.environment.modSky.isShown());
         FrameView view = now.view();
         if (!view.hasHistory()) {
             return modSky;
@@ -292,8 +290,8 @@ public final class FrameUniforms implements AutoCloseable {
                 | Kept.LIGHT_CONFIDENCE.bitIf(view.lightChanges() && last.lightChanges())
                 | Kept.DI_RESERVOIRS.bitIf(view.emissiveLights() && last.emissiveLights() && !view.isRaw())
                 | Kept.PT_RESERVOIRS.bitIf(view.restirPt() && last.restirPt())
-                | Kept.LIGHT_GRID.bitIf(!this.lights.replaced())
-                | Kept.HELD_LIGHT.bitIf(!this.lights.newHeldLight())
+                | Kept.LIGHT_GRID.bitIf(!this.scene.lights.replaced())
+                | Kept.HELD_LIGHT.bitIf(!this.scene.lights.newHeldLight())
                 | modSky;
     }
 
@@ -307,8 +305,8 @@ public final class FrameUniforms implements AutoCloseable {
             return;
         }
 
-        BlockPos gridOrigin = this.lights.origin();
-        LightGrid.HeldLight held = this.lights.heldLight();
+        BlockPos gridOrigin = this.scene.lights.origin();
+        LightGrid.HeldLight held = this.scene.lights.heldLight();
         frame.lightGridOrigin = Vec3.atLowerCornerOf(gridOrigin).subtract(camera);
         frame.lightGridKey = LightGridWords.blockKey(gridOrigin);
         frame.heldLightPosition = held != null ? held.position().subtract(camera) : Vec3.ZERO;

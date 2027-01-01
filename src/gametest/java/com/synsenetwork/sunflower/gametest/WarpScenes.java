@@ -141,7 +141,8 @@ final class WarpScenes extends SceneGroup {
         this.stopTurning();
         this.context.waitTicks(15);
         BufferedImage cropped = this.picture("warp_third_person");
-        this.check(!this.context.computeOnClient(client -> SunflowerRenderer.instance().frameWarp().stats().active()),
+        this.check(!this.context.computeOnClient(
+                        client -> SunflowerRenderer.instance().output.frameWarp.stats().active()),
                 "Third person still latches the mouse");
         this.check(this.imageGeneration() == generation, "Inactive margins reallocate the picture");
         this.check(this.changedShare(full, cropped) < MAX_CHANGED_SHARE, "Inactive margins change the visible picture");
@@ -210,7 +211,7 @@ final class WarpScenes extends SceneGroup {
         }
         this.renderFrame(client);
 
-        CameraTurn latched = SunflowerRenderer.instance().frameWarp().lastTurn();
+        CameraTurn latched = SunflowerRenderer.instance().output.frameWarp.lastTurn();
         int left = SDLEvents.SDL_PeepEvents(null, SDLEvents.SDL_PEEKEVENT,
                 SDLEvents.SDL_EVENT_MOUSE_MOTION, SDLEvents.SDL_EVENT_MOUSE_MOTION);
         this.check(left >= 2, "The frame warp took mouse movement away from vanilla");
@@ -261,7 +262,7 @@ final class WarpScenes extends SceneGroup {
             client.player.turn(degrees / DEGREES_PER_MOUSE_UNIT, 0);
             this.renderFrame(client);
         }
-        return SunflowerRenderer.instance().frameWarp().lastLead();
+        return SunflowerRenderer.instance().output.frameWarp.lastLead();
     }
 
     /** Menus turn off late latching without resizing the images. */
@@ -311,12 +312,12 @@ final class WarpScenes extends SceneGroup {
     }
 
     private void turnBy(CameraTurn lead, CameraTurn turn) {
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().setTestTurn(lead, turn));
+        this.context.runOnClient(client -> SunflowerRenderer.instance().output.frameWarp.setTestTurn(lead, turn));
         this.context.waitTicks(2);
     }
 
     private void stopTurning() {
-        this.context.runOnClient(client -> SunflowerRenderer.instance().frameWarp().clearTestTurn());
+        this.context.runOnClient(client -> SunflowerRenderer.instance().output.frameWarp.clearTestTurn());
         this.context.waitTicks(2);
     }
 
