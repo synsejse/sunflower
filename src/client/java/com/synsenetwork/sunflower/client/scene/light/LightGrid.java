@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.light;
 
+import com.synsenetwork.sunflower.client.data.LightGridWords;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
@@ -48,11 +49,11 @@ public final class LightGrid implements AutoCloseable {
     public record HeldLight(Vec3 position, Vector3fc radiance, float range) {
     }
 
-    private static final int SIZE_X = LightGridBuilder.CELLS_X * LightGridBuilder.CELL_BLOCKS;
-    private static final int SIZE_Y = LightGridBuilder.CELLS_Y * LightGridBuilder.CELL_BLOCKS;
-    private static final int SIZE_Z = LightGridBuilder.CELLS_Z * LightGridBuilder.CELL_BLOCKS;
+    private static final int SIZE_X = LightGridWords.CELLS_X * LightGridWords.CELL_BLOCKS;
+    private static final int SIZE_Y = LightGridWords.CELLS_Y * LightGridWords.CELL_BLOCKS;
+    private static final int SIZE_Z = LightGridWords.CELLS_Z * LightGridWords.CELL_BLOCKS;
     /** How far the camera may get from the middle before the grid moves along. */
-    private static final int MAX_DRIFT_BLOCKS = LightGridBuilder.CELL_BLOCKS;
+    private static final int MAX_DRIFT_BLOCKS = LightGridWords.CELL_BLOCKS;
     /** Reading sections may take this long per frame. Only lava-filled ones take any time worth mentioning. */
     private static final long SCAN_BUDGET_NS = 1_000_000;
     private static final Vec3 HELD_OFFSET = new Vec3(0, -0.3, 0);
@@ -94,7 +95,7 @@ public final class LightGrid implements AutoCloseable {
         this.gpu = gpu;
         this.blockEmitters = blockEmitters;
         this.entityLights = entityLights;
-        this.buffer = this.allocate(LightGridBuilder.HEADER_WORDS * Integer.BYTES);
+        this.buffer = this.allocate(LightGridWords.HEADER_WORDS * Integer.BYTES);
     }
 
     /** Records that blocks in a section may have changed. Safe to call from any thread. */
@@ -280,7 +281,7 @@ public final class LightGrid implements AutoCloseable {
     private void startBuilding(Vec3 camera) {
         this.center = BlockPos.containing(camera);
         this.outdated = false;
-        int cellBlocks = LightGridBuilder.CELL_BLOCKS;
+        int cellBlocks = LightGridWords.CELL_BLOCKS;
         this.nextOrigin = new BlockPos(
                 Math.floorDiv(this.center.getX() - SIZE_X / 2 + cellBlocks / 2, cellBlocks) * cellBlocks,
                 Math.floorDiv(this.center.getY() - SIZE_Y / 2 + cellBlocks / 2, cellBlocks) * cellBlocks,

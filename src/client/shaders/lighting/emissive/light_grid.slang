@@ -1,4 +1,4 @@
-// Light-emitting blocks, and the one in the player's hand. LightGridBuilder lays the buffer out: a grid of cells around
+// Light-emitting blocks, and the one in the player's hand. LightGridBuilder works out the buffer: a grid of cells around
 // the camera, each with an alias table of the clusters of emitters that reach it, and a hash table to find the emitter
 // in a block.
 module light_grid;
@@ -16,7 +16,7 @@ import translucency.translucent_rays;
 // place of its first entry and has no alias table.
 [[vk::binding(4, 0)]] ByteAddressBuffer lightGrid;
 
-// All mirrored in LightGridBuilder.
+// All mirrored in LightGridWords.java.
 public static const float CELL_BLOCKS = 8;
 static const int3 CELL_COUNT = int3(32, 16, 32);
 static const uint CELLS = 8;
@@ -32,7 +32,7 @@ static const uint HASH_MULTIPLIER = 0x9E3779B1;
 
 static const uint NO_EMITTER = 0xFFFFFFFF;
 // Keys have 31 bits, as in RTXDI's reservoirs. Held and entity lights have the highest set, which
-// LightGridBuilder.blockKey leaves clear.
+// LightGridWords.blockKey leaves clear.
 public static const uint HELD_KEY = 0x7FFFFFFF;
 static const float HELD_RADIUS = 0.1;
 // So that a torch doesn't outshine its flame on its own handle.
@@ -103,7 +103,7 @@ uint word(uint index)
     return lightGrid.Load(index * 4);
 }
 
-// LightGridBuilder.blockKey for a block counted from the grid's corner.
+// LightGridWords.blockKey for a block counted from the grid's corner.
 uint blockKey(int3 block)
 {
     uint x = ((frame.lightGridKey & 0x7FF) + block.x) & 0x7FF;
@@ -207,7 +207,7 @@ public bool isNewEmitter(uint key)
     return index != NO_EMITTER && word(word(2) + index * EMITTER_WORDS + EMITTER_NEW_WORD) != 0;
 }
 
-// A cluster's word, from LightGridBuilder.build: its first emitter above CLUSTER_COUNT_BITS, how many it has below.
+// A cluster's word, from LightGridWords.writeCluster: its first emitter above CLUSTER_COUNT_BITS, how many it has below.
 uint clusterFirstEmitter(uint cluster)
 {
     return cluster >> CLUSTER_COUNT_BITS;
@@ -221,7 +221,7 @@ uint clusterEmitterCount(uint cluster)
 // All emitters that reach the cell a position lies in.
 public struct LightCell
 {
-    // With only one entry LightGridBuilder puts the packed cluster itself here.
+    // With only one entry, this is the word of the cluster itself.
     uint firstEntry;
     uint entryCount;
 

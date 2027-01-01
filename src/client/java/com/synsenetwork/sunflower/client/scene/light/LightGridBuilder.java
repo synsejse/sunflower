@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.light;
 
+import com.synsenetwork.sunflower.client.data.LightGridWords;
 import com.synsenetwork.sunflower.client.scene.light.BlockEmitters.Emitter;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -11,6 +12,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static com.synsenetwork.sunflower.client.data.LightGridWords.CELLS_X;
+import static com.synsenetwork.sunflower.client.data.LightGridWords.CELLS_Y;
+import static com.synsenetwork.sunflower.client.data.LightGridWords.CELLS_Z;
+import static com.synsenetwork.sunflower.client.data.LightGridWords.CELL_BLOCKS;
+import static com.synsenetwork.sunflower.client.data.LightGridWords.CELL_COUNT;
+
 /**
  * Lays the emitters around the camera out for {@code light_grid.slang}, off the render thread.
  * One worker at a time reuses the scratch of an open world.
@@ -21,22 +28,7 @@ import java.util.List;
  * cluster reaches needs no table: it holds that cluster's word in place of the offset of its list.
  */
 public final class LightGridBuilder {
-    // All mirrored in light_grid.slang.
-    static final int CELL_BLOCKS = 8;
-    static final int CELLS_X = 32;
-    static final int CELLS_Y = 16;
-    static final int CELLS_Z = 32;
-    static final int HEADER_WORDS = 8;
-    private static final int CELL_WORDS = 2;
-    private static final int ENTRY_WORDS = 3;
-    private static final int EMITTER_WORDS = 12;
-    private static final int TABLE_WORDS = 2;
     private static final int CLUSTER_BLOCKS = 4;
-    private static final int CLUSTER_COUNT_BITS = 8;
-    /** An entry holds the index of its alias within the cell's list above that of its cluster. */
-    private static final int ENTRY_CLUSTER_BITS = 20;
-    private static final int HASH_MULTIPLIER = 0x9E3779B1;
-
     private static final int CLUSTERS_X = CELLS_X * CELL_BLOCKS / CLUSTER_BLOCKS;
     private static final int CLUSTERS_Y = CELLS_Y * CELL_BLOCKS / CLUSTER_BLOCKS;
     private static final int CLUSTERS_Z = CELLS_Z * CELL_BLOCKS / CLUSTER_BLOCKS;
@@ -49,12 +41,12 @@ public final class LightGridBuilder {
     record Section(BlockPos origin, List<BlockPos> blocks, List<Emitter> emitters) {
     }
 
-    /** A grid and the words of {@code light_grid.slang} that hold it, to be copied to a buffer as they are. */
+    /** A grid and what the shaders get to read of it, to be copied to a buffer as it is. */
     record Upload(Grid grid, int[] words, int wordCount) {
     }
 
     /**
-     * @param keys  {@link #blockKey} of every emitter
+     * @param keys  {@link LightGridWords#blockKey} of every emitter
      */
     record Grid(BlockPos origin, int emitterCount, IntSet keys) {
         /** Whether a block is one that this grid would have had an emitter for. */
@@ -91,19 +83,11 @@ public final class LightGridBuilder {
     }
 
     private int[] indices = new int[0];
-    private final Cell[] cells = new Cell[CELLS_X * CELLS_Y * CELLS_Z];
-    private int[] words = new int[0];
+    private final Cell[] cells = new Cell[CELL_COUNT];
+    private final LightGridWords words = new LightGridWords();
     private float[] thresholds = new float[0];
     private int[] aliases = new int[0];
     private int[] queue = new int[0];
-
-    /**
-     * As in light_grid.slang. Eight bits cover the grid's height and leave bit 30 for held and entity lights, and
-     * bit 31 for RTXDI.
-     */
-    public static int blockKey(BlockPos block) {
-        return block.getX() & 0x7FF | (block.getZ() & 0x7FF) << 11 | (block.getY() & 0xFF) << 22;
-    }
 
     /** Any worker. The render thread copies the words before handing the builder to the next worker. */
     Upload build(BlockPos origin, List<Section> sections, @Nullable Grid previous) {
@@ -127,61 +111,45 @@ public final class LightGridBuilder {
             this.queue = new int[largest];
         }
 
-        int tableBits = Math.max(4, 33 - Integer.numberOfLeadingZeros(emitters.size()));
-        int cellsOffset = HEADER_WORDS;
-        int entriesOffset = cellsOffset + this.cells.length * CELL_WORDS;
-        int clustersOffset = entriesOffset + entryCount * ENTRY_WORDS;
-        int emittersOffset = clustersOffset + clusters.size();
-        int tableOffset = emittersOffset + emitters.size() * EMITTER_WORDS;
-        int wordCount = tableOffset + (TABLE_WORDS << tableBits);
-        if (wordCount > this.words.length) {
-            this.words = new int[Integer.highestOneBit(wordCount - 1) * 2];
-        }
-        int[] words = this.words;
-        Arrays.fill(words, tableOffset, wordCount, 0);
-        words[0] = entriesOffset;
-        words[1] = clustersOffset;
-        words[2] = emittersOffset;
-        words[3] = tableOffset;
-        words[4] = tableBits;
-
+        LightGridWords words = this.words;
+        words.begin(entryCount, clusters.size(), emitters.size());
         for (int i = 0; i < clusters.size(); i++) {
-            Cluster cluster = clusters.get(i);
-            words[clustersOffset + i] = cluster.firstEmitter << CLUSTER_COUNT_BITS | cluster.emitterCount;
+            words.writeCluster(i, clusters.get(i).firstEmitter, clusters.get(i).emitterCount);
         }
-        int written = 0;
-        for (int i = 0; i < this.cells.length; i++) {
+
+        int firstEntry = 0;
+        for (int i = 0; i < CELL_COUNT; i++) {
             Cell cell = this.cells[i];
             int count = cell == null ? 0 : cell.count;
-            int offset = cellsOffset + i * CELL_WORDS;
-            words[offset + 1] = count;
-            words[offset] = written;
-            if (count == 0) {
-                continue;
-            }
-
-            // LightCell reads a lone cluster directly, without an alias table.
             if (count == 1) {
-                words[offset] = words[clustersOffset + cell.clusters[0]];
+                words.writeCell(i, cell.clusters[0]);
             } else {
-                this.writeAliasTable(words, entriesOffset + written * ENTRY_WORDS, cell, clusters);
-                written += count;
+                words.writeCell(i, firstEntry, count);
             }
-            cell.count = 0;
+            if (count > 1) {
+                this.writeAliasTable(firstEntry, cell, clusters);
+                firstEntry += count;
+            }
+            if (cell != null) {
+                cell.count = 0;
+            }
         }
+
         IntSet keys = new IntOpenHashSet(emitters.size());
         for (int i = 0; i < emitters.size(); i++) {
             PlacedEmitter placed = emitters.get(i);
             BlockPos block = origin.offset(placed.blockX, placed.blockY, placed.blockZ);
-            int key = blockKey(block);
+            int key = LightGridWords.blockKey(block);
             keys.add(key);
             // Not what only came into reach because the grid moved.
             boolean isNew = previous != null && previous.covers(block) && !previous.keys.contains(key);
 
-            this.writeEmitter(words, emittersOffset + i * EMITTER_WORDS, placed, isNew);
-            this.writeTableSlot(words, tableOffset, tableBits, key, i);
+            Emitter emitter = placed.emitter;
+            words.writeEmitter(i, key, (float) (placed.blockX + emitter.offset().x),
+                    (float) (placed.blockY + emitter.offset().y), (float) (placed.blockZ + emitter.offset().z),
+                    emitter.radius(), emitter.radiance(), emitter.range(), emitter.haze(), isNew);
         }
-        return new Upload(new Grid(origin, emitters.size(), keys), words, wordCount);
+        return new Upload(new Grid(origin, emitters.size(), keys), words.words(), words.wordCount());
     }
 
     /** Sorts all emitters within the grid by cluster into {@code sorted}. */
@@ -275,7 +243,7 @@ public final class LightGridBuilder {
      * Vose's alias method: a uniformly drawn entry is kept with its threshold's probability, and else replaced by its
      * alias. The last word is the probability of drawing any one emitter of the cluster.
      */
-    private void writeAliasTable(int[] words, int entriesOffset, Cell cell, List<Cluster> clusters) {
+    private void writeAliasTable(int firstEntry, Cell cell, List<Cluster> clusters) {
         int count = cell.count;
         double total = 0;
         for (int i = 0; i < count; i++) {
@@ -305,39 +273,10 @@ public final class LightGridBuilder {
         }
 
         for (int i = 0; i < count; i++) {
-            int entry = entriesOffset + i * ENTRY_WORDS;
             int cluster = cell.clusters[i];
             double probability = cell.weights[i] / total / clusters.get(cluster).emitterCount;
-            words[entry] = this.aliases[i] << ENTRY_CLUSTER_BITS | cluster;
-            words[entry + 1] = Float.floatToRawIntBits(this.thresholds[i]);
-            words[entry + 2] = Float.floatToRawIntBits((float) probability);
+            this.words.writeEntry(
+                    firstEntry + i, cluster, this.aliases[i], this.thresholds[i], (float) probability);
         }
-    }
-
-    private void writeEmitter(int[] words, int offset, PlacedEmitter placed, boolean isNew) {
-        Emitter emitter = placed.emitter;
-        words[offset] = Float.floatToRawIntBits((float) (placed.blockX + emitter.offset().x));
-        words[offset + 1] = Float.floatToRawIntBits((float) (placed.blockY + emitter.offset().y));
-        words[offset + 2] = Float.floatToRawIntBits((float) (placed.blockZ + emitter.offset().z));
-        words[offset + 3] = Float.floatToRawIntBits(emitter.radius());
-        words[offset + 4] = Float.floatToRawIntBits(emitter.radiance().x());
-        words[offset + 5] = Float.floatToRawIntBits(emitter.radiance().y());
-        words[offset + 6] = Float.floatToRawIntBits(emitter.radiance().z());
-        words[offset + 7] = Float.floatToRawIntBits(emitter.range());
-        words[offset + 8] = Float.floatToRawIntBits(emitter.haze().x());
-        words[offset + 9] = Float.floatToRawIntBits(emitter.haze().y());
-        words[offset + 10] = Float.floatToRawIntBits(emitter.haze().z());
-        words[offset + 11] = isNew ? 1 : 0;
-    }
-
-    /** An open-addressing hash table from block to emitter, at most half full. */
-    private void writeTableSlot(int[] words, int tableOffset, int tableBits, int key, int index) {
-        int slot = key * HASH_MULTIPLIER >>> 32 - tableBits;
-        while (words[tableOffset + slot * TABLE_WORDS + 1] != 0) {
-            slot = slot + 1 & (1 << tableBits) - 1;
-        }
-
-        words[tableOffset + slot * TABLE_WORDS] = key;
-        words[tableOffset + slot * TABLE_WORDS + 1] = index + 1;
     }
 }
