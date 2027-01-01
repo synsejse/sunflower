@@ -1,15 +1,11 @@
 package com.synsenetwork.sunflower.gametest;
 
-import com.mojang.blaze3d.platform.VideoMode;
-import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.data.DebugView;
-import com.synsenetwork.sunflower.client.render.FrameStatus;
 import com.synsenetwork.sunflower.client.render.RendererStats;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
@@ -17,9 +13,6 @@ import java.util.Locale;
 
 /** What happens to the finished picture. */
 final class PostScenes extends SceneGroup {
-    /** The presenter's numbers are those of the last second. */
-    private static final int STATISTICS_TICKS = 30;
-
     PostScenes(ClientGameTestContext context, TestSingleplayerContext world) {
         super(context, world);
     }
@@ -145,61 +138,6 @@ final class PostScenes extends SceneGroup {
                 throw new AssertionError("Unexpected target memory after toggling ray tracing: " + bytes);
             }
         }
-    }
-
-    /** FSR 3.1 can run with synchronization validation on the Linux test GPU. */
-    void framePacing() {
-        SunflowerConfig defaults = new SunflowerConfig();
-        this.configure(config -> {
-            config.frameGenerator = FrameGeneratorKind.FSR_3;
-            config.generatedFrames = 1;
-        });
-        this.settle();
-        this.context.waitTicks(STATISTICS_TICKS);
-        FramePresenter.Stats stats =
-                this.context.computeOnClient(client -> SunflowerRenderer.instance().output.framePresenter.stats());
-        org.slf4j.LoggerFactory.getLogger("sunflower-gametest").info("Frame pacing {}", stats);
-        if (stats.enabled() && (stats.shownPerSecond() <= 0 || !Double.isFinite(stats.offPaceMs()))) {
-            throw new AssertionError("Missing frame pacing statistics");
-        }
-        if (stats.shownPerSecond() > 0) {
-            FrameStatus status = this.context.computeOnClient(client -> SunflowerRenderer.instance().currentFrame());
-            if (status.generator() != FrameGeneratorKind.FSR_3) {
-                throw new AssertionError("Missing active FSR generation in diagnostics");
-            }
-            this.context.runOnClient(client -> {
-                VideoMode mode = client.getWindow().getActiveVideoMode();
-                int limit = client.gameRenderer.gameRenderState().framerateLimit;
-                if (mode != null && mode.getRefreshRate() >= 2 && limit > mode.getRefreshRate() / 2) {
-                    throw new AssertionError("Traced FPS exceeds half the refresh rate");
-                }
-            });
-        }
-        this.configure(config -> config.debugView = DebugView.ALBEDO);
-        this.settle();
-        FramePresenter.Stats paused =
-                this.context.computeOnClient(client -> SunflowerRenderer.instance().output.framePresenter.stats());
-        if (paused.shownPerSecond() != 0) {
-            throw new AssertionError("Frame generation kept stale timings in a debug view");
-        }
-
-        // At native size without a warp the generator takes the traced depth and picture motion directly.
-        this.configure(config -> {
-            config.debugView = DebugView.NONE;
-            config.frameWarp = false;
-            config.upscaling = UpscalingMode.OFF;
-        });
-        this.settle();
-        if (stats.enabled() && this.context.computeOnClient(client ->
-                SunflowerRenderer.instance().currentFrame().generator()) != FrameGeneratorKind.FSR_3) {
-            throw new AssertionError("Native frame generation stopped without a warp");
-        }
-        this.configure(config -> {
-            config.frameWarp = defaults.frameWarp;
-            config.upscaling = defaults.upscaling;
-            config.generatedFrames = defaults.generatedFrames;
-            config.frameGenerator = defaults.frameGenerator;
-        });
     }
 
     /** Every effect with and without it, then bloom in other surroundings. */

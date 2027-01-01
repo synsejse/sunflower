@@ -17,8 +17,6 @@ import java.nio.file.StandardCopyOption;
 public final class SunflowerConfig {
     /** Of {@link #lightBounces}. */
     public static final int MAX_LIGHT_BOUNCES = 8;
-    /** Of {@link #generatedFrames}. */
-    public static final int MAX_GENERATED_FRAMES = 3;
 
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("sunflower.json5");
     public static final ConfigClassHandler<SunflowerConfig> HANDLER = ConfigClassHandler
@@ -196,15 +194,6 @@ public final class SunflowerConfig {
             + "off without either. FSR_3 runs on any GPU. DLSS at NATIVE is DLAA. DLSS_RAY_RECONSTRUCTION smooths the "
             + "light and shadows too, in place of NVIDIA's denoiser.")
     public UpscalerKind upscaler = UpscalerKind.FSR_4;
-
-    @SerialEntry(comment = "How many generated pictures to show between every two traced frames (0 to 3). They "
-            + "multiply the frames on screen and delay each traced one by half a frame or more. More than 1 is DLSS "
-            + "Multi Frame Generation, which needs an NVIDIA RTX 50. Everything else stays at 1.")
-    public int generatedFrames = 0;
-
-    @SerialEntry(comment = "Whose frame generation that is (FSR_4, FSR_3, DLSS), under the same conditions as "
-            + "the upscaler. DLSS needs an NVIDIA RTX 40 or newer.")
-    public FrameGeneratorKind frameGenerator = FrameGeneratorKind.FSR_4;
 
     @SerialEntry(comment = "How much of the picture bright things spread as a soft glow (0.0 for none, to 0.32). "
             + "Distant ones glow more at night, in rain, in caves, under water and in the Nether.")

@@ -28,7 +28,6 @@ public abstract class VulkanFeatureSetsMixin {
         sets.add(RayTracingFeatures.FSR_4);
         sets.add(Platform.get() == Platform.WINDOWS
                 ? RayTracingFeatures.FSR_4_ON_WINDOWS : RayTracingFeatures.FSR_4_ON_LINUX);
-        sets.add(RayTracingFeatures.FSR_4_FRAME_GENERATION);
         sets.add(RayTracingFeatures.DLSS);
         return sets;
     }

@@ -1,5 +1,5 @@
-# NVIDIA NGX for Linux from the DLSS SDK 310.9.16, which the game loads through java.lang.foreign for DLSS upscaling,
-# Ray Reconstruction and frame generation. NVIDIA ships the NGX entry points only as a static library, so this links it,
+# NVIDIA NGX for Linux from the DLSS SDK 310.9.16, which the game loads through java.lang.foreign for DLSS upscaling
+# and Ray Reconstruction. NVIDIA ships the NGX entry points only as a static library, so this links it,
 # unchanged and with the linker alone, into a shared one. NVIDIA's feature libraries go next to it, where the game tells
 # NGX to look.
 #
@@ -23,8 +23,6 @@ let
     "sha256-MJgsk3r+2FyWuNMTMj3pplCi7sbeG7D3FLIXUPTOmPY=";
   rayReconstruction = sdk.file "lib/Linux_x86_64/rel/libnvidia-ngx-dlssd.so.${version}"
     "sha256-pdWd4YhB8Vd5A53aVnoV3XI7pzeRX0iScf218Qn7+5Y=";
-  frameGeneration = sdk.file "lib/Linux_x86_64/rel/libnvidia-ngx-dlssg.so.${version}"
-    "sha256-V0g5yuAcg13k1YRcNsqc91Nh+BYL1SOXFCw2ok4p5vc=";
 in
 stdenv.mkDerivation {
   pname = "nvidia-ngx";
@@ -53,7 +51,6 @@ stdenv.mkDerivation {
     install -Dm755 libnvsdk_ngx.so "$out/lib/libnvsdk_ngx.so"
     install -Dm755 ${superResolution} "$out/lib/libnvidia-ngx-dlss.so.${version}"
     install -Dm755 ${rayReconstruction} "$out/lib/libnvidia-ngx-dlssd.so.${version}"
-    install -Dm755 ${frameGeneration} "$out/lib/libnvidia-ngx-dlssg.so.${version}"
     install -Dm644 ${sdk.licence} "$out/share/licenses/nvidia-ngx/LICENSE.txt"
 
     runHook postInstall

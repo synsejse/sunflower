@@ -7,7 +7,6 @@ import com.mojang.renderpearl.backend.vulkan.init.VulkanPNextStruct;
 import org.lwjgl.vulkan.EXTCooperativeMatrixMaintenance1;
 import org.lwjgl.vulkan.EXTMemoryBudget;
 import org.lwjgl.vulkan.EXTShaderFloat8;
-import org.lwjgl.vulkan.EXTShaderImageAtomicInt64;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.KHRBufferDeviceAddress;
 import org.lwjgl.vulkan.KHRComputeShaderDerivatives;
@@ -27,7 +26,6 @@ import org.lwjgl.vulkan.VkPhysicalDeviceHostImageCopyFeatures;
 import org.lwjgl.vulkan.VkPhysicalDeviceMaintenance5Features;
 import org.lwjgl.vulkan.VkPhysicalDeviceRayQueryFeaturesKHR;
 import org.lwjgl.vulkan.VkPhysicalDeviceShaderFloat8FeaturesEXT;
-import org.lwjgl.vulkan.VkPhysicalDeviceShaderImageAtomicInt64FeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceSubgroupSizeControlFeatures;
 
 import java.util.List;
@@ -64,8 +62,6 @@ public final class RayTracingFeatures {
             new VulkanPNextStruct(VkPhysicalDeviceCooperativeMatrix2FeaturesNV.class);
     private static final VulkanPNextStruct SHADER_FLOAT_8 =
             new VulkanPNextStruct(VkPhysicalDeviceShaderFloat8FeaturesEXT.class);
-    private static final VulkanPNextStruct SHADER_IMAGE_ATOMIC_INT_64 =
-            new VulkanPNextStruct(VkPhysicalDeviceShaderImageAtomicInt64FeaturesEXT.class);
 
     public static final FeatureSet SUNFLOWER_RT = new FeatureSet(
             "Sunflower ray tracing",
@@ -100,7 +96,7 @@ public final class RayTracingFeatures {
     );
 
     /**
-     * What the shaders of AMD's FSR 3.1 declare, upscaling and frame generation alike, beyond {@link #SUNFLOWER_RT}.
+     * What AMD's FSR 3.1 upscaler declares beyond {@link #SUNFLOWER_RT}.
      * Any GPU that traces rays has it.
      */
     public static final FeatureSet FSR_3 = new FeatureSet(
@@ -141,9 +137,8 @@ public final class RayTracingFeatures {
     );
 
     /**
-     * What the libraries that run FSR 4 on Linux need besides, for its upscaler and its frame generation: AMD's
-     * networks convert between matrices with an extension of NVIDIA's that Mesa doesn't have, and
-     * {@code nix/linux/fsr4_spirv.py} has them use this one for it.
+     * The FSR 4 upscaler on Linux converts between matrices with an extension of NVIDIA's that Mesa doesn't have.
+     * {@code nix/linux/fsr4_spirv.py} substitutes this extension.
      */
     public static final FeatureSet FSR_4_ON_LINUX = new FeatureSet("FSR 4 on Linux", List.of(
             // Vulkan forbids the extension on a device without the cooperative matrices that it adds to.
@@ -171,24 +166,8 @@ public final class RayTracingFeatures {
     ));
 
     /**
-     * What the shaders of AMD's FSR frame generation declare on top of {@link #FSR_4}, whose kind of network it runs
-     * too (see {@code FsrFrameGenerationLibrary}). They splat depth and motion into 64-bit texels.
-     */
-    public static final FeatureSet FSR_4_FRAME_GENERATION = new FeatureSet(
-            "FSR 4 frame generation",
-            Set.of(EXTShaderImageAtomicInt64.VK_EXT_SHADER_IMAGE_ATOMIC_INT64_EXTENSION_NAME),
-            Stream.of(
-                    features(VulkanFeatureSets.VK10_FEATURES_STRUCT, "shaderInt64"),
-                    features(SHADER_IMAGE_ATOMIC_INT_64, "shaderImageInt64Atomics")
-            ).flatMap(features -> features).collect(Collectors.toUnmodifiableSet())
-    );
-
-    /**
-     * What NVIDIA's NGX runs DLSS and its frame generation with: the two NVX extensions launch its kernels on our
-     * command buffers, and it looks up the KHR names of two functions that are core by now. These are what the NGX SDK
-     * v310.9.16 asks for ({@code NVSDK_NGX_VULKAN_RequiredExtensions}, and the strings of its DLSS-G library); NGX can
-     * be asked at run time too, but only with its library loaded before vanilla creates the device. {@code Ngx} asks
-     * it afterwards and logs whatever else it wants. Only NVIDIA's drivers offer the NVX extensions.
+     * NVIDIA's NGX launches kernels with the two NVX extensions and looks up the KHR names of two core functions.
+     * {@code Ngx} asks about further requirements once the library is loaded, after vanilla creates the device.
      */
     public static final FeatureSet DLSS = new FeatureSet(
             "DLSS",

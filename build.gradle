@@ -47,7 +47,7 @@ def shaderRoot = layout.buildDirectory.dir("generated/shaders")
 def shaderDir = shaderRoot.map { it.dir("assets/sunflower/shaders") }
 
 // The folder of the vendors' libraries that shell.nix builds (NRD, FSR, NGX). Without it the game runs too, with noisy
-// light and neither upscaling nor frame generation.
+// light and no upscaling.
 def nativesFolder = providers.environmentVariable("SUNFLOWER_NATIVES")
 
 // NVIDIA's shader headers and their licence, which shell.nix fetches. The shaders don't compile without them.
@@ -108,7 +108,6 @@ loom.runs.named("clientGameTest") {
 	jvmArguments.add("-Dsunflower.benchmark=$benchmark")
 	// Outside of the game directory, which Loom empties before every run.
 	jvmArguments.add("-Dsunflower.pipelineCacheDir=${layout.buildDirectory.dir("pipeline-cache").get().asFile.absolutePath}")
-	jvmArguments.add("-Dsunflower.hdrGenerator=${providers.gradleProperty("sunflower.hdrGenerator").getOrElse("FSR_3")}")
 	jvmArguments.add("-Dsunflower.scenes=${providers.gradleProperty("sunflower.scenes").getOrElse("")}")
 	jvmArguments.add("-Dsunflower.references=${hasSwitch("references")}")
 	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")

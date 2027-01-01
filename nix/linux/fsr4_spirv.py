@@ -1,6 +1,6 @@
-"""Makes the shaders of AMD's FSR 4 pass Vulkan's validation on Mesa, for fsr4up.nix and fsr4fg.nix.
+"""Makes the shaders of AMD's FSR 4 pass Vulkan's validation on Mesa for fsr4up.nix.
 
-The setup.py of either port picks AMD's SPIR-V modules out of the DLL by their hashes, which is where it calls
+The upscaler's setup.py picks AMD's SPIR-V modules out of the DLL by their hashes, which is where it calls
 made_valid, so that the modules are still the ones it knows.
 """
 import re
@@ -44,10 +44,10 @@ def opaque_rgb_writes(source):
     return re.sub(r"^(OpImageWrite %\d+ %\d+ )(%\d+)", expand, source, flags=re.M)
 
 
-def made_valid(blob, *, upscaler=False):
+def made_valid(blob):
     """One SPIR-V module as the port is to embed it, checked by spirv-val if it was changed."""
     converts_matrices = b"SPV_NV_cooperative_matrix2" in blob
-    if not converts_matrices and not (upscaler and b"fsr_rcas_pass" in blob):
+    if not converts_matrices and b"fsr_rcas_pass" not in blob:
         return blob
 
     # The networks convert between matrices of different uses with NVIDIA's extension, which RADV doesn't have. It
@@ -59,8 +59,7 @@ def made_valid(blob, *, upscaler=False):
                             'OpExtension "SPV_EXT_cooperative_matrix_maintenance1"')
 
     source = without_dead_image_stores(source)
-    if upscaler:
-        source = opaque_rgb_writes(source)
+    source = opaque_rgb_writes(source)
 
     # Bytes 5 and 6 of a module are the minor and major version of its SPIR-V.
     version = f"spv{blob[6]}.{blob[5]}"

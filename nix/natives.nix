@@ -32,7 +32,6 @@ let
   nrd = pkgs.callPackage ./nrd.nix { stdenv = portable; };
   nrdWindows = pkgs.pkgsCross.mingwW64.callPackage ./nrd.nix { };
   fsr4up = pkgs.callPackage ./linux/fsr4up.nix { stdenv = portable; };
-  fsr4fg = pkgs.callPackage ./linux/fsr4fg.nix { stdenv = portable; };
   fsr3 = pkgs.callPackage ./linux/fsr3.nix { stdenv = portable; };
   fsrWindows = pkgs.callPackage ./windows/fsr.nix { };
   ngx = licensed.callPackage ./linux/ngx.nix { stdenv = licensed.callPackage ./linux/portable.nix { }; };
@@ -105,35 +104,27 @@ in
         source = "${fsr4up}/lib/amd_fidelityfx_upscaler_vk.so";
         bindings = bindings.fsr;
       };
-      "amd_fidelityfx_framegeneration_vk.so" = {
-        source = "${fsr4fg}/lib/amd_fidelityfx_framegeneration_vk.so";
-        bindings = bindings.fsr;
-      };
       "amd_fidelityfx_vk.so" = { source = "${fsr3}/lib/amd_fidelityfx_vk.so"; bindings = bindings.fsr; };
       "libnvsdk_ngx.so" = { source = "${ngx}/lib/libnvsdk_ngx.so"; bindings = bindings.dlss; };
       # NGX looks its features up by these exact versioned names.
       "libnvidia-ngx-dlss.so.${ngx.version}".source = "${ngx}/lib/libnvidia-ngx-dlss.so.${ngx.version}";
       "libnvidia-ngx-dlssd.so.${ngx.version}".source = "${ngx}/lib/libnvidia-ngx-dlssd.so.${ngx.version}";
-      "libnvidia-ngx-dlssg.so.${ngx.version}".source = "${ngx}/lib/libnvidia-ngx-dlssg.so.${ngx.version}";
     }
     {
       "nrd" = "${nrd}/share/licenses/nrd";
       "fsr4up-vk" = "${fsr4up}/share/licenses/fsr4up-vk";
-      "fsr4fg-vk" = "${fsr4fg}/share/licenses/fsr4fg-vk";
       "fidelityfx-sdk" = "${fsr3}/share/licenses/fidelityfx-fsr3-vk";
       "nvidia-ngx" = "${ngx}/share/licenses/nvidia-ngx";
     };
 
-  # AMD's own signed libraries hold FSR 4 and FSR 3.1 each.
+  # AMD's signed upscaler includes FSR 4 and FSR 3.1.
   windows = folder "windows"
     {
       "NRD.dll" = { source = "${nrdWindows}/lib/NRD.dll"; bindings = bindings.nrd; };
-      "amd_fidelityfx_upscaler_vk.dll" = { source = fsrWindows.upscaler; bindings = bindings.fsr; };
-      "amd_fidelityfx_framegeneration_vk.dll" = { source = fsrWindows.frameGeneration; bindings = bindings.fsr; };
+      "amd_fidelityfx_upscaler_vk.dll" = { source = fsrWindows; bindings = bindings.fsr; };
       "nvsdk_ngx.dll" = { source = "${ngxWindows}/lib/nvsdk_ngx.dll"; bindings = bindings.dlss; };
       "nvngx_dlss.dll".source = "${ngxWindows}/lib/nvngx_dlss.dll";
       "nvngx_dlssd.dll".source = "${ngxWindows}/lib/nvngx_dlssd.dll";
-      "nvngx_dlssg.dll".source = "${ngxWindows}/lib/nvngx_dlssg.dll";
     }
     {
       "nrd" = "${nrdWindows}/share/licenses/nrd";

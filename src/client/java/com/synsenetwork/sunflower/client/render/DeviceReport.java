@@ -3,22 +3,17 @@ package com.synsenetwork.sunflower.client.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.synsenetwork.sunflower.Sunflower;
-import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.gpu.VramStats;
-import com.synsenetwork.sunflower.client.render.framegen.FrameGenerator;
-import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jspecify.annotations.Nullable;
-
-import java.util.Locale;
 
 /**
  * What the device and the vendor libraries can do, and what the renderer does with them right now, as text for
@@ -96,7 +91,6 @@ public final class DeviceReport {
         // Without a traced frame there is only what the settings ask for.
         FrameStatus traced = this.renderer.isEnabled() && inWorld ? frame : null;
         String upscalingIssue = traced != null ? this.upscalingIssue(traced) : null;
-        String generationIssue = traced != null ? this.generationIssue(traced) : null;
 
         this.heading("Rendering");
         this.line("Renderer", state);
@@ -112,17 +106,8 @@ public final class DeviceReport {
 
         String upscaling = this.config.upscaler.getDisplayName().getString() + " "
                 + this.config.upscaling.getDisplayName().getString();
-        String generation = this.config.frameGenerator.getDisplayName().getString();
         this.line("Upscaling",
                 this.config.upscaling == UpscalingMode.OFF ? "Off" : this.orIssue(upscaling, upscalingIssue));
-        this.line("Frame generation",
-                this.config.generatedFrames > 0 ? this.orIssue(generation, generationIssue) : "Off");
-        if (traced != null && this.config.generatedFrames > 0 && generationIssue == null) {
-            FramePresenter.Stats pacing = this.stats.generation();
-            this.line("Pacing", String.format(Locale.ROOT, "%dx, %.0f presents/s, %.2f ms off pace, %d late/s",
-                    pacing.multiplier(), pacing.shownPerSecond(), pacing.offPaceMs(), pacing.lateFrames()));
-        }
-
         if (traced != null) {
             this.line("Frame warp",
                     !this.config.frameWarp ? "Off" : this.stats.warp().active() ? "Active" : "Idle");
@@ -147,34 +132,12 @@ public final class DeviceReport {
         return reason != null ? reason : "waiting for a traced frame";
     }
 
-    /** @return why no frames are generated: the device, then the swapchain, then only that none came yet */
-    private @Nullable String generationIssue(FrameStatus traced) {
-        if (this.config.generatedFrames <= 0) {
-            return null;
-        }
-        if (traced.view() != DebugView.NONE) {
-            return "debug view";
-        }
-
-        String reason = this.renderer.output.frameGenerator.whyNot(this.config.frameGenerator);
-        if (reason == null) {
-            reason = this.renderer.output.framePresenter.presentationIssue();
-        }
-        return reason != null || traced.generator() != null ? reason : "waiting for a generated frame";
-    }
-
     private void appendSupport(String dlssSdk) {
         this.heading("Upscaling support");
         for (UpscalerKind kind : UpscalerKind.values()) {
             this.line(kind.getDisplayName().getString(), this.renderer.picture.upscaler.status(kind));
         }
 
-        this.heading("Frame generation support");
-        for (FrameGeneratorKind kind : FrameGeneratorKind.values()) {
-            FrameGenerator generator = this.renderer.output.frameGenerator;
-            String multiplier = generator.isAvailable(kind) ? ", up to " + (generator.maxPictures(kind) + 1) + "x" : "";
-            this.line(kind.getDisplayName().getString(), generator.status(kind) + multiplier);
-        }
         this.line("Packaged DLSS SDK", dlssSdk);
     }
 

@@ -2,12 +2,10 @@ package com.synsenetwork.sunflower.client.gpu;
 
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.KHRSwapchain;
 import org.lwjgl.vulkan.KHRSynchronization2;
 import org.lwjgl.vulkan.VK14;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDependencyInfo;
-import org.lwjgl.vulkan.VkImageMemoryBarrier2;
 import org.lwjgl.vulkan.VkMemoryBarrier2;
 
 /**
@@ -129,13 +127,6 @@ public final class Barriers {
                 VK14.VK_PIPELINE_STAGE_2_HOST_BIT, VK14.VK_ACCESS_2_HOST_READ_BIT);
     }
 
-    /** HDR encoding reads the main target before the hands draw on it. The generator reads the result later. */
-    public void encodingToOverlay() {
-        this.record(
-                VK14.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK14.VK_ACCESS_2_NONE,
-                VK14.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK14.VK_ACCESS_2_NONE);
-    }
-
     /** From a copy out of the colour target to draws on top of it, whose fragment shaders may read the copy. */
     public void copyToOverlay() {
         this.record(
@@ -145,45 +136,6 @@ public final class Barriers {
                 VK14.VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
                         | VK14.VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT
                         | VK14.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-    }
-
-    /**
-     * Readies a swapchain image that was just acquired for the blit that fills it. Its old content is given up. The
-     * submission has to wait for the image's semaphore with all of its stages.
-     */
-    public void acquiredToBlit(long swapchainImage) {
-        this.recordLayout(swapchainImage,
-                VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_NONE, VK14.VK_IMAGE_LAYOUT_UNDEFINED,
-                VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK14.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    }
-
-    /** From the blit that fills a swapchain image to presenting it, which waits for a semaphore instead of a stage. */
-    public void blitToPresent(long swapchainImage) {
-        this.recordLayout(swapchainImage,
-                VK14.VK_PIPELINE_STAGE_2_BLIT_BIT, VK14.VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK14.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                VK14.VK_PIPELINE_STAGE_2_NONE, VK14.VK_ACCESS_2_NONE, KHRSwapchain.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-    }
-
-    private void recordLayout(long image, long fromStages, long fromAccess, int fromLayout,
-                              long toStages, long toAccess, int toLayout) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkImageMemoryBarrier2.Buffer barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
-                    .srcStageMask(fromStages)
-                    .srcAccessMask(fromAccess)
-                    .dstStageMask(toStages)
-                    .dstAccessMask(toAccess)
-                    .oldLayout(fromLayout)
-                    .newLayout(toLayout)
-                    .srcQueueFamilyIndex(VK14.VK_QUEUE_FAMILY_IGNORED)
-                    .dstQueueFamilyIndex(VK14.VK_QUEUE_FAMILY_IGNORED)
-                    .image(image);
-            barrier.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
-
-            VK14.vkCmdPipelineBarrier2(this.cb,
-                    VkDependencyInfo.calloc(stack).sType$Default().pImageMemoryBarriers(barrier));
-        }
     }
 
     private void record(long fromStages, long fromAccess, long toStages, long toAccess) {

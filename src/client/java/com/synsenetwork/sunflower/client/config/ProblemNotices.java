@@ -43,12 +43,6 @@ public final class ProblemNotices {
             this.tell(minecraft, Component.translatable("sunflower.problem.upscaler", config.upscaler.getDisplayName()),
                     renderer.picture.upscaler.whyNot(config.upscaler));
         }
-        if (config.generatedFrames > 0) {
-            String reason = renderer.output.frameGenerator.whyNot(config.frameGenerator);
-            this.tell(minecraft,
-                    Component.translatable("sunflower.problem.frame_generator", config.frameGenerator.getDisplayName()),
-                    reason != null ? reason : renderer.output.framePresenter.whyNot());
-        }
         if (config.distantTerrain) {
             this.tell(minecraft, Component.translatable("sunflower.problem.distant_terrain"),
                     renderer.scene.distantTerrain.whyNot());

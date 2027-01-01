@@ -33,7 +33,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * The Vulkan functions of NVIDIA's NGX SDK, called through {@code java.lang.foreign}. NVIDIA ships the SDK as a static
  * library; {@code nix/linux/ngx.nix} and {@code nix/windows/ngx.nix} link it into a shared one without code of ours.
  * The SDK finds the NGX core of the driver and loads the feature libraries ({@code libnvidia-ngx-dlss.so.*},
- * {@code nvngx_dlss.dll} and the same for DLSS-D and DLSS-G) from the folder that this library is in. It stays loaded
+ * {@code nvngx_dlss.dll} and the same for DLSS-D) from the folder that this library is in. It stays loaded
  * until the game exits.
  *
  * <p>All byte offsets and constants are those of the DLSS SDK v310.9.16 headers ({@code nvsdk_ngx_defs.h},
@@ -126,11 +126,9 @@ public final class NgxLibrary {
     final MethodHandle setInt;
     final MethodHandle setUnsigned;
     final MethodHandle setFloat;
-    final MethodHandle setUnsignedLong;
     final MethodHandle setPointer;
     final MethodHandle getInt;
     final MethodHandle getUnsigned;
-    final MethodHandle getFloat;
     final MethodHandle getPointer;
 
     private NgxLibrary(Path folder, SymbolLookup symbols) {
@@ -170,13 +168,10 @@ public final class NgxLibrary {
                 FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_INT));
         this.setFloat = linker.downcallHandle(symbols.findOrThrow("NVSDK_NGX_Parameter_SetF"),
                 FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_FLOAT));
-        this.setUnsignedLong = linker.downcallHandle(symbols.findOrThrow("NVSDK_NGX_Parameter_SetULL"),
-                FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_LONG));
         this.setPointer = linker.downcallHandle(symbols.findOrThrow("NVSDK_NGX_Parameter_SetVoidPointer"),
                 FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS));
         this.getInt = this.bind(symbols, "NVSDK_NGX_Parameter_GetI", ADDRESS, ADDRESS, ADDRESS);
         this.getUnsigned = this.bind(symbols, "NVSDK_NGX_Parameter_GetUI", ADDRESS, ADDRESS, ADDRESS);
-        this.getFloat = this.bind(symbols, "NVSDK_NGX_Parameter_GetF", ADDRESS, ADDRESS, ADDRESS);
         this.getPointer = this.bind(symbols, "NVSDK_NGX_Parameter_GetVoidPointer", ADDRESS, ADDRESS, ADDRESS);
     }
 

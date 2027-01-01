@@ -118,25 +118,6 @@ public final class SunflowerConfigScreen {
                         this.wholeSlider("peak_brightness", c -> c.peakBrightness,
                                 (c, value) -> c.peakBrightness = value,
                                 HdrDisplay.MIN_PEAK_NITS, HdrDisplay.MAX_PEAK_NITS, 50, this::nits)),
-                this.group("generation",
-                        this.option("frame_generator", c -> c.frameGenerator, (c, value) -> c.frameGenerator = value)
-                                .description(kind -> this.description("frame_generator",
-                                        this.unavailable(renderer -> renderer.output.frameGenerator.whyNot(kind))))
-                                .controller(opt -> EnumControllerBuilder.create(opt)
-                                        .enumClass(FrameGeneratorKind.class))
-                                .build(),
-                        this.option("generated_frames", c -> c.generatedFrames,
-                                        (c, value) -> c.generatedFrames = value)
-                                .description(value -> this.description("generated_frames",
-                                        this.unavailable(renderer -> renderer.output.frameGenerator
-                                                .whyNot(this.config.frameGenerator, value))))
-                                .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(0, SunflowerConfig.MAX_GENERATED_FRAMES)
-                                        .step(1)
-                                        .formatValue(value -> value == 0
-                                                ? Component.translatable("options.off")
-                                                : Component.literal(value + 1 + "x")))
-                                .build()),
                 this.group("warp",
                         this.toggle("frame_warp", c -> c.frameWarp, (c, value) -> c.frameWarp = value)),
                 this.group("scene",

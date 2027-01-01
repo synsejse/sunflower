@@ -1,9 +1,8 @@
 // Draws the player's hands and what they hold as a layer of their own, which HandLayerPass lays over the finished
-// picture. Nothing of the world is missing behind them that way, which every picture needs that is made from another
-// one: a frame that is turned after it was traced, or one that is generated between two. Rays from the camera meet only
-// the hands here, several for each pixel of the display, as nothing after this smooths their edges. Their light is that
-// at the camera (see eye_light.slang), and they are exposed and graded like the picture. What bloom is to the picture,
-// a glow of their own is to them: hand_glow_pass.slang spreads the light that goes out from here.
+// picture. The frame warp can then turn the world behind them. Rays from the camera meet only the hands here,
+// several per display pixel because nothing later smooths their edges. The hands get the light at the camera
+// (see eye_light.slang) and the same exposure and grading as the picture. The hand_glow_pass.slang shader spreads
+// their light the way bloom does for the world.
 import air.fog;
 import common.color;
 import common.frame;

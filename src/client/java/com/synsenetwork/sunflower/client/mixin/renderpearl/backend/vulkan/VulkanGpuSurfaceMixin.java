@@ -4,86 +4,34 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.mojang.renderpearl.api.device.SurfaceException;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
-import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface;
 import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageView;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
-import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
-import it.unimi.dsi.fastutil.longs.LongList;
-import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.KHRSwapchain;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkAllocationCallbacks;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkImageBlit;
-import org.lwjgl.vulkan.VkQueue;
-import org.lwjgl.vulkan.VkSurfaceCapabilitiesKHR;
 import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 
-/**
- * Lets {@link FramePresenter} show a generated picture before each frame: where vanilla makes its swapchain, and where
- * it acquires, fills and presents an image of it. Lets {@code HdrOutput} show frames on an HDR display: where vanilla
- * makes its swapchain, and where it blits its main target to an image of it.
- */
+/** Selects an HDR format for vanilla's swapchain and encodes the main target before vanilla blits it. */
 @Mixin(VulkanGpuSurface.class)
 public abstract class VulkanGpuSurfaceMixin {
     @Shadow
     @Final
-    private VkQueue presentQueue;
-    @Shadow
-    @Final
     private long surface;
-    @Shadow
-    private long swapchain;
-    @Shadow
-    private int swapchainWidth;
-    @Shadow
-    private int swapchainHeight;
-    @Shadow
-    @Final
-    private LongList swapchainImages;
-    @Shadow
-    private long[] presentSemaphores;
-    @Shadow
-    private int currentImageIndex;
-    @Shadow
-    private @Nullable SurfaceException eatenException;
-    @Shadow
-    private boolean swapchainSuboptimal;
-    @Shadow
-    private boolean swapchainOutOfDate;
-
-    @Unique
-    private @Nullable FramePresenter sunflower$presenter() {
-        SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return renderer == null ? null : renderer.output.framePresenter;
-    }
-
-    @ModifyArg(method = "configure", at = @At(value = "INVOKE",
-            target = "Lorg/lwjgl/vulkan/VkSwapchainCreateInfoKHR;minImageCount(I)Lorg/lwjgl/vulkan/VkSwapchainCreateInfoKHR;"))
-    private int sunflower$spareImages(int vanillaCount, @Local VkSurfaceCapabilitiesKHR capabilities) {
-        FramePresenter presenter = this.sunflower$presenter();
-        return presenter == null
-                ? vanillaCount
-                : presenter.imageCount(vanillaCount, capabilities.minImageCount(), capabilities.maxImageCount());
-    }
 
     /** The swapchain gets an HDR format if the player wants one and the surface has it. */
     @WrapOperation(method = "configure", at = @At(value = "INVOKE",
@@ -120,52 +68,17 @@ public abstract class VulkanGpuSurfaceMixin {
     @ModifyReturnValue(method = "isSuboptimal", at = @At("RETURN"))
     private boolean sunflower$replaceSwapchain(boolean original) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        return original || renderer != null && (renderer.output.framePresenter.wantsOtherSwapchain()
-                || renderer.output.hdr.display.wantsOtherSwapchain());
-    }
-
-    /** As vanilla's own {@code present} does, for what was presented from elsewhere. */
-    @Inject(method = "acquireNextTexture", at = @At("HEAD"))
-    private void sunflower$heedPresentResults(CallbackInfo ci) {
-        FramePresenter presenter = this.sunflower$presenter();
-        if (presenter == null) {
-            return;
-        }
-
-        int result = presenter.takePresentResult();
-        // Whatever else went wrong, pictures that were never presented only come back with another swapchain.
-        if (result < VK12.VK_SUCCESS) {
-            this.swapchainSuboptimal = true;
-            this.swapchainOutOfDate = true;
-            this.eatenException = new SurfaceException("Failed to present image: " + result);
-        } else if (result == KHRSwapchain.VK_SUBOPTIMAL_KHR) {
-            this.swapchainSuboptimal = true;
-        }
-    }
-
-    @WrapOperation(method = "acquireNextTexture", at = @At(value = "INVOKE",
-            target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkAcquireNextImageKHR(Lorg/lwjgl/vulkan/VkDevice;JJJJLjava/nio/IntBuffer;)I"))
-    private int sunflower$acquireBetweenPresents(VkDevice device, long swapchain, long timeoutNs, long semaphore,
-                                                 long fence, IntBuffer pImageIndex, Operation<Integer> original) {
-        FramePresenter presenter = this.sunflower$presenter();
-        return presenter == null
-                ? original.call(device, swapchain, timeoutNs, semaphore, fence, pImageIndex)
-                : presenter.acquire(device, swapchain, timeoutNs, semaphore, fence, pImageIndex);
+        return original || renderer != null && renderer.output.hdr.display.wantsOtherSwapchain();
     }
 
     @Inject(method = "blitFromTexture", at = @At("HEAD"))
-    private void sunflower$showGeneratedPicture(CommandEncoderBackend commandEncoder, GpuTextureView textureView,
-                                                CallbackInfo ci) {
+    private void sunflower$prepareHdr(CommandEncoderBackend commandEncoder, GpuTextureView textureView,
+                                      CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
-        if (renderer == null) {
-            return;
+        if (renderer != null) {
+            ImageView mainTarget = ImageView.of(textureView);
+            renderer.output.hdr.prepare(this.surface, mainTarget.width(), mainTarget.height());
         }
-
-        ImageView mainTarget = ImageView.of(textureView);
-        renderer.output.hdr.prepare(this.surface, mainTarget.width(), mainTarget.height());
-        renderer.output.framePresenter.showBetween((VulkanCommandEncoder) commandEncoder, this.swapchain,
-                this.swapchainImages, this.presentSemaphores, this.swapchainWidth, this.swapchainHeight,
-                mainTarget);
     }
 
     /** An HDR display gets what {@code HdrOutput} makes of the main target, through the same blit. */
@@ -180,29 +93,5 @@ public abstract class VulkanGpuSurfaceMixin {
             source = renderer.output.hdr.present(commands, ImageView.of(textureView)).image();
         }
         original.call(cb, source, sourceLayout, swapchainImage, swapchainLayout, regions, filter);
-    }
-
-    @Inject(method = "present", at = @At("HEAD"), cancellable = true)
-    private void sunflower$presentAtItsTime(CallbackInfo ci) {
-        FramePresenter presenter = this.sunflower$presenter();
-        if (presenter == null || this.swapchainOutOfDate) {
-            return;
-        }
-
-        if (presenter.present(this.presentQueue, this.swapchain, this.currentImageIndex,
-                this.presentSemaphores[this.currentImageIndex])) {
-            this.currentImageIndex = -1;
-            ci.cancel();
-        }
-    }
-
-    @Inject(method = "destroySwapchain", at = @At("HEAD"))
-    private void sunflower$finishPresents(CallbackInfo ci) {
-        FramePresenter presenter = this.sunflower$presenter();
-        if (presenter != null) {
-            presenter.finishPresents();
-            // What went wrong with this swapchain is no reason to replace the next one.
-            presenter.takePresentResult();
-        }
     }
 }

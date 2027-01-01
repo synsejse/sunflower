@@ -16,8 +16,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
- * The entry points of one library that answers AMD's FSR API, and the structs that all of its effects share. Each
- * effect comes as a library of its own with the same entry points. It stays loaded until the game exits.
+ * The entry points and resource layouts of AMD's FSR API. The library stays loaded until the game exits.
  *
  * <p>All byte offsets are those of the FidelityFX SDK 2.4 headers on x86-64 ({@code ffx_api.h},
  * {@code ffx_api_types.h}, {@code ffx_api_vk.h}).
@@ -27,7 +26,7 @@ final class FfxApi {
      * One of the versions of an effect that a library holds.
      *
      * @param id   what {@link #backend} takes
-     * @param name what the library calls it, such as {@code 4.0.2}
+     * @param name what the library calls it, such as {@code 4.1.2}
      */
     record EffectVersion(long id, String name) {
     }
@@ -72,7 +71,7 @@ final class FfxApi {
     private static final long OVERRIDE_BYTES = 24;
     private static final long OVERRIDE_VERSION_ID = 16;
 
-    /** Of any effect: {@code ffxCreateContextDescUpscaleVersion}, {@code ffxCreateContextDescFrameGenerationVersion} */
+    /** {@code ffxCreateContextDescUpscaleVersion} */
     private static final long HEADER_VERSION_BYTES = 24;
     private static final long HEADER_VERSION = 16;
 
@@ -90,8 +89,6 @@ final class FfxApi {
     private static final int TEXTURE_2D = 2;
     /** Values of FfxApiSurfaceFormat in ffx_api_types.h. */
     static final int FORMAT_RGBA16F = 4;
-    static final int FORMAT_RGBA8 = 10;
-    static final int FORMAT_RG16F = 18;
     static final int FORMAT_R32F = 28;
     /** {@code FFX_API_RESOURCE_USAGE_READ_ONLY} and {@code _UAV}: a storage image. */
     static final int USAGE_READ_ONLY = 0;
@@ -102,7 +99,6 @@ final class FfxApi {
     private final String name;
     private final MethodHandle createContext;
     private final MethodHandle destroyContext;
-    private final MethodHandle configure;
     private final MethodHandle query;
     private final MethodHandle dispatch;
 
@@ -112,8 +108,6 @@ final class FfxApi {
         this.createContext = linker.downcallHandle(symbols.findOrThrow("ffxCreateContext"),
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
         this.destroyContext = linker.downcallHandle(symbols.findOrThrow("ffxDestroyContext"),
-                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
-        this.configure = linker.downcallHandle(symbols.findOrThrow("ffxConfigure"),
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         this.query = linker.downcallHandle(symbols.findOrThrow("ffxQuery"),
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
@@ -233,13 +227,15 @@ final class FfxApi {
         }
     }
 
-    void configure(MemorySegment context, MemorySegment desc) {
-        this.call(this.configure, "ffxConfigure", context, desc);
-    }
-
     /** Records commands. The library binds pipelines and descriptor sets of its own. */
     void dispatch(MemorySegment context, MemorySegment desc) {
-        this.call(this.dispatch, "ffxDispatch", context, desc);
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment pContext = arena.allocate(ADDRESS);
+            pContext.set(ADDRESS, 0, context);
+            this.check((int) this.dispatch.invokeExact(pContext, desc), "ffxDispatch");
+        } catch (Throwable e) {
+            throw this.failure("ffxDispatch", e);
+        }
     }
 
     /** Fills in an {@code FfxApiResource} for a 2D image in {@code VK_IMAGE_LAYOUT_GENERAL}. */
@@ -253,16 +249,6 @@ final class FfxApi {
         desc.set(JAVA_INT, offset + RESOURCE_MIP_COUNT, 1);
         desc.set(JAVA_INT, offset + RESOURCE_USAGE, usage);
         desc.set(JAVA_INT, offset + RESOURCE_STATE, STATE_GENERAL);
-    }
-
-    private void call(MethodHandle function, String functionName, MemorySegment context, MemorySegment desc) {
-        try (Arena arena = Arena.ofConfined()) {
-            MemorySegment pContext = arena.allocate(ADDRESS);
-            pContext.set(ADDRESS, 0, context);
-            this.check((int) function.invokeExact(pContext, desc), functionName);
-        } catch (Throwable e) {
-            throw this.failure(functionName, e);
-        }
     }
 
     private void check(int result, String function) {

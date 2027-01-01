@@ -1,5 +1,5 @@
 // Grades the bloom of a light in the player's hands as post_final_pass.slang does the picture. They are a layer over it
-// (see hand_pass.slang), so that their glow stays with them where the picture is turned or generated.
+// (see hand_pass.slang), so that their glow stays with them when the frame warp turns the world.
 import common.color;
 import hand.hand_settings;
 import post.grading;

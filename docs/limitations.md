@@ -27,7 +27,7 @@ across the renderer or an external library.
 | Medium | Hard | [Fast turns](#frame-warp) show guessed edges. |
 | Medium | Hard | [GPU memory and frame time](#memory--performance) grow with resolution, plants, water and moving things. |
 | Low | Easy | [Bright colors](#weather-and-color) shift in hue. |
-| Low | Moderate | FSR 4 [freezes the game once](#fsr-frame-generation) when it is first switched on. |
+| Low | Moderate | FSR 4 [freezes the game once](#fsr-4-upscaling) when it is first switched on. |
 | Low | Moderate | [Fine details](#anti-aliasing) shimmer, [light in the air and clouds](#fog--volumetrics) lag, and smoke and beams can show a seam every 64,000 blocks. |
 | Low | Moderate | [Wind, puddles and foliage shadows](#weather-and-color) disagree about what moves or stays dry. |
 | Low | Moderate | [The sky](#world-geometry-and-atmosphere) and [exposure](#weather-and-color) miss differences between places and times of day. Signs and name tags [ignore traced light](#world-geometry-and-atmosphere). |
@@ -43,7 +43,7 @@ A missing test doesn't mean that something is broken.
 | High | Moderate | [Distant terrain](#distant-terrain) on servers, and its peak memory while it loads. |
 | High | Moderate | [DLSS](#dlss) in play, and on other NVIDIA GPUs. |
 | Medium | Moderate | [FSR 4](#fsr-4-upscaling) and [FSR 3.1](#fsr-31) on other GPUs. |
-| Medium | Hard | [HDR](#hdr-output-experimental), [frame pacing](#fsr-frame-generation) and [mouse latency](#frame-warp) on real displays. |
+| Medium | Hard | [HDR](#hdr-output-experimental) and [mouse latency](#frame-warp) on real displays. |
 
 ## Missing World Elements
 
@@ -76,8 +76,8 @@ Experimental and off by default.
   instead of 1.7 to 2.7 GB.
 - **Frame time**. In those hills the detail doesn't change the GPU time. In a large city with a radius of 256, a detail
   of 512 instead of 256 blocks costs about 7 % of the frame rate: 40.6 instead of 43.7 fps over the rooftops, at
-  2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`6159c8f`). In dimensions without sky light, caves
-  that nobody can see into are meshed too, which hasn't been timed.
+  2560×1440 with FSR 4 Performance and ReSTIR PT, including the cost of interpolating frames (`6159c8f`).
+  In dimensions without sky light, caves that nobody can see into are meshed too, which hasn't been timed.
 - **Teleports and fast flights** can make the render thread split many tiles in one frame, which can show as a hitch.
   Neither of two measured flights in that city needed it.
 - **Untested** on servers and on Windows.
@@ -227,7 +227,7 @@ Experimental and off by default.
 - **Puddles** ignore entities as shelter and are the same in sun and shade. Whoever comes back from another dimension
   after the rain finds the ground dry. Rings of drops end 24 blocks away, and on water they also show under a glass
   roof. Wet ground costs extra rays until about four minutes after the rain.
-- **Rain and snow** don't show in reflections. Generated frames move the streaks along with what is behind them.
+- **Rain and snow** don't show in reflections.
 - **Eye adaptation** has one exposure for the whole picture, so a dark room and its bright window share it.
 - **Lightning**. All shadows of a flash point the same way, also right beside the strike, and only the closest bolt
   casts light. Indirect light barely shows a flash.
@@ -245,8 +245,6 @@ Experimental and off by default.
   Whether outlines do so needs a look at an HDR display.
 - **HDR photos** are for programs that read the chunk `cICP` of a PNG. Others show them gray and dull. ffprobe reads
   them as Rec. 2020 with PQ, and nobody has looked at one on an HDR display yet. Plain screenshots are SDR.
-- **Frame generation in HDR** has run with FSR 3.1 and FSR 4. With DLSS it stays off in scRGB, which NVIDIA's guide
-  rules out.
 
 ## FSR 4 Upscaling
 
@@ -264,41 +262,19 @@ Experimental and off by default.
 - **When it is first switched on**, the game stands still for 0.6 s. After that, a new mode or window size takes 1 to 6
   ms.
 
-## FSR Frame Generation
-
-- **When it is first switched on**, the game stands still for 2.7 s while the driver compiles the shaders of FSR 4. It
-  keeps them on disk, so this happens once per version of the driver. After that, a new window size takes 4 to 8 ms.
-- **Delay**. A traced frame shows half a frame later at 2x, two thirds at 3x and three quarters at 4x. [Frame
-  warp](#frame-warp) has the delay between mouse and picture with and without it.
-- **Hands, HUD and outlines** keep the position of the traced frame in generated ones. Where their colors are close to
-  those of the world, the generator can mix them up. Glowing outlines and full-screen effects can drift the same way.
-- **Low frame rates**. Thin vines broke up into dots in a fast flight at 11 traced frames per second. Areas that have
-  just come into view have no motion to go by.
-- **Pacing on a real display** hasn't been measured, neither with variable refresh rate or VSync nor through resizes and
-  switches to full screen. The cap on the frame rate can't promise when a picture
-  appears.
-- **Swapchain images**. If the display's surface allows too few, frame generation stays off and says why.
-
 ## FSR 3.1
 
-- **Tested on one GPU**, a Radeon RX 9060 XT, over a canal by day at 2560×1440 with upscaling from 67 %, 59 % and 50 %,
-  and in headless tests at 1280×720. Speed and compatibility on other GPUs are unknown.
-- **Its frame generation** has the same limits as [that of FSR 4](#fsr-frame-generation).
-- **GPUs that run fewer than 32 threads in step**. Two of AMD's shaders add up numbers in shared memory without waiting
-  for each other, which GPU-assisted validation reports as data races. The search for changes of scene counts on 32
-  threads in step, as Radeon and GeForce have them.
+- **Tested on a Radeon RX 9060 XT** over a canal by day at 2560×1440 with upscaling from 67 %, 59 % and 50 %.
+  The headless tests at 1280×720 also run at native size and 50 % on a GeForce RTX 5080.
 
 ## Windows (only run in Wine)
 
 - **What has run**. In Wine 11.23 on Linux, the Windows jar went through all game tests but `hdr` and `distant_terrain`.
   Windows itself, its window and display handling, its drivers and HDR on it haven't been part of any run.
-- **FSR 4 frame generation**. AMD's shaders for it crash Mesa's compiler, so the run in Wine used adjusted ones, as [on
-  Linux](../nix/linux/fsr4_spirv.py). They also use `VK_NV_cooperative_matrix2`, and it is unknown whether AMD's driver
-  for Windows has that.
-- **AMD's DLLs** lack the fixes of our [Linux build of FSR 3.1](../nix/linux/fsr3.nix). Validation reports image formats
-  in some of their shaders that don't match. That changed no picture on Mesa.
-- **Java**. AMD's DLLs need `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. Temurin 25 brings them. Other
-  builds of Java haven't been looked at.
+- **AMD's upscaler DLL** lacks the fixes of our [Linux build of FSR 3.1](../nix/linux/fsr3.nix). Validation reports
+  image formats in some of its shaders that don't match. That changed no picture on Mesa.
+- **Java**. AMD's upscaler DLL needs `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. Temurin 25 brings them.
+  Other builds of Java haven't been looked at.
 - **XeSS** isn't supported, neither on Windows nor on Linux.
 
 ## Jars with libraries
@@ -307,26 +283,24 @@ Experimental and off by default.
   [README](../README.md#license). The licences of the libraries are in each jar under `natives/<system>/licenses`.
 - **Systems**. Linux and Windows on x86-64. Linux needs glibc 2.28 or newer, which rules out Alpine, and DLSS also needs
   the system's libstdc++. All libraries load on Debian 11 and 13, in a container without a GPU.
-- **Disk space**. The Linux jar takes 96 MiB and the Windows jar 106 MiB (built on 26 December 2026). The first start
-  unpacks another 219 or 186 MiB into `sunflower/natives`, which stay there when the mod is removed. A library that
+- **Disk space**. The Linux jar takes 77 MiB and the Windows jar 86 MiB (built on 1 January 2027). The first start
+  unpacks another 178 or 144 MiB into `sunflower/natives`, which stay there when the mod is removed. A library that
   the player replaces there lasts until a jar with another set of libraries is installed.
 
 ## DLSS
 
-- **GPU support**. Only an RTX 5080 with driver 620.85.02 for Linux has been tested. It passes all game tests, among
-  them those of upscaling, Ray Reconstruction and frame generation at 2x, 3x and 4x, the last also on headless HDR10.
-  Nobody has judged the picture in play yet.
-- **Validation** reports missing synchronization between commands of DLSS itself, on its own images and buffers
-  (`nv.ngx.dlssd.resource`, `nv.ngx.dlssg.resource`). It reports nothing about ours.
+- **GPU support**. DLSS upscaling and Ray Reconstruction have been tested on an RTX 5080 with driver 620.85.02
+  for Linux.
+- **Validation** reports missing synchronization between commands of Ray Reconstruction on NVIDIA's own images
+  (`nv.ngx.dlssd.resource`).
 - **Ray Reconstruction**. Fog, clouds and see-through layers are blended over the light before it is denoised, so noisy
   light behind them comes out slightly too dark. Layers and mirrors share one motion vector with what is behind them.
-- **More than 4x**. The driver reports up to 6x for the RTX 5080, which the settings don't offer.
 - **Finding the driver**. NVIDIA's library looks for `libnvidia-ngx.so.1` and `libnvidia-ml.so.1`. If DLSS doesn't start
   on Linux, check whether the loader finds these files. The development shell adds NixOS' `/run/opengl-driver/lib` for
   them.
 - **Paths**. On Linux, NVIDIA's library only finds its features in a folder whose path is ASCII.
   `-Dsunflower.natives=<folder>` names another folder than that of the game.
-- **Windows**. It is unverified that the four NVIDIA DLLs of the jar load together there.
+- **Windows**. It is unverified that the three NVIDIA DLLs of the jar load together there.
 
 ## Frame Warp
 
@@ -334,7 +308,7 @@ Experimental and off by default.
   55 fps to 51. The margin costs as much as so many more pixels: 27 fps without one by a lake, 26 with the 4
   % that it has and 24 with 8 % (all before `1babdee`).
 - **Measured delay**. From reading the mouse to handing the finished picture to the display, a street in a city takes
-  41 ms without the warp and less than 1 ms with it, at 42 to 49 fps. With frame generation at 2x these are 56 and 15 ms
+  41 ms without the warp and less than 1 ms with it, at 42 to 49 fps
   (`88db0c5`, 2560×1440, FSR 4 Performance, HUD hidden). Movement and clicks take 24 and 38 ms with the warp. What the
   mouse, the compositor and the display add hasn't been measured.
 - **Guessed edges**. If a turn shows more than the margin holds, the warp fills in the rest from the last picture and
@@ -406,11 +380,11 @@ fps (12 chunks). At normal sizes:
 | What | GPU time per frame | Measured at |
 | --- | --- | --- |
 | Whole frame: lantern room, street by day, overgrown corridor | 14.8, 21.8 and 25.0 ms | 1331×749 traced |
-| Whole frame on an RTX 5080: six places in two saves | 9.6 to 25.1 ms, 15.1 ms on average, and 10.2 ms with Performance | 2560×1440 with Ray Reconstruction Quality (1775×999 traced), frame generation and ReSTIR PT |
+| Whole frame on an RTX 5080: six places in two saves | 9.6 to 25.1 ms, 15.1 ms on average, and 10.2 ms with Performance | 2560×1440 with Ray Reconstruction Quality (1775×999 traced) and ReSTIR PT, including the cost of interpolating frames |
 | Whole frame: morning forest of the benchmark | 19.4 ms | 1920×1080 |
-| Whole frame: BetterEnd's shadow forest, BetterNether's jungle and upside-down forest | 18, 28 and 33 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
-| Whole frame: vanilla's End, on the main island and next to the exit portal | 9.1 and 10.2 ms | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
-| Whole frame: BetterNether's magma land over a lake of lava | 15.8 ms, against 22.4 ms if lava were lit by lamps | 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT |
+| Whole frame: BetterEnd's shadow forest, BetterNether's jungle and upside-down forest | 18, 28 and 33 ms | 2560×1440 with FSR 4 Performance and ReSTIR PT, including the cost of interpolating frames |
+| Whole frame: vanilla's End, on the main island and next to the exit portal | 9.1 and 10.2 ms | 2560×1440 with FSR 4 Performance and ReSTIR PT, including the cost of interpolating frames |
+| Whole frame: BetterNether's magma land over a lake of lava | 15.8 ms, against 22.4 ms if lava were lit by lamps | 2560×1440 with FSR 4 Performance and ReSTIR PT, including the cost of interpolating frames |
 | Indirect light, one path over two bounces | 6.6 ms on average over ten places in Mosslorn, 8.0 ms for the paths of ReSTIR PT | 2560×1440 with FSR 4 Performance |
 | Every light bounce | 1.6 to 3.6 ms, and 0.1 to 0.5 ms each for reflections, layers and mirrors | 1331×749 traced |
 | Denoising of light and shadows | 3.9 ms | 1996×1124 traced, rain at night (`2167d11`) |
@@ -418,7 +392,6 @@ fps (12 chunks). At normal sizes:
 | Light on water, glass and smoke, denoised | 0.5 to 0.7 ms, more with more of them in view | 1331×749 traced |
 | Light on smoke that fills the picture, from 55 campfires | 3.4 ms on top of vanilla's light levels | 2560×1440 with FSR 4 Performance (`3c7a99d`) |
 | FSR 4 upscaling | about 1.5 ms | 2560×1440, an early run |
-| FSR 4 frame generation | about 2.2 ms per traced frame | 2560×1440, an early run |
 | Rain and snow | 0.21 ms, growing with the size of the finished picture | 1332×748 |
 | Caustics | 0.21 ms wherever there is a sun, also without water in view | any size |
 | Sunlight that bends at the surface of water | 0.3 ms with water in much of the picture, seen from above or below | 1920×1080 traced |
@@ -449,7 +422,7 @@ with several layers hasn't been timed.
 - **Crowds of mobs**. 300 zombies in view add 1.5 ms on the render thread and 2.7 ms on the GPU, 300 sheep 2.7 and 1.4
   ms. Villagers are the worst, as they wear four models on top of each other, whose holes every ray looks through: 300
   of them add 7.3 and 8.0 ms. Vanilla's render thread takes 0.9 ms for those zombies and 4.0 ms for the villagers.
-  Measured at 2560×1440 with FSR 4 Performance, frame generation and ReSTIR PT (`0ccccfd`).
+  Measured at 2560×1440 with FSR 4 Performance and ReSTIR PT, including the cost of interpolating frames (`0ccccfd`).
 - **Textures**. A frame holds up to 4096 different ones, fewer if the GPU allows less. Whatever exceeds that is white.
 - **The render thread** takes 1.3 to 2.1 ms per frame while the camera stands still in a city, and 3.8 to 4.7 ms in a
   sprint flight through it, with 12 chunks and distant terrain at a radius of 256 (`7ed0be6`). Loaded terrain is 0.77 ms
@@ -484,8 +457,8 @@ been the same fault. [Development](development.md#lost-devices) says how to find
 
 ### Window and pipeline lifetime
 
-- **First use**. The pipelines of the wireframe, of Ray Reconstruction's guides, of the inputs of frame generation and
-  of HDR presentation compile when they are first needed. How long the game stops for that hasn't been timed.
+- **First use**. The pipelines of the wireframe, of Ray Reconstruction's guides and of HDR presentation compile
+  when they are first needed. How long the game stops for that hasn't been timed.
 - **Errors at startup**. The loading screen doesn't report a pipeline that fails to compile. The error comes up when the
   renderer first uses it. Missing shader files fail right away.
 
@@ -495,14 +468,14 @@ been the same fault. [Development](development.md#lost-devices) says how to find
   features](../src/client/java/com/synsenetwork/sunflower/client/gpu/RayTracingFeatures.java), among them ray
   queries, acceleration structures, buffer device addresses, descriptor indexing and host image copies. A recent driver
   alone doesn't guarantee them.
-- **Upscalers and frame generators** that the machine can't load stay off until the game restarts. One that fails while
+- **Upscalers** that the machine can't load stay off until the game restarts. One that fails while
   it works is tried again once its settings or the size of the picture change. Passing the checks of **System &
   Compatibility** doesn't prove that one runs.
 
 ### Motion and reprojection
 
 - **One motion per pixel**. It follows the layer that shows most. Faint layers, animated textures and what is behind
-  moving water can move differently and smear or break up. Upscaling and frame generation also get the depth of the
+  moving water can move differently and smear or break up. Upscalers also get the depth of the
   opaque surface behind the layers. In reflections, motion and denoising go by the opaque surface as well.
 - **Particles** that weren't there a frame ago take the motion of the camera.
 

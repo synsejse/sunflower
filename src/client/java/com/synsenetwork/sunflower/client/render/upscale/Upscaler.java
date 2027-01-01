@@ -42,7 +42,6 @@ public final class Upscaler implements AutoCloseable {
     private record Request(UpscalerKind kind, @Nullable UpscalingMode mode, int pictureWidth, int pictureHeight) {
     }
 
-    /** @param ngx NVIDIA's, which DLSS shares with its frame generation */
     public Upscaler(Gpu gpu, Ngx ngx) {
         this.gpu = gpu;
         this.upscalings = new Choices<>(UpscalerKind.class, "upscaling", kind -> switch (kind) {

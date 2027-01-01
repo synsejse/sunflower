@@ -1,7 +1,7 @@
 # Running Sunflower
 
 Enter the development shell with `nix-shell` or `nix develop`. It provides Java 25 and `slangc`, builds the libraries for
-denoising, upscaling and frame generation, and fetches NVIDIA's shader headers.
+denoising and upscaling, and fetches NVIDIA's shader headers.
 
 | Command | Purpose |
 | --- | --- |
@@ -18,9 +18,8 @@ With `RT_SOFTWARE=1` before it, the headless script has the game render on the C
 That is slow, but it shows what only works on the driver of the GPU at hand. `RT_HDR=1` gives the game an HDR10 surface,
 which the scene group `hdr` needs.
 
-The scene groups `upscaling` and `frame_generation` go through every vendor's upscaler and frame generator that the GPU
-can run, and say in the log why they leave one out. Upscaled pictures have to match a long exposure, also while the
-camera moves, and generated pictures the traced frame halfway. Run these two first on another vendor's GPU.
+The `upscaling` scene group compares each available upscaler with a long exposure and checks the picture while
+the camera moves. The log says why the test skips any upscaler. Run this group first on another vendor's GPU.
 
 ## Gradle options
 
@@ -32,7 +31,6 @@ camera moves, and generated pictures the traced frame halfway. Run these two fir
 | `-Psunflower.world=<name>` | Open a save directly with `runClient` |
 | `-Psunflower.profile` | Log GPU time per pass |
 | `-Psunflower.scenes=<a,b>` | Limit game tests to the named scene groups |
-| `-Psunflower.hdrGenerator=<generator>` | Choose the frame generator of the `hdr` game test (`FSR_3` by default) |
 | `-Psunflower.references` | Have game tests take a long exposure of every picture too, and log how far the two are apart. Takes several seconds per picture. |
 | `-Psunflower.benchmark` | Measure GPU times at 1920×1080 in game tests. Omit `-Psunflower.validation` for timings. |
 

@@ -24,23 +24,23 @@ public class SunflowerGameTest implements FabricClientGameTest {
      */
     private enum Scene {
         TERRAIN, DISTANT_TERRAIN, LANDSCAPE, WARP, SKIES, DAY_PHASES, VOLUMES, CANOPY, CLOUDS, NIGHT_SKY,
-        THUNDERSTORM, STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, PACING, NETHER, END, YARD, MOTION,
+        THUNDERSTORM, STAR_MOTION, POST, HDR, VIGNETTE, DIAGNOSTICS, TARGETS, NETHER, END, YARD, MOTION,
         MOTION_STABILITY, LIGHTS, HANDS, LIGHT_DENOISER, LIGHT_STABILITY, FILTERING, PORTALS_ENTITIES, MAPS,
         GREEDY_MESHING, WIREFRAME, MATERIALS, LAVA, WATER, WATERFALL, WAKES, WEATHER, FOLIAGE, CAMERA_EFFECTS,
-        REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE, REFERENCE, UPSCALING, FRAME_GENERATION, SHADER_PREPARATION
+        REFLECTIONS, LIGHT_BOUNCES, RESTIR_PT, PHOTO_MODE, REFERENCE, UPSCALING, SHADER_PREPARATION
     }
 
     private static final Set<Scene> FOREST_SCENES = EnumSet.of(
             Scene.TERRAIN, Scene.DISTANT_TERRAIN, Scene.LANDSCAPE, Scene.WARP, Scene.SKIES, Scene.DAY_PHASES,
             Scene.VOLUMES, Scene.CANOPY, Scene.CLOUDS, Scene.NIGHT_SKY, Scene.THUNDERSTORM, Scene.STAR_MOTION,
-            Scene.POST, Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS, Scene.TARGETS, Scene.PACING, Scene.NETHER,
+            Scene.POST, Scene.HDR, Scene.VIGNETTE, Scene.DIAGNOSTICS, Scene.TARGETS, Scene.NETHER,
             Scene.END, Scene.FOLIAGE, Scene.CAMERA_EFFECTS, Scene.REFLECTIONS);
     private static final Set<Scene> FLAT_SCENES = EnumSet.of(
             Scene.YARD, Scene.MOTION, Scene.MOTION_STABILITY, Scene.LIGHTS, Scene.HANDS, Scene.LIGHT_DENOISER,
             Scene.LIGHT_STABILITY, Scene.FILTERING, Scene.PORTALS_ENTITIES, Scene.MAPS, Scene.GREEDY_MESHING,
             Scene.WIREFRAME, Scene.MATERIALS, Scene.LAVA, Scene.WATER, Scene.WATERFALL, Scene.WAKES, Scene.WEATHER,
             Scene.FOLIAGE, Scene.LIGHT_BOUNCES, Scene.RESTIR_PT, Scene.PHOTO_MODE, Scene.REFERENCE,
-            Scene.UPSCALING, Scene.FRAME_GENERATION);
+            Scene.UPSCALING);
     private static final Set<Scene> SCENES = parseScenes(System.getProperty("sunflower.scenes", ""));
     /** Vanilla's slider calls this unlimited. */
     private static final int MAX_FPS = 260;
@@ -159,9 +159,6 @@ public class SunflowerGameTest implements FabricClientGameTest {
             if (SCENES.contains(Scene.TARGETS)) {
                 new PostScenes(context, world).optionalTargets();
             }
-            if (SCENES.contains(Scene.PACING)) {
-                new PostScenes(context, world).framePacing();
-            }
             if (SCENES.contains(Scene.POST)) {
                 new PostScenes(context, world).postProcessing();
             }
@@ -247,9 +244,6 @@ public class SunflowerGameTest implements FabricClientGameTest {
             }
             if (SCENES.contains(Scene.UPSCALING)) {
                 new UpscalingScenes(context, world).details();
-            }
-            if (SCENES.contains(Scene.FRAME_GENERATION)) {
-                new FrameGenerationScenes(context, world).movingCamera();
             }
             if (SCENES.contains(Scene.FILTERING)) {
                 new FilteringScenes(context, world).filtering();

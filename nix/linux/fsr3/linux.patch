@@ -14,21 +14,6 @@ index e136191..a0189fe 100644
  #include <stdint.h>
  
  enum FfxApiReturnCodes
-diff --git a/ffx-api/include/ffx_api/ffx_framegeneration.h b/ffx-api/include/ffx_api/ffx_framegeneration.h
-index 12f996d..32b77c6 100644
---- a/ffx-api/include/ffx_api/ffx_framegeneration.h
-+++ b/ffx-api/include/ffx_api/ffx_framegeneration.h
-@@ -174,6 +174,10 @@ struct ffxCreateContextDescFrameGenerationHudless
-     uint32_t hudlessBackBufferFormat;           ///< The surface format for the hudless back buffer. One of the values from FfxApiSurfaceFormat.
- };
- 
-+// SDK 2's ffxDispatchDescFrameGenerationPrepareV2 is ffxDispatchDescFrameGenerationPrepare with the fields of
-+// ffxDispatchDescFrameGenerationPrepareCameraInfo appended. Dispatch takes it in place of those two.
-+#define FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2 0x0002000cu
-+
- #define FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO 0x0002000au
- //Link this struct after ffxDispatchDescFrameGenerationPrepare. This is a required input to FSR3.1.4 and onwards for best quality.
- struct ffxDispatchDescFrameGenerationPrepareCameraInfo
 diff --git a/ffx-api/include/ffx_api/vk/ffx_api_vk.h b/ffx-api/include/ffx_api/vk/ffx_api_vk.h
 index 1f56ea6..f8aa267 100644
 --- a/ffx-api/include/ffx_api/vk/ffx_api_vk.h
@@ -68,49 +53,39 @@ index 4ac2a54..7c8c1b3 100644
  ffxReturnCode_t CreateBackend(const ffxCreateContextDescHeader* desc, bool& backendFound, FfxInterface* iface, size_t contexts, Allocator& alloc);
  
 diff --git a/ffx-api/src/ffx_provider.cpp b/ffx-api/src/ffx_provider.cpp
-index d7c0e64..9d00418 100644
+index d7c0e64..da00ec3 100644
 --- a/ffx-api/src/ffx_provider.cpp
 +++ b/ffx-api/src/ffx_provider.cpp
-@@ -22,7 +22,9 @@
+@@ -24,5 +24,3 @@
  
- #include "ffx_provider.h"
- 
-+#ifndef FFX_API_NO_FSR2
- #include "ffx_provider_fsr2.h"
-+#endif
+-#include "ffx_provider_fsr2.h"
  #include "ffx_provider_fsr3upscale.h"
- #include "ffx_provider_framegeneration.h"
+-#include "ffx_provider_framegeneration.h"
  #include "ffx_provider_external.h"
-@@ -30,31 +32,36 @@
+@@ -30,31 +28,14 @@
  #include <array>
  #include <optional>
  
-+#ifdef _WIN32
- #include <d3d12.h>
-+#endif
- 
- #ifdef FFX_BACKEND_DX12
- #include "dx12/ffx_provider_framegenerationswapchain_dx12.h"
- #endif // FFX_BACKEND_DX12
- 
+-#include <d3d12.h>
+-
+-#ifdef FFX_BACKEND_DX12
+-#include "dx12/ffx_provider_framegenerationswapchain_dx12.h"
+-#endif // FFX_BACKEND_DX12
+-
 -#ifdef FFX_BACKEND_VK
-+#if defined(FFX_BACKEND_VK) && !defined(FFX_API_NO_FGSWAPCHAIN)
- #include "vk/ffx_provider_framegenerationswapchain_vk.h"
- #endif // FFX_BACKEND_VK
- 
+-#include "vk/ffx_provider_framegenerationswapchain_vk.h"
+-#endif // FFX_BACKEND_VK
+-
  static constexpr ffxProvider* providers[] = {
      &ffxProvider_FSR3Upscale::Instance,
-+#ifndef FFX_API_NO_FSR2
-     &ffxProvider_FSR2::Instance,
-+#endif
-     &ffxProvider_FrameGeneration::Instance,
- #ifdef FFX_BACKEND_DX12
-     &ffxProvider_FrameGenerationSwapChain_DX12::Instance,
- #endif // FFX_BACKEND_DX12
+-    &ffxProvider_FSR2::Instance,
+-    &ffxProvider_FrameGeneration::Instance,
+-#ifdef FFX_BACKEND_DX12
+-    &ffxProvider_FrameGenerationSwapChain_DX12::Instance,
+-#endif // FFX_BACKEND_DX12
 -#ifdef FFX_BACKEND_VK
-+#if defined(FFX_BACKEND_VK) && !defined(FFX_API_NO_FGSWAPCHAIN)
-     &ffxProvider_FrameGenerationSwapChain_VK::Instance,
- #endif // FFX_BACKEND_VK
+-    &ffxProvider_FrameGenerationSwapChain_VK::Instance,
+-#endif // FFX_BACKEND_VK
  };
 -static constexpr size_t providerCount = _countof(providers);
 +static constexpr size_t providerCount = sizeof(providers) / sizeof(providers[0]);
@@ -121,7 +96,7 @@ index d7c0e64..9d00418 100644
  MIDL_INTERFACE("b58d6601-7401-4234-8180-6febfc0e484c")
  IAmdExtFfxApi : public IUnknown
  {
-@@ -130,6 +137,11 @@ void GetExternalProviders(ID3D12Device* device, uint64_t descType)
+@@ -130,6 +111,11 @@ void GetExternalProviders(ID3D12Device* device, uint64_t descType)
      }
      
  }
@@ -149,84 +124,6 @@ index d501887..fb8b24c 100644
  
  #define VERIFY(_cond, _retcode) \
      if (!(_cond)) return _retcode
-diff --git a/ffx-api/src/ffx_provider_framegeneration.cpp b/ffx-api/src/ffx_provider_framegeneration.cpp
-index 5b6e9d7..fbc470b 100644
---- a/ffx-api/src/ffx_provider_framegeneration.cpp
-+++ b/ffx-api/src/ffx_provider_framegeneration.cpp
-@@ -77,7 +77,7 @@ struct InternalFgContext
- uint64_t ffxProvider_FrameGeneration::GetId() const
- {
-     // FG, version from header
--    return 0xF600'0000ui64 << 32u | (FFX_SDK_MAKE_VERSION(FFX_FRAMEINTERPOLATION_VERSION_MAJOR, FFX_FRAMEINTERPOLATION_VERSION_MINOR, FFX_FRAMEINTERPOLATION_VERSION_PATCH) & 0xFFFF'FFFF);
-+    return 0xF600'0000ull << 32u | (FFX_SDK_MAKE_VERSION(FFX_FRAMEINTERPOLATION_VERSION_MAJOR, FFX_FRAMEINTERPOLATION_VERSION_MINOR, FFX_FRAMEINTERPOLATION_VERSION_PATCH) & 0xFFFF'FFFF);
- }
- 
- const char* ffxProvider_FrameGeneration::GetVersionName() const
-@@ -150,7 +150,7 @@ ffxReturnCode_t ffxProvider_FrameGeneration::CreateContext(ffxContext* context,
-             for (FfxUInt32 i = 0; i < 2; i++)
-             {
-                 FfxCreateResourceDescription dilD = fiResourceDescs.dilatedDepth;
--                swprintf(Name, 255, L"%s%d", fiResourceDescs.dilatedDepth.name, i);
-+                swprintf(Name, 255, L"%ls%d", fiResourceDescs.dilatedDepth.name, i);
-                 dilD.name = Name;
-                 TRY2(internal_context->backendInterfaceShared.fpCreateResource(
-                     &internal_context->backendInterfaceShared,
-@@ -159,7 +159,7 @@ ffxReturnCode_t ffxProvider_FrameGeneration::CreateContext(ffxContext* context,
-                     &internal_context->sharedResources[FFX_FSR3_RESOURCE_IDENTIFIER_DILATED_DEPTH_0 + (i * FFX_FSR3_RESOURCE_IDENTIFIER_UPSCALED_COUNT)]));
- 
-                 FfxCreateResourceDescription dilMVs = fiResourceDescs.dilatedMotionVectors;
--                swprintf(Name, 255, L"%s%d", fiResourceDescs.dilatedMotionVectors.name, i);
-+                swprintf(Name, 255, L"%ls%d", fiResourceDescs.dilatedMotionVectors.name, i);
-                 dilMVs.name = Name;
-                 TRY2(internal_context->backendInterfaceShared.fpCreateResource(
-                     &internal_context->backendInterfaceShared,
-@@ -168,7 +168,7 @@ ffxReturnCode_t ffxProvider_FrameGeneration::CreateContext(ffxContext* context,
-                     &internal_context->sharedResources[FFX_FSR3_RESOURCE_IDENTIFIER_DILATED_MOTION_VECTORS_0 + (i * FFX_FSR3_RESOURCE_IDENTIFIER_UPSCALED_COUNT)]));
- 
-                 FfxCreateResourceDescription recND = fiResourceDescs.reconstructedPrevNearestDepth;
--                swprintf(Name, 255, L"%s%d", fiResourceDescs.reconstructedPrevNearestDepth.name, i);
-+                swprintf(Name, 255, L"%ls%d", fiResourceDescs.reconstructedPrevNearestDepth.name, i);
-                 recND.name = Name;
-                 TRY2(internal_context->backendInterfaceShared.fpCreateResource(
-                     &internal_context->backendInterfaceShared,
-@@ -521,6 +521,24 @@ ffxReturnCode_t ffxProvider_FrameGeneration::Dispatch(ffxContext* context, const
- 
-         return FFX_API_RETURN_OK;
-     }
-+    else if (header->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2)
-+    {
-+        ffxDispatchDescFrameGenerationPrepare prepare;
-+        memcpy(&prepare, header, sizeof(prepare));
-+        prepare.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE;
-+
-+        ffxDispatchDescFrameGenerationPrepareCameraInfo cameraInfo;
-+        const float* camera = reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(header) + sizeof(prepare));
-+        memcpy(cameraInfo.cameraPosition, camera, sizeof(cameraInfo.cameraPosition));
-+        memcpy(cameraInfo.cameraUp, camera + 3, sizeof(cameraInfo.cameraUp));
-+        memcpy(cameraInfo.cameraRight, camera + 6, sizeof(cameraInfo.cameraRight));
-+        memcpy(cameraInfo.cameraForward, camera + 9, sizeof(cameraInfo.cameraForward));
-+        cameraInfo.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO;
-+        cameraInfo.header.pNext = header->pNext;
-+        prepare.header.pNext = &cameraInfo.header;
-+
-+        return Dispatch(context, &prepare.header);
-+    }
-     else if (auto desc = ffx::DynamicCast<ffxDispatchDescFrameGenerationPrepare>(header))
-     {
-         internal_context->prepareDescriptions[desc->frameID % MAX_QUEUED_FRAMES] = *desc;
-diff --git a/ffx-api/src/ffx_provider_fsr2.cpp b/ffx-api/src/ffx_provider_fsr2.cpp
-index 1c9e551..1637fe0 100644
---- a/ffx-api/src/ffx_provider_fsr2.cpp
-+++ b/ffx-api/src/ffx_provider_fsr2.cpp
-@@ -79,7 +79,7 @@ bool ffxProvider_FSR2::CanProvide(uint64_t type) const
- uint64_t ffxProvider_FSR2::GetId() const
- {
-     // FSR Scale, version from header
--    return 0xF5A5'CA1Eui64 << 32 | (FFX_SDK_MAKE_VERSION(FFX_FSR2_VERSION_MAJOR, FFX_FSR2_VERSION_MINOR, FFX_FSR2_VERSION_PATCH) & 0xFFFF'FFFF);
-+    return 0xF5A5'CA1Eull << 32 | (FFX_SDK_MAKE_VERSION(FFX_FSR2_VERSION_MAJOR, FFX_FSR2_VERSION_MINOR, FFX_FSR2_VERSION_PATCH) & 0xFFFF'FFFF);
- }
- 
- const char* ffxProvider_FSR2::GetVersionName() const
 diff --git a/ffx-api/src/ffx_provider_fsr3upscale.cpp b/ffx-api/src/ffx_provider_fsr3upscale.cpp
 index c1e140c..d23338c 100644
 --- a/ffx-api/src/ffx_provider_fsr3upscale.cpp
@@ -329,7 +226,7 @@ index ca9bc37..83f6c5a 100644
  /// Maximum supported number of simultaneously bound SRVs.
  ///
 diff --git a/sdk/src/backends/vk/ffx_vk.cpp b/sdk/src/backends/vk/ffx_vk.cpp
-index d914479..ebebbfa 100644
+index d914479..3cf4f3b 100644
 --- a/sdk/src/backends/vk/ffx_vk.cpp
 +++ b/sdk/src/backends/vk/ffx_vk.cpp
 @@ -31,6 +31,8 @@
@@ -374,22 +271,15 @@ index d914479..ebebbfa 100644
                              pipelineArraySize + resourceArraySize + contextArraySize,
                          sizeof(uint64_t));
  }
-@@ -341,7 +347,14 @@ FfxErrorCode ffxGetInterfaceVK(
+@@ -341,7 +347,6 @@ FfxErrorCode ffxGetInterfaceVK(
      backendInterface->fpBreadcrumbsWrite = BreadcrumbsWriteVK;
      backendInterface->fpBreadcrumbsPrintDeviceInfo = BreadcrumbsPrintDeviceInfoVK;
      backendInterface->fpRegisterConstantBufferAllocator = RegisterConstantBufferAllocatorVK;
-+#ifdef FFX_API_NO_FGSWAPCHAIN
-+    // Built without the frame generation swapchain: whoever calls frame generation directly presents the frames.
-+    backendInterface->fpSwapChainConfigureFrameGeneration = [](FfxFrameGenerationConfig const* config) -> FfxErrorCode {
-+        return config->swapChain ? FFX_ERROR_INVALID_ARGUMENT : FFX_OK;
-+    };
-+#else
-     backendInterface->fpSwapChainConfigureFrameGeneration = ffxSetFrameGenerationConfigToSwapchainVK;
-+#endif
+-    backendInterface->fpSwapChainConfigureFrameGeneration = ffxSetFrameGenerationConfigToSwapchainVK;
  
      // Memory assignments
      backendInterface->scratchBuffer = scratchBuffer;
-@@ -1402,13 +1415,13 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
+@@ -1402,13 +1407,13 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
          new (&backendContext->uniformBufferMutex) std::mutex();
  
          // Map all of our pointers
@@ -410,7 +300,7 @@ index d914479..ebebbfa 100644
  
          // Map gpu job array
          backendContext->pGpuJobs = (FfxGpuJobDescription*)pMem;
-@@ -1484,7 +1497,8 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
+@@ -1484,7 +1489,8 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
          backendContext->vkFunctionTable.vkDestroySampler = (PFN_vkDestroySampler)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkDestroySampler");
          backendContext->vkFunctionTable.vkDestroyShaderModule = (PFN_vkDestroyShaderModule)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkDestroyShaderModule");
          backendContext->vkFunctionTable.vkGetBufferMemoryRequirements = (PFN_vkGetBufferMemoryRequirements)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkGetBufferMemoryRequirements");
@@ -420,7 +310,7 @@ index d914479..ebebbfa 100644
          backendContext->vkFunctionTable.vkGetImageMemoryRequirements = (PFN_vkGetImageMemoryRequirements)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkGetImageMemoryRequirements");
          backendContext->vkFunctionTable.vkAllocateDescriptorSets = (PFN_vkAllocateDescriptorSets)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkAllocateDescriptorSets");
          backendContext->vkFunctionTable.vkFreeDescriptorSets = (PFN_vkFreeDescriptorSets)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkFreeDescriptorSets");
-@@ -1529,7 +1543,7 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
+@@ -1529,7 +1535,7 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
          descriptorPoolCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
          descriptorPoolCreateInfo.pNext = nullptr;
          descriptorPoolCreateInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;

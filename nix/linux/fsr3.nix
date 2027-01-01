@@ -1,15 +1,13 @@
-# AMD FSR 3.1 upscaling and frame generation for Linux, which the game loads through java.lang.foreign. AMD ships FSR 3.1
-# for Vulkan only as Windows DLLs. This builds AMD's own source of the FidelityFX SDK 1.1.4, the last release with a
-# Vulkan backend, into one library that answers the same FSR API calls (ffx-api) with the FSR 3.1.4 upscaler and FSR 3.1
-# frame generation (frame interpolation 1.1.3 and optical flow 1.1.2). It is not AMD's binary, and AMD doesn't support it.
+# AMD FSR 3.1 upscaling for Linux, which the game loads through java.lang.foreign. AMD ships the Vulkan upscaler
+# only as a Windows DLL. This builds FSR 3.1.4 from the FidelityFX SDK 1.1.4, the last release with a Vulkan backend.
+# AMD doesn't support this build.
 #
-# AMD's CMake files only drive Visual Studio, so fsr3/CMakeLists.txt replaces them, and fsr3/linux.patch makes the source
-# build with GCC: the shader compiler's GLSL path, the Win32 bits of the backend, and no frame generation swapchain,
-# which is Win32 code that the game doesn't need. The shaders are AMD's GLSL, compiled by glslang.
-# It also fixes four AMD bugs that Windows hides: scratch arrays packed at 4 bytes (GCC's aligned stores fault), the
-# KHR-only name of vkGetBufferMemoryRequirements2 (NULL on a device without that extension), a descriptor pool that
-# leaves out its storage buffers, and luma history declared rgba8 in GLSL while the image is RGBA16F. The game's
-# FfxDevice deals with a fifth, which AMD's DLLs have too: image views that are destroyed too early.
+# AMD's CMake files only drive Visual Studio, so fsr3/CMakeLists.txt replaces them. fsr3/linux.patch selects just the
+# upscaler and makes the shader compiler and Vulkan backend build with GCC. The shaders are AMD's GLSL, compiled by
+# glslang. The patch also fixes four AMD bugs that Windows hides. Scratch arrays packed at 4 bytes fault on aligned
+# stores. The backend looks up vkGetBufferMemoryRequirements2 by its KHR name and leaves storage buffers out
+# of its descriptor pool. GLSL declares the RGBA16F luma history as rgba8.
+# FfxDevice defers destruction of image views on both systems.
 #
 # The SDK is under the MIT license; its notice is installed next to the library.
 { lib
@@ -54,7 +52,7 @@ stdenv.mkDerivation {
   '';
 
   meta = {
-    description = "AMD FSR 3.1 upscaling and frame generation for Vulkan on Linux, built from the FidelityFX SDK 1.1.4";
+    description = "AMD FSR 3.1 upscaling for Vulkan on Linux, built from the FidelityFX SDK 1.1.4";
     homepage = "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK";
     license = lib.licenses.mit;
     platforms = [ "x86_64-linux" ];

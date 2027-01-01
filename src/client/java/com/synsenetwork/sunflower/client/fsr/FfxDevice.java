@@ -18,10 +18,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The device as AMD's libraries see it, which ask it for every Vulkan function by name.
  *
- * <p>FSR 3.1 destroys the image views of what it was given once it has recorded four more times. Frame generation
- * records twice a frame, so the frame before may still be on the GPU ({@code VUID-vkDestroyImageView-imageView-01026}).
- * This gives the libraries a function of ours in place of Vulkan's, which waits until no submitted frame can use the
- * view.
+ * <p>FSR 3.1 recycles its image views after four dispatches. Defer destruction until the GPU has finished the
+ * commands that use them, as for the game's own views.
  */
 final class FfxDevice {
     /** {@code VkDeviceContext} of ffx_api_vk.h. */

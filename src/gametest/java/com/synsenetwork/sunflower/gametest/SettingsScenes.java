@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.config.ProblemNotices;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.config.UpscalerKind;
@@ -180,7 +179,7 @@ final class SettingsScenes extends SceneGroup {
 
             String report = SunflowerRenderer.instance().deviceReport().shareable();
             boolean isComplete = report.contains("Vulkan: ") && report.contains("NRD: ")
-                    && report.contains("Resolution: ") && report.contains("Frame generation support");
+                    && report.contains("Resolution: ") && report.contains("Upscaling support");
             if (!isComplete || report.contains(System.getProperty("user.home"))) {
                 throw new AssertionError("Incomplete or unsanitized report");
             }
@@ -222,7 +221,8 @@ final class SettingsScenes extends SceneGroup {
     /** Leaves the settings and the profile folder as they were. */
     private void profiles(YACLScreen menu) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        FrameGeneratorKind generator = config.frameGenerator;
+        UpscalerKind upscaler = config.upscaler;
+        UpscalerKind saved = upscaler == UpscalerKind.DLSS ? UpscalerKind.FSR_3 : UpscalerKind.DLSS;
         boolean shadows = config.sunShadows;
         float diameter = config.sunDiameter;
         String name = "Test-" + UUID.randomUUID().toString().substring(0, 12);
@@ -230,7 +230,7 @@ final class SettingsScenes extends SceneGroup {
 
         try {
             this.context.runOnClient(client -> {
-                this.option(menu, "frame_generator", FrameGeneratorKind.class).requestSet(FrameGeneratorKind.DLSS);
+                this.option(menu, "upscaler", UpscalerKind.class).requestSet(saved);
                 this.option(menu, "sun_shadows", Boolean.class).requestSet(true);
                 this.option(menu, "sun_diameter", Float.class).requestSet(SAVED_DIAMETER);
                 this.option(menu, "sun_shadows", Boolean.class).requestSet(false);
@@ -249,17 +249,17 @@ final class SettingsScenes extends SceneGroup {
                 client.gui.screen().onClose();
                 this.option(menu, "sun_shadows", Boolean.class).requestSet(true);
                 this.option(menu, "sun_diameter", Float.class).requestSet(1f);
-                this.option(menu, "frame_generator", FrameGeneratorKind.class).requestSet(generator);
+                this.option(menu, "upscaler", UpscalerKind.class).requestSet(upscaler);
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
                 if (client.gui.screen() != menu || config.sunShadows || config.sunDiameter != SAVED_DIAMETER
-                        || config.frameGenerator != FrameGeneratorKind.DLSS) {
+                        || config.upscaler != saved) {
                     throw new AssertionError("Named profile did not round-trip");
                 }
 
                 menu.undo();
                 if (config.sunShadows != shadows || config.sunDiameter != diameter
-                        || config.frameGenerator != generator) {
+                        || config.upscaler != upscaler) {
                     throw new AssertionError("Undo did not restore settings");
                 }
             });
@@ -267,12 +267,12 @@ final class SettingsScenes extends SceneGroup {
             // From a version with a setting and a choice that are gone, and a size that no slider reaches.
             Files.writeString(file, """
                     {"format":"sunflower-1","settings":
-                    {"removed":3,"frame_generator":"REMOVED","sun_diameter":100,"sun_shadows":%s}}
+                    {"removed":3,"upscaler":"REMOVED","sun_diameter":100,"sun_shadows":%s}}
                     """.formatted(!shadows));
             this.context.runOnClient(client -> {
                 this.openProfiles(menu, name);
                 this.click(client.gui.screen(), "load");
-                if (client.gui.screen() != menu || config.sunShadows == shadows || config.frameGenerator != generator) {
+                if (client.gui.screen() != menu || config.sunShadows == shadows || config.upscaler != upscaler) {
                     throw new AssertionError("A profile with unknown settings was refused");
                 }
                 if (config.sunDiameter <= SAVED_DIAMETER || config.sunDiameter > MAX_DIAMETER) {

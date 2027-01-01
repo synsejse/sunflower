@@ -61,8 +61,6 @@ public final class HdrOutput implements AutoCloseable {
     private boolean showsBrightness;
     private float sharpening;
     private int ditherFrame;
-    /** Whether {@link #presented} holds this frame, which frame generation asks for before vanilla's blit does. */
-    private boolean hasPresented;
     /** The world border warning for this frame. Its ARGB tint is 0 outside the warning range. */
     private @Nullable ImageView vignetteMask;
     private int vignetteTint;
@@ -195,22 +193,6 @@ public final class HdrOutput implements AutoCloseable {
     }
 
     /**
-     * Writes what vanilla's main target shows as the display takes it. For {@link #present}, and for frame generation,
-     * whose picture of the world without hands and HUD has to match the finished one. Only on an HDR display. The
-     * caller orders it against everything else.
-     *
-     * @param target FP16, as large as the main target
-     */
-    public void encode(GpuCommands commands, ImageView mainTarget, SunflowerImage target) {
-        SunflowerImage backdrop = this.backdrop.get();
-        boolean hasPicture = this.picture != null && mainTarget.image() == this.pictureTarget.image()
-                && target.width == backdrop.width && target.height == backdrop.height;
-
-        this.encode(commands, mainTarget, hasPicture ? backdrop : null, this.picture, target,
-                this.display.colorSpace());
-    }
-
-    /**
      * @param shown    what an SDR display would get
      * @param backdrop what is below everything in that, and {@code null} without a picture
      * @param picture  the backdrop with its highlights, if there is one
@@ -233,7 +215,6 @@ public final class HdrOutput implements AutoCloseable {
      * @param surface vanilla's, to see what it could show
      */
     public void prepare(long surface, int width, int height) {
-        this.hasPresented = false;
         this.display.probeOnce(surface);
         if (this.display.isHdr()) {
             this.presented.fit(width, height);
@@ -248,15 +229,17 @@ public final class HdrOutput implements AutoCloseable {
      * @return the image to show in place of the main target, which is written once a frame
      */
     public ImageView present(GpuCommands commands, ImageView mainTarget) {
-        if (!this.hasPresented) {
-            commands.barriers.full();
-            this.encode(commands, mainTarget, this.presented.get());
-            commands.barriers.computeToBlit();
+        SunflowerImage target = this.presented.get();
+        SunflowerImage backdrop = this.backdrop.get();
+        boolean hasPicture = this.picture != null && mainTarget.image() == this.pictureTarget.image()
+                && target.width == backdrop.width && target.height == backdrop.height;
 
-            this.picture = null;
-            this.hasPresented = true;
-        }
-        return this.presented.get().view;
+        commands.barriers.full();
+        this.encode(commands, mainTarget, hasPicture ? backdrop : null, this.picture, target,
+                this.display.colorSpace());
+        commands.barriers.computeToBlit();
+        this.picture = null;
+        return target.view;
     }
 
     public long imageBytes() {

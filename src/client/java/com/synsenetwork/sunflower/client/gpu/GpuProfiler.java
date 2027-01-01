@@ -28,7 +28,6 @@ public final class GpuProfiler implements AutoCloseable {
         DENOISING("Denoising"),
         UPSCALING("Upscaling"),
         POST("Post-processing"),
-        GENERATION("Frame generation"),
         /** Time in which the GPU has nothing of ours to do: vanilla's draws, and the wait for a late latch. */
         GAPS("Vanilla + idle");
 

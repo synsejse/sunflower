@@ -31,7 +31,7 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /**
- * NVIDIA's NGX on the game's device, which DLSS, Ray Reconstruction and frame generation share. It is readied when a
+ * NVIDIA's NGX on the game's device, shared by DLSS and Ray Reconstruction. It is readied when a
  * feature is first asked for, and only on NVIDIA GPUs, so that it costs nothing elsewhere. Render thread only, as NGX
  * isn't thread-safe.
  */

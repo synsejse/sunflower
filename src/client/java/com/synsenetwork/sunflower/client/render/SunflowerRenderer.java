@@ -62,8 +62,7 @@ public final class SunflowerRenderer implements AutoCloseable {
             new EnvironmentPasses(this.gpu, this.bindings, this.uniforms, this.environment);
     public final PicturePasses picture = new PicturePasses(
             this.gpu, this.ngx, this.bindings, this.targets, this.photoMode, this.environment.weather);
-    public final FrameOutput output =
-            new FrameOutput(this.gpu, this.ngx, this.bindings, this.targets, this.picture);
+    public final FrameOutput output = new FrameOutput(this.gpu, this.bindings, this.picture);
     public final LightPasses light = new LightPasses(
             this.gpu, this.bindings, this.targets, this.environment.modSky, this.output.hands);
     private final PhotoFiles photoFiles = new PhotoFiles(this.gpu, this.output.hdr);
@@ -191,16 +190,14 @@ public final class SunflowerRenderer implements AutoCloseable {
         }
         this.frameStatus.record(new FrameStatus(settings.tracedWidth(), settings.tracedHeight(),
                 target.width, target.height, settings.upscaled() ? config.upscaler : null, config.upscaling,
-                this.output.frameGenerator.lastGenerated(), debugView, 0));
+                debugView, 0));
     }
 
     /**
-     * Settles how large the frame is traced and whether it is turned late. Views of a buffer skip post-processing, the
-     * warp and generated frames, so that they show exact values.
+     * Settles how large the frame is traced and whether it is turned late. Views of a buffer skip post-processing
+     * and the warp so that they show exact values.
      */
     private void beginPicture(RenderTarget target, CameraRenderState camera, DebugView debugView) {
-        this.output.beginFrame(target, debugView, this.photoMode.isOpen());
-
         DebugView bufferView = debugView.bufferView();
         boolean showsBuffer = bufferView != DebugView.NONE;
         FrameWarp warp = this.output.frameWarp;
@@ -349,7 +346,6 @@ public final class SunflowerRenderer implements AutoCloseable {
                 this.light.denoisers.stats(),
                 this.gpu.mappedBuffers.stats(),
                 this.output.frameWarp.stats(),
-                this.output.framePresenter.stats(),
                 this.frameStatus.status(),
                 this.gpu.profiler.timings());
         this.lastStatsUpdateNs = now;
@@ -368,7 +364,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         this.light.close();
         this.environmentPasses.close();
         this.photoMode.close();
-        // After the upscaler and the frame generator, whose features NGX has to release before it shuts down.
+        // The upscaler must release its features before NGX shuts down.
         this.ngx.close();
         this.bindings.close();
         this.targets.close();

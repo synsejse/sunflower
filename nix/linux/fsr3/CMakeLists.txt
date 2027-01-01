@@ -1,6 +1,5 @@
-# Builds AMD's ffx-api library from FidelityFX SDK 1.1.4 for Linux, with the Vulkan backend and only the FSR 3.1 upscaler
-# and frame generation (frame interpolation + optical flow) providers. AMD's own CMake files only drive Visual Studio,
-# so this file replaces them; nix/fsr3.nix copies it into the root of the SDK's source.
+# Builds AMD's ffx-api library from FidelityFX SDK 1.1.4 for Linux with the Vulkan backend and the FSR 3.1 upscaler.
+# AMD's own CMake files only drive Visual Studio. nix/linux/fsr3.nix puts this file in their place.
 #
 # The shaders go through AMD's shader compiler, FidelityFX_SC, built here from the SDK's source for its GLSL path only. It
 # calls glslangValidator for every permutation and writes the headers with SPIR-V and reflection that the backend
@@ -105,66 +104,21 @@ compile_shaders(fsr3upscaler
         ffx_fsr3upscaler_shading_change_pass
         ffx_fsr3upscaler_shading_change_pyramid_pass)
 
-# sdk/include/FidelityFX/gpu/frameinterpolation/CMakeCompileFrameinterpolationShaders.txt
-compile_shaders(frameinterpolation
-    ARGS
-        -DFFX_FRAMEINTERPOLATION_OPTION_UPSAMPLE_SAMPLERS_USE_DATA_HALF=0
-        -DFFX_FRAMEINTERPOLATION_OPTION_ACCUMULATE_SAMPLERS_USE_DATA_HALF=0
-        -DFFX_FRAMEINTERPOLATION_OPTION_REPROJECT_SAMPLERS_USE_DATA_HALF=1
-        -DFFX_FRAMEINTERPOLATION_OPTION_POSTPROCESSLOCKSTATUS_SAMPLERS_USE_DATA_HALF=0
-        -DFFX_FRAMEINTERPOLATION_OPTION_UPSAMPLE_USE_LANCZOS_TYPE=2
-    OPTIONS
-        FFX_FRAMEINTERPOLATION_OPTION_LOW_RES_MOTION_VECTORS
-        FFX_FRAMEINTERPOLATION_OPTION_JITTER_MOTION_VECTORS
-        FFX_FRAMEINTERPOLATION_OPTION_INVERTED_DEPTH
-    SHADERS
-        ffx_frameinterpolation_compute_game_vector_field_inpainting_pyramid_pass
-        ffx_frameinterpolation_compute_inpainting_pyramid_pass
-        ffx_frameinterpolation_debug_view_pass
-        ffx_frameinterpolation_disocclusion_mask_pass
-        ffx_frameinterpolation_game_motion_vector_field_pass
-        ffx_frameinterpolation_inpainting_pass
-        ffx_frameinterpolation_optical_flow_vector_field_pass
-        ffx_frameinterpolation_pass
-        ffx_frameinterpolation_reconstruct_and_dilate_pass
-        ffx_frameinterpolation_reconstruct_previous_depth_pass
-        ffx_frameinterpolation_setup_pass)
-
-# sdk/include/FidelityFX/gpu/opticalflow/CMakeCompileOpticalflowShaders.txt
-compile_shaders(opticalflow
-    OPTIONS
-        FFX_OPTICALFLOW_OPTION_HDR_COLOR_INPUT
-    SHADERS
-        ffx_opticalflow_prepare_luma_pass
-        ffx_opticalflow_compute_luminance_pyramid_pass
-        ffx_opticalflow_generate_scd_histogram_pass
-        ffx_opticalflow_compute_scd_divergence_pass
-        ffx_opticalflow_compute_optical_flow_advanced_pass_v5
-        ffx_opticalflow_filter_optical_flow_pass_v5
-        ffx_opticalflow_scale_optical_flow_advanced_pass_v5)
-
 add_custom_target(shaders DEPENDS ${PERMUTATION_HEADERS})
 
-# The library. The frame generation swapchain (sdk/src/backends/vk/FrameInterpolationSwapchain and its provider) is left
-# out: it is Win32 code, and the caller presents generated frames itself.
 add_library(amd_fidelityfx_vk SHARED
     ${API}/src/ffx_api.cpp
     ${API}/src/ffx_provider.cpp
     ${API}/src/backends.cpp
     ${API}/src/validation.cpp
     ${API}/src/ffx_provider_fsr3upscale.cpp
-    ${API}/src/ffx_provider_framegeneration.cpp
     ${SDK}/src/components/fsr3upscaler/ffx_fsr3upscaler.cpp
-    ${SDK}/src/components/frameinterpolation/ffx_frameinterpolation.cpp
-    ${SDK}/src/components/opticalflow/ffx_opticalflow.cpp
     ${SDK}/src/shared/ffx_assert.cpp
     ${SDK}/src/shared/ffx_breadcrumbs_list.cpp
     ${SDK}/src/shared/ffx_message.cpp
     ${SDK}/src/shared/ffx_object_management.cpp
     ${SDK}/src/backends/shared/ffx_shader_blobs.cpp
     ${SDK}/src/backends/shared/blob_accessors/ffx_fsr3upscaler_shaderblobs.cpp
-    ${SDK}/src/backends/shared/blob_accessors/ffx_frameinterpolation_shaderblobs.cpp
-    ${SDK}/src/backends/shared/blob_accessors/ffx_opticalflow_shaderblobs.cpp
     ${SDK}/src/backends/vk/ffx_vk.cpp)
 add_dependencies(amd_fidelityfx_vk shaders)
 
@@ -178,7 +132,7 @@ target_include_directories(amd_fidelityfx_vk PRIVATE
 
 # ffx-api/CMakeLists.txt and sdk/src/backends/vk/CMakeLists.txt, minus the providers not built here.
 target_compile_definitions(amd_fidelityfx_vk PRIVATE
-    FFX_BACKEND_VK FFX_FSR3 FFX_FSR3UPSCALER FFX_FI FFX_OF FFX_API_NO_FSR2 FFX_API_NO_FGSWAPCHAIN
+    FFX_BACKEND_VK FFX_FSR3UPSCALER
     FFXDLL_VERSION_MAJOR=1 FFXDLL_VERSION_MINOR=0 FFXDLL_VERSION_PATCH=1 FFXDLL_VERSION_API=VK CI_PIPELINE_ID=0
     _UNICODE UNICODE)
 

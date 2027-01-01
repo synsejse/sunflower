@@ -14,7 +14,7 @@ What a class or a pass does stands in the class or the shader. This document has
 | Environment | `render/EnvironmentPasses` | Draws what the other passes look up: colors of the sky, beams of the End, caustics, wakes |
 | Light | `render/LightPasses` | Traces the camera rays and all light, denoises it and adds it up to linear light |
 | Picture | `render/PicturePasses` | Upscaling or TAA, rain, long exposures, eye adaptation and bloom: an exposed picture |
-| Output | `render/FrameOutput` | Frame warp, hands, display mapping, HDR and generated frames |
+| Output | `render/FrameOutput` | Frame warp, hands, display mapping and HDR |
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
     A --> C
     C --> P["Upscaler or TAA, rain, exposure"]
     P --> W["Frame warp, hands, display mapping"]
-    W --> O["Vanilla's overlays, HUD, generated frames"]
+    W --> O["Vanilla's overlays and HUD"]
 ```
 
 - All of it is recorded into one command buffer, or into two with the [frame warp](#frame-warp), which looks at the mouse again in between. At vanilla's `render3dHud`, `FrameOutput.endWorld` records one more, as by then the main target has all of the world and nothing of what stays in place on screen.
@@ -48,7 +48,7 @@ client/
 ├── data/        what shaders read, and every type that two sides have to agree on
 ├── gpu/         our own layer over Vulkan: memory/, pipeline/, acceleration/, GpuCommands, Barriers
 ├── scene/       what rays meet: section/, distant/, dynamic/, foliage/, light/, material/
-├── render/      the parts of a frame: frame/, environment/, lighting/, upscale/, post/, photo/, hand/, warp/, hdr/, framegen/
+├── render/      the parts of a frame: frame/, environment/, lighting/, upscale/, post/, photo/, hand/, warp/, hdr/
 ├── nrd/ fsr/ dlss/   vendors' libraries through java.lang.foreign
 ├── natives/     where those libraries are found
 ├── config/      settings, their screen, and what F9 and the device report show
@@ -56,7 +56,7 @@ client/
 └── mixin/       hooks into vanilla, in folders like its packages
 ```
 
-- **`gpu` is the only package that knows Vulkan**, apart from the vendors' libraries, which want its handles, and the classes that show a picture on screen (`HdrDisplay`, `FramePresenter`, `FramePacer` and the mixins of vanilla's backend). Everything else records through `GpuCommands` and names buffers, images and bindings by our own types.
+- **`gpu` is the only package that knows Vulkan**, apart from the vendors' libraries, which want its handles, and the classes that show a picture on screen (`HdrDisplay` and the mixins of vanilla's backend). Everything else records through `GpuCommands` and names buffers, images and bindings by our own types.
 - **`data` has one side of every layout that a shader has the other side of.** `scene` and `render` fill these types in. They know nothing of either.
 - **`scene` knows nothing of `render`.** It could feed another renderer.
 
@@ -279,21 +279,12 @@ Like NVIDIA's Reflex 2: the GPU traces, the CPU waits for it and looks at the mo
 
 ### Hands
 
-They are traced and lit by the world, but are a layer over the finished picture (`HandLayerPass`). The warp and generated frames need what is behind them, and would turn them with the world.
+They are traced and lit by the world, but are a layer over the finished picture (`HandLayerPass`). The warp needs the world behind the hands when the camera turns.
 
 - **Placement**: shrunk to 0.3 around the eye they look the same and never reach into a wall. Vanilla's own field of view for them is applied to the finished vertices. Their instance masks are their own, and no ray of the world meets them.
 - **Light**: 512 rays from the camera into nine spherical harmonics (`hand_light_pass.slang`). Directions and random numbers are the same in every frame, as no denoiser smooths this.
 - **Glow**: bloom runs before the hands exist, so a held light has one of its own.
 - **Maps and names** on them stay vanilla's, from the same submission.
-
-### Generated Frames
-
-A `FrameGeneration` makes pictures between two traced ones: FSR makes one, DLSS up to three. AMD's and NVIDIA's own presenting isn't used. `FramePresenter` and `FramePacer` show the pictures in even steps, on vanilla's swapchain.
-
-- **Warp first, then generate**: a generated picture lies between two that the display shows. `generation_world_pass.slang` leads motion vectors through the turns of both frames.
-- **The world picture** is what the generator moves: the main target at the head of `render3dHud`. What is drawn later stays in place, and the generator finds it by the difference to the finished frame.
-- **One thread at a time** may use a queue or a swapchain. `FramePresenter.exclusively` is the lock, for vanilla's submissions too. While the pacer has pictures to show, whoever acquires polls instead of waiting, as the pacer is what frees images.
-- **Swapchain images**: twice the multiplier above the surface's minimum, or as many as there are. An RTX 5080 has at most 8 on Wayland, too few at 4x, where a frame waits for images of the one before.
 
 ### HDR
 
@@ -301,7 +292,6 @@ Vanilla draws its overlays and the HUD onto its 8-bit target in HDR too. That ta
 
 - The display's format follows the surface: HDR10, or else scRGB. Vanilla makes a new swapchain when `isSuboptimal` says so, which is how a changed setting gets there.
 - The curve is that of SDR up to middle gray, with a longer shoulder.
-- Frame generators get their pictures as the display does. NVIDIA rules out scRGB.
 - The world border's warning darkens light above white, so `HudMixin` takes it from vanilla.
 
 ## Vendors' Libraries
@@ -309,7 +299,7 @@ Vanilla draws its overlays and the HUD onto its 8-bit target in HDR too. That ta
 No C of ours: Java calls them through `java.lang.foreign`, and the offsets of their structs are constants named after the C fields. `nix/natives.nix` builds one folder per system, and fails if a library lacks a function that Java looks up.
 
 - **Linux**: compiled with Zig for glibc 2.28 with its own C++ library, as GCC ties them to the newer ones of nixpkgs. NGX needs the system's `libstdc++`.
-- **FSR 4** comes from [fsr4up-vk](https://github.com/auz466/fsr4up-vk) and [fsr4fg-vk](https://github.com/auz466/fsr4fg-vk), which answer AMD's API with the shaders and network data of AMD's Windows DLL. `nix/linux/fsr4_spirv.py` changes what Vulkan's validation turns down on Mesa.
+- **FSR 4** comes from [fsr4up-vk](https://github.com/auz466/fsr4up-vk), which answers AMD's API with the shaders and network data of AMD's Windows DLL. `nix/linux/fsr4_spirv.py` changes what Vulkan's validation turns down on Mesa.
 - **FSR 3.1** is AMD's source of SDK 1.1.4, the last with a Vulkan backend. `nix/linux/fsr3/linux.patch` fixes four faults of it. It destroys image views that the GPU may still read, so it gets a `vkDestroyImageView` of ours that waits.
 - **DLSS** is called through NGX without Streamline. NVIDIA ships NGX's entry points as a static library, which `nix/linux/ngx.nix` links into a shared one, unchanged.
 - **NGX and the JVM**: the driver looks up which file its caller lies in and brings the game down if there is none, as with the code that the JVM generates. Setup calls go through LWJGL's libffi, on a thread with more than the megabyte of stack that Java's have (`NgxSetupCall`).

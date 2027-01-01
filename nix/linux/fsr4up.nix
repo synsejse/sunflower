@@ -16,7 +16,7 @@
 
 let
   # The DLL that the library's data/model.json describes. Only read, never run.
-  amdUpscaler = (callPackage ../windows/fsr.nix { }).upscaler;
+  amdUpscaler = callPackage ../windows/fsr.nix { };
 in
 stdenv.mkDerivation {
   pname = "fsr4up-vk";
@@ -36,7 +36,7 @@ stdenv.mkDerivation {
     cp ${./fsr4_spirv.py} tools/fsr4_spirv.py
     sed -i '/^sys.path.insert/a from fsr4_spirv import made_valid' tools/setup.py
     substituteInPlace tools/setup.py \
-      --replace-fail 'blob = by_sha[sha]' 'blob = made_valid(by_sha[sha], upscaler=True)'
+      --replace-fail 'blob = by_sha[sha]' 'blob = made_valid(by_sha[sha])'
   '';
 
   cmakeFlags = [

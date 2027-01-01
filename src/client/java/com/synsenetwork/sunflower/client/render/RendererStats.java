@@ -6,7 +6,6 @@ import com.synsenetwork.sunflower.client.data.DebugView;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler;
 import com.synsenetwork.sunflower.client.gpu.VramStats;
 import com.synsenetwork.sunflower.client.gpu.memory.MappedBuffers;
-import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.lighting.FrameDenoisers;
 import com.synsenetwork.sunflower.client.render.warp.FrameWarp;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
@@ -25,7 +24,7 @@ import java.util.Locale;
  * Snapshot for the F3 debug overlay: what the last traced frame was made of, GPU times, the scene, and the memory of
  * Sunflower. A line is a full name and its numbers with their units, as short as vanilla's own lines.
  *
- * @param targetBytes of all images that the passes write, the upscaler's and the frame generator's included
+ * @param targetBytes of all images that the passes write, including the upscaler's
  * @param mapped      the buffers that the CPU writes or reads, which the bytes of the others leave out
  */
 public record RendererStats(
@@ -42,7 +41,6 @@ public record RendererStats(
         FrameDenoisers.Stats denoiser,
         MappedBuffers.Stats mapped,
         FrameWarp.Stats warp,
-        FramePresenter.Stats generation,
         @Nullable FrameStatus frame,
         GpuProfiler.@Nullable Timings timings) {
 
@@ -91,16 +89,6 @@ public record RendererStats(
             lines.add("Upscaling: " + this.frame.processing());
         } else if (this.frame != null && config.upscaling != UpscalingMode.OFF) {
             lines.add("Upscaling: not running");
-        }
-
-        if (this.frame != null && this.frame.generator() != null) {
-            lines.add(String.format(Locale.ROOT, "Frame Generation: %s %dx, %.0f fps",
-                    this.frame.generator().getDisplayName().getString(), this.generation.multiplier(),
-                    this.generation.shownPerSecond()));
-            lines.add(String.format(Locale.ROOT, "Frame Pacing: %.2fms off, %.2fms worst, %d late",
-                    this.generation.offPaceMs(), this.generation.peakMs(), this.generation.lateFrames()));
-        } else if (this.frame != null && config.generatedFrames > 0) {
-            lines.add("Frame Generation: not running");
         }
 
         if (this.warp.active()) {

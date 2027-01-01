@@ -34,8 +34,7 @@ import static com.synsenetwork.sunflower.client.gpu.pipeline.Binding.UNIFORMS;
 
 /**
  * Draws the player's hands and what they hold as a layer over the finished picture, where vanilla draws its own. The
- * traced picture has all of the world that way, also behind the hands, which the frame warp and generated frames need:
- * both show what a hand has hidden a moment ago.
+ * frame warp needs the world behind them for what comes into view as the camera turns.
  *
  * <p>{@link #recordLight} gathers light at the camera alongside the world's light, see {@code hand_light_pass.slang}.
  * {@link #record} draws the hands into a picture of their own and {@link #draw} lays that over
@@ -138,6 +137,12 @@ public final class HandLayerPass implements AutoCloseable {
         boolean blooms = SunflowerConfig.HANDLER.instance().bloomStrength > 0;
         this.hands = new Hands(area, holdsLight && blooms);
         this.picture.fit(width, height);
+        if (this.hands.glow()) {
+            this.behind.fit(width, height);
+        } else {
+            this.behind.release();
+        }
+
         if (blooms) {
             this.bloom.fit(width, height);
             this.glow.fit(Math.max(width / GLOW_DIVISOR, 1), Math.max(height / GLOW_DIVISOR, 1));
@@ -219,44 +224,25 @@ public final class HandLayerPass implements AutoCloseable {
         grade.dispatch(commands, glow.width, glow.height);
     }
 
-    /** Only glow needs a sample of the world. The SDR frame generator keeps that picture already. */
-    public void prepareBackdrop(boolean generates) {
-        if (this.hands != null && this.hands.glow() && !generates) {
-            this.behind.fit(this.picture.get().width, this.picture.get().height);
-        } else {
-            this.behind.release();
-        }
-    }
-
     /**
      * Lays the hands of the last {@link #record} over vanilla's main target, which is as large as the display, once.
-     * Does nothing without any. The caller has to order it after whatever else has drawn there or read from there.
-     *
-     * @param backdrop SDR world snapshot, or {@code null} to copy the world here if a hand glows
-     * @param target   its color
+     * The caller orders this after vanilla's world overlays and calls it only with {@link #hasHands}.
      */
-    public void draw(GpuCommands commands, @Nullable ImageView backdrop, ImageView target) {
+    public void draw(GpuCommands commands, ImageView target) {
         Hands drawn = this.hands;
         this.hands = null;
-        if (drawn == null) {
-            return;
-        }
-
         HandArea area = drawn.area();
         SunflowerImage picture = this.picture.get();
-        if (!drawn.glow()) {
-            // The shader only samples this binding for glow, but the descriptor must still be valid.
-            backdrop = picture.view;
-        } else if (backdrop == null) {
+        if (drawn.glow()) {
             commands.copy(target, this.behind.get());
             commands.barriers.copyToOverlay();
             this.gpu.profiler.count("hand copy pixels", (long) picture.width * picture.height);
             commands.mark(Section.POST, "hand copy");
-            backdrop = this.behind.get().view;
         }
 
         this.overlay.descriptors.image(0, picture);
-        this.overlay.descriptors.image(1, backdrop);
+        // The shader only samples these two bindings for glow, but both descriptors must be valid.
+        this.overlay.descriptors.image(1, drawn.glow() ? this.behind.get() : picture);
         this.overlay.descriptors.image(2, drawn.glow() ? this.glow.get() : picture);
         HandLayer layer = new HandLayer(area.x(), area.y(), area.width(), area.height(),
                 picture.width, picture.height, drawn.glow(), this.drawnFrames++);

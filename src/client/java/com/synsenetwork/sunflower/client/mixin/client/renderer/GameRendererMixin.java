@@ -72,26 +72,12 @@ public abstract class GameRendererMixin implements HandSubmitter {
         renderer.setProjection(projection);
     }
 
-    /**
-     * From here on vanilla draws what stays in place on screen: its own hands, effects like fire before the eyes, the
-     * crosshair of F3, and later the HUD. Frame generation must only move the world, and the traced hands belong
-     * where vanilla's go.
-     */
+    /** The traced hands go where vanilla draws its own, before fire, the F3 crosshair and the HUD. */
     @Inject(method = "render3dHud", at = @At("HEAD"))
-    private void sunflower$endWorld(CallbackInfo ci) {
+    private void sunflower$drawHands(CallbackInfo ci) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null) {
-            renderer.output.endWorld(this.mainRenderTarget);
-        }
-    }
-
-    /** Also in frames without a world, which {@code render3dHud} is left out of. */
-    @Inject(method = "render", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"))
-    private void sunflower$endFrameWorld(CallbackInfo ci) {
-        SunflowerRenderer renderer = SunflowerRenderer.instance();
-        if (renderer != null) {
-            renderer.output.frameGenerator.endWorld();
+            renderer.output.drawHands(this.mainRenderTarget);
         }
     }
 
