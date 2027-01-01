@@ -4,7 +4,6 @@ import com.synsenetwork.sunflower.Sunflower;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkQueryPoolCreateInfo;
 
 import java.nio.LongBuffer;
@@ -134,7 +133,7 @@ public final class GpuProfiler implements AutoCloseable {
      *
      * @param samples whether F3 wants the times, which the log gets either way
      */
-    public void begin(VkCommandBuffer cb, boolean samples) {
+    public void begin(GpuCommands commands, boolean samples) {
         if (samples != this.sampling) {
             this.sampling = samples;
             this.restartSampling();
@@ -149,16 +148,16 @@ public final class GpuProfiler implements AutoCloseable {
         this.collect();
         this.marks.get(this.gpu.frameSlot()).clear();
         long pool = this.pools[this.gpu.frameSlot()];
-        VK12.vkCmdResetQueryPool(cb, pool, 0, MAX_MARKS);
-        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, 0);
+        VK12.vkCmdResetQueryPool(commands.buffer, pool, 0, MAX_MARKS);
+        VK12.vkCmdWriteTimestamp(commands.buffer, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, 0);
     }
 
     /**
      * Ends what was recorded since the previous mark. Parts of the same name are added up. Also without measurements,
      * the crash report after a hang names the last part that the GPU has finished.
      */
-    public void mark(VkCommandBuffer cb, Section section, String name) {
-        this.gpu.checkpoint(cb, name);
+    public void mark(GpuCommands commands, Section section, String name) {
+        this.gpu.checkpoint(commands, name);
 
         List<Mark> frameMarks = this.marks.get(this.gpu.frameSlot());
         if (!this.isMeasuring() || frameMarks.size() >= MAX_MARKS - 1) {
@@ -166,8 +165,8 @@ public final class GpuProfiler implements AutoCloseable {
         }
 
         frameMarks.add(new Mark(section, name));
-        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[this.gpu.frameSlot()],
-                frameMarks.size());
+        VK12.vkCmdWriteTimestamp(commands.buffer, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                this.pools[this.gpu.frameSlot()], frameMarks.size());
     }
 
     private boolean isMeasuring() {

@@ -16,10 +16,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkBufferImageCopy;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.awt.Transparency;
 import java.awt.color.ColorSpace;
@@ -94,7 +91,7 @@ public final class PhotoFiles {
                 new TextureTarget("Sunflower photo", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
         long color = ((VulkanGpuTextureView) photo.getColorTextureView()).vkImageView();
         long depth = ((VulkanGpuTextureView) photo.getDepthTextureView()).vkImageView();
-        this.gpu.runTransient(cb -> this.hdr.showForFile(cb, picture, color, depth, width, height));
+        this.gpu.record(commands -> this.hdr.showForFile(commands, picture, color, depth, width, height));
 
         Screenshot.grab(Minecraft.getInstance().gameDirectory, file, photo, 1, whenSaved);
         photo.destroyBuffers();
@@ -112,9 +109,11 @@ public final class PhotoFiles {
              SunflowerImage encoded = new SunflowerImage(this.gpu, "encoded HDR photo",
                      VK12.VK_FORMAT_R16G16B16A16_SFLOAT, width, height,
                      usage | VK12.VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
-            this.gpu.runTransient(cb -> {
-                this.hdr.encodeForFile(cb, picture, backdrop, graded, encoded);
-                this.readBack(cb, encoded, copy);
+            this.gpu.record(commands -> {
+                this.hdr.encodeForFile(commands, picture, backdrop, graded, encoded);
+                commands.barriers.computeToCopy();
+                commands.copy(encoded, copy);
+                commands.barriers.copyToHost();
             });
         }
 
@@ -125,17 +124,6 @@ public final class PhotoFiles {
             copy.close();
             Util.ioPool().execute(() -> whenSaved.accept(this.writeHdr(samples, width, height, file)));
         });
-    }
-
-    private void readBack(VkCommandBuffer cb, SunflowerImage image, SunflowerBuffer copy) {
-        this.gpu.barriers.computeToCopy(cb);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkBufferImageCopy.Buffer region = VkBufferImageCopy.calloc(1, stack);
-            region.imageSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.imageExtent().set(image.width, image.height, 1);
-            VK12.vkCmdCopyImageToBuffer(cb, image.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, copy.handle, region);
-        }
-        this.gpu.barriers.copyToHost(cb);
     }
 
     /**

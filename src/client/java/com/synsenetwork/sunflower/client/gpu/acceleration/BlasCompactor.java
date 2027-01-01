@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.gpu.acceleration;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkCopyAccelerationStructureInfoKHR;
 import org.lwjgl.vulkan.VkQueryPoolCreateInfo;
 
@@ -51,7 +51,7 @@ public final class BlasCompactor implements AutoCloseable {
      * Records compacted-size queries for newly built BLASes. The caller must place a memory barrier between the BLAS
      * build command and this call.
      */
-    public void enqueue(VkCommandBuffer cb, List<? extends Target> targets) {
+    public void enqueue(GpuCommands commands, List<? extends Target> targets) {
         if (targets.isEmpty()) {
             return;
         }
@@ -77,8 +77,8 @@ public final class BlasCompactor implements AutoCloseable {
             }
 
             KHRAccelerationStructure.vkCmdWriteAccelerationStructuresPropertiesKHR(
-                    cb, handles, KHRAccelerationStructure.VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR,
-                    queryPool, 0);
+                    commands.buffer, handles,
+                    KHRAccelerationStructure.VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, queryPool, 0);
         } finally {
             MemoryUtil.memFree(handles);
         }
@@ -90,7 +90,7 @@ public final class BlasCompactor implements AutoCloseable {
      * Polls completed query batches without waiting and records compacting copies for every BLAS still alive.
      * Replaced originals are queued for deferred destruction.
      */
-    public boolean compactReady(VkCommandBuffer cb) {
+    public boolean compactReady(GpuCommands commands) {
         boolean changed = false;
         while (!this.pending.isEmpty()) {
             Batch batch = this.pending.peekFirst();
@@ -113,7 +113,7 @@ public final class BlasCompactor implements AutoCloseable {
                 }
 
                 this.pending.removeFirst();
-                changed |= this.recordCompactions(cb, batch, results);
+                changed |= this.recordCompactions(commands, batch, results);
             } finally {
                 MemoryUtil.memFree(results);
             }
@@ -124,7 +124,7 @@ public final class BlasCompactor implements AutoCloseable {
         return changed;
     }
 
-    private boolean recordCompactions(VkCommandBuffer cb, Batch batch, LongBuffer results) {
+    private boolean recordCompactions(GpuCommands commands, Batch batch, LongBuffer results) {
         boolean changed = false;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkCopyAccelerationStructureInfoKHR copyInfo = VkCopyAccelerationStructureInfoKHR.calloc(stack)
@@ -147,7 +147,7 @@ public final class BlasCompactor implements AutoCloseable {
                 AccelerationStructure compacted = new AccelerationStructure(this.gpu, this.label,
                         KHRAccelerationStructure.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, compactedSizeBytes);
                 copyInfo.src(original.handle).dst(compacted.handle);
-                KHRAccelerationStructure.vkCmdCopyAccelerationStructureKHR(cb, copyInfo);
+                KHRAccelerationStructure.vkCmdCopyAccelerationStructureKHR(commands.buffer, copyInfo);
 
                 original.close();
                 target.compacted(compacted);

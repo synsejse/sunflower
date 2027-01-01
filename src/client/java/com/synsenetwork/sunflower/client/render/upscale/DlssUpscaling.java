@@ -4,7 +4,7 @@ import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
-import org.lwjgl.vulkan.VkCommandBuffer;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 
 /**
  * NVIDIA's DLSS Super Resolution or Ray Reconstruction, on devices that were created with
@@ -52,9 +52,9 @@ final class DlssUpscaling implements Upscaling {
         // The command buffer has to be ended and submitted even if NGX fails.
         DlssLibrary.Feature[] created = new DlssLibrary.Feature[1];
         IllegalStateException[] failure = new IllegalStateException[1];
-        this.gpu.runTransient(cb -> {
+        this.gpu.record(commands -> {
             try {
-                created[0] = this.library.create(this.gpu.vkDevice(), cb, this.quality(mode), traced.width(),
+                created[0] = this.library.create(this.gpu.vkDevice(), commands, this.quality(mode), traced.width(),
                         traced.height(), pictureWidth, pictureHeight);
             } catch (IllegalStateException e) {
                 failure[0] = e;
@@ -67,9 +67,9 @@ final class DlssUpscaling implements Upscaling {
         DlssLibrary.Feature feature = created[0];
         return new Context() {
             @Override
-            public void record(VkCommandBuffer cb, Frame frame) {
+            public void record(GpuCommands commands, Frame frame) {
                 // Like FSR, DLSS counts the jitter as what moves the picture, which is the other way from the rays.
-                DlssUpscaling.this.library.evaluate(feature, cb, frame.color(), frame.depth(), frame.motion(),
+                DlssUpscaling.this.library.evaluate(feature, commands, frame.color(), frame.depth(), frame.motion(),
                         frame.guides(), frame.picture(), -frame.jitter().x(), -frame.jitter().y(), frame.frameMs(),
                         frame.resets());
             }

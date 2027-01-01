@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets;
@@ -8,7 +9,6 @@ import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.gpu.pipeline.GraphicsPipeline;
 import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * The light that waves bundle below the surface of water ({@code caustics_pass.slang}), drawn anew each frame for the
@@ -44,11 +44,11 @@ public final class Caustics implements AutoCloseable {
     }
 
     /** After {@link FrameUniforms} has written the frame. {@code Barriers.sceneToTracing} orders it before its use. */
-    public void record(VkCommandBuffer cb) {
+    public void record(GpuCommands commands) {
         this.pipeline.descriptors.buffer(0, this.uniforms.buffer());
-        this.pipeline.draw(cb, WIDTH, HEIGHT, this.image.view, VK14.VK_NULL_HANDLE, null, ROW_VERTICES,
+        this.pipeline.draw(commands, WIDTH, HEIGHT, this.image.view, VK14.VK_NULL_HANDLE, null, ROW_VERTICES,
                 TILES * ROW_CELLS);
-        this.gpu.profiler.mark(cb, Section.GEOMETRY, "caustics");
+        commands.mark(Section.GEOMETRY, "caustics");
     }
 
     @Override

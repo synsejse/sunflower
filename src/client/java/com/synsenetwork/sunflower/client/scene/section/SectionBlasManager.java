@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.section;
 
 import com.mojang.blaze3d.vertex.StagingBuffer;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasCompactor;
@@ -11,7 +12,6 @@ import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -190,7 +190,7 @@ public final class SectionBlasManager implements AutoCloseable {
      * Catches up with vanilla's meshes and compacts ready BLASes from prior frames. Vanilla only reuses a released
      * mesh's memory after the frame finishes, so remaining vertices stay readable for every build recorded here.
      */
-    public void update(VkCommandBuffer cb, Vec3 camera, SectionUpload upload) {
+    public void update(GpuCommands commands, Vec3 camera, SectionUpload upload) {
         this.coverage.beginFrame();
         Event event;
         while ((event = this.events.poll()) != null) {
@@ -205,7 +205,7 @@ public final class SectionBlasManager implements AutoCloseable {
             }
         }
 
-        if (this.compactor.compactReady(cb)) {
+        if (this.compactor.compactReady(commands)) {
             this.revision++;
         }
 
@@ -221,10 +221,10 @@ public final class SectionBlasManager implements AutoCloseable {
 
         this.revision++;
         this.gpu.profiler.count("terrain BLAS builds", builds.size());
-        this.gpu.barriers.copyToBuild(cb);
-        upload.batch.record(cb);
-        this.gpu.barriers.buildToBuild(cb);
-        this.compactor.enqueue(cb, builds);
+        commands.barriers.copyToBuild();
+        upload.batch.record(commands);
+        commands.barriers.buildToBuild();
+        this.compactor.enqueue(commands, builds);
     }
 
     private void forget(SectionMesh mesh) {

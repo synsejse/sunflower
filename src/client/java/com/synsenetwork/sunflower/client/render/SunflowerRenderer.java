@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.loading.ShaderPreparation;
@@ -62,7 +63,6 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.Map;
 import java.util.function.Consumer;
@@ -195,7 +195,7 @@ public final class SunflowerRenderer implements AutoCloseable {
         return this.tracesHands && this.isActive();
     }
 
-    public Gpu context() {
+    public Gpu gpu() {
         return this.gpu;
     }
 
@@ -481,31 +481,31 @@ public final class SunflowerRenderer implements AutoCloseable {
         if (!latches) {
             this.beginGeneratedFrame(target, shown, view.frameMs());
         }
-        this.gpu.runTransient(cb -> {
-            this.gpu.profiler.begin(cb, config.debugInfo);
-            this.recordScene(cb, view, camera.pos);
+        this.gpu.record(commands -> {
+            this.gpu.profiler.begin(commands, config.debugInfo);
+            this.recordScene(commands, view, camera.pos);
             if (debugView == DebugView.WIREFRAME) {
-                this.passes.screen.get(Shader.WIREFRAME).record(cb, this.targets);
+                this.passes.screen.get(Shader.WIREFRAME).record(commands, this.targets);
             } else {
-                this.recordLight(cb, view);
-                this.denoise(cb, view, debugView);
+                this.recordLight(commands, view);
+                this.denoise(commands, view, debugView);
                 Map<Target, SunflowerImage> smooth =
                         debugView.showsNoisyLight() ? Map.of() : this.denoiser.outputs(view);
-                this.recordTranslucency(cb, view, smooth);
-                this.recordPicture(cb, view, target, smooth);
+                this.recordTranslucency(commands, view, smooth);
+                this.recordPicture(commands, view, target, smooth);
             }
             if (!latches) {
-                this.show(cb, target, traced, look, pictureScale, shown, ahead);
+                this.show(commands, target, traced, look, pictureScale, shown, ahead);
             }
         });
 
         CameraView latched = latches ? this.frameWarp.latch(shown, camera) : shown;
         if (latches) {
             this.beginGeneratedFrame(target, latched, view.frameMs());
-            this.gpu.runTransient(cb -> {
+            this.gpu.record(commands -> {
                 // The GPU has nothing to do in between, unlike with a queue of frames.
-                this.gpu.profiler.mark(cb, Section.GAPS, "idle for late latch");
-                this.show(cb, target, traced, look, pictureScale, latched, ahead);
+                commands.mark(Section.GAPS, "idle for late latch");
+                this.show(commands, target, traced, look, pictureScale, latched, ahead);
             });
             this.frameWarp.submitPicture();
         }
@@ -633,20 +633,20 @@ public final class SunflowerRenderer implements AutoCloseable {
 
         // The generator's picture of the world is encoded for the display with HDR, and no backdrop for the hands.
         this.passes.hands.prepareBackdrop(generates && !this.hdr.display.isHdr());
-        this.gpu.runTransient(cb -> {
+        this.gpu.record(commands -> {
             // Vanilla has just drawn its overlays there.
-            this.gpu.barriers.full(cb);
+            commands.barriers.full();
             long colorImage = ((VulkanGpuTexture) target.getColorTexture()).vkImage();
             long colorView = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
-            this.gpu.profiler.mark(cb, Section.GAPS, "world overlays");
+            commands.mark(Section.GAPS, "world overlays");
             long backdrop = VK12.VK_NULL_HANDLE;
             if (generates) {
-                backdrop = this.frameGenerator.keepWorldPicture(cb, colorImage, colorView);
+                backdrop = this.frameGenerator.keepWorldPicture(commands, colorImage, colorView);
                 this.gpu.profiler.count("generation snapshot pixels", (long) target.width * target.height);
-                this.gpu.profiler.mark(cb, Section.GENERATION, "generation snapshot");
+                commands.mark(Section.GENERATION, "generation snapshot");
             }
-            this.passes.hands.draw(cb, backdrop, colorImage, colorView);
-            this.gpu.profiler.mark(cb, Section.POST, "hand overlay");
+            this.passes.hands.draw(commands, backdrop, colorImage, colorView);
+            commands.mark(Section.POST, "hand overlay");
         });
     }
 
@@ -686,169 +686,169 @@ public final class SunflowerRenderer implements AutoCloseable {
      * @param view  what the display gets to see
      * @param ahead what it would without a turn since the frame was traced
      */
-    private void show(VkCommandBuffer cb, RenderTarget target, TracedPicture traced, PictureLook look,
+    private void show(GpuCommands commands, RenderTarget target, TracedPicture traced, PictureLook look,
                       int scale, CameraView view, CameraView ahead) {
         // The hands reuse post-processing scratch and exposure, and the warp and generation read the picture.
-        this.gpu.barriers.computeToCompute(cb);
+        commands.barriers.computeToCompute();
         if (this.handArea != null) {
-            this.passes.hands.record(cb, this.passes.post.exposure(), this.passes.post.scratch());
+            this.passes.hands.record(commands, this.passes.post.exposure(), this.passes.post.scratch());
         }
 
         ShownPicture previous = this.previous;
         TracedPicture picture = traced;
         if (view != ahead) {
             TracedPicture edges = previous != null && previous.hasMargin() ? previous.traced() : null;
-            picture = this.passes.warp.record(cb, traced, edges, view);
+            picture = this.passes.warp.record(commands, traced, edges, view);
         }
         if (this.passes.generationInputs.isNeeded()) {
             this.passes.generationInputs.record(
-                    cb, traced, this.targets.image(Target.PICTURE_MOTION), view,
+                    commands, traced, this.targets.image(Target.PICTURE_MOTION), view,
                     previous != null ? previous.traced().view() : null, previous != null ? previous.shown() : null);
         }
 
         long targetColor = ((VulkanGpuTextureView) target.getColorTextureView()).vkImageView();
         long targetDepth = ((VulkanGpuTextureView) target.getDepthTextureView()).vkImageView();
-        SunflowerImage backdrop = this.hdr.backdrop(cb, picture.color(), look, scale,
+        SunflowerImage backdrop = this.hdr.backdrop(commands, picture.color(), look, scale,
                 this.passes.post.scratch(), ((VulkanGpuTexture) target.getColorTexture()).vkImage());
-        this.gpu.barriers.computeToOutput(cb);
-        this.hdr.show(cb, picture, backdrop, targetColor, targetDepth, target.width, target.height);
+        commands.barriers.computeToOutput();
+        this.hdr.show(commands, picture, backdrop, targetColor, targetDepth, target.width, target.height);
     }
 
     /** Uploads what has changed in the world and builds the acceleration structures over it. */
-    private void recordScene(VkCommandBuffer cb, FrameView view, Vec3 camera) {
-        this.upload.beginFrame(cb);
+    private void recordScene(GpuCommands commands, FrameView view, Vec3 camera) {
+        this.upload.beginFrame(commands);
         this.lights.record(this.upload, camera);
-        this.sections.update(cb, camera, this.upload);
-        this.distantTerrain.update(cb, this.sections, this.upload);
+        this.sections.update(commands, camera, this.upload);
+        this.distantTerrain.update(commands, this.sections, this.upload);
         this.upload.endFrame();
-        this.gpu.profiler.mark(cb, Section.GEOMETRY, "terrain");
-        this.foliage.update(cb, this.sections, view.wind(), camera);
-        this.gpu.profiler.mark(cb, Section.GEOMETRY, "foliage");
-        this.dynamic.build(cb);
-        this.gpu.profiler.mark(cb, Section.GEOMETRY, "dynamic geometry");
+        commands.mark(Section.GEOMETRY, "terrain");
+        this.foliage.update(commands, this.sections, view.wind(), camera);
+        commands.mark(Section.GEOMETRY, "foliage");
+        this.dynamic.build(commands);
+        commands.mark(Section.GEOMETRY, "dynamic geometry");
 
-        this.gpu.barriers.buildToBuild(cb);
-        this.tlas.build(cb, this.sections, this.foliage, this.distantTerrain, this.dynamic, camera);
+        commands.barriers.buildToBuild();
+        this.tlas.build(commands, this.sections, this.foliage, this.distantTerrain, this.dynamic, camera);
         this.sceneBindings.write(this.targets);
         this.passes.skyPalette.descriptors.buffer(0, this.sceneBindings.skyPalette);
-        this.passes.skyPalette.dispatch(cb, 1, 1);
-        this.gpu.profiler.mark(cb, Section.GEOMETRY, "acceleration structures");
+        this.passes.skyPalette.dispatch(commands, 1, 1);
+        commands.mark(Section.GEOMETRY, "acceleration structures");
         if (view.endBeams()) {
             SunflowerImage beams = this.sceneBindings.endBeams;
             this.passes.endBeams.descriptors.image(0, beams);
-            this.passes.endBeams.dispatch(cb, beams.width, beams.height);
-            this.gpu.profiler.mark(cb, Section.LIGHTING, "end_beams");
+            this.passes.endBeams.dispatch(commands, beams.width, beams.height);
+            commands.mark(Section.LIGHTING, "end_beams");
         }
         if (view.waterCaustics()) {
-            this.caustics.record(cb);
+            this.caustics.record(commands);
         }
-        this.wakes.record(cb, this.passes.wakeStep, this.passes.wakeSlope);
-        this.gpu.barriers.sceneToTracing(cb);
-        this.gpu.profiler.mark(cb, Section.LIGHTING, "caustics and wakes");
+        this.wakes.record(commands, this.passes.wakeStep, this.passes.wakeSlope);
+        commands.barriers.sceneToTracing();
+        commands.mark(Section.LIGHTING, "caustics and wakes");
     }
 
     /** Finds the surfaces on screen and all light on them and in the air before them. */
-    private void recordLight(VkCommandBuffer cb, FrameView view) {
+    private void recordLight(GpuCommands commands, FrameView view) {
         Map<ScreenPass.Shader, ScreenPass> screen = this.passes.screen;
-        screen.get(view.rainPuddles() ? Shader.GBUFFER : Shader.GBUFFER_DRY).record(cb, this.targets);
-        this.gpu.barriers.computeToCompute(cb);
+        screen.get(view.rainPuddles() ? Shader.GBUFFER : Shader.GBUFFER_DRY).record(commands, this.targets);
+        commands.barriers.computeToCompute();
 
         // These don't depend on each other, so the GPU may overlap them.
         if (view.denoisesDiffuse() || view.denoisesSpecular()) {
-            screen.get(Shader.HISTORY_TOLERANCE).record(cb, this.targets);
+            screen.get(Shader.HISTORY_TOLERANCE).record(commands, this.targets);
         }
-        screen.get(Shader.SUN_SHADOW).record(cb, this.targets);
+        screen.get(Shader.SUN_SHADOW).record(commands, this.targets);
         // Read the G-buffer's water hit before translucency replaces it with the light of the layers.
         if (view.layerLight()) {
-            screen.get(Shader.LAYER_LIGHT).record(cb, this.targets);
+            screen.get(Shader.LAYER_LIGHT).record(commands, this.targets);
         }
         if (view.airGrid()) {
-            screen.get(Shader.AIR_REACH).record(cb, this.targets);
+            screen.get(Shader.AIR_REACH).record(commands, this.targets);
         }
         if (view.emissiveLights()) {
-            screen.get(Shader.RESTIR_DI_TEMPORAL).record(cb, this.targets);
-            this.gpu.barriers.computeToCompute(cb);
-            screen.get(Shader.RESTIR_DI_SPATIAL).record(cb, this.targets);
+            screen.get(Shader.RESTIR_DI_TEMPORAL).record(commands, this.targets);
+            commands.barriers.computeToCompute();
+            screen.get(Shader.RESTIR_DI_SPATIAL).record(commands, this.targets);
         }
-        this.gpu.barriers.computeToCompute(cb);
+        commands.barriers.computeToCompute();
 
         // Nor do these.
         if (view.waterCaustics()) {
-            screen.get(Shader.SUN_SHADOW_IN_WATER).record(cb, this.targets);
+            screen.get(Shader.SUN_SHADOW_IN_WATER).record(commands, this.targets);
         }
         if (view.airGrid()) {
-            screen.get(Shader.AIR_LIGHT).record(cb, this.targets);
+            screen.get(Shader.AIR_LIGHT).record(commands, this.targets);
         }
         if (view.mirrorLight()) {
-            screen.get(Shader.MIRROR_LIGHT).record(cb, this.targets);
+            screen.get(Shader.MIRROR_LIGHT).record(commands, this.targets);
         }
         if (view.clouds()) {
-            screen.get(Shader.CAMERA_CLOUDS).record(cb, this.targets);
+            screen.get(Shader.CAMERA_CLOUDS).record(commands, this.targets);
         }
         if (this.handArea != null) {
-            this.passes.hands.recordLight(cb, this.handArea);
+            this.passes.hands.recordLight(commands, this.handArea);
         }
         if (view.restirPt()) {
-            screen.get(Shader.RESTIR_PT_INITIAL).record(cb, this.targets);
+            screen.get(Shader.RESTIR_PT_INITIAL).record(commands, this.targets);
         } else if (view.diffuseLight()) {
             for (int path = 0; path < view.lightPaths(); path++) {
                 if (path > 0) {
-                    this.gpu.barriers.computeToCompute(cb);
+                    commands.barriers.computeToCompute();
                 }
-                screen.get(Shader.GI_DIFFUSE).recordPath(cb, this.targets, path);
+                screen.get(Shader.GI_DIFFUSE).recordPath(commands, this.targets, path);
             }
         }
         if (view.specularLight()) {
-            screen.get(Shader.GI_SPECULAR).record(cb, this.targets);
+            screen.get(Shader.GI_SPECULAR).record(commands, this.targets);
         }
-        this.gpu.barriers.computeToCompute(cb);
+        commands.barriers.computeToCompute();
 
         if (view.restirPt()) {
-            screen.get(Shader.RESTIR_PT_TEMPORAL).record(cb, this.targets);
-            this.gpu.barriers.computeToCompute(cb);
-            screen.get(Shader.RESTIR_PT_SPATIAL).record(cb, this.targets);
-            this.gpu.barriers.computeToCompute(cb);
+            screen.get(Shader.RESTIR_PT_TEMPORAL).record(commands, this.targets);
+            commands.barriers.computeToCompute();
+            screen.get(Shader.RESTIR_PT_SPATIAL).record(commands, this.targets);
+            commands.barriers.computeToCompute();
         }
         if (view.lightChanges()) {
-            screen.get(Shader.LIGHT_CHANGE).record(cb, this.targets);
-            this.gpu.barriers.computeToCompute(cb);
-            screen.get(Shader.LIGHT_CONFIDENCE).record(cb, this.targets);
+            screen.get(Shader.LIGHT_CHANGE).record(commands, this.targets);
+            commands.barriers.computeToCompute();
+            screen.get(Shader.LIGHT_CONFIDENCE).record(commands, this.targets);
         }
-        this.gpu.barriers.computeToCompute(cb);
+        commands.barriers.computeToCompute();
     }
 
-    private void denoise(VkCommandBuffer cb, FrameView view, DebugView debugView) {
+    private void denoise(GpuCommands commands, FrameView view, DebugView debugView) {
         // A noisy view reads the inputs directly. Do not reproject across the skipped frames.
         if (debugView.showsNoisyLight()) {
             this.denoiser.resetHistory();
             return;
         }
-        this.denoiser.record(cb, view, this.targets);
-        this.gpu.barriers.computeToCompute(cb);
+        this.denoiser.record(commands, view, this.targets);
+        commands.barriers.computeToCompute();
     }
 
     /**
      * Finds what is in front of the surfaces. Comes after the denoisers, as water and glass reflect the {@code smooth}
      * light of what is in the picture.
      */
-    private void recordTranslucency(VkCommandBuffer cb, FrameView view, Map<Target, SunflowerImage> smooth) {
-        this.passes.screen.get(Shader.TRANSLUCENCY).record(cb, this.targets, smooth);
-        this.gpu.barriers.computeToCompute(cb);
+    private void recordTranslucency(GpuCommands commands, FrameView view, Map<Target, SunflowerImage> smooth) {
+        this.passes.screen.get(Shader.TRANSLUCENCY).record(commands, this.targets, smooth);
+        commands.barriers.computeToCompute();
 
         if (view.volumetrics()) {
-            this.passes.screen.get(Shader.VOLUMETRIC).record(cb, this.targets);
-            this.gpu.barriers.computeToCompute(cb);
+            this.passes.screen.get(Shader.VOLUMETRIC).record(commands, this.targets);
+            commands.barriers.computeToCompute();
         }
     }
 
     /** Makes the picture from the surfaces and their {@code smooth} light, or the debug view. */
-    private void recordPicture(VkCommandBuffer cb, FrameView view, RenderTarget target,
+    private void recordPicture(GpuCommands commands, FrameView view, RenderTarget target,
                                Map<Target, SunflowerImage> smooth) {
-        this.passes.composite.record(cb, this.targets, smooth, this.modSky.view());
+        this.passes.composite.record(commands, this.targets, smooth, this.modSky.view());
         if (view.needsGuides()) {
             // Its debug view goes over that of the composite.
-            this.gpu.barriers.computeToCompute(cb);
-            this.passes.screen.get(Shader.RECONSTRUCTION_GUIDES).record(cb, this.targets);
+            commands.barriers.computeToCompute();
+            this.passes.screen.get(Shader.RECONSTRUCTION_GUIDES).record(commands, this.targets);
         }
         if (!view.picture().isFinished()) {
             return;
@@ -857,26 +857,26 @@ public final class SunflowerRenderer implements AutoCloseable {
         SunflowerImage scene = this.targets.sceneLight();
         if (view.picture().upscaled() && view.photo() == null) {
             // Orders itself.
-            scene = this.upscaler.record(cb, this.targets, view);
+            scene = this.upscaler.record(commands, this.targets, view);
         } else {
-            this.gpu.barriers.computeToCompute(cb);
+            commands.barriers.computeToCompute();
         }
         if (view.antiAliases()) {
-            this.passes.temporalAntiAliasing.record(cb, this.targets);
-            this.gpu.barriers.computeToCompute(cb);
+            this.passes.temporalAntiAliasing.record(commands, this.targets);
+            commands.barriers.computeToCompute();
             scene = this.targets.image(Target.ANTI_ALIASED);
         }
         if (this.passes.weather.isNeeded()) {
-            this.passes.weather.record(cb, view, this.targets, scene, this.weather);
-            this.gpu.barriers.computeToCompute(cb);
+            this.passes.weather.record(commands, view, this.targets, scene, this.weather);
+            commands.barriers.computeToCompute();
             scene = this.passes.weather.picture();
         }
         if (this.photoMode.isOpen()) {
-            this.photoMode.exposure().record(cb, scene, view.photo());
-            this.gpu.barriers.computeToCompute(cb);
+            this.photoMode.exposure().record(commands, scene, view.photo());
+            commands.barriers.computeToCompute();
             scene = this.photoMode.exposure().picture(view.pictureScale());
         }
-        this.passes.post.record(cb, this.targets, scene,
+        this.passes.post.record(commands, this.targets, scene,
                 target.width * view.pictureScale(), target.height * view.pictureScale());
     }
 

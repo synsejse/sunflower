@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
 
@@ -22,14 +22,14 @@ public final class AddressComputePipeline implements AutoCloseable {
                 code -> gpu.createComputePipeline(shader, code, this.layout), false);
     }
 
-    public void bind(VkCommandBuffer cb) {
-        VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
+    public void bind(GpuCommands commands) {
+        VK12.vkCmdBindPipeline(commands.buffer, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
     }
 
     /** Dispatches workgroups in one dimension. The pipeline must be bound. */
-    public void dispatch(VkCommandBuffer cb, ByteBuffer pushConstants, int groupCount) {
-        VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
-        VK12.vkCmdDispatch(cb, groupCount, 1, 1);
+    public void dispatch(GpuCommands commands, ByteBuffer pushConstants, int groupCount) {
+        VK12.vkCmdPushConstants(commands.buffer, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
+        VK12.vkCmdDispatch(commands.buffer, groupCount, 1, 1);
     }
 
     @Override

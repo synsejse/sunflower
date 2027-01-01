@@ -1,12 +1,12 @@
 package com.synsenetwork.sunflower.client.fsr;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
 import org.joml.Vector3fc;
 import org.lwjgl.vulkan.EXTSwapchainColorspace;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -204,13 +204,13 @@ public final class FsrFrameGenerationLibrary {
      * @param frameMs milliseconds since the frame before
      * @param resets  whether the frames before show something else
      */
-    public void prepare(MemorySegment context, VkCommandBuffer cb, long frameNumber, SunflowerImage depth,
+    public void prepare(MemorySegment context, GpuCommands commands, long frameNumber, SunflowerImage depth,
                         SunflowerImage motion, Camera camera, float frameMs, boolean resets) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(PREPARE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, PREPARE_TYPE);
             desc.set(JAVA_LONG, PREPARE_FRAME_ID, frameNumber);
-            desc.set(JAVA_LONG, PREPARE_COMMAND_LIST, cb.address());
+            desc.set(JAVA_LONG, PREPARE_COMMAND_LIST, commands.buffer.address());
             desc.set(JAVA_INT, PREPARE_RENDER_SIZE, depth.width);
             desc.set(JAVA_INT, PREPARE_RENDER_SIZE + Integer.BYTES, depth.height);
             // What turns the motion vectors into pixels.
@@ -250,12 +250,12 @@ public final class FsrFrameGenerationLibrary {
      * @param peakNits        the brightest that an HDR display can show
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
-    public void generate(MemorySegment context, VkCommandBuffer cb, long frameNumber, long finishedPicture,
+    public void generate(MemorySegment context, GpuCommands commands, long frameNumber, long finishedPicture,
                          SunflowerImage between, int colorSpace, int peakNits, boolean resets) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(GENERATE_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, GENERATE_TYPE);
-            desc.set(JAVA_LONG, GENERATE_COMMAND_LIST, cb.address());
+            desc.set(JAVA_LONG, GENERATE_COMMAND_LIST, commands.buffer.address());
             int format = this.ffxFormat(between.format);
             if (format == FfxApi.FORMAT_RGBA16F) {
                 boolean hdr10 = colorSpace == EXTSwapchainColorspace.VK_COLOR_SPACE_HDR10_ST2084_EXT;

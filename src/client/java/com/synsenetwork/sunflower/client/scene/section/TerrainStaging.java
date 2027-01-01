@@ -3,14 +3,11 @@ package com.synsenetwork.sunflower.client.scene.section;
 import com.mojang.blaze3d.vertex.StagingBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkBufferCopy;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -27,8 +24,6 @@ import java.util.TreeMap;
 final class TerrainStaging extends StagingBuffer {
     private static final int PAGE_BYTES = 32 << 20;
     private static final int MAX_PAGES = Gpu.FRAMES_IN_FLIGHT + 1;
-    /** Keep even a large load within the render thread's memory stack. */
-    private static final int COPIES_PER_COMMAND = 256;
 
     /** Only the render thread acquires a page or marks it reusable after submission. */
     private static final class Page implements AutoCloseable {
@@ -48,16 +43,13 @@ final class TerrainStaging extends StagingBuffer {
         }
     }
 
-    private record Copy(long source, long target, long size) {
-    }
-
     private final Gpu gpu;
     /** Vanilla's size of its staging buffer, which also bounds a single layer. */
     private final int maximumBytes;
     /** The pool of pages of {@link #PAGE_BYTES}. A page outside of it is closed once it has been copied from. */
     private final List<Page> pages = new ArrayList<>();
     /** The copies of this upload that are not recorded yet, by terrain heap and by offset within it. */
-    private final Map<GpuBuffer, TreeMap<Long, Copy>> copies = new IdentityHashMap<>();
+    private final Map<GpuBuffer, TreeMap<Long, GpuCommands.Region>> copies = new IdentityHashMap<>();
     /** What workers append to, and what the copies read from. */
     private Page page;
     /** Whether {@link #page} holds anything since it was taken. Written under the upload lock. */
@@ -145,14 +137,14 @@ final class TerrainStaging extends StagingBuffer {
 
     @Override
     protected void copyTo(CommandEncoder encoder, GpuBuffer destination, long target, long source, long size) {
-        TreeMap<Long, Copy> regions = this.copies.computeIfAbsent(destination, key -> new TreeMap<>());
+        TreeMap<Long, GpuCommands.Region> regions = this.copies.computeIfAbsent(destination, key -> new TreeMap<>());
         // An installation callback can free an old slice. A later allocation can reuse it in this same upload.
-        Map.Entry<Long, Copy> previous = regions.lowerEntry(target + size);
-        if (previous != null && previous.getKey() + previous.getValue().size > target) {
+        Map.Entry<Long, GpuCommands.Region> previous = regions.lowerEntry(target + size);
+        if (previous != null && previous.getKey() + previous.getValue().sizeBytes() > target) {
             this.flush();
             regions = this.copies.computeIfAbsent(destination, key -> new TreeMap<>());
         }
-        regions.put(target, new Copy(source, target, size));
+        regions.put(target, new GpuCommands.Region(source, target, size));
     }
 
     private void flush() {
@@ -160,30 +152,14 @@ final class TerrainStaging extends StagingBuffer {
             return;
         }
 
-        this.gpu.runTransient(this::record);
+        this.gpu.record(this::record);
         this.copies.clear();
     }
 
-    private void record(VkCommandBuffer cb) {
-        // Vanilla may just have drawn from a slice we are replacing. runTransient orders the next use after us.
-        this.gpu.barriers.full(cb);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkBufferCopy.Buffer regions = VkBufferCopy.malloc(COPIES_PER_COMMAND, stack);
-            for (Map.Entry<GpuBuffer, TreeMap<Long, Copy>> entry : this.copies.entrySet()) {
-                long destination = ((VulkanGpuBuffer) entry.getKey()).vkBuffer();
-                regions.clear();
-                for (Copy copy : entry.getValue().values()) {
-                    regions.get().srcOffset(copy.source).dstOffset(copy.target).size(copy.size);
-                    if (!regions.hasRemaining()) {
-                        VK12.vkCmdCopyBuffer(cb, this.page.buffer.handle, destination, regions.flip());
-                        regions.clear();
-                    }
-                }
-                if (regions.position() != 0) {
-                    VK12.vkCmdCopyBuffer(cb, this.page.buffer.handle, destination, regions.flip());
-                }
-            }
-        }
+    private void record(GpuCommands commands) {
+        // Vanilla may just have drawn from a slice we are replacing. Gpu.record orders the next use after us.
+        commands.barriers.full();
+        this.copies.forEach((heap, regions) -> commands.copy(this.page.buffer, heap, regions.values()));
     }
 
     @Override

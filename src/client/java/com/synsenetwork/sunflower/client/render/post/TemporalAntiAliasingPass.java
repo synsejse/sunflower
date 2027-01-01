@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
@@ -8,7 +9,6 @@ import com.synsenetwork.sunflower.client.gpu.pipeline.PassDescriptors;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * Averages the scene's linear light over the last frames, whose camera rays go through other points of the pixels each
@@ -26,7 +26,7 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
                 Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.OUTPUT, Binding.IMAGE, Binding.OUTPUT);
     }
 
-    public void record(VkCommandBuffer cb, FrameTargets targets) {
+    public void record(GpuCommands commands, FrameTargets targets) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.image(0, targets.sceneLight());
         descriptors.image(1, targets.image(Target.PICTURE_MOTION));
@@ -35,8 +35,8 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
         descriptors.image(4, targets.previousImage(Target.ANTI_ALIASED_SPEED));
         descriptors.image(5, targets.image(Target.ANTI_ALIASED_SPEED));
 
-        this.pipeline.dispatch(cb, targets.width(), targets.height());
-        this.gpu.profiler.mark(cb, Section.POST, "temporal anti-aliasing");
+        this.pipeline.dispatch(commands, targets.width(), targets.height());
+        commands.mark(Section.POST, "temporal anti-aliasing");
     }
 
     @Override

@@ -4,8 +4,8 @@ import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.fsr.FsrLibrary;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.MemorySegment;
 
@@ -37,10 +37,10 @@ final class FsrUpscaling implements Upscaling {
                 this.library.createContext(traced.width(), traced.height(), pictureWidth, pictureHeight);
         return new Context() {
             @Override
-            public void record(VkCommandBuffer cb, Frame frame) {
+            public void record(GpuCommands commands, Frame frame) {
                 CameraView.Lens lens = frame.view().lens();
                 // FSR counts the jitter as what moves the picture, which is the other way from where the rays go.
-                FsrUpscaling.this.library.dispatch(context, cb, new FsrLibrary.Frame(frame.color(), frame.depth(),
+                FsrUpscaling.this.library.dispatch(context, commands, new FsrLibrary.Frame(frame.color(), frame.depth(),
                         frame.motion(), frame.picture(), -frame.jitter().x(), -frame.jitter().y(),
                         lens.nearDistance(), lens.farDistance(), lens.verticalAngle(), frame.frameMs(),
                         frame.resets()));

@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkDescriptorPoolCreateInfo;
@@ -81,9 +81,9 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    void bind(VkCommandBuffer cb, long pipelineLayout) {
+    void bind(GpuCommands commands, long pipelineLayout) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0,
+            VK12.vkCmdBindDescriptorSets(commands.buffer, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0,
                     stack.longs(this.sets[this.gpu.frameSlot()]), null);
         }
     }

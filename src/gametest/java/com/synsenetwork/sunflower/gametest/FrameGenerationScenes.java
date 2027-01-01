@@ -8,10 +8,7 @@ import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkBufferImageCopy;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -120,7 +117,7 @@ final class FrameGenerationScenes extends SceneGroup {
         this.settle();
         this.framesAlongWall(FRAMES, BLOCKS_PER_FRAME);
 
-        Gpu gpu = SunflowerRenderer.instance().context();
+        Gpu gpu = SunflowerRenderer.instance().gpu();
         SunflowerImage image = this.context.computeOnClient(client ->
                 SunflowerRenderer.instance().frameGenerator().generatedPicture());
         if (image == null) {
@@ -131,7 +128,10 @@ final class FrameGenerationScenes extends SceneGroup {
         SunflowerBuffer buffer = this.context.computeOnClient(client -> SunflowerBuffer.hostReadable(gpu,
                 "generated frame of a test", (long) image.width * image.height * PIXEL_BYTES,
                 VK14.VK_BUFFER_USAGE_TRANSFER_DST_BIT));
-        this.context.runOnClient(client -> gpu.runTransient(cb -> this.copy(gpu, cb, image, buffer)));
+        this.context.runOnClient(client -> gpu.record(commands -> {
+            commands.barriers.full();
+            commands.copy(image, buffer);
+        }));
         this.context.waitTicks(READBACK_TICKS);
 
         BufferedImage picture = this.context.computeOnClient(client ->
@@ -139,16 +139,6 @@ final class FrameGenerationScenes extends SceneGroup {
         this.context.runOnClient(client -> buffer.close());
         this.save(picture, "generated_" + kind.name().toLowerCase(Locale.ROOT) + "_" + (pictures + 1) + "x");
         return picture;
-    }
-
-    private void copy(Gpu gpu, VkCommandBuffer cb, SunflowerImage image, SunflowerBuffer buffer) {
-        gpu.barriers.full(cb);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkBufferImageCopy.Buffer region = VkBufferImageCopy.calloc(1, stack);
-            region.imageSubresource().aspectMask(VK14.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            region.imageExtent().set(image.width, image.height, 1);
-            VK14.vkCmdCopyImageToBuffer(cb, image.handle, VK14.VK_IMAGE_LAYOUT_GENERAL, buffer.handle, region);
-        }
     }
 
     /** Row 0 is the lowest of the screen. */

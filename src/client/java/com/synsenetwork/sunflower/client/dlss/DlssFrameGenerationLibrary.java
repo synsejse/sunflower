@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.dlss;
 
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3fc;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
@@ -73,10 +73,11 @@ public final class DlssFrameGenerationLibrary {
      * are as large as the pictures.
      *
      * @param pictureFormat {@code VkFormat} of the finished pictures
-     * @param cb            records what it readies on the GPU, which has to run before the first {@link #evaluate}
+     * @param commands      records what it readies on the GPU, which has to run before the first {@link #evaluate}
      * @throws IllegalStateException with what NGX returned
      */
-    public Feature create(VkDevice device, VkCommandBuffer cb, int pictureWidth, int pictureHeight, int pictureFormat) {
+    public Feature create(VkDevice device, GpuCommands commands, int pictureWidth, int pictureHeight,
+                          int pictureFormat) {
         NgxParameters parameters = this.library.capabilityParameters();
         try {
             parameters.setUnsigned("CreationNodeMask", NODE_MASK);
@@ -87,7 +88,7 @@ public final class DlssFrameGenerationLibrary {
             parameters.setUnsigned("DLSSG.Width", pictureWidth);
             parameters.setUnsigned("DLSSG.Height", pictureHeight);
             parameters.setUnsigned("DLSSG.BackbufferFormat", pictureFormat);
-            MemorySegment handle = this.library.createFeature(device.address(), cb.address(),
+            MemorySegment handle = this.library.createFeature(device.address(), commands.buffer.address(),
                     NgxFeature.FRAME_GENERATION.id, parameters);
             return new Feature(handle, parameters);
         } catch (IllegalStateException e) {
@@ -112,7 +113,7 @@ public final class DlssFrameGenerationLibrary {
      * @param count           how many there are, up to {@link #maxFramesBetween}
      * @param resets          whether the frames before show something else, so that there is nothing in between
      */
-    public void evaluate(Feature feature, VkCommandBuffer cb, long finishedPicture, long finishedPictureView,
+    public void evaluate(Feature feature, GpuCommands commands, long finishedPicture, long finishedPictureView,
                          SunflowerImage withoutHud, SunflowerImage depth, SunflowerImage motion,
                          SunflowerImage between, Camera camera, long frameNumber, int index, int count,
                          boolean resets) {
@@ -169,7 +170,7 @@ public final class DlssFrameGenerationLibrary {
             parameters.setUnsigned("DLSSG.MvecDilated", 0);
             parameters.setUnsigned("DLSSG.MenuDetectionEnabled", 0);
             parameters.setFloat("DLSSG.MinRelativeLinearDepthObjectSeparation", MIN_RELATIVE_DEPTH_SEPARATION);
-            this.library.evaluateFeature(cb.address(), feature.handle(), parameters);
+            this.library.evaluateFeature(commands.buffer.address(), feature.handle(), parameters);
         }
     }
 

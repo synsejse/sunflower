@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.foliage;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
@@ -23,7 +24,6 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -156,7 +156,7 @@ public final class WavingFoliage implements AutoCloseable {
     }
 
     /** Records this frame's movement. Requires an updated {@code sections} and a barrier before the TLAS build. */
-    public void update(VkCommandBuffer cb, SectionBlasManager sections, FoliageWind wind, Vec3 camera) {
+    public void update(GpuCommands commands, SectionBlasManager sections, FoliageWind wind, Vec3 camera) {
         if (wind.isStill() && !SunflowerConfig.HANDLER.instance().bendingPlants) {
             this.clear();
             return;
@@ -169,8 +169,8 @@ public final class WavingFoliage implements AutoCloseable {
             return;
         }
 
-        this.displace(cb, updates, wind, camera);
-        this.gpu.barriers.computeToBuild(cb);
+        this.displace(commands, updates, wind, camera);
+        commands.barriers.computeToBuild();
         for (Update update : updates) {
             Moving section = update.moving;
             List<BlasBatch.Geometry> triangles = section.triangles(sections.indices());
@@ -180,7 +180,7 @@ public final class WavingFoliage implements AutoCloseable {
                 this.batch.refit(section.structure, triangles, section.sizes);
             }
         }
-        this.batch.record(cb);
+        this.batch.record(commands);
     }
 
     /**
@@ -288,7 +288,7 @@ public final class WavingFoliage implements AutoCloseable {
         return new Moving(structure, vertices, lastPositions, layers, sizes);
     }
 
-    private void displace(VkCommandBuffer cb, List<Update> updates, FoliageWind wind, Vec3 camera) {
+    private void displace(GpuCommands commands, List<Update> updates, FoliageWind wind, Vec3 camera) {
         SunflowerBuffer stretchBuffer = this.stretchBuffers.get();
         Std140Writer stretchWriter = new Std140Writer(stretchBuffer.mapped());
         int firstStretch = 0;
@@ -298,7 +298,7 @@ public final class WavingFoliage implements AutoCloseable {
             ByteBuffer push = stack.malloc(16, PUSH_CONSTANT_BYTES);
             wind.write(new Std140Writer(push));
 
-            this.pipeline.bind(cb);
+            this.pipeline.bind(commands);
             for (Update update : updates) {
                 BlockPos origin = update.rest.origin();
                 push.putFloat(FoliageWind.SIZE_BYTES, (float) (origin.getX() - camera.x))
@@ -326,7 +326,7 @@ public final class WavingFoliage implements AutoCloseable {
                                     + (long) target.firstVertex() * POSITION_BYTES)
                             .putInt(FoliageWind.SIZE_BYTES + 52, update.starts ? 1 : 0);
                     this.pipeline.dispatch(
-                            cb, push, (target.vertexCount() + VERTICES_PER_GROUP - 1) / VERTICES_PER_GROUP);
+                            commands, push, (target.vertexCount() + VERTICES_PER_GROUP - 1) / VERTICES_PER_GROUP);
                 }
             }
         }

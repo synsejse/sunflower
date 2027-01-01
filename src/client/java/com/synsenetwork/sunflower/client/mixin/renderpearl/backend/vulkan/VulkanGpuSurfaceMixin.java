@@ -11,6 +11,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.render.SunflowerRenderer;
 import com.synsenetwork.sunflower.client.render.framegen.FramePresenter;
 import com.synsenetwork.sunflower.client.render.hdr.HdrDisplay;
@@ -178,7 +179,8 @@ public abstract class VulkanGpuSurfaceMixin {
                                       Operation<Void> original, @Local(argsOnly = true) GpuTextureView textureView) {
         SunflowerRenderer renderer = SunflowerRenderer.instance();
         if (renderer != null && renderer.hdr().display.isHdr()) {
-            source = renderer.hdr().present(cb, source, ((VulkanGpuTextureView) textureView).vkImageView());
+            source = renderer.hdr().present(new GpuCommands(renderer.gpu(), cb), source,
+                    ((VulkanGpuTextureView) textureView).vkImageView());
         }
         original.call(cb, source, sourceLayout, swapchainImage, swapchainLayout, regions, filter);
     }

@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
@@ -15,7 +16,6 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.PictureSettings;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -133,17 +133,17 @@ public final class PostProcessPass implements AutoCloseable {
      * @param shownWidth  width of the part the eye adapts to, excluding the margin for the warp
      * @param shownHeight height of that part
      */
-    public void record(VkCommandBuffer cb, FrameTargets targets, SunflowerImage scene,
+    public void record(GpuCommands commands, FrameTargets targets, SunflowerImage scene,
                        int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         this.writeSettings(config, shownWidth, shownHeight);
         if (config.eyeAdaptationStrength > 0) {
-            this.eyeAdaptation.record(cb, this.settings.get(), scene);
-            this.gpu.barriers.computeToCompute(cb);
-            this.gpu.profiler.mark(cb, Section.POST, "eye adaptation");
+            this.eyeAdaptation.record(commands, this.settings.get(), scene);
+            commands.barriers.computeToCompute();
+            commands.mark(Section.POST, "eye adaptation");
         }
         if (config.bloomStrength > 0) {
-            this.recordBloom(cb, targets, scene);
+            this.recordBloom(commands, targets, scene);
         }
 
         SunflowerImage picture = this.picture.get();
@@ -153,21 +153,21 @@ public final class PostProcessPass implements AutoCloseable {
         expose.descriptors.image(6, config.bloomStrength > 0 ? this.bloom.image() : scene);
         expose.descriptors.image(7, picture);
         expose.descriptors.buffer(8, this.eyeAdaptation.exposure());
-        expose.dispatch(cb, picture.width, picture.height);
+        expose.dispatch(commands, picture.width, picture.height);
 
-        this.gpu.profiler.mark(cb, Section.POST, "exposure");
+        commands.mark(Section.POST, "exposure");
     }
 
-    private void recordBloom(VkCommandBuffer cb, FrameTargets targets, SunflowerImage scene) {
+    private void recordBloom(GpuCommands commands, FrameTargets targets, SunflowerImage scene) {
         SunflowerImage bloom = this.bloom.image();
         ComputePipeline extract = this.pipelines.get(Stage.EXTRACT);
         this.bindScene(extract.descriptors, targets, scene);
         extract.descriptors.image(6, bloom.levelView(0));
-        extract.dispatch(cb, bloom.width, bloom.height);
+        extract.dispatch(commands, bloom.width, bloom.height);
 
-        this.bloom.record(cb);
-        this.gpu.barriers.computeToCompute(cb);
-        this.gpu.profiler.mark(cb, Section.POST, "bloom");
+        this.bloom.record(commands);
+        commands.barriers.computeToCompute();
+        commands.mark(Section.POST, "bloom");
     }
 
     private void writeSettings(SunflowerConfig config, int shownWidth, int shownHeight) {

@@ -1,14 +1,12 @@
 package com.synsenetwork.sunflower.client.scene.section;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkBufferCopy;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
 
@@ -37,7 +35,7 @@ public final class SectionUpload implements AutoCloseable {
     public final BlasBatch batch;
     private final SunflowerBuffer[][] pages =
             new SunflowerBuffer[Gpu.FRAMES_IN_FLIGHT][CACHED_PAGES];
-    private VkCommandBuffer cb;
+    private GpuCommands commands;
     private int nextPage;
     private @Nullable SunflowerBuffer page;
     private @Nullable SunflowerBuffer overflow;
@@ -49,9 +47,9 @@ public final class SectionUpload implements AutoCloseable {
     }
 
     /** Vanilla has finished reading this frame slot's previous pages. */
-    public void beginFrame(VkCommandBuffer cb) {
+    public void beginFrame(GpuCommands commands) {
         this.batch.clear();
-        this.cb = cb;
+        this.commands = commands;
         this.nextPage = 0;
         this.page = null;
     }
@@ -93,7 +91,7 @@ public final class SectionUpload implements AutoCloseable {
     public ByteBuffer copyTo(SunflowerBuffer destination) {
         int sizeBytes = Math.toIntExact(destination.sizeBytes);
         int offset = this.reserve(sizeBytes);
-        this.copy(destination, offset);
+        this.commands.copy(this.page, offset, destination);
         ByteBuffer mapped = this.page.mapped();
         return mapped.slice(offset, sizeBytes).order(mapped.order());
     }
@@ -117,15 +115,8 @@ public final class SectionUpload implements AutoCloseable {
                 out.put(part.rewind());
             }
         }
-        this.copy(destination, offset);
+        this.commands.copy(this.page, offset, destination);
         return this.page.address + offset + destination.sizeBytes;
-    }
-
-    private void copy(SunflowerBuffer destination, int offset) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack).srcOffset(offset).size(destination.sizeBytes);
-            VK12.vkCmdCopyBuffer(this.cb, this.page.handle, destination.handle, region);
-        }
     }
 
     /** The last temporary page can retire once all the copies have been recorded. */

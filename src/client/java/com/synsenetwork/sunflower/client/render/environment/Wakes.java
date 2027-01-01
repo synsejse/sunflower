@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
@@ -15,7 +16,6 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.List;
 
@@ -204,7 +204,7 @@ public final class Wakes implements AutoCloseable {
      * @param step  runs {@link #STEP_SHADER}
      * @param slope runs {@link #SLOPE_SHADER}
      */
-    public void record(VkCommandBuffer cb, ComputePipeline step, ComputePipeline slope) {
+    public void record(GpuCommands commands, ComputePipeline step, ComputePipeline slope) {
         if (!this.hasWaves()) {
             return;
         }
@@ -213,8 +213,8 @@ public final class Wakes implements AutoCloseable {
             step.descriptors.buffer(0, this.buffers.get());
             step.descriptors.image(1, this.state);
             step.descriptors.image(2, this.nextState);
-            step.dispatch(cb, CELLS, CELLS, new int[]{i});
-            this.gpu.barriers.computeToCompute(cb);
+            step.dispatch(commands, CELLS, CELLS, new int[]{i});
+            commands.barriers.computeToCompute();
 
             SunflowerImage last = this.state;
             this.state = this.nextState;
@@ -224,8 +224,8 @@ public final class Wakes implements AutoCloseable {
         slope.descriptors.buffer(0, this.buffers.get());
         slope.descriptors.image(1, this.state);
         slope.descriptors.image(2, this.slopes);
-        slope.dispatch(cb, CELLS, CELLS);
-        this.gpu.profiler.mark(cb, Section.GEOMETRY, "wakes");
+        slope.dispatch(commands, CELLS, CELLS);
+        commands.mark(Section.GEOMETRY, "wakes");
     }
 
     @Override

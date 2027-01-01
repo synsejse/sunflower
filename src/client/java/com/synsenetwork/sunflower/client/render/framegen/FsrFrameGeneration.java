@@ -3,12 +3,12 @@ package com.synsenetwork.sunflower.client.render.framegen;
 import com.synsenetwork.sunflower.client.fsr.FsrFrameGenerationLibrary;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.MemorySegment;
 
@@ -45,13 +45,13 @@ final class FsrFrameGeneration implements FrameGeneration {
                 pictureHeight, worldPicture.format);
         return new Context() {
             @Override
-            public void record(VkCommandBuffer cb, Frame frame) {
+            public void record(GpuCommands commands, Frame frame) {
                 FsrFrameGenerationLibrary library = FsrFrameGeneration.this.library;
                 FsrFrameGenerationLibrary.Camera camera = FsrFrameGeneration.this.camera(frame.view(), frame.anchor());
                 library.configure(context, frame.number(), worldPicture);
-                library.prepare(context, cb, frame.number(), frame.depth(), frame.motion(), camera,
+                library.prepare(context, commands, frame.number(), frame.depth(), frame.motion(), camera,
                         frame.frameMs(), frame.resets());
-                library.generate(context, cb, frame.number(), frame.finishedPicture(), frame.between(),
+                library.generate(context, commands, frame.number(), frame.finishedPicture(), frame.between(),
                         frame.colorSpace(), frame.peakNits(), frame.resets());
             }
 

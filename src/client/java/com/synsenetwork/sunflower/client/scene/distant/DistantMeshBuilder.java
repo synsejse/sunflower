@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasCompactor;
@@ -11,7 +12,6 @@ import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
 import com.synsenetwork.sunflower.client.scene.section.SectionUpload;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -91,23 +91,23 @@ final class DistantMeshBuilder implements AutoCloseable {
     }
 
     /** Records the copies of compacted BLASes from earlier frames. Before this frame's builds, like the sections. */
-    boolean compactReady(VkCommandBuffer cb) {
-        return this.compactor.compactReady(cb);
+    boolean compactReady(GpuCommands commands) {
+        return this.compactor.compactReady(commands);
     }
 
     /** Records this frame's builds, and the queries of their compacted sizes. */
-    void record(VkCommandBuffer cb, SectionUpload upload) {
+    void record(GpuCommands commands, SectionUpload upload) {
         if (this.built.isEmpty()) {
             return;
         }
 
         this.uploadBytes = 0;
-        this.gpu.barriers.copyToBuild(cb);
+        commands.barriers.copyToBuild();
 
         this.gpu.profiler.count("distant BLAS builds", this.built.size());
-        upload.batch.record(cb);
-        this.gpu.barriers.buildToBuild(cb);
-        this.compactor.enqueue(cb, this.built);
+        upload.batch.record(commands);
+        commands.barriers.buildToBuild();
+        this.compactor.enqueue(commands, this.built);
         this.built.clear();
     }
 

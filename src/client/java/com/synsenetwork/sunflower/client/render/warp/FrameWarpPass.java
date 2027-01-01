@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.warp;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
@@ -16,7 +17,6 @@ import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * Turns the exposed HDR picture with the camera. Fills what comes into view at the edges
@@ -59,7 +59,7 @@ public final class FrameWarpPass implements AutoCloseable {
      * @param previous the last frame's picture as it was traced, {@code null} if that showed another world
      * @param turned   from the same eye as {@code traced}
      */
-    public TracedPicture record(VkCommandBuffer cb, TracedPicture traced, @Nullable TracedPicture previous,
+    public TracedPicture record(GpuCommands commands, TracedPicture traced, @Nullable TracedPicture previous,
                                 CameraView turned) {
         // In doubles, so that a turn by nothing moves nothing.
         Matrix4d turnedToWorld = new Matrix4d(turned.worldToClip()).invert();
@@ -88,8 +88,8 @@ public final class FrameWarpPass implements AutoCloseable {
         descriptors.image(4, edges.depth());
         descriptors.image(5, color);
         descriptors.image(6, depth);
-        this.pipeline.dispatch(cb, color.width, color.height);
-        this.gpu.profiler.mark(cb, Section.POST, "frame warp");
+        this.pipeline.dispatch(commands, color.width, color.height);
+        commands.mark(Section.POST, "frame warp");
         return new TracedPicture(color, depth, turned);
     }
 

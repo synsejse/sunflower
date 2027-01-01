@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /** The exposure that follows the brightness of the picture. It stays on the GPU, which measures and uses it. */
 final class EyeAdaptation implements AutoCloseable {
@@ -47,11 +47,11 @@ final class EyeAdaptation implements AutoCloseable {
         return secondsPassed;
     }
 
-    void record(VkCommandBuffer cb, SunflowerBuffer settings, SunflowerImage scene) {
+    void record(GpuCommands commands, SunflowerBuffer settings, SunflowerImage scene) {
         this.pipeline.descriptors.buffer(0, settings);
         this.pipeline.descriptors.image(1, scene);
         this.pipeline.descriptors.buffer(2, this.exposure);
-        this.pipeline.dispatch(cb, 1, 1);
+        this.pipeline.dispatch(commands, 1, 1);
     }
 
     @Override

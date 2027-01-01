@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationScratchBuffer;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
@@ -25,7 +26,6 @@ import org.lwjgl.vulkan.VkAccelerationStructureBuildGeometryInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildRangeInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildSizesInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureGeometryKHR;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -151,7 +151,7 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** All scenes must have recorded this frame's BLAS builds. */
-    public void build(VkCommandBuffer cb, SectionBlasManager sections, WavingFoliage foliage,
+    public void build(GpuCommands commands, SectionBlasManager sections, WavingFoliage foliage,
                       DistantTerrain distant, DynamicScene dynamic, Vec3 camera) {
         List<DynamicBlas> dynamicBlases = dynamic.blases();
         List<DistantMesh> distantMeshes = distant.meshes();
@@ -216,7 +216,7 @@ public final class TlasBuilder implements AutoCloseable {
 
             VkAccelerationStructureBuildRangeInfoKHR.Buffer range =
                     VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(instanceCount);
-            KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(cb, info, stack.pointers(range));
+            KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(commands.buffer, info, stack.pointers(range));
         }
     }
 

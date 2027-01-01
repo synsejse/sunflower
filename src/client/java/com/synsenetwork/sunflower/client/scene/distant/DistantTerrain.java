@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.scene.distant;
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.scene.foliage.FoliageClassifier;
 import com.synsenetwork.sunflower.client.scene.material.MaterialClassifier;
 import com.synsenetwork.sunflower.client.scene.section.SectionBlasManager;
@@ -19,7 +20,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -197,8 +197,8 @@ public final class DistantTerrain implements AutoCloseable {
     }
 
     /** After vanilla's section builds and before the barrier for the TLAS. */
-    public void update(VkCommandBuffer cb, SectionBlasManager sections, SectionUpload upload) {
-        boolean changed = this.builder.compactReady(cb);
+    public void update(GpuCommands commands, SectionBlasManager sections, SectionUpload upload) {
+        boolean changed = this.builder.compactReady(commands);
         if (this.tiles != null) {
             // Once vanilla compiles everything anew, nothing tells that there used to be something in them.
             for (long section : sections.coverage().newlyEmptied()) {
@@ -206,7 +206,7 @@ public final class DistantTerrain implements AutoCloseable {
             }
             changed |= this.tiles.update(sections, upload);
         }
-        this.builder.record(cb, upload);
+        this.builder.record(commands, upload);
         if (changed) {
             this.revision++;
         }

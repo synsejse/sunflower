@@ -2,11 +2,11 @@ package com.synsenetwork.sunflower.client.render.upscale;
 
 import com.synsenetwork.sunflower.client.config.UpscalingMode;
 import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import org.joml.Vector2fc;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * One vendor's way of making the picture from a frame that was traced smaller. They all know from the frames before
@@ -58,7 +58,7 @@ public interface Upscaling {
          *
          * @throws IllegalStateException if the vendor's library fails
          */
-        void record(VkCommandBuffer cb, Frame frame);
+        void record(GpuCommands commands, Frame frame);
 
         /** Doesn't wait for the GPU, so everything recorded with the context has to be finished. */
         void destroy();

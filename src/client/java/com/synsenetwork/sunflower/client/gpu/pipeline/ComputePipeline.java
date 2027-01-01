@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * A compute shader with two descriptor sets: set 0 is shared between pipelines, with one per frame in flight, and set 1
@@ -65,29 +65,29 @@ public final class ComputePipeline implements AutoCloseable {
     }
 
     /** Dispatches enough 8x8 workgroups to cover the given image dimensions, with {@link #descriptors} as they are. */
-    public void dispatch(VkCommandBuffer cb, int width, int height) {
-        this.dispatch(cb, width, height, 1);
+    public void dispatch(GpuCommands commands, int width, int height) {
+        this.dispatch(commands, width, height, 1);
     }
 
     /** The same for a 3D image, with workgroups for each of its slices. */
-    public void dispatch(VkCommandBuffer cb, int width, int height, int depth) {
-        VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
+    public void dispatch(GpuCommands commands, int width, int height, int depth) {
+        VK12.vkCmdBindPipeline(commands.buffer, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
         int ownSet = 0;
         if (this.shared != null) {
-            this.shared.bind(cb, this.layout);
+            this.shared.bind(commands, this.layout);
             ownSet = 1;
         }
-        this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, ownSet);
+        this.descriptors.push(commands, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, ownSet);
 
         int groupsX = Math.ceilDiv(width, WORKGROUP_SIZE);
         int groupsY = Math.ceilDiv(height, WORKGROUP_SIZE);
-        VK12.vkCmdDispatch(cb, groupsX, groupsY, depth);
+        VK12.vkCmdDispatch(commands.buffer, groupsX, groupsY, depth);
     }
 
     /** The same for one made {@link #withPushConstants} or {@link #standalone}, with all of its push constants. */
-    public void dispatch(VkCommandBuffer cb, int width, int height, int[] pushConstants) {
-        VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
-        this.dispatch(cb, width, height, 1);
+    public void dispatch(GpuCommands commands, int width, int height, int[] pushConstants) {
+        VK12.vkCmdPushConstants(commands.buffer, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
+        this.dispatch(commands, width, height, 1);
     }
 
     @Override

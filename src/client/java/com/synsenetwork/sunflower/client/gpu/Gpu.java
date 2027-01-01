@@ -53,7 +53,6 @@ public final class Gpu implements AutoCloseable {
     /** The largest one that is device-local. Some cards have a second one of 256 MiB for writes of the processor. */
     private final int mainHeap;
     private final boolean hasMemoryBudget;
-    public final Barriers barriers = new Barriers();
     public final PipelineCache pipelineCache;
     public final ShaderPipelines pipelines = new ShaderPipelines(this);
     public final GpuProfiler profiler;
@@ -257,16 +256,17 @@ public final class Gpu implements AutoCloseable {
     }
 
     /** Records commands into the current frame, ordered after everything vanilla recorded so far. */
-    public void runTransient(Consumer<VkCommandBuffer> commands) {
+    public void record(Consumer<GpuCommands> recorder) {
         VulkanCommandEncoder encoder = this.device.createCommandEncoder();
-        VkCommandBuffer cb = encoder.allocateAndBeginTransientCommandBuffer();
+        VkCommandBuffer buffer = encoder.allocateAndBeginTransientCommandBuffer();
+        GpuCommands commands = new GpuCommands(this, buffer);
 
-        commands.accept(cb);
+        recorder.accept(commands);
         // Vanilla may do anything next, and the next frame may reuse what this one wrote.
-        this.barriers.full(cb);
+        commands.barriers.full();
 
-        this.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
-        encoder.execute(cb);
+        this.check(VK12.vkEndCommandBuffer(buffer), "Failed to end command buffer");
+        encoder.execute(buffer);
     }
 
     /** See {@link EarlySubmit}. */
@@ -275,9 +275,10 @@ public final class Gpu implements AutoCloseable {
     }
 
     /** Notes what the GPU has done up to here. After a hang, vanilla's crash report names the last such note. */
-    void checkpoint(VkCommandBuffer cb, String finished) {
+    void checkpoint(GpuCommands commands, String finished) {
         ((VulkanCommandEncoderAccessor) this.device.createCommandEncoder()).sunflower$checkpoints()
-                .recordCheckpoint(cb, CheckpointExtension.CheckpointType.END_RENDER_PASS, () -> finished);
+                .recordCheckpoint(commands.buffer, CheckpointExtension.CheckpointType.END_RENDER_PASS,
+                        () -> finished);
     }
 
     /** Destroys a Vulkan resource once no submitted frame can still reference it. */

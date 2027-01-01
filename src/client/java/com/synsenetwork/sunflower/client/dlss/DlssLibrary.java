@@ -1,8 +1,8 @@
 package com.synsenetwork.sunflower.client.dlss;
 
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 
 import java.lang.foreign.Arena;
@@ -145,10 +145,10 @@ public final class DlssLibrary {
      * An upscaler from one size to another, as {@code NGX_VULKAN_CREATE_DLSS_EXT1} and
      * {@code NGX_VULKAN_CREATE_DLSSD_EXT1} make it.
      *
-     * @param cb records what DLSS readies on the GPU, which has to run before the first {@link #evaluate}
+     * @param commands records what DLSS readies on the GPU, which has to run before the first {@link #evaluate}
      * @throws IllegalStateException with what NGX returned
      */
-    public Feature create(VkDevice device, VkCommandBuffer cb, Quality quality, int tracedWidth, int tracedHeight,
+    public Feature create(VkDevice device, GpuCommands commands, Quality quality, int tracedWidth, int tracedHeight,
                           int pictureWidth, int pictureHeight) {
         NgxParameters parameters = this.library.capabilityParameters();
         try {
@@ -169,8 +169,8 @@ public final class DlssLibrary {
                 parameters.setUnsigned("DLSS.Roughness.Mode", ROUGHNESS_PACKED);
                 parameters.setUnsigned("DLSS.Use.HW.Depth", DEPTH_PROJECTED);
             }
-            MemorySegment handle = this.library.createFeature(device.address(), cb.address(), this.feature.id,
-                    parameters);
+            MemorySegment handle = this.library.createFeature(device.address(), commands.buffer.address(),
+                    this.feature.id, parameters);
             return new Feature(handle, parameters);
         } catch (IllegalStateException e) {
             parameters.close();
@@ -192,7 +192,7 @@ public final class DlssLibrary {
      * @param frameMs milliseconds since the frame before
      * @param resets  whether the frames before show something else
      */
-    public void evaluate(Feature feature, VkCommandBuffer cb, SunflowerImage color, SunflowerImage depth,
+    public void evaluate(Feature feature, GpuCommands commands, SunflowerImage color, SunflowerImage depth,
                          SunflowerImage motion, @Nullable Guides guides, SunflowerImage picture, float jitterX,
                          float jitterY, float frameMs, boolean resets) {
         NgxParameters parameters = feature.parameters();
@@ -219,7 +219,7 @@ public final class DlssLibrary {
                 parameters.setPointer("GBuffer.Normals", this.resource(arena, guides.normalRoughness, false));
                 parameters.setPointer("GBuffer.SpecularMvec", this.resource(arena, guides.specularMotion, false));
             }
-            this.library.evaluateFeature(cb.address(), feature.handle(), parameters);
+            this.library.evaluateFeature(commands.buffer.address(), feature.handle(), parameters);
         }
     }
 

@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.lighting;
 
 import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.nrd.NrdDenoiser;
@@ -18,7 +19,6 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -165,7 +165,7 @@ public final class FrameDenoisers implements AutoCloseable {
      * Records the denoisers that {@link #beginFrame} has readied. They don't depend on each other, so the GPU may
      * overlap them. The caller puts barriers before and after them.
      */
-    public void record(VkCommandBuffer cb, FrameView view, FrameTargets targets) {
+    public void record(GpuCommands commands, FrameView view, FrameTargets targets) {
         if (this.library == null) {
             return;
         }
@@ -179,14 +179,14 @@ public final class FrameDenoisers implements AutoCloseable {
 
         if (!view.isRaw()) {
             this.sunShadow.record(
-                    cb, view, new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES), targets, false);
-            this.gpu.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
-            this.light.record(cb, view, relax, targets, view.lightChanges());
-            this.gpu.profiler.mark(cb, Section.DENOISING, "denoiser");
+                    commands, view, new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES), targets, false);
+            commands.mark(Section.DENOISING, "shadow denoiser");
+            this.light.record(commands, view, relax, targets, view.lightChanges());
+            commands.mark(Section.DENOISING, "denoiser");
         }
-        this.layerLight.record(cb, view, relax, targets, false);
-        this.mirrorLight.record(cb, view, relax, targets, false);
-        this.gpu.profiler.mark(cb, Section.DENOISING, "layer denoiser");
+        this.layerLight.record(commands, view, relax, targets, false);
+        this.mirrorLight.record(commands, view, relax, targets, false);
+        commands.mark(Section.DENOISING, "layer denoiser");
     }
 
     /** What the rest of the frame has to read in place of some targets. */
@@ -258,7 +258,7 @@ public final class FrameDenoisers implements AutoCloseable {
         }
 
         /** @param hasConfidence whether {@code Target.LIGHT_CONFIDENCE} says how much of the past to keep */
-        void record(VkCommandBuffer cb, FrameView view, NrdSettings settings, FrameTargets targets,
+        void record(GpuCommands commands, FrameView view, NrdSettings settings, FrameTargets targets,
                     boolean hasConfidence) {
             if (this.nrd == null) {
                 return;
@@ -281,7 +281,7 @@ public final class FrameDenoisers implements AutoCloseable {
                 images.put(OUTPUTS.get(target), output);
             });
 
-            this.nrd.record(cb, this.nrdFrame(view, hasConfidence), settings, images);
+            this.nrd.record(commands, this.nrdFrame(view, hasConfidence), settings, images);
             this.previousView = view;
         }
 

@@ -6,6 +6,7 @@ import com.synsenetwork.sunflower.Sunflower;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.EarlySubmit;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.hdr.HdrOutput;
@@ -17,7 +18,6 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRSwapchain;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkImageBlit;
 import org.lwjgl.vulkan.VkQueue;
@@ -223,19 +223,19 @@ public final class FramePresenter implements AutoCloseable {
             return;
         }
 
-        VkCommandBuffer cb = encoder.allocateAndBeginTransientCommandBuffer();
+        GpuCommands commands = new GpuCommands(this.gpu, encoder.allocateAndBeginTransientCommandBuffer());
         // Vanilla has just drawn its HUD. An HDR display gets another image than the main target, which the vendor
         // has to read then, and which vanilla's blit shows next without writing it again.
         long finishedImage = mainColorImage;
         if (this.hdr.display.isHdr()) {
-            finishedImage = this.hdr.present(cb, mainColorImage, mainColorView);
-            this.gpu.barriers.aroundVendorCommands(cb);
+            finishedImage = this.hdr.present(commands, mainColorImage, mainColorView);
+            commands.barriers.aroundVendorCommands();
         } else {
-            this.gpu.barriers.full(cb);
+            commands.barriers.full();
         }
-        this.gpu.profiler.mark(cb, Section.GAPS, "HUD and display encoding");
-        this.gpu.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
-        encoder.execute(cb);
+        commands.mark(Section.GAPS, "HUD and display encoding");
+        this.gpu.check(VK12.vkEndCommandBuffer(commands.buffer), "Failed to end command buffer");
+        encoder.execute(commands.buffer);
 
         // The GPU has the frame to do while this waits for images.
         this.submissions.submit();
@@ -251,25 +251,25 @@ public final class FramePresenter implements AutoCloseable {
             }
             this.acquireTurn = (this.acquireTurn + 1) % this.acquireSemaphores.length;
 
-            cb = encoder.allocateAndBeginTransientCommandBuffer();
+            commands = new GpuCommands(this.gpu, encoder.allocateAndBeginTransientCommandBuffer());
             if (index > 1) {
                 // This one overwrites the picture that the blit below still copies from.
-                this.gpu.barriers.aroundVendorCommands(cb);
+                commands.barriers.aroundVendorCommands();
             }
-            SunflowerImage between = this.generator.record(cb, finishedImage, index, this.picturesPerFrame);
+            SunflowerImage between = this.generator.record(commands, finishedImage, index, this.picturesPerFrame);
             // Vanilla reads its main target again after this, as does the blit below.
-            this.gpu.barriers.aroundVendorCommands(cb);
+            commands.barriers.aroundVendorCommands();
             // The image has to be shown now that it is acquired: without a picture for it, the frame itself again.
             long source = between != null ? between.handle : finishedImage;
             long swapchainImage = swapchainImages.getLong(imageIndex);
-            this.gpu.barriers.acquiredToBlit(cb, swapchainImage);
-            this.blit(cb, source, swapchainImage, Math.min(swapchainWidth, mainWidth),
+            commands.barriers.acquiredToBlit(swapchainImage);
+            this.blit(commands, source, swapchainImage, Math.min(swapchainWidth, mainWidth),
                     Math.min(swapchainHeight, mainHeight));
-            this.gpu.barriers.blitToPresent(cb, swapchainImage);
-            this.gpu.check(VK12.vkEndCommandBuffer(cb), "Failed to end command buffer");
+            commands.barriers.blitToPresent(swapchainImage);
+            this.gpu.check(VK12.vkEndCommandBuffer(commands.buffer), "Failed to end command buffer");
 
             encoder.waitSemaphore(acquireSemaphore, 0, VK14.VK_PIPELINE_STAGE_2_BLIT_BIT);
-            encoder.execute(cb);
+            encoder.execute(commands.buffer);
             encoder.signalSemaphore(presentSemaphores[imageIndex], 0, VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
             pictures.add(new FramePacer.Generated(imageIndex, presentSemaphores[imageIndex],
                     this.submissions.submit()));
@@ -310,7 +310,7 @@ public final class FramePresenter implements AutoCloseable {
     }
 
     /** Upside down, as vanilla's main target has row 0 at the bottom of the screen. */
-    private void blit(VkCommandBuffer cb, long source, long swapchainImage, int width, int height) {
+    private void blit(GpuCommands commands, long source, long swapchainImage, int width, int height) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkImageBlit.Buffer region = VkImageBlit.calloc(1, stack);
             region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
@@ -319,7 +319,7 @@ public final class FramePresenter implements AutoCloseable {
             region.dstOffsets(0).set(0, height, 0);
             region.dstOffsets(1).set(width, 0, 1);
 
-            VK12.vkCmdBlitImage(cb, source, VK12.VK_IMAGE_LAYOUT_GENERAL, swapchainImage,
+            VK12.vkCmdBlitImage(commands.buffer, source, VK12.VK_IMAGE_LAYOUT_GENERAL, swapchainImage,
                     VK12.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region, VK12.VK_FILTER_NEAREST);
         }
     }

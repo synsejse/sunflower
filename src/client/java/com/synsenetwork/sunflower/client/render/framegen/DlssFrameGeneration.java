@@ -3,6 +3,7 @@ package com.synsenetwork.sunflower.client.render.framegen;
 import com.synsenetwork.sunflower.client.dlss.DlssFrameGenerationLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import net.minecraft.world.phys.Vec3;
@@ -12,7 +13,6 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.EXTSwapchainColorspace;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageViewCreateInfo;
 
 import java.nio.LongBuffer;
@@ -49,9 +49,9 @@ final class DlssFrameGeneration implements FrameGeneration {
         // The command buffer has to be ended and submitted even if NGX fails.
         DlssFrameGenerationLibrary.Feature[] created = new DlssFrameGenerationLibrary.Feature[1];
         IllegalStateException[] failure = new IllegalStateException[1];
-        this.gpu.runTransient(cb -> {
+        this.gpu.record(commands -> {
             try {
-                created[0] = this.library.create(this.gpu.vkDevice(), cb, pictureWidth, pictureHeight,
+                created[0] = this.library.create(this.gpu.vkDevice(), commands, pictureWidth, pictureHeight,
                         worldPicture.format);
             } catch (IllegalStateException e) {
                 failure[0] = e;
@@ -67,7 +67,7 @@ final class DlssFrameGeneration implements FrameGeneration {
             private @Nullable CameraView previousView;
 
             @Override
-            public void record(VkCommandBuffer cb, Frame frame) {
+            public void record(GpuCommands commands, Frame frame) {
                 // Its guide rules out light that is linear or brighter than 1.
                 if (frame.colorSpace() == EXTSwapchainColorspace.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
                     throw new IllegalStateException("The display takes HDR as scRGB, not as HDR10");
@@ -81,7 +81,7 @@ final class DlssFrameGeneration implements FrameGeneration {
                 // Before NGX can fail. The GPU still finishes the frame with it.
                 outer.gpu.queueForDestroy(() -> VK14.vkDestroyImageView(outer.gpu.vkDevice(), finishedView, null));
 
-                outer.library.evaluate(feature, cb, frame.finishedPicture(), finishedView, worldPicture,
+                outer.library.evaluate(feature, commands, frame.finishedPicture(), finishedView, worldPicture,
                         frame.depth(), frame.motion(), frame.between(), camera, frame.number(), frame.index(),
                         frame.count(), frame.resets());
 

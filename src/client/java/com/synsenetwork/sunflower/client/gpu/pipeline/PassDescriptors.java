@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
@@ -67,8 +67,8 @@ public final class PassDescriptors implements AutoCloseable {
     }
 
     /** Pushes what each binding was last set to. All of them must have been set. */
-    void push(VkCommandBuffer cb, int bindPoint, long pipelineLayout, int setIndex) {
-        VK14.vkCmdPushDescriptorSet(cb, bindPoint, pipelineLayout, setIndex, this.writes);
+    void push(GpuCommands commands, int bindPoint, long pipelineLayout, int setIndex) {
+        VK14.vkCmdPushDescriptorSet(commands.buffer, bindPoint, pipelineLayout, setIndex, this.writes);
     }
 
     @Override

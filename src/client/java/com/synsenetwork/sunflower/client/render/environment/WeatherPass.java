@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.environment;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
@@ -12,7 +13,6 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * Lays the {@link WeatherColumns} over the scene, see {@code weather_pass.slang}. Has an image of its own for that, as
@@ -56,7 +56,7 @@ public final class WeatherPass implements AutoCloseable {
      *
      * @param scene linear light, at the size of the picture, or as traced for a photo
      */
-    public void record(VkCommandBuffer cb, FrameView view, FrameTargets targets, SunflowerImage scene,
+    public void record(GpuCommands commands, FrameView view, FrameTargets targets, SunflowerImage scene,
                        WeatherColumns columns) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         SunflowerImage picture = this.picture.get();
@@ -74,8 +74,8 @@ public final class WeatherPass implements AutoCloseable {
         // Picture in weather_pass.slang.
         int[] constants =
                 {picture.width, picture.height, Float.floatToIntBits(offsetX), Float.floatToIntBits(offsetY)};
-        this.pipeline.dispatch(cb, picture.width, picture.height, constants);
-        this.gpu.profiler.mark(cb, Section.POST, "weather");
+        this.pipeline.dispatch(commands, picture.width, picture.height, constants);
+        commands.mark(Section.POST, "weather");
     }
 
     /** The scene's linear light with the weather in front of it. */

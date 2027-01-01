@@ -1,12 +1,12 @@
 package com.synsenetwork.sunflower.client.nrd;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ShaderCode;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK14;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
@@ -102,7 +102,7 @@ public final class NrdDenoiser implements AutoCloseable {
      * @param images every input and output that the method has, all in {@code VK_IMAGE_LAYOUT_GENERAL}. Nothing else
      *               may write the outputs meanwhile, which also hold what is in between
      */
-    public void record(VkCommandBuffer cb, NrdFrame nrdFrame, NrdSettings settings,
+    public void record(GpuCommands commands, NrdFrame nrdFrame, NrdSettings settings,
                        Map<NrdResource, SunflowerImage> images) {
         NrdLibrary.Dispatches dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
         MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
@@ -117,12 +117,12 @@ public final class NrdDenoiser implements AutoCloseable {
             }
 
             if (i > 0) {
-                this.gpu.barriers.computeToCompute(cb);
+                commands.barriers.computeToCompute();
             }
             VK14.vkCmdBindPipeline(
-                    cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelines[dispatch.pipeline()]);
-            this.pushDescriptors(cb, dispatch, constantsOffset, images);
-            VK14.vkCmdDispatch(cb, dispatch.groupsX(), dispatch.groupsY(), 1);
+                    commands.buffer, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelines[dispatch.pipeline()]);
+            this.pushDescriptors(commands, dispatch, constantsOffset, images);
+            VK14.vkCmdDispatch(commands.buffer, dispatch.groupsX(), dispatch.groupsY(), 1);
         }
     }
 
@@ -132,7 +132,7 @@ public final class NrdDenoiser implements AutoCloseable {
                 .mapToLong(image -> image.sizeBytes).sum();
     }
 
-    private void pushDescriptors(VkCommandBuffer cb, NrdInstance.Dispatch dispatch, long constantsOffset,
+    private void pushDescriptors(GpuCommands commands, NrdInstance.Dispatch dispatch, long constantsOffset,
                                  Map<NrdResource, SunflowerImage> images) {
         int textureBinding = this.bindings.textures();
         int storageBinding = this.bindings.storageTextures();
@@ -177,7 +177,7 @@ public final class NrdDenoiser implements AutoCloseable {
                         .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).sampler(this.samplers[i]));
             }
             VK14.vkCmdPushDescriptorSet(
-                    cb, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelineLayout, 0, writes);
+                    commands.buffer, VK14.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipelineLayout, 0, writes);
         }
     }
 

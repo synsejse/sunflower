@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.render.frame.CameraView;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * One vendor's way of making the pictures between the last frame and this one, from the two finished pictures and from
@@ -40,7 +40,7 @@ public interface FrameGeneration {
          *
          * @throws IllegalStateException if the vendor's library fails
          */
-        void record(VkCommandBuffer cb, Frame frame);
+        void record(GpuCommands commands, Frame frame);
 
         /** Doesn't wait for the GPU, so everything recorded with the context has to be finished. */
         void destroy();

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.render.framegen;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
@@ -16,7 +17,6 @@ import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * What {@link FrameGenerator} hands to FSR about the picture that the display shows: its depth, and where everything
@@ -82,7 +82,7 @@ public final class GenerationInputsPass implements AutoCloseable {
      * @param previousTraced where the frame before was traced from, or {@code null} if that showed something else
      * @param previousShown  what the display got to see of it
      */
-    public void record(VkCommandBuffer cb, TracedPicture traced, SunflowerImage tracedMotion,
+    public void record(GpuCommands commands, TracedPicture traced, SunflowerImage tracedMotion,
                        CameraView shown, @Nullable CameraView previousTraced, @Nullable CameraView previousShown) {
         // In doubles, as in FrameWarpPass, whose pictures these have to fit.
         Matrix4d shownToTraced = new Matrix4d(traced.view().worldToClip())
@@ -106,8 +106,8 @@ public final class GenerationInputsPass implements AutoCloseable {
         descriptors.image(2, tracedMotion);
         descriptors.image(3, depth);
         descriptors.image(4, this.motion.get());
-        this.pipeline.dispatch(cb, depth.width, depth.height);
-        this.gpu.profiler.mark(cb, Section.GENERATION, "generation inputs");
+        this.pipeline.dispatch(commands, depth.width, depth.height);
+        commands.mark(Section.GENERATION, "generation inputs");
     }
 
     public long imageBytes() {

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.gpu.acceleration;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -12,7 +13,6 @@ import org.lwjgl.vulkan.VkAccelerationStructureBuildRangeInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureBuildSizesInfoKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureGeometryKHR;
 import org.lwjgl.vulkan.VkAccelerationStructureGeometryTrianglesDataKHR;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.IntBuffer;
 import java.util.ArrayList;
@@ -88,7 +88,7 @@ public final class BlasBatch implements AutoCloseable {
     }
 
     /** Records all builds since the last call. The caller places the barriers before and after them. */
-    public void record(VkCommandBuffer cb) {
+    public void record(GpuCommands commands) {
         if (this.builds.isEmpty()) {
             return;
         }
@@ -123,7 +123,7 @@ public final class BlasBatch implements AutoCloseable {
                 scratchAddress += build.scratchBytes;
             }
 
-            KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(cb, infos, pRanges);
+            KHRAccelerationStructure.vkCmdBuildAccelerationStructuresKHR(commands.buffer, infos, pRanges);
         } finally {
             MemoryUtil.memFree(pRanges);
         }

@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.blockentity.state.BlockEntityRenderStateAccessor;
 import com.synsenetwork.sunflower.client.scene.GeometryFlags;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
@@ -20,7 +21,6 @@ import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -293,9 +293,9 @@ public final class DynamicScene implements AutoCloseable {
     }
 
     /** Builds the captured frame's BLASes. */
-    public void build(VkCommandBuffer cb) {
+    public void build(GpuCommands commands) {
         this.endObject();
-        this.blases = this.blasBuilder.build(cb, this.mesh);
+        this.blases = this.blasBuilder.build(commands, this.mesh);
     }
 
     /** This frame's BLASes after {@link #build}, at most two per instance mask. */

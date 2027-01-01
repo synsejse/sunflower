@@ -1,9 +1,9 @@
 package com.synsenetwork.sunflower.client.fsr;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.NativeLibrary;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -140,14 +140,14 @@ public final class FsrLibrary {
      * Records the upscaling of one frame. The library orders it after everything recorded before and leaves the images
      * in {@code VK_IMAGE_LAYOUT_GENERAL}, but binds pipelines and descriptor sets of its own.
      */
-    public void dispatch(MemorySegment context, VkCommandBuffer cb, Frame frame) {
+    public void dispatch(MemorySegment context, GpuCommands commands, Frame frame) {
         SunflowerImage color = frame.color();
         SunflowerImage picture = frame.picture();
 
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment desc = arena.allocate(DISPATCH_BYTES, ADDRESS.byteAlignment());
             desc.set(JAVA_LONG, FfxApi.HEADER_TYPE, DISPATCH_TYPE);
-            desc.set(JAVA_LONG, DISPATCH_COMMAND_LIST, cb.address());
+            desc.set(JAVA_LONG, DISPATCH_COMMAND_LIST, commands.buffer.address());
             this.describe(desc, DISPATCH_COLOR, color, FfxApi.FORMAT_RGBA16F, FfxApi.USAGE_READ_ONLY);
             this.describe(desc, DISPATCH_DEPTH, frame.depth(), FfxApi.FORMAT_R32F, FfxApi.USAGE_READ_ONLY);
             this.describe(desc, DISPATCH_MOTION_VECTORS, frame.motion(), FfxApi.FORMAT_RGBA16F,

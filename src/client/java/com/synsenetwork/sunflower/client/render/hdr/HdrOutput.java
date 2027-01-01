@@ -4,6 +4,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.synsenetwork.sunflower.client.config.DebugView;
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
@@ -19,7 +20,6 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
 
@@ -122,7 +122,7 @@ public final class HdrOutput implements AutoCloseable {
      * @param mainTarget vanilla color image that will hold the picture
      * @return the image for {@link #show}, already graded if the HDR compositor needs a copy
      */
-    public SunflowerImage backdrop(VkCommandBuffer cb, SunflowerImage picture, PictureLook look,
+    public SunflowerImage backdrop(GpuCommands commands, SunflowerImage picture, PictureLook look,
                                    int scale, SunflowerImage scratch, long mainTarget) {
         int vignetteTint = this.vignetteTint;
         this.vignetteTint = 0;
@@ -150,7 +150,7 @@ public final class HdrOutput implements AutoCloseable {
 
         this.picture = this.display.isHdr() && !this.showsBrightness ? scratch : null;
         this.pictureTarget = mainTarget;
-        this.gpu.barriers.computeToCompute(cb);
+        commands.barriers.computeToCompute();
         SunflowerImage backdrop = this.backdrop.get();
         PassDescriptors descriptors = this.backdropPass.descriptors;
         descriptors.image(0, picture);
@@ -158,28 +158,29 @@ public final class HdrOutput implements AutoCloseable {
         descriptors.image(2, scratch);
         descriptors.image(3, vignetteTint == 0 ? picture.view : this.vignetteView);
 
-        this.backdropPass.dispatch(cb, backdrop.width, backdrop.height, this.constants);
+        this.backdropPass.dispatch(commands, backdrop.width, backdrop.height, this.constants);
         return backdrop;
     }
 
     /** Maps SDR directly into the main attachment. A backdrop or debug buffer is already display ready. */
-    public void show(VkCommandBuffer cb, TracedPicture picture, SunflowerImage source, long color, long depth,
+    public void show(GpuCommands commands, TracedPicture picture, SunflowerImage source, long color, long depth,
                      int width, int height) {
-        this.draw(cb, picture, source, this.constants, color, depth, width, height);
-        this.gpu.profiler.mark(cb, Section.POST, "display mapping");
+        this.draw(commands, picture, source, this.constants, color, depth, width, height);
+        commands.mark(Section.POST, "display mapping");
     }
 
     /**
      * Draws the picture of the last {@link #show} once more, as an SDR display gets it on any display and with all of
      * its pixels, for a file.
      */
-    public void showForFile(VkCommandBuffer cb, TracedPicture picture, long color, long depth, int width, int height) {
+    public void showForFile(GpuCommands commands, TracedPicture picture, long color, long depth, int width,
+                            int height) {
         int[] settings = this.constants.clone();
         // The headroom, whether this is the brightness view, and the scale.
         settings[0] = 0;
         settings[1] = 0;
         settings[9] = 1;
-        this.draw(cb, picture, picture.color(), settings, color, depth, width, height);
+        this.draw(commands, picture, picture.color(), settings, color, depth, width, height);
     }
 
     /** Whether a picture has highlights to show, unlike the view of a buffer. */
@@ -195,7 +196,7 @@ public final class HdrOutput implements AutoCloseable {
      * @param graded   FP16, only needed in between
      * @param encoded  FP16, gets Rec. 2020 colors with the PQ curve
      */
-    public void encodeForFile(VkCommandBuffer cb, TracedPicture picture, SunflowerImage backdrop,
+    public void encodeForFile(GpuCommands commands, TracedPicture picture, SunflowerImage backdrop,
                               SunflowerImage graded, SunflowerImage encoded) {
         int[] settings = this.constants.clone();
         // The headroom, whether this is the brightness view, the world border's tint, and the scale.
@@ -208,13 +209,13 @@ public final class HdrOutput implements AutoCloseable {
         mapping.image(1, backdrop);
         mapping.image(2, graded);
         mapping.image(3, picture.color());
-        this.gpu.barriers.computeToCompute(cb);
-        this.backdropPass.dispatch(cb, backdrop.width, backdrop.height, settings);
-        this.gpu.barriers.computeToCompute(cb);
-        this.encode(cb, backdrop.view, backdrop.view, graded.view, encoded, true);
+        commands.barriers.computeToCompute();
+        this.backdropPass.dispatch(commands, backdrop.width, backdrop.height, settings);
+        commands.barriers.computeToCompute();
+        this.encode(commands, backdrop.view, backdrop.view, graded.view, encoded, true);
     }
 
-    private void draw(VkCommandBuffer cb, TracedPicture picture, SunflowerImage source, int[] outputSettings,
+    private void draw(GpuCommands commands, TracedPicture picture, SunflowerImage source, int[] outputSettings,
                       long color, long depth, int width, int height) {
         this.picturePass.descriptors.image(0, picture.depth());
         this.picturePass.descriptors.image(1, source);
@@ -223,7 +224,7 @@ public final class HdrOutput implements AutoCloseable {
             settings.asIntBuffer().put(outputSettings)
                     .put(width).put(height).put(picture.color().width).put(picture.color().height)
                     .put(source.format == PICTURE_FORMAT ? 0 : 1);
-            this.picturePass.draw(cb, width, height, color, depth, settings, TRIANGLE_VERTICES, 1);
+            this.picturePass.draw(commands, width, height, color, depth, settings, TRIANGLE_VERTICES, 1);
         }
     }
 
@@ -234,12 +235,12 @@ public final class HdrOutput implements AutoCloseable {
      *
      * @param target FP16, as large as the main target
      */
-    public void encode(VkCommandBuffer cb, long mainTarget, long mainTargetView, SunflowerImage target) {
+    public void encode(GpuCommands commands, long mainTarget, long mainTargetView, SunflowerImage target) {
         SunflowerImage backdrop = this.backdrop.get();
         boolean hasPicture = this.picture != null && mainTarget == this.pictureTarget
                 && target.width == backdrop.width && target.height == backdrop.height;
 
-        this.encode(cb, mainTargetView, hasPicture ? backdrop.view : VK12.VK_NULL_HANDLE,
+        this.encode(commands, mainTargetView, hasPicture ? backdrop.view : VK12.VK_NULL_HANDLE,
                 hasPicture ? this.picture.view : VK12.VK_NULL_HANDLE, target, this.display.isHdr10());
     }
 
@@ -248,7 +249,7 @@ public final class HdrOutput implements AutoCloseable {
      * @param backdrop what is below everything in that, and {@code VK_NULL_HANDLE} without a picture
      * @param picture  the backdrop with its highlights
      */
-    private void encode(VkCommandBuffer cb, long shown, long backdrop, long picture, SunflowerImage target,
+    private void encode(GpuCommands commands, long shown, long backdrop, long picture, SunflowerImage target,
                         boolean isHdr10) {
         boolean hasPicture = backdrop != VK12.VK_NULL_HANDLE;
         PassDescriptors descriptors = this.presentPass.descriptors;
@@ -259,7 +260,7 @@ public final class HdrOutput implements AutoCloseable {
         // Display in hdr_present_pass.slang.
         int[] constants = {Float.floatToIntBits(this.display.paperWhiteNits()),
                 Float.floatToIntBits(this.display.peakNits()), hasPicture ? 1 : 0, isHdr10 ? 1 : 0};
-        this.presentPass.dispatch(cb, target.width, target.height, constants);
+        this.presentPass.dispatch(commands, target.width, target.height, constants);
     }
 
     /**
@@ -282,11 +283,11 @@ public final class HdrOutput implements AutoCloseable {
      *
      * @return the image to show in place of the main target, which is written once a frame
      */
-    public long present(VkCommandBuffer cb, long mainTarget, long mainTargetView) {
+    public long present(GpuCommands commands, long mainTarget, long mainTargetView) {
         if (!this.hasPresented) {
-            this.gpu.barriers.full(cb);
-            this.encode(cb, mainTarget, mainTargetView, this.presented.get());
-            this.gpu.barriers.computeToBlit(cb);
+            commands.barriers.full();
+            this.encode(commands, mainTarget, mainTargetView, this.presented.get());
+            commands.barriers.computeToBlit();
 
             this.picture = null;
             this.hasPresented = true;

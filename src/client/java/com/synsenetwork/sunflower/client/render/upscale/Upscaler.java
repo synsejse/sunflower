@@ -7,6 +7,7 @@ import com.synsenetwork.sunflower.client.dlss.DlssLibrary;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.Choices;
@@ -15,7 +16,6 @@ import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameView;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * Makes the scene's linear light at the size of the picture from a frame that was traced smaller, with the
@@ -138,23 +138,23 @@ public final class Upscaler implements AutoCloseable {
      *
      * @return the scene's linear light at the size of the picture
      */
-    public SunflowerImage record(VkCommandBuffer cb, FrameTargets targets, FrameView view) {
-        this.gpu.barriers.aroundVendorCommands(cb);
+    public SunflowerImage record(GpuCommands commands, FrameTargets targets, FrameView view) {
+        commands.barriers.aroundVendorCommands();
         DlssLibrary.Guides guides = !view.reconstructed() ? null : new DlssLibrary.Guides(
                 targets.image(Target.GUIDE_DIFFUSE_ALBEDO), targets.image(Target.GUIDE_SPECULAR_ALBEDO),
                 targets.image(Target.GUIDE_NORMAL_ROUGHNESS), targets.image(Target.GUIDE_SPECULAR_MOTION));
         try {
-            this.context.record(cb, new Upscaling.Frame(targets.sceneLight(), targets.image(Target.DEPTH),
+            this.context.record(commands, new Upscaling.Frame(targets.sceneLight(), targets.image(Target.DEPTH),
                     targets.image(Target.PICTURE_MOTION), guides, this.picture, view.camera(), view.jitter(),
                     view.frameMs(), this.restarts));
         } catch (IllegalStateException e) {
             // This frame's picture is lost. The next one is traced in full again.
             this.upscalings.giveUp(this.request.kind, e);
         }
-        this.gpu.barriers.aroundVendorCommands(cb);
+        commands.barriers.aroundVendorCommands();
 
         this.restarts = false;
-        this.gpu.profiler.mark(cb, Section.UPSCALING, "upscaling");
+        commands.mark(Section.UPSCALING, "upscaling");
         return this.picture;
     }
 

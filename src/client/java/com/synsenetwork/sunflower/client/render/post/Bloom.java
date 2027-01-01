@@ -1,13 +1,13 @@
 package com.synsenetwork.sunflower.client.render.post;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.gpu.pipeline.ComputePipeline;
 import com.synsenetwork.sunflower.client.gpu.pipeline.DescriptorSets.Binding;
 import com.synsenetwork.sunflower.client.render.SceneBindings;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 /**
  * Spreads light over its surroundings: halves it level by level and adds the levels up again from the smallest one, see
@@ -47,22 +47,22 @@ public final class Bloom implements AutoCloseable {
     }
 
     /** The caller has written the largest level and orders its commands before and after this. */
-    public void record(VkCommandBuffer cb) {
+    public void record(GpuCommands commands) {
         SunflowerImage image = this.levels.get();
         for (int level = 1; level < image.levels(); level++) {
-            this.dispatch(cb, this.downsample, image, level - 1, level);
+            this.dispatch(commands, this.downsample, image, level - 1, level);
         }
         for (int level = image.levels() - 2; level >= 0; level--) {
-            this.dispatch(cb, this.upsample, image, level + 1, level);
+            this.dispatch(commands, this.upsample, image, level + 1, level);
         }
     }
 
-    private void dispatch(VkCommandBuffer cb, ComputePipeline pipeline, SunflowerImage image,
+    private void dispatch(GpuCommands commands, ComputePipeline pipeline, SunflowerImage image,
                           int source, int target) {
-        this.gpu.barriers.computeToCompute(cb);
+        commands.barriers.computeToCompute();
         pipeline.descriptors.image(0, image.levelView(source));
         pipeline.descriptors.image(1, image.levelView(target));
-        pipeline.dispatch(cb, Math.max(image.width >> target, 1), Math.max(image.height >> target, 1));
+        pipeline.dispatch(commands, Math.max(image.width >> target, 1), Math.max(image.height >> target, 1));
     }
 
     public long imageBytes() {

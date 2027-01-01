@@ -1,11 +1,11 @@
 package com.synsenetwork.sunflower.client.gpu.pipeline;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VK13;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkGraphicsPipelineCreateInfo;
 import org.lwjgl.vulkan.VkPipelineColorBlendAttachmentState;
 import org.lwjgl.vulkan.VkPipelineColorBlendStateCreateInfo;
@@ -144,7 +144,7 @@ public final class GraphicsPipeline implements AutoCloseable {
      * @param depthView     view of a {@code D32} target for {@link Output#PICTURE}
      * @param pushConstants {@code null} if the pipeline has none
      */
-    public void draw(VkCommandBuffer cb, int width, int height, long colorView, long depthView,
+    public void draw(GpuCommands commands, int width, int height, long colorView, long depthView,
                      @Nullable ByteBuffer pushConstants, int vertexCount, int instanceCount) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkRect2D.Buffer area = VkRect2D.calloc(1, stack);
@@ -170,18 +170,19 @@ public final class GraphicsPipeline implements AutoCloseable {
                     })
                     .storeOp(VK12.VK_ATTACHMENT_STORE_OP_STORE));
 
-            VK13.vkCmdBeginRendering(cb, rendering);
+            VK13.vkCmdBeginRendering(commands.buffer, rendering);
 
-            VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.pipeline.handle());
-            this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.layout, 0);
+            VK12.vkCmdBindPipeline(commands.buffer, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.pipeline.handle());
+            this.descriptors.push(commands, VK12.VK_PIPELINE_BIND_POINT_GRAPHICS, this.layout, 0);
             if (pushConstants != null) {
-                VK12.vkCmdPushConstants(cb, this.layout, STAGES, 0, pushConstants);
+                VK12.vkCmdPushConstants(commands.buffer, this.layout, STAGES, 0, pushConstants);
             }
-            VK12.vkCmdSetViewport(cb, 0, VkViewport.calloc(1, stack).width(width).height(height).maxDepth(1));
-            VK12.vkCmdSetScissor(cb, 0, area);
+            VK12.vkCmdSetViewport(
+                    commands.buffer, 0, VkViewport.calloc(1, stack).width(width).height(height).maxDepth(1));
+            VK12.vkCmdSetScissor(commands.buffer, 0, area);
 
-            VK12.vkCmdDraw(cb, vertexCount, instanceCount, 0, 0);
-            VK13.vkCmdEndRendering(cb);
+            VK12.vkCmdDraw(commands.buffer, vertexCount, instanceCount, 0, 0);
+            VK13.vkCmdEndRendering(commands.buffer);
         }
     }
 

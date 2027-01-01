@@ -5,6 +5,7 @@ import com.synsenetwork.sunflower.client.config.FrameGeneratorKind;
 import com.synsenetwork.sunflower.client.dlss.Ngx;
 import com.synsenetwork.sunflower.client.fsr.FsrVersion;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerImage;
 import com.synsenetwork.sunflower.client.natives.Choices;
@@ -15,7 +16,6 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.KHRSurface;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
 
 import java.util.Objects;
@@ -221,11 +221,11 @@ public final class FrameGenerator implements AutoCloseable {
      * @return a view of the copy for the hands to draw over, or {@code VK_NULL_HANDLE} with HDR, whose copy is no
      * picture of the main target
      */
-    public long keepWorldPicture(VkCommandBuffer cb, long mainColorImage, long mainColorView) {
+    public long keepWorldPicture(GpuCommands commands, long mainColorImage, long mainColorView) {
         this.keptWorldPicture = true;
         if (this.hdr.display.isHdr()) {
-            this.hdr.encode(cb, mainColorImage, mainColorView, this.worldPicture);
-            this.gpu.barriers.encodingToOverlay(cb);
+            this.hdr.encode(commands, mainColorImage, mainColorView, this.worldPicture);
+            commands.barriers.encodingToOverlay();
             return VK12.VK_NULL_HANDLE;
         }
 
@@ -235,10 +235,10 @@ public final class FrameGenerator implements AutoCloseable {
             region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
             region.extent().set(this.worldPicture.width, this.worldPicture.height, 1);
 
-            VK12.vkCmdCopyImage(cb, mainColorImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
+            VK12.vkCmdCopyImage(commands.buffer, mainColorImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
                     this.worldPicture.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
         }
-        this.gpu.barriers.copyToOverlay(cb);
+        commands.barriers.copyToOverlay();
         return this.worldPicture.view;
     }
 
@@ -278,7 +278,7 @@ public final class FrameGenerator implements AutoCloseable {
      * @param count           how many this frame gets
      * @return {@code null} if the frame generation has failed on this frame
      */
-    public @Nullable SunflowerImage record(VkCommandBuffer cb, long finishedPicture, int index, int count) {
+    public @Nullable SunflowerImage record(GpuCommands commands, long finishedPicture, int index, int count) {
         Scene traced = this.scene;
         if (traced == null) {
             return null;
@@ -292,7 +292,7 @@ public final class FrameGenerator implements AutoCloseable {
         }
 
         try {
-            this.context.record(cb, new FrameGeneration.Frame(this.frameNumber, index, count, traced.depth(),
+            this.context.record(commands, new FrameGeneration.Frame(this.frameNumber, index, count, traced.depth(),
                     traced.motion(), traced.view(), this.anchor, traced.frameMs(), finishedPicture, this.between,
                     this.request.colorSpace, this.hdr.display.peakNits(), this.restarts));
         } catch (IllegalStateException e) {
@@ -306,7 +306,7 @@ public final class FrameGenerator implements AutoCloseable {
             this.scene = null;
             this.restarts = false;
         }
-        this.gpu.profiler.mark(cb, Section.GENERATION, "frame generation");
+        commands.mark(Section.GENERATION, "frame generation");
         return this.between;
     }
 

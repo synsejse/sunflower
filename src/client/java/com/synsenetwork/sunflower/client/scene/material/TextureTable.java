@@ -18,9 +18,7 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkClearColorValue;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
-import org.lwjgl.vulkan.VkImageSubresourceRange;
 import org.lwjgl.vulkan.VkSamplerCreateInfo;
 
 import java.nio.LongBuffer;
@@ -75,15 +73,7 @@ public final class TextureTable implements AutoCloseable {
 
         this.white = new SunflowerImage(gpu, "white texture", VK12.VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
                 VK12.VK_IMAGE_USAGE_SAMPLED_BIT | VK12.VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        gpu.runTransient(cb -> {
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                VkClearColorValue color = VkClearColorValue.calloc(stack)
-                        .float32(0, 1).float32(1, 1).float32(2, 1).float32(3, 1);
-                VkImageSubresourceRange range = VkImageSubresourceRange.calloc(stack)
-                        .set(VK12.VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1);
-                VK12.vkCmdClearColorImage(cb, this.white.handle, VK12.VK_IMAGE_LAYOUT_GENERAL, color, range);
-            }
-        });
+        gpu.record(commands -> commands.clear(this.white, 1, 1, 1, 1));
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer pSampler = stack.mallocLong(1);

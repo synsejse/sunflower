@@ -121,7 +121,7 @@ public final class SunflowerImage implements AutoCloseable {
     }
 
     private void enterGeneralLayout() {
-        this.gpu.runTransient(cb -> {
+        this.gpu.record(commands -> {
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 VkImageMemoryBarrier2.Buffer barrier = VkImageMemoryBarrier2.calloc(1, stack).sType$Default()
                         .dstStageMask(VK14.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT)
@@ -133,7 +133,7 @@ public final class SunflowerImage implements AutoCloseable {
                         .image(this.handle);
                 barrier.subresourceRange().set(VK14.VK_IMAGE_ASPECT_COLOR_BIT, 0, this.levels(), 0, 1);
 
-                VK14.vkCmdPipelineBarrier2(cb,
+                VK14.vkCmdPipelineBarrier2(commands.buffer,
                         VkDependencyInfo.calloc(stack).sType$Default().pImageMemoryBarriers(barrier));
             }
         });

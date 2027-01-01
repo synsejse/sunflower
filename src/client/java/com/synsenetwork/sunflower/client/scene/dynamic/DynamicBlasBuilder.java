@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.acceleration.AccelerationStructure;
 import com.synsenetwork.sunflower.client.gpu.acceleration.BlasBatch;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
@@ -8,7 +9,6 @@ import com.synsenetwork.sunflower.client.scene.GeometryFlags;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import org.lwjgl.vulkan.KHRAccelerationStructure;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -77,7 +77,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
     }
 
     /** Records the builds and returns the non-empty BLASes, valid for this frame. */
-    List<DynamicBlas> build(VkCommandBuffer cb, DynamicMesh mesh) {
+    List<DynamicBlas> build(GpuCommands commands, DynamicMesh mesh) {
         int vertexCount = mesh.vertexCount();
         this.lastTriangleCount = vertexCount / DynamicMesh.VERTICES_PER_TRIANGLE;
         if (vertexCount == 0) {
@@ -105,7 +105,7 @@ final class DynamicBlasBuilder implements AutoCloseable {
             }
         }
 
-        this.batch.record(cb);
+        this.batch.record(commands);
         return blases;
     }
 

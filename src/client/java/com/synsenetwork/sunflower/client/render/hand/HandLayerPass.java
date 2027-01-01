@@ -2,6 +2,7 @@ package com.synsenetwork.sunflower.client.render.hand;
 
 import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
+import com.synsenetwork.sunflower.client.gpu.GpuCommands;
 import com.synsenetwork.sunflower.client.gpu.GpuProfiler.Section;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
 import com.synsenetwork.sunflower.client.gpu.memory.ImageSlot;
@@ -17,7 +18,6 @@ import com.synsenetwork.sunflower.client.scene.dynamic.HandArea;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
-import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkImageCopy;
 
 import java.nio.ByteBuffer;
@@ -159,7 +159,7 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     /** Gathers light, alongside the rays for that of the world. */
-    public void recordLight(VkCommandBuffer cb, HandArea area) {
+    public void recordLight(GpuCommands commands, HandArea area) {
         long now = System.nanoTime();
         float secondsPassed = this.lastLightNs == 0
                 ? NO_PREVIOUS_FRAME
@@ -182,7 +182,7 @@ public final class HandLayerPass implements AutoCloseable {
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
         lightAtCamera.descriptors.buffer(0, this.settings.get());
         lightAtCamera.descriptors.buffer(1, this.eyeLight);
-        lightAtCamera.dispatch(cb, LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
+        lightAtCamera.dispatch(commands, LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
     }
 
     /**
@@ -191,7 +191,7 @@ public final class HandLayerPass implements AutoCloseable {
      * @param exposure what {@code PostProcessPass} exposes this frame's picture by
      * @param light    borrowed post-processing scratch at least as large as the display
      */
-    public void record(VkCommandBuffer cb, SunflowerBuffer exposure, SunflowerImage light) {
+    public void record(GpuCommands commands, SunflowerBuffer exposure, SunflowerImage light) {
         HandArea area = this.hands.area();
         ComputePipeline lit = this.pipelines.get(Stage.HANDS);
         lit.descriptors.buffer(0, this.settings.get());
@@ -199,32 +199,32 @@ public final class HandLayerPass implements AutoCloseable {
         lit.descriptors.buffer(2, exposure);
         lit.descriptors.image(3, this.picture.get());
         lit.descriptors.image(4, light);
-        lit.dispatch(cb, area.width(), area.height());
+        lit.dispatch(commands, area.width(), area.height());
 
         if (this.hands.glow()) {
-            this.gpu.barriers.computeToCompute(cb);
-            this.recordGlow(cb, light);
+            commands.barriers.computeToCompute();
+            this.recordGlow(commands, light);
         }
-        this.gpu.profiler.mark(cb, Section.POST, "hands");
+        commands.mark(Section.POST, "hands");
     }
 
-    private void recordGlow(VkCommandBuffer cb, SunflowerImage light) {
+    private void recordGlow(GpuCommands commands, SunflowerImage light) {
         SunflowerImage bloom = this.bloom.image();
         ComputePipeline source = this.pipelines.get(Stage.GLOW_SOURCE);
         source.descriptors.buffer(0, this.settings.get());
         source.descriptors.image(1, light);
         source.descriptors.image(2, bloom.levelView(0));
-        source.dispatch(cb, bloom.width, bloom.height);
+        source.dispatch(commands, bloom.width, bloom.height);
 
-        this.bloom.record(cb);
-        this.gpu.barriers.computeToCompute(cb);
+        this.bloom.record(commands);
+        commands.barriers.computeToCompute();
 
         SunflowerImage glow = this.glow.get();
         ComputePipeline grade = this.pipelines.get(Stage.GLOW);
         grade.descriptors.buffer(0, this.settings.get());
         grade.descriptors.image(1, bloom);
         grade.descriptors.image(2, glow);
-        grade.dispatch(cb, glow.width, glow.height);
+        grade.dispatch(commands, glow.width, glow.height);
     }
 
     /** Only glow needs a sample of the world. The SDR frame generator keeps that picture already. */
@@ -244,7 +244,7 @@ public final class HandLayerPass implements AutoCloseable {
      * @param targetImage its {@code RGBA8} colour image, in {@code VK_IMAGE_LAYOUT_GENERAL}
      * @param targetView  a view of that
      */
-    public void draw(VkCommandBuffer cb, long backdrop, long targetImage, long targetView) {
+    public void draw(GpuCommands commands, long backdrop, long targetImage, long targetView) {
         Hands drawn = this.hands;
         this.hands = null;
         if (drawn == null) {
@@ -262,11 +262,11 @@ public final class HandLayerPass implements AutoCloseable {
                 region.srcSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
                 region.dstSubresource().aspectMask(VK12.VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
                 region.extent().set(picture.width, picture.height, 1);
-                VK12.vkCmdCopyImage(cb, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
+                VK12.vkCmdCopyImage(commands.buffer, targetImage, VK12.VK_IMAGE_LAYOUT_GENERAL,
                         this.behind.get().handle, VK12.VK_IMAGE_LAYOUT_GENERAL, region);
-                this.gpu.barriers.copyToOverlay(cb);
+                commands.barriers.copyToOverlay();
                 this.gpu.profiler.count("hand copy pixels", (long) picture.width * picture.height);
-                this.gpu.profiler.mark(cb, Section.POST, "hand copy");
+                commands.mark(Section.POST, "hand copy");
                 backdrop = this.behind.get().view;
             }
 
@@ -280,7 +280,7 @@ public final class HandLayerPass implements AutoCloseable {
                     .putInt(drawn.glow() ? 1 : 0)
                     .putInt(this.drawnFrames++)
                     .flip();
-            this.overlay.draw(cb, picture.width, picture.height, targetView, VK12.VK_NULL_HANDLE,
+            this.overlay.draw(commands, picture.width, picture.height, targetView, VK12.VK_NULL_HANDLE,
                     pushConstants, VERTICES_PER_LAYER, 1);
         }
     }
