@@ -40,6 +40,8 @@ public final class TextureTable implements AutoCloseable {
 
     /** Enough for a hall of maps, each of which has its own. */
     private static final int MAX_TEXTURES = 4096;
+    /** Of terrain textures seen at an angle. With fewer samples, a GeForce RTX 5080 was no faster. */
+    private static final int MAX_ANISOTROPY = 16;
 
     /** What vanilla draws a texture with. Neither class has an {@code equals}, so this compares their identity. */
     private record Source(GpuTextureView view, GpuSampler sampler) {
@@ -53,9 +55,8 @@ public final class TextureTable implements AutoCloseable {
     private final VulkanGpuSampler[] samplers;
     /** The slots of this frame's textures after {@link #WHITE}. */
     private final Object2IntOpenHashMap<Source> slots = new Object2IntOpenHashMap<>();
-    /** Vanilla's own for terrain, with our setting. {@code null} before the first frame. */
+    /** Vanilla's own for terrain, but anisotropic. {@code null} before the first frame. */
     private @Nullable GpuSampler blockAtlasSampler;
-    private int maxAnisotropy;
     /** The descriptors of all slots, kept between frames, as the array is too long for the stack. */
     private final VkDescriptorImageInfo.Buffer images;
     /** Changes with any descriptor of the occupied slots, see {@link #revision()}. */
@@ -101,30 +102,25 @@ public final class TextureTable implements AutoCloseable {
     }
 
     /** The frame builds a fresh list in draw order. Only changed slots need a new descriptor. */
-    public void beginFrame(VulkanGpuTextureView blockAtlasView, int maxAnisotropy) {
+    public void beginFrame(VulkanGpuTextureView blockAtlasView) {
         if (this.count < this.previousCount) {
             Arrays.fill(this.views, this.count, this.previousCount, null);
             Arrays.fill(this.samplers, this.count, this.previousCount, null);
         }
         this.previousCount = this.count;
-        if (this.blockAtlasSampler == null || this.maxAnisotropy != maxAnisotropy) {
-            this.replaceBlockAtlasSampler(maxAnisotropy);
+        if (this.blockAtlasSampler == null) {
+            this.blockAtlasSampler = this.createBlockAtlasSampler();
         }
         this.set(BLOCK_ATLAS, blockAtlasView, (VulkanGpuSampler) this.blockAtlasSampler);
         this.slots.clear();
         this.count = WHITE + 1;
     }
 
-    private void replaceBlockAtlasSampler(int maxAnisotropy) {
-        if (this.blockAtlasSampler != null) {
-            this.blockAtlasSampler.close();
-        }
+    private GpuSampler createBlockAtlasSampler() {
         GpuDevice device = RenderSystem.getDevice();
-        // Only an edited file can be outside of this range.
-        int supported = Math.clamp(maxAnisotropy, 1, device.getDeviceInfo().limits().maxAnisotropy());
-        this.blockAtlasSampler = device.createSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE,
-                FilterMode.LINEAR, FilterMode.LINEAR, supported, OptionalDouble.empty());
-        this.maxAnisotropy = maxAnisotropy;
+        int anisotropy = Math.min(MAX_ANISOTROPY, device.getDeviceInfo().limits().maxAnisotropy());
+        return device.createSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR,
+                FilterMode.LINEAR, anisotropy, OptionalDouble.empty());
     }
 
     private void set(int index, VulkanGpuTextureView view, VulkanGpuSampler sampler) {

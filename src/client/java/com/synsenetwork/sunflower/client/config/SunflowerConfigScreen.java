@@ -12,7 +12,6 @@ import dev.isxander.yacl3.api.OptionEventListener;
 import dev.isxander.yacl3.api.OptionGroup;
 import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
-import dev.isxander.yacl3.api.controller.CyclingListControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumDropdownControllerBuilder;
 import dev.isxander.yacl3.api.controller.FloatSliderControllerBuilder;
@@ -247,16 +246,7 @@ public final class SunflowerConfigScreen {
                         this.toggle("integrated_pbr", c -> c.integratedPbr, (c, value) -> c.integratedPbr = value),
                         this.toggle("glowing_ores", c -> c.glowingOres, (c, value) -> c.glowingOres = value),
                         this.toggle("lava_crust", c -> c.lavaCrust, (c, value) -> c.lavaCrust = value),
-                        this.toggle("rain_puddles", c -> c.rainPuddles, (c, value) -> c.rainPuddles = value)),
-                this.group("detail",
-                        this.option("anisotropic_filter", c -> c.anisotropicFilter,
-                                        (c, value) -> c.anisotropicFilter = value)
-                                .controller(opt -> CyclingListControllerBuilder.create(opt)
-                                        .values(SunflowerConfig.ANISOTROPY_LEVELS)
-                                        .formatValue(value -> value == 1
-                                                ? Component.translatable("options.off")
-                                                : Component.literal(value + "x")))
-                                .build()));
+                        this.toggle("rain_puddles", c -> c.rainPuddles, (c, value) -> c.rainPuddles = value)));
     }
 
     private ConfigCategory diagnostics() {

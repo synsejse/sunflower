@@ -318,8 +318,7 @@ public final class SunflowerRenderer implements AutoCloseable {
     @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
     public void beginCapture(LevelRenderState state) {
         AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        this.textures.beginFrame((VulkanGpuTextureView) atlas.getTextureView(),
-                SunflowerConfig.HANDLER.instance().anisotropicFilter);
+        this.textures.beginFrame((VulkanGpuTextureView) atlas.getTextureView());
 
         this.dynamic.beginFrame(state.cameraRenderState.pos);
     }

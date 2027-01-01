@@ -1,7 +1,6 @@
 package com.synsenetwork.sunflower.gametest;
 
 import com.synsenetwork.sunflower.client.config.DebugView;
-import com.synsenetwork.sunflower.client.config.SunflowerConfig;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
@@ -13,7 +12,7 @@ final class FilteringScenes extends SceneGroup {
         super(context, world);
     }
 
-    /** Long floors and walls at a grazing angle with each level of filtering. */
+    /** Long floors and walls at a grazing angle. */
     void filtering() {
         this.run("gamemode creative @a");
         this.visit("300.5 -60 0.5");
@@ -32,14 +31,10 @@ final class FilteringScenes extends SceneGroup {
 
         String alongFloor = "300.5 -60 0.5 0 5";
         this.goTo(NOON, alongFloor);
-        for (int level : new int[]{1, 2, 4, 8, 16}) {
-            this.configure(config -> config.anisotropicFilter = level);
-            this.screenshot("filtering_" + level + "x");
-            this.configure(config -> config.debugView = DebugView.ALBEDO);
-            this.screenshot("filtering_" + level + "x_albedo");
-            this.configure(config -> config.debugView = DebugView.NONE);
-        }
-        this.configure(config -> config.anisotropicFilter = new SunflowerConfig().anisotropicFilter);
+        this.screenshot("filtering_floor");
+        this.configure(config -> config.debugView = DebugView.ALBEDO);
+        this.screenshot("filtering_floor_albedo");
+        this.configure(config -> config.debugView = DebugView.NONE);
         this.goTo(NOON, "288.5 -60 0.5 8 0");
         this.screenshot("filtering_wall");
         this.goTo(NOON, "300.5 -60 4.5 0 60");

@@ -11,14 +11,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.List;
 
 /** Persistent client settings stored at {@code config/sunflower.json5}. */
 public final class SunflowerConfig {
-    /** Of {@link #anisotropicFilter}. */
-    public static final int MAX_ANISOTROPY = 16;
-    /** What {@link #anisotropicFilter} can be. */
-    public static final List<Integer> ANISOTROPY_LEVELS = List.of(1, 2, 4, 8, MAX_ANISOTROPY);
     /** Of {@link #lightBounces}. */
     public static final int MAX_LIGHT_BOUNCES = 8;
     public static final int MIN_FRAME_MULTIPLIER = 2;
@@ -192,10 +187,6 @@ public final class SunflowerConfig {
 
     @SerialEntry(comment = "Darken the sky and the land in thunderstorms, and let lightning light up both.")
     public boolean thunderstorms = true;
-
-    @SerialEntry(comment = "How many times to sample terrain textures that are seen at an angle (1 for plain mip "
-            + "levels, 2, 4, 8 or 16).")
-    public int anisotropicFilter = 4;
 
     @SerialEntry(comment = "Smooth edges and keep fine detail from shimmering by averaging frames over time (TAA). "
             + "Softens the picture a little.")

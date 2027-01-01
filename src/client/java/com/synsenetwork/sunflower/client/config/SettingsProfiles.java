@@ -162,11 +162,6 @@ final class SettingsProfiles {
                     (int) Math.clamp(value.getAsDouble(), slider.min(), slider.max());
             case Float ignored when value.isNumber() && option.controller() instanceof ISliderController<?> slider ->
                     (float) Math.clamp(value.getAsDouble(), slider.min(), slider.max());
-            // The only number that is not on a slider is the texture filter, which cycles through its levels.
-            case Integer ignored when value.isNumber() -> {
-                int level = value.getAsBigDecimal().intValueExact();
-                yield SunflowerConfig.ANISOTROPY_LEVELS.contains(level) ? level : null;
-            }
             default -> throw new IllegalArgumentException("Invalid option value");
         };
     }
