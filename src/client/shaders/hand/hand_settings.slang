@@ -2,7 +2,7 @@
 module hand_settings;
 import post.bloom.bloom_fog;
 
-// HandLayerPass.recordLight writes this, 64 bytes.
+// HandLayerPass.recordLight writes this, 48 bytes.
 public struct HandSettings
 {
     // The corner of the part of the display that the hands are in, in pixels, and its size.
@@ -13,7 +13,6 @@ public struct HandSettings
     public float secondsPassed;
     // These four are the picture's, see PostSettings.
     public float saturation;
-    public float hueKeeping;
     public uint vignette;
     public float eyeAdaptation;
     // PostSettings.bloomStrength and bloomFog if the hands hold a light, which glows then. Both 0 otherwise.

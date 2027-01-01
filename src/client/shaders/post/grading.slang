@@ -14,26 +14,8 @@ static const float DARK_DESATURATION = 0.25;
 // Complementary Shaders adds this to whatever saturation the player sets.
 static const float EXTRA_SATURATION = 0.07;
 
-// `shown` with the hue of `light`, as saturated and as bright as it is. The tone curve bends each channel on its own,
-// so the weaker ones catch up with the strongest as a color gets brighter: orange turns yellow, red orange, blue cyan.
-float3 withHueOf(float3 shown, float3 light)
-{
-    static const float MIN_HUE_RANGE = 1e-4;
-
-    light = max(light, 0);
-    float peak = max(light.r, max(light.g, light.b));
-    // The hue that `light` has on the display at a brightness that fits it.
-    float3 fitting = linearToGamma(light / max(peak, MIN_HUE_RANGE));
-    float weakest = min(fitting.r, min(fitting.g, fitting.b));
-    float3 hue = (fitting - weakest) / max(1 - weakest, MIN_HUE_RANGE);
-
-    float shownWeakest = min(shown.r, min(shown.g, shown.b));
-    float shownPeak = max(shown.r, max(shown.g, shown.b));
-    return shownWeakest + hue * (shownPeak - shownWeakest);
-}
-
-// `color` is exposed already. `saturation` and `hueKeeping` are the player's settings.
-public float3 graded(float3 color, float saturation, float hueKeeping, float headroom = 0)
+// `color` is exposed already. `saturation` is the player's setting.
+public float3 graded(float3 color, float saturation, float headroom = 0)
 {
     float brightness = luma(color);
     float white = headroom > 1 ? linearToSrgb(float3(headroom)).x : 1;
@@ -44,10 +26,7 @@ public float3 graded(float3 color, float saturation, float hueKeeping, float hea
 
     saturation += EXTRA_SATURATION;
     float gray = saturation < 1 ? luma(shown) : (shown.r + shown.g + shown.b) / 3;
-    shown = clamp(lerp(gray, shown, saturation), 0, white);
-    if (hueKeeping > 0)
-        shown = lerp(shown, withHueOf(shown, color), hueKeeping);
-    return shown;
+    return clamp(lerp(gray, shown, saturation), 0, white);
 }
 
 // Colors as by a white balance for bluer light if `warmth` is above 0, or for redder light if it is below. Gray keeps

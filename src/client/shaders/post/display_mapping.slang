@@ -4,7 +4,7 @@ module display_mapping;
 import common.color;
 import post.grading;
 
-// First 44 bytes of both passes, written by HdrOutput.
+// First 40 bytes of both passes, written by HdrOutput.
 public struct OutputSettings
 {
     // Peak brightness divided by paper white, or 0 for SDR.
@@ -13,7 +13,6 @@ public struct OutputSettings
     public uint borderTint;
     public uint ditherFrame;
     public float saturation;
-    public float hueKeeping;
     public float sharpening;
     // The rest of PictureLook.java. Its exposure is in frame.exposure.
     public float vignette;
@@ -54,7 +53,7 @@ public float3 displayColor(Sampler2D<float4> picture, OutputSettings settings, u
     float4 exposed = picture.SampleLevel(uv, 0);
     float3 light = gammaToLinear(sharpened(picture, settings, exposed.rgb, uv, 1.0 / pictureSize));
     light = withContrast(withWarmth(light, settings.warmth), settings.contrast);
-    float3 color = graded(light, settings.saturation, settings.hueKeeping, settings.headroom);
+    float3 color = graded(light, settings.saturation, settings.headroom);
     color = lerp(color, vignetted(color, (pixel + 0.5) / size - 0.5), settings.vignette);
 
     // frame_warp_pass.slang leaves the weight from the previous picture in negative alpha for the edge view.

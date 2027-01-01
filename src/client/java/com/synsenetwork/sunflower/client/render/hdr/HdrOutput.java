@@ -37,7 +37,7 @@ public final class HdrOutput implements AutoCloseable {
     private static final float SHARPENING = 2.5f;
     private static final int PICTURE_FORMAT = VK12.VK_FORMAT_R16G16B16A16_SFLOAT;
     /** {@code OutputSettings} in {@code display_mapping.slang}. */
-    private static final int BACKDROP_CONSTANT_BYTES = 11 * Integer.BYTES;
+    private static final int BACKDROP_CONSTANT_BYTES = 10 * Integer.BYTES;
     /** OutputSettings, display and picture sizes and whether the color is ready, in picture_pass.slang. */
     private static final int PICTURE_BYTES = BACKDROP_CONSTANT_BYTES + 5 * Integer.BYTES;
     private static final int TRIANGLE_VERTICES = 3;
@@ -130,7 +130,7 @@ public final class HdrOutput implements AutoCloseable {
         int vignetteTint = this.vignetteTint;
         this.vignetteTint = 0;
         // The depth of an 8-bit view is found with it too.
-        this.constants[10] = scale;
+        this.constants[9] = scale;
         if (picture.format != PICTURE_FORMAT) {
             return picture;
         }
@@ -143,11 +143,10 @@ public final class HdrOutput implements AutoCloseable {
         this.constants[2] = vignetteTint;
         this.constants[3] = this.ditherFrame++;
         this.constants[4] = Float.floatToIntBits(look.saturation());
-        this.constants[5] = Float.floatToIntBits(config.hueKeeping);
-        this.constants[6] = Float.floatToIntBits(config.sharpening ? this.sharpening : 0);
-        this.constants[7] = Float.floatToIntBits(look.vignette());
-        this.constants[8] = Float.floatToIntBits(look.contrast());
-        this.constants[9] = Float.floatToIntBits(look.warmth());
+        this.constants[5] = Float.floatToIntBits(config.sharpening ? this.sharpening : 0);
+        this.constants[6] = Float.floatToIntBits(look.vignette());
+        this.constants[7] = Float.floatToIntBits(look.contrast());
+        this.constants[8] = Float.floatToIntBits(look.warmth());
         if (!this.keepsBackdrop) {
             return picture;
         }
@@ -182,7 +181,7 @@ public final class HdrOutput implements AutoCloseable {
         // The headroom, whether this is the brightness view, and the scale.
         settings[0] = 0;
         settings[1] = 0;
-        settings[10] = 1;
+        settings[9] = 1;
         this.draw(cb, picture, picture.color(), settings, color, depth, width, height);
     }
 
@@ -206,7 +205,7 @@ public final class HdrOutput implements AutoCloseable {
         settings[0] = Float.floatToIntBits(this.display.headroom());
         settings[1] = 0;
         settings[2] = 0;
-        settings[10] = 1;
+        settings[9] = 1;
         PassDescriptors mapping = this.backdropPass.descriptors;
         mapping.image(0, picture.color());
         mapping.image(1, backdrop);
@@ -224,8 +223,9 @@ public final class HdrOutput implements AutoCloseable {
         this.picturePass.descriptors.image(1, source);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer settings = stack.malloc(PICTURE_BYTES);
-            settings.asIntBuffer().put(outputSettings).put(source.format == PICTURE_FORMAT ? 0 : 1)
-                    .put(width).put(height).put(picture.color().width).put(picture.color().height);
+            settings.asIntBuffer().put(outputSettings)
+                    .put(width).put(height).put(picture.color().width).put(picture.color().height)
+                    .put(source.format == PICTURE_FORMAT ? 0 : 1);
             this.picturePass.draw(cb, width, height, color, depth, settings, TRIANGLE_VERTICES, 1);
         }
     }

@@ -63,7 +63,7 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     /** {@code HandSettings} in {@code hand_settings.slang}. */
-    private static final int SETTINGS_BYTES = 64;
+    private static final int SETTINGS_BYTES = 48;
     /** {@code EyeLight} in {@code eye_light.slang}. */
     private static final int EYE_LIGHT_BYTES = 160;
     /** One workgroup, which is all of {@code hand_light_pass.slang}. */
@@ -175,7 +175,6 @@ public final class HandLayerPass implements AutoCloseable {
                 .put(picture.width, picture.height)
                 .put(secondsPassed)
                 .put(config.saturation)
-                .put(config.hueKeeping)
                 .put(config.vignette ? 1 : 0)
                 .put(config.eyeAdaptation ? config.eyeAdaptationStrength : 0)
                 .put(this.glows ? config.bloomStrength : 0)

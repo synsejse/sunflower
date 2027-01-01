@@ -18,7 +18,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
         return;
 
     float2 uv = (pixel + 0.5) / size;
-    float3 shown = graded(bloom.SampleLevel(uv, 0).rgb * glowShare(), hand.saturation, hand.hueKeeping);
+    float3 shown = graded(bloom.SampleLevel(uv, 0).rgb * glowShare(), hand.saturation);
     if (hand.vignette != 0)
         shown = vignetted(shown, uv - 0.5);
     glowOutput[pixel] = srgbToLinear(shown);

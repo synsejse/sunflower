@@ -5,13 +5,13 @@ import post.grading;
 [[vk::binding(0)]] Texture2D<float> tracedDepth;
 [[vk::binding(1)]] Sampler2D<float4> picture;
 
-// 64 bytes, written by HdrOutput.draw.
+// 60 bytes, written by HdrOutput.draw.
 struct PictureSettings
 {
     OutputSettings output;
-    uint mapped;
     uint2 displaySize;
     uint2 pictureSize;
+    uint mapped;
 };
 [[vk::push_constant]] ConstantBuffer<PictureSettings> settings;
 

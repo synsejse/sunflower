@@ -232,8 +232,7 @@ Experimental and off by default.
 - **Lightning**. All shadows of a flash point the same way, also right beside the strike, and only the closest bolt
   casts light. Indirect light barely shows a flash.
 - **Nebulae** don't color the clouds in front of them. The aurora does.
-- **Bright colors** shift in hue: orange turns yellow and blue turns cyan. **Keep Hues** corrects that but changes the
-  whole picture, sunlit leaves included, and is at 0 % by default.
+- **Bright colors** shift in hue: orange turns yellow and blue turns cyan.
 
 ## HDR Output (experimental)
 

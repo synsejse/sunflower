@@ -303,10 +303,6 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Color saturation (0.0 to 2.0).")
     public float saturation = 1.20f;
 
-    @SerialEntry(comment = "How much of its own hue a bright color keeps (0.0 to 1.0). At 0, orange turns yellow, red "
-            + "orange, and blue cyan as it gets brighter.")
-    public float hueKeeping = 0;
-
     @SerialEntry(comment = "Darken the corners while preserving highlights. Replaces vanilla's vignette.")
     public boolean vignette = true;
 
