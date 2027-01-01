@@ -77,14 +77,14 @@ final class DynamicBlasBuilder implements AutoCloseable {
     }
 
     /** Records the builds and returns the non-empty BLASes, valid for this frame. */
-    List<DynamicBlas> build(VkCommandBuffer cb, int frame, DynamicMesh mesh) {
+    List<DynamicBlas> build(VkCommandBuffer cb, DynamicMesh mesh) {
         int vertexCount = mesh.vertexCount();
         this.lastTriangleCount = vertexCount / DynamicMesh.VERTICES_PER_TRIANGLE;
         if (vertexCount == 0) {
             return List.of();
         }
 
-        Slot slot = this.slots[frame];
+        Slot slot = this.slots[this.gpu.frameSlot()];
         if (slot.vertexCapacity < vertexCount) {
             this.growBuffers(slot, Math.max(MIN_VERTEX_CAPACITY, vertexCount + vertexCount / 2));
         }

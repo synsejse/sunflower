@@ -61,6 +61,7 @@ public final class Gpu implements AutoCloseable {
     /** Filters linearly, also between mip levels, and repeats the edges. */
     public final long linearSampler;
     public final String apiVersion;
+    private int frameSlot;
 
     public Gpu() {
         this.device = (VulkanDevice) ((FrontendGpuDeviceAccessor) RenderSystem.getDevice()).sunflower$backend();
@@ -133,6 +134,16 @@ public final class Gpu implements AutoCloseable {
                     .maxLod(VK12.VK_LOD_CLAMP_NONE), null, pSampler), "Failed to create the linear sampler");
             this.linearSampler = pSampler.get(0);
         }
+    }
+
+    /** Before anything is written or recorded for a new frame. */
+    public void beginFrame() {
+        this.frameSlot = (this.frameSlot + 1) % FRAMES_IN_FLIGHT;
+    }
+
+    /** Which copy of what comes once per frame in flight belongs to this frame. */
+    public int frameSlot() {
+        return this.frameSlot;
     }
 
     public VkDevice vkDevice() {

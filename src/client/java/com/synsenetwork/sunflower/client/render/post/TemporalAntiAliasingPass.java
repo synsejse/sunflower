@@ -26,7 +26,7 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
                 Binding.IMAGE, Binding.IMAGE, Binding.SAMPLED, Binding.OUTPUT, Binding.IMAGE, Binding.OUTPUT);
     }
 
-    public void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
+    public void record(VkCommandBuffer cb, FrameTargets targets) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.image(0, targets.sceneLight());
         descriptors.image(1, targets.image(Target.PICTURE_MOTION));
@@ -35,7 +35,7 @@ public final class TemporalAntiAliasingPass implements AutoCloseable {
         descriptors.image(4, targets.previousImage(Target.ANTI_ALIASED_SPEED));
         descriptors.image(5, targets.image(Target.ANTI_ALIASED_SPEED));
 
-        this.pipeline.dispatch(cb, frame, targets.width(), targets.height());
+        this.pipeline.dispatch(cb, targets.width(), targets.height());
         this.gpu.profiler.mark(cb, Section.POST, "temporal anti-aliasing");
     }
 

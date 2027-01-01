@@ -7,18 +7,20 @@ import com.synsenetwork.sunflower.client.gpu.Gpu;
  * GPU still reads it.
  */
 public final class FrameBuffers implements AutoCloseable {
+    private final Gpu gpu;
     private final SunflowerBuffer[] buffers = new SunflowerBuffer[Gpu.FRAMES_IN_FLIGHT];
 
     /** @param usage {@code VkBufferUsageFlags} */
     public FrameBuffers(Gpu gpu, String label, long sizeBytes, int usage) {
+        this.gpu = gpu;
         for (int i = 0; i < this.buffers.length; i++) {
             this.buffers[i] = SunflowerBuffer.hostVisible(gpu, label, sizeBytes, usage);
         }
     }
 
-    /** @param frame which of the frames in flight */
-    public SunflowerBuffer get(int frame) {
-        return this.buffers[frame];
+    /** The one for this frame. */
+    public SunflowerBuffer get() {
+        return this.buffers[this.gpu.frameSlot()];
     }
 
     @Override

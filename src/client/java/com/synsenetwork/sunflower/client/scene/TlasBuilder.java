@@ -133,13 +133,13 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** Valid for this frame after {@link #build}. */
-    public long structure(int frame) {
-        return this.slots[frame].structure.handle;
+    public long structure() {
+        return this.slots[this.gpu.frameSlot()].structure.handle;
     }
 
     /** Geometry records indexed by a hit's {@code instanceCustomIndex + geometryIndex}. */
-    public SunflowerBuffer records(int frame) {
-        return this.slots[frame].records;
+    public SunflowerBuffer records() {
+        return this.slots[this.gpu.frameSlot()].records;
     }
 
     public Stats stats() {
@@ -151,7 +151,7 @@ public final class TlasBuilder implements AutoCloseable {
     }
 
     /** All scenes must have recorded this frame's BLAS builds. */
-    public void build(VkCommandBuffer cb, int frame, SectionBlasManager sections, WavingFoliage foliage,
+    public void build(VkCommandBuffer cb, SectionBlasManager sections, WavingFoliage foliage,
                       DistantTerrain distant, DynamicScene dynamic, Vec3 camera) {
         List<DynamicBlas> dynamicBlases = dynamic.blases();
         List<DistantMesh> distantMeshes = distant.meshes();
@@ -164,7 +164,7 @@ public final class TlasBuilder implements AutoCloseable {
             recordCount += blas.geometries().size();
         }
         this.lastInstanceCount = instanceCount;
-        Slot slot = this.slots[frame];
+        Slot slot = this.slots[this.gpu.frameSlot()];
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkAccelerationStructureGeometryKHR.Buffer geometry = VkAccelerationStructureGeometryKHR.calloc(1, stack)
@@ -190,7 +190,7 @@ public final class TlasBuilder implements AutoCloseable {
                 int recordCapacity = Math.max(instanceCapacity * 2, Integer.highestOneBit(recordCount) * 2);
                 slot = new Slot(this.gpu, instanceCapacity, recordCapacity,
                         this.querySizes(stack, info.get(0), instanceCapacity));
-                this.slots[frame] = slot;
+                this.slots[this.gpu.frameSlot()] = slot;
             }
             ByteBuffer instances = slot.instances.mapped();
             ByteBuffer records = slot.records.mapped();

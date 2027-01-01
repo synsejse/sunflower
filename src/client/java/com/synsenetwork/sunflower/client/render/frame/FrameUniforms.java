@@ -110,8 +110,8 @@ public final class FrameUniforms implements AutoCloseable {
         this.buffers = new FrameBuffers(gpu, "frame uniforms", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
-    public SunflowerBuffer buffer(int frame) {
-        return this.buffers.get(frame);
+    public SunflowerBuffer buffer() {
+        return this.buffers.get();
     }
 
     public Atmosphere atmosphere() {
@@ -137,7 +137,7 @@ public final class FrameUniforms implements AutoCloseable {
      * @param renderDistanceBlocks how far the scene reaches, distant terrain included, which fog follows
      * @param hasDenoiser whether noisy light and shadows can be smoothed
      */
-    public FrameView write(int frame, CameraView camera, float pixelSpread, LevelRenderState state,
+    public FrameView write(CameraView camera, float pixelSpread, LevelRenderState state,
                            PictureSettings picture, float exposure, @Nullable PhotoSample photo, int unusedX,
                            int unusedY, int renderDistanceBlocks, boolean hasDenoiser) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
@@ -152,7 +152,7 @@ public final class FrameUniforms implements AutoCloseable {
         CameraView previousCamera = before.view().camera();
         this.previous = now;
 
-        Std140Writer out = new Std140Writer(this.buffers.get(frame).mapped());
+        Std140Writer out = new Std140Writer(this.buffers.get().mapped());
         out.put(camera.worldToClip()).put(camera.clipToWorld()).put(previousCamera.worldToClip());
         out.put(vanilla.pos.subtract(previousCamera.camera())).put(pixelSpread);
         out.put(camera.eye()).put(this.frameIndex);

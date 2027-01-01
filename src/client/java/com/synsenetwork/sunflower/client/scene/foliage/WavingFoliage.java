@@ -156,7 +156,7 @@ public final class WavingFoliage implements AutoCloseable {
     }
 
     /** Records this frame's movement. Requires an updated {@code sections} and a barrier before the TLAS build. */
-    public void update(VkCommandBuffer cb, int frame, SectionBlasManager sections, FoliageWind wind, Vec3 camera) {
+    public void update(VkCommandBuffer cb, SectionBlasManager sections, FoliageWind wind, Vec3 camera) {
         if (wind.isStill() && !SunflowerConfig.HANDLER.instance().bendingPlants) {
             this.clear();
             return;
@@ -169,7 +169,7 @@ public final class WavingFoliage implements AutoCloseable {
             return;
         }
 
-        this.displace(cb, frame, updates, wind, camera);
+        this.displace(cb, updates, wind, camera);
         this.gpu.barriers.computeToBuild(cb);
         for (Update update : updates) {
             Moving section = update.moving;
@@ -288,8 +288,8 @@ public final class WavingFoliage implements AutoCloseable {
         return new Moving(structure, vertices, lastPositions, layers, sizes);
     }
 
-    private void displace(VkCommandBuffer cb, int frame, List<Update> updates, FoliageWind wind, Vec3 camera) {
-        SunflowerBuffer stretchBuffer = this.stretchBuffers.get(frame);
+    private void displace(VkCommandBuffer cb, List<Update> updates, FoliageWind wind, Vec3 camera) {
+        SunflowerBuffer stretchBuffer = this.stretchBuffers.get();
         Std140Writer stretchWriter = new Std140Writer(stretchBuffer.mapped());
         int firstStretch = 0;
 

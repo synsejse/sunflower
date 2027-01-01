@@ -135,23 +135,23 @@ public final class LongExposure implements AutoCloseable {
      * @param light  the scene's linear light, at the size of the window without a {@code sample}, or else as traced
      * @param sample what {@link #beginFrame} has returned
      */
-    public void record(VkCommandBuffer cb, int frame, SunflowerImage light, @Nullable PhotoSample sample) {
+    public void record(VkCommandBuffer cb, SunflowerImage light, @Nullable PhotoSample sample) {
         // Share in photo_exposure_pass.slang.
         int[] share = sample == null
                 ? new int[]{1, Float.floatToIntBits(LAST_PICTURE_WEIGHT), 0}
                 : new int[]{0, Float.floatToIntBits(sample.weight()), Float.floatToIntBits(sample.keptWeight())};
-        this.add(cb, frame, light, this.average.get(), share);
+        this.add(cb, light, this.average.get(), share);
         if (this.largeAverage.get() != null) {
-            this.add(cb, frame, light, this.largeAverage.get(), share);
+            this.add(cb, light, this.largeAverage.get(), share);
         }
         this.gpu.profiler.mark(cb, Section.POST, "long exposure");
     }
 
-    private void add(VkCommandBuffer cb, int frame, SunflowerImage light, SunflowerImage average, int[] share) {
+    private void add(VkCommandBuffer cb, SunflowerImage light, SunflowerImage average, int[] share) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         descriptors.image(0, light);
         descriptors.image(1, average);
-        this.pipeline.dispatch(cb, frame, average.width, average.height, share);
+        this.pipeline.dispatch(cb, average.width, average.height, share);
     }
 
     /**

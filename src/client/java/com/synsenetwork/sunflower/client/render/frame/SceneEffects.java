@@ -42,8 +42,8 @@ public final class SceneEffects implements AutoCloseable {
         this.buffers = new FrameBuffers(gpu, "scene effects", SIZE_BYTES, VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
-    public SunflowerBuffer buffer(int frame) {
-        return this.buffers.get(frame);
+    public SunflowerBuffer buffer() {
+        return this.buffers.get();
     }
 
     /**
@@ -51,8 +51,8 @@ public final class SceneEffects implements AutoCloseable {
      *
      * @param timeMs of {@link Util#getMillis}, which moves the glint
      */
-    public void write(int frame, Vec3 camera, long timeMs) {
-        Std140Writer out = new Std140Writer(this.buffers.get(frame).mapped());
+    public void write(Vec3 camera, long timeMs) {
+        Std140Writer out = new Std140Writer(this.buffers.get().mapped());
         EntityLights.Light[] lights = this.lights.slots();
         int lightCount = lights.length;
         while (lightCount > 0 && lights[lightCount - 1] == null) {

@@ -47,11 +47,11 @@ final class EyeAdaptation implements AutoCloseable {
         return secondsPassed;
     }
 
-    void record(VkCommandBuffer cb, int frame, SunflowerBuffer settings, SunflowerImage scene) {
+    void record(VkCommandBuffer cb, SunflowerBuffer settings, SunflowerImage scene) {
         this.pipeline.descriptors.buffer(0, settings);
         this.pipeline.descriptors.image(1, scene);
         this.pipeline.descriptors.buffer(2, this.exposure);
-        this.pipeline.dispatch(cb, frame, 1, 1);
+        this.pipeline.dispatch(cb, 1, 1);
     }
 
     @Override

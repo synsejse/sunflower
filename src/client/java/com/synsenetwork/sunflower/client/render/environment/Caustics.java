@@ -39,13 +39,13 @@ public final class Caustics implements AutoCloseable {
         waves.write(this.pipeline.descriptors, 1);
     }
 
-    public void write(DescriptorSets descriptors, int frame, int binding) {
-        descriptors.image(frame, binding, this.image.view, this.gpu.linearSampler);
+    public void write(DescriptorSets descriptors, int binding) {
+        descriptors.image(binding, this.image.view, this.gpu.linearSampler);
     }
 
     /** After {@link FrameUniforms} has written the frame. {@code Barriers.sceneToTracing} orders it before its use. */
-    public void record(VkCommandBuffer cb, int frame) {
-        this.pipeline.descriptors.buffer(0, this.uniforms.buffer(frame));
+    public void record(VkCommandBuffer cb) {
+        this.pipeline.descriptors.buffer(0, this.uniforms.buffer());
         this.pipeline.draw(cb, WIDTH, HEIGHT, this.image.view, VK14.VK_NULL_HANDLE, null, ROW_VERTICES,
                 TILES * ROW_CELLS);
         this.gpu.profiler.mark(cb, Section.GEOMETRY, "caustics");

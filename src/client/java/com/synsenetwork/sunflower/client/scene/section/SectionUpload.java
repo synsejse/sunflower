@@ -38,7 +38,6 @@ public final class SectionUpload implements AutoCloseable {
     private final SunflowerBuffer[][] pages =
             new SunflowerBuffer[Gpu.FRAMES_IN_FLIGHT][CACHED_PAGES];
     private VkCommandBuffer cb;
-    private int frame;
     private int nextPage;
     private @Nullable SunflowerBuffer page;
     private @Nullable SunflowerBuffer overflow;
@@ -50,10 +49,9 @@ public final class SectionUpload implements AutoCloseable {
     }
 
     /** Vanilla has finished reading this frame slot's previous pages. */
-    public void beginFrame(VkCommandBuffer cb, int frame) {
+    public void beginFrame(VkCommandBuffer cb) {
         this.batch.clear();
         this.cb = cb;
-        this.frame = frame;
         this.nextPage = 0;
         this.page = null;
     }
@@ -66,7 +64,7 @@ public final class SectionUpload implements AutoCloseable {
                 this.overflow = null;
             }
             if (sizeBytes <= PAGE_BYTES && this.nextPage < CACHED_PAGES) {
-                SunflowerBuffer[] slot = this.pages[this.frame];
+                SunflowerBuffer[] slot = this.pages[this.gpu.frameSlot()];
                 if (slot[this.nextPage] == null) {
                     slot[this.nextPage] = SunflowerBuffer.hostVisible(this.gpu, "section upload", PAGE_BYTES, USAGE);
                 }

@@ -212,18 +212,18 @@ final class ScreenPass implements AutoCloseable {
         };
     }
 
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets) {
-        this.record(cb, frame, targets, Map.of());
+    void record(VkCommandBuffer cb, FrameTargets targets) {
+        this.record(cb, targets, Map.of());
     }
 
     /** @param smooth what to read in place of some inputs, see {@code FrameDenoisers.outputs} */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth) {
-        this.bind(frame, targets, smooth);
+    void record(VkCommandBuffer cb, FrameTargets targets, Map<Target, SunflowerImage> smooth) {
+        this.bind(targets, smooth);
 
         List<Target> outputs = this.shader.outputs;
         // All images of the surfaces are as large as the screen.
         SunflowerImage covered = targets.image(outputs.isEmpty() ? Target.VIEW_Z : outputs.getFirst());
-        this.pipeline.dispatch(cb, frame, Math.ceilDiv(covered.width, this.shader.blockSize),
+        this.pipeline.dispatch(cb, Math.ceilDiv(covered.width, this.shader.blockSize),
                 Math.ceilDiv(covered.height, this.shader.blockSize), covered.depth);
         this.gpu.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
@@ -233,13 +233,13 @@ final class ScreenPass implements AutoCloseable {
      *
      * @param path counts from 0, and each one adds to what those before it have written
      */
-    void recordPath(VkCommandBuffer cb, int frame, FrameTargets targets, int path) {
-        this.bind(frame, targets, Map.of());
-        this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{path});
+    void recordPath(VkCommandBuffer cb, FrameTargets targets, int path) {
+        this.bind(targets, Map.of());
+        this.pipeline.dispatch(cb, targets.width(), targets.height(), new int[]{path});
         this.gpu.profiler.mark(cb, this.shader.section(), this.shader.name().toLowerCase(Locale.ROOT));
     }
 
-    private void bind(int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth) {
+    private void bind(FrameTargets targets, Map<Target, SunflowerImage> smooth) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         int binding = 0;
         for (Target input : this.shader.inputs) {

@@ -81,8 +81,8 @@ public final class NoiseTexture implements AutoCloseable {
         }
     }
 
-    public void write(DescriptorSets descriptors, int frame, int binding) {
-        descriptors.image(frame, binding, this.image.view, this.sampler);
+    public void write(DescriptorSets descriptors, int binding) {
+        descriptors.image(binding, this.image.view, this.sampler);
     }
 
     public void write(PassDescriptors descriptors, int binding) {

@@ -159,7 +159,7 @@ public final class HandLayerPass implements AutoCloseable {
     }
 
     /** Gathers light, alongside the rays for that of the world. */
-    public void recordLight(VkCommandBuffer cb, int frame, HandArea area) {
+    public void recordLight(VkCommandBuffer cb, HandArea area) {
         long now = System.nanoTime();
         float secondsPassed = this.lastLightNs == 0
                 ? NO_PREVIOUS_FRAME
@@ -169,7 +169,7 @@ public final class HandLayerPass implements AutoCloseable {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         SunflowerImage picture = this.picture.get();
         this.hands = new Hands(area, this.glows);
-        new Std140Writer(this.settings.get(frame).mapped())
+        new Std140Writer(this.settings.get().mapped())
                 .put(area.x(), area.y())
                 .put(area.width(), area.height())
                 .put(picture.width, picture.height)
@@ -180,9 +180,9 @@ public final class HandLayerPass implements AutoCloseable {
                 .put(this.glows ? config.bloomStrength : 0);
 
         ComputePipeline lightAtCamera = this.pipelines.get(Stage.LIGHT);
-        lightAtCamera.descriptors.buffer(0, this.settings.get(frame));
+        lightAtCamera.descriptors.buffer(0, this.settings.get());
         lightAtCamera.descriptors.buffer(1, this.eyeLight);
-        lightAtCamera.dispatch(cb, frame, LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
+        lightAtCamera.dispatch(cb, LIGHT_THREADS_PER_SIDE, LIGHT_THREADS_PER_SIDE);
     }
 
     /**
@@ -191,40 +191,40 @@ public final class HandLayerPass implements AutoCloseable {
      * @param exposure what {@code PostProcessPass} exposes this frame's picture by
      * @param light    borrowed post-processing scratch at least as large as the display
      */
-    public void record(VkCommandBuffer cb, int frame, SunflowerBuffer exposure, SunflowerImage light) {
+    public void record(VkCommandBuffer cb, SunflowerBuffer exposure, SunflowerImage light) {
         HandArea area = this.hands.area();
         ComputePipeline lit = this.pipelines.get(Stage.HANDS);
-        lit.descriptors.buffer(0, this.settings.get(frame));
+        lit.descriptors.buffer(0, this.settings.get());
         lit.descriptors.buffer(1, this.eyeLight);
         lit.descriptors.buffer(2, exposure);
         lit.descriptors.image(3, this.picture.get());
         lit.descriptors.image(4, light);
-        lit.dispatch(cb, frame, area.width(), area.height());
+        lit.dispatch(cb, area.width(), area.height());
 
         if (this.hands.glow()) {
             this.gpu.barriers.computeToCompute(cb);
-            this.recordGlow(cb, frame, light);
+            this.recordGlow(cb, light);
         }
         this.gpu.profiler.mark(cb, Section.POST, "hands");
     }
 
-    private void recordGlow(VkCommandBuffer cb, int frame, SunflowerImage light) {
+    private void recordGlow(VkCommandBuffer cb, SunflowerImage light) {
         SunflowerImage bloom = this.bloom.image();
         ComputePipeline source = this.pipelines.get(Stage.GLOW_SOURCE);
-        source.descriptors.buffer(0, this.settings.get(frame));
+        source.descriptors.buffer(0, this.settings.get());
         source.descriptors.image(1, light);
         source.descriptors.image(2, bloom.levelView(0));
-        source.dispatch(cb, frame, bloom.width, bloom.height);
+        source.dispatch(cb, bloom.width, bloom.height);
 
-        this.bloom.record(cb, frame);
+        this.bloom.record(cb);
         this.gpu.barriers.computeToCompute(cb);
 
         SunflowerImage glow = this.glow.get();
         ComputePipeline grade = this.pipelines.get(Stage.GLOW);
-        grade.descriptors.buffer(0, this.settings.get(frame));
+        grade.descriptors.buffer(0, this.settings.get());
         grade.descriptors.image(1, bloom);
         grade.descriptors.image(2, glow);
-        grade.dispatch(cb, frame, glow.width, glow.height);
+        grade.dispatch(cb, glow.width, glow.height);
     }
 
     /** Only glow needs a sample of the world. The SDR frame generator keeps that picture already. */

@@ -172,8 +172,8 @@ public final class TextureTable implements AutoCloseable {
         return this.revision;
     }
 
-    public void write(DescriptorSets descriptors, int frame, int binding) {
-        descriptors.images(frame, binding, this.images.slice(0, this.count));
+    public void write(DescriptorSets descriptors, int binding) {
+        descriptors.images(binding, this.images.slice(0, this.count));
     }
 
     @Override

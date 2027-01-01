@@ -65,36 +65,29 @@ public final class ComputePipeline implements AutoCloseable {
     }
 
     /** Dispatches enough 8x8 workgroups to cover the given image dimensions, with {@link #descriptors} as they are. */
-    public void dispatch(VkCommandBuffer cb, int frame, int width, int height) {
-        this.dispatch(cb, frame, width, height, 1);
+    public void dispatch(VkCommandBuffer cb, int width, int height) {
+        this.dispatch(cb, width, height, 1);
     }
 
     /** The same for a 3D image, with workgroups for each of its slices. */
-    public void dispatch(VkCommandBuffer cb, int frame, int width, int height, int depth) {
+    public void dispatch(VkCommandBuffer cb, int width, int height, int depth) {
         VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
-        this.shared.bind(cb, frame, this.layout);
-        this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 1);
-        this.dispatchGroups(cb, width, height, depth);
-    }
+        int ownSet = 0;
+        if (this.shared != null) {
+            this.shared.bind(cb, this.layout);
+            ownSet = 1;
+        }
+        this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, ownSet);
 
-    /** The same for one made {@link #withPushConstants}, with all of them. */
-    public void dispatch(VkCommandBuffer cb, int frame, int width, int height, int[] pushConstants) {
-        VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
-        this.dispatch(cb, frame, width, height, 1);
-    }
-
-    /** The same for a {@link #standalone} one, with all of its push constants. */
-    public void dispatch(VkCommandBuffer cb, int width, int height, int[] pushConstants) {
-        VK12.vkCmdBindPipeline(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.pipeline.handle());
-        VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
-        this.descriptors.push(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, this.layout, 0);
-        this.dispatchGroups(cb, width, height, 1);
-    }
-
-    private void dispatchGroups(VkCommandBuffer cb, int width, int height, int depth) {
-        int groupsX = (width + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
-        int groupsY = (height + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
+        int groupsX = Math.ceilDiv(width, WORKGROUP_SIZE);
+        int groupsY = Math.ceilDiv(height, WORKGROUP_SIZE);
         VK12.vkCmdDispatch(cb, groupsX, groupsY, depth);
+    }
+
+    /** The same for one made {@link #withPushConstants} or {@link #standalone}, with all of its push constants. */
+    public void dispatch(VkCommandBuffer cb, int width, int height, int[] pushConstants) {
+        VK12.vkCmdPushConstants(cb, this.layout, VK12.VK_SHADER_STAGE_COMPUTE_BIT, 0, pushConstants);
+        this.dispatch(cb, width, height, 1);
     }
 
     @Override

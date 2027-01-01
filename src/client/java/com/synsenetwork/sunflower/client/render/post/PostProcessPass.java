@@ -133,45 +133,45 @@ public final class PostProcessPass implements AutoCloseable {
      * @param shownWidth  width of the part the eye adapts to, excluding the margin for the warp
      * @param shownHeight height of that part
      */
-    public void record(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene,
+    public void record(VkCommandBuffer cb, FrameTargets targets, SunflowerImage scene,
                        int shownWidth, int shownHeight) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
-        this.writeSettings(frame, config, shownWidth, shownHeight);
+        this.writeSettings(config, shownWidth, shownHeight);
         if (config.eyeAdaptationStrength > 0) {
-            this.eyeAdaptation.record(cb, frame, this.settings.get(frame), scene);
+            this.eyeAdaptation.record(cb, this.settings.get(), scene);
             this.gpu.barriers.computeToCompute(cb);
             this.gpu.profiler.mark(cb, Section.POST, "eye adaptation");
         }
         if (config.bloomStrength > 0) {
-            this.recordBloom(cb, frame, targets, scene);
+            this.recordBloom(cb, targets, scene);
         }
 
         SunflowerImage picture = this.picture.get();
         ComputePipeline expose = this.pipelines.get(Stage.EXPOSE);
-        this.bindScene(expose.descriptors, frame, targets, scene);
+        this.bindScene(expose.descriptors, targets, scene);
         // The shader doesn't read this without bloom, but it needs a binding.
         expose.descriptors.image(6, config.bloomStrength > 0 ? this.bloom.image() : scene);
         expose.descriptors.image(7, picture);
         expose.descriptors.buffer(8, this.eyeAdaptation.exposure());
-        expose.dispatch(cb, frame, picture.width, picture.height);
+        expose.dispatch(cb, picture.width, picture.height);
 
         this.gpu.profiler.mark(cb, Section.POST, "exposure");
     }
 
-    private void recordBloom(VkCommandBuffer cb, int frame, FrameTargets targets, SunflowerImage scene) {
+    private void recordBloom(VkCommandBuffer cb, FrameTargets targets, SunflowerImage scene) {
         SunflowerImage bloom = this.bloom.image();
         ComputePipeline extract = this.pipelines.get(Stage.EXTRACT);
-        this.bindScene(extract.descriptors, frame, targets, scene);
+        this.bindScene(extract.descriptors, targets, scene);
         extract.descriptors.image(6, bloom.levelView(0));
-        extract.dispatch(cb, frame, bloom.width, bloom.height);
+        extract.dispatch(cb, bloom.width, bloom.height);
 
-        this.bloom.record(cb, frame);
+        this.bloom.record(cb);
         this.gpu.barriers.computeToCompute(cb);
         this.gpu.profiler.mark(cb, Section.POST, "bloom");
     }
 
-    private void writeSettings(int frame, SunflowerConfig config, int shownWidth, int shownHeight) {
-        this.settings.get(frame).mapped()
+    private void writeSettings(SunflowerConfig config, int shownWidth, int shownHeight) {
+        this.settings.get().mapped()
                 .putFloat(config.bloomStrength)
                 .putFloat(config.eyeAdaptationStrength)
                 .putFloat((float) this.picture.get().width / shownWidth)
@@ -180,8 +180,8 @@ public final class PostProcessPass implements AutoCloseable {
     }
 
     /** The bindings of {@code post_settings.slang} and {@code post_scene.slang}. */
-    private void bindScene(PassDescriptors descriptors, int frame, FrameTargets targets, SunflowerImage scene) {
-        descriptors.buffer(0, this.settings.get(frame));
+    private void bindScene(PassDescriptors descriptors, FrameTargets targets, SunflowerImage scene) {
+        descriptors.buffer(0, this.settings.get());
         descriptors.image(1, scene);
         descriptors.image(2, targets.image(Target.VIEW_Z));
         descriptors.image(3, targets.image(Target.TRANSLUCENT_ADD));

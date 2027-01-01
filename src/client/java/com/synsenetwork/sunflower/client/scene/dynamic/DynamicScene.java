@@ -293,9 +293,9 @@ public final class DynamicScene implements AutoCloseable {
     }
 
     /** Builds the captured frame's BLASes. */
-    public void build(VkCommandBuffer cb, int frame) {
+    public void build(VkCommandBuffer cb) {
         this.endObject();
-        this.blases = this.blasBuilder.build(cb, frame, this.mesh);
+        this.blases = this.blasBuilder.build(cb, this.mesh);
     }
 
     /** This frame's BLASes after {@link #build}, at most two per instance mask. */

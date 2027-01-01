@@ -56,7 +56,7 @@ final class CompositePass implements AutoCloseable {
      * @param smooth what to read in place of some targets, empty for a debug view of the noisy ones
      * @param modSky see {@link ModSky#view}
      */
-    void record(VkCommandBuffer cb, int frame, FrameTargets targets, Map<Target, SunflowerImage> smooth, long modSky) {
+    void record(VkCommandBuffer cb, FrameTargets targets, Map<Target, SunflowerImage> smooth, long modSky) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         for (int i = 0; i < FIRST_INPUT_BINDING; i++) {
             descriptors.image(i, targets.image(FrameTargets.SURFACE.get(i)));
@@ -76,7 +76,7 @@ final class CompositePass implements AutoCloseable {
         boolean showsModSky = modSky != VK12.VK_NULL_HANDLE;
         descriptors.image(MOD_SKY_BINDING, showsModSky ? modSky : targets.previousImage(Target.SCENE_LIGHT).view);
 
-        this.pipeline.dispatch(cb, frame, targets.width(), targets.height(), new int[]{showsModSky ? 1 : 0});
+        this.pipeline.dispatch(cb, targets.width(), targets.height(), new int[]{showsModSky ? 1 : 0});
         this.gpu.profiler.mark(cb, Section.POST, "composite");
     }
 

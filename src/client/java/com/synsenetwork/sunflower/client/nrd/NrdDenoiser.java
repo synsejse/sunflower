@@ -99,11 +99,10 @@ public final class NrdDenoiser implements AutoCloseable {
     /**
      * Records the denoiser, once per frame. The caller puts barriers before and after it.
      *
-     * @param frame  the frame in flight
      * @param images every input and output that the method has, all in {@code VK_IMAGE_LAYOUT_GENERAL}. Nothing else
      *               may write the outputs meanwhile, which also hold what is in between
      */
-    public void record(VkCommandBuffer cb, int frame, NrdFrame nrdFrame, NrdSettings settings,
+    public void record(VkCommandBuffer cb, NrdFrame nrdFrame, NrdSettings settings,
                        Map<NrdResource, SunflowerImage> images) {
         NrdLibrary.Dispatches dispatches = this.instance.dispatches(nrdFrame, settings, this.width, this.height);
         MemorySegment mapped = MemorySegment.ofBuffer(this.constants.mapped());
@@ -112,7 +111,8 @@ public final class NrdDenoiser implements AutoCloseable {
         for (int i = 0; i < dispatches.count(); i++) {
             NrdInstance.Dispatch dispatch = this.instance.dispatch(dispatches, i);
             if (i == 0 || !dispatch.reuseConstants()) {
-                constantsOffset = ((long) frame * this.instance.maxDispatches + i) * this.constantsStride;
+                constantsOffset = ((long) this.gpu.frameSlot() * this.instance.maxDispatches + i)
+                        * this.constantsStride;
                 mapped.asSlice(constantsOffset).copyFrom(dispatch.constants());
             }
 

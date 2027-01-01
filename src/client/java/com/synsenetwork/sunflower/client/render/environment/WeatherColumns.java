@@ -62,8 +62,8 @@ public final class WeatherColumns implements AutoCloseable {
         this.buffers = new FrameBuffers(gpu, "weather columns", SIZE_BYTES, VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
 
-    public SunflowerBuffer buffer(int frame) {
-        return this.buffers.get(frame);
+    public SunflowerBuffer buffer() {
+        return this.buffers.get();
     }
 
     /** Whether there are any in the frame that was written last. */
@@ -72,7 +72,7 @@ public final class WeatherColumns implements AutoCloseable {
     }
 
     /** Takes slots in the {@link TextureTable}, so it has to come before the table is bound. */
-    public void write(int frame, LevelRenderState state) {
+    public void write(LevelRenderState state) {
         WeatherRenderState weather = state.weatherRenderState;
         this.isFalling = !weather.rainColumns.isEmpty() || !weather.snowColumns.isEmpty();
         if (!this.isFalling) {
@@ -86,7 +86,7 @@ public final class WeatherColumns implements AutoCloseable {
             return;
         }
 
-        ByteBuffer out = this.buffers.get(frame).mapped();
+        ByteBuffer out = this.buffers.get().mapped();
         Vec3 camera = state.cameraRenderState.pos;
         int radius = Math.min(weather.radius, MAX_RADIUS);
         float top = (float) (Mth.floor(camera.y) + weather.radius - camera.y);

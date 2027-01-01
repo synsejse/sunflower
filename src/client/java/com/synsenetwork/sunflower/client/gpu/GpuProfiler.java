@@ -76,7 +76,6 @@ public final class GpuProfiler implements AutoCloseable {
     private final long[] pools = new long[Gpu.FRAMES_IN_FLIGHT];
     /** By frame in flight: what ends at each timestamp but the first. */
     private final List<List<Mark>> marks = new ArrayList<>();
-    private int frame;
 
     // For the log.
     private final Map<String, Double> totalMs = new LinkedHashMap<>();
@@ -135,7 +134,7 @@ public final class GpuProfiler implements AutoCloseable {
      *
      * @param samples whether F3 wants the times, which the log gets either way
      */
-    public void begin(VkCommandBuffer cb, int frame, boolean samples) {
+    public void begin(VkCommandBuffer cb, boolean samples) {
         if (samples != this.sampling) {
             this.sampling = samples;
             this.restartSampling();
@@ -144,14 +143,14 @@ public final class GpuProfiler implements AutoCloseable {
             return;
         }
 
-        if (this.pools[frame] == VK12.VK_NULL_HANDLE) {
+        if (this.pools[this.gpu.frameSlot()] == VK12.VK_NULL_HANDLE) {
             this.createPools();
         }
-        this.frame = frame;
         this.collect();
-        this.marks.get(frame).clear();
-        VK12.vkCmdResetQueryPool(cb, this.pools[frame], 0, MAX_MARKS);
-        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[frame], 0);
+        this.marks.get(this.gpu.frameSlot()).clear();
+        long pool = this.pools[this.gpu.frameSlot()];
+        VK12.vkCmdResetQueryPool(cb, pool, 0, MAX_MARKS);
+        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, 0);
     }
 
     /**
@@ -161,13 +160,13 @@ public final class GpuProfiler implements AutoCloseable {
     public void mark(VkCommandBuffer cb, Section section, String name) {
         this.gpu.checkpoint(cb, name);
 
-        List<Mark> frameMarks = this.marks.get(this.frame);
+        List<Mark> frameMarks = this.marks.get(this.gpu.frameSlot());
         if (!this.isMeasuring() || frameMarks.size() >= MAX_MARKS - 1) {
             return;
         }
 
         frameMarks.add(new Mark(section, name));
-        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[this.frame],
+        VK12.vkCmdWriteTimestamp(cb, VK12.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, this.pools[this.gpu.frameSlot()],
                 frameMarks.size());
     }
 
@@ -203,14 +202,14 @@ public final class GpuProfiler implements AutoCloseable {
     }
 
     private void collect() {
-        List<Mark> frameMarks = this.marks.get(this.frame);
+        List<Mark> frameMarks = this.marks.get(this.gpu.frameSlot());
         if (frameMarks.isEmpty()) {
             return;
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer ticks = stack.mallocLong(frameMarks.size() + 1);
-            int result = VK12.vkGetQueryPoolResults(this.gpu.vkDevice(), this.pools[this.frame], 0,
+            int result = VK12.vkGetQueryPoolResults(this.gpu.vkDevice(), this.pools[this.gpu.frameSlot()], 0,
                     frameMarks.size() + 1, ticks, Long.BYTES, VK12.VK_QUERY_RESULT_64_BIT);
             if (result != VK12.VK_SUCCESS) {
                 return;

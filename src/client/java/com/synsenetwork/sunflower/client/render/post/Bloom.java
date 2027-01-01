@@ -47,22 +47,22 @@ public final class Bloom implements AutoCloseable {
     }
 
     /** The caller has written the largest level and orders its commands before and after this. */
-    public void record(VkCommandBuffer cb, int frame) {
+    public void record(VkCommandBuffer cb) {
         SunflowerImage image = this.levels.get();
         for (int level = 1; level < image.levels(); level++) {
-            this.dispatch(cb, frame, this.downsample, image, level - 1, level);
+            this.dispatch(cb, this.downsample, image, level - 1, level);
         }
         for (int level = image.levels() - 2; level >= 0; level--) {
-            this.dispatch(cb, frame, this.upsample, image, level + 1, level);
+            this.dispatch(cb, this.upsample, image, level + 1, level);
         }
     }
 
-    private void dispatch(VkCommandBuffer cb, int frame, ComputePipeline pipeline, SunflowerImage image,
+    private void dispatch(VkCommandBuffer cb, ComputePipeline pipeline, SunflowerImage image,
                           int source, int target) {
         this.gpu.barriers.computeToCompute(cb);
         pipeline.descriptors.image(0, image.levelView(source));
         pipeline.descriptors.image(1, image.levelView(target));
-        pipeline.dispatch(cb, frame, Math.max(image.width >> target, 1), Math.max(image.height >> target, 1));
+        pipeline.dispatch(cb, Math.max(image.width >> target, 1), Math.max(image.height >> target, 1));
     }
 
     public long imageBytes() {

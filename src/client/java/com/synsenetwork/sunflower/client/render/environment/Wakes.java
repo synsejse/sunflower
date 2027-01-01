@@ -90,8 +90,8 @@ public final class Wakes implements AutoCloseable {
                 VK14.VK_IMAGE_USAGE_STORAGE_BIT | VK14.VK_IMAGE_USAGE_SAMPLED_BIT);
     }
 
-    public void write(DescriptorSets descriptors, int frame, int binding) {
-        descriptors.image(frame, binding, this.slopes.view, this.gpu.linearSampler);
+    public void write(DescriptorSets descriptors, int binding) {
+        descriptors.image(binding, this.slopes.view, this.gpu.linearSampler);
     }
 
     /** Lets all water be calm, as after a change of world. */
@@ -103,7 +103,7 @@ public final class Wakes implements AutoCloseable {
     }
 
     /** Before {@link #center} and {@link #record} of the same frame. */
-    public void beginFrame(int frame, LevelRenderState state) {
+    public void beginFrame(LevelRenderState state) {
         SunflowerConfig config = SunflowerConfig.HANDLER.instance();
         if (!config.waterWaves || !config.waterWakes) {
             this.reset();
@@ -121,7 +121,7 @@ public final class Wakes implements AutoCloseable {
             this.follow(Minecraft.getInstance().level, state.cameraRenderState.pos, state.worldPartialTicks);
         }
         if (this.hasWaves()) {
-            this.write(new Std140Writer(this.buffers.get(frame).mapped()));
+            this.write(new Std140Writer(this.buffers.get().mapped()));
         }
     }
 
@@ -204,16 +204,16 @@ public final class Wakes implements AutoCloseable {
      * @param step  runs {@link #STEP_SHADER}
      * @param slope runs {@link #SLOPE_SHADER}
      */
-    public void record(VkCommandBuffer cb, int frame, ComputePipeline step, ComputePipeline slope) {
+    public void record(VkCommandBuffer cb, ComputePipeline step, ComputePipeline slope) {
         if (!this.hasWaves()) {
             return;
         }
 
         for (int i = 0; i < this.steps; i++) {
-            step.descriptors.buffer(0, this.buffers.get(frame));
+            step.descriptors.buffer(0, this.buffers.get());
             step.descriptors.image(1, this.state);
             step.descriptors.image(2, this.nextState);
-            step.dispatch(cb, frame, CELLS, CELLS, new int[]{i});
+            step.dispatch(cb, CELLS, CELLS, new int[]{i});
             this.gpu.barriers.computeToCompute(cb);
 
             SunflowerImage last = this.state;
@@ -221,10 +221,10 @@ public final class Wakes implements AutoCloseable {
             this.nextState = last;
         }
 
-        slope.descriptors.buffer(0, this.buffers.get(frame));
+        slope.descriptors.buffer(0, this.buffers.get());
         slope.descriptors.image(1, this.state);
         slope.descriptors.image(2, this.slopes);
-        slope.dispatch(cb, frame, CELLS, CELLS);
+        slope.dispatch(cb, CELLS, CELLS);
         this.gpu.profiler.mark(cb, Section.GEOMETRY, "wakes");
     }
 

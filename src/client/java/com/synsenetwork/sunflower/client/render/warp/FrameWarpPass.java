@@ -59,7 +59,7 @@ public final class FrameWarpPass implements AutoCloseable {
      * @param previous the last frame's picture as it was traced, {@code null} if that showed another world
      * @param turned   from the same eye as {@code traced}
      */
-    public TracedPicture record(VkCommandBuffer cb, int frame, TracedPicture traced, @Nullable TracedPicture previous,
+    public TracedPicture record(VkCommandBuffer cb, TracedPicture traced, @Nullable TracedPicture previous,
                                 CameraView turned) {
         // In doubles, so that a turn by nothing moves nothing.
         Matrix4d turnedToWorld = new Matrix4d(turned.worldToClip()).invert();
@@ -74,21 +74,21 @@ public final class FrameWarpPass implements AutoCloseable {
 
         SunflowerImage color = this.color.get();
         SunflowerImage depth = this.depth.get();
-        Std140Writer out = new Std140Writer(this.settings.get(frame).mapped());
+        Std140Writer out = new Std140Writer(this.settings.get().mapped());
         out.put(new Matrix4f(turnedToTraced)).put(new Matrix4f(turnedToTraced.invert()));
         out.put(new Matrix4f(turnedToPrevious)).put(new Matrix4f(turnedToPrevious.invert()));
         out.put(color.width, color.height).put(previous != null ? 1 : 0).alignToStruct();
 
         TracedPicture edges = previous != null ? previous : traced;
         PassDescriptors descriptors = this.pipeline.descriptors;
-        descriptors.buffer(0, this.settings.get(frame));
+        descriptors.buffer(0, this.settings.get());
         descriptors.image(1, traced.color());
         descriptors.image(2, traced.depth());
         descriptors.image(3, edges.color());
         descriptors.image(4, edges.depth());
         descriptors.image(5, color);
         descriptors.image(6, depth);
-        this.pipeline.dispatch(cb, frame, color.width, color.height);
+        this.pipeline.dispatch(cb, color.width, color.height);
         this.gpu.profiler.mark(cb, Section.POST, "frame warp");
         return new TracedPicture(color, depth, turned);
     }

@@ -165,7 +165,7 @@ public final class FrameDenoisers implements AutoCloseable {
      * Records the denoisers that {@link #beginFrame} has readied. They don't depend on each other, so the GPU may
      * overlap them. The caller puts barriers before and after them.
      */
-    public void record(VkCommandBuffer cb, int frame, FrameView view, FrameTargets targets) {
+    public void record(VkCommandBuffer cb, FrameView view, FrameTargets targets) {
         if (this.library == null) {
             return;
         }
@@ -179,13 +179,13 @@ public final class FrameDenoisers implements AutoCloseable {
 
         if (!view.isRaw()) {
             this.sunShadow.record(
-                    cb, frame, view, new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES), targets, false);
+                    cb, view, new NrdSigmaSettings(NrdSigmaSettings.MAX_HISTORY_FRAMES), targets, false);
             this.gpu.profiler.mark(cb, Section.DENOISING, "shadow denoiser");
-            this.light.record(cb, frame, view, relax, targets, view.lightChanges());
+            this.light.record(cb, view, relax, targets, view.lightChanges());
             this.gpu.profiler.mark(cb, Section.DENOISING, "denoiser");
         }
-        this.layerLight.record(cb, frame, view, relax, targets, false);
-        this.mirrorLight.record(cb, frame, view, relax, targets, false);
+        this.layerLight.record(cb, view, relax, targets, false);
+        this.mirrorLight.record(cb, view, relax, targets, false);
         this.gpu.profiler.mark(cb, Section.DENOISING, "layer denoiser");
     }
 
@@ -258,7 +258,7 @@ public final class FrameDenoisers implements AutoCloseable {
         }
 
         /** @param hasConfidence whether {@code Target.LIGHT_CONFIDENCE} says how much of the past to keep */
-        void record(VkCommandBuffer cb, int frame, FrameView view, NrdSettings settings, FrameTargets targets,
+        void record(VkCommandBuffer cb, FrameView view, NrdSettings settings, FrameTargets targets,
                     boolean hasConfidence) {
             if (this.nrd == null) {
                 return;
@@ -281,7 +281,7 @@ public final class FrameDenoisers implements AutoCloseable {
                 images.put(OUTPUTS.get(target), output);
             });
 
-            this.nrd.record(cb, frame, this.nrdFrame(view, hasConfidence), settings, images);
+            this.nrd.record(cb, this.nrdFrame(view, hasConfidence), settings, images);
             this.previousView = view;
         }
 

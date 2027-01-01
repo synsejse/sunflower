@@ -82,7 +82,7 @@ public final class GenerationInputsPass implements AutoCloseable {
      * @param previousTraced where the frame before was traced from, or {@code null} if that showed something else
      * @param previousShown  what the display got to see of it
      */
-    public void record(VkCommandBuffer cb, int frame, TracedPicture traced, SunflowerImage tracedMotion,
+    public void record(VkCommandBuffer cb, TracedPicture traced, SunflowerImage tracedMotion,
                        CameraView shown, @Nullable CameraView previousTraced, @Nullable CameraView previousShown) {
         // In doubles, as in FrameWarpPass, whose pictures these have to fit.
         Matrix4d shownToTraced = new Matrix4d(traced.view().worldToClip())
@@ -94,19 +94,19 @@ public final class GenerationInputsPass implements AutoCloseable {
         }
 
         SunflowerImage depth = this.depth.get();
-        new Std140Writer(this.settings.get(frame).mapped())
+        new Std140Writer(this.settings.get().mapped())
                 .put(new Matrix4f(shownToTraced))
                 .put(new Matrix4f(shownToTraced.invert()))
                 .put(new Matrix4f(previousTracedToShown))
                 .put(depth.width, depth.height);
 
         PassDescriptors descriptors = this.pipeline.descriptors;
-        descriptors.buffer(0, this.settings.get(frame));
+        descriptors.buffer(0, this.settings.get());
         descriptors.image(1, traced.depth());
         descriptors.image(2, tracedMotion);
         descriptors.image(3, depth);
         descriptors.image(4, this.motion.get());
-        this.pipeline.dispatch(cb, frame, depth.width, depth.height);
+        this.pipeline.dispatch(cb, depth.width, depth.height);
         this.gpu.profiler.mark(cb, Section.GENERATION, "generation inputs");
     }
 

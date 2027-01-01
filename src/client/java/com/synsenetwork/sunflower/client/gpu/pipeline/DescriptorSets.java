@@ -81,16 +81,16 @@ public final class DescriptorSets implements AutoCloseable {
         }
     }
 
-    void bind(VkCommandBuffer cb, int frame, long pipelineLayout) {
+    void bind(VkCommandBuffer cb, long pipelineLayout) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VK12.vkCmdBindDescriptorSets(cb, VK12.VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0,
-                    stack.longs(this.sets[frame]), null);
+                    stack.longs(this.sets[this.gpu.frameSlot()]), null);
         }
     }
 
-    public void buffer(int frame, int binding, SunflowerBuffer buffer) {
+    public void buffer(int binding, SunflowerBuffer buffer) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
+            VkWriteDescriptorSet.Buffer write = this.write(stack, binding);
             write.pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack)
                     .buffer(buffer.handle)
                     .range(VK12.VK_WHOLE_SIZE));
@@ -99,9 +99,9 @@ public final class DescriptorSets implements AutoCloseable {
     }
 
     /** {@code sampler} is 0 for storage and sampled images without a combined sampler. */
-    public void image(int frame, int binding, long view, long sampler) {
+    public void image(int binding, long view, long sampler) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
+            VkWriteDescriptorSet.Buffer write = this.write(stack, binding);
             write.pImageInfo(VkDescriptorImageInfo.calloc(1, stack)
                     .imageView(view)
                     .sampler(sampler)
@@ -111,29 +111,29 @@ public final class DescriptorSets implements AutoCloseable {
     }
 
     /** Writes the occupied prefix of a combined image sampler array. */
-    public void images(int frame, int binding, VkDescriptorImageInfo.Buffer images) {
+    public void images(int binding, VkDescriptorImageInfo.Buffer images) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkWriteDescriptorSet.Buffer write = this.write(stack, frame, binding);
+            VkWriteDescriptorSet.Buffer write = this.write(stack, binding);
             write.descriptorCount(images.remaining()).pImageInfo(images);
             VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(), write, null);
         }
     }
 
-    public void accelerationStructure(int frame, int binding, long accelerationStructure) {
+    public void accelerationStructure(int binding, long accelerationStructure) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkWriteDescriptorSetAccelerationStructureKHR structure = VkWriteDescriptorSetAccelerationStructureKHR
                     .calloc(stack)
                     .sType(KHRAccelerationStructure.VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR)
                     .pAccelerationStructures(stack.longs(accelerationStructure));
             VK12.vkUpdateDescriptorSets(this.gpu.vkDevice(),
-                    this.write(stack, frame, binding).pNext(structure.address()), null);
+                    this.write(stack, binding).pNext(structure.address()), null);
         }
     }
 
-    private VkWriteDescriptorSet.Buffer write(MemoryStack stack, int frame, int binding) {
+    private VkWriteDescriptorSet.Buffer write(MemoryStack stack, int binding) {
         this.gpu.profiler.count("scene descriptor writes", 1);
         return VkWriteDescriptorSet.calloc(1, stack).sType$Default()
-                .dstSet(this.sets[frame])
+                .dstSet(this.sets[this.gpu.frameSlot()])
                 .dstBinding(binding)
                 .descriptorType(this.bindings[binding].type)
                 .descriptorCount(1);

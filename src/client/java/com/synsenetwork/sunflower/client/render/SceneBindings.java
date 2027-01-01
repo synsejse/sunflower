@@ -41,6 +41,7 @@ public final class SceneBindings implements AutoCloseable {
         long textureRevision;
     }
 
+    private final Gpu gpu;
     private final Bound[] bound = new Bound[Gpu.FRAMES_IN_FLIGHT];
     private final FrameUniforms uniforms;
     private final TlasBuilder tlas;
@@ -52,7 +53,6 @@ public final class SceneBindings implements AutoCloseable {
     private final Wakes wakes;
     private final SceneEffects effects;
     private final ModSky modSky;
-    private final long linearSampler;
     /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
     final SunflowerBuffer skyPalette;
     /** The same by {@code end_beams_pass.slang}, for mirrors in the End. */
@@ -62,6 +62,7 @@ public final class SceneBindings implements AutoCloseable {
     SceneBindings(Gpu gpu, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
                   LightGrid lights, NoiseTexture noise, NoiseTexture waves, Caustics caustics, Wakes wakes,
                   SceneEffects effects, ModSky modSky) {
+        this.gpu = gpu;
         this.uniforms = uniforms;
         this.tlas = tlas;
         this.textures = textures;
@@ -72,7 +73,6 @@ public final class SceneBindings implements AutoCloseable {
         this.wakes = wakes;
         this.effects = effects;
         this.modSky = modSky;
-        this.linearSampler = gpu.linearSampler;
         this.skyPalette = SunflowerBuffer.deviceLocal(gpu, "sky palette", SKY_PALETTE_BYTES,
                 VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK12.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         this.endBeams = new SunflowerImage(gpu, "End beams", VK12.VK_FORMAT_B10G11R11_UFLOAT_PACK32,
@@ -96,47 +96,47 @@ public final class SceneBindings implements AutoCloseable {
     }
 
     /** Only the idle slot may be updated. Object identity also catches recycled Vulkan handles. */
-    void write(int frame, FrameTargets targets) {
-        Bound slot = this.bound[frame];
+    void write(FrameTargets targets) {
+        Bound slot = this.bound[this.gpu.frameSlot()];
         if (slot == null) {
             slot = new Bound();
-            this.bound[frame] = slot;
-            this.descriptors.buffer(frame, 0, this.uniforms.buffer(frame));
-            this.noise.write(this.descriptors, frame, 5);
-            this.waves.write(this.descriptors, frame, 6);
-            this.descriptors.buffer(frame, 8, this.effects.buffer(frame));
-            this.descriptors.buffer(frame, 9, this.skyPalette);
-            this.caustics.write(this.descriptors, frame, 10);
-            this.wakes.write(this.descriptors, frame, 11);
-            this.noise.write(this.descriptors, frame, 12);
-            this.descriptors.image(frame, 13, this.endBeams.view, this.linearSampler);
+            this.bound[this.gpu.frameSlot()] = slot;
+            this.descriptors.buffer(0, this.uniforms.buffer());
+            this.noise.write(this.descriptors, 5);
+            this.waves.write(this.descriptors, 6);
+            this.descriptors.buffer(8, this.effects.buffer());
+            this.descriptors.buffer(9, this.skyPalette);
+            this.caustics.write(this.descriptors, 10);
+            this.wakes.write(this.descriptors, 11);
+            this.noise.write(this.descriptors, 12);
+            this.descriptors.image(13, this.endBeams.view, this.gpu.linearSampler);
         }
 
         // TlasBuilder.grow replaces the structure and records together.
-        if (slot.records != this.tlas.records(frame)) {
-            slot.records = this.tlas.records(frame);
-            this.descriptors.accelerationStructure(frame, 1, this.tlas.structure(frame));
-            this.descriptors.buffer(frame, 2, slot.records);
+        if (slot.records != this.tlas.records()) {
+            slot.records = this.tlas.records();
+            this.descriptors.accelerationStructure(1, this.tlas.structure());
+            this.descriptors.buffer(2, slot.records);
         }
         if (slot.grid != this.lights.buffer()) {
             slot.grid = this.lights.buffer();
-            this.descriptors.buffer(frame, 4, slot.grid);
+            this.descriptors.buffer(4, slot.grid);
         }
         if (slot.refraction != targets.image(Target.REFRACTION)) {
             slot.refraction = targets.image(Target.REFRACTION);
-            this.descriptors.image(frame, 7, slot.refraction.view, 0);
+            this.descriptors.image(7, slot.refraction.view, 0);
         }
         if (slot.modSky != this.modSky.aroundCamera()) {
             slot.modSky = this.modSky.aroundCamera();
             if (slot.modSky != null) {
-                this.descriptors.image(frame, 12, slot.modSky.vkImageView(), this.linearSampler);
+                this.descriptors.image(12, slot.modSky.vkImageView(), this.gpu.linearSampler);
             } else {
                 // No shader reads it then, but it has to be an image that exists.
-                this.noise.write(this.descriptors, frame, 12);
+                this.noise.write(this.descriptors, 12);
             }
         }
         if (slot.textureRevision != this.textures.revision()) {
-            this.textures.write(this.descriptors, frame, 3);
+            this.textures.write(this.descriptors, 3);
             slot.textureRevision = this.textures.revision();
         }
     }

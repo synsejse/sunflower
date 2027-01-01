@@ -56,7 +56,7 @@ public final class WeatherPass implements AutoCloseable {
      *
      * @param scene linear light, at the size of the picture, or as traced for a photo
      */
-    public void record(VkCommandBuffer cb, int frame, FrameView view, FrameTargets targets, SunflowerImage scene,
+    public void record(VkCommandBuffer cb, FrameView view, FrameTargets targets, SunflowerImage scene,
                        WeatherColumns columns) {
         PassDescriptors descriptors = this.pipeline.descriptors;
         SunflowerImage picture = this.picture.get();
@@ -65,7 +65,7 @@ public final class WeatherPass implements AutoCloseable {
         descriptors.image(2, targets.image(Target.TRANSLUCENT_ADD));
         descriptors.image(3, targets.image(Target.TRANSLUCENT_MUL));
         descriptors.image(4, targets.image(Target.LIGHT_FOG));
-        descriptors.buffer(5, columns.buffer(frame));
+        descriptors.buffer(5, columns.buffer());
         descriptors.image(6, picture);
 
         // Anti-aliasing has moved the scene back to the middle of the pixels. Only frames of a photo come without it.
@@ -74,7 +74,7 @@ public final class WeatherPass implements AutoCloseable {
         // Picture in weather_pass.slang.
         int[] constants =
                 {picture.width, picture.height, Float.floatToIntBits(offsetX), Float.floatToIntBits(offsetY)};
-        this.pipeline.dispatch(cb, frame, picture.width, picture.height, constants);
+        this.pipeline.dispatch(cb, picture.width, picture.height, constants);
         this.gpu.profiler.mark(cb, Section.POST, "weather");
     }
 
