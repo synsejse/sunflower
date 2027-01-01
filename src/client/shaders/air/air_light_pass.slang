@@ -189,15 +189,13 @@ float blendedStart(uint3 cell)
     return sliceStart(max(cell.z, 1) - 1);
 }
 
-// The camera ray through a random place of a cell's column, as far as it is in the cell. `noise` from 0 to 1. False if
-// something hides the cell there.
-//
-// No point may lie behind a surface, or the light inside of a house would shine on its roof.
+// Follow the same jittered ray that wrote the depth of a random pixel in this column. Even half a pixel can put
+// a sample behind a wall seen edge-on, where light from the other side would leak into the air.
 bool segmentIn(uint3 cell, float2 noise, out Segment segment)
 {
-    float2 uv = min(columnUv(cell.xy + noise), 1);
-    segment = { rayThrough(uv), sliceStart(cell.z), sliceStart(cell.z + 1) };
-    float surfaceDistance = rayDistance(segment.direction, viewZImage[pixelAt(uv)]);
+    uint2 pixel = pixelAt(columnUv(cell.xy + noise));
+    segment = { cameraRay(pixel), sliceStart(cell.z), sliceStart(cell.z + 1) };
+    float surfaceDistance = rayDistance(segment.direction, viewZImage[pixel]);
     if (surfaceDistance < blendedStart(cell))
         return false;
 

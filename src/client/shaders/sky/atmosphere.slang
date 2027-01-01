@@ -47,7 +47,8 @@ public struct SkyPalette
     public float nightLight;
     public float3 cloudAmbient;
     public float3 cloudLight;
-    public float3 caveFog;
+    // Fraction of each color lost to cave fog at full thickness, including caveShare.
+    public float3 caveAbsorption;
     public float3 waterFog;
     public float3 sunset;
     public SkyGradient day;

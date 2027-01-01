@@ -1,7 +1,6 @@
 // Light on a surface from each source, over pi, as it is before it meets the surface's color. Sky and block light come
 // from vanilla's light levels here, for wherever the ray-traced ones don't reach.
 module surface_lighting;
-import common.color;
 import common.frame;
 import common.visible_surface;
 import material.brdf;
@@ -39,18 +38,17 @@ public float3 sunHighlight(VisibleSurface surface)
 // Of the light under the End's sky, what its caves get. Whoever comes through a portal starts in one.
 static const float END_CAVE_LIGHT = 0.25;
 
-// What even the darkest places get, so that they aren't pitch black.
+// Only the Nether and the End have light of their own. Adding any in the Overworld would also put it on
+// every bounce, so even a sealed room would light itself.
 public float3 minLight(float skyLight)
 {
+    if (frame.dimension == Dimension::Overworld)
+        return 0;
     if (frame.dimension == Dimension::End)
         return END_CAVE_LIGHT * skyPalette.linearAmbient * (1 - skyLight);
 
-    // It would brighten the night under the open sky. By day it is nothing there, but vanilla's sky light also falls
-    // down deep shafts undimmed, and these would be darker than closed rooms without it.
-    float nightSky = skyLight * (1 - frame.sunVisibility);
-    float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6) * (1 - nightSky);
-    // Seen from the open, a room without lamps is as dark as the night. Inside, eyes are used to it.
-    return pow(light, 1.1) * lerp(1, gammaToLinear(skyPalette.nightLight), frame.cameraSkyLight);
+    float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6);
+    return pow(light, 1.1);
 }
 
 // How much of light that comes from nowhere each side of a block takes, as with vanilla's CardinalLighting. If all were

@@ -95,7 +95,7 @@ public float3 skyGamma(float3 direction, bool ground)
     sky += celestialGlare(direction);
     if (frame.lightningFlash > 0)
         sky += lightningGlare(direction);
-    return max(lerp(sky, skyPalette.caveFog, skyPalette.caveShare * lowness), 0);
+    return max(sky * (1 - skyPalette.caveAbsorption * lowness), 0);
 }
 
 // As it looks, gamma-encoded. `aurora` is that of night_sky.slang.

@@ -19,7 +19,7 @@ void main(uint2 column : SV_DispatchThreadID)
         for (uint x = 0; x < COLUMN_PIXELS; x++)
         {
             uint2 pixel = min(column * COLUMN_PIXELS + uint2(x, y), frame.size - 1);
-            reach = max(reach, rayDistance(rayThrough(pixelUv(pixel)), viewZImage[pixel]));
+            reach = max(reach, rayDistance(cameraRay(pixel), viewZImage[pixel]));
         }
     }
     reachOutput[column] = reach;

@@ -27,10 +27,12 @@ float caveShare()
     return lerp(depth, 1, frame.inSulfurCaves);
 }
 
-float3 caveFog()
+// Cave fog can tint the light that reaches us. The light in the air itself comes from the volumetric pass.
+float3 caveAbsorption(float share)
 {
     float3 usual = float3(0.13, 0.13, 0.15) * frame.biomeColor * (0.7 + 0.3 * frame.screenBrightness);
-    return lerp(usual, float3(0.22, 0.25, 0.1), frame.inSulfurCaves);
+    float3 tint = lerp(usual, float3(0.22, 0.25, 0.1), frame.inSulfurCaves);
+    return share * (1 - saturate(tint));
 }
 
 float3 waterFog()
@@ -281,8 +283,7 @@ void darkenNight(inout SkyPalette palette)
     palette.lightshaft *= light;
     palette.cloudAmbient *= light;
     palette.cloudLight *= light;
-    // What water looks like in a cave doesn't come from the sky.
-    palette.waterFog *= lerp(1, light, frame.cameraSkyLight);
+    palette.waterFog *= light * easeOut4(frame.cameraSkyLight);
     palette.sunset *= light;
     palette.day.up *= light;
     palette.day.middle *= light;
@@ -301,7 +302,7 @@ void main()
     palette.ambient = ambientColor();
     palette.lightshaft = lightshaftColor();
     palette.caveShare = caveShare();
-    palette.caveFog = caveFog();
+    palette.caveAbsorption = caveAbsorption(palette.caveShare);
     palette.waterFog = waterFog();
     palette.sunset = sunsetColor();
     palette.day = daySky();

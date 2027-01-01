@@ -81,7 +81,7 @@ final class DayPhasesScenes extends SceneGroup {
         }
     }
 
-    /** What keeps dark rooms from being black must not shine out of them. */
+    /** Moonlight through the doorway must leave the room darker than the wall outside. */
     private void unlitHouse() {
         this.visit("13.5 200 64.5 -90 5");
         this.run("fill 20 200 60 28 205 68 oak_planks hollow");

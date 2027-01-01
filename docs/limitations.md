@@ -128,7 +128,7 @@ Experimental and off by default.
 - **One medium per view**. Fog is that of whatever the camera is in. Rays that cross the surface of water don't change
   it.
 - **Cave fog** depends on the camera's sky light and its depth below sea level. A cave high in a mountain has none, nor
-  does a tunnel that is seen from outside.
+  does a tunnel that is seen from outside. Deep water also loses its sky glow where vanilla's sky light runs out.
 - **Clouds** average up to 16 samples per pixel, fewer after motion or a change of light, so they can take a moment to
   settle. At low frame rates their finest wisps blur, because these drift more slowly than the rest.
 - **Cloud shadows** (off by default) leave out the finest shapes, take at most 70 % of the light, and are gone once the

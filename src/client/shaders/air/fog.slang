@@ -63,7 +63,7 @@ float hazeOpacity(float haze, float distance)
         float storm = pow2(1 - exp(-distance * density / 100));
         opacity = lerp(opacity, storm / thickness, 0.8 * frame.rainFactor * max(frame.inSnowy, frame.inDry));
     }
-    opacity *= (0.2 + 0.8 * easeOut(frame.cameraSkyLight, 4)) * (1 - skyPalette.caveShare);
+    opacity *= easeOut4(frame.cameraSkyLight) * (1 - skyPalette.caveShare);
     return saturate(opacity * thickness);
 }
 
@@ -88,7 +88,7 @@ public float borderOpacity(float3 offset)
 void addWorldFog(inout AirLayer fog, float3 direction, float distance, float3 offset, Optional<float3> sky = none)
 {
     if (frame.dimension == Dimension::Overworld)
-        fog.cover(skyPalette.caveFog, skyPalette.caveShare * (0.9 - 0.9 * exp(-distance * 0.015)));
+        fog.transmittance *= 1 - skyPalette.caveAbsorption * (0.9 - 0.9 * exp(-distance * 0.015));
     if (frame.dimension != Dimension::Nether)
     {
         float haze = hazeAt(frame.cameraWorldPosition.y + frame.eye.y + offset.y);

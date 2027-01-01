@@ -228,14 +228,15 @@ Its shadow ray goes to another point of the sun's disc each frame, and SIGMA blu
 - **Shadows of clouds** use the two largest octaves of their noise only. A single point of all four puts blotches a few blocks wide on the ground.
 - **Skies of mods** (`ModSky`): mods draw theirs at the start of vanilla's main pass, when the traced picture is there already. That stays hidden and only tells that the next frame should let them draw into an image before. Mirrors look it up in a cube around the camera, one side of which is drawn per frame.
 
-- **Dark nights** (`darkenNight`) scale the finished colors of the palette, so that land, clouds, haze and water stay in proportion. What doesn't come from the palette takes `SkyPalette.nightLight` itself: nebulae, shafts, and the least light of dark rooms (`minLight`), which else shone out of every unlit house. That one counts only as far as the camera is under the open sky, as caves look the same at any time.
+- **Dark nights** (`darkenNight`) scale the finished colors of the palette so that land, clouds, haze and water stay in proportion. Nebulae and shafts use `SkyPalette.nightLight` directly. Only the Nether and the End have a minimum light. In the Overworld that light would bounce from wall to wall even in a sealed room.
 
 ### Air
 
 Haze and fog have a closed form (`fog.slang`). Shafts and the glow around lamps come from a grid before the camera, 8×8 pixels by 64 slices, which `air_light_pass.slang` fills and `volumetric_pass.slang` adds up.
 
+- **Cave fog** absorbs a share of each color on the way from a surface or the horizon. Blending towards a fixed fog color would make the far end of an unlit tunnel glow. Sky haze and the glow of water need sky light at the camera.
 - **A grid and not pixels**: a cell's average comes from where its part of the world was. An average of finished pixels would need one distance for all light along a ray, and left trails and grain at edges.
-- **No light from behind a surface**: cells are larger than walls are thick, and the one behind a roof is blended into what is seen of the roof. Each sample therefore lies on a camera ray before it hits anything. Otherwise lamps shine through roofs (`glowUnderRoof`).
+- **No light from behind a surface**. Air cells can be thicker than a roof. Each sample stays on the same jittered camera ray that wrote its pixel's depth and stops before the surface. A ray through a different part of that pixel can reach the other side of a wall seen edge-on.
 - **Nothing that depends on the view** is in the grid, so it stays valid when the camera enters water.
 - **Glow is stored to the fourth power** of how bright it looks, as noise has to be averaged before the root. The root makes even the last of a glow visible, so it fades to nothing 16 blocks away.
 - **Many lamps** never get brighter than one of them up close (`glowAlong`). The blocks of a lava ocean would add up to several times that.

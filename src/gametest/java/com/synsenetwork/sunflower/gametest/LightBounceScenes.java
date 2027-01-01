@@ -17,11 +17,8 @@ final class LightBounceScenes extends SceneGroup {
 
     /** How much brighter the end of the passage should be if light may go on over all surfaces. */
     private static final double MIN_BOUNCE_GAIN = 1.2;
-    /**
-     * Of 255. How much brighter some of a white room without any light may be than the rest. Two are from the light
-     * that caves have by themselves, which depends on where a surface faces, and one from rounding.
-     */
-    private static final int MAX_SEALED_DIFFERENCE = 3;
+    /** Dithering can lift black by one step of 255. */
+    private static final int MAX_SEALED_LIGHT = 1;
     /** How much brighter the floor should be beside the sunlit strip than a short way away. */
     private static final double MIN_STRIP_RATIO = 1.4;
     /** How much brighter the north side of a cube should be than its west side under clouds. */
@@ -45,7 +42,9 @@ final class LightBounceScenes extends SceneGroup {
         this.run("fill 274 -60 9 277 -56 11 air");
         this.run("fill 275 -60 1 277 -56 8 air");
         this.run("fill 271 -60 0 273 -56 0 air");
-        this.run("fill 279 -60 1 281 -56 11 air");
+        // A long view along the ceiling catches light that leaks through it at grazing angles.
+        this.run("fill 278 -61 12 282 -55 96 white_concrete hollow");
+        this.run("fill 279 -60 1 281 -56 12 air");
         this.run("fill 274 -60 5 274 -56 7 red_concrete");
         this.run("setblock 276 -60 3 polished_andesite");
         // The daylight drifts with the clouds, and the eyes would make up for the bounces.
@@ -67,9 +66,10 @@ final class LightBounceScenes extends SceneGroup {
 
         this.goTo(NOON, "272.5 -58 -6.5 0 5");
         this.screenshot("bounces_entrance");
-        this.goTo(NOON, "280.5 -58.5 10.5 180 10");
+        this.goTo(NOON, "280.5 -58.5 10.5 0 0");
         this.checkSealed("bounces_sealed_room");
 
+        this.goTo(NOON, "280.5 -58.5 10.5 180 10");
         this.run("fill 279 -55 2 281 -55 4 red_stained_glass");
         this.run("fill 279 -55 6 281 -55 8 blue_stained_glass");
         this.screenshot("bounces_stained_glass");
@@ -90,19 +90,20 @@ final class LightBounceScenes extends SceneGroup {
     }
 
     private void checkSealed(String name) {
-        BufferedImage picture = this.diffuseLight(name);
-        int darkest = 255;
-        int brightest = 0;
+        // Check the finished picture too. Fog can light up a room even when the rays found nothing.
+        this.checkBlack(name, this.picture(name));
+        this.checkBlack(name + "_diffuse", this.indirectPicture(name));
+    }
+
+    private void checkBlack(String name, BufferedImage picture) {
         for (int y = 0; y < picture.getHeight(); y++) {
             for (int x = 0; x < picture.getWidth(); x++) {
-                int light = ARGB.green(picture.getRGB(x, y));
-                darkest = Math.min(darkest, light);
-                brightest = Math.max(brightest, light);
+                int color = picture.getRGB(x, y);
+                int light = Math.max(ARGB.red(color), Math.max(ARGB.green(color), ARGB.blue(color)));
+                if (light > MAX_SEALED_LIGHT) {
+                    throw new AssertionError(name + " has light of " + light + "/255 at " + x + ", " + y);
+                }
             }
-        }
-        if (brightest - darkest > MAX_SEALED_DIFFERENCE) {
-            throw new AssertionError(String.format(Locale.ROOT,
-                    "Light from %d to %d of 255 in %s, where none can get in", darkest, brightest, name));
         }
     }
 
@@ -124,6 +125,10 @@ final class LightBounceScenes extends SceneGroup {
     /** Takes a picture and one of its indirect light, and gives that. */
     private BufferedImage diffuseLight(String name) {
         this.screenshot(name);
+        return this.indirectPicture(name);
+    }
+
+    private BufferedImage indirectPicture(String name) {
         this.configure(config -> config.debugView = DebugView.DIFFUSE_GI);
         BufferedImage picture = this.picture(name + "_diffuse");
         this.configure(config -> config.debugView = DebugView.NONE);
