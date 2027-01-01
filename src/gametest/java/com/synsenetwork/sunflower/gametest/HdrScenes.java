@@ -92,7 +92,11 @@ final class HdrScenes extends SceneGroup {
 
     /** Face away from the moon, so that only the gas and the stars can pass paper white. */
     private void nightSky() {
-        this.configure(config -> config.clouds = false);
+        // At the default night brightness even the brightest knots can fall below paper white.
+        this.configure(config -> {
+            config.clouds = false;
+            config.nightBrightness = 1;
+        });
         this.goTo(NIGHT + 2 * DAY_TICKS, "14.823 220 58.499 180 -55");
         this.checkNebula(this.picture("hdr_nebula"), this.starsAlone("hdr_nebula_stars"), null);
 
@@ -111,7 +115,9 @@ final class HdrScenes extends SceneGroup {
         this.configure(config -> {
             config.hdr = true;
             config.debugView = DebugView.HDR_BRIGHTNESS;
-            config.paperWhite = new SunflowerConfig().paperWhite;
+            SunflowerConfig defaults = new SunflowerConfig();
+            config.paperWhite = defaults.paperWhite;
+            config.nightBrightness = defaults.nightBrightness;
             config.clouds = true;
         });
     }
