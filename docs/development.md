@@ -30,7 +30,6 @@ camera moves, and generated pictures the traced frame halfway. Run these two fir
 | `-Psunflower.gpuValidation` | Enable GPU-assisted validation instead. It looks into the shaders for reads outside of buffers and rays that start nowhere, which some GPUs forgive and others hang on. The first start takes minutes, and a frame takes seconds. So the game tests `warp`, `hdr` and `diagnostics` fail, which go by time, and so does `post` on a Radeon, where the kernel stops its picture of 2560×1440. |
 | `-Psunflower.mute` | Mute audio (automatic for game tests) |
 | `-Psunflower.world=<name>` | Open a save directly with `runClient` |
-| `-Psunflower.voxy` | Load the Voxy storage companion |
 | `-Psunflower.profile` | Log GPU time per pass |
 | `-Psunflower.scenes=<a,b>` | Limit game tests to the named scene groups |
 | `-Psunflower.hdrGenerator=<generator>` | Choose the frame generator of the `hdr` game test (`FSR_3` by default) |
@@ -60,14 +59,13 @@ XT, `gi_diffuse_pass.slang` went from 7.0 to 5.4 ms with the same picture when t
 
 ## Distant terrain
 
-Run `./gradlew runClient -Psunflower.voxy` and enable **F9 → Performance → Scene → Distant Terrain**.
-A singleplayer save fills Voxy's local cache by itself, and on servers exploring does. Vanilla's render distance sets the
-full-detail range.
+Gradle takes the storage out of [Voxy 0.2.21-beta](https://modrinth.com/mod/voxy/version/5tsTC1sY) and gives it to
+`runClient` and `runClientGameTest`. Enable **F9 → Performance → Scene → Distant Terrain**. A singleplayer save fills
+Voxy's local cache by itself, and on servers exploring does. Vanilla's render distance sets the full-detail range.
 **Distant Terrain Radius** sets the outer range from 8 to 256 chunks (64 by default), and **Distant Terrain Detail** how
-far single blocks show.
-The `distant_terrain` game test uses a temporary world and cache.
+far single blocks show. The `distant_terrain` game test uses a temporary world and cache.
 
-For a separate Minecraft installation, run `./gradlew voxyStorage` to build
-`build/voxy/voxy-storage-0.2.21-beta.jar` from [Voxy 0.2.21-beta](https://modrinth.com/mod/voxy/version/5tsTC1sY).
-Install that jar alongside Sunflower. Leave out the regular Voxy client, which forces OpenGL, and Sodium.
-Sunflower needs vanilla's Vulkan chunk meshes and ships without Voxy.
+Sunflower's own jars come without it, as Voxy's author reserves all rights, and `runLinuxJar` shows the game like that.
+For a separate Minecraft installation, `./gradlew voxyStorage` builds `build/voxy/voxy-storage-0.2.21-beta.jar` to put
+beside Sunflower. Leave out the regular Voxy client, which forces OpenGL, and Sodium: Sunflower needs vanilla's Vulkan
+chunk meshes.

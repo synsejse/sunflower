@@ -104,7 +104,9 @@ final class DistantTerrainScenes extends SceneGroup {
         this.context.waitTicks(2 * DISTANT_TICKS);
         this.arrive("14.823 145 58.499 -72.3 14");
         this.setRenderDistance(4);
-        // Reopen the database so only saved voxels can supply the distant forest.
+        // Reopen the database so only saved voxels can supply the distant forest. Chunks of the save replace those of the
+        // last time, and the server hasn't written the wall yet.
+        this.world.getServer().runOnServer(server -> server.saveAllChunks(true, true, true));
         this.close();
         this.openSave();
         this.screenshot("distant_before");

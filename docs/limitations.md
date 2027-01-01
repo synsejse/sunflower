@@ -51,8 +51,8 @@ A missing test doesn't mean that something is broken.
 
 Experimental and off by default.
 
-- **Needs a Voxy that you build yourself**. The jars don't include it. It takes the [storage
-  companion](development.md#distant-terrain) made from Voxy 0.2.21-beta.
+- **Not in the jars**. The voxels are kept by Voxy 0.2.21-beta, whose author reserves all rights. Whoever wants distant
+  terrain in a separate installation has to [build its storage](development.md#distant-terrain) first.
 - **Only what you have explored** on servers, as the terrain comes from chunks that the client has received. In
   singleplayer it comes from the whole save, in which places that the world generator hasn't finished stay empty.
 - **Gaps** show until Voxy has saved or loaded an area. After entering a dimension or a resource reload, distant

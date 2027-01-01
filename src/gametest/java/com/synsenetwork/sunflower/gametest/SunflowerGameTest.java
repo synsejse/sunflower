@@ -49,10 +49,10 @@ public class SunflowerGameTest implements FabricClientGameTest {
     /** A river through woods and hills near spawn. */
     private static final String SEED = "-310887133661375858";
 
-    /** All scenes without optional mods if there are no names. */
+    /** All scenes if there are no names. */
     private static Set<Scene> parseScenes(String names) {
         if (names.isBlank()) {
-            return EnumSet.complementOf(EnumSet.of(Scene.DISTANT_TERRAIN));
+            return EnumSet.allOf(Scene.class);
         }
 
         Set<Scene> scenes = EnumSet.noneOf(Scene.class);

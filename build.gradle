@@ -58,7 +58,6 @@ def rtxShadersFolder = providers.environmentVariable("SUNFLOWER_RTX_SHADERS")
 // -Psunflower.profile (logs GPU times), -Psunflower.benchmark (the game test only measures; not with validation),
 // -Psunflower.scenes=<names> (the game test only renders these, see SunflowerGameTest; separated by commas),
 // -Psunflower.references (the game test holds each of its pictures against a long exposure).
-def scenes = providers.gradleProperty("sunflower.scenes").getOrElse("")
 def hasSwitch = { String name -> providers.gradleProperty("sunflower.$name").present }
 
 ["client", "clientGameTest"].each { runName ->
@@ -110,7 +109,7 @@ loom.runs.named("clientGameTest") {
 	// Outside of the game directory, which Loom empties before every run.
 	jvmArguments.add("-Dsunflower.pipelineCacheDir=${layout.buildDirectory.dir("pipeline-cache").get().asFile.absolutePath}")
 	jvmArguments.add("-Dsunflower.hdrGenerator=${providers.gradleProperty("sunflower.hdrGenerator").getOrElse("FSR_3")}")
-	jvmArguments.add("-Dsunflower.scenes=$scenes")
+	jvmArguments.add("-Dsunflower.scenes=${providers.gradleProperty("sunflower.scenes").getOrElse("")}")
 	jvmArguments.add("-Dsunflower.references=${hasSwitch("references")}")
 	jvmArguments.add("-Dsunflower.screenshotDir=${layout.buildDirectory.dir("sunflower-m1").get().asFile.absolutePath}")
 }
@@ -289,13 +288,13 @@ processClientResources {
 	dependsOn(compileShaders)
 }
 
-// The regular Voxy client forces OpenGL and replaces vanilla's chunk meshes with Sodium's.
-// Use Voxy's world engine, common mixins and native libraries without loading the OpenGL client.
-// Neither this local companion nor the original goes into a Sunflower release.
+// The regular Voxy client forces OpenGL and replaces vanilla's chunk meshes with Sodium's. This is only its storage: the
+// world engine, common mixins and native libraries. Everything that runs from here has it, and no jar of ours may, as
+// Voxy's author reserves all rights.
 configurations { voxy }
 def voxyStorage = tasks.register("voxyStorage", Jar) {
 	group = "fabric"
-	description = "Prepare Voxy 0.2.21-beta for local use with Sunflower's Vulkan renderer."
+	description = "Takes the storage out of Voxy 0.2.21-beta, for a game that doesn't run from Gradle."
 	archiveFileName = "voxy-storage-0.2.21-beta.jar"
 	destinationDirectory = layout.buildDirectory.dir("voxy")
 	from(zipTree(configurations.voxy.singleFile))
@@ -331,12 +330,7 @@ dependencies {
 
 	voxy "maven.modrinth:voxy:5tsTC1sY"
 	compileOnly files(configurations.voxy)
-	if (hasSwitch("voxy")) {
-		clientRuntimeOnly files(voxyStorage)
-	}
-	if (scenes.tokenize(",").any { it.trim().equalsIgnoreCase("distant_terrain") }) {
-		gametestRuntimeOnly files(voxyStorage)
-	}
+	clientRuntimeOnly files(voxyStorage)
 }
 
 // The mod for one system with the vendors' libraries in it, which the game unpacks on its first start
