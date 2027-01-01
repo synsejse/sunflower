@@ -43,6 +43,8 @@ public struct SkyPalette
     public float horizonFocus;
     // What the Overworld's air scatters of `light`.
     public float3 lightshaft;
+    // What frame.nightBrightness leaves of gamma-encoded colors in this moment, 1 by day. Those here have it already.
+    public float nightLight;
     public float3 cloudAmbient;
     public float3 cloudLight;
     public float3 caveFog;

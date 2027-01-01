@@ -134,6 +134,10 @@ public final class SunflowerConfig {
     @SerialEntry(comment = "Sky and ambient fill brightness multiplier (0.0 to 2.5).")
     public float ambientIntensity = 1.0f;
 
+    @SerialEntry(comment = "How bright the Overworld's nights look where no lamp is (0.0 to 1.0). Stars and the moon "
+            + "itself stay as bright.")
+    public float nightBrightness = 0.4f;
+
     @SerialEntry(comment = "Block light (torches, lanterns, glowstone) brightness multiplier (0.0 to 2.5).")
     public float blockLightIntensity = 1.0f;
 

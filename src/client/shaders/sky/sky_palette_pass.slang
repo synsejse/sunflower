@@ -16,6 +16,9 @@ static const float UP_SHARE = 0.5;
 static const float LIGHTNING_ON_LAND = 1.3;
 // How much of the light of the sun or the moon rain clouds scatter.
 static const float RAIN_CLOUD_SCATTERING = 0.85;
+// Where the sun is when night has come and when the blue hour is at its height, see applyDayPhases.
+static const float NIGHT_HEIGHT = -0.31;
+static const float BLUE_HEIGHT = -0.11;
 
 // The deeper the camera is and the less sky light it has, the more of the surroundings is cave.
 float caveShare()
@@ -169,8 +172,6 @@ float3 ambientColor()
 // Adjacent phases share a smooth transition. Rain leaves more of the biome's overcast palette in place.
 void applyDayPhases(inout SkyPalette palette)
 {
-    static const float NIGHT_HEIGHT = -0.31;
-    static const float BLUE_HEIGHT = -0.11;
     static const float GOLD_HEIGHT = 0.125;
     static const float DAY_HEIGHT = 0.40;
 
@@ -269,6 +270,28 @@ void scatterInRainClouds(inout SkyPalette palette)
     palette.light = linearToGamma(ambient + direct - scattered) - palette.ambient;
 }
 
+// Takes the same share of all that the night has in light. The blue hour keeps its own.
+void darkenNight(inout SkyPalette palette)
+{
+    float night = 1 - smoothstep(NIGHT_HEIGHT, BLUE_HEIGHT, frame.sunDirection.y);
+    float light = lerp(1, frame.nightBrightness, night);
+    palette.nightLight = light;
+    palette.light *= light;
+    palette.ambient *= light;
+    palette.lightshaft *= light;
+    palette.cloudAmbient *= light;
+    palette.cloudLight *= light;
+    // What water looks like in a cave doesn't come from the sky.
+    palette.waterFog *= lerp(1, light, frame.cameraSkyLight);
+    palette.sunset *= light;
+    palette.day.up *= light;
+    palette.day.middle *= light;
+    palette.day.down *= light;
+    palette.night.up *= light;
+    palette.night.middle *= light;
+    palette.night.down *= light;
+}
+
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void main()
@@ -294,6 +317,7 @@ void main()
         rainCloud * 0.45, frame.noonFactor * frame.rainFactor);
 
     palette.horizonFocus = 0;
+    palette.nightLight = 1;
     if (frame.dimension == Dimension::Overworld)
     {
         applyDayPhases(palette);
@@ -303,6 +327,7 @@ void main()
     if (frame.dimension == Dimension::Overworld)
     {
         scatterInRainClouds(palette);
+        darkenNight(palette);
         if (frame.lightningLight > 0)
             palette.light = LIGHTNING_COLOR * (LIGHTNING_ON_LAND * frame.lightningLight);
     }

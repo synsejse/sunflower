@@ -174,7 +174,7 @@ public float3 nightNebula(float3 direction, float spread)
     float brightness = luma(gas);
     float gain = NEBULA_GLOW * brightness / (pow2(NEBULA_MIDDLE) + pow2(brightness));
     float3 glow = gas * (1 + gain);
-    return glow / (1 + luma(glow) / NEBULA_LIMIT) * visibility;
+    return glow / (1 + luma(glow) / NEBULA_LIMIT) * visibility * skyPalette.nightLight;
 }
 
 // Curtains of light high above the camera. `noise` hides the gaps between the steps, of which there are AURORA_STEPS or

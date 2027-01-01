@@ -173,6 +173,8 @@ public final class SunflowerConfigScreen {
                                 0.2f, 2.5f, SLIDER_STEP, this::percent),
                         this.slider("ambient_intensity", c -> c.ambientIntensity,
                                 (c, value) -> c.ambientIntensity = value, 0, 2.5f, SLIDER_STEP, this::percent),
+                        this.slider("night_brightness", c -> c.nightBrightness,
+                                (c, value) -> c.nightBrightness = value, 0, 1, SLIDER_STEP, this::percent),
                         this.slider("block_light_intensity", c -> c.blockLightIntensity,
                                 (c, value) -> c.blockLightIntensity = value, 0, 2.5f, SLIDER_STEP, this::percent)));
     }

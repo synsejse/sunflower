@@ -92,6 +92,13 @@ float usualBrightness()
     }
 }
 
+// How much darker the night is because the player wants it to be, in powers of 2. Eyes don't get used to that.
+float wantedDarkness()
+{
+    static const float LEAST_LIGHT = 0.01;
+    return -2.2 * log2(max(skyPalette.nightLight, LEAST_LIGHT)) * frame.cameraSkyLight;
+}
+
 [shader("compute")]
 [numthreads(GROUP_SIZE, GROUP_SIZE, 1)]
 void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
@@ -116,8 +123,9 @@ void main(uint2 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 
     // Someone who sees next to nothing can't get used to it either.
     float sight = 1 - max(frame.blindness, frame.darkness);
-    float target = clamp(usualBrightness() - measuredBrightness(), -MAX_DARKENING, MAX_BRIGHTENING)
-        * post.eyeAdaptation * sight;
+    float missing = usualBrightness() - measuredBrightness();
+    missing = missing > 0 ? max(missing - wantedDarkness(), 0) : missing;
+    float target = clamp(missing, -MAX_DARKENING, MAX_BRIGHTENING) * post.eyeAdaptation * sight;
     float previous = adaptation[0];
     float halfLife = target < previous ? DARKENING_SECONDS : BRIGHTENING_SECONDS;
     adaptation[0] = isFirst ? target : lerp(target, previous, exp2(-post.secondsPassed / halfLife));

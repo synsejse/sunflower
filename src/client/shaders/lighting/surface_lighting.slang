@@ -1,6 +1,7 @@
 // Light on a surface from each source, over pi, as it is before it meets the surface's color. Sky and block light come
 // from vanilla's light levels here, for wherever the ray-traced ones don't reach.
 module surface_lighting;
+import common.color;
 import common.frame;
 import common.visible_surface;
 import material.brdf;
@@ -48,7 +49,8 @@ public float3 minLight(float skyLight)
     // down deep shafts undimmed, and these would be darker than closed rooms without it.
     float nightSky = skyLight * (1 - frame.sunVisibility);
     float3 light = (0.005625 + frame.screenBrightness * 0.043) * float3(0.45, 0.475, 0.6) * (1 - nightSky);
-    return pow(light, 1.1);
+    // Seen from the open, a room without lamps is as dark as the night. Inside, eyes are used to it.
+    return pow(light, 1.1) * lerp(1, gammaToLinear(skyPalette.nightLight), frame.cameraSkyLight);
 }
 
 // How much of light that comes from nowhere each side of a block takes, as with vanilla's CardinalLighting. If all were

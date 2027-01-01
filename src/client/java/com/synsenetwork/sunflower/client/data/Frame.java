@@ -63,6 +63,7 @@ public final class Frame implements ShaderStruct {
     public float sunIntensity;
     public float ambientIntensity;
     public float blockLightIntensity;
+    public float nightBrightness;
 
     public Vec3 lightGridOrigin;
     public int lightGridKey;
@@ -148,6 +149,7 @@ public final class Frame implements ShaderStruct {
         out.put(this.prevCameraForward);
         out.put(this.width, this.height);
         out.put(this.exposure).put(this.sunIntensity).put(this.ambientIntensity).put(this.blockLightIntensity);
+        out.put(this.nightBrightness);
 
         out.put(this.lightGridOrigin).put(this.lightGridKey);
         out.put(this.heldLightPosition).put(this.heldLightRange);

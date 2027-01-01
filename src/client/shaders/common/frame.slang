@@ -147,6 +147,8 @@ public struct Frame
     public float sunIntensity;
     public float ambientIntensity;
     public float blockLightIntensity;
+    // See SkyPalette.nightLight.
+    public float nightBrightness;
 
     // The corner of the light grid, see light_grid.slang.
     public float3 lightGridOrigin;

@@ -181,8 +181,9 @@ float3 lightshafts(View view)
         sense = 0;
         float night = 0.3 + 0.4 * rain + 0.5 * max(far - view.distance, 0) / far;
         strength *= lerp(night, 1, frame.inPaleGarden);
-        color = normalize(pow(color, 1 - max(1 - 1.5 * frame.nightFactor, 0) + frame.rainFactor));
-        color *= 0.0766 + 0.0766 * frame.screenBrightness;
+        color = pow(color, 1 - max(1 - 1.5 * frame.nightFactor, 0) + frame.rainFactor);
+        // The darkest nights have no color to go by.
+        color *= (0.0766 + 0.0766 * frame.screenBrightness) * skyPalette.nightLight / max(length(color), 1e-6);
     }
     sense = lerp(sense, 1, frame.inPaleGarden);
     strength *= 1 + 3 * frame.inPaleGarden * (1 - frame.sunVisibility);

@@ -226,6 +226,8 @@ Its shadow ray goes to another point of the sun's disc each frame, and SIGMA blu
 - **Shadows of clouds** use the two largest octaves of their noise only. A single point of all four puts blotches a few blocks wide on the ground.
 - **Skies of mods** (`ModSky`): mods draw theirs at the start of vanilla's main pass, when the traced picture is there already. That stays hidden and only tells that the next frame should let them draw into an image before. Mirrors look it up in a cube around the camera, one side of which is drawn per frame.
 
+- **Dark nights** (`darkenNight`) scale the finished colors of the palette, so that land, clouds, haze and water stay in proportion. What doesn't come from the palette takes `SkyPalette.nightLight` itself: nebulae, shafts, and the least light of dark rooms (`minLight`), which else shone out of every unlit house. That one counts only as far as the camera is under the open sky, as caves look the same at any time.
+
 ### Air
 
 Haze and fog have a closed form (`fog.slang`). Shafts and the glow around lamps come from a grid before the camera, 8×8 pixels by 64 slices, which `air_light_pass.slang` fills and `volumetric_pass.slang` adds up.
@@ -249,7 +251,7 @@ Haze and fog have a closed form (`fog.slang`). Shafts and the glow around lamps 
 
 ### Post-Processing
 
-- **Eye adaptation** moves towards how bright such surroundings usually are, by sun, rain, sky light and dimension (`usualBrightness`). These values were measured in pictures that looked right. Without them nights turn gray.
+- **Eye adaptation** moves towards how bright such surroundings usually are, by sun, rain, sky light and dimension (`usualBrightness`). These values were measured in pictures that looked right. Without them nights turn gray. What `nightBrightness` takes from the night counts as usual, or the exposure would give it back.
 - **Bloom** starts from pictures whose edges are smooth, while the depth is that of this frame's jittered point. `EdgeDistances` tells from a pixel's color how much of it belongs to which side.
 - The picture stays in FP16 with light above white until display mapping, on every display.
 

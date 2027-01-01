@@ -160,6 +160,7 @@ public final class FrameUniforms implements AutoCloseable {
         frame.sunIntensity = config.sunIntensity;
         frame.ambientIntensity = config.ambientIntensity;
         frame.blockLightIntensity = config.blockLightIntensity;
+        frame.nightBrightness = config.nightBrightness;
         frame.sunRadius = view.softSunShadow() ? (float) Math.tan(Math.toRadians(config.sunDiameter / 2)) : 0;
         frame.lightBounces = view.lightBounces();
         frame.lightPaths = view.lightPaths();

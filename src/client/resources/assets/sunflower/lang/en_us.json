@@ -120,6 +120,8 @@
 	"sunflower.config.sun_intensity.desc": "Brightness multiplier for direct sunlight, moonlight, and the End's light.",
 	"sunflower.config.ambient_intensity": "Sky Ambient",
 	"sunflower.config.ambient_intensity.desc": "Brightness multiplier for the light of the sky, apart from sun and moon.",
+	"sunflower.config.night_brightness": "Night Brightness",
+	"sunflower.config.night_brightness.desc": "How bright the Overworld's nights look where no lamp is. At 0% there is nothing but lamps, stars and the moon itself. Eye Adaptation doesn't make up for it.",
 	"sunflower.config.block_light_intensity": "Block Light",
 	"sunflower.config.block_light_intensity.desc": "Brightness multiplier for everything that glows and the light that it casts: lamps, lava, ores, burning mobs and what you hold.",
 	"sunflower.config.exposure": "Exposure",
