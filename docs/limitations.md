@@ -115,7 +115,7 @@ Experimental and off by default.
 
 - **Light in the air lags**. It is averaged over up to 32 frames for the glow of lamps and 16 for shafts, so a moving
   lamp or shadow takes a moment to settle.
-- **Coarse shafts**. A cell of the [air grid](architecture.md#the-grid-of-the-air) covers 8×8 traced pixels, and is
+- **Coarse shafts**. A cell of the [air grid](architecture.md#air) covers 8×8 traced pixels, and is
   nearly six blocks deep at its far end 188 blocks away. Thin shafts merge. Narrow beams through leaves soften, and
   shafts flicker at moving silhouettes and at gaps between leaves.
 - **Thin things in front of shafts**, such as distant grass, can take the light in the air of what is beside them, as it
