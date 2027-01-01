@@ -1,7 +1,7 @@
 // What the portals, the enchantment glint and the lights of entities need to know about a frame.
 module scene_effects;
 
-// The light of something that moves, like a burning mob. Its positions are relative to the camera.
+// The light of something that moves, like a burning mob. Mirrored in EntityLight.java, 32 bytes. Its positions are relative to the camera.
 public struct EntityLight
 {
     public float3 position;
@@ -12,10 +12,10 @@ public struct EntityLight
     public float range;
 };
 
-// Mirrored in EntityLights.
+// Mirrored in SceneEffects.java.
 public static const uint ENTITY_LIGHT_SLOTS = 31;
 
-// SceneEffects.java writes this member by member, 1056 bytes.
+// Mirrored in SceneEffects.java, 1056 bytes.
 public struct SceneEffects
 {
     // One more than the last used slot.

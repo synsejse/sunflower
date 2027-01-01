@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.distant;
 
 import com.synsenetwork.sunflower.client.scene.section.SectionGeometry;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;

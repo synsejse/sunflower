@@ -1,9 +1,11 @@
 package com.synsenetwork.sunflower.client.render.frame;
 
+import com.synsenetwork.sunflower.client.data.EntityLight;
+import com.synsenetwork.sunflower.client.data.SceneEffects;
+import com.synsenetwork.sunflower.client.data.SceneEffects.Sprite;
 import com.synsenetwork.sunflower.client.gpu.Gpu;
 import com.synsenetwork.sunflower.client.gpu.memory.BufferUse;
 import com.synsenetwork.sunflower.client.gpu.memory.FrameBuffers;
-import com.synsenetwork.sunflower.client.gpu.memory.Std140Writer;
 import com.synsenetwork.sunflower.client.gpu.memory.SunflowerBuffer;
 import com.synsenetwork.sunflower.client.scene.light.EntityLights;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
@@ -17,14 +19,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * The uniform buffer {@code SceneEffects} of {@code scene_effects.slang}: portals, the enchantment glint, and the
- * lights of entities. Apart from {@link FrameUniforms}, as only the passes that trace need it.
- */
-public final class SceneEffects implements AutoCloseable {
-    /** Of {@code SceneEffects}: 32 bytes for each light after the rest. */
-    private static final int SIZE_BYTES = 64 + EntityLights.SLOTS * 32;
+import java.util.Arrays;
 
+/** Fills in {@link SceneEffects}. Apart from {@link FrameUniforms}, as only the passes that trace need them. */
+public final class EffectUniforms implements AutoCloseable {
     // TextureTransform.setupGlintTexturing's speeds.
     private static final double GLINT_TIME_SCALE = 8;
     private static final long GLINT_PERIOD_U_MS = 110_000;
@@ -36,10 +34,10 @@ public final class SceneEffects implements AutoCloseable {
     private final EntityLights lights;
     private final FrameBuffers buffers;
 
-    public SceneEffects(Gpu gpu, TextureTable textures, EntityLights lights) {
+    public EffectUniforms(Gpu gpu, TextureTable textures, EntityLights lights) {
         this.textures = textures;
         this.lights = lights;
-        this.buffers = new FrameBuffers(gpu, "scene effects", SIZE_BYTES, BufferUse.UNIFORMS);
+        this.buffers = new FrameBuffers(gpu, "scene effects", SceneEffects.SIZE_BYTES, BufferUse.UNIFORMS);
     }
 
     public SunflowerBuffer buffer() {
@@ -52,44 +50,27 @@ public final class SceneEffects implements AutoCloseable {
      * @param timeMs of {@link Util#getMillis}, which moves the glint
      */
     public void write(Vec3 camera, long timeMs) {
-        Std140Writer out = new Std140Writer(this.buffers.get().mapped());
-        EntityLights.Light[] lights = this.lights.slots();
-        int lightCount = lights.length;
-        while (lightCount > 0 && lights[lightCount - 1] == null) {
-            lightCount--;
-        }
-
         Minecraft minecraft = Minecraft.getInstance();
         OptionsRenderState options = minecraft.gameRenderer.gameRenderState().optionsRenderState;
         int itemTexture = this.textures.register(ItemFeatureRenderer.ENCHANTED_GLINT_ITEM);
         int armorTexture = this.textures.register(ItemFeatureRenderer.ENCHANTED_GLINT_ARMOR);
         // Out of slots, the white texture would cover everything enchanted in plain white.
         boolean hasGlint = itemTexture != TextureTable.WHITE && armorTexture != TextureTable.WHITE;
-        out.put(lightCount)
-                .put(hasGlint ? (float) options.glintStrength : 0F)
-                .put(itemTexture)
-                .put(armorTexture);
+        long millis = (long) (timeMs * options.glintSpeed * GLINT_TIME_SCALE);
 
         @SuppressWarnings("deprecation") // The atlas id; vanilla's level renderer uses it too.
         TextureAtlas atlas = (TextureAtlas) minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
         TextureAtlasSprite portal = atlas.getSprite(NETHER_PORTAL);
-        out.put(portal.getU0()).put(portal.getV0())
-                .put(portal.getU1() - portal.getU0()).put(portal.getV1() - portal.getV0());
+        Sprite portalSprite = new Sprite(portal.getU0(), portal.getV0(),
+                portal.getU1() - portal.getU0(), portal.getV1() - portal.getV0());
 
-        out.put(new Vec3(Mth.frac(camera.x), Mth.frac(camera.y), Mth.frac(camera.z)));
-        long millis = (long) (timeMs * options.glintSpeed * GLINT_TIME_SCALE);
-        out.put(-(float) (millis % GLINT_PERIOD_U_MS) / GLINT_PERIOD_U_MS,
-                (float) (millis % GLINT_PERIOD_V_MS) / GLINT_PERIOD_V_MS);
-
-        for (EntityLights.Light light : lights) {
-            if (light == null) {
-                out.put(Vec3.ZERO).put(0F).put(Vec3.ZERO).put(0F);
-                continue;
-            }
-
-            out.put(light.position().subtract(camera)).put(light.radius());
-            out.put(light.radiance()).put(light.range());
-        }
+        EntityLight[] lights = Arrays.stream(this.lights.slots())
+                .map(light -> light != null ? light.relativeTo(camera) : null)
+                .toArray(EntityLight[]::new);
+        this.buffers.write(new SceneEffects(hasGlint ? (float) options.glintStrength : 0, itemTexture, armorTexture,
+                portalSprite, new Vec3(Mth.frac(camera.x), Mth.frac(camera.y), Mth.frac(camera.z)),
+                -(float) (millis % GLINT_PERIOD_U_MS) / GLINT_PERIOD_U_MS,
+                (float) (millis % GLINT_PERIOD_V_MS) / GLINT_PERIOD_V_MS, lights));
     }
 
     @Override

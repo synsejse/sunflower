@@ -2,6 +2,8 @@ package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.synsenetwork.sunflower.client.data.EntityEffects;
+import com.synsenetwork.sunflower.client.data.EntityEffects.Glint;
 import com.synsenetwork.sunflower.client.data.LightWord;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
@@ -19,11 +21,6 @@ final class DynamicVertexConsumer implements VertexConsumer {
 
     private static final int MAX_PRIMITIVE_VERTICES = 4;
     private static final float SNORM8_MAX = 127;
-    // In the effects of LightWord, see entity_effects.slang.
-    private static final int EFFECT_HURT = 1 << 4;
-    private static final int EFFECT_GLINT_SHIFT = 5;
-    private static final int GLINT_MASK = 3;
-    private static final int MAX_WHITE = 15;
     /** The rows of vanilla's overlay texture below this one are red, all others go from clear to white. */
     private static final int FIRST_WHITE_ROW = 8;
     /**
@@ -109,7 +106,7 @@ final class DynamicVertexConsumer implements VertexConsumer {
     @Override
     public VertexConsumer setUv1(int u, int v) {
         if (!this.material.ignoresOverlay()) {
-            this.overlay = v < FIRST_WHITE_ROW ? EFFECT_HURT : Math.clamp(u, 0, MAX_WHITE);
+            this.overlay = v < FIRST_WHITE_ROW ? EntityEffects.HURT : Math.clamp(u, 0, EntityEffects.MAX_WHITE);
         }
         return this;
     }
@@ -157,7 +154,7 @@ final class DynamicVertexConsumer implements VertexConsumer {
         this.primitive[offset + COLOR] = ARGB.toABGR(this.color);
         this.primitive[offset + UV] = Float.floatToRawIntBits(this.u);
         this.primitive[offset + UV + 1] = Float.floatToRawIntBits(this.v);
-        int effects = this.overlay | this.material.glint() << EFFECT_GLINT_SHIFT;
+        int effects = this.overlay | this.material.glint().ordinal() << EntityEffects.GLINT_SHIFT;
         // Particles bring their own light along in the last byte, see SingleQuadParticleMixin.
         this.primitive[offset + LIGHT] = this.light & ~LightWord.EFFECTS_MASK | effects << LightWord.EFFECTS_SHIFT;
         this.primitive[offset + NORMAL] = this.packedNormal();
@@ -169,12 +166,13 @@ final class DynamicVertexConsumer implements VertexConsumer {
     }
 
     /** Gives vertices that were already written the enchantment glint, in place of any they have. */
-    void addGlint(DynamicMesh target, int firstVertex, int endVertex, int glint) {
-        int shift = LightWord.EFFECTS_SHIFT + EFFECT_GLINT_SHIFT;
+    void addGlint(DynamicMesh target, int firstVertex, int endVertex, Glint glint) {
+        int mask = EntityEffects.GLINT_MASK << LightWord.EFFECTS_SHIFT;
+        int bits = glint.ordinal() << EntityEffects.GLINT_SHIFT << LightWord.EFFECTS_SHIFT;
         int[] vertices = target.vertices();
         for (int vertex = firstVertex; vertex < endVertex; vertex++) {
             int light = vertex * DynamicMesh.VERTEX_INTS + LIGHT;
-            vertices[light] = vertices[light] & ~(GLINT_MASK << shift) | glint << shift;
+            vertices[light] = vertices[light] & ~mask | bits;
         }
     }
 

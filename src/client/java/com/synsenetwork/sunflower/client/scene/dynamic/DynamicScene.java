@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.synsenetwork.sunflower.client.data.EntityEffects.Glint;
 import com.synsenetwork.sunflower.client.data.GeometryFlags;
 import com.synsenetwork.sunflower.client.data.InstanceMask;
 import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
@@ -230,7 +231,7 @@ public final class DynamicScene implements AutoCloseable {
      * Vanilla draws some glints in a pass of their own over a model that this object already has. It may have more of
      * them, such as a shield in the other hand.
      */
-    void addGlint(Model<?> model, Matrix4f pose, int glint) {
+    void addGlint(Model<?> model, Matrix4f pose, Glint glint) {
         for (ModelPass pass : this.modelPasses) {
             if (pass.isOf(model, pose)) {
                 this.consumer.addGlint(this.mesh, pass.firstVertex, pass.endVertex, glint);

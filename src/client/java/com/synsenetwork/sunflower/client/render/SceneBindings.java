@@ -14,10 +14,10 @@ import com.synsenetwork.sunflower.client.render.environment.Caustics;
 import com.synsenetwork.sunflower.client.render.environment.ModSky;
 import com.synsenetwork.sunflower.client.render.environment.NoiseTexture;
 import com.synsenetwork.sunflower.client.render.environment.Wakes;
+import com.synsenetwork.sunflower.client.render.frame.EffectUniforms;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets;
 import com.synsenetwork.sunflower.client.render.frame.FrameTargets.Target;
 import com.synsenetwork.sunflower.client.render.frame.FrameUniforms;
-import com.synsenetwork.sunflower.client.render.frame.SceneEffects;
 import com.synsenetwork.sunflower.client.scene.TlasBuilder;
 import com.synsenetwork.sunflower.client.scene.light.LightGrid;
 import com.synsenetwork.sunflower.client.scene.material.TextureTable;
@@ -70,7 +70,7 @@ public final class SceneBindings implements AutoCloseable {
     private final NoiseTexture waves;
     private final Caustics caustics;
     private final Wakes wakes;
-    private final SceneEffects effects;
+    private final EffectUniforms effects;
     private final ModSky modSky;
     /** Written anew each frame by {@code sky_palette_pass.slang}. Frames run one after the other, so one has to do. */
     final SunflowerBuffer skyPalette;
@@ -80,7 +80,7 @@ public final class SceneBindings implements AutoCloseable {
 
     SceneBindings(Gpu gpu, FrameUniforms uniforms, TlasBuilder tlas, TextureTable textures,
                   LightGrid lights, NoiseTexture noise, NoiseTexture waves, Caustics caustics, Wakes wakes,
-                  SceneEffects effects, ModSky modSky) {
+                  EffectUniforms effects, ModSky modSky) {
         this.gpu = gpu;
         this.uniforms = uniforms;
         this.tlas = tlas;

@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.synsenetwork.sunflower.client.data.EntityEffects.Glint;
 import com.synsenetwork.sunflower.client.data.GeometryFlags;
 import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import com.synsenetwork.sunflower.client.mixin.client.renderer.rendertype.RenderSetupAccessor;
@@ -51,11 +52,6 @@ public final class DynamicMaterials {
             Set.of(RenderPipelines.END_PORTAL, RenderPipelines.END_GATEWAY);
     private static final Set<RenderPipeline> WATER_MASK_PIPELINES =
             Set.of(RenderPipelines.WATER_MASK, RenderPipelines.OIT_WATER_MASK);
-    // GLINT_* in entity_effects.slang.
-    private static final int NO_GLINT = 0;
-    private static final int GLINT_ITEM = 1;
-    private static final int GLINT_ENTITY = 2;
-    private static final int GLINT_ARMOR = 3;
 
     // The samplers' names in vanilla's shaders.
     private static final String MAIN_TEXTURE = "Sampler0";
@@ -134,7 +130,7 @@ public final class DynamicMaterials {
         return new DynamicMaterial(textureIndex,
                 layer.translucent() ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.CUTOUT,
                 flags, PrimitiveTopology.QUADS,
-                WHITE, FIXED_NORMAL_UP, 0, 0, SurfaceMaterial.UNKNOWN, NO_GLINT, false);
+                WHITE, FIXED_NORMAL_UP, 0, 0, SurfaceMaterial.UNKNOWN, Glint.NONE, false);
     }
 
     private DynamicMaterial translate(RenderType renderType) {
@@ -178,7 +174,7 @@ public final class DynamicMaterials {
             // Vanilla's own sky texture comes first, the stars second.
             return new DynamicMaterial(this.registerTexture(setup, "Sampler1"), layer,
                     flags | GeometryFlags.END_PORTAL, pipeline.getPrimitiveTopology(), PORTAL_COLOR, 0, 0, 0,
-                    SurfaceMaterial.UNKNOWN, NO_GLINT, true);
+                    SurfaceMaterial.UNKNOWN, Glint.NONE, true);
         }
 
         if (layer == ChunkSectionLayer.SOLID && !setupFields.sunflower$useLightmap()) {
@@ -208,16 +204,16 @@ public final class DynamicMaterials {
     }
 
     /** Which glint a type has or, for the passes that only add one, gives to what lies below. */
-    int glintOf(RenderType renderType) {
+    Glint glintOf(RenderType renderType) {
         RenderSetup setup = ((RenderTypeAccessor) renderType).sunflower$setup();
         TextureTransform transform = ((RenderSetupAccessor) (Object) setup).sunflower$textureTransform();
         if (transform == TextureTransform.GLINT_TEXTURING) {
-            return GLINT_ITEM;
+            return Glint.ITEM;
         }
         if (transform == TextureTransform.ENTITY_GLINT_TEXTURING) {
-            return GLINT_ENTITY;
+            return Glint.ENTITY;
         }
-        return transform == TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING ? GLINT_ARMOR : NO_GLINT;
+        return transform == TextureTransform.ARMOR_ENTITY_GLINT_TEXTURING ? Glint.ARMOR : Glint.NONE;
     }
 
     private boolean isAdditive(RenderPipeline pipeline) {

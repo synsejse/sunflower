@@ -1,5 +1,6 @@
 package com.synsenetwork.sunflower.client.scene.light;
 
+import com.synsenetwork.sunflower.client.data.EntityLight;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.ARGB;
@@ -42,23 +43,14 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import static com.synsenetwork.sunflower.client.data.SceneEffects.LIGHT_SLOTS;
+
 /**
  * The lights of everything that moves: burning and glowing entities, items on the ground and in hands, and explosions.
  * A light keeps its slot for as long as it is there, since last frame's reservoirs refer to it by that. Render thread
  * only.
  */
 public final class EntityLights {
-    /** {@code ENTITY_LIGHT_SLOTS} in {@code scene_effects.slang}. */
-    public static final int SLOTS = 31;
-
-    /**
-     * @param position in world space
-     * @param radius   half the side of a cube that holds everything which belongs to the light's owner
-     * @param radiance as in {@link BlockEmitters.Emitter}
-     */
-    public record Light(Vec3 position, float radius, Vector3fc radiance, float range) {
-    }
-
     /** What a kind of entity or item gives off, wherever it is. */
     record Glow(Vector3fc radiance, float range) {
         float brightness() {
@@ -66,7 +58,7 @@ public final class EntityLights {
         }
     }
 
-    private record Candidate(int id, Light light, double priority) {
+    private record Candidate(int id, EntityLight light, double priority) {
     }
 
     private record Explosion(int id, Vec3 center, float radius, long startTick) {
@@ -107,8 +99,8 @@ public final class EntityLights {
     private final Glow charge = this.glow(0.315f, 1.225f, 2.1f, 0);
     private final Glow spectral = this.glow(0.25f, 0.12f, 0.04f, 0.05f);
 
-    private final Light[] slots = new Light[SLOTS];
-    private final int[] owners = new int[SLOTS];
+    private final EntityLight[] slots = new EntityLight[LIGHT_SLOTS];
+    private final int[] owners = new int[LIGHT_SLOTS];
     private final List<Candidate> candidates = new ArrayList<>();
     private final List<Explosion> explosions = new ArrayList<>();
     private int lastExplosionId = NO_OWNER;
@@ -127,7 +119,7 @@ public final class EntityLights {
     }
 
     /** {@code null} where there is no light. Valid until the next {@link #finish}. */
-    public @Nullable Light[] slots() {
+    public @Nullable EntityLight[] slots() {
         return this.slots;
     }
 
@@ -163,7 +155,7 @@ public final class EntityLights {
         Vec3 position = entity.getPosition(partialTicks).add(0, entity.getBbHeight() * 0.5, 0);
         float radius = Math.max(Math.max(entity.getBbWidth(), entity.getBbHeight()) * 0.5f + CUBE_MARGIN,
                 MIN_CUBE_RADIUS);
-        this.addCandidate(entity.getId(), new Light(position, radius, glow.radiance, glow.range), camera);
+        this.addCandidate(entity.getId(), new EntityLight(position, radius, glow.radiance, glow.range), camera);
     }
 
     public void finish(float partialTicks, Vec3 camera) {
@@ -172,7 +164,7 @@ public final class EntityLights {
         }
 
         this.candidates.sort(Comparator.comparingDouble(Candidate::priority).reversed());
-        this.assignSlots(this.candidates.subList(0, Math.min(this.candidates.size(), SLOTS)));
+        this.assignSlots(this.candidates.subList(0, Math.min(this.candidates.size(), LIGHT_SLOTS)));
     }
 
     private void addExplosions(long gameTime, float partialTicks, Vec3 camera) {
@@ -188,22 +180,22 @@ public final class EntityLights {
 
             float size = Math.clamp(explosion.radius / RADIUS_OF_TNT, 0.25f, 2);
             float strength = EXPLOSION_STRENGTH * size * Math.min(remaining * remaining, 1);
-            this.addCandidate(explosion.id, new Light(explosion.center, EXPLOSION_CUBE_RADIUS,
+            this.addCandidate(explosion.id, new EntityLight(explosion.center, EXPLOSION_CUBE_RADIUS,
                     fire.radiance().mul(strength, new Vector3f()), fire.range()), camera);
         }
     }
 
     /** Lights fade with the distance, so that none pops up or vanishes at once. */
-    private void addCandidate(int id, Light light, Vec3 camera) {
-        double distance = light.position.distanceTo(camera);
+    private void addCandidate(int id, EntityLight light, Vec3 camera) {
+        double distance = light.position().distanceTo(camera);
         double fade = Math.clamp((MAX_DISTANCE - distance) / (MAX_DISTANCE - FADE_START_DISTANCE), 0, 1);
         if (fade == 0) {
             return;
         }
 
-        Vector3f radiance = light.radiance.mul((float) fade, new Vector3f());
+        Vector3f radiance = light.radiance().mul((float) fade, new Vector3f());
         double priority = radiance.get(radiance.maxComponent()) / (1 + distance * distance);
-        Light faded = new Light(light.position, light.radius, radiance, light.range);
+        EntityLight faded = new EntityLight(light.position(), light.radius(), radiance, light.range());
         this.candidates.add(new Candidate(id, faded, priority));
     }
 
@@ -212,11 +204,11 @@ public final class EntityLights {
         List<Candidate> newcomers = new ArrayList<>();
         for (Candidate candidate : candidates) {
             int slot = 0;
-            while (slot < SLOTS && this.owners[slot] != candidate.id) {
+            while (slot < LIGHT_SLOTS && this.owners[slot] != candidate.id) {
                 slot++;
             }
 
-            if (slot < SLOTS) {
+            if (slot < LIGHT_SLOTS) {
                 this.slots[slot] = candidate.light;
             } else {
                 newcomers.add(candidate);
@@ -224,7 +216,7 @@ public final class EntityLights {
         }
 
         Iterator<Candidate> remaining = newcomers.iterator();
-        for (int slot = 0; slot < SLOTS; slot++) {
+        for (int slot = 0; slot < LIGHT_SLOTS; slot++) {
             if (this.slots[slot] != null) {
                 continue;
             }

@@ -1,6 +1,7 @@
 package com.synsenetwork.sunflower.client.scene.dynamic;
 
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.synsenetwork.sunflower.client.data.EntityEffects.Glint;
 import com.synsenetwork.sunflower.client.data.GeometryFlags;
 import com.synsenetwork.sunflower.client.data.SurfaceMaterial;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -13,7 +14,7 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
  * @param defaultNormal  snorm8x4 for vertices that come without a normal, 0 to use the triangle's
  * @param surface        what {@code MaterialClassifier} makes of the texture, {@link SurfaceMaterial#UNKNOWN} if it
  *                       depends on the object
- * @param glint          one of {@code GLINT_*} in {@code entity_effects.slang}, 0 without the enchantment glint
+ * @param glint          the enchantment glint that it has
  * @param ignoresOverlay whether it neither turns red when hurt nor flashes white
  */
 record DynamicMaterial(
@@ -26,7 +27,7 @@ record DynamicMaterial(
         float uOffset,
         float vOffset,
         SurfaceMaterial surface,
-        int glint,
+        Glint glint,
         boolean ignoresOverlay) {
 
     /** Glowing surfaces let the sun through: fire or a beacon beam has nothing to block it with. */

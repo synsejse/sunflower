@@ -8,7 +8,7 @@ import common.scene_effects;
 import geometry.ray_traversal;
 import geometry.terrain;
 
-// Surface.effects, mirrored in DynamicVertexConsumer.
+// Surface.effects, mirrored in EntityEffects.java.
 static const uint WHITE_STEPS = 15;
 static const uint EFFECT_HURT = 1 << 4;
 static const uint GLINT_SHIFT = 5;
